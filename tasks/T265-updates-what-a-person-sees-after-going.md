@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T02:33Z
+updated: 2026-12-23T03:26Z
 ---
 
 ## Goal
@@ -163,3 +163,16 @@ Lean: 1
   - two images unversioned stay unordered (stage A's rule), so B1 to B6 keep their meaning.
   - status: after_restart and next_change added to --json; the text says what starts at the restart and what is kept after it.
   - B7 on part B's machine after B6, with relabeled images carrying made-up versions. Writing the state table in the self-test first.
+- 2026-12-23T02:38Z Stage B agent: the state table is in the self-test (self_test_order, 58 checks plus a path against a model of bootc with versions). Grafted onto main's rouge-update, 48 of them fail; the 10 that pass are rows that keep stage A's behaviour on purpose (unversioned images, a name change only, the closing by a later version).
+  - The code is in: decide orders by number (by_order), notice closes by number, back keeps an earlier version set aside in force when the one left is not later than it, status says what starts at the restart and what is kept after it. All the T265, review, T325 and new sections pass; the full self-test is next, then the VM part B7.
+- 2026-12-23T02:41Z Stage B agent: part B7 written in os/tests/updates.py (after B6, same machine): follow moves to v20 (a version), v10 (older, not on the disk: --auto one line, by hand plain, nothing staged, no room), then v30 (later: staged, status says an update waits, runs after the restart). The three are copies of two and A with a made-up version label, made in the workflow (make-variant --label).
+  - B4 also reads status between --again and the restart (the line seen on the lab PC). B7's logic dry-run against a fake machine passes; the VM run is next, on the branch.
+- 2026-12-23T02:43Z Stage B agent: commit f3adea53 on base/update-order (signed), pushed with [updates] [lint]: base run 51230739641 (x86_64 image, products, lint x86_64, updates F MS I P B with B7).
+  - Locally before the push: rouge-update self-test 290 ok, 0 failed; rouge_version self-test 0 failed; test_harness 40 tests OK; ci-plan self-test all passed. Waiting for the run (image about 45 min, then updates about 25).
+- 2026-12-23T02:44Z Stage B agent: a consequence for the coordinator to rule on before any merge. lab/update.sh runs 'rouge-update --to <commit tag>' to put a branch's image on the lab PC. A branch commit's version counts the commits reachable from it, so it is usually lower than main's head that the lab runs: with stage B as briefed (by hand, an older version is never installed, --to included), that switch stages nothing, and lab/update.sh then says 'nothing staged' and exits 0.
+  - Not changed by me (the brief: propose a way to take an older version by hand, do not build it). Options in my report: exempt --to a name other than the one followed from the older rule (one line), or a flag for it that lab/update.sh passes.
+- 2026-12-23T02:47Z Stage B agent: waiting on base run 51230739641 (x86_64 image first). Meanwhile: specs/25-hardware-lab.md section 6 still says rouge-update does not order versions; a spec, so I propose its new sentence in my report instead of editing it.
+- 2026-12-23T02:53Z Stage B agent: run 51230739641: plan done, the x86_64 image and the products image building since 02:43Z; the updates jobs start after the image (expected verdict near 04:00Z).
+- 2026-12-23T03:05Z Stage B agent: 03:05Z, run 51230739641 still on the x86_64 image (22 min in, about 45 warm).
+- 2026-12-23T03:17Z Stage B agent: 03:17Z, the x86_64 image job still running (34 min).
+- 2026-12-23T03:26Z Stage B agent: 03:26Z, the x86_64 image is built; updates F, MS, I, P and B (with B7) are running; lint waits on the products image.

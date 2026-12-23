@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T02:36Z
+updated: 2026-12-23T03:39Z
 ---
 
 ## Goal
@@ -86,3 +86,31 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - 2026-12-23T02:36Z The coordinator, 2026-12-23: step 1 landed on main as aaa818af (one signed commit, 9 files), on hosted run 51222974688 read by the coordinator: both architectures and macOS green, 0 FAIL, the serving lines passing (ours-from-proc, not-dumpable, one-connection-flood, root-stalls at 201 ms, stuck-cap, stuck-come-back).
   - The three lines that need a caller with a root of its own stay unjudged on hosted runners, which let no process make one; they were judged once in a Linux machine with root on the development Mac, four of four.
   - Step 2 goes on; the OS and apps coordinators are told.
+- 2026-12-23T02:37Z S2 committed (d6a16047c, after merging main with step 1 landed as aaa818af): the quiet time from the first refused call; a kept app's waiting start goes on windowless at its end; a start with no call for an app that is not kept opens nothing and waits the same; changes.md and opens.md say it, with the step 1 New line.
+  - Checks: from-bus.no-call-opens-nothing, no-call-then-taken, no-launch.{by-hand,ping,introspect,properties}, quiet-from-first, kept-stub-goes-on.
+  - Remote job 20261223-023744-36b0 started.
+- 2026-12-23T02:40Z S2 job 20261223-023744-36b0 at d6a16047c: 88 PASS / 3 FAIL, kit-core 95/95; all three failures the checks' own.
+  - no-call-opens-nothing read an evaluated note of an earlier start of the same app.
+  - from-bus.refused and quiet-end read the starts and statuses that the new no-launch checks had left on the same app.
+  - The new behaviour passed: no-launch by hand, ping, introspect, properties (NoCall, status 0 at about 2.3 s); quiet-from-first (2045 ms with two refused); kept-stub-goes-on; no-call-then-taken.
+  - Fixed (ac1a9cd7c): an app of their own for the no-launch checks; only new notes counted. Job 20261223-024038-fbce started.
+- 2026-12-23T02:42Z S2 job 20261223-024038-fbce at ac1a9cd7c: passed. kit-core 95/95; addon and typecheck OK; launches 91 PASS / 0 FAIL / 3 UNJUDGED (the real-root lines, as agreed) in 71 s.
+  - ci.md's launches time updated (41baf51b3, docs only). Head 41baf51b3, ready for the hosted run.
+- 2026-12-23T03:21Z The coordinator, 2026-12-23: step 2 landed on main as 310bd8ab (one signed commit, 5 files), on hosted run 51230700509 read by the coordinator: both architectures and macOS green, 0 FAIL, no failed stage.
+  - A start by the bus counts its quiet time from the first refused call; a kept app goes on with no window at its end; an app that is not kept and was started with no launch opens nothing and ends (about 2.3 s in the checks, status 0).
+  - Step 3, the deferred reply, goes on; the OS and apps coordinators are told of the visible change.
+- 2026-12-23T03:23Z Step 2 is on main as 310bd8ab (coordinator, hosted run 51230700509).
+  - Step 3 begun: the deferred-reply patch for the fork, written against the pin 03710ffd, to come under kit/patches/rune/proposed/.
+- 2026-12-23T03:29Z Step 3: the fork patch for a deferred reply is written, kit/patches/rune/proposed/dbus-deferred-reply.patch (4c61b6133), with its note in the patches' README.
+  - Sent to the coordinator to read; asked how the fork commit and the pin are sequenced, and where the dropped-reply case is proven.
+  - Main merged into the branch (358906954), a conflict in kit/docs/changes.md resolved by keeping both entries.
+- 2026-12-23T03:31Z Coordinator (#3513): a check-only job for the patch first, then the fork commit; no unit case in the renderer's suite, the kit checks are the proof.
+  - The patch is now on the fork's b6b84cf9 (pin-2026-12-23a), without the unit case (456a1a82d).
+  - Remote job 20261223-033133-c21f: the fork exported at b6b84cf9 under the slot's build/t584, the patch applied, cargo check of rune-dbus (its own lock) and of kit-backend-rune and kit-node-host with the fork's crates by path; its own target folder, removed at the end.
+- 2026-12-23T03:38Z Check-only job 20261223-033743-61f0 passed: the patch applies cleanly on b6b84cf9; rune-dbus checks (1.6 s); kit-backend-rune and kit-node-host check against the patched fork by path (27.5 s). 43 s in all, 697 MB peak under build/t584, removed.
+  - Two earlier runs were setup faults of the job script (033133-c21f, 033549-93ae), not of the patch.
+  - Sent to the coordinator to read and push to the fork.
+- 2026-12-23T03:39Z The coordinator, 2026-12-23: step 3's patch for the renderer fork (a bus call answered later, from another thread; a reply dropped unsent answers Failed) read whole and accepted as written; on the fork as c1ac1d45, tag pin-2026-12-23b, on top of the blur's opaque-region commit.
+  - The agent's check-only job first showed it compiles against the fork with the backend (43 s, everything it wrote removed).
+  - The unit case was taken out of the patch: the renderer's own suite is never compiled or run by us, so the proof is on our side (a deferred open answered at closing, a judging thread that panics or ends early answering Failed).
+  - Next: the branch's pin moves to it, the kit side is pushed and checked on the build machine; the serving file at that head goes to both outside readers before it lands.

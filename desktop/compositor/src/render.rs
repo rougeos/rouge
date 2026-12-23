@@ -47,6 +47,7 @@ use smithay::{
 
 use smithay::reexports::pixman;
 
+use crate::blur::MaterialDraw;
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
@@ -61,7 +62,7 @@ struct LastFrame(Duration);
 pub const BG: [f32; 4] = [0.16, 0.18, 0.23, 1.0];
 
 smithay::backend::renderer::element::render_elements! {
-    pub OutElems<R> where R: ImportAll + ImportMem + RoundDraw;
+    pub OutElems<R> where R: ImportAll + ImportMem + RoundDraw + MaterialDraw;
     /// The cursor's arrow, the painter's pieces, frames' shadows and corners.
     Memory=MemoryRenderBufferRenderElement<R>,
     /// Clients' surfaces: windows, layers, popups, a cursor surface.
@@ -82,6 +83,8 @@ smithay::backend::renderer::element::render_elements! {
     RoundedLayer=Rounded<Snapped<MemoryRenderBufferRenderElement<R>>>,
     /// The shrink way's picture, composed at the next whole scale (scale.rs).
     Shrunk=ShrunkElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// A surface's material: the blur of what is behind it (blur.rs).
+    Material=crate::blur::MaterialElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
 
 /// The scene's elements for a renderer.
@@ -115,6 +118,14 @@ pub struct SceneInput<'a> {
     pub corners_top: i32,
     /// The grips' tints, when shown (grips_show.rs).
     pub grip_tints: &'a crate::grips_show::Tints,
+    /// Whether surfaces' materials are blurred (material.rs, blur.rs).
+    pub material: bool,
+    /// The window the compositor's own grab moves or resizes (blur.rs, the
+    /// move rule).
+    pub grabbed: Option<&'a Window>,
+    /// The window with the keyboard's focus (its popups' included): its
+    /// materials take part before others' (schedule.rs, `taking_part`).
+    pub focused: Option<Window>,
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -140,6 +151,11 @@ macro_rules! scene_input {
             corners: &$c.desktop_corners,
             corners_top: $c.corners_top(),
             grip_tints: &$c.grip_tints,
+            // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
+            // blur can be tried again on one (schedule.rs, `Health`).
+            material: $c.material_global.drawn || $c.material_global.off_for_failure,
+            grabbed: $c.grab_window.as_ref(),
+            focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
         }
     }};
 }
@@ -229,7 +245,7 @@ pub fn each_in_cursor_tree(surface: &WlSurface, mut f: impl FnMut(&WlSurface, &S
 
 pub fn scene<R>(r: &mut R, s: &SceneInput<'_>) -> Vec<OutElem<R>>
 where
-    R: Renderer + ImportAll + ImportMem + RoundDraw,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = cursor(r, s, s.scale);
@@ -381,6 +397,10 @@ pub struct ShrinkCache {
     /// The enlarging filter of the last passes, and what redraws the whole
     /// output when it changes (`Filters`).
     filters: Filters,
+    /// The materials' kept pictures (blur.rs), beside the shrink way's so
+    /// that every compose is given them.
+    pub blur_gles: crate::blur::Cache<GlesTexture>,
+    pub blur_pixman: crate::blur::Cache<PixmanTexture>,
 }
 
 /// The filter each pass was last drawn with (sharp or not; None: not
@@ -413,6 +433,8 @@ impl Default for ShrinkCache {
             id: Id::new(),
             bag: DamageBag::default(),
             filters: Filters::default(),
+            blur_gles: Default::default(),
+            blur_pixman: Default::default(),
         }
     }
 }
@@ -719,6 +741,9 @@ pub struct Rounded<E> {
     /// Drawn outside the squares only (the dark layer: in the squares the
     /// program darkens what it draws).
     outside_only: bool,
+    /// Where the element is in the frame's pass: a pass that draws it
+    /// elsewhere (the backdrop of a material, blur.rs) moves the cut with it.
+    at: Point<i32, Physical>,
 }
 
 /// The most rectangles of a window's own opaque surfaces kept to hide what
@@ -792,15 +817,21 @@ impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
         opaque_regions: &[Rectangle<i32, Physical>],
         cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
+        // Drawn where the frame's pass has it: the cut as it is; elsewhere,
+        // moved with it.
+        let (dx, dy) = (dst.loc.x.saturating_sub(self.at.x), dst.loc.y.saturating_sub(self.at.y));
+        let mv = |r: Rectangle<i32, Physical>| Rectangle::new((r.loc.x.saturating_add(dx), r.loc.y.saturating_add(dy)).into(), r.size);
+        let clip = RoundClip { rect: mv(self.clip.rect), ..self.clip };
+        let hidden: Vec<Rectangle<i32, Physical>> = self.hidden.iter().map(|h| mv(*h)).collect();
         if self.outside_only {
-            let squares = relative(self.clip.squares(), dst.loc);
+            let squares = relative(clip.squares(), dst.loc);
             let outside = Rectangle::subtract_rects_many(damage.iter().copied(), squares);
             if outside.is_empty() {
                 return Ok(());
             }
             return self.inner.draw(frame, src, dst, &outside, opaque_regions, cache);
         }
-        R::draw_round(&self.inner, frame, src, dst, damage, opaque_regions, &self.clip, &self.hidden, cache)
+        R::draw_round(&self.inner, frame, src, dst, damage, opaque_regions, &clip, &hidden, cache)
     }
 
     fn underlying_storage(&self, _renderer: &mut R) -> Option<smithay::backend::renderer::element::UnderlyingStorage<'_>> {
@@ -963,7 +994,7 @@ pub fn round_program(r: &mut GlesRenderer) -> bool {
 /// The map from a fragment's window coordinates to the output's pixels of
 /// the pass: the inverse of the frame's projection (pixels to clip space)
 /// after the viewport's (clip space to window coordinates); column-major.
-fn fragment_to_pixels(frame: &mut smithay::backend::renderer::gles::GlesFrame<'_, '_>) -> Option<[f32; 9]> {
+pub(crate) fn fragment_to_pixels(frame: &mut smithay::backend::renderer::gles::GlesFrame<'_, '_>) -> Option<[f32; 9]> {
     let vp = frame
         .with_context(|gl| {
             let mut v = [0i32; 4];
@@ -1085,10 +1116,14 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
+            let mut elems = scene(r, s);
+            if let Some(px) = pass_px(s) {
+                crate::blur::prepass_gles(r, &mut elems, s.scale, px, &mut cache.blur_gles);
+            }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
-            return Composed { elems: scene(r, s), inner: None, failed: None, whole };
+            return Composed { elems, inner: None, failed: None, whole };
         }
-        Err(e) => return fallback(r, s, cache, e, screen),
+        Err(e) => return fallback_gles(r, s, cache, e, screen),
     };
     let inner_size: Size<i32, BufferCoords> = plan.picture.into();
     let made = (|| -> Result<(GlesTexture, RenderElementStates), String> {
@@ -1097,8 +1132,9 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
             cache.age = 0;
         }
         let mut tex = cache.gles.clone().ok_or("no picture")?;
+        let mut inner = content(r, s, s.scale);
+        crate::blur::prepass_gles(r, &mut inner, s.scale, (inner_size.w, inner_size.h).into(), &mut cache.blur_gles);
         inner_filter(r, s, cache);
-        let inner = content(r, s, s.scale);
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
             let tracker = cache.tracker.as_mut().ok_or("no tracker")?;
@@ -1115,8 +1151,36 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
             elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None, whole }
         }
-        Err(e) => fallback(r, s, cache, e, screen),
+        Err(e) => fallback_gles(r, s, cache, e, screen),
     }
+}
+
+/// The pass's size in pixels at the output's own scale (the materials' bound).
+fn pass_px(s: &SceneInput<'_>) -> Option<Size<i32, Physical>> {
+    s.output.current_mode().map(|m| s.output.current_transform().transform_size(m.size)).filter(|z| z.w > 0 && z.h > 0)
+}
+
+/// `fallback` with the materials' pictures (OpenGL ES).
+fn fallback_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<GlesRenderer> {
+    let mut c = fallback(r, s, cache, why, screen);
+    if let Some(px) = pass_px(s) {
+        let outer = s.output.current_scale().fractional_scale();
+        crate::blur::prepass_gles(r, &mut c.elems, outer, px, &mut cache.blur_gles);
+        // The prepass sets its own filters: the pass's again.
+        outer_filter(r, s, cache, outer, true, false);
+    }
+    c
+}
+
+/// `fallback` with the materials' pictures (pixman).
+fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<PixmanRenderer> {
+    let mut c = fallback(r, s, cache, why, screen);
+    if let Some(px) = pass_px(s) {
+        let outer = s.output.current_scale().fractional_scale();
+        crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
+        outer_filter(r, s, cache, outer, true, false);
+    }
+    c
 }
 
 /// `compose_gles` for pixman.
@@ -1133,10 +1197,14 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         Ok(Some(v)) => v,
         Ok(None) => {
             cache.clear();
+            let mut elems = scene(r, s);
+            if let Some(px) = pass_px(s) {
+                crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
+            }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
-            return Composed { elems: scene(r, s), inner: None, failed: None, whole };
+            return Composed { elems, inner: None, failed: None, whole };
         }
-        Err(e) => return fallback(r, s, cache, e, screen),
+        Err(e) => return fallback_pixman(r, s, cache, e, screen),
     };
     let inner_size: Size<i32, BufferCoords> = plan.picture.into();
     let made = (|| -> Result<(PixmanTexture, RenderElementStates), String> {
@@ -1166,8 +1234,9 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         //   again or dropped, so the pixels are neither freed nor drawn
         //   into while it lives.
         let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
+        let mut inner = content(r, s, s.scale);
+        crate::blur::prepass_pixman(r, &mut inner, s.scale, (w as i32, h as i32).into(), &mut cache.blur_pixman);
         inner_filter(r, s, cache);
-        let inner = content(r, s, s.scale);
         let (damage, states) = {
             let mut img = image()?;
             let mut target = r.bind(&mut img).map_err(|e| format!("{e:?}"))?;
@@ -1185,7 +1254,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
             elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None, whole }
         }
-        Err(e) => fallback(r, s, cache, e, screen),
+        Err(e) => fallback_pixman(r, s, cache, e, screen),
     }
 }
 
@@ -1193,7 +1262,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
 /// output's own scale, and the reason given back (the way becomes exact).
 fn fallback<R>(r: &mut R, s: &SceneInput<'_>, cache: &mut ShrinkCache, why: String, screen: bool) -> Composed<R>
 where
-    R: Renderer + ImportAll + ImportMem + RoundDraw,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     cache.clear();
@@ -1227,7 +1296,7 @@ fn shrink_sizes(s: &SceneInput<'_>) -> Result<Option<(f64, crate::scale::ShrinkP
 /// The pointer, at a scale.
 fn cursor<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
 where
-    R: Renderer + ImportAll + ImportMem + RoundDraw,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
@@ -1286,7 +1355,7 @@ where
 /// Everything but the pointer, front to back, at a scale.
 fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
 where
-    R: Renderer + ImportAll + ImportMem + RoundDraw,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut out = Vec::new();
@@ -1313,6 +1382,12 @@ where
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
             out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
+            // A layer's material behind it (its popups' are not drawn yet).
+            if s.material
+                && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), crate::blur::parts_px(l.wl_surface(), loc, scale), None)
+            {
+                out.push(OutElems::Material(m));
+            }
         }
     };
     for l in &overlay {
@@ -1366,9 +1441,16 @@ where
             continue;
         }
         let render_loc = (origin - out_geo.loc).to_physical_precise_round(scale);
-        match frame.filter(|f| f.draws()) {
+        // A window with a material and no frame of ours is drawn the framed
+        // way, with nothing of a frame, so that its material has its place.
+        let bare = crate::frames::Frame::default();
+        let frame = match frame.filter(|f| f.draws()) {
+            None if s.material && has_material(w) => Some(&bare),
+            f => f,
+        };
+        match frame {
             None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale),
+            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
         }
     }
     if front_full {
@@ -1404,6 +1486,7 @@ fn desktop_corners(s: &SceneInput<'_>, scale: f64) -> Vec<crate::corners::Piece>
 /// A framed window, front to back: its popups, its bar, a stuck window's
 /// spinner, its corners, a stuck window's dark layer, its surfaces cut to
 /// its body (or whole), its shadow.
+#[allow(clippy::too_many_arguments)]
 fn window_framed<R>(
     r: &mut R,
     out: &mut Vec<OutElem<R>>,
@@ -1412,8 +1495,11 @@ fn window_framed<R>(
     rel: Point<i32, Logical>,
     origin: Point<i32, Logical>,
     scale: f64,
+    material: bool,
+    grabbed: bool,
+    focused: bool,
 ) where
-    R: Renderer + ImportAll + ImportMem + RoundDraw,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let Some(tl) = w.toplevel() else { return };
@@ -1431,11 +1517,38 @@ fn window_framed<R>(
         out.extend(
             render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
         );
+        // A popup's material behind it: what is behind it may be its
+        // window, another window or the desktop (blur.rs).
+        if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), crate::blur::parts_px(popup.wl_surface(), at, scale), None) {
+            m.grabbed = grabbed;
+            if focused {
+                m.rank = m.rank.min(1);
+            }
+            out.push(OutElems::Material(m));
+        }
     }
     // Every part of the window on the pixels the one rule gives it, from
     // its surfaces' origin (frames.rs, `snap`; T352).
     let anchor = rel + origin;
     let placed = |at: Rectangle<i32, Logical>| crate::frames::place(render_loc, anchor, at, scale);
+    // The window's own material, behind its shadow (which is then not in
+    // its backdrop), cut by its rounded outline; none when fullscreen (no
+    // outline, and nothing of the desktop behind it to show).
+    let own = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
+        if !material || f.backdrop.is_some() {
+            return None;
+        }
+        let outline = f.outline.map(|(rect, radius, bottom_only)| {
+            let r = (radius as f64 * scale) as f32;
+            crate::blur::PxPart::new(placed(rect), if bottom_only { [0.0, 0.0, r, r] } else { [r; 4] })
+        });
+        let mut m = crate::blur::MaterialElement::new(surface, crate::blur::parts_px(surface, render_loc, scale), outline)?;
+        m.grabbed = grabbed;
+        if focused {
+            m.rank = m.rank.min(1);
+        }
+        Some(m)
+    };
     let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice]| {
         for (buf, src, at) in slices {
             let geo = placed(*at);
@@ -1446,6 +1559,20 @@ fn window_framed<R>(
                 Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
                 Err(e) => tracing::warn!("frame: {e:?}"),
             }
+        }
+    };
+    // The window's material, then its shadow behind it, which its backdrop
+    // leaves out (blur.rs, `skip`).
+    let shadow_behind = |r: &mut R, out: &mut Vec<OutElem<R>>, m: Option<crate::blur::MaterialElement<R::TextureId>>| {
+        let at = m.map(|m| {
+            out.push(OutElems::Material(m));
+            out.len() - 1
+        });
+        let before = out.len();
+        memory(r, out, &f.shadow);
+        let n = out.len() - before;
+        if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
+            m.skip = n;
         }
     };
     memory(r, out, &f.bar);
@@ -1477,7 +1604,7 @@ fn window_framed<R>(
             let geo = placed(*at);
             let src = Rectangle::from_size((1.0, 1.0).into());
             match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, Some(crate::frames::STUCK_DIM), Some(src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo }, clip, was, hidden: Vec::new(), outside_only: true })),
+                Ok(e) => out.push(OutElems::RoundedLayer(Rounded { inner: Snapped { inner: e, geo }, clip, was, hidden: Vec::new(), outside_only: true, at: geo.loc })),
                 Err(e) => tracing::warn!("frame: {e:?}"),
             }
         }
@@ -1502,10 +1629,10 @@ fn window_framed<R>(
                         }
                     }
                 }
-                out.push(OutElems::Rounded(Rounded { inner: e, clip, was, hidden, outside_only: false }));
+                out.push(OutElems::Rounded(Rounded { inner: e, clip, was, hidden, outside_only: false, at }));
             }
         }
-        memory(r, out, &f.shadow);
+        shadow_behind(r, out, own());
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
             out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
@@ -1534,11 +1661,19 @@ fn window_framed<R>(
             out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(OutElems::Crop));
         }
     }
-    memory(r, out, &f.shadow);
+    shadow_behind(r, out, own());
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);
         out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
     }
+}
+
+/// Whether a window or one of its popups has a material set.
+fn has_material(w: &Window) -> bool {
+    let Some(tl) = w.toplevel() else { return false };
+    let surface = tl.wl_surface();
+    crate::material::rects_of(surface).is_some_and(|p| !p.is_empty())
+        || PopupManager::popups_for_surface(surface).any(|(p, _)| crate::material::rects_of(p.wl_surface()).is_some_and(|p| !p.is_empty()))
 }
 
 /// What the control socket reports as the frame log.
@@ -1647,9 +1782,31 @@ impl Comp {
             self.render_after(wait);
             return;
         }
+        self.backend.set_material_held(self.grab_window.is_some());
         match &self.backend {
             crate::backend::Backend::Headless(_) => self.render_headless(),
             crate::backend::Backend::Udev(_) => self.render_udev(),
+        }
+        // The materials want another frame (blur.rs: a blur owed, a picture
+        // behind one that changed, a grab's end): the next refresh.
+        if self.backend.material_refresh() {
+            self.dirty = true;
+            self.render_after(frame);
+        }
+        // The blur's programs could not be made, or it failed: the clients are told; and told
+        // again a whole frame after a blur tried again is drawn (schedule.rs, `Health`), a
+        // frame being drawn at each try's time.
+        let failed = self.backend.material_failed();
+        if self.material_global.drawn && failed {
+            self.material_global.set_drawn(false);
+            self.material_global.off_for_failure = true;
+        } else if self.material_global.off_for_failure && !failed {
+            self.material_global.off_for_failure = false;
+            self.material_global.set_drawn(true);
+        }
+        if let Some(wait) = self.backend.material_retry_in() {
+            self.dirty = true;
+            self.render_after(wait.max(frame));
         }
     }
 
@@ -1834,7 +1991,7 @@ impl Comp {
 /// from the top. Used for the control socket's picture.
 pub fn snapshot<R, T>(r: &mut R, size: Size<i32, Physical>, scale: f64, elems: &[OutElem<R>]) -> Result<Vec<u8>, String>
 where
-    R: Renderer + ImportAll + ImportMem + RoundDraw + Offscreen<T> + Bind<T> + ExportMem,
+    R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw + Offscreen<T> + Bind<T> + ExportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut buf: T = r.create_buffer(Fourcc::Abgr8888, (size.w, size.h).into()).map_err(|e| format!("buffer: {e:?}"))?;

@@ -20,8 +20,8 @@
 //!   caller's, the rate, the body's size, then the arguments, the platform data last. A refusal
 //!   is answered as an error named by the refusal. An accepted call becomes a launch event
 //!   ([`crate::launches::deliver`]).
-//! - [`release`]: at the start of `closing` (and at the end of a start by the bus whose calls were
-//!   all refused, [`first_call`]) the gate shuts: every call from then on is answered
+//! - [`release`]: at the start of `closing` (and at the end of a start by the bus of an app that is
+//!   not kept, whose calls were all refused or that had none, [`first_call`]) the gate shuts: every call from then on is answered
 //!   `com.rougeos.Launch.Ending` at the top of the handler, with nothing of it read or judged, or
 //!   is left unread when the connection closes (the bus then answers its caller `NoReply`). Then
 //!   the name is let go, and what the bus had already routed here is read for at most
@@ -74,8 +74,9 @@ const RELEASE_WITHIN: Duration = Duration::from_millis(50);
 /// ROOT_READ_WITHIN (kit_core::launch); the judging of an open, JUDGE_WITHIN.
 const FIRST_CALL_WITHIN: Duration = Duration::from_millis(250);
 /// How long a start by the bus whose calls were all refused stays, serving its name with none of
-/// the app's code run, after the last of them: a call taken meanwhile is its first launch; with
-/// none, it ends. It is no less than the unit's whole start-limit interval
+/// the app's code run, from the first of them (T584: later ones do not move it): a call taken
+/// meanwhile is its first launch; with none, an app that is not kept ends, and a kept app goes on
+/// windowless. It is no less than the unit's whole start-limit interval
 /// (StartLimitIntervalSec=60 for a kept app, service-files.mjs; systemd's default 10 s for the
 /// others; a test there reads both numbers), so refused calls cannot spend the start limit: a
 /// start they cause outlives the interval it began in, and while it lives a valid call goes to
@@ -177,11 +178,14 @@ struct Shared {
 enum First {
     /// No call has come.
     Waiting,
-    /// A call has come and is being judged: only its outcome decides.
-    Came,
+    /// A call has come and is being judged: only its outcome decides. With the instant the quiet
+    /// time began, when one had (an earlier call refused, or none within FIRST_CALL_WITHIN).
+    Came(Option<Instant>),
     /// One was taken: its launch is the app's first.
     Taken,
-    /// Every call so far was refused, the last at this instant.
+    /// No call so far was taken, and the quiet time began at this instant: the first refused call,
+    /// or the end of FIRST_CALL_WITHIN with none for an app that is not kept (T584). Later
+    /// refused calls never move it, so no client can keep the start from its end.
     Refused(Instant),
     /// The start went on without one: later calls are ordinary.
     Over,
@@ -194,8 +198,13 @@ impl Shared {
     fn came(&self) -> bool {
         let (lock, cv) = &self.first;
         let mut first = lock.lock().unwrap();
-        if matches!(*first, First::Waiting | First::Refused(_)) {
-            *first = First::Came;
+        let quiet_from = match *first {
+            First::Waiting => Some(None),
+            First::Refused(at) => Some(Some(at)),
+            _ => None,
+        };
+        if let Some(quiet_from) = quiet_from {
+            *first = First::Came(quiet_from);
             cv.notify_all();
             return true;
         }
@@ -206,8 +215,8 @@ impl Shared {
     fn decided(&self, is_taken: bool) {
         let (lock, cv) = &self.first;
         let mut first = lock.lock().unwrap();
-        if *first == First::Came {
-            *first = if is_taken { First::Taken } else { First::Refused(Instant::now()) };
+        if let First::Came(quiet_from) = *first {
+            *first = if is_taken { First::Taken } else { First::Refused(quiet_from.unwrap_or_else(Instant::now)) };
             if !is_taken {
                 self.refused.fetch_add(1, Ordering::AcqRel);
             }
@@ -435,13 +444,21 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
 }
 
 /// A start by the bus waits for its first launch. A call taken is it. With no call within
-/// FIRST_CALL_WITHIN (a start by hand), `otherwise` is. Once a call has come only its outcome
-/// decides: a call refused is answered, and the start stays, serving its name with none of the
-/// app's code run, until QUIET_FOR has passed with no call; one taken meanwhile is its first
-/// launch, and with none it lets its name go and ends (`Claim::Answered`). With KIT_TRACE_LAUNCH,
-/// one line says when the first call came after the name was owned, and what became of the start.
+/// FIRST_CALL_WITHIN, a kept app (`otherwise` None: its unit starts it windowless) goes on as a
+/// start with none, as at sign-in; an app that is not kept (`otherwise` its activate) opens
+/// nothing (T584): its start may have been made for a message that is no launch (a ping, an
+/// introspection, which the bus library answers without a handler of ours), or by hand, and it
+/// waits as a start whose calls were refused does. Once a call has come only its outcome decides:
+/// a call refused is answered. Then the start stays, serving its name with none of the app's code
+/// run, until QUIET_FOR has passed from the first refused call (or from the end of the first
+/// wait), however many come after it; a call taken meanwhile is its first launch. At the end, a
+/// kept app goes on as a start with none: a start of it with no window that met this one meanwhile
+/// is then true. An app that is not kept lets its name go and ends (`Claim::Answered`). With
+/// KIT_TRACE_LAUNCH, one line says when the first call came after the name was owned, and what
+/// became of the start.
 fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> Claim {
     let quiet_for = quiet_for();
+    let is_kept = otherwise.is_none();
     let (lock, cv) = &shared.first;
     let first = lock.lock().unwrap();
     let (mut first, _) = cv.wait_timeout_while(first, FIRST_CALL_WITHIN, |f| *f == First::Waiting && !shared.gone.load(Ordering::Acquire)).unwrap();
@@ -458,13 +475,16 @@ fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> 
         }
     };
     if *first == First::Waiting {
-        *first = First::Over;
-        drop(first);
-        trace("Over");
-        if let Some(l) = otherwise {
-            crate::launches::deliver(l);
+        if is_kept || shared.gone.load(Ordering::Acquire) {
+            *first = First::Over;
+            drop(first);
+            trace("Over");
+            if let Some(l) = otherwise {
+                crate::launches::deliver(l);
+            }
+            return Claim::First;
         }
-        return Claim::First;
+        *first = First::Refused(Instant::now());
     }
     loop {
         let is_gone = shared.gone.load(Ordering::Acquire);
@@ -474,7 +494,7 @@ fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> 
                 trace("Taken");
                 return Claim::First;
             }
-            First::Came if !is_gone => first = cv.wait_while(first, |f| *f == First::Came && !shared.gone.load(Ordering::Acquire)).unwrap(),
+            First::Came(_) if !is_gone => first = cv.wait_while(first, |f| matches!(f, First::Came(_)) && !shared.gone.load(Ordering::Acquire)).unwrap(),
             First::Refused(at) if !is_gone && at.elapsed() < quiet_for => {
                 let rest = quiet_for.saturating_sub(at.elapsed());
                 first = cv.wait_timeout_while(first, rest, |f| *f == First::Refused(at) && !shared.gone.load(Ordering::Acquire)).unwrap().0;
@@ -482,11 +502,22 @@ fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> 
             _ => break,
         }
     }
-    // Quiet: the start ends as a closing does (T579), with none of the app's code run. The gate
-    // is shut while the outcome is still held, so that no call is taken from here on: every call
-    // from then on, one the bus had routed before the release included, is answered `Ending`
-    // with nothing of it judged (our launcher sends it again, to the next process). Then the name
-    // goes, what was routed is read (`drain`), and the start ends with status 0.
+    let outcome = if shared.refused.load(Ordering::Acquire) == 0 { "NoCall" } else { "Refused" };
+    // Quiet, a kept app: it goes on as a start with none, windowless. Calls from here on are
+    // ordinary launches of the running app. Its serving thread gone, it has no name to serve, and
+    // ends as below.
+    if is_kept && !shared.gone.load(Ordering::Acquire) {
+        *first = First::Over;
+        drop(first);
+        trace("Kept");
+        return Claim::First;
+    }
+    // Quiet, an app that is not kept: the start ends as a closing does (T579), with none of the
+    // app's code run. The gate is shut while the outcome is still held, so that no call is taken
+    // from here on: every call from then on, one the bus had routed before the release included,
+    // is answered `Ending` with nothing of it judged (our launcher sends it again, to the next
+    // process). Then the name goes, what was routed is read (`drain`), and the start ends with
+    // status 0.
     //
     // The signals first: the manager's stop that follows the release is this ending, under way
     // (closing.rs), so its handler is in place before anything can let the name go.
@@ -504,7 +535,7 @@ fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> 
             within.as_millis()
         );
     }
-    trace("Refused");
+    trace(outcome);
     Claim::Answered
 }
 

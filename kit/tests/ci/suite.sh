@@ -31,6 +31,11 @@ build)
   stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES='test-hooks kit-backend-rune/overlay-surfaces' crates/node-host/build-addon.sh \
     && cargo build --release -p vinput && cargo build --release -p kit-backend-rune --example scroll_trace \
     && ls -la target/addon/kit_node_host.node target/release/vinput target/release/examples/scroll_trace" || failed=1
+  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
+  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
+  # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
+  stage system-helper "cd system && cargo build --release --locked -q && install -m 755 target/release/kit-system ../target/addon/kit-system \
+    && ls -la ../target/addon/kit-system" || failed=1
   # What the unit job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;

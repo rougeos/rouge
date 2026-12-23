@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T02:31Z
+updated: 2026-12-23T03:34Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
 
 ## Done when
 
-- [ ] A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
+- [x] A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
 - [ ] The owner has seen a real window whose chrome shows the wallpaper through, and said whether it is right
-- [ ] Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask
+- [x] Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask
 
 ## Log
 
@@ -306,3 +306,40 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - unfit pictures dropped before any blur; a short read-back is a failed blur;
   - without counts only a cap's turning away; nothing admitted while off; a picture from another region is stale.
   - Each with a unit case or a check line. Job 20261223-023104-3231: unit cases, the materials step at all, 2 and 4 CPUs, clippy, the whole check.
+- 2026-12-23T02:57Z Job 20261223-023104-3231 at 8962534e8:
+  - unit cases 133 of 133; clippy clean; the materials step 111 passed, 1 failed on each painter, the same at all, 2 and 4 CPUs.
+  - The one failure: the failing case read admitted (1) before the frame the turning off asks for had run: a race in the check, fixed (5109bfa5b).
+  - Reads, 32 thin full-width materials blurred every frame at 800x600: pixman about 24 ms a whole frame, OpenGL ES on llvmpipe 88 to 99 ms, 32 blurs a frame.
+  - The whole check exit 1 for that one case only, 2604 passes.
+  - Then 85e332be8 (the off transition asks its frame whatever was told) and job 20261223-025750-bd96: unit cases and the materials step.
+- 2026-12-23T03:15Z The probe's panics placed: all six (three a painter) follow the last case of the cursor_pictures step, a cursor whose pool is cut, which expects the compositor to end the probe with a protocol error; none in the materials step. The probe now ends there without a panic, said as such (c227518de). Job 20261223-031306-9207: cursor_pictures and materials, both painters, 298 passed, 0 failed, 0 panics.
+- 2026-12-23T03:17Z Merged origin/main (T583, ef3e554d) into the branch: 68a09c3fc, signed, [skip ci].
+  - The one conflict was the check's list of steps: both T583's desktop_press and popup_keyboard and the materials step are kept.
+  - The probe client holds both changes: T583's keyboard commands and the cut cursor's expected end.
+  - Remote job 20261223-031746-0390 on the merged tree: unit cases, clippy, and materials, cursor_pictures, popup_grabs and popup_keyboard on both painters.
+- 2026-12-23T03:21Z Job 20261223-031746-0390 on the merged head 68a09c3fc:
+  - Unit cases 133 of 133; clippy clean.
+  - materials, cursor_pictures, popup_grabs and popup_keyboard on both painters: 368 passed, 0 failed, 0 panics, steps exit 0.
+  - The job's own exit 1 is my script's last grep finding no panic (the remote shell's pipefail), after every result was printed; it skipped the removal of the job's three logs under build/t530-* on its slot.
+- 2026-12-23T03:21Z The coordinator, 2026-12-23: the six fixes, the off-transition fix and the merge of main are on the branch (68a09c3f); on the merged tree the agent's job passed the unit cases (133), the lint, and the materials, cursor, and popup steps on both painters (368 lines, 0 failed). The hosted compositor run is started on that head.
+  - The test client's panics in the whole check's log were the cursor step's case that expects the compositor to end the client; that end is now said as expected, so a panic in the log means a fault.
+  - Measured for the README: 32 thin full-width materials blurred every frame at 800x600 take about 24 ms a frame on the CPU painter and 88 to 99 ms on OpenGL ES over software GL; the real-GPU figure is for the laptop's trial.
+- 2026-12-23T03:22Z The app half is ready to follow the compositor half: kit/t530-material-app merged with the compositor head 68a09c3fc in a local signed commit, 59798acae, not pushed.
+  - Three conflicts, each resolved keeping both sides: the check's list of steps (the compositor head's, a superset), the host's fields (translucent and main's window_focused), and kit/docs/changes.md (the material's entry and main's T570 entries).
+  - The renderer pin is the same on main and on the app half (03710ffd), so host-opaque-region.patch stands as written.
+  - Not built yet: a remote job needs it pushed, which waits for the coordinator's word.
+- 2026-12-23T03:25Z App half: the renderer pin moved to pin-2026-12-23a (b6b84cf9, the coordinator's commit of host-opaque-region on the fork; its diff from 03710ffd matches the proposed patch line for line).
+  - c02bc5d92 on kit/t530-material-app, on top of the merge 59798acae, pushed with [skip ci]. Cargo.toml and the lock name the new revision; the patch file leaves proposed/ with its row updated.
+  - Remote job 20261223-032526-a195 (release only, CARGO_INCREMENTAL=0, kit's target, outputs removed at the end): the compositor's materials step, the backend's unit cases and clippy, and the behaviour parts material, shape and windows against our compositor.
+- 2026-12-23T03:32Z The coordinator, 2026-12-23: the compositor's half landed on main as 3cc024bd (one signed commit, 17 files, 5,228 lines added), from 68a09c3f on hosted compositor run 51236897046 read by the coordinator.
+  - The run: four compositor parts and the touchpad green, 2,679 passes, 0 failed, 0 panics, no failed stage; the materials step 0 failed on both painters, 33 s each.
+  - The worst case the check records, on a hosted runner: 32 thin full-width materials each blurred every frame take a whole frame of 36 ms on the CPU painter and 168 ms on OpenGL ES over software GL. No real-GPU figure yet.
+  - Both outside readers read the cut before it landed; the six fixes from their reading are in it. What is left is T608.
+  - Next: the framework's half (the window prop and the style variant), on the renderer fork's new pin, which holds the opaque-region patch the coordinator read and pushed.
+- 2026-12-23T03:32Z checked: A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
+- 2026-12-23T03:32Z checked: Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask
+- 2026-12-23T03:34Z App half, job 20261223-032526-a195 (c02bc5d92, pin-2026-12-23a): built; the compositor's materials step 114 passed, 0 failed; backend unit cases 24 passed.
+  - clippy exit 101, all five findings in kit-core files the half does not touch (paragraph.rs, picture.rs, style/values.rs, template.rs), under the remote's newer toolchain; the job now lints backend-rune alone (--no-deps).
+  - material: 8 failures, all the check's own. drawn read the stats key seen, which the cut replaced by admitted. divided occludes asked for seen 0, which the cut's one-rectangle cover rule never gives a window behind another (a window's opaque region leaves its corners out). jump: the panel lay over the divided frame's opaque surface, so it showed the frame (white), and the frame count was read as a number from what is a frame log.
+  - Merged origin/main (the compositor half, 3cc024bd) into the app half: 9e428c25a. Fixes in 97895deac: drawn reads admitted; divided checks the window behind costs no blur while hidden; jump has its own root with the panel beside opaque parts; changes.md entry under 2026-12-23. The app half changes no file under desktop/.
+  - Job 20261223-033425-39e9 on 97895deac.
