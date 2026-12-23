@@ -333,9 +333,8 @@ into the image's, whose element names its own features); the popup path runs onl
 `KIT_OVERLAY_SURFACES=1`. It becomes the default only once all of these hold (the coordinator,
 2026-12-22 and 2026-12-23):
 
-- **Screen readers (P2).** With the switch on, a popup menu's items are in no inspect or
-  accessibility tree, so a screen reader cannot read a menu. P2 brings them in, once, in window
-  points, before the switch can ever be the default.
+- **Screen readers (P2):** done on Linux (section 18), which is what the default there waits for. On
+  macOS a popup menu's items are in the inspect tree and are read by no screen reader yet.
 - **The material behind a popup (T530).** On our desktop, the compositor's blur behind a popup's
   region. On macOS the material stays opaque until the owner rules (section 14, item 5).
 - **The safe triangle across surfaces:** done, with a check that moves through it and one that
@@ -419,7 +418,8 @@ submenu, from one title to the next, and the bar hidden with its menu open.
 
 ## 18. Screen readers (T535, P2): the design
 
-Accepted by the coordinator on 2026-12-23, steps 1 and 2 first; nothing of it is built yet. What it says of the renderer was read in its code, at the version
+Accepted by the coordinator on 2026-12-23. Steps 1 and 2 are built and checked on Linux (hosted job
+gh-51404826743); step 3, macOS, is not begun. What it says of the renderer was read in its code, at the version
 that holds `popup-of-layer`. macOS is the part known least.
 
 **What is missing.** A popup has a runtime of its own, and with it a tree of its nodes. Nothing hands
@@ -437,9 +437,25 @@ accessibility adapter made without one, as every shell surface of ours does. A p
   window's state lent to it (P1), so a row pressed that way does what a click does.
 - A popup that closes while a reader's press is on its way answers that it is gone. The press is not
   run, on it or on anything else.
+- One gap is accepted (the coordinator, 2026-12-23). The bus answers a press when it arrives, not when
+  the app has run it. A press that arrives just before the popup closes may so be answered as done
+  and not be run. To close the gap, every answer would have to wait for the app.
 - It is told that it has the focus while the popup has the keyboard. Without that a reader hears no
   move from row to row.
 - When no reader is there it costs a check a frame, as a window's does.
+
+**The highlighted row.** A menu's rows take no focus: the column that holds them has the keys. Until
+this work a menu told no reader which row was highlighted, in an ordinary window either. The column
+now names that row as its active one (`aria-activedescendant`), and the reader is told that it has the
+focus.
+
+**A submenu's highlighted row is not told yet.** Its keys come through the first menu, whose list keeps
+the focus, however the submenu was opened. So with the arrows in a submenu, a reader goes on hearing
+the first menu's row. The submenu's rows can be found and pressed.
+
+- In a window it is one tree: the first list can name the submenu's row.
+- In a popup the submenu is a tree of its own on the bus. The renderer has to be told which popup's
+  focus the reader hears.
 
 **macOS.** The adapter there is made from a window of the windowing library, and a popup's panel is
 the renderer's own, with a view of its own. So the adapter needs a second way to be made, from a
