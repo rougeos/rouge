@@ -1174,10 +1174,15 @@ def t_order(v, V, tags, works, set_aside):
            f"{image_digest(v)}, shown as {versions_shown(v)[0]}, kept {kept_of(st)}, set aside {aside_of(st)}, history "
            f"{history_of(st)}")
     retag(ot, "follow")
-    _, out = v.run("rouge-update --auto > /run/b7a.out 2>&1; echo RC=$?; wc -l < /run/b7a.out; cat /run/b7a.out", timeout=600)
+    # This first run after X runs also writes the closing of SET_ASIDE to the
+    # record, with its own line (status only showed it): that line is not
+    # counted, the decision is one line.
+    _, out = v.run("rouge-update --auto > /run/b7a.out 2>&1; echo RC=$?; grep -vc 'is no longer set aside' /run/b7a.out; "
+                   "cat /run/b7a.out", timeout=600)
     lines = re.findall(r"^RC=(\d+)\n\s*(\d+)\n", out, re.M)
     V.note("B7", "older: auto", lines == [("0", "1")] and "older" in out and not staged_image(v),
-           f"follow -> {ot}; rouge-update --auto (exit status and lines {lines}):\n{out}\nstaged {staged_image(v) or 'nothing'}")
+           f"follow -> {ot}; rouge-update --auto (exit status, and lines but the record's closing {lines}):\n{out}\n"
+           f"staged {staged_image(v) or 'nothing'}")
     rc, out = v.run("S=$(date +%s); rouge-update > /run/b7h.out 2>&1; echo RC=$?; "
                     "echo ROOMS=$(journalctl -u rouge-accounts --since @$S --no-pager -o cat | grep -c 'held free'); cat /run/b7h.out",
                     timeout=600)
