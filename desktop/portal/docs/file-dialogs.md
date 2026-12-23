@@ -58,12 +58,17 @@ Files' own bus name, `com.rougeos.Files`, at `/com/rougeos/Files`, the interface
 ```
 Choose (s id, s kind, a{sv} request) -> (s outcome, a{sv} answer)
 Close  (s id)
-Alive  () -> (a(sb) requests)
+Alive  () -> (a(su) requests)
 ```
 
 - **`Choose`** is answered when the person is done, or when Files cannot go on. It opens no ordinary window and is no launch.
 - **`Close`** takes the dialog away, or keeps it from appearing. Answered at once, also for an id that is not known.
-- **`Alive`** gives the requests Files holds, and for each whether **the person has the dialog**: its first picture is on the screen, and the dialog is up. That stays so while it reads a folder, matches a filter, or `pinChoice` compares: the person can cancel. If not, Files is at work on it: it prepares the dialog, or hands over a choice. The app's own code answers, not the framework's bus thread, and first once Files is ready to take requests.
+- **`Alive`** gives every request that Files has been sent and has not answered, and for each a number: where it is.
+  - 0: Files prepares the dialog. Nothing is on the screen yet, or Files has not begun.
+  - 1: the person has the dialog. Its first picture is on the screen, and it is up. That stays so while it reads a folder, matches a filter, or `pinChoice` compares: the person can cancel.
+  - 2: Files hands over. The dialog has closed, and the answer is on its way. If it was not taken and the dialog comes back, it is 1 again.
+  - Files' own code says only whether the person has the dialog. The framework's half says 2 for a no once `pinChoice` was called for the request, or once it has said 1 for it. One word for "not yet" and "not any more" hid a dialog that was confirmed between two questions (found by an outside reader).
+  - The app's own code answers, not the framework's bus thread, and first once Files is ready to take requests. When that code breaks off, the framework's half answers with what it knows itself.
 - **The id** is text that is never used twice: a random part made when the service starts, and a number. Files compares it whole and reads nothing in it.
 
 **None of the three starts Files.** The service has the bus start it first and waits until it owns its name. Files is then one connection, the name's owner at that moment, and every message of the request goes to that connection, marked not to start anything. If the name gets another owner, that Files has ended. So a request that is closed while Files starts was never sent.
@@ -103,7 +108,8 @@ Alive  () -> (a(sb) requests)
 - **Several names to save (`SaveFiles`) are not offered at first** (decided, the kit coordinator): the front end can lose which answer belongs to which name (section 2). The service ends such a request at once. When it comes, the folder that the app names in it is dropped, for every app.
 - **The whole place of a save is on the screen**, before the person confirms, when the app named the folder (decided, the kit coordinator). A name alone does not say that a file would go to a folder of settings.
 - **No key and no click confirms in the first 500 ms** (decided, the kit coordinator) after the dialog is shown, and again after it gets the keyboard without a press on it. A key that was already down does not count. Otherwise an app could wait for a Return in its own window, ask, and have the next Return confirm a dialog nobody has seen.
-- **The whole message is at most 512 KB,** whatever the single limits add up to. That is kept where a message is read from the bus, by the length in its first 16 bytes: a longer one is read past without being kept, and gets an error. Our bus library would hold up to 128 MB first (read), and it lets us put that reading in its place (read).
+- **The arguments of a message are at most 512 KB,** whatever the single limits add up to. This service keeps to that where a message is read from the bus, by the length in its first 16 bytes: a longer one is read past without being kept, and gets an error. Our bus library would hold up to 128 MB first (read), and it lets us put that reading in its place (read). The header has the same limit by itself; past it nobody can be answered, for the header says who asked. The framework's half refuses arguments past the limit too.
+- **The answer to the front end has no such limit.** It can be some 13 MB: 1,000 addresses, in which each byte of a path can be three.
 
 ### The answer
 
@@ -162,7 +168,7 @@ The asking app is told the same for all that end it. The log says which one it w
 
 - **What has changed is never part of a choice.** `pinChoice` gives a choice only when nothing changed. Otherwise it says what did, and gives none. To go on with what is there now, Files asks for its identity again and calls once more. So a changed item cannot slip through because nobody looked at the list. *(A change to T625's types.)*
 - **A new name that is there by now** counts as changed.
-- **`pinChoice` has the look's times** (below): 5 seconds in which no item was done, and 30 in all. One try at a time for one mount, and the next waits its turn: two dialogs confirmed at the same moment on one disk are no fault. Past them the dialog says that the folder does not answer, and stays. Until then it shows that it is at work, and can be canceled.
+- **`pinChoice` has the look's times** (below), counted in the same steps: 5 seconds in which it got no further, and 30 in all. One try at a time for one mount, and the next waits its turn: two dialogs confirmed at the same moment on one disk are no fault. Past them the dialog says that the folder does not answer, and stays. Until then it shows that it is at work, and can be canceled.
 - **One choice for a request at a time.** `pinChoice` belongs to its request. A second attempt closes the folder of the first at once, though the dialog stays open, and a result that comes late never takes the place of a newer one. Files can also give a choice back without a new one.
 - **Where nothing proves which file it is** (FAT, exFAT, network folders, FUSE), the choice goes on: "cannot tell" is not "changed" (decided, the kit coordinator). Stopping would refuse every file on a USB stick.
 - **From the selection on, and not before** (decided, the kit coordinator): what a person chose is what they selected, not what was drawn before that. Taking the identity of every row as the folder is listed would cover that time too. It is done only if a folder of 10,000 rows shows that it costs nothing one can see.
@@ -185,7 +191,7 @@ If one of these fails, the whole request ends with an error. An answer is never 
 **How the look is made:**
 
 - **It runs on a thread of its own,** and so does every other question to a disk. If no thread can be had, the request ends with an error; nothing else does.
-- **It ends after 5 seconds in which no item was done,** and after 30 in all. So 1,000 files on a slow network folder have their time, and a dead one is found out. When the request ends, the look stops before its next item.
+- **It ends after 5 seconds in which it got no further,** and after 30 in all. The folder is one step, and then each item. So 1,000 files on a slow network folder have their time, and a dead one is found out. When the request ends, the look stops before its next item.
 - **One look at a time for one mount,** and four in all. The mount's number is read from the kernel, without asking the disk. The next one waits its turn, as long as the one before it gets on; its own 30 seconds run meanwhile. When that one stands still for 5 seconds, what waits behind it ends too, and from then on every further look there ends at once with an error, until the disk answers.
 - **When all four stand still, every further look ends at once with an error,** also for a good disk, until one of the dead ones answers. A thread that waits for a disk cannot be taken back. This is accepted: it takes four dead disks at the same time, and the settings portal goes on.
 - **`writable`** is yes when the person can write every chosen file, unless the app says that it only shows files (D239). That word (`X-Rouge-OpensReadOnly`) is in the app's installed entry. The service reads it as the request begins, off the main thread and with the same limits. No entry: the app has not said it. An entry that cannot be read, or not by the time of the answer: reading only.
@@ -224,13 +230,15 @@ The service keeps one record for each request, in one place, changed by one task
 | **No answer to `Alive` for 15 s** | | error, for all requests of this Files | the same | goes on |
 | **`Alive` answers without it for 15 s** | | error, for this one alone | the same | goes on |
 | **The look before it at the same disk stands still** | | | | error, at once |
-| **Too long** | 30 s from the request to the shown dialog, in all: error | the same; 10 s when it hands over a choice | never: the person may take an hour | 5 s with no item done, 30 s in all: error |
+| **Too long** | 30 s from the request to the shown dialog, in all: error | the same; 10 s when it hands over a choice | never: the person may take an hour | 5 s with no step done, 30 s in all: error |
 
 **When a request ends, all of it goes:** the front end's call is answered, the waiting `Choose` is given up, descriptors are closed, and the request's path is free again. If Files had it and did not end it itself, Files gets `Close`.
 
 **Files is ready** when it has answered `Alive` for the first time, not when it has its name. If the bus says at once that it cannot start Files, the request ends at once.
 
 **After `Ending`,** the service notes which connection said it and waits until that one has lost the name. Only then does it have the bus start Files: earlier, the bus would find the old one still there and start nothing. The answer and the loss of the name can come in either order.
+
+**`Ending` can be said to `Alive` too,** by a Files that quits with the question open. It counts the same for what waits, and what Files has gets answers of its own. Any other error to `Alive` from a Files that has said `Ending` ends nothing.
 
 **It is not waited for without end.** One that still has its name after 5 seconds is asked again: a person can take back that they quit it.
 
@@ -242,13 +250,17 @@ The service keeps one record for each request, in one place, changed by one task
 **And in every state:**
 
 - **The bus calls `Choose` and `Alive` carry no time limit,** and that is said in the code: bus libraries commonly end a call after 25 seconds by themselves. What ends a request is this table alone.
-- **`Alive` is asked every 5 seconds,** one question at a time, and only while a request waits. Before the 30 or the 10 seconds of the table end a request, it is asked once more and has 2 seconds to answer: a dialog shown in the last moment counts (found by Apps).
+- **`Alive` is asked every 5 seconds,** one question at a time, and only while a request waits.
+- **Before the 30 or the 10 seconds of the table end a request, it is asked once more** and has 2 seconds to answer: a dialog shown in the last moment counts (found by Apps). That question goes out also while another one is open, for the answer to an older one says how it was then. So Files can have 17 of them at most, and an answer to one counts for those before it.
+- **The 10 seconds begin** when the service first hears a 2, whatever it heard before.
+- **`Close` goes to the connection that has the request,** also when Files' name is another one's by now.
 - **`Close` can come right behind its request,** on another interface and another path. So both go through one place, in the order they arrive, and no object is made for a request. A request's path is free for the next one as soon as `Close` is answered.
 - **The front end's call is always answered,** also after `Close`, so that nothing waits there.
 - **At most** 8 requests for one app and 16 in all. All apps with no id share one app's part. One more ends at once.
 - **An app that asks too often is refused at once,** without Files: more than 4 requests at a stroke, then more than one a second. So one app cannot keep Files or this service busy with requests it closes again.
 - **When this service ends,** the front end tells the apps, and Files sees the name go and closes its dialogs. A request does not survive a restart of the service.
 - **Before the session is up,** or after it, there is nobody to choose: Files cannot start, and the request ends as a start that failed.
+- **A bus that takes nothing for 10 seconds** ends this program, and it is started again. Until then nothing of it could go on: no answer, no end, no question.
 - **The other interfaces go on.** This one has its own task and its own state, and shares no lock with the settings portal. All that waits (Files, the disk) is off the thread that answers. That is one thread, as today.
 
 ## 7. When it ends without a file

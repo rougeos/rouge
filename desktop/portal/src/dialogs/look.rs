@@ -83,6 +83,7 @@ impl Choice {
     /// Runs on a thread of its own.
     pub fn look(self, progress: &Progress) -> Result<Found, &'static str> {
         let path = self.path()?;
+        progress.step();
         let (mut uris, mut is_writable) = (Vec::with_capacity(self.items.len()), true);
         for (name, there) in &self.items {
             if progress.is_stopped() {
@@ -165,7 +166,8 @@ fn uri(path: &Path) -> String {
     uri
 }
 
-/// How far a look is, for the side that waits for it.
+/// How far a look is, for the side that waits for it: the folder is one step, and each item. Files
+/// counts its own look in the same way.
 #[derive(Debug, Default)]
 pub struct Progress {
     done: AtomicU32,
@@ -252,7 +254,10 @@ mod tests {
     fn plain_files_are_given_in_order() {
         let folder = Folder::new("order");
         let [b, a] = ["b #1?%.txt", "a"].map(|name| folder.file(name));
-        let found = folder.look(Kind::Open, &[(b"b #1?%.txt", there(&b)), (b"a", there(&a))]).expect("both");
+        let items = vec![(b"b #1?%.txt".to_vec(), there(&b)), (b"a".to_vec(), there(&a))];
+        let progress = Progress::default();
+        let found = Choice { folder: folder.open(), items, is_save: false, mount: 0 }.look(&progress).expect("both");
+        assert_eq!(progress.done(), 3, "the folder is a step, and each item");
         let start = uri(&folder.0);
         assert_eq!(found, Found { uris: vec![format!("{start}/b%20%231%3F%25.txt"), format!("{start}/a")], is_writable: true });
     }

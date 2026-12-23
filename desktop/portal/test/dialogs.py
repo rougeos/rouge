@@ -21,9 +21,11 @@ FILES, FILES_PATH = "com.rougeos.Files", "/com/rougeos/Files"
 DIALOGS = Gio.DBusNodeInfo.new_for_xml("""<node><interface name="com.rougeos.FileDialogs1">
 <method name="Choose"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/>
 <arg type="s" direction="out"/><arg type="a{sv}" direction="out"/></method>
-<method name="Close"><arg type="s" direction="in"/></method><method name="Alive"><arg type="a(sb)" direction="out"/></method>
+<method name="Close"><arg type="s" direction="in"/></method><method name="Alive"><arg type="a(su)" direction="out"/></method>
 </interface></node>""").interfaces[0]
 ERROR = "com.rougeos.FileDialogs1.Error."
+# Where Files is with a request: it prepares the dialog, the person has it, it hands over the choice.
+PREPARING, PERSON, HANDING_OVER = 0, 1, 2
 BUS = ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus")
 DONE, CANCELED, ENDED = 0, 1, 2
 # What is told at once, on a machine busy with the other steps.
@@ -36,7 +38,7 @@ class Dialog:
 
     def __init__(self, files, arguments, invocation):
         self.id, self.kind, self.details = arguments.unpack()
-        self.files, self.invocation, self.has_person, self.is_open = files, invocation, files.shows, True
+        self.files, self.invocation, self.at, self.is_open = files, invocation, PERSON if files.shows else PREPARING, True
 
     def end(self, outcome, answer=None, folders=()):
         """The answer; `folders` are paths, opened as Files does, or open already."""
@@ -80,7 +82,7 @@ class Files:
     def __init__(self, desk, shows=True, is_silent=False, refusal=None, error=None):
         self.shows, self.is_silent, self.refusal, self.error = shows, is_silent, refusal, error
         self.dialogs, self.closed, self.heard, self.waiting, self.lost = [], [], [], [], set()
-        self.misses_close = False
+        self.misses_close, self.held = False, None
         self.connection = desk.bus.connect()
         self.connection.register_object(FILES_PATH, DIALOGS, self.take, None, None)
         self.call("RequestName", GLib.Variant("(su)", (FILES, 4)))
@@ -104,8 +106,10 @@ class Files:
         if self.error:
             invocation.return_dbus_error(self.error, "")
         elif method == "Alive":
-            listed = [(dialog.id, dialog.has_person) for dialog in self.dialogs if dialog.is_open and dialog.id not in self.lost]
-            invocation.return_value(GLib.Variant("(a(sb))", (listed,)))
+            listed = [(dialog.id, dialog.at) for dialog in self.dialogs if dialog.is_open and dialog.id not in self.lost]
+            if self.held is not None:
+                return self.held.append((invocation, listed))
+            invocation.return_value(GLib.Variant("(a(su))", (listed,)))
         elif method == "Close":
             closed, = arguments.unpack()
             if self.misses_close:
@@ -120,6 +124,12 @@ class Files:
             self.dialogs.append(dialog := Dialog(self, arguments, invocation))
             if self.refusal:
                 dialog.fail(self.refusal)
+
+    def let_go(self, count):
+        """Answers the oldest questions that it held back."""
+        for invocation, listed in self.held[:count]:
+            invocation.return_value(GLib.Variant("(a(su))", (listed,)))
+        del self.held[:count]
 
     def give_up_name(self):
         self.call("ReleaseName", GLib.Variant("(s)", (FILES,)))
@@ -269,6 +279,22 @@ def gives(desk):
     asked, dialog = desk.show(options={"multiple": GLib.Variant("b", True)})
     seconds = timed(lambda: (dialog.choose(many, *names), desk.ended(asked)))
     check("a thousand files", asked.response == DONE and asked.result[1]["uris"] == desk.uri(*names, folder=many), f"{seconds * 1000:.0f} ms")
+    # The longest answer there can be, about: each byte of the path is three in an address.
+    long, opened = os.fsencode(desk.folder), os.open(desk.folder, os.O_PATH)
+    while len(long) < 3500:
+        long, above = os.path.join(long, b"\xff" * 250), opened
+        os.mkdir(b"\xff" * 250, dir_fd=above)
+        opened = os.open(b"\xff" * 250, os.O_PATH, dir_fd=above)
+        os.close(above)
+    names = [b"\xff" * 250 + name.encode() for name in names]
+    for name in names:
+        os.close(os.open(name, os.O_CREAT | os.O_WRONLY, 0o600, dir_fd=opened))
+    os.close(opened)
+    asked, dialog = desk.show(options={"multiple": GLib.Variant("b", True)})
+    dialog.choose(long, *names)
+    desk.ended(asked, 20)
+    uris, peak = asked.result[1].get("uris", []), desk.bus.status("VmHWM") / 1024
+    check("a thousand files with the longest of names", uris == desk.uri(*names, folder=long) and peak < 100, f"{sum(map(len, uris)) / 1e6:.0f} MB of addresses; peak {peak:.0f} MB")
     filters = [("All", [(0, "*")]), ("Pictures\n" + "p" * 300, [(1, "image/png"), (0, "*.png")])]
     choices = [("encoding", "Encoding", [("utf8", "Unicode"), ("latin", "Western")], "latin"), ("order", "Order", [("up", "Up"), ("down", "Down")], ""), ("backup", "Keep a copy", [], "")]
     options = {"filters": GLib.Variant("a(sa(us))", filters), "current_filter": GLib.Variant("(sa(us))", filters[0]), "choices": GLib.Variant("a(ssa(ss)s)", choices)}
@@ -545,6 +571,29 @@ def goes(desk):
     dialog.fail("Ending")
     check("it quits with the dialog before the person: an error, and no other Files", desk.ended(asked) == ENDED and desk.files.heard.count("Choose") == 5, asked.result)
 
+    # Both are open as it quits: the requests, and the question behind them.
+    for error, is_question_first in (("Failed", False), ("Ending", False), ("Ending", True)):
+        old, desk.files.shows, desk.files.held = desk.files, False, []
+        asked, dialog = desk.show()
+        desk.until(lambda: old.held)
+        beside, other = desk.show()
+        question = lambda: old.held[0][0].return_dbus_error(ERROR + error, "")
+        if is_question_first:
+            question()
+        dialog.fail("Ending")
+        other.fail("Ending")
+        if not is_question_first:
+            question()
+        desk.wait(0.5)
+        when = f"it is quitting, and answers the question with {error}, {'before' if is_question_first else 'after'} the requests"
+        check(f"{when}: nothing ends", asked.result is None and beside.result is None, (asked.result, beside.result))
+        old.end()
+        desk.until(lambda: desk.files is not old and len(desk.files.dialogs) == 2)
+        check("the next one gets both", {one.id for one in desk.files.dialogs} == {dialog.id, other.id})
+        for one in desk.files.dialogs:
+            one.choose(desk.folder, "one.txt")
+        check("and serves them", (desk.ended(asked), desk.ended(beside)) == (DONE, DONE), (asked.result, beside.result))
+
     # The answer and the loss of the name, the other way around.
     desk.files.shows = False
     asked, dialog = desk.show()
@@ -559,6 +608,7 @@ def goes(desk):
     asked, dialog = desk.show()
     desk.files.give_up_name()
     check("it gives up its name and says nothing more: an error soon", desk.ended(asked) == ENDED and 1 < asked.seconds < 4, f"{asked.seconds:.1f} s")
+    check("and its dialog is closed", desk.until(lambda: not dialog.is_open, AT_ONCE), desk.files.closed)
     old.end()
     desk.files.end()
 
@@ -640,11 +690,39 @@ def starts_slowly(desk):
     late = Asked(desk)
     dialog = desk.dialog()
     desk.wait(29.7)
-    dialog.has_person = True
+    dialog.at = PERSON
     desk.wait(4)
     check("a dialog shown just before the 30 s end: it stays", late.result is None and dialog.is_open, late.result)
     dialog.choose(desk.folder, "one.txt")
     check("and is served", desk.ended(late) == DONE)
+
+
+def answers_late(desk):
+    """A Files whose answers to the question lag behind."""
+    desk.next = lambda: Files(desk, shows=False)
+    asked, dialog = desk.show()
+    files = desk.files
+    desk.until(lambda: asked.seconds or time.monotonic() > asked.start + 22, 30)
+    files.held = []
+    desk.until(lambda: files.held, 6)
+    # That question was asked before the dialog was there, and its answer comes after the deadline.
+    dialog.at = PERSON
+    desk.until(lambda: len(files.held) > 1 or time.monotonic() > asked.start + 30.5, 10)
+    files.let_go(1)
+    desk.wait(0.5)
+    files.let_go(9)
+    files.held = None
+    desk.wait(3)
+    check("shown in time, and an answer from before that comes late: it stays", asked.result is None and dialog.is_open, asked.result)
+    dialog.choose(desk.folder, "one.txt")
+    check("and is served", desk.ended(asked) == DONE, asked.result)
+
+    # It is confirmed between two questions: the person is never seen to have it.
+    asked, dialog = desk.show()
+    dialog.at, start = HANDING_OVER, time.monotonic()
+    desk.ended(asked, 25)
+    seconds = time.monotonic() - start
+    check("confirmed at once, and nothing comes: an error, 10 s after it was seen", asked.response == ENDED and 9.5 < seconds < 19, f"{seconds:.1f} s")
 
 
 def shows_nothing(desk):
@@ -656,17 +734,41 @@ def shows_nothing(desk):
     desk.files.shows = True
     asked, dialog = desk.show()
     desk.wait(6)
-    dialog.has_person, start = False, time.monotonic()
+    dialog.at, start = HANDING_OVER, time.monotonic()
     check("confirmed, and nothing comes: an error", desk.ended(asked, 25) == ENDED, asked.result)
     seconds = time.monotonic() - start
     # Seen at the next question, which is at most 5 s later.
     check("10 s after it was seen, and one more question", 9.5 < seconds < 19, f"{seconds:.1f} s")
     asked, dialog = desk.show()
-    for has_person in (True, False, True, False):
-        dialog.has_person = has_person
+    for dialog.at in (PERSON, HANDING_OVER, PERSON, HANDING_OVER):
         desk.wait(5.5)
     dialog.choose(desk.folder, "one.txt")
     check("back to the person twice: the time begins again each time", desk.ended(asked) == DONE, asked.result)
+
+
+def stalls(desk):
+    """A bus that takes nothing any more: this program can tell nobody anything, and starts anew."""
+    pid, daemon = desk.bus.pid(), desk.bus.daemon.pid
+    os.kill(pid, signal.SIGSTOP)
+    for _ in range(100):  # their answers are more than the bus can be sent at a time
+        desk.front.call(NAME, PATH, "org.freedesktop.DBus.Introspectable", "Introspect", None, None, 0, 60000, None, None)
+    asked = [Asked(desk, "SaveFiles") for _ in range(60)]
+    desk.wait(1)
+    os.kill(daemon, signal.SIGSTOP)
+    os.kill(pid, signal.SIGCONT)
+    start = time.monotonic()
+    runs = lambda: Path(f"/proc/{pid}/stat").exists() and Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    try:
+        desk.until(lambda: not runs(), 20)
+        seconds = time.monotonic() - start
+        check("the bus stands still: the program ends after 10 s", not runs() and 9 < seconds < 13, f"{seconds:.1f} s")
+    finally:
+        os.kill(daemon, signal.SIGCONT)
+    check("and says why", "takes nothing any more" in desk.log(), desk.log()[-300:])
+    check("nobody waits for an answer", desk.until(lambda: all(one.result for one in asked)), [one.result for one in asked][-3:])
+    asked, dialog = desk.show()
+    dialog.choose(desk.folder, "one.txt")
+    check("the bus goes on: the next request is served", desk.ended(asked) == DONE, asked.result)
 
 
 def lasts(desk):
@@ -1009,7 +1111,7 @@ def framework(desk):
     check("and the next one starts it again", desk.ended(asked, 20) == DONE and desk.bus.pid(FILES) != files, asked.result)
 
 
-STEPS = [framework, gives, tells, refuses, closes, looks, disks, goes, hangs, loses, starts_slowly, shows_nothing, lasts, flooded, through]
+STEPS = [framework, gives, tells, refuses, closes, looks, disks, goes, hangs, stalls, loses, starts_slowly, answers_late, shows_nothing, lasts, flooded, through]
 
 
 def run(step, program, front_end, files):

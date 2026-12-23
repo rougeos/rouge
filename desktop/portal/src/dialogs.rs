@@ -45,12 +45,15 @@ const ENDED: u32 = 2;
 const UNTIL_SHOWN: Duration = Duration::from_secs(30);
 /// From the person's confirmation to Files' answer.
 const UNTIL_HANDED_OVER: Duration = Duration::from_secs(10);
-/// Before either of them ends a request, Files is asked once more.
+/// Before either of them ends a request, Files is asked once more, whatever it still has to answer.
 const LAST_QUESTION: Duration = Duration::from_secs(2);
 const BETWEEN_QUESTIONS: Duration = Duration::from_secs(5);
 /// How long a Files that says it is ending has for it. Past that it is asked again: a person can
 /// take back that they quit it.
 const UNTIL_GONE: Duration = Duration::from_secs(5);
+/// How long the bus may take nothing from here. Nothing else goes on meanwhile, so past it the program
+/// ends and is started again.
+const UNTIL_SENT: Duration = Duration::from_secs(10);
 /// How long Files may say nothing, or nothing of a request.
 const SILENCE: Duration = Duration::from_secs(15);
 /// What a new request has while Files is known to hang.
@@ -118,8 +121,8 @@ struct Files {
     /// When it said that it is ending. Another one is waited for.
     ending: Option<Instant>,
     is_starting: bool,
-    /// When the question was sent that it has not answered yet.
-    asked: Option<Instant>,
+    /// The questions that it has not answered yet, the oldest first: each one's call, and when.
+    asked: Vec<(u32, Instant)>,
     answered: Option<Instant>,
 }
 
@@ -127,7 +130,7 @@ impl Files {
     /// When its silence is too long. The question then stays open: so this is over as soon as it
     /// answers, or another one has its name.
     fn silent_at(&self) -> Option<Instant> {
-        self.asked.map(|asked| after(asked, if self.is_ready { SILENCE } else { UNTIL_SHOWN }))
+        self.asked.first().map(|(_, asked)| after(*asked, if self.is_ready { SILENCE } else { UNTIL_SHOWN }))
     }
 
     fn hangs(&self, now: Instant) -> bool {
@@ -160,14 +163,37 @@ impl Look {
     }
 }
 
+/// Where Files is with a request, by the numbers it says it with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum At {
+    /// The dialog is not on the screen yet.
+    Preparing,
+    /// The person has the dialog.
+    Person,
+    /// The dialog has closed, and the answer is on its way.
+    HandingOver,
+}
+
+impl At {
+    /// A number of a later version says nothing yet that would end the wait for the dialog.
+    fn read(number: u32) -> Self {
+        match number {
+            1 => Self::Person,
+            2 => Self::HandingOver,
+            _ => Self::Preparing,
+        }
+    }
+}
+
 /// Files has the request.
 #[derive(Debug)]
 struct Asked {
+    /// The connection that has it, also when Files' name is another one's by now.
+    owner: String,
     /// When it last said so.
     listed: Instant,
-    /// The dialog is on the screen, and waits for the person.
-    has_person: bool,
-    /// While it does not wait for them: until when.
+    at: At,
+    /// Unless the person has it: until when.
     until: Instant,
     /// Files has been asked for the last time.
     is_last: bool,
@@ -239,7 +265,7 @@ impl Dialogs {
             dialogs.ask_bus(Call::Follow, "AddMatch", &rule)?;
             dialogs.ask_bus(Call::OwnerOf(name), "GetNameOwner", &name)?;
         }
-        while !dialogs.calls.is_empty() {
+        while dialogs.calls.values().any(|(call, _)| matches!(call, Call::Follow | Call::OwnerOf(_))) {
             dialogs.send().await?;
             let Some(event) = dialogs.events.recv().await else { return Err("the bus says nothing any more".into()) };
             dialogs.take(event, Instant::now())?;
@@ -271,11 +297,14 @@ impl Dialogs {
     }
 
     /// Everything that was written since the last time, in that order.
-    async fn send(&mut self) -> zbus::Result<()> {
-        for message in self.out.drain(..) {
-            self.connection.send(&message).await?;
-        }
-        Ok(())
+    async fn send(&mut self) -> Result<(), Failure> {
+        let all = async {
+            for message in self.out.drain(..) {
+                self.connection.send(&message).await?;
+            }
+            Ok(())
+        };
+        tokio::time::timeout(UNTIL_SENT, all).await.unwrap_or_else(|_| Err("the bus takes nothing any more".into()))
     }
 
     fn take(&mut self, event: Event, now: Instant) -> Result<(), Failure> {
@@ -391,30 +420,50 @@ impl Dialogs {
                     self.end_waiting("Files cannot be started", now)?;
                 }
             }
-            Call::Alive => self.is_alive(message, now)?,
+            Call::Alive => self.is_alive(message, serial, now)?,
             Call::Choose(id) => self.chose(id, message, now)?,
         }
         Ok(())
     }
 
-    fn is_alive(&mut self, message: &Message, now: Instant) -> zbus::Result<()> {
-        self.files.asked = None;
-        let Ok(listed) = message.body().deserialize::<Vec<(String, bool)>>() else {
-            self.files.answered = Some(now);
+    fn is_alive(&mut self, message: &Message, serial: u32, now: Instant) -> zbus::Result<()> {
+        // Whatever it was asked before that needs no answer any more.
+        let known = self.files.asked.iter().take_while(|(asked, _)| *asked != serial).count().saturating_add(1);
+        let later = self.files.asked.split_off(known.min(self.files.asked.len()));
+        for (older, _) in std::mem::replace(&mut self.files.asked, later) {
+            self.calls.remove(&older);
+        }
+        self.files.answered = Some(now);
+        let says_ending = message.header().error_name().is_some_and(|error| error == ENDING);
+        let listed = match message.body().deserialize::<Vec<(String, u32)>>() {
+            Ok(listed) => {
+                self.files.is_ready = true;
+                listed
+            }
             // The bus says so when it has gone, and tells of its name by itself.
-            return if has_gone(message) { Ok(()) } else { self.end_waiting("Files shows no dialogs for other apps", now) };
+            Err(_) if has_gone(message) => return Ok(()),
+            // What waits goes to the next one, and what it has gets an answer of its own.
+            Err(_) if says_ending || self.files.ending.is_some() => {
+                if says_ending {
+                    self.files.ending = Some(now);
+                    for open in self.requests.values_mut().filter(|open| matches!(open.stage, Stage::Waiting)) {
+                        open.old_files.clone_from(&self.files.owner);
+                    }
+                }
+                Vec::new()
+            }
+            Err(_) => return self.end_waiting("Files shows no dialogs for other apps", now),
         };
-        (self.files.answered, self.files.is_ready) = (Some(now), true);
-        let listed: HashMap<String, bool> = listed.into_iter().take(MAX_REQUESTS.saturating_mul(2)).collect();
+        let listed: HashMap<String, u32> = listed.into_iter().take(MAX_REQUESTS.saturating_mul(2)).collect();
         let mut lost = Vec::new();
         for (id, open) in &mut self.requests {
             let Stage::Asked(asked) = &mut open.stage else { continue };
-            match listed.get(&name(self.run, *id)) {
-                Some(has_person) => {
-                    if asked.has_person && !has_person {
+            match listed.get(&name(self.run, *id)).map(|number| At::read(*number)) {
+                Some(at) => {
+                    if at == At::HandingOver && asked.at != at {
                         (asked.until, asked.is_last) = (after(now, UNTIL_HANDED_OVER), false);
                     }
-                    (asked.listed, asked.has_person) = (now, *has_person);
+                    (asked.listed, asked.at) = (now, at);
                 }
                 None if after(asked.listed, SILENCE) <= now => lost.push(*id),
                 None => {}
@@ -424,9 +473,10 @@ impl Dialogs {
             self.fail(id, "Files has lost the request", now)?;
         }
         // A dialog that nobody waits for: its `Close` was lost, or came before the dialog.
+        let Some(owner) = &self.files.owner else { return Ok(()) };
         for other in listed.into_keys() {
             if !self.requests.iter().any(|(id, open)| matches!(open.stage, Stage::Asked(_)) && name(self.run, *id) == other) {
-                self.close(&other)?;
+                self.out.push(to_files(owner, "Close", true, &other)?);
             }
         }
         Ok(())
@@ -438,7 +488,7 @@ impl Dialogs {
         if message.message_type() == Type::Error {
             let header = message.header();
             let error = header.error_name().map(|name| name.as_str()).unwrap_or_default();
-            let is_ending = error == ENDING && !asked.has_person;
+            let is_ending = error == ENDING && asked.at == At::Preparing;
             if is_ending || (has_gone(message) && !error.ends_with(".NoReply")) {
                 open.stage = Stage::Waiting;
                 if is_ending {
@@ -521,7 +571,12 @@ impl Dialogs {
                 // It goes to the next one, but not for ever: not to one that ends at each start.
                 Stage::Waiting if open.old_files.take().as_ref() != Some(&gone) => failed.push(*id),
                 // The bus answers for it as it goes. One that only gave its name away has a moment.
-                Stage::Asked(asked) => (asked.has_person, asked.is_last, asked.until) = (false, true, after(now, LAST_QUESTION)),
+                Stage::Asked(asked) => {
+                    (asked.is_last, asked.until) = (true, after(now, LAST_QUESTION));
+                    if asked.at == At::Person {
+                        asked.at = At::HandingOver;
+                    }
+                }
                 _ => {}
             }
         }
@@ -569,32 +624,32 @@ impl Dialogs {
         if self.files.ending.is_some_and(|ending| after(ending, UNTIL_GONE) > now) {
             return Ok(());
         }
+        self.files.ending = None;
         if self.files.is_ready && !self.files.hangs(now) {
             waiting.sort_unstable();
             for id in waiting {
                 let Some(open) = self.requests.get_mut(&id) else { continue };
                 let (kind, details) = open.request.for_files();
                 let message = to_files(&owner, "Choose", false, &(name(self.run, id), kind, details))?;
-                open.stage = Stage::Asked(Asked { listed: now, has_person: false, until: after(open.started, UNTIL_SHOWN), is_last: false });
+                let until = after(open.started, UNTIL_SHOWN);
+                open.stage = Stage::Asked(Asked { owner: owner.clone(), listed: now, at: At::Preparing, until, is_last: false });
                 self.calls.insert(message.primary_header().serial_num().get(), (Call::Choose(id), owner.clone()));
                 self.out.push(message);
             }
         }
         // Behind the requests: its answer is the first that can name them.
-        self.ask_files(now)
+        if self.files.asked.is_empty() { self.ask_files(now) } else { Ok(()) }
     }
 
-    /// One question at a time. It has no limit of its own: its answer, however late, says that Files
-    /// is back.
+    /// The question has no limit of its own: its answer, however late, says that Files is back. So
+    /// there is one at a time, and beside it the last ones, one for each request that runs out.
     fn ask_files(&mut self, now: Instant) -> zbus::Result<()> {
-        if self.files.asked.is_some() {
-            return Ok(());
-        }
         let Some(owner) = self.files.owner.clone() else { return Ok(()) };
         let message = to_files(&owner, "Alive", false, &())?;
-        self.calls.insert(message.primary_header().serial_num().get(), (Call::Alive, owner));
+        let serial = message.primary_header().serial_num().get();
+        self.calls.insert(serial, (Call::Alive, owner));
         self.out.push(message);
-        self.files.asked = Some(now);
+        self.files.asked.push((serial, now));
         Ok(())
     }
 
@@ -612,8 +667,8 @@ impl Dialogs {
             match &open.stage {
                 Stage::Waiting => next.push(self.waits_until(open, now)),
                 Stage::Asked(asked) => {
-                    next.extend((!asked.has_person).then_some(asked.until));
-                    if self.files.asked.is_none() {
+                    next.extend((asked.at != At::Person).then_some(asked.until));
+                    if self.files.asked.is_empty() {
                         next.push(after(self.files.answered.unwrap_or(now), BETWEEN_QUESTIONS));
                     }
                 }
@@ -629,9 +684,7 @@ impl Dialogs {
 
     fn run_out(&mut self, now: Instant) -> zbus::Result<()> {
         let is_asked = self.requests.values().any(|open| matches!(open.stage, Stage::Asked(_)));
-        if is_asked && self.files.answered.is_none_or(|answered| after(answered, BETWEEN_QUESTIONS) <= now) {
-            self.ask_files(now)?;
-        }
+        let is_time = is_asked && self.files.asked.is_empty() && self.files.answered.is_none_or(|answered| after(answered, BETWEEN_QUESTIONS) <= now);
         for look in self.looks.values_mut() {
             let steps = look.progress.done();
             if steps != look.done {
@@ -646,7 +699,7 @@ impl Dialogs {
                 Stage::Asked(_) if hangs => failed.push((*id, "Files does not answer")),
                 Stage::Waiting if hangs && after(open.started, WHILE_HANGING) <= now => failed.push((*id, "Files does not answer")),
                 Stage::Waiting if after(open.started, UNTIL_SHOWN) <= now => failed.push((*id, "Files did not start in time")),
-                Stage::Asked(asked) if !asked.has_person && asked.until <= now => {
+                Stage::Asked(asked) if asked.at != At::Person && asked.until <= now => {
                     if asked.is_last {
                         failed.push((*id, "Files did not show the dialog, or hand over the choice, in time"));
                     } else {
@@ -665,7 +718,8 @@ impl Dialogs {
                 _ => {}
             }
         }
-        if has_last_question {
+        // What it was asked before says how it was then, so it is asked again.
+        if is_time || has_last_question {
             self.ask_files(now)?;
         }
         failed.into_iter().try_for_each(|(id, reason)| self.fail(id, reason, now))
@@ -692,8 +746,8 @@ impl Dialogs {
 
     /// Ends a request that Files may still have.
     fn end(&mut self, id: u64, response: u32) -> zbus::Result<()> {
-        if self.requests.get(&id).is_some_and(|open| matches!(open.stage, Stage::Asked(_))) {
-            self.close(&name(self.run, id))?;
+        if let Some(Open { stage: Stage::Asked(Asked { owner, .. }), .. }) = self.requests.get(&id) {
+            self.out.push(to_files(owner, "Close", true, &name(self.run, id))?);
         }
         self.finish(id, response, HashMap::new())
     }
@@ -706,13 +760,6 @@ impl Dialogs {
         }
         self.calls.retain(|_, (call, _)| *call != Call::Choose(id));
         self.out.push(open.answer.build(&(response, results))?);
-        Ok(())
-    }
-
-    fn close(&mut self, id: &str) -> zbus::Result<()> {
-        if let Some(owner) = &self.files.owner {
-            self.out.push(to_files(owner, "Close", true, &id)?);
-        }
         Ok(())
     }
 
