@@ -525,13 +525,8 @@ fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
 /// A piece that took the system keys is left stopped: they are the focused
 /// client's again (state.rs, `system_keys_kept`), said in one line. A key
 /// held now stays kept until its release, and its repeat has ended with the
-/// piece's feed. And one that shows what keeps the screen on (awake.rs): no
-/// app does from the next frame pass on.
+/// piece's feed.
 fn keys_given_back(state: &mut Comp, i: usize) {
-    if state.shell[i].awake {
-        tracing::warn!("shell process `{}` is left stopped: no app keeps the screen on", state.shell[i].name);
-        state.schedule_redraw();
-    }
     if state.shell[i].keys {
         tracing::warn!("shell process `{}` is left stopped: the system keys go to the focused window again", state.shell[i].name);
     }

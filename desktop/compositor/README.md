@@ -932,7 +932,8 @@ shares no build with the renderer.
     frame showed that surface and the session has the screen. Hidden, covered whole, or gone, it
     holds nothing. One point of it left to see is seen.
   - It holds only while the person can be told of it and stop it: while a piece with `awake = yes` runs
-    and is heard, or is between two starts. A request of the shell's own pieces needs no such piece.
+    and is heard. Between two of its starts nothing holds, and the screen's time starts again when it
+    is back. A request of the shell's own pieces needs no such piece.
   - Which app it is, is never the app's own word. In a sandbox it is the id the sandbox gave. A program
     outside one is the app its unit is named after, if the image has a desktop entry of that id: the
     unit it ran in when it connected (`app-ID.service`, `app-ID@….service`, `app-ID-….scope` or, for

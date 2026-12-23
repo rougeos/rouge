@@ -1776,10 +1776,16 @@ def kept_awake(renderer, target, work):
         ok, r = comes({FILM: False, SLIDES: True}, True)
         check(ok and count("on its feed") == n, f"{renderer}: one that ends and starts is said nothing of but that: {r}, {count('on its feed') - n} lines (T868)")
 
-        # Left stopped, nobody can be told or stop an app: none counts.
+        # While it is away, nobody can be told or stop an app: none counts.
+        # (Its third end in a row: 400 ms.)
+        bar("exit 1 again")
+        away = bool(wait_for(lambda: not on(), 0.3, 0.01))
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: False, SLIDES: True}, True)
         bar("exit 69 enough")
-        wait_for(lambda: not on(), 5)
-        check(not on() and count("is left stopped: no app keeps the screen on") == 1, f"{renderer}: with no bar to show it no app keeps the screen on: {on()} (T868)")
+        time.sleep(0.3)
+        check(away and ok and not on(), f"{renderer}: while the bar is away no app keeps the screen on ({away}); back, it does: {r}; left stopped, none: {on()} (T868)")
     finally:
         for p in (bar, late, *probes, *boxes):
             if p:

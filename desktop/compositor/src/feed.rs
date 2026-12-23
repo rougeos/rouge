@@ -497,11 +497,12 @@ impl Comp {
                 .map_err(|e| e.to_string())
         });
         match source {
-            Ok(_) => c.is_heard = true,
-            Err(e) => {
-                tracing::warn!("shell process `{}`: what it says on its feed cannot be read ({e}): no app keeps the screen on", self.shell[i].name());
+            Ok(_) => {
+                c.is_heard = true;
+                // An app may keep the screen on from now: looked at again.
                 self.schedule_redraw();
             }
+            Err(e) => tracing::warn!("shell process `{}`: what it says on its feed cannot be read ({e}): no app keeps the screen on", self.shell[i].name()),
         }
     }
 
@@ -532,13 +533,11 @@ impl Comp {
     }
 
     /// Whether the person can be told which app keeps the screen on, and stop
-    /// it: the piece for that runs and is heard, or is between two starts (its
-    /// first included). As for the system keys (state.rs, `system_keys_kept`).
+    /// it: the piece for that runs and is heard. Not between two of its starts:
+    /// one that keeps ending is never given up (shell.rs), and is away longer
+    /// than it runs.
     pub fn awake_is_told(&self) -> bool {
-        // One piece has it (pieces.rs).
-        let Some(i) = self.shell.iter().position(|p| p.awake) else { return false };
-        let p = &self.shell[i];
-        !p.stopped && (!p.is_running() || self.feed.conns.get(&i).is_some_and(|c| c.is_heard))
+        self.feed.conns.values().any(|c| c.is_heard)
     }
 
     /// The list of what keeps the screen on changed.
