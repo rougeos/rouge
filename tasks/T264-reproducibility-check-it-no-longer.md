@@ -1,11 +1,11 @@
 ---
 id: T264
 title: Reproducibility check: it no longer finishes within a job's time limit
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T10:15Z
+updated: 2026-12-23T16:18Z
 ---
 
 ## Goal
@@ -30,3 +30,6 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
 ## Log
 
 - 2026-12-21T10:15Z Coordinator: the run of the reproducibility check that a push started on 2026-12-21 at 06:14Z (50741342081, the services merge touched one of its tools) cancelled by me after four hours: it could only end at its 330-minute limit, as the one of 2026-12-19 did, and held two runners meanwhile
+- 2026-12-23T16:17Z OS coordinator: taken up now, after T877 by the same agent. Nobody has measured whether two builds are the same since 2026-12-19.
+  - First where the time goes, from the logs that exist; then a proposal of one page before anything is built.
+- 2026-12-23T16:18Z started

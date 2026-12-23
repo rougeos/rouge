@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:34Z
-blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+updated: 2026-12-23T16:01Z
+blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
 parent: T797
 ---
 
@@ -56,3 +56,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T15:25Z blocked: The Linux delayed-start test needs 19cdaedfa. Actual window handover and Quit still depend on Kit T858.
 - 2026-12-23T15:30Z Kit confirmed 19cdaedfa for the next joint run. T858 has verified disabled window controls on a hosted Mac. Its last-window and Quit work is a separate step.
 - 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+- 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+- 2026-12-23T16:01Z Read arm64 job 158718522990 on 5dfa68d00. Files passed 275, Preview 26, Settings 14, Store 6 and Task Manager 1. Files and Preview each skipped one helper case. The shared job failed in the Kit Quick Look file close test. Kit owns the correction. The next shared run includes the same Apps changes plus both branch fields in T885.

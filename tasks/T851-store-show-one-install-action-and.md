@@ -5,7 +5,8 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:41Z
+updated: 2026-12-23T15:47Z
+blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
 parent: T508
 ---
 
@@ -37,3 +38,12 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-23T15:41Z OS clarified stage B while this trial was underway. Install must pass the commit from Look. Changed requires a new Look and activation. Update takes the latest build, with an installation guard when available.
   - Job IDs never recur, including across service restarts. Repeating a finished call creates a new job. The trial will reconcile Watch and List before allowing an explicit retry.
 - 2026-12-23T15:41Z OS confirmed jobs keep unique IDs across restarts. A repeated call joins active work but creates a new job after it ends. Install requires the commit from Look. If it changed, refresh the app page before a fresh choice. Pass the current installation when requesting an update or removal. These are service plans, not live capabilities.
+- 2026-12-23T15:43Z Eight controlled cases and the model typecheck passed. Duplicate presses and an old action after a page change made no second request. Whole Watch replacement removed expired jobs and rejected old observers.
+  - A Cancel that raced installation left the job installing until completion. The update case followed the service restart flag through multiple open builds, unknown and finally false. Remove passed the installation ID only and had no erase path.
+- 2026-12-23T15:46Z The real branch fields in the T817 reader at ad2c7b2fd now feed the trial. A failed Install can report Changed in Watch before the start call returns. Leaving and returning to the same page exposed a stale Look that could replace that result.
+  - Reproduced once, retired the affected Look on the first changed-job delivery and repeated the run. All eleven cases passed. A fresh Look plus another explicit click can submit the new build.
+- 2026-12-23T15:46Z The final focused typecheck and 13 controlled cases passed. An unknown removal followed by reinstallation could not remove the replacement. An update refused after reinstallation required a fresh inventory and another activation. A late cancellation reply from another observation could not unlock the current request.
+  - The trial uses the public List and Look readers with generated Store rows. Stage B jobs, installation IDs and running builds are simulated. No installation, permission grant or data deletion was attempted.
+- 2026-12-23T15:46Z blocked: Waiting for T508 design approval, T807 Stage B service calls and matching Kit support before checking the installed Store on main.
+- 2026-12-23T15:47Z Coordinator replay passed typechecking and all 13 cases. If the offer changes while Install starts, a delayed result from the earlier page can no longer restore that offer. A lost reply requires a new job list and inventory before the person may retry.
+  - The trial used simulated jobs. Installed behavior and persistence through process exit still need the real service.
