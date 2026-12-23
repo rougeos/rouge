@@ -177,8 +177,10 @@ What moves on each of the five screens under D, and where it bends. The entry dr
 - **The menu.** It cannot keep T337's 9 and 10 under D. The entry shows it forced onto 8 and 8,
   which moves its labels 3 pt nearer the edge. The question: is the menu a named exception, or
   does it move?
-- **Pages and dialogs.** Without 20, the edge is 16, as dialogs are today, or 24. The entry uses 16.
-  macOS's documented default is 20 (section 9).
+- **Pages and dialogs.** A has 20, macOS's documented default (section 9). D has no 20, so the edge
+  is one of its two neighbors, 16 or 24. The entry shows both: "D: C with 12, edge 16" and "D, edge
+  24". 16 is what dialogs have today, and takes 8 pt off a settings page's sides. 24 is what that
+  page's sides have today, and adds 8 pt to a dialog's (10 at its top), and 8 above its buttons.
 - **A row's inset.** macOS's measured 10 pt sidebar inset becomes 8, with the row's content 8
   inside instead of 6. The icon or picture stays where it is; what shows is the selection, 2 pt
   wider on each side.
@@ -204,7 +206,7 @@ number, for these places; the number lives once, in the theme.
 | `inset-list` | 4 | 4 | 4 | 4 | 3, 4, 7 | above a list's first row and below its last (the table's 8, the owner's in T521, stays) |
 | `inset-box` | 12 × 8 | 12 × 8 | 16 × 8 | 12 × 8 | 12 × 6 to 16 × 12 | a box of text in a page: a notice, a code block, a thread entry |
 | `inset-panel` | 12 | 12 | 16 | 12 | 6 to 24 | a popover, a card, a floating panel |
-| `inset-page` | 20 | 16 | 24 | 16 | 12 to 32 | a dialog's edge; a window's content that is a page (settings, details) |
+| `inset-page` | 20 | 16 | 24 | 16 or 24, both shown | 12 to 32 | a dialog's edge; a window's content that is a page (settings, details) |
 | `inset-toolbar` (exists: `TOOLBAR_INSET`) | 8 | 8 | 8 | 8 | 8 | above and below a toolbar's controls, its last control from the window's edge, the card from the window's edges |
 | menu's sides and icon to label | 10, 9 (exceptions) | 8, 8 | 8, 8 | 8, 8, forced | 10, 9 | a menu row (T337) |
 
@@ -328,8 +330,9 @@ numbers; the 8 and 20 are the older documented defaults.
 ## 10. The canvas entry
 
 **"Spacing: one scale (compare)"**, in Foundations/Spacing, on branch `kit/t454-spacing`. A switch
-at its top: Today, A, B, C, D. It opens on D since iteration 2. Five screens, each a copy in `kit/apps/prototypes/spacing/` that takes
-its spacing from the set chosen (`spacing-sets.ts`), so the five sets are the same drawing with only the
+at its top: Today, A, B, C, and D twice, with a page's and a dialog's edge at 16 and at 24. It
+opens on D with 16. Five screens, each a copy in `kit/apps/prototypes/spacing/` that takes
+its spacing from the set chosen (`spacing-sets.ts`), so the six sets are the same drawing with only the
 spacing changed:
 
 - a window: the library's frame and toolbar controls, a copy of the sidebar's rows and of a
@@ -375,4 +378,7 @@ an entry in `changes.md`.
    it. It was settled in T035, and every control would change.
 3. **The menu under D:** keep T337's 10 and 9 as a named exception, or move it onto 8 and 8, as the
    entry shows? My pick: keep it, as settled.
-4. **A page's and a dialog's edge under D:** 16, as dialogs are today (the entry), or 24?
+4. **A page's and a dialog's edge under D:** 16, as dialogs are today, or 24, as the settings page's
+   sides are today? My pick: 24. It leaves the page's sides alone, and a dialog's large controls
+   have the room. (The owner asked on 2026-12-23 why D's edges were narrower than A's; until then
+   the entry showed only 16.)

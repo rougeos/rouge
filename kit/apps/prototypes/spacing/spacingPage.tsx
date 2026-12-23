@@ -123,7 +123,7 @@ export const SpacingPage: FC<SpacingPageProps> = props => {
             <SpacingList />
             {moves("list", 360)}
           </Screen>
-          {set.name === "d" ? <SpacingBends /> : undefined}
+          {set.name === "d" || set.name === "d24" ? <SpacingBends /> : undefined}
         </Screens>
       </Layout>
     </SpacingContext.Provider>

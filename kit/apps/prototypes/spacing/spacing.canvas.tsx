@@ -22,3 +22,4 @@ export const SpacingA = entry("Spacing: scale A", () => <SpacingPage defaultSet=
 export const SpacingB = entry("Spacing: scale B", () => <SpacingPage defaultSet="b" />, LAB);
 export const SpacingC = entry("Spacing: scale C", () => <SpacingPage defaultSet="c" />, LAB);
 export const SpacingD = entry("Spacing: scale D", () => <SpacingPage defaultSet="d" />, LAB);
+export const SpacingD24 = entry("Spacing: scale D, edge 24", () => <SpacingPage defaultSet="d24" />, LAB);

@@ -12,7 +12,7 @@ import { t, type Text } from "@rouge-kit/intl";
 // Types.
 //
 
-export type SpacingSetName = "today" | "a" | "b" | "c" | "d";
+export type SpacingSetName = "today" | "a" | "b" | "c" | "d" | "d24";
 
 /** The five screens of the comparison. */
 export type SpacingScreen = "window" | "settings" | "dialog" | "menu" | "list";
@@ -315,13 +315,13 @@ export const SET_C: SpacingSet = {
 /** C with 12, as the owner asked (2026-12-23): 4, 8, 12, 16, 24, 32. Nothing at 2, 6, 10 or 20. */
 export const SET_D: SpacingSet = {
   name: "d",
-  label: t`D: C with 12`,
+  label: t`D: C with 12, edge 16`,
   steps: [4, 8, 12, 16, 24, 32],
   summary: t`D, C with 12: 4, 8, 12, 16, 24, 32 (controls keep their 6 and 10 inside). Rows 8 in with 8 inside; icons 8 from their label; panels and boxes 12; pages and dialogs 16; menus forced onto 8.`,
   moves: {
     window: t`Toolbar items 10 to 8 (−2). Sidebar: the selection 2 pt wider on each side, icon as today, label 38 to 40 (+2): no 6 pt step for an icon's gap. Table: text 18 to 16 (−2); icon to name 4 to 8 (+4), the largest move here.`,
-    settings: t`The largest moves of all: page edge 24, 20, 32 to 16 (−8 at the sides, −4 at the top, −16 at the bottom), since D has no 20. Sections 16 to 24 (+8). Label to value 12 to 8 (−4). Title to rows 6 to 8 (+2).`,
-    dialog: t`Top 14 to 16 (+2); sides and bottom 16 as today (no 20 in D). Body 8 to 12 (+4).`,
+    settings: t`The largest moves of all: page edge 24, 20, 32 to 16 (−8 at the sides, −4 at the top, −16 at the bottom). D has no 20: the edge is 16 here, 24 in the next set. Sections 16 to 24 (+8). Label to value 12 to 8 (−4). Title to rows 6 to 8 (+2).`,
+    dialog: t`Top 14 to 16 (+2); sides and bottom 16 as today (D has no 20; the next set has 24). Body 8 to 12 (+4).`,
     menu: t`Forced by D, which has no 10 and no 9: sides 10 to 8 (−2), icon to label 9 to 8 (−1), separator and group label 14 to 12 (−2). The alternative is keeping T337's values as named exceptions.`,
     list: t`Rows 10 to 8 in (−2), content 6 to 8 inside (+2): the picture as today, the selection 2 pt wider on each side. Ends 3 to 4 (+1).`,
   },
@@ -366,7 +366,28 @@ export const SET_D: SpacingSet = {
   panelPad: 12,
 };
 
-export const SPACING_SETS: readonly SpacingSet[] = [TODAY, SET_A, SET_B, SET_C, SET_D];
+/** D again, with the other step a page's and a dialog's edge can take there: 24 in place of 16, and
+ *  the space above a dialog's buttons with it, as in every set. Nothing else differs. */
+export const SET_D24: SpacingSet = {
+  ...SET_D,
+  name: "d24",
+  label: t`D, edge 24`,
+  summary: t`D with a wider edge: the same six steps, 4, 8, 12, 16, 24, 32. Pages and dialogs 24 in place of 16; everything else as in D.`,
+  moves: SET_D.moves && {
+    ...SET_D.moves,
+    settings: t`Page edge 24, 20, 32 to 24 (the sides as today, +4 at the top, −8 at the bottom). Sections 16 to 24 (+8). Label to value 12 to 8 (−4).`,
+    dialog: t`Edge 14 and 16 to 24 (+10 at the top, +8 elsewhere). Body 8 to 12 (+4). Body to buttons 16 to 24 (+8).`,
+  },
+  dialogTop: 24,
+  dialogSide: 24,
+  dialogBottom: 24,
+  bodyToActions: 24,
+  pageX: 24,
+  pageTop: 24,
+  pageBottom: 24,
+};
+
+export const SPACING_SETS: readonly SpacingSet[] = [TODAY, SET_A, SET_B, SET_C, SET_D, SET_D24];
 
 /** The set the screens below take their spacing from. */
 export const SpacingContext = createContext<SpacingSet>(TODAY);
