@@ -222,7 +222,7 @@ impl Host {
     pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
-        let Applied { changed, emptied, effects } = self.program.apply(b.ops);
+        let Applied { mut changed, emptied, effects } = self.program.apply(b.ops);
         if emptied && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
             crate::closing::tree_emptied();
         }
