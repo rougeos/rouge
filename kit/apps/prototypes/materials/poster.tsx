@@ -84,7 +84,7 @@ const Title = tiwi.text`
 //
 
 /** A poster `w` by `h`: blocks of colour, large type, and a band of 1 pt lines. Assistive technology
- *  is told its title only. */
+ *  is told its title only; an empty label is no title. */
 export const Poster: FC<PosterProps> = props => {
   const { w, h, seed = 0, label = "Materials" } = props;
   const cols = Math.max(2, Math.round(w / 90)), rows = Math.max(2, Math.round(h / 90));
@@ -99,7 +99,7 @@ export const Poster: FC<PosterProps> = props => {
       <Strip role="none" style={{ abs: [0, h * 0.42], w, h: 18 }}>
         {LINES.map((i) => <Strip key={i} role="none"><Hairline role="none" /><Gap role="none" /></Strip>)}
       </Strip>
-      <Title style={{ abs: [w * 0.08, h * 0.55] }}>{label}</Title>
+      {label === "" ? null : <Title style={{ abs: [w * 0.08, h * 0.55] }}>{label}</Title>}
     </Frame>
   );
 };
