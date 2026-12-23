@@ -343,7 +343,7 @@ its first step: a picture inside the player's message (`data:`), and a file of a
 (`file:`). It follows no web address and looks up no name.
 
 - **How it is started:** by a socket of the account's service manager,
-  `$XDG_RUNTIME_DIR/kit-artwork.sock`, one instance a connection, which is its standard input.
+  `$XDG_RUNTIME_DIR/rouge-now-playing/artwork`, one instance a connection, which is its standard input.
 - **The request** is a line: a player's unique name on the session bus, a space, and 64 hexadecimal
   digits, a digest of the song (its id, title and artists, whole) and one of its picture's address
   (`artwork/src/song.rs`, which the helper uses too). Never an address: it reads the player's own
@@ -354,9 +354,11 @@ its first step: a picture inside the player's message (`data:`), and a file of a
   a person listens to.
 - **Who may name a file:** a player whose process, by the descriptor the bus gives, is in the scope
   of a running instance of a sandboxed app, whose facts say the same app and name another process
-  of that scope (`artwork/src/process.rs`). An app of the image in its own unit is not one. Every doubt is "no": such a player may send a picture inside its message, no more.
-- **Which file:** in the app's own `/tmp`, its data folder or its runtime folder, found from the
-  folder above that the app cannot replace, with no link followed at any step.
+  of that scope (`artwork/src/process.rs`). An app of the image in its own unit is not one. Every
+  doubt is "no": such a player may send a picture inside its message, no more.
+- **Which file:** in the app's own `/tmp`, in `data`, `cache` or `tmp` of `~/apps/<id>`, or in its
+  runtime folder, found from the folder above that the app cannot replace, with no link followed at
+  any step. `tmp` is the app's `TMPDIR`.
 - **The bytes** are copied into a sealed memory file, 10 MB at most, and that is all the decoder is
   given. The decoder is the base's picture helper (T675), with a sandbox of its own. Its answer
   counts only if it is whole and the decoder then ends as a success.

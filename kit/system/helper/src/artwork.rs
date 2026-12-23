@@ -34,7 +34,7 @@ use tokio::time::Instant;
 pub const SOURCE: &str = "player.artwork";
 
 /// The socket, in the account's runtime folder.
-const SOCKET: &str = "kit-artwork.sock";
+const SOCKET: &str = "rouge-now-playing/artwork";
 /// The side of the square answered, in pixels, and its length: 4 bytes a pixel.
 const SIDE: usize = 128;
 const PIXELS: usize = SIDE * SIDE * 4;
