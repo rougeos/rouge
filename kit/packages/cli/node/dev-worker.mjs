@@ -5,9 +5,11 @@
 // update being presented.
 import { workerData } from "node:worker_threads";
 import { statSync, writeSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import RefreshRuntime from "react-refresh/runtime";
+import { failStart } from "./start-failure.mjs";
 
 const out = (o) => writeSync(2, JSON.stringify(o) + "\n");
 for (const k of ["log", "info", "warn", "error", "debug"]) console[k] = (...a) => writeSync(2, a.map((x) => (typeof x === "string" ? x : x instanceof Error ? x.stack : JSON.stringify(x))).join(" ") + "\n");
@@ -33,10 +35,12 @@ globalThis.__RefreshRuntime = RefreshRuntime;
 const { createServer, createServerModuleRunner, transformWithOxc } = await import("vite");
 const { styleCompiler } = await import("@rouge-kit/style/plugins");
 
-// The workspace root (kit/), so the app and the packages are both under Vite's root.
+// The framework's folder (kit/), so its apps and packages are under Vite's root. An app outside
+// it (an app of the repository's apps/) is loaded through Vite's /@fs/, and its folder watched.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const entry = workerData.entry;
 const appDir = dirname(entry);
+const isOutside = !entry.startsWith(root + "/");
 const JSX_SOURCE = "@rouge-kit/react";
 // Options for hosts built on dev mode (the canvas, kit/packages/canvas):
 // - refreshDirs: folders whose .tsx modules get React Fast Refresh (default: the app's folder);
@@ -143,7 +147,7 @@ const server = await createServer({
   plugins: [...extraPlugins, styleCompiler({ css: workerData.css }), reactRefreshForRunner()],
   ssr: { external: ["react", "react-reconciler", "react-refresh", "clsx"], noExternal: [/^@rouge-kit\//] },
 });
-for (const d of workerData.watch ?? []) server.watcher.add(resolve(d));
+for (const d of [...(workerData.watch ?? []), ...(isOutside ? [appDir] : [])]) server.watcher.add(resolve(d));
 // A file replaced by a rename (as editors and file copiers save) can arrive as `add`.
 // Only saves that can update the app are timed: a module the app has loaded, a stylesheet (the
 // style compiler reads them), or a new file the host picks up itself (`bubble`: the canvas's
@@ -176,5 +180,11 @@ runner = createServerModuleRunner(server.environments.ssr, { hmr: { logger: hmrL
 out({ event: "dev-ready", ms: Date.now() - workerData.launchedAt });
 // Loaded first: an entry module may not finish loading while the app runs (the canvas's does
 // not), and the save timing needs it from the first reload.
-kit = await runner.import(JSX_SOURCE);
-await runner.import("/" + entry.replace(root + "/", ""));
+// An entry that fails while loading ends the start (start-failure.mjs, T384): with nothing loaded
+// there is no app for a save to update, and the window would stay blank.
+try {
+  kit = await runner.import(JSX_SOURCE);
+  await runner.import(isOutside ? "/@fs" + entry : "/" + entry.replace(root + "/", ""));
+} catch (e) {
+  failStart(createRequire(import.meta.url)(process.env.KIT_ADDON), "dev", `the app's entry ${entry} failed to load`, e);
+}

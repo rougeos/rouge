@@ -6,7 +6,7 @@ date: 2026-12-21
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D403]
 refines: [D34, D203]
 specs:
   - specs/03-app-model.md
@@ -75,6 +75,27 @@ Whether that holds is the second trial. Until it does, the store's form is not d
 
 1. An image with a read-only installation holding the runtime, its graphics extension, the framework and a stand-in app: its compressed size and size on disk, and the installer's; free space before an update; that a new account runs the app with no network; that a newer copy in the account takes over; that an older copy in the account is set aside after an OS update; that removing the account's copy brings the image's back; an OS rollback.
 2. The store as a Flatpak: that one signed app can be given the installation's write access and no other app can, that it installs, updates and removes another app from inside its sandbox, and what happens to the permission when its own copy in the account is changed by hand.
+
+## Trial 1, done on 2026-12-22 (task T288)
+
+Run in an aarch64 VM of the dev image, with a read-only file system standing in for "inside the image", holding the Freedesktop 26.08 runtime, its graphics extension and three apps, and with the network off.
+
+- **The read-only installation works** at our Flatpak version: apps are listed and start as a person with no network, nothing is written to the installation, and a person cannot remove or change what it holds.
+- **A new account, offline, has the apps at once.** The first start of a text editor took 263 ms.
+- **"The newer copy runs" does not come by itself.** Flatpak runs the account's copy whenever there is one, newer or older, and decides the same way, separately, for the app's runtime and for its graphics extension (read in the source at 1.18.6 and seen in every case tried). So an account can hold back an app, and the runtime under an image's app. An account's app built on a runtime the image no longer carries stops starting.
+- **Updating and removing:** an update of an image's app goes into the account and reuses the image's runtime. Removing the account's copy brings the image's back, data kept. Flatpak's plain update command fails on an image's app unless the image installation's remotes are switched off, which they would be.
+- **An OS update and a rollback** (a swap of the read-only set under signed-in accounts): apps follow the image both ways and their data is untouched.
+- **Graphics:** an app drew with the image's Mesa from the read-only installation under our compositor. Nvidia was read, not tried: the image would carry the matching extension, about 1 GB installed by Flathub's build.
+- **Permissions:** the ceiling ([D190](D190-app-permissions-first-rulings.md)) caps an image's app exactly as an account's.
+
+**Sizes, measured.** The Flathub runtime and its graphics extension are 99.8 % and 100 % identical, byte for byte, to files already in our image, because both are built from the same freedesktop-sdk release. The image keeps one copy of identical files. So the image would grow by about 50 MiB on disk, not by the 1.4 GB estimated above, as long as the runtime and the base are the same release (a runtime of another release shares 15 % and costs about 950 MiB). That argues for building the runtime from our own pin of freedesktop-sdk, which keeps the two identical by construction. Estimated from it, not built: the installer grows by 20 to 50 MiB; an OS update carries nothing more when the runtime has not changed, about 380 MiB when it has.
+
+**What "the newer copy runs" needs from us** (not built; the owner chose the first on 2026-12-22, recorded in [D403](D403-older-account-copy-deleted-at-sign-in.md)):
+
+1. A sweep at sign-in that sets aside an account's copy of an app, a runtime or an extension when it is not newer than the image's, with a rule in the store that it installs only into the account and only something newer than the image's. No change to Flatpak. The coordinator's lean.
+2. A fourth patch to Flatpak that picks the newest copy at every start. Nothing stored and every way of starting covered, at the cost of a change of meaning carried against every Flatpak release.
+
+**Not tried:** a real update between two images that contain the installation (a mount was swapped instead), a first start from a login screen, Nvidia, and the content store's sharing on a built image (its structure was read; no image was built with the installation). Trial 2, the store's permission, is not started.
 
 ## Links
 

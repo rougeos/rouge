@@ -20,6 +20,7 @@
     "kit-style-lsp": "./src/lsp.mjs"
   },
   "dependencies": {
+    "@rouge-kit/intl": "*",
     "@rouge-kit/react": "*"
   },
   "devDependencies": {

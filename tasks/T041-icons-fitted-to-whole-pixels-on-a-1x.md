@@ -5,10 +5,11 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T02:07Z
+updated: 2026-12-23T04:04Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T034
+preview: page Icons as a 1x display shows them
 ---
 
 ## Goal
@@ -26,13 +27,16 @@ Nothing becomes the default before the coordinator has looked and the owner has 
 
 ## Choice
 
-The icon comparison is in your canvas: Components / Foundations / "Icons at 1x: 12 px", "14 px" and "16 px", best judged on a display at scale 1. macOS itself draws its symbols soft at 1x and fits nothing (measured).
-Do we fit our icons to whole pixels at scale 1, and how?
+A page now shows the icons the way a 1x display draws them, on your 2x screen: press Open Preview on this task. Each simulated pixel is a crisp block of 2 by 2 of yours, at about the physical size of a 1x display (keep the browser's zoom at 100%).
 
-1. Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones
-2. Today's drawing: soft at 1x, as macOS draws its own symbols
-3. Whole-pixel stroke width only: a little crisper, edges still between pixels
-4. Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly
+The strip at its top has four rows, top to bottom: today's drawing, whole-pixel stroke width only, fitted stems everywhere, fitted where there are stems. Size (16, 14, 12 px), light and dark are switches.
+
+Same question as before: do we fit our icons to whole pixels at scale 1, and how? macOS itself draws its symbols soft at 1x and fits nothing (measured).
+
+1. Fitted where an icon has straight stems, curves as today (recommended): the strip's fourth row
+2. Today's drawing: soft at 1x, as macOS draws its own symbols: the first row
+3. Whole-pixel stroke width only: the second row
+4. Fitted stems everywhere, round shapes included: the third row
 
 Lean: 1
 
@@ -84,3 +88,20 @@ Lean: 1
   - 2: Today's drawing: soft at 1x, as macOS draws its own symbols;
   - 3: Whole-pixel stroke width only: a little crisper, edges still between pixels;
   - 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)
+- 2026-12-22T07:28Z answered: Is there something you can do to help me make a decision while looking at them on a x2 screen? Maybe simulate a 1x screen or something?
+- 2026-12-22T07:33Z preview: page Icons as a 1x display shows them
+- 2026-12-22T07:33Z Owner, 2026-12-22, in this task's answer: 'Is there something you can do to help me make a decision while looking at them on a x2 screen? Maybe simulate a 1x screen or something?'
+  - Done by the coordinator: the three compare entries drawn off-screen by our renderer at scale 1, and put on a private page that shows them without smoothing, one picture pixel to one point. On a 2x screen each pixel becomes a crisp block of 2 by 2, which is what a 1x display shows at about the same physical size.
+  - The page has the icon size (16, 14, 12), light and dark, and an enlarged view; the four rows of its strip are the four options of the question. It opens from this task's Open Preview.
+- 2026-12-22T07:33Z asked: A page now shows the icons the way a 1x display draws them, on your 2x screen: press Open Preview on this task. Each simulated pixel is a crisp block of 2 by 2 of yours, at about the physical size of a 1x display (keep the browser's zoom at 100%). The strip at its top has four rows, top to bottom: today's drawing, whole-pixel stroke width only, fitted stems everywhere, fitted where there are stems. Size (16, 14, 12 px), light and dark are switches. Same question as before: do we fit our icons to whole pixels at scale 1, and how? macOS itself draws its symbols soft at 1x and fits nothing (measured). (1: Fitted where an icon has straight stems, curves as today (recommended): the strip's fourth row; 2: Today's drawing: soft at 1x, as macOS draws its own symbols: the first row; 3: Whole-pixel stroke width only: the second row; 4: Fitted stems everywhere, round shapes included: the third row)
+- 2026-12-23T03:56Z The owner, 2026-12-22, to the coordinator, on the simulated page: "A problem of the fitted appraoch is that for icons like the + button that are centered, the fitted version is off of center."
+  - Confirmed in the fitting's rule (icon-fit.ts): a 1 px line is put with its center on a half pixel, and an icon's center line is on a whole pixel at 16, 14 and 12 px alike, so the fitted plus sits half a pixel to the right and down. The note never looked at centering: a miss of the comparison.
+  - It is a matter of parity, not of the rule's detail: a 1 px line cannot be centered in a box of an even number of pixels.
+  - Next: candidates for the lines on an icon's center, shown on the same page (left centered and soft as today; or two pixels wide and centered), before the owner chooses.
+- 2026-12-23T04:00Z Started the centered-lines candidates on branch kit/t041-center (worktree, from origin/main).
+  - Plan: two variants of mixed in icon-fit.ts (center stem kept soft; kept at 2 px), with symmetric rounding of ties so mirror symmetry holds; a measurement of symmetry and center shift over the whole set; two rows and a boxed strip in the canvas entries; pictures at scale 1.
+- 2026-12-23T04:00Z The owner, 2026-12-22, to the coordinator, on centered lines: "What do other systems do?"
+  - The coordinator answers from what it knows and has it verified from the makers' public guidelines by a research agent, whose findings go into the note beside the candidates.
+- 2026-12-23T04:04Z The owner, 2026-12-22, to the coordinator: "Could we try an option where we fit the icons but add a 2px stroke? Also, what does Apple do for Apple Symbols? What are their stroke sizes? Are they fitted to Retina pixels?"
+  - A third new candidate goes to the agent: every stroke two pixels wide at scale 1 and fitted. A line of an even width sits on whole pixels, so a line on the icon's center stays centered and sharp, and the whole icon has one weight.
+  - Apple's symbols, from this repository's own measurement (kit/docs/icons-at-1x.md): regular weight about 1.1 pt at 14 pt and 1.2 pt at 16 pt, against ours at 1.02 and 1.17; and no fitting at scale 2 either (the plus at 16 pt has none of its straight edges on a device pixel at 2x).

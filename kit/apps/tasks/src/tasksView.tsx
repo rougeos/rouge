@@ -11,10 +11,13 @@
 // the window's own controls where the drawn lights are); `TasksWindow` (tasksWindow.tsx) puts it in the drawn window
 // frame, at a size, for the canvas. Both in the unified window layout the Files and Messages
 // prototypes use (windowFrame.tsx): the toolbar and the sidebar on the window's chrome tone with no
-// lines, the task list and the details on the content card, the list's end edge a line.
+// lines, the task list and the details on the content card, the list's end edge a line. Each has
+// its window's command registry (commands.ts).
 import type { FC } from "react";
+import { CommandWindow, useCommandRegistry } from "@rouge-kit/commands";
 import { WindowContent, WindowFrame } from "@rouge-kit/components";
-import { strings } from "./strings.ts";
+import { TASKS_KEYMAP } from "./commands.ts";
+import { t } from "@rouge-kit/intl";
 import { TasksBody } from "./tasksBody.tsx";
 import { TasksToolbar } from "./tasksToolbar.tsx";
 import type { Answerer } from "./choice.ts";
@@ -41,6 +44,10 @@ export interface TasksProps {
   readonly start?: string | null;
   readonly initialSearch?: string;
   readonly initialFilter?: Filter;
+  /** The day of reports selected first (`2026-12-21`); default: the newest. */
+  readonly initialDay?: string;
+  /** The area whose report is shown first; default: the first area that wrote one that day. */
+  readonly initialReportArea?: string;
   /** Writes the owner's answer to a question (tools/task answer); none: the form cannot send. */
   /** The task list and the details as two cards (default) or one card with a line between. */
   readonly panels?: Panels;
@@ -65,11 +72,14 @@ export interface TasksProps {
 export const TasksView: FC<TasksProps> = props => {
   const { folder, now, offset = 0, panels = "two", testID = "tasks", onAnswer, onCreate, onReply, onPreview } = props;
   const s = useTasks(props);
+  const registry = useCommandRegistry(TASKS_KEYMAP);
   return (
-    <WindowFrame title={strings.appName} isAppWindow testID={testID} layout="unified" toolbar={<TasksToolbar state={s} testID={testID} />}>
-      <TasksBody s={s} folder={folder} now={now} offset={offset} panels={panels} testID={testID}
-        card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} onAnswer={onAnswer} onCreate={onCreate} onReply={onReply} onPreview={onPreview} />
-    </WindowFrame>
+    <CommandWindow registry={registry}>
+      <WindowFrame title={t`Tasks`} isAppWindow testID={testID} layout="unified" toolbar={<TasksToolbar state={s} testID={testID} />}>
+        <TasksBody s={s} folder={folder} now={now} offset={offset} panels={panels} testID={testID}
+          card={(c, id) => <WindowContent testID={id}>{c}</WindowContent>} onAnswer={onAnswer} onCreate={onCreate} onReply={onReply} onPreview={onPreview} />
+      </WindowFrame>
+    </CommandWindow>
   );
 };
 

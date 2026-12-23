@@ -26,6 +26,9 @@ pub struct Host {
     pub reduced_motion_override: Option<bool>,
     /// The window is not the active one (the platform's window activation), for `inactive:`.
     pub window_inactive: bool,
+    /// The window has had the focus since it last lost it: only then does losing it close the
+    /// open overlays (`overlay::window_left`), never in a window that starts without it.
+    pub window_focused: bool,
     /// States and styles a review tool forces on elements (kit_core::overrides).
     pub overrides: kit_core::overrides::Overrides,
     /// The environment of the last view run, for the review requests.
@@ -33,21 +36,79 @@ pub struct Host {
 }
 
 impl Host {
+    /// The backend's tables kept by node id let go of the nodes an op deleted: a template list's
+    /// scratch tree and row actions, a list's scroll state and range, a scroll view's offset, a
+    /// node's bindings. Without it, each window of a kept app left about 1.9 MB behind for its two
+    /// template lists (Files: 1,000 entries; T541). Exactly those ids: the work is the deleted
+    /// nodes', not the tables' size.
+    fn forget_deleted(&self, gone: &[NodeId]) {
+        let t0 = Instant::now();
+        crate::template::forget_deleted(gone);
+        crate::rows::forget_deleted(gone);
+        let mut sh = shared();
+        for id in gone {
+            sh.scrolls.remove(id);
+            sh.at_end.remove(id);
+            sh.ranges.remove(id);
+            sh.rects.remove(id);
+            sh.offsets.remove(id);
+            if !sh.targets.is_empty() {
+                for t in kit_core::props::BindTarget::ALL {
+                    sh.targets.remove(&(*id, t));
+                }
+            }
+        }
+        drop(sh);
+        let us = t0.elapsed().as_secs_f64() * 1e6;
+        let mut s = STATS.lock().unwrap();
+        s.forgets += 1;
+        s.forgot_nodes += gone.len() as u64;
+        s.forget_us += us;
+        s.max_forget_us = s.max_forget_us.max(us);
+    }
+
     pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
         let mut changed = false;
+        let had_nodes = !self.tree.nodes.is_empty();
         for op in b.ops {
             match self.tree.apply(op) {
                 Ok(c) => changed |= c,
                 Err(message) => emit(Event::Error { message }),
             }
         }
+        if had_nodes && self.tree.nodes.is_empty() && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::closing::tree_emptied();
+        }
         for message in self.tree.take_warnings() {
             eprintln!("kit: {message}");
         }
+        // A field that asks for the focus (`autoFocus`) takes it as it appears, as a web page's
+        // does, when nothing in the window has the focus and the app moves none in this batch
+        // (the first such field the batch creates), unless it is inside an element that ignores
+        // focus at start (a preview, `ignoresAutoFocus`). The renderer's own `autofocus` acts
+        // only when a modal opens; a window's first field would otherwise wait for a click (T353).
+        // A focusable element that asks (a list, the panel a window starts in) follows the same
+        // rule (T094).
+        let mut asks_focus: Option<NodeId> = None;
+        let mut moves_focus = false;
         for fx in self.tree.take_effects() {
+            match &fx {
+                Effect::InputCreated(id) | Effect::AutoFocusCreated(id)
+                    if asks_focus.is_none() && self.tree.nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) =>
+                {
+                    asks_focus = Some(*id)
+                }
+                Effect::Focus(_) | Effect::Blur => moves_focus = true,
+                _ => {}
+            }
             self.effect(fx, tx);
+        }
+        if !moves_focus && tx.focused().is_none() && let Some(n) = asks_focus.and_then(|id| self.tree.nodes.get(&id)) {
+            // Once the field is shown: a window that is not drawing yet, or a field that comes
+            // in with its motion, takes it when it does.
+            tx.focus_when_shown(n.key.clone(), false);
         }
         // Rune animates a commit only when input in the window caused it, or when asked; a
         // batch from the interface is neither, so it says. What then moves is each element's
@@ -71,6 +132,22 @@ impl Host {
         s.last_apply_us = us;
         s.last_ops = n;
         changed
+    }
+
+    /// Whether a node is inside an element that ignores focus at start (`ignores_autofocus`), or
+    /// is one.
+    fn ignores_autofocus(&self, id: NodeId) -> bool {
+        let mut at = id;
+        while let Some(n) = self.tree.nodes.get(&at) {
+            if n.props.ignores_autofocus {
+                return true;
+            }
+            if at == kit_core::ROOT || n.parent == at {
+                return false;
+            }
+            at = n.parent;
+        }
+        false
     }
 
     fn effect(&mut self, fx: Effect, tx: &mut Tx) {
@@ -123,8 +200,13 @@ impl Host {
                 }
             }
             Effect::InputRemoved(id) => {
-                self.editors.remove(&id);
+                if let Some(e) = self.editors.remove(&id) {
+                    crate::autocorrect::set_correcting(e.model_id(), false);
+                }
             }
+            Effect::Deleted(gone) => self.forget_deleted(&gone),
+            // Taken above, with the batch's other askers.
+            Effect::AutoFocusCreated(_) => {}
             // What is bound to the value follows in this frame, laid out again with no view run
             // (a table's column widths during a resize, bound by every row).
             Effect::Value(name, v) => shared().set_value(&name, v, true),

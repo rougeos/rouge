@@ -16,9 +16,10 @@
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
 import { Button } from "./button.tsx";
+import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { ControlSizeContext, DIALOG_SIZE } from "./scale.ts";
-import { strings } from "./strings.ts";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -26,13 +27,13 @@ import { strings } from "./strings.ts";
 
 export interface DialogProps {
   /** A short, fixed phrase, one line: no file name, count or person in it (see above). */
-  readonly title: string;
+  readonly title: Text;
   /** Where the variable part goes: what is acted on, and what follows. */
-  readonly description?: string;
-  /** The default button's label (strings.ts: "OK"); Return presses it. */
-  readonly confirmLabel?: string;
-  /** The cancel button's label (strings.ts: "Cancel"); Escape presses it. */
-  readonly cancelLabel?: string;
+  readonly description?: Text;
+  /** The default button's label (default: "OK"); Return presses it. */
+  readonly confirmLabel?: Text;
+  /** The cancel button's label (default: "Cancel"); Escape presses it. */
+  readonly cancelLabel?: Text;
   /** The default button cannot be pressed (an incomplete form). */
   readonly isConfirmDisabled?: boolean;
   /** A destructive confirmation: the default button is then Cancel, as the Mac's guidelines ask. */
@@ -125,22 +126,25 @@ const Actions = tiwi.view`
  *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
-    title, description, confirmLabel = strings.ok, cancelLabel = strings.cancel, isConfirmDisabled, isDestructive, isWide, testID,
+    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
   return (
     <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel} testID={testID && `${testID}-scrim`}>
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
-        <ControlSizeContext.Provider value={DIALOG_SIZE}>
-          <Title>{title}</Title>
-          {description ? <Description>{description}</Description> : undefined}
-          {children ? <Body>{children}</Body> : undefined}
-          <Actions>
-            <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
-            <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
-          </Actions>
-        </ControlSizeContext.Provider>
+        {/* Opaque: a dialog put up from a control on the material is not on it (material-context.ts). */}
+        <OnMaterial.Provider value={false}>
+          <ControlSizeContext.Provider value={DIALOG_SIZE}>
+            <Title>{title}</Title>
+            {description ? <Description>{description}</Description> : undefined}
+            {children ? <Body>{children}</Body> : undefined}
+            <Actions>
+              <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
+              <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+            </Actions>
+          </ControlSizeContext.Provider>
+        </OnMaterial.Provider>
       </Panel>
     </Scrim>
   );

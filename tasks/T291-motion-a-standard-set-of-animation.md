@@ -5,7 +5,9 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:50Z
+updated: 2026-12-22T11:10Z
+waiting: the owner
+preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
 ---
 
 ## Goal
@@ -49,6 +51,26 @@ Lean: 1
 ## Answer
 
 - 2026-12-21T11:50Z wrote: Can you give me a preview here so that we can quick iterate? Ask the coordinator for info on how to do this.
+
+## Thread
+
+- 2026-12-21T12:04Z agent, iteration 1: The preview is ready: press Open Preview on this task.
+  - Two entries, switched at the top: 'the standard set' plays seven real motions; 'the curves, plotted' draws them.
+  - The set menu (top left) picks A (springs, no bounce), B (curves on a duration scale), C (springs to move, curves to fade), today's values, or a reference (SwiftUI, Material, Fluent, Carbon).
+  - Tempo: quicker (x0.8), as proposed, calmer (x1.25). Slow motion (x5) to see the ends. Reduced motion shows what it becomes.
+  - Each motion has its own two buttons; press one again mid-way to see an interruption. All in / All out play them together. The card under the finger can be dragged and let go.
+  - Under each motion: its curve, when it is 90% there and at rest.
+  - Only change since you last saw it: the notes now wrap instead of running over each other.
+  - your turn: which set feels right, and what is off in any one motion (too slow, too fast, the end too soft or too abrupt)?
+- 2026-12-22T08:06Z owner: Could we have a springs option with just a little bit of bounce?
+- 2026-12-22T08:06Z agent, state: seen
+- 2026-12-22T08:08Z agent, iteration 2: New set A+: A's springs and durations, each with a little bounce. The preview now opens on it (A is one step up in the set menu).
+  - Bounce starts at 0.15 (Apple's 'snappy'; Apple calls 0.15 'not very bouncy yet' and 0.3 'noticeable').
+  - The Bounce slider beside the tempo tunes it live, 0 to 0.4: move it, then press any motion's buttons. 0 is exactly A.
+  - Slow motion (x5) shows the overshoot best; at 0.15 things pass their target by 0.6% and settle.
+  - In 'the curves, plotted', A+ is the brown curve and the slider there moves it too; the magnified end shows the bump.
+  - I could not feel it myself: only pictured off-screen.
+  - your turn: how much bounce feels right (read the number off the slider), and should it be on every motion or only some (say, the panel and the card but not the popover or the toggle)?
 
 ## Done when
 
@@ -111,3 +133,16 @@ Lean: 1
 - 2026-12-21T06:03Z Stage 2 landed on main (signed, d40af1bc) from 6ab977a2; run 50736213974 read through the agent's report and its head checked. An instantly() commit that changes nothing no longer makes the next commit instant.
   - It had been hitting the owner's canvas: after a hot reload that did not change the open entry, that entry's next motion jumped (0 samples between its ends before the fix, 124 after).
 - 2026-12-21T11:50Z answered: Can you give me a preview here so that we can quick iterate? Ask the coordinator for info on how to do this.
+- 2026-12-21T12:02Z The owner answered the choice at 11:50Z: 'Can you give me a preview here so that we can quick iterate? Ask the coordinator for info on how to do this.' So the choice becomes a design round: a new agent sets up the preview on this task (branch kit/t291-round, the two compare entries) and posts iteration 1; the owner iterates in the thread. The decision is recorded when the owner says the set is right.
+- 2026-12-21T12:02Z preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
+- 2026-12-21T12:04Z started
+- 2026-12-21T12:04Z Design round set up, on the owner's answer of 11:50Z (a preview to iterate on):
+  - branch kit/t291-round from main (9eecab9f), in an agent's own worktree; nothing pushed;
+  - the preview names the entries 'Motion: the standard set (compare)' and 'Motion: the curves, plotted (compare)';
+  - the native module's inputs match the main checkout's; the first off-screen snapshot still compiled the workspace's own crates once (86 s) because it ran without KIT_ADDON_REUSE=1; later snapshots reuse it;
+  - pictured off-screen: the notes and readouts ran on one line over each other (text is one line by default since the entries landed); they wrap again (2e5a9ab1), nothing else changed.
+- 2026-12-22T08:08Z Owner, 2026-12-22T08:06Z: 'Could we have a springs option with just a little bit of bounce?'
+  - Added set A+ (8a… see commit below): A's springs and durations, every one with a bounce, 0.15 to start (Apple's 'snappy'); a Bounce slider, 0 to 0.4, tunes it live in both entries; the preview opens on A+.
+  - Commit 2128bbe8; type check clean; both entries pictured off-screen.
+- 2026-12-22T09:51Z Paused at the coordinator's relay of the owner's request to free the Mac (09:51Z): nothing of this round was running; no snapshot or type check until resume. Iteration 2 (set A+, bounce slider) still waits for the owner.
+- 2026-12-22T11:10Z Resumed at 11:10Z (the coordinator relayed the owner's word). Iteration 2 (set A+, bounce slider) still waits for the owner; nothing to rerun.

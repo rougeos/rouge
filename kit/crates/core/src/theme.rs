@@ -2,7 +2,7 @@
 //! design tokens (specs/13-app-framework.md, section 8) will replace them.
 
 use crate::motion::Curve;
-use crate::style::{Color, ColorValue};
+use crate::style::{Color, ColorValue, CornerSmoothing};
 
 /// The window's background behind the app's content.
 pub fn window_background(dark: bool) -> Color {
@@ -37,6 +37,13 @@ pub const BIND_SMOOTHING: (f32, f32) = (0.35, 0.0);
 pub const MIN_MOTION_DURATION: f32 = 0.05;
 /// How an element with an `enter` style and no motion of its own appears: the design's dialog
 /// entrance, 150 ms ease-out (kit/design/tokens.md, "Motion").
+/// How a blur fade's blur trails its fade when the style does not say ([`crate::style::Style::blur_trail`]):
+/// in step, the blur is the radius × (1 − progress). The animated number and CrossFade trail by 3
+/// (`blur-trail-3`: an eighth of the radius at half opacity; T283, the owner, 2026-12-21: "We need
+/// it to fade out before the blur is too wide."); whether every blur fade trails is the owner's to
+/// say.
+pub const BLUR_TRAIL: f32 = 1.0;
+
 pub const ENTER_CURVE: Curve = Curve::Ease { duration: 0.15, bezier: [0.0, 0.0, 0.2, 1.0] };
 /// How an element with an `exit` style and no motion of its own leaves: 120 ms ease-in.
 pub const EXIT_CURVE: Curve = Curve::Ease { duration: 0.12, bezier: [0.4, 0.0, 1.0, 1.0] };
@@ -65,14 +72,9 @@ pub struct Caret {
     pub blink: CaretBlink,
 }
 
-/// How tall the caret is, and where it stands against the text.
+/// How tall the caret is; it is centred on the line box.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CaretExtent {
-    /// From the font's ascender above the baseline to its descender below it, each rounded to a
-    /// whole point, as AppKit draws it (`--caret-extent: font`; measured, kit/docs/caret.md). It
-    /// hangs from the baseline the text is drawn on, so it keeps its place against the text at
-    /// every display scale.
-    Font,
     /// A share of the line box, centred on it (1: the whole line box).
     Line(f32),
     /// This many times the text size, centred on the line box and never taller than it
@@ -80,32 +82,12 @@ pub enum CaretExtent {
     Em(f32),
 }
 
-/// [`CaretExtent::Font`]'s height when the font's metrics are not known: Inter's ascender plus
-/// descender (0.969 + 0.241 em).
-const FONT_EM_FALLBACK: f32 = 1.21;
-
 impl CaretExtent {
-    /// The caret's height in points, for text of `size` points in a line box `line` points tall,
-    /// when it is centred on the line box ([`CaretExtent::Font`] without the font's metrics).
+    /// The caret's height in points, for text of `size` points in a line box `line` points tall.
     pub fn height(self, size: f32, line: f32) -> f32 {
         match self {
             CaretExtent::Line(share) => share * line,
             CaretExtent::Em(em) => (em * size).min(line),
-            CaretExtent::Font => (FONT_EM_FALLBACK * size).min(line),
-        }
-    }
-
-    /// For [`CaretExtent::Font`]: how far the caret reaches above the baseline and below it, in
-    /// points, for text of `size` points whose font's ascender and descender are `ascent` and
-    /// `descent` em (both positive). Each is rounded to a whole point, as AppKit does (measured
-    /// from 11 to 36 points in Inter, Menlo and the system font). `None` for the other extents,
-    /// which are centred on the line box.
-    pub fn around_baseline(self, size: f32, ascent: f32, descent: f32) -> Option<(f32, f32)> {
-        match self {
-            CaretExtent::Font if ascent.is_finite() && descent.is_finite() => {
-                Some(((ascent.max(0.0) * size).round(), (descent.max(0.0) * size).round()))
-            }
-            _ => None,
         }
     }
 }
@@ -199,26 +181,25 @@ pub fn caret_from(css: &str) -> Caret {
         width: num("caret-width", "px", 2.0),
         radius: num("caret-radius", "px", 1.0),
         extent: match var("caret-extent") {
-            Some("font") => CaretExtent::Font,
             Some(v) if v.ends_with("em") => {
                 match v.strip_suffix("em").and_then(|em| em.trim().parse::<f32>().ok()).filter(|v| v.is_finite() && *v > 0.0) {
                     Some(em) => CaretExtent::Em(em),
                     None => {
-                        eprintln!("kit: the theme's --caret-extent does not read; using font");
-                        CaretExtent::Font
+                        eprintln!("kit: the theme's --caret-extent does not read; using the line box");
+                        CaretExtent::Line(1.0)
                     }
                 }
             }
             Some(v) => match v.parse::<f32>().ok().filter(|v| v.is_finite() && *v > 0.0) {
                 Some(share) => CaretExtent::Line(share.clamp(0.05, 1.0)),
                 None => {
-                    eprintln!("kit: the theme's --caret-extent does not read; using font");
-                    CaretExtent::Font
+                    eprintln!("kit: the theme's --caret-extent does not read; using the line box");
+                    CaretExtent::Line(1.0)
                 }
             },
             None => {
-                eprintln!("kit: the theme's --caret-extent does not read; using font");
-                CaretExtent::Font
+                eprintln!("kit: the theme's --caret-extent does not read; using the line box");
+                CaretExtent::Line(1.0)
             }
         },
         ink,
@@ -231,6 +212,11 @@ pub fn caret_from(css: &str) -> Caret {
         },
     }
 }
+
+/// The corner radius of every selection highlight, in a field and in selectable text, in points:
+/// square. The owner, 2026-12-22 (T207): "Let's not round text selection." A constant, not a design
+/// token, so that no theme rounds them again (kit/docs/caret.md, "Selection").
+pub const SELECTION_RADIUS: f32 = 0.0;
 
 /// The overlay scroll bar every scrolling element draws: its size, place, timing and colours.
 /// Ours, not a renderer's; the values are the `--scroll-bar-*` tokens of `kit/design/theme.css`
@@ -371,6 +357,32 @@ pub fn scroll_fade_from(css: &str) -> ScrollFadeTokens {
         min: num("scroll-fade-min", "px", 4.0),
         reveal: num("scroll-fade-reveal", "px", 96.0),
     }
+}
+
+/// The end of the bar's black pills (`--corner-smoothing-bar-pill` of `kit/design/theme.css`,
+/// the value behind `corner-smoothing-bar-pill`), for what draws such a pill itself: the liquid
+/// scene's pill, so that it is the element's. Read once.
+pub fn bar_pill_end() -> CornerSmoothing {
+    static END: std::sync::OnceLock<CornerSmoothing> = std::sync::OnceLock::new();
+    *END.get_or_init(|| bar_pill_end_from(DESIGN_THEME))
+}
+
+/// [`bar_pill_end`] from a theme file's text; a token that does not read falls back to the
+/// owner's value (0.25) and says so on standard error.
+pub fn bar_pill_end_from(css: &str) -> CornerSmoothing {
+    let key = "--corner-smoothing-bar-pill:";
+    let parsed = css.find(key).and_then(|at| {
+        let rest = &css[at + key.len()..];
+        rest[..rest.find(';')?].trim().parse::<f32>().ok()
+    });
+    let s = match parsed {
+        Some(v) if v.is_finite() && v >= 0.0 => v,
+        _ => {
+            eprintln!("kit: the theme's --corner-smoothing-bar-pill does not read; using 0.25");
+            0.25
+        }
+    };
+    CornerSmoothing::from_smoothing(s)
 }
 
 /// A theme colour written `#hex` or `light-dark(#hex, #hex)`; other forms are not read here.

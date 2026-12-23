@@ -1,0 +1,981 @@
+//! What an app opens (T558; docs/app-structure.md, "What an app opens"; the design in
+//! docs/proposals/opens.md): the kinds its declaration names (`kit.opens`, which the launcher
+//! passes as `KIT_OPENS`), the kind of a path, and the check an open launch passes before any of
+//! the app's code sees it, on the bus and from the command line alike.
+//!
+//! The kind of a path:
+//!
+//! - A folder, by `stat`, which follows links: `inode/directory`.
+//! - Another thing that is not a regular file (a socket, a pipe, a device): its own `inode/` kind,
+//!   whatever its name says.
+//! - A regular file: by its name, the last part of the path as given, against the globs of the
+//!   MIME database (`globs2`), never by its content. The weightiest globs that match are kept,
+//!   then the longest of those; when they name more than one kind, the file may be any of them
+//!   (the database would read the content to choose, which this never does), and the open is
+//!   taken if any of them is declared. No glob: `application/octet-stream`.
+//! - A path that cannot be `stat`ed: refused, `Unreadable`.
+//!
+//! A kind is declared when it, or a kind it is a subclass of, matches one the app names: the
+//! database's `subclasses`, and the two subclasses the database's specification makes implicit
+//! (every `text/` kind is a `text/plain`; every kind but the `inode/` ones is an
+//! `application/octet-stream`), followed to [`MAX_DEPTH`] steps, so that a loop in the file ends.
+//! `type/*` matches every kind under its type. Kinds are compared without case, after the
+//! database's `aliases`.
+//!
+//! The database is always the image's, `/usr/share/mime`, whatever the environment says, read once, before
+//! the first path of the first open is judged, and only for an app that declares a kind outside
+//! `inode/`: one that opens only folders (or other `inode/` kinds, taken as written) never reads
+//! it. So a request gets one decision whatever the order of its paths. A line of its files that
+//! is not text is left out, the rest kept. Where it is missing every file is
+//! `application/octet-stream`, said once in the app's log. A person's own additions to it (under
+//! their home) are not read.
+//!
+//! The check is a gate on what the app is asked to do, not a guarantee about the file: the path
+//! may be replaced between the check and the app's own open, and the app handles what it finds.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use crate::launch::{self, Refusal};
+use crate::stuck::{Late, Stuck};
+
+/// A folder's kind.
+pub const FOLDER: &str = "inode/directory";
+/// A file no glob names: any stream of bytes.
+pub const ANY_FILE: &str = "application/octet-stream";
+/// How many subclass steps are followed from a kind before giving up: the database's chains are
+/// at most four or five deep.
+pub const MAX_DEPTH: usize = 16;
+/// The most kinds an app may declare.
+pub const MAX_DECLARED: usize = 256;
+/// Where the image's MIME database is.
+pub const MIME_DIR: &str = "/usr/share/mime";
+
+/// One part of a MIME type, as RFC 6838 names them: a letter or a digit, then at most 126 of
+/// letters, digits and `!#$&^_.+-`.
+fn is_mime_part(s: &str) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty() && b.len() <= 127 && b[0].is_ascii_alphanumeric() && b.iter().all(|c| c.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(c))
+}
+
+/// Whether `kind` is one an app may declare: `type/subtype` or `type/*` (declaration.mjs,
+/// kindProblem, is the same rule).
+pub fn is_declarable(kind: &str) -> bool {
+    match kind.split_once('/') {
+        Some((t, s)) => is_mime_part(t) && (s == "*" || is_mime_part(s)),
+        None => false,
+    }
+}
+
+/// The kinds as the launcher passes them (`KIT_OPENS`): separated by commas, each declarable;
+/// lowercased. Empty: none.
+pub fn parse_opens(s: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for k in s.split(',').filter(|k| !k.is_empty()) {
+        if !is_declarable(k) {
+            return Err(format!("{} is not a MIME type (type/subtype or type/*)", launch::printable(k)));
+        }
+        let k = k.to_ascii_lowercase();
+        if !out.contains(&k) {
+            out.push(k);
+        }
+        if out.len() > MAX_DECLARED {
+            return Err(format!("more than {MAX_DECLARED} kinds"));
+        }
+    }
+    Ok(out)
+}
+
+/// One glob of the database.
+struct Glob {
+    weight: u32,
+    /// An index into [`MimeDb::kinds`].
+    kind: u32,
+    /// Lowercased unless `is_case_sensitive`.
+    pattern: Box<str>,
+    is_case_sensitive: bool,
+}
+
+/// The parts of the MIME database the check reads: globs, subclasses and aliases (the
+/// shared-mime-info specification's `globs2`, `subclasses` and `aliases` files). Kinds lowercased.
+#[derive(Default)]
+pub struct MimeDb {
+    kinds: Vec<Box<str>>,
+    globs: Vec<Glob>,
+    parents: HashMap<Box<str>, Vec<Box<str>>>,
+    aliases: HashMap<Box<str>, Box<str>>,
+}
+
+impl MimeDb {
+    /// The database from its files' bytes. A line that cannot be read (not text, or not of the
+    /// file's form) is left out: the database is the system's, and one bad line does not lose the
+    /// rest.
+    pub fn parse(globs2: &[u8], subclasses: &[u8], aliases: &[u8]) -> MimeDb {
+        let mut db = MimeDb::default();
+        let mut index: HashMap<String, u32> = HashMap::new();
+        for line in text_lines(globs2) {
+            // weight:kind:glob[:flags], the glob holding no colon in practice; flags after it.
+            let mut parts = line.splitn(4, ':');
+            let (Some(weight), Some(kind), Some(pattern)) = (parts.next(), parts.next(), parts.next()) else { continue };
+            let Ok(weight) = weight.parse::<u32>() else { continue };
+            // `__NOGLOBS__` clears the globs of a database read before this one: one is read here.
+            if pattern.is_empty() || pattern == "__NOGLOBS__" || !kind.contains('/') {
+                continue;
+            }
+            let is_case_sensitive = parts.next().is_some_and(|flags| flags.split(',').any(|f| f == "cs"));
+            let kind = kind.to_ascii_lowercase();
+            let next = db.kinds.len() as u32;
+            let i = *index.entry(kind.clone()).or_insert_with(|| {
+                db.kinds.push(kind.into());
+                next
+            });
+            let pattern = if is_case_sensitive { pattern.into() } else { pattern.to_lowercase().into() };
+            db.globs.push(Glob { weight, kind: i, pattern, is_case_sensitive });
+        }
+        for line in text_lines(subclasses) {
+            if let Some((child, parent)) = line.split_once(' ') {
+                db.parents.entry(child.to_ascii_lowercase().into()).or_default().push(parent.trim().to_ascii_lowercase().into());
+            }
+        }
+        for line in text_lines(aliases) {
+            if let Some((alias, kind)) = line.split_once(' ') {
+                db.aliases.insert(alias.to_ascii_lowercase().into(), kind.trim().to_ascii_lowercase().into());
+            }
+        }
+        db
+    }
+
+    /// The kind `kind` names, past an alias; lowercased.
+    pub fn canonical(&self, kind: &str) -> String {
+        let k = kind.to_ascii_lowercase();
+        self.aliases.get(k.as_str()).map(|c| c.to_string()).unwrap_or(k)
+    }
+
+    /// The kinds a file of this name may be, as the shared MIME-info specification ranks globs:
+    /// every glob competes, one that keeps case against the name as it is and the others against
+    /// it lowercased; the weightiest win, then the longest pattern among them, then, at the same
+    /// weight and length, one that keeps case (`main.C` is C++, not C). None when no glob matches.
+    pub fn kinds_of_name(&self, name: &str) -> Vec<String> {
+        let lower = name.to_lowercase();
+        let mut best: Option<(u32, usize, bool)> = None;
+        let mut found: Vec<u32> = Vec::new();
+        for g in &self.globs {
+            if !glob_matches(&g.pattern, if g.is_case_sensitive { name } else { &lower }) {
+                continue;
+            }
+            let rank = (g.weight, g.pattern.chars().count(), g.is_case_sensitive);
+            match best {
+                Some(b) if rank < b => {}
+                Some(b) if rank == b => {
+                    if !found.contains(&g.kind) {
+                        found.push(g.kind);
+                    }
+                }
+                _ => {
+                    best = Some(rank);
+                    found = vec![g.kind];
+                }
+            }
+        }
+        found.into_iter().map(|i| self.kinds[i as usize].to_string()).collect()
+    }
+
+    /// The kinds `kind` is a subclass of, from the database and the two implicit rules.
+    fn parents_of(&self, kind: &str) -> Vec<String> {
+        let mut out: Vec<String> = self.parents.get(kind).map(|p| p.iter().map(|k| self.canonical(k)).collect()).unwrap_or_default();
+        if kind.starts_with("text/") && kind != "text/plain" {
+            out.push("text/plain".into());
+        }
+        if !kind.starts_with("inode/") && kind != ANY_FILE {
+            out.push(ANY_FILE.into());
+        }
+        out
+    }
+
+    /// Whether `kind` (canonical, lowercased) is, or is a subclass of, one that `declared`
+    /// (lowercased; `type/*` allowed) matches: the chain followed to [`MAX_DEPTH`] steps.
+    pub fn is_declared(&self, kind: &str, declared: &[String]) -> bool {
+        let declared: Vec<String> = declared.iter().map(|d| if d.ends_with("/*") { d.clone() } else { self.canonical(d) }).collect();
+        let mut seen: Vec<String> = Vec::new();
+        let mut step = vec![kind.to_string()];
+        for _ in 0..=MAX_DEPTH {
+            let mut next = Vec::new();
+            for k in step {
+                if seen.contains(&k) {
+                    continue;
+                }
+                if declared.iter().any(|d| kind_matches(d, &k)) {
+                    return true;
+                }
+                next.extend(self.parents_of(&k));
+                seen.push(k);
+            }
+            if next.is_empty() {
+                return false;
+            }
+            step = next;
+        }
+        false
+    }
+}
+
+/// The lines of a database file that are text and not comments, without their line ends.
+fn text_lines(b: &[u8]) -> impl Iterator<Item = &str> {
+    b.split(|&c| c == b'\n')
+        .filter_map(|l| std::str::from_utf8(l).ok())
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+}
+
+/// Whether the declared `d` (lowercased) names `kind`: the same, or `type/*` of its type.
+fn kind_matches(d: &str, kind: &str) -> bool {
+    match d.strip_suffix("/*") {
+        Some(t) => kind.split_once('/').is_some_and(|(kt, _)| kt == t),
+        None => d == kind,
+    }
+}
+
+/// A shell glob as the MIME database writes them: `*`, `?` and `[...]` (with `!` or `^` first
+/// for the classes not listed, and ranges), every other character itself. Matched against a name,
+/// never a path, so `*` matches `/` too.
+pub fn glob_matches(pattern: &str, name: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let n: Vec<char> = name.chars().collect();
+    // The last `*` met, and where in the name it was tried from: one star backtracked is enough.
+    let (mut pi, mut ni) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while ni < n.len() {
+        if pi < p.len() {
+            match p[pi] {
+                '*' => {
+                    star = Some((pi, ni));
+                    pi += 1;
+                    continue;
+                }
+                '?' => {
+                    pi += 1;
+                    ni += 1;
+                    continue;
+                }
+                '[' => {
+                    if let Some((is_in, end)) = class_matches(&p, pi, n[ni]) {
+                        if is_in {
+                            pi = end;
+                            ni += 1;
+                            continue;
+                        }
+                    } else if n[ni] == '[' {
+                        // No closing `]`: a `[` is itself.
+                        pi += 1;
+                        ni += 1;
+                        continue;
+                    }
+                }
+                c if c == n[ni] => {
+                    pi += 1;
+                    ni += 1;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        match star {
+            Some((sp, sn)) => {
+                pi = sp + 1;
+                ni = sn + 1;
+                star = Some((sp, sn + 1));
+            }
+            None => return false,
+        }
+    }
+    p[pi..].iter().all(|&c| c == '*')
+}
+
+/// A `[...]` class at `p[start]` against `c`: whether `c` is in it, and where the pattern goes on
+/// after it; None when it has no closing `]`.
+fn class_matches(p: &[char], start: usize, c: char) -> Option<(bool, usize)> {
+    let mut i = start + 1;
+    let is_negated = matches!(p.get(i), Some('!' | '^'));
+    if is_negated {
+        i += 1;
+    }
+    let mut is_in = false;
+    let mut is_first = true;
+    while i < p.len() {
+        if p[i] == ']' && !is_first {
+            return Some((is_in != is_negated, i + 1));
+        }
+        if i + 2 < p.len() && p[i + 1] == '-' && p[i + 2] != ']' {
+            if p[i] <= c && c <= p[i + 2] {
+                is_in = true;
+            }
+            i += 3;
+        } else {
+            if p[i] == c {
+                is_in = true;
+            }
+            i += 1;
+        }
+        is_first = false;
+    }
+    None
+}
+
+/// What a path is, as the check reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PathKind {
+    Folder,
+    /// A regular file: its kinds are its name's.
+    File,
+    /// Neither: its own `inode/` kind.
+    Other(&'static str),
+}
+
+/// What `path` is, read with `stat` (links followed); Err when it cannot be read.
+pub fn path_kind(path: &str) -> std::io::Result<PathKind> {
+    let ty = std::fs::metadata(path)?.file_type();
+    if ty.is_dir() {
+        return Ok(PathKind::Folder);
+    }
+    if ty.is_file() {
+        return Ok(PathKind::File);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileTypeExt;
+        if ty.is_socket() {
+            return Ok(PathKind::Other("inode/socket"));
+        }
+        if ty.is_fifo() {
+            return Ok(PathKind::Other("inode/fifo"));
+        }
+        if ty.is_char_device() {
+            return Ok(PathKind::Other("inode/chardevice"));
+        }
+        if ty.is_block_device() {
+            return Ok(PathKind::Other("inode/blockdevice"));
+        }
+    }
+    Ok(PathKind::Other("inode/x-unknown"))
+}
+
+/// The last part of a path as given: a file's name.
+fn name_of(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// What an app opens, and the database it tells files by, read when first needed.
+pub struct Opens {
+    declared: Vec<String>,
+    dir: PathBuf,
+    db: OnceLock<Option<MimeDb>>,
+}
+
+impl Opens {
+    /// The kinds `declared` (lowercased, from [`parse_opens`]), files told by the database in `dir`.
+    pub fn new(declared: Vec<String>, dir: impl Into<PathBuf>) -> Opens {
+        Opens { declared, dir: dir.into(), db: OnceLock::new() }
+    }
+
+    /// From the launcher's `KIT_OPENS`, the database at [`MIME_DIR`]: no variable moves it, so a
+    /// caller that sets a start's environment cannot hand it a database of its own (the unit
+    /// tests give theirs to [`Opens::new`]; the behaviour checks' build, with the `test-hooks`
+    /// feature, reads `KIT_TEST_MIME_DIR`). Kinds that cannot be read are said in one line, and
+    /// the app opens nothing.
+    pub fn from_env() -> Opens {
+        let declared = match parse_opens(&std::env::var("KIT_OPENS").unwrap_or_default()) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("kit: KIT_OPENS: {e}: the app opens nothing");
+                Vec::new()
+            }
+        };
+        #[cfg(feature = "test-hooks")]
+        if let Some(dir) = std::env::var_os("KIT_TEST_MIME_DIR") {
+            return Opens::new(declared, dir);
+        }
+        Opens::new(declared, MIME_DIR)
+    }
+
+    /// The kinds the app declares.
+    pub fn declared(&self) -> &[String] {
+        &self.declared
+    }
+
+    /// The database, read the first time; None where it is missing (said once).
+    fn db(&self) -> Option<&MimeDb> {
+        self.db
+            .get_or_init(|| {
+                let read = |f: &str| std::fs::read(self.dir.join(f));
+                match read("globs2") {
+                    Ok(globs) => Some(MimeDb::parse(&globs, &read("subclasses").unwrap_or_default(), &read("aliases").unwrap_or_default())),
+                    Err(e) => {
+                        eprintln!(
+                            "kit: no MIME database at {} ({e}): every file is {ANY_FILE} to the check of what this app opens",
+                            launch::printable(&self.dir.join("globs2").to_string_lossy())
+                        );
+                        None
+                    }
+                }
+            })
+            .as_ref()
+    }
+
+    /// Whether the app declares a kind a regular file can be: one not under `inode/`.
+    fn opens_files(&self) -> bool {
+        self.declared.iter().any(|d| !d.starts_with("inode/"))
+    }
+
+    /// An open that comes on the bus, its URIs as given: path by path in the order given, each its
+    /// name ([`launch::check_open_each`]) and then its kind, the refusal the first path's that
+    /// fails. An app that declares nothing refuses it before any path is read (`OpensNothing`,
+    /// which names no path: it is about the app).
+    ///
+    /// Inline, with no bound: one that comes on the bus goes through a [`Judge`].
+    pub fn check_uris(&self, uris: &[String]) -> Result<launch::Launch, Refusal> {
+        self.check_uris_with(uris, path_kind, |_| {})
+    }
+
+    /// [`check_uris`](Self::check_uris), with what a path is read by `kind_of`, and `at` told
+    /// each path before it is read.
+    fn check_uris_with(&self, uris: &[String], kind_of: impl Fn(&str) -> std::io::Result<PathKind>, mut at: impl FnMut(&str)) -> Result<launch::Launch, Refusal> {
+        if !uris.is_empty() && uris.len() <= launch::MAX_URIS {
+            self.ready()?;
+        }
+        launch::check_open_each(uris, |p| {
+            at(p);
+            self.check_one(p, &kind_of)
+        })
+    }
+
+    /// This start's own open (its command line's paths, absolute), as [`check_uris`](Self::check_uris).
+    pub fn check_own(&self, paths: &[String]) -> Result<launch::Launch, Refusal> {
+        if !paths.is_empty() && paths.len() <= launch::MAX_URIS {
+            self.ready()?;
+        }
+        launch::check_own_open_each(paths, |p| self.check_one(p, path_kind))
+    }
+
+    /// The check of the kinds of `paths` (absolute, names already checked): each of a kind the
+    /// app declares, or the whole open refused, naming the first path refused.
+    pub fn check(&self, paths: &[String]) -> Result<(), Refusal> {
+        self.check_with(paths, path_kind)
+    }
+
+    /// [`check`](Self::check), with what a path is read by `kind_of` (the tests' file system).
+    pub fn check_with(&self, paths: &[String], kind_of: impl Fn(&str) -> std::io::Result<PathKind>) -> Result<(), Refusal> {
+        self.ready()?;
+        paths.iter().try_for_each(|p| self.check_one(p, &kind_of))
+    }
+
+    /// Before the first path: an app that declares nothing refuses, and the database is read when
+    /// any declared kind could be told by it (a kind outside `inode/`), so that no path's decision
+    /// depends on whether one before it was a file.
+    fn ready(&self) -> Result<(), Refusal> {
+        if self.declared.is_empty() {
+            return Err(Refusal::OpensNothing);
+        }
+        if self.opens_files() {
+            self.db();
+        }
+        Ok(())
+    }
+
+    /// One path's kind against what the app declares ([`ready`](Self::ready) first).
+    fn check_one(&self, path: &str, kind_of: impl Fn(&str) -> std::io::Result<PathKind>) -> Result<(), Refusal> {
+        let refused = |kind: Option<String>| Refusal::KindNotOpened { path: path.to_string(), kind, opens: self.declared.clone() };
+        let kinds = match kind_of(path) {
+            Err(_) => return Err(Refusal::Unreadable { path: path.to_string() }),
+            Ok(PathKind::Folder) => vec![FOLDER.to_string()],
+            Ok(PathKind::Other(k)) => vec![k.to_string()],
+            // An app that opens only folders: any file is refused, with no database read.
+            Ok(PathKind::File) if !self.opens_files() => return Err(refused(None)),
+            Ok(PathKind::File) => match self.db() {
+                Some(db) => {
+                    let found = db.kinds_of_name(name_of(path));
+                    if found.is_empty() { vec![ANY_FILE.to_string()] } else { found.iter().map(|k| db.canonical(k)).collect() }
+                }
+                None => vec![ANY_FILE.to_string()],
+            },
+        };
+        let empty = MimeDb::default();
+        let db = self.db.get().and_then(|d| d.as_ref()).unwrap_or(&empty);
+        if !kinds.iter().any(|k| db.is_declared(k, &self.declared)) {
+            return Err(refused(kinds.into_iter().next()));
+        }
+        Ok(())
+    }
+}
+
+/// How long the judging of one open that comes on the bus may take, all its paths together. A
+/// folder on a disk that has spun down, or on a network mount that is slow and not dead, answers
+/// its first `stat` after seconds, and the person who opens it gets the folder; the bound is for
+/// the mount that never answers, refused then (`Stalled`, naming the path being read). It stays
+/// well under the bus's default call timeout (25 s), so that the caller always gets the app's
+/// answer and not the bus's.
+pub const JUDGE_WITHIN: Duration = Duration::from_secs(10);
+/// The judging of opens that come on the bus, each on a thread of its own within [`JUDGE_WITHIN`]
+/// (T558): the bus thread waits for its answer, never for the file system. A judging past its
+/// bound is counted with the app's other stuck reads (crate::stuck, one count for the judging
+/// and for the reads of callers, T584): at [`MAX_STUCK`] of them, an open is refused at once
+/// (`Stalled`, no path), not begun. So a dead mount holds the app's bus thread JUDGE_WITHIN a call
+/// for the first MAX_STUCK opens, 40 s in all, and then not at all while they stay stuck; each that
+/// comes back frees one more wait.
+pub struct Judge {
+    opens: Arc<Opens>,
+    stuck: Stuck,
+}
+
+impl Judge {
+    /// `stuck`: the app's count of stuck reads, shared with the reads of its callers.
+    pub fn new(opens: Opens, stuck: Stuck) -> Judge {
+        Judge { opens: Arc::new(opens), stuck }
+    }
+
+    /// [`Opens::check_uris`] within [`JUDGE_WITHIN`].
+    pub fn check_uris(&self, uris: Vec<String>) -> Result<launch::Launch, Refusal> {
+        self.check_uris_with(uris, JUDGE_WITHIN, path_kind)
+    }
+
+    /// The same with the bound `within` and what a path is read by `kind_of` (the tests' slow file system).
+    fn check_uris_with(&self, uris: Vec<String>, within: Duration, kind_of: fn(&str) -> std::io::Result<PathKind>) -> Result<launch::Launch, Refusal> {
+        let opens = Arc::clone(&self.opens);
+        let at: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+        let its_at = Arc::clone(&at);
+        match self.stuck.run("kit-judge", within, move || opens.check_uris_with(&uris, kind_of, |p| *its_at.lock().unwrap() = Some(p.to_string()))) {
+            Ok(verdict) => verdict,
+            Err(Late::Full) => Err(Refusal::Stalled { path: None }),
+            Err(Late::Past) => Err(Refusal::Stalled { path: at.lock().unwrap().clone() }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stuck::MAX_STUCK;
+    use std::io::{Error, ErrorKind};
+
+    const GLOBS: &str = "# This file was automatically generated\n\
+        50:text/plain:*.txt\n\
+        50:text/x-python3:*.py\n\
+        50:text/x-csrc:*.c\n\
+        50:text/x-c++src:*.C:cs\n\
+        50:image/png:*.png\n\
+        50:image/jpeg:*.jpg\n\
+        50:image/jpeg:*.jpeg\n\
+        50:application/x-compressed-tar:*.tar.gz\n\
+        50:application/gzip:*.gz\n\
+        50:text/x-makefile:makefile\n\
+        10:text/x-readme:readme*\n\
+        50:application/vnd.ms-excel.sheet.macroEnabled.12:*.xlsm\n\
+        50:audio/x-mod:*.[0-9]mod\n\
+        50:video/x-a:*.amb\n\
+        50:video/x-b:*.amb\n\
+        50:bad line\n\
+        x:text/x-bad:*.bad\n\
+        50:text/x-gone:__NOGLOBS__\n";
+    const SUBCLASSES: &str = "text/x-python3 application/x-executable\n\
+        text/x-csrc text/plain\n\
+        application/x-compressed-tar application/gzip\n\
+        application/x-loop-a application/x-loop-b\n\
+        application/x-loop-b application/x-loop-a\n\
+        application/x-c1 application/x-c2\n\
+        application/x-c2 application/x-c3\n\
+        application/x-c3 application/x-c4\n";
+    const ALIASES: &str = "text/x-python text/x-python3\nimage/jpg image/jpeg\n";
+
+    fn db() -> MimeDb {
+        MimeDb::parse(GLOBS.as_bytes(), SUBCLASSES.as_bytes(), ALIASES.as_bytes())
+    }
+
+    fn opens(kinds: &[&str]) -> Opens {
+        let o = Opens::new(kinds.iter().map(|k| k.to_string()).collect(), "/nonexistent");
+        let _ = o.db.set(Some(db()));
+        o
+    }
+
+    fn paths(p: &[&str]) -> Vec<String> {
+        p.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// A file system of folders (ending in `/`), sockets (`.sock`) and unreadable paths
+    /// (`/gone/...`); every other path a regular file.
+    fn fs(path: &str) -> std::io::Result<PathKind> {
+        if path.starts_with("/gone/") {
+            Err(Error::from(ErrorKind::NotFound))
+        } else if path.ends_with('/') || path.ends_with("/Folder") {
+            Ok(PathKind::Folder)
+        } else if path.ends_with(".sock") {
+            Ok(PathKind::Other("inode/socket"))
+        } else {
+            Ok(PathKind::File)
+        }
+    }
+
+    #[test]
+    fn globs_match_as_a_shell_does() {
+        assert!(glob_matches("*.txt", "notes.txt"));
+        assert!(glob_matches("*.txt", ".txt"));
+        assert!(!glob_matches("*.txt", "notes.txt.bak"));
+        assert!(glob_matches("*.tar.gz", "a.b.tar.gz"));
+        assert!(glob_matches("readme*", "readme"));
+        assert!(glob_matches("a?c", "abc"));
+        assert!(!glob_matches("a?c", "ac"));
+        assert!(glob_matches("*.[0-9]mod", "song.4mod"));
+        assert!(!glob_matches("*.[0-9]mod", "song.xmod"));
+        assert!(glob_matches("*.[!0-9]x", "a.bx"));
+        assert!(!glob_matches("*.[!0-9]x", "a.1x"));
+        assert!(glob_matches("[]]", "]"));
+        assert!(glob_matches("a[b", "a[b"));
+        assert!(glob_matches("*", ""));
+        assert!(!glob_matches("?", ""));
+        assert!(glob_matches("*a*b*c", "xxaxxbxxc"));
+        assert!(!glob_matches("*a*b*c", "xxaxxbxx"));
+        assert!(glob_matches("*.été", "x.été"));
+    }
+
+    #[test]
+    fn a_name_is_told_by_the_weightiest_then_longest_glob() {
+        let db = db();
+        assert_eq!(db.kinds_of_name("notes.txt"), ["text/plain"]);
+        assert_eq!(db.kinds_of_name("NOTES.TXT"), ["text/plain"]);
+        // The longest of the same weight: a .tar.gz is not only a .gz.
+        assert_eq!(db.kinds_of_name("a.tar.gz"), ["application/x-compressed-tar"]);
+        assert_eq!(db.kinds_of_name("a.gz"), ["application/gzip"]);
+        // Case kept only where the glob says so.
+        assert_eq!(db.kinds_of_name("x.C"), ["text/x-c++src"]);
+        assert_eq!(db.kinds_of_name("x.c"), ["text/x-csrc"]);
+        // A literal name, and a lighter glob that loses to a weightier one.
+        assert_eq!(db.kinds_of_name("Makefile"), ["text/x-makefile"]);
+        assert_eq!(db.kinds_of_name("readme.txt"), ["text/plain"]);
+        assert_eq!(db.kinds_of_name("readme"), ["text/x-readme"]);
+        // Two kinds for one name: both are kept.
+        assert_eq!(db.kinds_of_name("x.amb"), ["video/x-a", "video/x-b"]);
+        // Nothing matches; bad lines and __NOGLOBS__ are left out.
+        assert!(db.kinds_of_name("x.unknown").is_empty());
+        assert!(db.kinds_of_name("x.bad").is_empty());
+        assert!(db.kinds_of_name("__NOGLOBS__").is_empty());
+        // Kinds in any case are lowercased.
+        assert_eq!(db.kinds_of_name("book.xlsm"), ["application/vnd.ms-excel.sheet.macroenabled.12"]);
+    }
+
+    #[test]
+    fn globs_that_keep_case_compete_with_the_others() {
+        // The shared MIME-info specification's rule: every glob competes by weight, then by the
+        // length of its pattern; one that keeps case wins only at the same weight and length.
+        let db = MimeDb::parse(
+            b"50:application/x-compress:*.Z:cs\n50:application/x-tarz:*.tar.Z\n10:application/x-foo:FOO*:cs\n50:image/png:*.png\n50:text/x-c++src:*.C:cs\n50:text/x-csrc:*.c\n",
+            b"",
+            b"",
+        );
+        // A longer pattern that does not keep case beats a shorter one that does.
+        assert_eq!(db.kinds_of_name("archive.tar.Z"), ["application/x-tarz"]);
+        assert_eq!(db.kinds_of_name("archive.Z"), ["application/x-compress"]);
+        // A weightier one beats a lighter one that keeps case.
+        assert_eq!(db.kinds_of_name("FOO.png"), ["image/png"]);
+        assert_eq!(db.kinds_of_name("FOObar"), ["application/x-foo"]);
+        // At the same weight and length, the one that keeps case.
+        assert_eq!(db.kinds_of_name("main.C"), ["text/x-c++src"]);
+        assert_eq!(db.kinds_of_name("main.c"), ["text/x-csrc"]);
+    }
+
+    #[test]
+    fn subclasses_aliases_and_wildcards_are_followed() {
+        let db = db();
+        let d = |k: &[&str]| k.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(db.is_declared("text/x-csrc", &d(&["text/plain"])));
+        // Implicit: every text/ kind is a text/plain, every file an application/octet-stream.
+        assert!(db.is_declared("text/x-python3", &d(&["text/plain"])));
+        assert!(db.is_declared("image/png", &d(&["application/octet-stream"])));
+        assert!(!db.is_declared(FOLDER, &d(&["application/octet-stream"])));
+        // One step of the database's, and a chain of three: each step followed.
+        assert!(db.is_declared("application/x-compressed-tar", &d(&["application/gzip"])));
+        assert!(db.is_declared("text/x-python3", &d(&["application/x-executable"])));
+        assert!(db.is_declared("application/x-c1", &d(&["application/x-c2"])));
+        assert!(db.is_declared("application/x-c1", &d(&["application/x-c3"])));
+        assert!(db.is_declared("application/x-c1", &d(&["application/x-c4"])));
+        assert!(!db.is_declared("application/x-c2", &d(&["application/x-c1"])));
+        // A declared alias is its kind.
+        assert!(db.is_declared("text/x-python3", &d(&["text/x-python"])));
+        assert!(db.is_declared("image/jpeg", &d(&["image/jpg"])));
+        assert!(db.is_declared("image/png", &d(&["image/*"])));
+        assert!(!db.is_declared("image/png", &d(&["text/*", "image/jpeg"])));
+        assert!(db.is_declared("text/x-csrc", &d(&["text/*"])));
+        assert!(!db.is_declared("text/plain", &d(&["text/x-csrc"])));
+        // A loop in the subclasses ends.
+        assert!(!db.is_declared("application/x-loop-a", &d(&["image/png"])));
+        assert!(db.is_declared("application/x-loop-a", &d(&["application/x-loop-b"])));
+    }
+
+    #[test]
+    fn the_launchers_kinds_are_read() {
+        assert_eq!(parse_opens(""), Ok(vec![]));
+        assert_eq!(parse_opens("inode/directory,Image/*,image/*"), Ok(vec!["inode/directory".into(), "image/*".into()]));
+        for bad in ["*/*", "text", "text/pla*", "text/ plain", "/x", "a/b/c"] {
+            assert!(parse_opens(bad).is_err(), "{bad}");
+        }
+        assert!(is_declarable(&format!("text/{}", "a".repeat(127))));
+        assert!(!is_declarable(&format!("text/{}", "a".repeat(128))));
+    }
+
+    #[test]
+    fn an_app_that_declares_nothing_refuses_every_open() {
+        assert_eq!(opens(&[]).check_with(&paths(&["/home/a/"]), fs), Err(Refusal::OpensNothing));
+    }
+
+    #[test]
+    fn folders_files_and_other_things_are_told_apart() {
+        let folders = opens(&["inode/directory"]);
+        assert_eq!(folders.check_with(&paths(&["/home/a/", "/home/a/Folder"]), fs), Ok(()));
+        assert_eq!(
+            folders.check_with(&paths(&["/home/a/notes.txt"]), fs),
+            Err(Refusal::KindNotOpened { path: "/home/a/notes.txt".into(), kind: None, opens: vec!["inode/directory".into()] })
+        );
+        let text = opens(&["text/plain"]);
+        assert_eq!(text.check_with(&paths(&["/a/notes.txt", "/a/x.py", "/a/x.c"]), fs), Ok(()));
+        assert_eq!(
+            text.check_with(&paths(&["/a/"]), fs),
+            Err(Refusal::KindNotOpened { path: "/a/".into(), kind: Some(FOLDER.into()), opens: vec!["text/plain".into()] })
+        );
+        // A socket named like a text file is a socket.
+        assert_eq!(
+            text.check_with(&paths(&["/run/a.txt.sock"]), fs),
+            Err(Refusal::KindNotOpened { path: "/run/a.txt.sock".into(), kind: Some("inode/socket".into()), opens: vec!["text/plain".into()] })
+        );
+        // A name no glob matches is any stream of bytes.
+        assert_eq!(
+            text.check_with(&paths(&["/a/x.unknown"]), fs),
+            Err(Refusal::KindNotOpened { path: "/a/x.unknown".into(), kind: Some(ANY_FILE.into()), opens: vec!["text/plain".into()] })
+        );
+        assert_eq!(opens(&["application/octet-stream"]).check_with(&paths(&["/a/x.unknown", "/a/x.png"]), fs), Ok(()));
+        // Of two kinds a name may be, one declared is enough.
+        assert_eq!(opens(&["video/x-b"]).check_with(&paths(&["/a/x.amb"]), fs), Ok(()));
+    }
+
+    #[test]
+    fn one_path_refused_refuses_the_whole_open_naming_the_first() {
+        let images = opens(&["image/*"]);
+        assert_eq!(
+            images.check_with(&paths(&["/a/x.png", "/a/y.txt", "/a/z.c"]), fs),
+            Err(Refusal::KindNotOpened { path: "/a/y.txt".into(), kind: Some("text/plain".into()), opens: vec!["image/*".into()] })
+        );
+        assert_eq!(images.check_with(&paths(&["/a/x.png", "/gone/y.png"]), fs), Err(Refusal::Unreadable { path: "/gone/y.png".into() }));
+    }
+
+    /// A folder of its own under the temporary one, for a test that reads files.
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("kit-opens-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_line_that_is_not_text_is_left_out_and_the_rest_kept() {
+        let dir = temp("bad-line");
+        std::fs::write(dir.join("globs2"), b"50:text/plain:*.txt\n50:text/x-bad\xff:*.bad\n50:image/png:*.png\n").unwrap();
+        std::fs::write(dir.join("subclasses"), b"application/x-a application/x-b\napplication/x-\xfe application/x-c\napplication/x-d application/x-e\n").unwrap();
+        std::fs::write(dir.join("aliases"), b"image/x-png image/png\nimage/\xff image/png\ntext/x-plain text/plain\n").unwrap();
+        let o = Opens::new(vec!["image/x-png".into(), "text/x-plain".into(), "application/x-b".into(), "application/x-e".into()], &dir);
+        // Read through the loader: both globs around the bad line, both subclasses, both aliases.
+        let db = o.db().expect("the database is read");
+        assert_eq!(db.kinds_of_name("a.txt"), ["text/plain"]);
+        assert_eq!(db.kinds_of_name("a.png"), ["image/png"]);
+        assert!(db.kinds_of_name("a.bad").is_empty());
+        let d = |k: &[&str]| k.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(db.is_declared("application/x-a", &d(&["application/x-b"])));
+        assert!(db.is_declared("application/x-d", &d(&["application/x-e"])));
+        assert_eq!(db.canonical("image/x-png"), "image/png");
+        assert_eq!(db.canonical("text/x-plain"), "text/plain");
+        assert_eq!(o.check_with(&paths(&["/a/x.png", "/a/y.txt"]), fs), Ok(()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_request_gets_one_decision_whatever_the_order_of_its_paths() {
+        // A database whose alias makes a declared kind a folder's: read before the first path,
+        // so the folder is taken whether a file comes before it or not.
+        let dir = temp("order");
+        std::fs::write(dir.join("globs2"), "50:text/plain:*.txt\n").unwrap();
+        std::fs::write(dir.join("aliases"), "application/x-folder inode/directory\n").unwrap();
+        for order in [["/a/Folder", "/a/note.txt"], ["/a/note.txt", "/a/Folder"]] {
+            let o = Opens::new(vec!["application/x-folder".into(), "text/plain".into()], &dir);
+            assert_eq!(o.check_with(&paths(&order), fs), Ok(()), "{order:?}");
+        }
+        // An app that declares only `inode/` kinds never reads it: taken as written.
+        let o = Opens::new(vec!["inode/directory".into()], &dir);
+        assert_eq!(o.check_with(&paths(&["/a/Folder"]), fs), Ok(()));
+        assert!(o.db.get().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_request_is_judged_path_by_path_its_name_then_its_kind() {
+        let dir = temp("path-by-path");
+        std::fs::write(dir.join("note.txt"), "x").unwrap();
+        let note = format!("file://{}/note.txt", dir.display());
+        let folders = Opens::new(vec!["inode/directory".into()], "/nonexistent");
+        let uris = |u: &[&str]| u.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // The first path's kind is refused before the second's name is read.
+        assert!(matches!(folders.check_uris(&uris(&[&note, "file:///%FF"])), Err(Refusal::KindNotOpened { .. })));
+        // The other way round, the first path's name.
+        assert_eq!(folders.check_uris(&uris(&["file:///%FF", &note])), Err(Refusal::NotText));
+        // The same on the command line's route.
+        let own = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(matches!(folders.check_own(&own(&[&note[7..], "relative"])), Err(Refusal::KindNotOpened { .. })));
+        assert_eq!(folders.check_own(&own(&["relative", &note[7..]])), Err(Refusal::BadPath));
+        // An app that declares nothing refuses before any path is read, and names none; the bound
+        // on the number of paths comes first.
+        let nothing = Opens::new(vec![], "/nonexistent");
+        assert_eq!(nothing.check_uris(&uris(&["file:///%FF"])), Err(Refusal::OpensNothing));
+        assert_eq!(nothing.check_uris(&vec!["file:///a".to_string(); launch::MAX_URIS + 1]), Err(Refusal::TooMany));
+        assert_eq!(nothing.check_uris(&[]), Ok(launch::Launch::Activate));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A file system that answers a `/slow/` path after 3 s (a disk spinning up) and never answers
+    /// a `/dead/` one.
+    fn slow_fs(path: &str) -> std::io::Result<PathKind> {
+        if path.starts_with("/slow/") {
+            std::thread::sleep(Duration::from_secs(3));
+        } else if path.starts_with("/dead/") {
+            std::thread::sleep(Duration::from_secs(3600));
+        }
+        Ok(PathKind::Folder)
+    }
+
+    #[test]
+    fn an_open_is_judged_within_its_bound_and_a_dead_path_refused_at_it() {
+        let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"), Stuck::default());
+        let uris = |u: &[&str]| u.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let within = JUDGE_WITHIN;
+        // Answered at 3 s: delivered.
+        assert_eq!(
+            judge.check_uris_with(uris(&["file:///a", "file:///slow/b"]), within, slow_fs),
+            Ok(launch::Launch::Open { paths: vec!["/a".into(), "/slow/b".into()] })
+        );
+        // Never answered: refused at the bound, naming the path being read then.
+        let t = std::time::Instant::now();
+        assert_eq!(judge.check_uris_with(uris(&["file:///a", "file:///dead/b"]), within, slow_fs), Err(Refusal::Stalled { path: Some("/dead/b".into()) }));
+        let took = t.elapsed();
+        assert!(took >= within && took < within + Duration::from_secs(2), "{took:?}");
+        // At MAX_STUCK stuck, refused at once, with no path; a path that answers too.
+        let within = Duration::from_millis(200);
+        for _ in 1..MAX_STUCK {
+            assert!(matches!(judge.check_uris_with(uris(&["file:///dead/c"]), within, slow_fs), Err(Refusal::Stalled { path: Some(_) })));
+        }
+        let t = std::time::Instant::now();
+        assert_eq!(judge.check_uris_with(uris(&["file:///a"]), within, slow_fs), Err(Refusal::Stalled { path: None }));
+        assert!(t.elapsed() < Duration::from_millis(100));
+        // The bus's default call timeout is 25 s: the bound is well under it.
+        assert!(JUDGE_WITHIN.as_secs() * 2 <= 25);
+    }
+
+    #[test]
+    fn a_stuck_judging_that_comes_back_frees_its_place() {
+        fn back_fs(path: &str) -> std::io::Result<PathKind> {
+            // Long past the four waits of 100 ms, so that all four are still stuck at the fifth.
+            if path.starts_with("/late/") {
+                std::thread::sleep(Duration::from_millis(2000));
+            }
+            Ok(PathKind::Folder)
+        }
+        let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"), Stuck::default());
+        let within = Duration::from_millis(100);
+        for _ in 0..MAX_STUCK {
+            assert!(matches!(judge.check_uris_with(vec!["file:///late/x".into()], within, back_fs), Err(Refusal::Stalled { path: Some(_) })));
+        }
+        assert_eq!(judge.check_uris_with(vec!["file:///a".into()], within, back_fs), Err(Refusal::Stalled { path: None }));
+        assert_eq!(judge.stuck.count(), MAX_STUCK);
+        std::thread::sleep(Duration::from_millis(2500));
+        assert_eq!(judge.stuck.count(), 0);
+        assert_eq!(judge.check_uris_with(vec!["file:///a".into()], within, back_fs), Ok(launch::Launch::Open { paths: vec!["/a".into()] }));
+    }
+
+    #[test]
+    fn reads_of_callers_stuck_count_against_the_judging_too() {
+        // One count for the app (T584): reads of callers' roots stuck past their bound leave no
+        // room for an open's judging, which is refused at once with the cause named.
+        let stuck = Stuck::default();
+        let judge = Judge::new(Opens::new(vec!["inode/directory".into()], "/nonexistent"), stuck.clone());
+        for _ in 0..MAX_STUCK {
+            assert!(stuck.run("t", Duration::from_millis(20), || std::thread::sleep(Duration::from_millis(1500))).is_err());
+        }
+        let t = std::time::Instant::now();
+        let refused = judge.check_uris_with(vec!["file:///a".into()], Duration::from_secs(1), fs);
+        assert_eq!(refused, Err(Refusal::Stalled { path: None }));
+        assert!(t.elapsed() < Duration::from_millis(50));
+        assert!(refused.unwrap_err().message().contains("do not answer"));
+        std::thread::sleep(Duration::from_millis(1800));
+        assert!(judge.check_uris_with(vec!["file:///d/".into()], Duration::from_secs(1), fs).is_ok());
+    }
+
+    #[test]
+    fn the_bound_on_kinds_is_the_launchers() {
+        // packages/cli/node/declaration.mjs refuses more than this many when the app is built.
+        let js = include_str!("../../../packages/cli/node/declaration.mjs");
+        assert!(js.contains(&format!("export const MAX_OPENS = {MAX_DECLARED};")), "declaration.mjs's MAX_OPENS is {MAX_DECLARED}");
+        let many = (0..=MAX_DECLARED).map(|i| format!("application/x-test-{i}")).collect::<Vec<_>>();
+        assert!(parse_opens(&many[..MAX_DECLARED].join(",")).is_ok());
+        assert!(parse_opens(&many.join(",")).is_err());
+    }
+
+    #[test]
+    fn without_a_database_every_file_is_any_stream_of_bytes() {
+        // Through the loader: no database where it is looked for.
+        let none = Opens::new(vec!["text/plain".into()], "/nonexistent");
+        assert_eq!(
+            none.check_with(&paths(&["/a/notes.txt"]), fs),
+            Err(Refusal::KindNotOpened { path: "/a/notes.txt".into(), kind: Some(ANY_FILE.into()), opens: vec!["text/plain".into()] })
+        );
+        assert!(matches!(none.db.get(), Some(None)), "the loader found no database");
+        let any = Opens::new(vec!["application/octet-stream".into()], "/nonexistent");
+        assert_eq!(any.check_with(&paths(&["/a/notes.txt"]), fs), Ok(()));
+        // A missing folder reads as no database, and only once a file must be told.
+        let folders = Opens::new(vec!["inode/directory".into()], "/nonexistent");
+        assert_eq!(folders.check_with(&paths(&["/a/x.txt"]).iter().map(|p| p.replace(".txt", "/")).collect::<Vec<_>>(), fs), Ok(()));
+        assert!(folders.db.get().is_none());
+    }
+
+    #[test]
+    fn a_real_path_is_read_by_stat() {
+        let dir = std::env::temp_dir().join(format!("kit-opens-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        let s = |p: &str| dir.join(p).to_string_lossy().into_owned();
+        assert_eq!(path_kind(&s("sub")).unwrap(), PathKind::Folder);
+        assert_eq!(path_kind(&format!("{}/", s("sub"))).unwrap(), PathKind::Folder);
+        // `..` is the file system's: `sub/..` is the folder itself.
+        assert_eq!(path_kind(&s("sub/..")).unwrap(), PathKind::Folder);
+        assert_eq!(path_kind(&s("notes.txt")).unwrap(), PathKind::File);
+        // A file with a slash after it is not a file: it cannot be read.
+        assert!(path_kind(&format!("{}/", s("notes.txt"))).is_err());
+        assert!(path_kind(&s("missing")).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join("sub"), dir.join("link")).unwrap();
+            assert_eq!(path_kind(&s("link")).unwrap(), PathKind::Folder);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn refusals_are_named_and_say_what_the_app_opens() {
+        let r = Refusal::KindNotOpened { path: "/a/x.txt".into(), kind: Some("text/plain".into()), opens: vec!["inode/directory".into(), "image/*".into()] };
+        assert_eq!(r.name(), "com.rougeos.Launch.KindNotOpened");
+        assert_eq!(r.message(), "/a/x.txt is text/plain, which this app does not open; it opens inode/directory, image/*");
+        let r = Refusal::KindNotOpened { path: "/a/x.txt".into(), kind: None, opens: vec!["inode/directory".into()] };
+        assert_eq!(r.message(), "/a/x.txt is a file, which this app does not open; it opens inode/directory");
+        // The log is not given the path.
+        assert_eq!(r.logged(), "a path is a file, which this app does not open; it opens inode/directory");
+        assert!(!Refusal::Unreadable { path: "/home/a/secret".into() }.logged().contains("secret"));
+        assert_eq!(Refusal::OpensNothing.name(), "com.rougeos.Launch.OpensNothing");
+        assert_eq!(Refusal::Unreadable { path: "/gone/x".into() }.name(), "com.rougeos.Launch.Unreadable");
+        // A path from outside is printed escaped.
+        let r = Refusal::Unreadable { path: "/a/\u{1b}[31m".into() };
+        assert!(!r.message().contains('\u{1b}'), "{}", r.message());
+    }
+}

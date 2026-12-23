@@ -1,11 +1,11 @@
 ---
 id: T286
 title: Dialogs: large controls, a one-line fixed title, the variable part in the description
-status: in-progress
+status: done
 owner: dialogs agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:30Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -63,3 +63,11 @@ Made the library's default, written in the design notes, and applied to every di
   - The lists of behaviour parts conflicted again with the day's landings; both sides kept, the partition check passes (25 parts in 2 shards).
 - 2026-12-21T04:30Z Coordinator looked at 'Dialog: large controls, a fixed title' rendered from main: the confirmation with a long file name keeps a one-line title with the name in the description; the form's controls in the dialog are larger than the same form's in the popover beside it. The owner's canvas has it by hot reload.
   - Left for the owner's eye: the Switch has one track size and does not grow in a dialog; lists and tables keep regular rows in a dialog.
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+Controls in a dialog are large by default, and a popover's stay regular. A dialog's title stays on one line, with the variable part in the description.
+On main as ec8275fd, held by the `dialogs` behavior part. The coordinator looked at it in the canvas.
+Not asked: the Switch keeps one track size, and lists and tables keep regular rows in a dialog.

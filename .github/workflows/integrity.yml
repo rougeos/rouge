@@ -10,6 +10,12 @@
 # report, report-integrity-x86_64, and fails if any test did not pass, was
 # run by no job or by two, or if any job failed.
 #
+# base.yml calls it twice (task T320): the groups that boot only the TEST
+# image (half test) as soon as that image exists, and those that also boot
+# a product image (half product) once the product images are composed, in
+# a job of their own. Each call has its own verdict; the half product's
+# report is report-integrity-products-x86_64.
+#
 # The private keys exist only in each job's temporary directory and are
 # deleted at the end; nothing signed with them is trusted anywhere else.
 name: integrity
@@ -22,6 +28,9 @@ on:
       run-id: {type: string, required: true}
       kernel: {type: string, required: false, default: fdsdk}
       only: {type: string, required: false, default: ''}
+      # all, test or product: the groups of that half only
+      # (os/tests/integrity_groups.py).
+      half: {type: string, required: false, default: all}
       # The base run built rouge-nvidia (D142): its artifact must be there.
       nvidia-image: {type: boolean, required: false, default: false}
   workflow_dispatch:
@@ -47,6 +56,7 @@ env:
   RUN_ID: ${{ inputs.run-id }}
   KERNEL: ${{ inputs.kernel }}
   ONLY: ${{ inputs.only }}
+  HALF: ${{ inputs.half || 'all' }}
 
 defaults:
   run:
@@ -58,20 +68,24 @@ jobs:
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      once: ${{ steps.plan.outputs.once }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Groups
       id: plan
       run: |
-        m=$(python3 os/tests/integrity_groups.py plan --only "$ONLY")
+        m=$(python3 os/tests/integrity_groups.py plan --only "$ONLY" --half "$HALF")
         echo "$m" | python3 -m json.tool
         echo "matrix=$m" >> "$GITHUB_OUTPUT"
+        # Whether a group of this half does the once-per-run checks.
+        echo "once=$(echo "$m" | python3 -c 'import json,sys; print(str(any(i["once"] for i in json.load(sys.stdin)["include"])).lower())')" >> "$GITHUB_OUTPUT"
 
   integrity:
     needs: plan
     name: integrity ${{ matrix.group }} (x86_64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    # Longest group measured: 28 min (product). Three times that, rounded.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -181,6 +195,13 @@ jobs:
         rm -f in/*.zst
         if [[ " $NEEDS " == *" imageold "* ]]; then
           sudo os/tools/load-image old/rouge-test-x86_64.oci.tar.zst localhost/rouge-test-old:unsigned
+          # Main's image is sealed with main's own tools, from the same
+          # artifact: the relink kit of its kernel is there, and not in this
+          # run's tools once the kernel's version differs. Sealed with this
+          # run's, a 7.3.8 image got no module certificate and unsigned
+          # modules, and did not start (task T363, run 50946683362).
+          sudo mkdir -p /var/tmp/seal-tools-old
+          zstd -d -c old/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools-old -xf -
           rm -rf old
         fi
     - name: Seal (sign) the images
@@ -223,7 +244,8 @@ jobs:
           sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
         fi
         if [[ " $NEEDS " == *" imageold "* ]]; then
-          sudo SEAL_OUT=out/seal-test-old os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test-old:unsigned localhost/rouge-test-old:sealed "$RUNNER_TEMP/keys" "image of main" 2>&1 | tee out/seal-test-old.log
+          sudo SEAL_OUT=out/seal-test-old os/tools/seal-image /var/tmp/seal-tools-old localhost/rouge-test-old:unsigned localhost/rouge-test-old:sealed "$RUNNER_TEMP/keys" "image of main" 2>&1 | tee out/seal-test-old.log
+          sudo rm -rf /var/tmp/seal-tools-old
         fi
         if [[ " $NEEDS " == *" imageb "* ]]; then
           sudo SEAL_OUT=out/seal-test-b os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-b "$RUNNER_TEMP/keys" "image B" 2>&1 | tee out/seal-test-b.log
@@ -342,27 +364,42 @@ jobs:
     - name: Merge
       run: |
         mkdir -p out/results out/groups
+        # With one group (the input only), the one artifact is unpacked into
+        # groups/ itself, not into a folder of its name (as in accounts.yml's
+        # verdict): moved into that folder, named from its group.txt (base
+        # run 50782278896 found no result without this; task T327).
+        if [ -f groups/group.txt ]; then
+          g=$(sed -n 's/^group=\([^ ]*\).*/\1/p' groups/group.txt)
+          mkdir -p "groups/report-integrity-x86_64-$g"
+          find groups -mindepth 1 -maxdepth 1 ! -name 'report-integrity-x86_64-*' -exec mv {} "groups/report-integrity-x86_64-$g/" \;
+        fi
         # results/: the merged results.json and results.md and every test's
         # serial log, as before; groups/<group>/: everything else each job
         # wrote (its keys' certificates, sealing and install logs, timing).
-        python3 os/tests/integrity_groups.py merge --only "$ONLY" --out out/results groups/report-integrity-x86_64-* 2>&1 | tee out/merge.txt && rc=0 || rc=$?
-        for d in groups/report-integrity-x86_64-*; do
+        # Only this half's groups: the other half's, of the same run, match
+        # the same pattern when they are already uploaded.
+        dirs=()
+        for g in $(echo '${{ needs.plan.outputs.matrix }}' | python3 -c 'import json,sys; print(" ".join(i["group"] for i in json.load(sys.stdin)["include"]))'); do
+          [ -d "groups/report-integrity-x86_64-$g" ] && dirs+=("groups/report-integrity-x86_64-$g")
+        done
+        python3 os/tests/integrity_groups.py merge --only "$ONLY" --half "$HALF" --out out/results "${dirs[@]}" 2>&1 | tee out/merge.txt && rc=0 || rc=$?
+        for d in "${dirs[@]}"; do
           g=${d#groups/report-integrity-x86_64-}
           cp "$d"/results/serial-*.log out/results/ 2>/dev/null || true
           mkdir -p out/groups/$g && cp -r "$d"/. out/groups/$g/ && rm -rf out/groups/$g/results/serial-*.log
           cp "$d"/seal-determinism.txt out/ 2>/dev/null || true
           sed "s/^/$g /" "$d"/timing.txt >> out/timing.txt 2>/dev/null || true
         done
-        { cat out/seal-determinism.txt 2>/dev/null || echo "no sealing determinism result"; echo; cat out/results/results.md; } >> "$GITHUB_STEP_SUMMARY"
+        { cat out/seal-determinism.txt 2>/dev/null || echo "no sealing determinism result (in the other half's report when this half has no once-per-run group)"; echo; cat out/results/results.md; } >> "$GITHUB_STEP_SUMMARY"
         echo "jobs: plan ${{ needs.plan.result }}, integrity ${{ needs.integrity.result }}" | tee -a out/merge.txt
         exit "$rc"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
       with:
-        name: report-integrity-x86_64
+        name: ${{ env.HALF == 'product' && 'report-integrity-products-x86_64' || 'report-integrity-x86_64' }}
         path: out/
         retention-days: 14
     - name: Every job passed and sealing was deterministic
       run: |
         [ "${{ needs.plan.result }}" = success ] && [ "${{ needs.integrity.result }}" = success ]
-        grep -q '^sealing is deterministic' out/seal-determinism.txt
+        if [ "${{ needs.plan.outputs.once }}" = true ]; then grep -q '^sealing is deterministic' out/seal-determinism.txt; fi

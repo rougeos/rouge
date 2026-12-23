@@ -444,6 +444,13 @@ impl Painter {
         Some(p)
     }
 
+    /// A cursor's picture and its hot spot (pixels), from the shown set;
+    /// None while it is asked or without a painter (the built-in arrow).
+    pub fn cursor(&mut self, key: &Key) -> Option<(MemoryRenderBuffer, i32, i32)> {
+        let p = self.current(key)?;
+        Some((p.buf.clone()?, p.a, p.b))
+    }
+
     /// The buffer to draw for a key: the shown set's, else the fallback
     /// made in code (None: nothing is drawn).
     fn drawn(&mut self, key: &Key) -> Option<MemoryRenderBuffer> {
@@ -605,6 +612,7 @@ impl Comp {
         painter.test_bufs.retain(|(k, _, _)| shown.iter().any(|(s, _)| s == k));
         painter.test_shown = shown;
         self.frames_prepare();
+        self.grips_show_prepare();
         let p = &mut self.painter;
         if p.seen != p.wanted {
             p.wanted = std::mem::take(&mut p.seen);
@@ -740,6 +748,13 @@ impl Comp {
         }
         let first = self.painter.issued.wrapping_add(1);
         self.painter.link = Some(Link { res, client: client.id(), proc_, set: None, hellos: VecDeque::new(), first });
+        // The painter has no surface of its own: binding is how it is in
+        // (one declared to reserve space is in by its zone only).
+        if let Some(i) = proc_
+            && !self.shell[i].reserves
+        {
+            crate::shell::ready_in(self, i, "it bound the painter's global");
+        }
     }
 
     fn painter_hello(&mut self, res: &RougePainterManagerV1, set: String) {
@@ -887,10 +902,13 @@ impl Comp {
 /// before the copy, or reuse the `false` it stored instead of reading the
 /// cell again (a fault then goes unseen: seen once, a build where the check
 /// B6 read "not marked" and took a cut pool's zeroes as a piece). So: a
-/// fence before the copy and one after, and between the copy and the second
-/// fence an opaque barrier (`black_box` on the destination: an assembly
-/// block the compiler must assume reads and writes any memory, the cell
-/// included, so the cell is read again). Only the library can make this
+/// fence before the copy and one after, each with an opaque barrier on the
+/// copy's side (`black_box` on the destination: an assembly block the
+/// compiler must assume reads and writes any memory, the cell included):
+/// the one before keeps the guard's setting ahead of the copy (a fence
+/// alone does not, the cell being plain memory the copy does not touch;
+/// the outside reading of T106), the one after makes the cell be read
+/// again. Only the library can make this
 /// airtight (a volatile or atomic mark); until then, if a detection were
 /// still missed, what the copy read is the handler's zero pages, never
 /// other memory: the copy is never wider than the mapping (checked before
@@ -901,6 +919,7 @@ impl Comp {
 pub(crate) fn pool_read<D: ?Sized>(dst: &mut D, copy: impl FnOnce(&mut D)) {
     use std::sync::atomic::{Ordering, compiler_fence};
     compiler_fence(Ordering::SeqCst);
+    std::hint::black_box(&mut *dst);
     copy(dst);
     // On the destination, as said above. (The earlier form passed `()`;
     // read in the IR of a small sample on the build machine's rustc 1.100,

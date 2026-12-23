@@ -24,9 +24,18 @@ failures = []
 
 
 def check(name, ok, seen):
-    print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:300]}", flush=True)
+    """A PASS line is cut at 300 characters; a FAIL line is printed whole, so that what failed can
+    be read from a job's log (T553: a failing line cut there hid the frame intervals it was about)."""
+    said = json.dumps(seen, ensure_ascii=False, default=str)
+    print(f"{'PASS' if ok else 'FAIL'} {name}: {said[:300] if ok else said}", flush=True)
     if not ok:
         failures.append(name)
+
+
+def not_judged(name, why, seen):
+    """A check that could not be judged here (too few frames on a loaded machine): its own line,
+    UNJUDGED, neither a pass nor a failure, printed whole like a failure."""
+    print(f"UNJUDGED {name}: not judged ({why}) {json.dumps(seen, ensure_ascii=False, default=str)}", flush=True)
 
 
 def key(*names):
@@ -471,9 +480,9 @@ def submenu_checks(a):
     early = present()
     time.sleep(0.35)
     check("submenu.opens-after-delay", not early and present() and "expanded" in node(a, "arr-menu-align").get("states", []), [early, present()])
-    # Its first row lines up with its item; it opens SUBMENU_GAP (1 pt) past the menu's end edge.
+    # Its first row lines up with its item; it lies SUBMENU_GAP from the menu's end edge (over it).
     mb, sb, ab, fb = bounds(a, "arr-menu"), bounds(a, sub), bounds(a, "arr-menu-align"), bounds(a, "arr-menu-align-menu-start")
-    check("submenu.placement", mb and sb and ab and fb and abs(sb[0] - (mb[0] + mb[2] + 1)) < 0.6 and abs(fb[1] - ab[1]) < 0.6, [mb, sb, ab, fb])
+    check("submenu.placement", mb and sb and ab and fb and abs(sb[0] - (mb[0] + mb[2] + SUBMENU_GAP)) < 0.6 and abs(fb[1] - ab[1]) < 0.6, [mb, sb, ab, fb])
     # Straight down to Distribute (away from the submenu): Align's closes at once.
     dx, dy, dw, dh = at("arr-menu-distribute")
     pointer("move", int(x + 30), int(dy + dh / 2))
@@ -567,7 +576,7 @@ def submenu_checks(a):
     key("Down")
     key("Right")
     mb, sb = bounds(a, "arr-edge-menu"), bounds(a, "arr-edge-menu-align-menu")
-    check("submenu.flips-at-edge", mb and sb and abs((sb[0] + sb[2]) - (mb[0] - 1)) < 0.6, [mb, sb])
+    check("submenu.flips-at-edge", mb and sb and abs((sb[0] + sb[2]) - (mb[0] - SUBMENU_GAP)) < 0.6, [mb, sb])
     key("Escape")
 
 
@@ -945,12 +954,58 @@ def table_checks(a):
     key("shift+Up")
     ok, seen = in_view(a, "tl-list", "tl-r9997")
     check("table.shift-arrows-reveal-cursor", out(a, "long") == "r9997,r9998,r9999" and ok, [out(a, "long"), seen])
+    # The rows' inset (T523; ROW_INSET in src/table.tsx): 8 pt above the first row and below the
+    # last, inside the scrolling content. End and Home show it, as does the keyboard's move to the
+    # first or the last row from out of view (the list's start or end, where the smallest move that
+    # shows the row would leave the inset hidden). A press in it selects nothing; a press just
+    # inside the first or the last row's edge selects that row.
+    inset = 8
+    def gap(end):
+        for _ in range(10):
+            lb, rb = bounds(a, "tl-list"), bounds(a, "tl-r0" if end == "start" else "tl-r9999")
+            if lb and rb:
+                return round(rb[1] - lb[1] if end == "start" else lb[1] + lb[3] - rb[1] - rb[3], 2)
+            time.sleep(0.15)
+        return None
+    def press_at(id, dy):
+        b, o = bounds(a, id), window_rect(a.p.pid)
+        pointer("move", int(o["x"] + b[0] + b[2] / 2), round(o["y"] + b[1] + (dy if dy >= 0 else b[3] + dy)))
+        pointer("click")
+        time.sleep(0.25)
+    key("End")
+    g = gap("end")
+    check("table.inset-at-end", g is not None and abs(g - inset) <= 0.5, {"below_last_row": g, "inset": inset})
+    key("Home")
+    g = gap("start")
+    check("table.inset-at-start", g is not None and abs(g - inset) <= 0.5, {"above_first_row": g, "inset": inset})
+    click(a, "tl-r1")
+    press_at("tl-list", 3)
+    kept = out(a, "long")
+    press_at("tl-r0", 1.5)
+    check("table.inset-press-selects-nothing", kept == "r1" and out(a, "long") == "r0", [kept, out(a, "long")])
+    click(a, "tl-r1")
+    key("Next")
+    key("Up")
+    g = gap("start")
+    check("table.arrow-to-first-shows-inset", out(a, "long") == "r0" and g is not None and abs(g - inset) <= 0.5, [out(a, "long"), g])
+    key("End")
+    click(a, "tl-r9998")
+    press_at("tl-list", -3)
+    kept = out(a, "long")
+    press_at("tl-r9999", -1.5)
+    check("table.inset-press-selects-nothing-at-end", kept == "r9998" and out(a, "long") == "r9999", [kept, out(a, "long")])
+    click(a, "tl-r9998")
+    key("Prior")
+    key("Down")
+    g = gap("end")
+    check("table.arrow-to-last-shows-inset", out(a, "long") == "r9999" and g is not None and abs(g - inset) <= 0.5, [out(a, "long"), g])
     # Down held through the 10,000 rows (the key repeating): every frame drawn shows the selected
     # row whole inside the list (the selection and the scroll travel in one batch).
     key("Home")
     click(a, "tl-r0")
     r0, r1, view = bounds(a, "tl-r0"), bounds(a, "tl-r1"), bounds(a, "tl-list")
-    h, vh = r1[1] - r0[1], view[3]
+    # The rows start below the inset: row i's top in the content is the inset plus i rows.
+    h, vh, top0 = r1[1] - r0[1], view[3], r0[1] - view[1]
     a.inspect.call("lists", record=True)
     # The session's keyboard does not repeat a held key: 150 presses, 20 ms apart, stand in for
     # the repeat (faster than the usual 30 a second).
@@ -967,7 +1022,7 @@ def table_checks(a):
         i = int(lab.split("=r")[1].split(",")[0])
         drawn += 1
         rows_seen.add(i)
-        top, off = i * h, lst["offset"]
+        top, off = top0 + i * h, lst["offset"]
         if top < off - 0.5 or top + h > off + vh + 0.5:
             outside.append({"row": i, "top": top, "offset": off, "seq": f.get("seq")})
     check("table.held-down-row-always-in-view", drawn > 0 and max(rows_seen, default=0) > 40 and not outside,
@@ -1040,6 +1095,31 @@ def press_shows_inside(a):
 
 
 MENU_ROW = 24  # a menu row: the regular control's height (scale.ts; menu-entry.ts MENU_SIZE)
+SUBMENU_GAP = -4  # a submenu's edge from its menu's (menu-entry.ts): 4 pt over it (the owner, T337)
+ROW_END_PAD = 10  # a menu row's end padding (menuList.tsx, Row)
+
+
+def row_texts(a, id):
+    """The text nodes a menu row draws inside it: its shortcut if it has one (the label is the row's
+    own name, not a node of its own)."""
+    n = node(a, id)
+    return [c.get("label") for c in walk(n) if c is not n and c.get("role") == "text"]
+
+
+def row_end(a, id):
+    """Where a menu row's content ends, and where it may end (the row's end edge less its padding),
+    both from one source: the end column that holds a check or a chevron (`<row>-end`, no node of
+    the accessibility tree) as drawn, or else the row's last text (its shortcut) in the tree.
+    None for what is not found."""
+    d = a.inspect.call("drawn", ids=[id, f"{id}-end"]) or {}
+    row, col = d.get(id), d.get(f"{id}-end")
+    if row and col:
+        r, c = row["bounds"], col["bounds"]
+        return c[0] + c[2], r[0] + r[2] - ROW_END_PAD
+    n = node(a, id)
+    b = n.get("bounds")
+    ends = [c["bounds"][0] + c["bounds"][2] for c in walk(n) if c is not n and c.get("role") == "text" and c.get("bounds")]
+    return (max(ends) if ends else None), (b[0] + b[2] - ROW_END_PAD if b else None)
 
 
 def item_rows(a):
@@ -1118,7 +1198,7 @@ def triangle_checks(a):
         opened = present(sub)
         sx, sy, sw, sh = at(sub)
         mb, sb = bounds(a, f"{menu}-menu"), bounds(a, sub)
-        flipped = mb and sb and (sb[0] + sb[2] <= mb[0] + 0.6 if end else sb[0] >= mb[0] + mb[2] - 0.6)
+        flipped = mb and sb and (sb[0] + sb[2] <= mb[0] - SUBMENU_GAP + 0.6 if end else sb[0] >= mb[0] + mb[2] + SUBMENU_GAP - 0.6)
         lx, ly, lw, lh = at(f"{sub}-bottom")
         target = (lx + lw - 30, ly + lh / 2) if end else (lx + 30, ly + lh / 2)
         mid = glide(p, target, check_mid=lambda: present(sub))
@@ -1496,18 +1576,32 @@ def menus_checks(a):
     key("Down")
     key("Return")
     check("menubar.right-from-submenu", inside and on == ["view"] and out(a, "bar") == "icons", [inside, on, out(a, "bar")])
+    # View: rows that can be checked draw no shortcut (they are given one), and the check sits at
+    # the row's end, in the end column it shares with Sort By's chevron (T337).
+    to("view")
+    pointer("click")
+    time.sleep(0.3)
+    texts = row_texts(a, "bar-view-menu-list")
+    check("menus.checkable-row-no-shortcut", texts == [] and row_texts(a, "bar-view-menu-icons") == [],
+          [texts, row_texts(a, "bar-view-menu-icons")])
+    end, want = row_end(a, "bar-view-menu-list")
+    check("menus.check-at-end", end is not None and want is not None and abs(end - want) < 0.6, {"drawn_to": end, "edge": want})
+    key("Escape")
 
     gesture_checks(a, titles, bar_open)
     key("Escape")
 
-    # A menu and its submenu, and the submenu 1 pt past the menu's edge.
+    # A menu and its submenu, the submenu over the menu's edge by SUBMENU_GAP; a shortcut and a
+    # chevron both end at the row's end (one end column, kept only on the row with the submenu).
     click(a, "menu")
     pointer("move", 700, 500)
     for k in ("Down", "Down", "Down", "Right"):
         key(k)
     mb, sb = bounds(a, "menu-menu"), bounds(a, "menu-menu-find-menu")
     record()
-    check("submenu.gap", mb and sb and abs(sb[0] - (mb[0] + mb[2] + 1)) < 0.6, [mb, sb])
+    check("submenu.gap", mb and sb and abs(sb[0] - (mb[0] + mb[2] + SUBMENU_GAP)) < 0.6, [mb, sb])
+    ends = {r: row_end(a, f"menu-menu-{r}") for r in ("undo", "copy", "find")}
+    check("menus.shortcut-and-chevron-at-end", all(e is not None and w is not None and abs(e - w) < 0.6 for e, w in ends.values()), ends)
     key("Escape")
     # A context menu and its submenu.
     x, y = centre(a, "ctx")
@@ -1518,7 +1612,7 @@ def menus_checks(a):
         key(k)
     cb, sb = bounds(a, "ctx-menu"), bounds(a, "ctx-menu-case-menu")
     record()
-    check("context.submenu-gap", cb and sb and abs(sb[0] - (cb[0] + cb[2] + 1)) < 0.6, [cb, sb])
+    check("context.submenu-gap", cb and sb and abs(sb[0] - (cb[0] + cb[2] + SUBMENU_GAP)) < 0.6, [cb, sb])
     key("Escape")
 
     # The select opens over its trigger: the chosen row's label exactly where the trigger's is

@@ -300,6 +300,23 @@ def install(user):
     return res
 
 
+KIND = "application/x-rouge-test"
+
+
+def kinds(user):
+    """F10 (task T564): the kind of file the installed app's desktop entry
+    declares (flatpak-repo.sh) is found for it. Flatpak's trigger ran
+    update-desktop-database over the user's exported entries at the install;
+    GIO reads that cache through XDG_DATA_DIRS, where Flatpak's generator
+    put the exports (F1)."""
+    apps = f"/home/{user}/config/flatpak/exports/share/applications"
+    rc, exported = sh(f"ls -l {apps}")
+    rc, cache = sh(f"cat {apps}/mimeinfo.cache")
+    return {"exported": exported, "cache": cache,
+            "gio": as_user(user, f"LC_ALL=C gio mime {KIND}"),
+            "data_dirs": as_user(user, "echo \"$XDG_DATA_DIRS\"")}
+
+
 def other_user(other, user):
     res = {"list": as_user(other, "flatpak list --user --columns=application"),
            "info": as_user(other, f"flatpak info {APP}"),
@@ -1080,6 +1097,8 @@ def main():
     step("greedy", lambda: greedy(user))
     step("ask", lambda: ask(user))
     step("leaks", lambda: leaks(user, stamp, dirs_before))
+    # Before the ceiling, which mounts over /usr/share, where GIO also looks.
+    step("kinds", lambda: kinds(user))
     # After leaks: it writes under /var/lib (the grants) and mounts over /usr/share.
     step("ceiling", lambda: ceiling(user))
     step("delete_data", lambda: delete_data(user))

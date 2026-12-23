@@ -4,9 +4,15 @@ display, and an ordinary window sits among them. Each surface runs in its own pr
 process for now), from test/app/shell.tsx:
 
 - a background under a window: the display shows it where the window is not, the window where it is;
-- a top bar that reserves its height: a tiled window starts below it, and when the bar's layout
-  makes it taller, the window moves down with it;
+- a top bar that reserves its declared thickness: a tiled window starts below it, and when the
+  bar declares itself thicker, the window moves down with it; content taller than the thickness is
+  clipped and said once, the window staying where it was; a bar that reserves space and declares no
+  thickness is not shown, and says why (T390);
 - a surface over everything with pointer="none": a press on it reaches the window under it;
+- a top surface taller than the space it reserves (reservedThickness), taking the pointer by
+  regions: a tiled window starts at the reserved 28 points, not at the surface's 300; a press on
+  the window under the surface's transparent part reaches the window, a press on its strip that
+  `takesPointer` is the surface's, and what it draws without `takesPointer` is still drawn (T555);
 - a panel with keyboard="whileShown": typed keys go to it, and once it is unmounted they go to the
   window again;
 - the window's app id (KIT_APP_ID) read back from the compositor;
@@ -33,7 +39,7 @@ from behaviour import check, failures, typed  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "shell.mjs")
 BACKGROUND = os.path.join(KIT, "apps", "shell-background")
-APP_ID = "io.rouge.ShellTestWindow"
+APP_ID = "com.rougeos.ShellTestWindow"
 
 
 def sway(*args):
@@ -272,12 +278,46 @@ def bar_check(w):
         r2 = window_y_once_moved(w, 44, 10)
         surf = s.tree()["children"][0]
         check("shell.bar-reserves-its-height", r1["y"] == 28, {"window": r1})
-        check("shell.bar-reserve-follows-layout", r2["y"] == 44 and surf["bounds"][3] == 44, {"window": r2, "surface": surf})
+        check("shell.bar-reserve-follows-thickness", r2["y"] == 44 and surf["bounds"][3] == 44, {"window": r2, "surface": surf})
+        # Content taller than the thickness: clipped, said once, the reservation unchanged.
+        taller = "more than its thickness of 44; it is clipped"
+        with open(state, "w") as f:
+            f.write('{"barHeight": 44, "contentHeight": 60}')
+        said = wait_for_line(s, taller, 10)
+        with open(state, "w") as f:
+            f.write('{"barHeight": 44, "contentHeight": 70}')
+        time.sleep(1.0)
+        r3 = window_rect(w.p.pid)
+        lines = [l for l in open(s.err_path).read().splitlines() if "more than its thickness" in l]
+        check("shell.bar-taller-content-clipped-and-said-once", said and len(lines) == 1 and r3["y"] == 44,
+              {"lines": lines, "window": r3})
     finally:
         sway("[pid=%d]" % w.p.pid, "floating", "enable")
         s.stop()
         log_tail(s)
         time.sleep(0.3)
+
+
+def wait_for_line(a, text, timeout):
+    """Whether `text` appears in the app's standard error within `timeout` seconds (bounded)."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if text in open(a.err_path).read():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def bar_undeclared_check(w):
+    """A bar that reserves space and declares no thickness: not shown, with the reason said."""
+    s = shell("bar", 9, {"SHELL_TEST_UNDECLARED": "1"})
+    try:
+        said = wait_for_line(s, "reserves space along its edge, so it declares its thickness", 20)
+        children = s.tree().get("children") or []
+        check("shell.bar-undeclared-not-shown", said and children == [], {"said": said, "surfaces": children})
+    finally:
+        s.stop()
+        log_tail(s)
 
 
 def overlay_check(w):
@@ -312,6 +352,50 @@ def overlay_check(w):
     finally:
         s.stop()
         log_tail(s)
+
+
+def regions_check(w):
+    s = shell("regions", 11)
+    try:
+        shown_surface(s)
+        sway("[pid=%d]" % w.p.pid, "floating", "disable")
+        r = window_y_once_moved(w, 28)
+        check("shell.regions-reserve-the-reserved-thickness", r["y"] == 28, {"window": r})
+        n = lambda label: int((label or "pressed -1").split()[-1])
+        label = lambda a, id: find(a.tree(), id).get("label")
+        # The window's button, under the surface's transparent part.
+        x0, y0 = centre(w, "sh-press")
+        before = label(w, "sh-press")
+        pointer("move", int(x0), int(y0) + 1)
+        pointer("move", int(x0), int(y0))
+        time.sleep(0.3)
+        pointer("click")
+        time.sleep(0.5)
+        after = label(w, "sh-press")
+        check("shell.regions-pass-presses-elsewhere", y0 < 300 and n(after) == n(before) + 1,
+              {"at": [x0, y0], "before": before, "after": after})
+        # The strip that takes the pointer (the surface's own place: the top left of the display).
+        bar = find(s.tree(), "sr-bar")["bounds"]
+        bx, by = bar[0] + bar[2] / 2, bar[1] + bar[3] / 2
+        sb, wb = label(s, "sr-bar"), label(w, "sh-press")
+        pointer("move", int(bx), int(by) + 1)
+        pointer("move", int(bx), int(by))
+        time.sleep(0.3)
+        pointer("click")
+        time.sleep(0.5)
+        sa, wa = label(s, "sr-bar"), label(w, "sh-press")
+        check("shell.regions-take-presses-on-marked-elements", n(sa) == n(sb) + 1 and n(wa) == n(wb),
+              {"at": [bx, by], "strip": [sb, sa], "window": [wb, wa]})
+        # The box it draws without takesPointer, over the window: the window's (if it covers it).
+        free = find(s.tree(), "sr-free")["bounds"]
+        fx, fy = free[0] + free[2] / 2, free[1] + free[3] / 2
+        drawn = near(colour_at(int(fx), int(fy)), (0x20, 0x40, 0xc0))
+        check("shell.regions-draw-where-they-do-not-take-the-pointer", drawn and fy > 28, {"box": free, "drawn": drawn})
+    finally:
+        sway("[pid=%d]" % w.p.pid, "floating", "enable")
+        s.stop()
+        log_tail(s)
+        time.sleep(0.3)
 
 
 def unavailable_check(w):
@@ -372,8 +456,8 @@ def main():
     w = window()
     try:
         app_id_check(w)
-        for f in (background_check, background_app_check, background_wallpaper_check, bar_check, overlay_check, panel_check, delayed_check,
-                  unavailable_check):
+        for f in (background_check, background_app_check, background_wallpaper_check, bar_check, bar_undeclared_check, overlay_check, regions_check, panel_check,
+                  delayed_check, unavailable_check):
             try:
                 f(w)
             except Exception as e:

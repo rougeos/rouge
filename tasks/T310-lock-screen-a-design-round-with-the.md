@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:51Z
+updated: 2026-12-22T16:48Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -174,6 +174,102 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - the camera travels much further, 1.6 instead of 0.4, on the same sine in-out curve, so they rush past
   - beside the screen: Flight through the flakes (0.4, 1, 1.6, 2.4, 3.2) to tune the distance, and Flakes during the move (keep their shape, or streak as before)
   - your turn: the flight
+- 2026-12-21T11:57Z owner: 1. Please take into account my other messages.
+  - 2. Yes that's better for the flakes. But the animation curve is still off. Please look up standard animation curves for good feelings in apps, because this is really bad. The start should be SMOOTH and the end as well. Like a very soft landing.
+- 2026-12-21T11:57Z agent, state: seen
+- 2026-12-21T11:57Z agent, state: working on it: reading all your messages again, and a softer start and landing
+- 2026-12-21T12:00Z agent, state: working on it, in order: the curve (rebuilding, about 2 minutes), the desktop with the black bar and rounded corners under it, then each person's own wallpaper or a blurred one as the background
+- 2026-12-21T12:04Z agent, iteration 19: Iteration 19: a soft landing, the desktop with the black bar, and each person's own wallpaper. Close the preview and open it again (the scene changed).
+  - The curve: the whole sign-in now follows one Bézier, 0.5, 0, 0.1, 1 over 1.2 s: it starts as gently as a standard ease-in-out, then spends most of its time slowing down, a long soft landing. The flight through the flakes was on its own S-curve until now; it takes the same curve, so the flakes, the interface, the desktop and the blur all arrive together. The switch 'Sign-in curve' holds the standard ones to compare: quart in-out (both ends very soft), CSS ease-in-out (0.42, 0, 0.58, 1, the platforms' default) and the sine in-out from before. The length is the knob 'signIn'.
+  - Underneath: the desktop now has the black bar and 16 pt rounded corners. The lock screen sits under a black band as tall as that bar, with the same rounded corners, so the two line up at sign-in; the switch 'Lock screen top' puts it back over the whole screen.
+  - Backgrounds: two new choices, 'Their wallpaper' and 'Their wallpaper, blurred'. Each person has their own (a stand-in picture in their color, there are no photographs in the prototype); choosing another person crosses to theirs, and the desktop behind shows the same one. Over the same background, sign-in has no flight: the background stays put, the interface leaves, and a blurred wallpaper comes into focus as the desktop. A new entry beside this one shows the three people sharp, blurred and on their desktop.
+  - your turn: does the landing feel soft now, and is this the right reading of the wallpaper option?
+- 2026-12-21T12:12Z owner: Much better. Let's try slightly shorter timing for the animation.
+  - Also, why is there a black bar at the top of the lock screen? Also, the lock screen should be rounded too (the flakes are showing under the rounded corners). I think it's okay to have the black bar and rounded corner come down as a crop on the wallpaper so that it can be full screen on the lock screen.
+- 2026-12-21T12:12Z agent, state: seen
+- 2026-12-21T12:13Z agent, state: working on it: a slightly shorter move first, then the lock screen over the whole screen with rounded corners that clip the flakes, then the black bar and corners coming down over the desktop at sign-in
+- 2026-12-21T12:15Z agent, iteration 20: Iteration 20: shorter, whole screen, rounded, and the bar comes down. No rebuild: it is already on your screen.
+  - Timing: 1 s instead of 1.2 s. A new switch 'Sign-in length' beside the screen tries 0.8, 0.9, 1 and 1.1 s, and 1.2 s as before.
+  - The black band is gone: the lock screen fills the whole screen. Its corners are rounded at 16 pt over everything, the flakes included (the flakes are drawn on the GPU and were not clipped by the screen's rounded edge; black corners are now drawn on top of them).
+  - At sign-in, the desktop starts with its wallpaper up to the top of the screen; the black bar and the area's rounded corners then come down over it, as a crop, on the same curve and length as the rest. The wallpaper itself does not move. Locking plays it backward: the bar goes up as the lock screen comes in. The wallpaper entry beside this one shows the start of that move ('Sign-in starts: the area over the bar').
+  - your turn: the length, and how the bar coming down feels
+- 2026-12-21T12:19Z owner: Ok so some feedback:
+  - When it's the gold animation, no need for the menu bar to be animated differently. just the zoom with the rest.
+  - The rounded corners are not working with teh gold animation, they still show it underneath.
+  - When it's a wallpaper, the menu bar animation works, but the windows should have the same zoom animation as in the gold case (and without moving down with the bar appearing. Also, we could maybe not move the wallpaper down, just crop it. Not sure on this one yet, but let's try it.
+  - Can we check if the new animated text control is in main?
+- 2026-12-21T12:19Z agent, state: seen
+- 2026-12-21T12:19Z agent, state: working on it: gold without the bar's move, the corners over the gold, then the wallpaper case (windows zoom like the gold, the bar crops without moving them); checking main for the animated number now
+- 2026-12-21T12:19Z agent: The animated number is not on main yet: its verification found a real fault (a digit blank for a few frames in a fast burst), now fixed, and a third run is going. I'm taking it from its own branch so you can see the time unclipped now; it comes with this round's rebuild, about 10 to 15 minutes, together with the corners drawn by the gold itself.
+- 2026-12-21T12:21Z agent, state: needs a rebuild, about 6 minutes (the gold's rounded corners, and the animated number's branch, which moves the renderer)
+- 2026-12-21T12:29Z agent, iteration 21: Iteration 21: close the preview and open it again (the module was rebuilt).
+  - Over the gold: the bar no longer has a move of its own; the whole desktop, bar included, zooms in with the rest, as before.
+  - The corners over the gold: now the gold rounds itself (a corner radius given to the scene). The black corners drawn over it last time could not cover a scene drawn on the GPU; I checked all four corners on a render this time.
+  - Over a wallpaper: the wallpaper and the bar stay put; the bar comes down as a crop over the wallpaper, which does not move. The windows zoom in as they do over the gold, from where they end up, so they no longer slide down with the bar.
+  - The time: the new animated number is in, taken from its branch (not on main yet). The roll is no longer clipped to the line: digits roll and blur past it. Wait for the next minute to see it.
+  - your turn: the corners, the wallpaper crop, and the time's roll
+- 2026-12-21T13:54Z agent: The animated number has landed on main, and this round now runs on main itself, not on its branch. Nothing you see changes; if the preview is open, close it and open it again to pick up the rebuilt module.
+- 2026-12-22T08:08Z owner: The animated numbers still crop and don't blur. Can we have a version with the updated animated numbers?
+- 2026-12-22T08:08Z agent, state: seen
+- 2026-12-22T08:08Z agent, state: looking into it: the time over the gold is drawn by the scene from a mask of the clock, which may be what crops it and drops the blur
+- 2026-12-22T08:11Z agent, iteration 22: Iteration 22: the time with the new animated number. Close the preview and open it again, to be sure it runs the rebuilt module.
+  - Why it still cropped: over the gold, the time is not drawn as text. The scene draws it, lit by the light, from a picture of the time's box: anything outside that box (a digit rolling past the line) was cut, and the digits' own blur is not in that picture.
+  - So there is now a switch 'The time over the gold':
+  - 'Text: rolls and blurs' (now the default): the time is the animated number itself, as on main, white text over the gold; digits roll past the line and blur as they go. It is no longer lit by the shafts.
+  - 'Lit by the gold' (as before): the box the scene draws from now reaches a line above and below, so a rolling digit is no longer cut; the digits still roll without their blur there.
+  - Wait for the next minute to see the roll.
+  - your turn: which time, and how the roll reads
+- 2026-12-22T16:07Z owner: Animation is good.
+  - Let's keep the time integrated into the scene. Ship it like this.
+- 2026-12-22T16:07Z agent, state: seen
+- 2026-12-22T16:07Z agent, iteration 23: Done: the time stays integrated into the scene (now the default, 'Lit by the gold'), and the design is recorded as you have it now. Nothing else changes; I'm handing it to the coordinator for the checks and the landing.
+  - your turn: nothing, unless you want another change before it lands
+- 2026-12-22T16:08Z owner: During the lock out animation, the end is too brutal.
+- 2026-12-22T16:08Z agent, state: seen
+- 2026-12-22T16:09Z agent: One quick question so I change the right one: is it the end of locking (the lock screen coming back over the desktop) that is too brutal, or the end of signing in?
+- 2026-12-22T16:09Z agent, state: merged main for the landing; rebuilding the preview's module, about 3 minutes: if you open the preview meanwhile, close it and open it again after
+- 2026-12-22T16:13Z agent, state: preview rebuilt after merging main: close it and open it again if it was open. Waiting for your answer on which end is too brutal (locking or signing in)
+- 2026-12-22T16:19Z owner: End of locking.
+- 2026-12-22T16:19Z agent, state: seen
+- 2026-12-22T16:20Z agent, state: working on the end of locking
+- 2026-12-22T16:21Z agent, state: end of locking: the flakes near the lens come back all at once as the camera retreats; making them fade in. Needs a rebuild, about 4 minutes
+- 2026-12-22T16:26Z agent, iteration 24: Locking's end: the flakes come back softly
+  - As the camera goes back, the flakes it had flown past reappeared near the lens all at once, as large discs, in the second half of the move. They now fade in as they move away from the lens.
+  - New switch: Flakes at the end of locking (fade in slowly, the default; fade in; all at once, as before)
+  - close the preview and open it again (the scene changed); sign in, then Lock again
+  - waiting for: whether the end is soft enough now, or what else feels brutal
+- 2026-12-22T16:34Z owner: The problem is not the fade, the problem is the animation curve of the zoom. I want it to be way softer ending.
+- 2026-12-22T16:34Z agent, state: seen
+- 2026-12-22T16:34Z agent, state: working on it: a softer end for the zoom when locking
+- 2026-12-22T16:35Z agent, iteration 25: Locking: a much softer end for the zoom
+  - Locking now has its own curve and length (signing in is unchanged). The default is a long glide over 1.8 s: the screen comes most of the way early, then settles very slowly. The screen, the desktop, the blur and the flakes all follow it.
+  - Also: the move can no longer be cut short at its end (the locked state now waits a second past it)
+  - New switches: Locking curve (long glide, softer landing, even, as signing in) and Locking length (1 s, 1.4 s, 1.8 s, 2.4 s)
+  - no rebuild: live now; sign in, then Lock again
+  - waiting for: whether the end is soft enough, and which curve and length to keep
+- 2026-12-22T16:41Z owner: Long glide is fine, but again, the curve needs to be steeper at the end. I want a BUTTER smooth ending (for the flakes, the UI can already be interactive and in final position by that point).
+- 2026-12-22T16:41Z agent, state: seen
+- 2026-12-22T16:41Z agent, state: working on it: the screen in place sooner, the flakes gliding on longer
+- 2026-12-22T16:42Z agent, iteration 26: Locking: the screen settles first, the flakes glide on
+  - The screen (zoom, fade, blur, the desktop behind) is in place after 1.2 s; the flakes keep gliding back on the long glide curve for 3 s, so their end is much slower and smoother.
+  - New switch: The flakes' glide when locking (as the screen, 2.4 s, 3 s, 4 s); Locking length is now the screen's alone (1 s, 1.2 s, 1.4 s, 1.8 s)
+  - One thing to watch: the time is drawn by the scene, so its slight blur clears with the flakes, not with the screen (about half a second later). Tell me if it should be sharp with the screen.
+  - live now; sign in, then Lock again
+  - waiting for: whether the flakes' ending is smooth enough
+- 2026-12-22T16:43Z owner: Ok that's good. But don't wait so long to focus the password again. It should be as soon as the UI animation is done, not the full animation.
+- 2026-12-22T16:43Z agent, state: seen
+- 2026-12-22T16:43Z agent, state: working on it: the field focused as soon as the screen is in place
+- 2026-12-22T16:44Z agent, iteration 27: Locking: the password field has the focus as soon as the screen is in place
+  - The field waits until it is fully drawn before it takes the focus, and it was only checked again at the next change of the interface, which came after the flakes' glide. Now the screen's move ending is itself such a change, about 1.3 s after Lock again.
+  - live now; sign in, Lock again, then type as soon as the screen settles
+  - waiting for: whether the field is ready soon enough
+- 2026-12-22T16:45Z owner: Doesn't work, still waits for the full end of the animation.
+- 2026-12-22T16:45Z agent, state: seen
+- 2026-12-22T16:46Z agent, state: looking into it: finding what really holds the focus back
+- 2026-12-22T16:48Z agent, iteration 28: Locking: the field's focus, second try
+  - The desktop behind the lock screen kept the keyboard focus until it was removed, at the very end. It is now removed as soon as the screen is in place (it is fully covered by then), about 1.3 s after Lock again, and the field can take the focus. The first try is undone.
+  - live now; sign in, Lock again, then type as soon as the screen settles
+  - waiting for: whether the field is ready then
 
 ## Done when
 
@@ -235,3 +331,45 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - One exact sine in-out curve (cubic-bezier 0.37, 0, 0.63, 1) over 1 s for the screen, the desktop and the blur; travel 0.4. Switches to compare. Iteration 17.
 - 2026-12-21T11:51Z Owner, 2026-12-21 11:47Z, in the thread: 'The flake get distorted during the animation. Could we not? But instead increase the Z distances, to give a feeling of acceleration (but without changing their shape).'
   - The streak is a scene parameter (streak, 0 here); travel 1.6; switches for both. Rebuilt in the worktree. Iteration 18.
+- 2026-12-21T11:57Z Owner, 2026-12-21 11:49Z, in the thread (two messages I missed at first): 'Also, a different option will be for users to just show their wallpaper, or a blurred version of their wallpaper as background. In which case, choosing such user should change the background.' / 'For the underlying desktop: show the option with the black bar and rounded corner on the wallpaper, that's what we're going for anyway.'
+  - Owner, 11:57Z: '1. Please take into account my other messages. 2. Yes that's better for the flakes. But the animation curve is still off. Please look up standard animation curves for good feelings in apps, because this is really bad. The start should be SMOOTH and the end as well. Like a very soft landing.'
+  - Flakes keeping their shape and flying further: settled ('Yes that's better for the flakes'), iteration 18 (75510bcb).
+- 2026-12-21T12:04Z Iteration 19 (commit 6c58114e) answers the owner's 11:49Z and 11:57Z messages; not yet settled.
+  - Owner, 11:57Z: 'the animation curve is still off ... The start should be SMOOTH and the end as well. Like a very soft landing.' The whole sign-in now takes one Bézier, 0.5, 0, 0.1, 1, over 1.2 s; the gold's flight takes it too (a scene parameter, enterX1..enterY2). Others to compare: quart in-out, CSS ease-in-out, sine in-out.
+  - Owner, 11:49Z: 'For the underlying desktop: show the option with the black bar and rounded corner on the wallpaper ... we should have similar rounded corners here.' The desktop behind has the black bar and 16 pt corners; the lock screen sits under a black band of the bar's height with the same corners (switch 'Lock screen top').
+  - Owner, 11:49Z: 'a different option will be for users to just show their wallpaper, or a blurred version of their wallpaper as background. In which case, choosing such user should change the background. The enter animation will also be different when it's the same background.' Backgrounds 'Their wallpaper' and 'Their wallpaper, blurred': a stand-in picture per person, crossed on a change of person, the same on the desktop; no flight over it, and a blurred one comes into focus. New entry: 'Lock screen: each person's own wallpaper, sharp and blurred (compare)'.
+  - One rebuild of the native module (160 s).
+- 2026-12-21T12:15Z Owner, 2026-12-21 12:12Z, in the thread: 'Much better.' (the soft-landing curve of iteration 19, 0.5, 0, 0.1, 1: settled) 'Let's try slightly shorter timing for the animation. Also, why is there a black bar at the top of the lock screen? Also, the lock screen should be rounded too (the flakes are showing under the rounded corners). I think it's okay to have the black bar and rounded corner come down as a crop on the wallpaper so that it can be full screen on the lock screen.'
+  - Iteration 20 (commit 028b6587): the move 1 s (switch 'Sign-in length': 0.8 to 1.2 s); the lock screen over the whole screen, its 16 pt corners drawn over the flakes; at sign-in the desktop's black bar and rounded area come down over the wallpaper on the same curve, backward when locking. TSX only, no rebuild.
+- 2026-12-21T12:21Z Owner, 2026-12-21 12:19Z, in the thread: 'When it's the gold animation, no need for the menu bar to be animated differently. just the zoom with the rest. The rounded corners are not working with teh gold animation, they still show it underneath. When it's a wallpaper, the menu bar animation works, but the windows should have the same zoom animation as in the gold case (and without moving down with the bar appearing. Also, we could maybe not move the wallpaper down, just crop it. Not sure on this one yet, but let's try it. Can we check if the new animated text control is in main?'
+  - Commit 80650885: over the gold the whole desktop zooms, bar included; over a wallpaper the windows zoom and stay in place while the bar crops down; the gold rounds its own corners (scene parameter cornerRadius; the black corners drawn over it in iteration 20 did not cover a GPU scene).
+  - The animated number (T283) is not on main yet; on the coordinator's word, its branch kit/t283-round3 is merged into this round's branch (renderer pin moved), and the time is unclipped by the component's default. One rebuild for both.
+- 2026-12-21T12:29Z Iteration 21 posted: commit 80650885 plus the merge 8adc30e3 of kit/t283-round3 (the coordinator's word: for the round only). Rebuild 419 s (renderer pin moved). Checked on a render: all four corners black over the gold; the wallpaper entry's desktops have their windows at the same place at the start and the end of the bar's move.
+- 2026-12-21T13:51Z Merged origin/main (4c329684, T283 landed as 03880564) in place of the preview-only merge of kit/t283-round3, on the coordinator's word, while the round was quiet. Conflicts were only in T283's own files; main's side taken. Against main the branch now differs only in the lock screen's files, the desktop prototype and the gold scene. Rebuilding the module at main's renderer pin.
+- 2026-12-22T08:11Z Owner, 2026-12-22 08:08Z, in the thread: 'The animated numbers still crop and don't blur. Can we have a version with the updated animated numbers?'
+  - Cause: over the gold the time is drawn by the scene from a picture of the time's box (the shape's mask), which cut a digit rolling past the line and carries no per-digit blur.
+  - Iteration 22 (commit bf54e95c): switch 'The time over the gold', default 'Text: rolls and blurs' (no shape given to the gold, the animated number draws itself); 'Lit by the gold' keeps the scene's drawing, its box now a line taller above and below (padding taken back by negative margins) so the roll is not cut. TSX only.
+- 2026-12-22T16:07Z Owner, 2026-12-22 16:07Z, in the thread: 'Animation is good. Let's keep the time integrated into the scene. Ship it like this.' The design is declared right.
+  - Entry: group Prototypes/Desktop, title 'Lock screen (compare)', branch kit/t310-lock, commit 8440c6e1 (local, signed, not pushed; main merged at 4c329684).
+  - Layout: design D (one person in the middle, one bar at the top right with the others' pictures, the status and the controls); three people; 'Signed in' under the field; laptop bar (battery, Wi-Fi), desktop bar (the network icon, tooltip 'Ethernet: Connected').
+  - Background: the gold in the chosen person's color; other choices kept: each person's own wallpaper, sharp or blurred (40 pt), which the desktop behind shows too.
+  - Screen: whole screen, corners 16 pt; the gold rounds itself (scene parameter cornerRadius).
+  - Time: lit by the gold (scene's time look tint 0.6, shade 0.1, light 0.7, glow 2, contrast 1.5); the animated number, unclipped; its box a line taller above and below so a rolling digit is not cut.
+  - Sign-in move: 1 s on the cubic Bézier 0.5, 0, 0.1, 1 ('soft landing'), shared by the interface, the desktop, the blur and the flight through the flakes; interface zoom 1.1 and blur 8 pt (the time's blur 2 times that, in the scene); desktop from 0.94 to 1; flight 1.6; flakes keep their shape (streak 0); locking plays it backward.
+  - Over the gold the whole desktop zooms, its black bar with it. Over a wallpaper the bar and the area's corners come down as a crop, the wallpaper still, the windows zooming in place.
+  - Desktop behind: bar-and-dock with the black bar, corners 16 pt.
+  - Switches kept beside the screen for comparison: time, sign-in length, curve, flight, flakes, machine, background, people, 'Signed in' place.
+- 2026-12-22T16:08Z The owner declared the design right, 2026-12-22T16:07Z, read by the coordinator in the thread: "Animation is good." "Let's keep the time integrated into the scene. Ship it like this." The coordinator gave the agent the go for the checks: behaviour checks at the settled design, unit tests for the curve and the corners, the scene's settings documented, pictures, then one workflow run on the coordinator's word.
+- 2026-12-22T16:08Z Phase 2 started on the coordinator's word (agentcom #2330, 16:08Z): entry defaults, checks, scene docs, Rust tests, pictures, merge main, remote proof, push with skip ci.
+- 2026-12-22T16:15Z Phase 2, step by step:
+  - merged main (3fe4eac8); the merge moved Rust inputs, so the preview's module was rebuilt (214 s)
+  - docs/scenes.md: the gold's new settings (curve, reverse, streak, time blur, corner radius, color length, the time's look) and the mask's limit for a rolling digit; Rust unit tests for the curve and the corner radius (c09895d3)
+  - found and fixed: the canvas's time switch had the time's own test id, so the scene hid its labels (21cc8892)
+  - the layout D checks brought to the settled design (c8752164); remote run 20261222-161456-efbd started (build, the scene's unit tests, type check, the prototypes part)
+- 2026-12-22T16:29Z Remote run 20261222-161753-8a3f (9988f407), 325 s:
+  - build 33 s; the scene's unit tests 10 passed (31 s); type check clean
+  - prototypes part 246 s (was it measured before: see the part's history); lock 16 PASS, lock-bar 16 PASS
+  - lock-roll: rolled and after PASS; digits-inside FAIL only by the blur margin the check added (the last digit's box meets the time's right edge exactly; the scene's mask has no blur): the check now judges boxes only (next commit)
+  - the lens fade for the end of locking (iteration 24, 33422411) is after this run
+- 2026-12-22T16:42Z Owner, 2026-12-22 16:41Z, in the thread: 'Long glide is fine, but again, the curve needs to be steeper at the end. I want a BUTTER smooth ending (for the flakes, the UI can already be interactive and in final position by that point).' Long glide kept (iteration 25, 9e0dc646).
+- 2026-12-22T16:44Z Owner, 2026-12-22 16:43Z, in the thread: 'Ok that's good. But don't wait so long to focus the password again. It should be as soon as the UI animation is done, not the full animation.' The screen settling in 1.2 s and the flakes gliding for 3 s are settled (iteration 26, 75de38fc). The focus: iteration 27 (f7b9020b).

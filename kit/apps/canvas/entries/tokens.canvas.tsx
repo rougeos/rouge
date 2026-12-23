@@ -12,8 +12,8 @@ type SwatchColor =
   | "surface-1"
   | "surface-2"
   | "surface-3"
-  | "frosted-1"
-  | "frosted-2"
+  | "window-content"
+  | "material"
   | "fill-1"
   | "fill-2"
   | "fill-3"
@@ -127,8 +127,8 @@ const SwatchFill = tiwi.view`
       "surface-1": "bg-surface-1",
       "surface-2": "bg-surface-2",
       "surface-3": "bg-surface-3",
-      "frosted-1": "bg-frosted-1",
-      "frosted-2": "bg-frosted-2",
+      "window-content": "bg-window-content",
+      material: "bg-material",
       "fill-1": "bg-fill-1",
       "fill-2": "bg-fill-2",
       "fill-3": "bg-fill-3",
@@ -490,8 +490,8 @@ export const Colours = entry("Colors", () => (
       <Swatch name="surface-1" note="content" color="surface-1" />
       <Swatch name="surface-2" note="fields, dialogs" color="surface-2" />
       <Swatch name="surface-3" note="wells" color="surface-3" />
-      <Swatch name="frosted-1" note="bars, 80%" color="frosted-1" />
-      <Swatch name="frosted-2" note="popups, 80%" color="frosted-2" />
+      <Swatch name="window-content" note="a window's content" color="window-content" />
+      <Swatch name="material" note="menus, bars, 80% (dark 76%)" color="material" />
     </Row>
     <Row title="Fills: rest, hover, pressed, pressed-selected">
       <Swatch name="fill-1" color="fill-1" />

@@ -3,13 +3,14 @@
 // an ellipsis when it does not fit, dimmer when the window is inactive.
 import { tiwi } from "@rouge-kit/style";
 import type { FC } from "react";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
 //
 
 export interface WindowTitleProps {
-  readonly title: string;
+  readonly title: Text;
   readonly isInactive?: boolean;
 }
 

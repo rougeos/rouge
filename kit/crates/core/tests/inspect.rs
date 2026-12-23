@@ -18,22 +18,25 @@ impl Inspector for Fake {
             id: Some("root".into()),
             role: "group".into(),
             bounds: [0.0, 0.0, 100.0, 50.0],
-            children: vec![InspectNode { id: Some("inc".into()), role: "button".into(), label: Some("+".into()), states: vec!["focusable".into()], ..Default::default() }],
+            children: vec![
+                InspectNode { id: Some("inc".into()), role: "button".into(), label: Some("+".into()), states: vec!["focusable".into()], ..Default::default() },
+                InspectNode { id: Some("note".into()), role: "textbox".into(), value: Some("a wrnog word".into()), misspelled: vec!["wrnog".into()], ..Default::default() },
+            ],
             ..Default::default()
         })
     }
-    fn act(&self, id: &str, action: Action) -> Result<(), String> {
+    fn act(&self, id: &str, action: Action, _surface: Option<&str>) -> Result<(), String> {
         if id == "missing" {
             return Err("no node missing".into());
         }
         self.acted.lock().unwrap().push((id.into(), action));
         Ok(())
     }
-    fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String> {
+    fn snapshot(&self, path: &str, area: Option<[f32; 4]>, _surface: Option<&str>) -> Result<(), String> {
         self.snaps.lock().unwrap().push((path.into(), area));
         Ok(())
     }
-    fn wait_idle(&self, _timeout_s: f64) -> Result<(), String> {
+    fn wait_idle(&self, _timeout_s: f64, _surface: Option<&str>) -> Result<(), String> {
         Ok(())
     }
     fn frames(&self) -> Result<u64, String> {
@@ -46,6 +49,8 @@ fn answers_each_op() {
     let f = Fake::default();
     let tree = handle(&f, r#"{"op":"tree"}"#);
     assert_eq!(tree["ok"]["children"][0], json!({"id": "inc", "role": "button", "label": "+", "bounds": [0.0, 0.0, 0.0, 0.0], "states": ["focusable"]}));
+    // A text field's misspelled words, as marked; a node with none has no such key (T317).
+    assert_eq!(tree["ok"]["children"][1]["misspelled"], json!(["wrnog"]));
     assert_eq!(handle(&f, r#"{"op":"act","id":"inc"}"#), json!({"ok": true}));
     assert_eq!(handle(&f, r#"{"op":"act","id":"inc","action":"focus"}"#), json!({"ok": true}));
     assert_eq!(*f.acted.lock().unwrap(), vec![("inc".to_string(), Action::Press), ("inc".to_string(), Action::Focus)]);
@@ -101,19 +106,19 @@ impl Inspector for Moving {
     fn tree(&self) -> Result<InspectNode, String> {
         Ok(InspectNode::default())
     }
-    fn act(&self, _id: &str, _action: Action) -> Result<(), String> {
+    fn act(&self, _id: &str, _action: Action, _surface: Option<&str>) -> Result<(), String> {
         Ok(())
     }
-    fn snapshot(&self, _path: &str, _area: Option<[f32; 4]>) -> Result<(), String> {
+    fn snapshot(&self, _path: &str, _area: Option<[f32; 4]>, _surface: Option<&str>) -> Result<(), String> {
         Ok(())
     }
-    fn wait_idle(&self, _timeout_s: f64) -> Result<(), String> {
+    fn wait_idle(&self, _timeout_s: f64, _surface: Option<&str>) -> Result<(), String> {
         Ok(())
     }
     fn frames(&self) -> Result<u64, String> {
         Ok(0)
     }
-    fn drawn(&self, ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
+    fn drawn(&self, ids: &[String], _surface: Option<&str>) -> Result<Vec<Option<Drawn>>, String> {
         Ok(ids
             .iter()
             .map(|id| {
@@ -141,4 +146,16 @@ fn reports_what_is_drawn_while_it_moves() {
     assert_eq!(handle(&Moving, r#"{"op":"drawn","ids":["dot","gone"]}"#), json!({"ok": {"dot": dot, "gone": null}}));
     assert!(handle(&Moving, r#"{"op":"drawn"}"#)["error"].is_string());
     assert!(handle(&Moving, r#"{"op":"drawn","ids":[1]}"#)["error"].is_string());
+}
+
+#[test]
+fn a_request_takes_the_surface_named_or_the_one_shown() {
+    use kit_core::inspect::surface_for;
+    let three = [("menu-bar", true), ("dock", true), ("panel", false)];
+    assert_eq!(surface_for(Some("dock"), &three), Ok(Some(1)));
+    assert_eq!(surface_for(Some("panel"), &three), Err("shell surface \"panel\" is not shown".into()));
+    assert_eq!(surface_for(Some("nope"), &three), Err("no shell surface \"nope\" (declared: menu-bar, dock, panel)".into()));
+    assert_eq!(surface_for(None, &three), Err("2 shell surfaces are shown (menu-bar, dock): name one with \"surface\"".into()));
+    assert_eq!(surface_for(None, &[("menu-bar", true), ("panel", false)]), Ok(Some(0)));
+    assert_eq!(surface_for(None, &[("panel", false)]), Err("no shell surface is shown (declared: panel)".into()));
 }

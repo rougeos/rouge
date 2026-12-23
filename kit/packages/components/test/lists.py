@@ -17,6 +17,10 @@ opacity, scale, leaving, name; `KIT_WATCH_DRAWN`). The rule, for every frame:
   rows that slide together (all of them shifting while the list is not scrolled) are caught;
 - once a frame shows the list after the change, no later frame shows the list before it.
 
+And with no change (`lists.side.fling`, `.bar-drag`, `lists.tmpl.fling`, `.bar-drag`): a fast
+flick and a drag of the scroll bar through the list keep the same rule in every frame, so a row
+built only as it nears the viewport is never missing from a frame that shows its place.
+
 So the first frame that shows the change shows every row at its final place, and later frames
 differ only by the scroll. Linux, in the headless session (tests/lib/session.sh):
 
@@ -116,7 +120,10 @@ class Geometry:
     def __init__(self, kind, frame):
         rows = {m.group(2): v for id, v in frame.items() if (m := ROW.match(id)) and m.group(1) == kind}
         sl = slots(kind, initial())
-        ys = sorted((sl[k][0], v["rect"][1], sl[k][1]) for k, v in rows.items() if k in sl)
+        # Places in the content (the drawn place plus what scrolling takes away), so that a frame
+        # read part way down the list serves too.
+        ys = sorted((sl[k][0], v["rect"][1] + (v.get("scrolled") or [0, 0])[1], sl[k][1]) for k, v in rows.items() if k in sl)
+        self.both = len({g for _, _, g in ys}) == 2
         steps = [(y2 - y1) / (s2 - s1) for (s1, y1, g1), (s2, y2, g2) in zip(ys, ys[1:]) if g1 == g2]
         self.h = statistics.median(steps) if steps else 28.0
         base = [y - s * self.h for s, y, g in ys]
@@ -218,6 +225,21 @@ def main():
         time.sleep(0.5)
         frames = record(a, lambda: None, settle=0.2) or record(a, lambda: a.inspect.act("do-reset"))
         geos = {k: Geometry(k, frames[-1]) for k in (*KINDS, "ctrl")}
+        # The sidebar's header is its own height, read from rows of both groups. A list fills only
+        # what is near its viewport (the renderer fills its overscan lazily since its base of
+        # 2026-12-21, T042), so a list showing only the first group is read again scrolled to where
+        # the groups meet, and put back.
+        for k in KINDS:
+            if spec(k)["grouped"] and not spec(k)["heads"] and not geos[k].both:
+                # The frames of the scroll itself: a frame recorded at rest after it may not come.
+                vp, y = spec(k)["viewport"], (N // 2 - 4) * geos[k].h
+                more = record(a, lambda: a.inspect.call("scroll", id=vp, y=y), settle=0.6)
+                both = [g for g in (Geometry(k, f) for f in more) if g.both]
+                if both:
+                    geos[k] = both[-1]
+                a.inspect.call("scroll", id=spec(k)["viewport"], y=0)
+                a.inspect.idle(5)
+                time.sleep(0.3)
         print("geometry: " + ", ".join(f"{k} row {g.h:g} gap {g.gap:g}" for k, g in geos.items()), flush=True)
 
         def reset():
@@ -268,7 +290,7 @@ def main():
                     # Over the list's viewport (a move to where the pointer already is sends
                     # nothing; the window keeps the pointer's place even if it lost focus, T071).
                     pointer("move", int(x), int(y))
-                    pointer("swipe", 30, 6, 8)
+                    pointer("swipe", 360, 6, 8)
                     time.sleep(0.12)
                     a.inspect.act(f"do-{op}")
                 fr = record(a, flick, settle=1.2)
@@ -279,6 +301,37 @@ def main():
                     # The flick had stopped before the change: not the case asked.
                     det["note"] = "not gliding at the change"
                 check(f"lists.{k}.{op}.glide", ok and det["scrolling_after"], det)
+        # At speed, no change (T042): a list builds the rows near its viewport as it scrolls (the
+        # renderer fills its overscan on demand), so a fast flick and a drag of the scroll bar
+        # through the sidebar and the template list must show every row the viewport holds, in
+        # its place, in every frame: no frame with a row or a header missing.
+        for k in ("side", "tmpl"):
+            vp = KINDS[k]["viewport"]
+            for how in ("fling", "bar-drag"):
+                if not wanted(f"lists.{k}.{how}"):
+                    continue
+                reset()
+                d0 = initial()
+                x, y = centre(a, vp)
+                w, h = frames[-1][vp]["rect"][2:] if vp in frames[-1] else (0, 0)
+
+                def fast():
+                    pointer("move", int(x), int(y))
+                    if how == "fling":
+                        pointer("swipe", 120, 4, 6)
+                        return
+                    # The overlay bar shows on a scroll; its thumb starts at the track's top.
+                    pointer("scroll", 1)
+                    time.sleep(0.2)
+                    bx, by = int(x + w / 2 - 5), int(y - h / 2 + 12)
+                    pointer("move", bx, by)
+                    pointer("down")
+                    for i in range(1, 13):
+                        pointer("move", bx, int(by + i * (h - 24) / 12))
+                    pointer("up")
+                fr = record(a, fast, settle=1.2)
+                ok, det = judge(k, fr, d0, d0, geos[k])
+                check(f"lists.{k}.{how}", ok and det["moved"], det)
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)

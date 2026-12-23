@@ -85,10 +85,10 @@ export function listedItems(items: Item[], showHidden: boolean): Item[] {
   return showHidden ? items : items.filter((it) => !it.entry.hidden);
 }
 
-/** The listed entries whose group or title contains the filter text (case-insensitive). */
+/** The listed entries whose group, title or one of its keywords contains the filter text (case-insensitive). */
 export function filterItems(items: Item[], filter: string, showHidden = false): Item[] {
   const listed = listedItems(items, showHidden);
   const f = filter.trim().toLowerCase();
   if (!f) return listed;
-  return listed.filter((it) => `${it.group}/${it.title}`.toLowerCase().includes(f));
+  return listed.filter((it) => [`${it.group}/${it.title}`, ...(it.entry.keywords ?? [])].some((s) => s.toLowerCase().includes(f)));
 }

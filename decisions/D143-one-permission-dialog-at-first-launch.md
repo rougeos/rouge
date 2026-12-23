@@ -6,13 +6,15 @@ date: 2026-12-15
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: [D173, D204]
+refined_by: [D173, D204, D196]
 refines: [D24, D26]
 specs:
   - specs/03-app-model.md
 ---
 
 # D143: An app asks for its permissions once, in one dialog at first launch
+
+> Refined on 2026-12-21 by [D196](D196-app-permissions-second-rulings.md): "everything defaults to yes for now" no longer holds as a rule. Where a switch starts depends on where the app comes from, and dangerous permissions could start off.
 
 The first time an app is launched, the system shows one dialog that says where the app comes from and lists every permission it asks for, each of which the user can block. After that the app causes no more permission dialogs.
 

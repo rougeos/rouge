@@ -1,6 +1,7 @@
 // Menus as data over commands (docs/commands.md, "Menus"): a tree of items, each a command, a
 // submenu, a separator, or a platform role. The menu bar, a menu button and a context menu are
 // drawn from a tree and the registry's state, so an item and its shortcut cannot disagree.
+import { sourceOf, type Text } from "@rouge-kit/intl";
 import type { Command, InputOf } from "./command.ts";
 import { CloseWindow, Copy, Cut, Hide, Minimize, Paste, Quit, Redo, SelectAll, Settings, Undo, Zoom } from "./standard.ts";
 
@@ -10,17 +11,17 @@ import { CloseWindow, Copy, Cut, Hide, Minimize, Paste, Quit, Redo, SelectAll, S
 
 /** What the platform does itself where the app handles nothing: the clipboard and editing in the
  *  focused text field, the app's and the window's own actions. */
-export type MenuRole = "undo" | "redo" | "cut" | "copy" | "paste" | "select-all" | "settings" | "hide" | "quit" | "close" | "minimize" | "zoom";
+export type MenuRole = "undo" | "redo" | "cut" | "copy" | "paste" | "selectAll" | "settings" | "hide" | "quit" | "close" | "minimize" | "zoom";
 
 export type MenuItem =
-  | { readonly kind: "command"; readonly command: Command; readonly input?: unknown; readonly title?: string }
+  | { readonly kind: "command"; readonly command: Command; readonly input?: unknown; readonly title?: Text }
   | { readonly kind: "role"; readonly role: MenuRole }
-  | { readonly kind: "submenu"; readonly title: string; readonly items: readonly MenuItem[] }
+  | { readonly kind: "submenu"; readonly title: Text; readonly items: readonly MenuItem[] }
   | { readonly kind: "separator" };
 
 /** One menu of a menu bar. */
 export interface MenuBarMenu {
-  readonly title: string;
+  readonly title: Text;
   readonly items: readonly MenuItem[];
 }
 
@@ -31,14 +32,14 @@ export type ResolvedMenuItem =
     /** Names it in a drawn menu (`valueOf`): what the menu hands back when it is chosen. */
     readonly value: string;
     readonly id: string;
-    readonly title: string;
+    readonly title: Text;
     readonly shortcut: string | undefined;
     readonly isEnabled: boolean;
     readonly isChecked: boolean | undefined;
     /** A role's item that nothing handles: the platform's own stands in. */
     readonly isRole: boolean;
   }
-  | { readonly kind: "submenu"; readonly value: string; readonly title: string; readonly items: readonly ResolvedMenuItem[] }
+  | { readonly kind: "submenu"; readonly value: string; readonly title: Text; readonly items: readonly ResolvedMenuItem[] }
   | { readonly kind: "separator" };
 
 //
@@ -46,23 +47,23 @@ export type ResolvedMenuItem =
 //
 
 export const ROLE_COMMANDS: Record<MenuRole, Command> = {
-  "undo": Undo, "redo": Redo, "cut": Cut, "copy": Copy, "paste": Paste, "select-all": SelectAll,
+  "undo": Undo, "redo": Redo, "cut": Cut, "copy": Copy, "paste": Paste, "selectAll": SelectAll,
   "settings": Settings, "hide": Hide, "quit": Quit, "close": CloseWindow, "minimize": Minimize, "zoom": Zoom,
 };
 
 /** An item's options: a command that takes an input is put in a menu only with its input. */
 export type ItemOptions<C extends Command> = [InputOf<C>] extends [void]
-  ? [options?: { readonly title?: string }]
-  : [options: { readonly input: InputOf<C>; readonly title?: string }];
+  ? [options?: { readonly title?: Text }]
+  : [options: { readonly input: InputOf<C>; readonly title?: Text }];
 
 /** An item that runs a command; with an input when the command takes one, and a title when the
  *  item says more than the command (Go > Documents for `go.place`). */
 export function item<C extends Command>(c: C, ...options: ItemOptions<C>): MenuItem {
-  const o = options[0] as { readonly input?: unknown; readonly title?: string } | undefined;
+  const o = options[0] as { readonly input?: unknown; readonly title?: Text } | undefined;
   return { kind: "command", command: c, input: o?.input, title: o?.title };
 }
 
-export function submenu(title: string, items: readonly MenuItem[]): MenuItem {
+export function submenu(title: Text, items: readonly MenuItem[]): MenuItem {
   return { kind: "submenu", title, items };
 }
 
@@ -74,7 +75,8 @@ export function role(r: MenuRole): MenuItem {
 }
 
 /** An item's value in a drawn menu: its command's id, with its own title after a colon when it
- *  has one (`go.place:documents`); a submenu's, its title. Readable, so a check can name a row. */
+ *  has one (`go.place:documents`); a submenu's, its title. Readable, so a check can name a row,
+ *  and the same in every language: a title's English, not its translation. */
 export function valueOf(it: MenuItem): string {
   if (it.kind === "submenu") {
     return `menu:${slug(it.title)}`;
@@ -88,7 +90,7 @@ export function valueOf(it: MenuItem): string {
   return "";
 }
 
-const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const slug = (title: Text) => sourceOf(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /** The item with this value in a tree (items that share one run the same command alike). */
 export function itemAt(items: readonly MenuItem[], value: string): MenuItem | undefined {

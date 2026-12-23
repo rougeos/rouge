@@ -6,7 +6,7 @@
   "license": "MIT",
   "description": "The proof's demo app: basics, a SQLite task list, 10,000 rows, text, motion and a measurement screen",
   "kit": {
-    "id": "io.rouge.Demo",
+    "id": "com.rougeos.Demo",
     "name": "Demo",
     "hasWindow": true
   },
@@ -16,6 +16,7 @@
     "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
+    "@rouge-kit/intl": "*",
     "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
     "@rouge-kit/style": "*"

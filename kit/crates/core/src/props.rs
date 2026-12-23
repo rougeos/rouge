@@ -6,6 +6,19 @@ use serde::Deserialize;
 use crate::role::Role;
 use crate::style::Style;
 
+/// What a text input does with misspelled words (the `spelling` prop, D216): nothing, mark them,
+/// or also correct a typing slip when the correction is near certain. Until the correcting rule
+/// exists (T343), `Correct` marks exactly as `Check` does. Absent is `Off`; a secure input is
+/// always `Off` ([`Props::effective_spelling`]).
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Spelling {
+    #[default]
+    Off,
+    Check,
+    Correct,
+}
+
 /// A light or dark appearance for a part of a window (the `appearance` prop).
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -35,6 +48,16 @@ pub enum BindTarget {
     #[serde(other)]
     Unknown,
 }
+
+impl BindTarget {
+    /// Every target, for a table keyed by (node, target) to remove a node's entries.
+    pub const ALL: [BindTarget; 9] = [Self::Opacity, Self::X, Self::Y, Self::Scale, Self::Rotate, Self::Blur, Self::W, Self::H, Self::Unknown];
+}
+
+// A target added to the enum fails here until it is in `ALL`.
+const _: fn(BindTarget) = |t| match t {
+    BindTarget::Opacity | BindTarget::X | BindTarget::Y | BindTarget::Scale | BindTarget::Rotate | BindTarget::Blur | BindTarget::W | BindTarget::H | BindTarget::Unknown => {}
+};
 
 /// A binding from a named shared value (a scroll offset or a drag) to one property, evaluated
 /// on the drawing thread every frame the source moves: no rebuild and no event to the interface.
@@ -269,7 +292,18 @@ pub struct Props {
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.
     pub return_submits: bool,
+    /// What the input does with misspelled words, as asked. Read through
+    /// [`Props::effective_spelling`], which keeps a secure input out whatever it is given.
+    pub spelling: Spelling,
+    /// The element takes the keyboard focus as it appears (a field, or a focusable element such as
+    /// a list): the first such element a batch creates, when nothing in the window has the focus
+    /// and the batch moves none, never inside an `ignores_autofocus` element.
     pub autofocus: bool,
+    /// An element inside this one, at any depth, that asks for the focus at start
+    /// (`autofocus`) does not take it as it appears (a preview: the canvas's stage). Nothing
+    /// else changes: a press, Tab, a focus the app asks for and a dialog's own focus as it opens
+    /// work as everywhere.
+    pub ignores_autofocus: bool,
     // Motion that is not a style
     /// The spring for this node's layout and paint changes: duration, bounce.
     pub spring: Option<[f32; 2]>,
@@ -357,6 +391,10 @@ pub struct Props {
     /// fields inside it keep their presses, and a double press does what the platform does on a
     /// title bar.
     pub moves_window: bool,
+    /// In a shell surface whose pointer is by regions (`shell::Pointer::Regions`): this
+    /// element's box takes presses and hovering; elsewhere they go through to what is under the
+    /// surface. Elsewhere it does nothing (T555).
+    pub takes_pointer: bool,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
     /// The window's corners are this round, in points, where the platform rounds and shades the
@@ -398,6 +436,12 @@ impl Props {
 
     pub fn listens(&self, bit: u32) -> bool {
         self.ev & bit != 0
+    }
+
+    /// What a text input does with spelling: what it asked for, and never anything in a secure
+    /// input, so a password is never handed to a spell checker (T317, D216).
+    pub fn effective_spelling(&self) -> Spelling {
+        if self.secure { Spelling::Off } else { self.spelling }
     }
 
     /// The component states that select a style's state parts.

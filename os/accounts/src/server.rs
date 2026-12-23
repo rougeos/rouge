@@ -290,7 +290,7 @@ fn signout_locked(name: &str) -> R {
         let cleared = clear_stale(&h);
         return Ok(json!({"already": true, "state": h.state, "cleared": cleared}));
     }
-    let signalled = procs::end_programs(h.uid)?;
+    let signalled = procs::end_programs(procs::Ids { uid: h.uid, sub: None })?;
     let ended_s = t0.elapsed().as_secs_f64();
     let t1 = Instant::now();
     util::window(name, "open", "signout");

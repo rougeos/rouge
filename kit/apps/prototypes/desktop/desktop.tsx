@@ -11,8 +11,8 @@
 // focused app shows by state (the menu bar's app name, the taskbar's selected button, the
 // windows' active frames), with no motion.
 //
-// Values that are ours, to judge in the canvas: the menu bar 28 pt on the popup material
-// (frosted-2 over the popup blur) with a hairline under it; menu titles 24 pt tall, 8 pt sides,
+// Values that are ours, to judge in the canvas: the menu bar 28 pt on the material
+// (bg-material with backdrop-material, T061) with a hairline under it; menu titles 24 pt tall, 8 pt sides,
 // radius 6, the open one on fill-2; the dock's tiles 48 pt, radius 12, 6 pt apart in a 6 pt inset
 // on the same material, radius 18, 8 pt above the screen's edge, a 4 pt dot under a running app;
 // the taskbar 44 pt with a hairline over it, its buttons 32 pt, radius 8, the focused one on
@@ -162,6 +162,9 @@ export interface DesktopProps {
   readonly dockStart?: ReactNode;
   /** Previews only: false draws no dock, as a dock that hides itself is while hidden (T219). */
   readonly hasDock?: boolean;
+  /** Previews only: false draws no windows, for a preview that shows only the bar (a strip of
+   *  the screen's top, T313); the bar keeps the focused app's menus. */
+  readonly hasWindows?: boolean;
   /** Previews only: an item drawn after the clock, at the bar's end (the launcher's search item, T143). */
   readonly statusEnd?: ReactNode;
   /** The clock opens a panel (T203); without it, the clock is text, as before. */
@@ -332,14 +335,14 @@ const TopBar = tiwi.view`
   ${{
     look: {
       plain: `
-        bg-frosted-2
-        backdrop-blur-popup
+        bg-material
+        backdrop-material
         border-b-hairline
         border-line-1
       `,
       strip: `
-        bg-frosted-2
-        backdrop-blur-popup
+        bg-material
+        backdrop-material
         border-hairline
         border-line-2
         corner-continuous
@@ -406,8 +409,8 @@ const DockBox = tiwi.view`
   p-1.5
   rounded-[18px]
   corner-continuous
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
 `;
@@ -459,8 +462,8 @@ const TaskBar = tiwi.view`
   h-11
   px-2
   gap-1
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-t-hairline
   border-line-1
 `;
@@ -527,9 +530,9 @@ const MenuTitle: FC<MenuTitleProps> = props => {
 const MenuTitles: FC<MenuTitlesProps> = props => {
   const { app, menus, commands, testID, defaultOpen, onAction } = props;
   if (commands) {
-    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={m.title} />} />;
+    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
   }
-  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={m.title} />} />;
+  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
 };
 
 const Status: FC<StatusProps> = props => {
@@ -621,7 +624,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, statusEnd, clock, controlCenter, crop, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, controlCenter, crop, testID = "desktop" } = props;
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
   const [order, setOrder] = useState<AppId[]>(initialFocus === "files" ? ["messages", "files"] : ["files", "messages"]);
@@ -696,7 +699,7 @@ export const Desktop: FC<DesktopProps> = props => {
       {below(<>
       <Area role="none">
         <Background role="none" onPress={pressBackground} testID={`${testID}-background`} />
-        {(showsFocusedOnly ? order.filter((app) => app === focused) : order).map(windowOf)}
+        {hasWindows ? (showsFocusedOnly ? order.filter((app) => app === focused) : order).map(windowOf) : null}
       </Area>
       {hasBar && hasDock ? (
         <DockRow role="none" style={c?.isDockRecentered ? { pr: c.isOpen ? c.width : 0 } : undefined}>

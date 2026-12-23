@@ -38,9 +38,11 @@
 /* A blur fade: the element blurs as it fades, in every entrance and exit above that fades (a
    roll included, and how its removed children leave): fully blurred when invisible, sharp when
    whole, on the opacity's curve. blur-fade blurs by the element's size (an eighth of its
-   smaller side, 2 to 12 points); blur-fade-N by N points; blur-fade-none fades alone (and turns
+   smaller side, 2 to 12 points); blur-fade-text by its font size (two thirds of it, 2 to 12
+   points: for text); blur-fade-N by N points; blur-fade-none fades alone (and turns
    off enter-blur's blur). Reduced motion drops the blur and keeps the fade. */
 @utility blur-fade { --ui-blur-fade: auto; }
+@utility blur-fade-text { --ui-blur-fade: text; }
 @utility blur-fade-none { --ui-blur-fade: none; }
 @utility blur-fade-1 { --ui-blur-fade: 1; }
 @utility blur-fade-2 { --ui-blur-fade: 2; }
@@ -49,6 +51,13 @@
 @utility blur-fade-6 { --ui-blur-fade: 6; }
 @utility blur-fade-8 { --ui-blur-fade: 8; }
 @utility blur-fade-12 { --ui-blur-fade: 12; }
+/* How the blur trails the fade: the blur is the radius x (1 - the fade's progress)^N, so the
+   element has mostly faded before it blurs wide. blur-trail-1, in step, is the default; the
+   animated number and CrossFade use blur-trail-3. */
+@utility blur-trail-1 { --ui-blur-trail: 1; }
+@utility blur-trail-2 { --ui-blur-trail: 2; }
+@utility blur-trail-3 { --ui-blur-trail: 3; }
+@utility blur-trail-4 { --ui-blur-trail: 4; }
 
 /* Renderer-owned loops. Tailwind's animate-pulse, -ping and -bounce are keyframes we do not draw
    as written; these are our own loops of the same period. Slides move by x y fractions of the
@@ -66,6 +75,10 @@
    circular arcs, the default. */
 @utility corner-continuous { --ui-corner: continuous; }
 @utility corner-circular { --ui-corner: circular; }
+/* A pill's longer, smoother end, from the theme's corner smoothing values
+   (corner-smoothing-bar-pill): with corner-continuous on a pill, each end runs 1 + s times the
+   half height and eases into the straight edge. Theme values only. */
+@utility corner-smoothing-* { --ui-corner-smoothing: --value(--corner-smoothing-*); }
 
 /* A scrolling element's scroll bar: room its track leaves at each end, from the element's edge
    (a bar laid over the list, a rounded corner), as a scroll indicator inset does, and how much
@@ -104,6 +117,32 @@
 @utility scroll-fade-reveal-e-* { --ui-fade: on; --ui-fade-reveal-e: calc(var(--spacing) * --value(number)); --ui-fade-reveal-e: --value([length]); }
 @utility scroll-fade-inset-s-* { --ui-fade: on; --ui-fade-inset-s: calc(var(--spacing) * --value(number)); --ui-fade-inset-s: --value([length]); }
 @utility scroll-fade-inset-e-* { --ui-fade: on; --ui-fade-inset-e: calc(var(--spacing) * --value(number)); --ui-fade-inset-e: --value([length]); }
+
+/* The edge fade of any element (ours; packages/style/README.md, "Edge fade"; T315): what it
+   contains fades to transparent toward a side, as a soft clip. edge-fade-N fades all four sides;
+   edge-fade-s-N, -e-, -t-, -b- one side (start, end, top, bottom: the start and end mirror in
+   right-to-left); edge-fade-inset-<side>-N ends that side's clip and fade N before the edge,
+   clear between; edge-fade-band-<side>-<from>-N limits that side's fade and inset to a band N
+   long of the other axis, measured from its t(op) or b(ottom) for the s and e sides, from its
+   s(tart) or e(nd) for the t and b sides. Spacing values or [24px]. edge-fade-none turns it off. */
+@utility edge-fade-none { --ui-edge-fade: none; }
+@utility edge-fade-* { --ui-edge-fade: on; --ui-edge-fade-s: calc(var(--spacing) * --value(number)); --ui-edge-fade-s: --value([length]); --ui-edge-fade-e: calc(var(--spacing) * --value(number)); --ui-edge-fade-e: --value([length]); --ui-edge-fade-t: calc(var(--spacing) * --value(number)); --ui-edge-fade-t: --value([length]); --ui-edge-fade-b: calc(var(--spacing) * --value(number)); --ui-edge-fade-b: --value([length]); }
+@utility edge-fade-s-* { --ui-edge-fade: on; --ui-edge-fade-s: calc(var(--spacing) * --value(number)); --ui-edge-fade-s: --value([length]); }
+@utility edge-fade-e-* { --ui-edge-fade: on; --ui-edge-fade-e: calc(var(--spacing) * --value(number)); --ui-edge-fade-e: --value([length]); }
+@utility edge-fade-t-* { --ui-edge-fade: on; --ui-edge-fade-t: calc(var(--spacing) * --value(number)); --ui-edge-fade-t: --value([length]); }
+@utility edge-fade-b-* { --ui-edge-fade: on; --ui-edge-fade-b: calc(var(--spacing) * --value(number)); --ui-edge-fade-b: --value([length]); }
+@utility edge-fade-inset-s-* { --ui-edge-fade: on; --ui-edge-fade-inset-s: calc(var(--spacing) * --value(number)); --ui-edge-fade-inset-s: --value([length]); }
+@utility edge-fade-inset-e-* { --ui-edge-fade: on; --ui-edge-fade-inset-e: calc(var(--spacing) * --value(number)); --ui-edge-fade-inset-e: --value([length]); }
+@utility edge-fade-inset-t-* { --ui-edge-fade: on; --ui-edge-fade-inset-t: calc(var(--spacing) * --value(number)); --ui-edge-fade-inset-t: --value([length]); }
+@utility edge-fade-inset-b-* { --ui-edge-fade: on; --ui-edge-fade-inset-b: calc(var(--spacing) * --value(number)); --ui-edge-fade-inset-b: --value([length]); }
+@utility edge-fade-band-s-t-* { --ui-edge-fade: on; --ui-edge-fade-band-s: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-s: --value([length]); --ui-edge-fade-band-from-s: t; }
+@utility edge-fade-band-s-b-* { --ui-edge-fade: on; --ui-edge-fade-band-s: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-s: --value([length]); --ui-edge-fade-band-from-s: b; }
+@utility edge-fade-band-e-t-* { --ui-edge-fade: on; --ui-edge-fade-band-e: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-e: --value([length]); --ui-edge-fade-band-from-e: t; }
+@utility edge-fade-band-e-b-* { --ui-edge-fade: on; --ui-edge-fade-band-e: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-e: --value([length]); --ui-edge-fade-band-from-e: b; }
+@utility edge-fade-band-t-s-* { --ui-edge-fade: on; --ui-edge-fade-band-t: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-t: --value([length]); --ui-edge-fade-band-from-t: s; }
+@utility edge-fade-band-t-e-* { --ui-edge-fade: on; --ui-edge-fade-band-t: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-t: --value([length]); --ui-edge-fade-band-from-t: e; }
+@utility edge-fade-band-b-s-* { --ui-edge-fade: on; --ui-edge-fade-band-b: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-b: --value([length]); --ui-edge-fade-band-from-b: s; }
+@utility edge-fade-band-b-e-* { --ui-edge-fade: on; --ui-edge-fade-band-b: calc(var(--spacing) * --value(number)); --ui-edge-fade-band-b: --value([length]); --ui-edge-fade-band-from-b: e; }
 
 /* A text cut to one line that fades out over its last stretch where it is cut, in place of an
    ellipsis (packages/style/README.md, "Fade truncation"); a text that fits does not fade. The fade

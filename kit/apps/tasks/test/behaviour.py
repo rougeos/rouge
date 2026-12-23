@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, find  # noqa: E402
+from kitapp import App, centre, find, pointer  # noqa: E402
 from behaviour import check, key, typed, click, node, walk, focused, failures  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "..", "dist", "app.mjs")
@@ -84,7 +84,7 @@ def sidebar(a):
 
 
 def show(a, view):
-    """Selects a list in the sidebar: inbox, all, area:kit."""
+    """Selects a list in the sidebar: inbox, all, reports, area:kit."""
     click(a, f"tasks-sidebar-{view}")
 
 
@@ -244,6 +244,9 @@ def title_bar_checks(folder):
     check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
     # The session's compositor has no window shape protocol: not shaped either (T258).
     unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None}
+    # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's.
+    shown_window = {k: v for k, v in shown_window.items() if k != "drawnOn"}
+    hidden_window = {k: v for k, v in hidden_window.items() if k != "drawnOn"}
     check("tasks.title-bar-window-reported", shown_window == {"titleBar": "shown", **unchanged}
           and hidden_window == {"titleBar": "hidden", **unchanged}, [shown_window, hidden_window])
     bar = hidden.get("tasks-toolbar")
@@ -260,9 +263,9 @@ def fixture_checks(folder):
         check("tasks.opens-on-inbox", [f.split("-")[0] for f, _, _ in rs] == ["T012", "T009", "T010"] and headers(a) == []
               and waiting(a) == [f for f, _, _ in rs] and sb.get("inbox") == ("Inbox", "3", True)
               and details_title(a) == "Boot test on the lab machine" and [f for f, _, s in rs if s] == [file_of(folder, "T012")], [rs, sb.get("inbox"), details_title(a)])
-        check("tasks.sidebar", [(k, v[1]) for k, v in sb.items()] == [("inbox", "3"), ("all", None), ("area:os", "2"), ("area:kit", "7"),
+        check("tasks.sidebar", [(k, v[1]) for k, v in sb.items()] == [("inbox", "3"), ("all", None), ("reports", None), ("area:os", "2"), ("area:kit", "7"),
                                                                        ("area:apps", None), ("area:design", "2")]
-              and [v[0] for v in sb.values()] == ["Inbox", "All Tasks", "OS", "Kit", "Apps", "Design"], sb)
+              and [v[0] for v in sb.values()] == ["Inbox", "All Tasks", "Reports", "OS", "Kit", "Apps", "Design"], sb)
         areas_header = [n.get("label") for n in walk(node(a, "tasks-sidebar")) if n.get("role") == "heading"]
         check("tasks.sidebar-areas-header", areas_header == ["Areas"], areas_header)
         layout_checks(a)
@@ -627,6 +630,136 @@ def choice_checks(folder):
         a.stop()
 
 
+def answer_lines(folder, f):
+    """The answers in a task's file, oldest first: 'option N: ...' or 'wrote: ...'."""
+    text = open(os.path.join(folder, f)).read()
+    if "## Answer" not in text:
+        return []
+    return re.findall(r"^- \S+ (option \d+: .*|wrote: .*)$", text.split("## Answer", 1)[1].split("\n## ", 1)[0], re.M)
+
+
+def owner_messages(folder, f):
+    """The owner's messages in a task's thread, oldest first."""
+    text = open(os.path.join(folder, f)).read()
+    if "## Thread" not in text:
+        return []
+    return re.findall(r"^- \S+ owner: (.*)$", text.split("## Thread", 1)[1].split("\n## ", 1)[0], re.M)
+
+
+def settle(read, n0, wait=1.5):
+    """What `read()` gives once it has more than `n0` items (or after a few seconds), and then a
+    second later again, so that a second write from the same key press is seen too."""
+    for _ in range(int(wait * 3 / 0.05)):
+        if len(read()) > n0:
+            break
+        time.sleep(0.05)
+    time.sleep(wait)
+    return read()
+
+
+def send_command(a):
+    """The Send Answer command as the window publishes it: (whether it can run, its keys)."""
+    doc = a.inspect.call("commands") or {}
+    c = next((c for c in doc.get("commands", []) if c.get("id") == "answer.send"), None)
+    return (c.get("isEnabled"), c.get("shortcuts")) if c else (None, None)
+
+
+def shortcut_checks(folder):
+    """Command-Return sends the answer (T336; Control-Return here, on Linux): from the written
+    answer's field, from a picked option with the focus on the group, never when Send is disabled,
+    once for one press, never from New Task; the design round's field keeps its own Command-Return,
+    which sends the thread's message and not the answer."""
+    a = open_app(folder, 5)
+    f = file_of(folder, "T010")
+    C = "tasks-details-choice"
+    try:
+        show(a, "all")
+        click(a, f"tasks-list-{f}")
+        # Nothing picked or written: the key does nothing, and the command says it cannot run.
+        click(a, f"{C}-text")
+        state = send_command(a)
+        key("ctrl+Return")
+        got = settle(lambda: answer_lines(folder, f), 0, 1.0)
+        send = node(a, f"{C}-send")
+        check("shortcut.not-sent-when-empty", got == [] and state[0] is False and len(state[1] or []) == 1 and "Enter" in state[1][0]
+              and "disabled" in (send.get("states") or [])
+              and f"{C}-text" in focused(a), {"answers": got, "command": state, "send": send.get("states"), "focused": focused(a)})
+
+        # An option picked with the pointer: the focus on the group, one press, one answer.
+        click(a, f"{C}-options-2")
+        state = send_command(a)
+        on_group = [i for i in focused(a) if i.startswith(f"{C}-options")]
+        key("ctrl+Return")
+        got = settle(lambda: answer_lines(folder, f), 0)
+        check("shortcut.sent-from-option", got == ["option 2: 14 pt, closer to current macOS"] and state[0] is True and on_group,
+              {"answers": got, "command": state, "focused": on_group})
+        check("shortcut.disabled-once-answered", send_command(a)[0] is False and not node(a, f"{C}-send"), send_command(a))
+
+        # From the field: its own submit, and the window's command not as well.
+        click(a, f"{C}-change")
+        click(a, f"{C}-text")
+        typed("Thirteen in the end")
+        # Send tells its shortcut: its tooltip, the label and the keys.
+        x, y = centre(a, f"{C}-send")
+        pointer("move", int(x), int(y))
+        time.sleep(1.2)
+        tip = node(a, f"{C}-send-tip-tip")
+        tip_texts = [n.get("label") for n in walk(tip) if n.get("label")]
+        check("shortcut.send-tooltip", tip.get("role") == "tooltip" and tip.get("label") == "Send Answer" and "Ctrl+Enter" in tip_texts,
+              {"tip": tip.get("label"), "texts": tip_texts})
+        click(a, f"{C}-text")
+        key("ctrl+Return")
+        got = settle(lambda: answer_lines(folder, f), 1)
+        check("shortcut.sent-from-field-once", got[1:] == ["wrote: Thirteen in the end"], got)
+
+        # New Task is modal for commands: the key in it never sends the answer behind it. Not from
+        # a field (a multi-line field keeps the key), but from its Area menu, where the key would
+        # otherwise reach the window.
+        click(a, f"{C}-change")
+        click(a, f"{C}-options-1")
+        click(a, "tasks-new")
+        for _ in range(100):
+            if node(a, "tasks-new-task"):
+                break
+            time.sleep(0.02)
+        key("Tab")
+        on = focused(a)
+        key("ctrl+Return")
+        got = settle(lambda: answer_lines(folder, f), 2, 1.0)
+        check("shortcut.not-from-new-task", len(got) == 2 and bool(node(a, "tasks-new-task")) and on and all(i.startswith("tasks-new-task-") for i in on),
+              {"answers": got, "focused": on})
+        click(a, "tasks-new-task-cancel")
+        time.sleep(0.3)
+
+        # An open question with a design round beside it: the thread's field sends its message on
+        # the key, once, and the reply waiting in the answer's field is not sent with it.
+        q = file_of(folder, "T012")
+        R = "tasks-details-round-composer"
+        tool(folder, "thread", "say", "T012", "Have a look at the first disk.")
+        show(a, "inbox")
+        click(a, f"tasks-list-{q}")
+        for _ in range(100):
+            if node(a, f"{R}-text"):
+                break
+            time.sleep(0.02)
+        click(a, f"{C}-text")
+        typed("Only the first")
+        click(a, f"{R}-text")
+        typed("Looks right")
+        key("ctrl+Return")
+        msgs = settle(lambda: owner_messages(folder, q), 0)
+        check("shortcut.thread-field-unchanged", msgs == ["Looks right"] and answer_lines(folder, q) == [],
+              {"thread": msgs, "answers": answer_lines(folder, q)})
+        # And then from the reply's field: the reply, once, and no message.
+        click(a, f"{C}-text")
+        key("ctrl+Return")
+        got = settle(lambda: answer_lines(folder, q), 0)
+        check("shortcut.sent-reply-once", got == ["wrote: Only the first"] and owner_messages(folder, q) == ["Looks right"],
+              {"answers": got, "thread": owner_messages(folder, q)})
+    finally:
+        a.stop()
+
+
 def new_task_checks(folder):
     """New Task: a failure shows the tool's reason and the form stays; a task created closes the
     dialog only once the watch has it in, with it selected in its area's list."""
@@ -690,9 +823,10 @@ def empty_checks(folder):
     a = open_app(folder, 2)
     try:
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
-        check("empty.folder", "No Tasks" in e and rows(a) == [], e)
+        check("empty.folder", node(a, "tasks-empty").get("label") == "No Tasks"
+              and "Task files in this folder show here as they are written." in e and rows(a) == [], e)
         # No list of areas: no Areas section; nothing waits, so it opens on All Tasks.
-        check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all"] and sidebar(a)["all"][2]
+        check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all", "reports"] and sidebar(a)["all"][2]
               and "disabled" in (node(a, "tasks-new").get("states") or []), [sidebar(a), node(a, "tasks-new").get("states")])
         # The list of areas is not a task: written into the folder, its areas show, no task does.
         with open(os.path.join(folder, "areas.md"), "w") as fh:
@@ -700,7 +834,7 @@ def empty_checks(folder):
         time.sleep(0.8)
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
         check("empty.areas-file-is-not-a-task", "No Tasks" in e and rows(a) == [] and not node(a, "tasks-list-group:broken")
-              and list(sidebar(a)) == ["inbox", "all", "area:kit", "area:specs"], [e, rows(a), sidebar(a)])
+              and list(sidebar(a)) == ["inbox", "all", "reports", "area:kit", "area:specs"], [e, rows(a), sidebar(a)])
         tool(folder, "new", "The first task", "--owner", "orchestrator", "--area", "specs", "--goal", "g")
         time.sleep(0.8)
         rs = rows(a)
@@ -713,6 +847,199 @@ def empty_checks(folder):
         texts = [n.get("label") for n in walk(node(a, row)) if n.get("label")]
         check("empty.area-renamed", "orchestrator · The Specs" in texts and sidebar(a)["area:specs"][0] == "The Specs"
               and node(a, "tasks-details-area").get("label") == "The Specs", [texts, sidebar(a).get("area:specs"), node(a, "tasks-details-area").get("label")])
+    finally:
+        a.stop()
+
+
+def report_file(day, area, body, date=None):
+    return f"---\ndate: {date or day}\narea: {area}\ncoordinator: {area} coordinator\n---\n\n# {area}, {day}\n\n{body}"
+
+
+def write_report(reports, day, area, body, date=None):
+    os.makedirs(os.path.join(reports, day), exist_ok=True)
+    tmp = os.path.join(reports, day, f".{area}.md.tmp")
+    with open(tmp, "w") as fh:
+        fh.write(report_file(day, area, body, date))
+    os.rename(tmp, os.path.join(reports, day, f"{area}.md"))
+
+
+def days(a):
+    """The days drawn in the Reports section's list, top to bottom: (day, label, selected)."""
+    ns = [n for n in walk(a.tree()) if n.get("role") == "option" and (n.get("id") or "").startswith("tasks-days-")]
+    ns.sort(key=lambda n: n["bounds"][1])
+    return [(n["id"][len("tasks-days-"):], n.get("label"), "selected" in (n.get("states") or [])) for n in ns]
+
+
+def texts_of(a, id):
+    """The labels in the nodes whose id is `id` or starts with `id-`, and in what they hold (an
+    element with no role is not in the tree, but its parts with one are)."""
+    out = []
+    for n in walk(a.tree()):
+        i = n.get("id") or ""
+        if i == id or i.startswith(id + "-"):
+            out += [k.get("label") for k in walk(n) if k.get("label")]
+    return out
+
+
+def reports_checks(root):
+    """The Reports section over a reports folder beside the task folder (reports/README.md):
+    the days newest first, a day's reports one area at a time in the board's order, an area that
+    wrote none, a report whose fields are wrong, a task id that opens its task, and a report
+    written while the app is open."""
+    folder, reports = os.path.join(root, "tasks"), os.path.join(root, "reports")
+    os.makedirs(reports)
+    with open(os.path.join(reports, "README.md"), "w") as fh:
+        fh.write("# Reports\n\nNot a report.\n")
+    write_report(reports, "2026-12-20", "os", "## Done\n\n- The boot test ran.\n")
+    write_report(reports, "2026-12-20", "kit", "## Done\n\n- The scroll bar.\n")
+    write_report(reports, "2026-12-21", "kit", "## Done\n\n- The fonts, T004 and T999.\n\n## Next\n\n- The dock.\n")
+    write_report(reports, "2026-12-21", "apps", "## Done\n\n- Nothing new.\n", date="2026-12-19")
+    t004 = next(n for n in os.listdir(folder) if n.startswith("T004-"))
+    t004_title = re.search(r"^title: (.*)$", open(os.path.join(folder, t004)).read(), re.M).group(1)
+    a = open_app(folder, 7)
+    try:
+        sb = list(sidebar(a))
+        check("reports.sidebar-row", sb[:3] == ["inbox", "all", "reports"] and sidebar(a)["reports"][0] == "Reports"
+              and sidebar(a)["reports"][1] is None, sb)
+        show(a, "reports")
+        ds = days(a)
+        check("reports.days-newest-first", [d for d, _, _ in ds] == ["2026-12-21", "2026-12-20"] and ds[0][2]
+              and ds[0][1].startswith("Monday, December 21") and ds[1][1].startswith("Sunday, December 20"), ds)
+        # The day's areas in the board's order (fixture/areas.md: os, kit, apps, design); the first
+        # that wrote a report is shown.
+        opts = [n for n in walk(node(a, "tasks-report-areas")) if n.get("role") == "radio"]
+        shown = [n.get("label") for n in opts if "checked" in (n.get("states") or []) or "selected" in (n.get("states") or [])]
+        check("reports.areas-in-board-order", [n.get("label") for n in opts] == ["OS", "Kit", "Apps", "Design"] and shown == ["Kit"],
+              [[n.get("label"), n.get("states")] for n in opts])
+        body = texts_of(a, "tasks-report-kit-body")
+        check("reports.report-drawn", "Done" in body and "Next" in body and "The dock." in body
+              and not any("kit, 2026-12-21" in t for t in texts_of(a, "tasks-report")), body)
+        summary = node(a, "tasks-report-summary").get("label") or " ".join(texts_of(a, "tasks-report-summary"))
+        check("reports.summary-names-missing", "2 reports" in summary and "OS" in summary and "Design" in summary, summary)
+        click(a, "tasks-report-areas-os")
+        check("reports.area-with-none", "No report from OS for this day." in texts_of(a, "tasks-report-os"), texts_of(a, "tasks-report-os"))
+        click(a, "tasks-report-areas-apps")
+        note = node(a, "tasks-report-apps-problem").get("label") or ""
+        check("reports.wrong-fields-noted", "Its date, 2026-12-19, is not the day of its folder." in note
+              and "Nothing new." in texts_of(a, "tasks-report-apps-body"), [note, texts_of(a, "tasks-report-apps-body")])
+        # The area picked stays when another day is selected.
+        click(a, "tasks-days-2026-12-20")
+        check("reports.area-kept-across-days", days(a)[1][2] and "No report from Apps for this day." in texts_of(a, "tasks-report-apps"),
+              [days(a), texts_of(a, "tasks-report-apps")])
+        click(a, "tasks-days-2026-12-21")
+        click(a, "tasks-report-areas-kit")
+        links = [n for n in walk(a.tree()) if (n.get("id") or "").startswith("tasks-report-kit-body-") and (n.get("id") or "").endswith(("-T004", "-T999"))]
+        check("reports.task-ids-linked", [n["id"].rsplit("-", 1)[1] for n in links] == ["T004"] and links[0].get("role") == "link",
+              [[n.get("id"), n.get("role")] for n in links])
+        if links:
+            click(a, links[0]["id"])
+        check("reports.task-link-opens-task", sidebar(a)["all"][2] and details_title(a) == t004_title
+              and any(f == t004 and sel for f, _, sel in rows(a)), [sidebar(a).get("all"), details_title(a)])
+        # A report written while the app is open: a new day, at the top; the day shown stays.
+        show(a, "reports")
+        write_report(reports, "2026-12-22", "os", "## Done\n\n- The updater.\n")
+        ok = False
+        for _ in range(40):
+            ds = days(a)
+            if [d for d, _, _ in ds][:1] == ["2026-12-22"]:
+                ok = True
+                break
+            time.sleep(0.1)
+        check("reports.report-written-appears", ok and [d for d, _, sel in ds if sel] == ["2026-12-21"], ds)
+        os.unlink(os.path.join(reports, "2026-12-20", "os.md"))
+        os.unlink(os.path.join(reports, "2026-12-20", "kit.md"))
+        for _ in range(40):
+            if [d for d, _, _ in days(a)] == ["2026-12-22", "2026-12-21"]:
+                break
+            time.sleep(0.1)
+        check("reports.report-removed-goes", [d for d, _, _ in days(a)] == ["2026-12-22", "2026-12-21"], days(a))
+    finally:
+        a.stop()
+
+
+def no_reports_checks(folder):
+    """No reports folder at all: the section says so, and where reports come from."""
+    a = open_app(folder, 8)
+    try:
+        show(a, "reports")
+        e = texts_of(a, "tasks-no-reports")
+        # The state speaks its title; the sentence is a text of its own.
+        check("reports.none-yet", node(a, "tasks-no-reports").get("label") == "No Reports Yet"
+              and any("reports folder" in t for t in e) and days(a) == [], [e, days(a)])
+    finally:
+        a.stop()
+
+
+PSEUDO = re.compile(r"⟦[^⟦⟧]*⟧")
+
+
+def unbracketed(text, corpus):
+    """What of a drawn or announced text is neither a message (bracketed by the pseudo-language)
+    nor the folder's own data (found in its files), nor a number."""
+    while True:
+        rest = PSEUDO.sub("\0", text)
+        if rest == text:
+            break
+        text = rest
+    out = []
+    for piece in re.split(r"\0| · |, ", text):
+        piece = " ".join(piece.split()).strip(" ,·:;()")
+        if any(c.isalpha() for c in piece) and piece not in corpus:
+            out.append(piece)
+    return out
+
+
+def pseudo_checks(folder):
+    """The pseudo-language (KIT_LANG=pseudo-long; @rouge-kit/intl): every word the app writes is
+    a message, so every text it draws or announces is bracketed, accented and longer; what is not
+    is the folder's own (titles, owners, the files' text). A text written outside a message shows
+    here, in the app's English."""
+    # The files' names and text, with the lines joined as a paragraph is drawn, and again as
+    # the Markdown is drawn: a link as its text and its address, no marks of emphasis or code.
+    files = [f for f in os.listdir(folder) if f.endswith(".md")]
+    text = " ".join(" ".join(open(os.path.join(folder, f)).read().split()) for f in files)
+    drawn = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", r"\1 (\2)", text)
+    drawn = re.sub(r"\*\*|__|`|(?<!\w)[*_]|[*_](?!\w)", "", drawn)
+    corpus = "\n".join([*files, text, drawn])
+    a = open_app(folder, 6, {"KIT_LANG": "pseudo-long"})
+    seen, bracketed, bad = set(), 0, {}
+
+    def read(where):
+        nonlocal bracketed
+        # The root is the window, named by the session, not by the app.
+        for n in walk(a.tree())[1:]:
+            for k in ("label", "placeholder"):
+                v = n.get(k)
+                if not isinstance(v, str) or not v or (k, v) in seen:
+                    continue
+                seen.add((k, v))
+                bracketed += "⟦" in v
+                miss = unbracketed(v, corpus)
+                if miss:
+                    bad.setdefault(where, []).append([n.get("id"), k, v, miss])
+
+    try:
+        read("inbox")  # a question waiting, its form
+        show(a, "all")
+        read("all")  # the groups and their counts, the first task
+        for tid in ("T015", "T007", "T005"):  # a file that cannot be read, an answered choice, a log
+            click(a, f"tasks-list-{file_of(folder, tid)}")
+            time.sleep(0.3)
+            read(tid)
+        show(a, "reports")  # no reports folder beside it: the empty state
+        read("reports")
+        show(a, "area:os")
+        click(a, "tasks-new")
+        for _ in range(100):
+            if node(a, "tasks-new-task"):
+                break
+            time.sleep(0.02)
+        read("new task")
+        for where, texts in bad.items():
+            for id, k, v, miss in texts[:20]:
+                print(f"  not bracketed ({where}, {id}, {k}): {miss}", flush=True)
+        check("pseudo.every-text-bracketed", not bad and bracketed >= 40,
+              {"bracketed": bracketed, "not bracketed": {w: v[:8] for w, v in bad.items()}})
     finally:
         a.stop()
 
@@ -732,12 +1059,25 @@ def main():
         d = os.path.join(work, "choice")
         shutil.copytree(FIXTURE, d)
         choice_checks(d)
+        k = os.path.join(work, "shortcut")
+        shutil.copytree(FIXTURE, k)
+        shortcut_checks(k)
         n = os.path.join(work, "new")
         shutil.copytree(FIXTURE, n)
         new_task_checks(n)
         c = os.path.join(work, "empty")
         os.makedirs(c)
         empty_checks(c)
+        # A checkout's two folders, side by side.
+        r = os.path.join(work, "beside")
+        shutil.copytree(FIXTURE, os.path.join(r, "tasks"))
+        reports_checks(r)
+        r = os.path.join(work, "alone")
+        shutil.copytree(FIXTURE, os.path.join(r, "tasks"))
+        no_reports_checks(os.path.join(r, "tasks"))
+        p = os.path.join(work, "pseudo")
+        shutil.copytree(FIXTURE, p)
+        pseudo_checks(p)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     print(f"{len(failures)} failures", flush=True)

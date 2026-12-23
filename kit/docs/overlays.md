@@ -13,6 +13,10 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
   alignment, a gap, kept a margin away from the window's edges, flipped or shifted when it does
   not fit, and at most as long as the room left.
 - Dismissal: a press outside or Escape asks the owner to close; an overlay never closes itself.
+  So does the window's losing the focus, for an overlay that a press outside closes (T560): a
+  menu, a popover, a select, a context menu. Only when a window that had the focus loses it,
+  never in one that never had it (a picture, an off-screen snapshot); a dialog stays. The case of
+  a window chosen by a switching key, from no focus, is unchecked until our compositor has that key.
 - Focus moved into a popup or dialog when it opens, kept inside a modal one (Tab cycles), and
   given back to where it was when it closes.
 - Frame-perfect (D70): an overlay appears complete and placed in the first frame it is drawn,
@@ -54,8 +58,10 @@ The overlays are drawn in the order they were added, above the content.
 ### The `dismiss` and `context` events
 
 - `dismiss` (bit 1024): `{"t": "dismiss", "id"}` when a modal overlay should close: Escape
-  while focus is inside, or (with `outside`) a press outside it. The press is not passed to what is
-  below it. The client closes the overlay by removing it.
+  while focus is inside, or (with `outside`) a press outside it, or (with `outside`, not
+  `passive`) its window losing the focus it had (`overlay::window_left`, one event for each such
+  overlay open, in the order of their ids). The press is not passed to what is below it. The
+  client closes the overlay by removing it.
 - `context` (bit 2048): `{"t": "context", "id", "x", "y"}` on a secondary press (right-click, or
   Control-click on a Mac) on the node; `x` and `y` are the pointer in window points. A context
   menu opens there.
@@ -91,9 +97,10 @@ Overlays carry no enter or exit styles. Removal is immediate.
   is wrapped in a box that is measured for this. Not yet for a context menu: it opens on the
   secondary button's release, and following a held secondary press needs a track of that button.
 - Submenu: `{anchor: a line along its item's top, as wide as the menu, side: end, align: start,
-  gap: 1, fit}`: its first row on its item, one point of space between the two surfaces (the
-  owner, 2026-12-18, T125; AppKit lays it 5 pt over the menu's edge, measured in the macOS test
-  VM). The safe triangle (T141): the triangle from the pointer's last accepted point to the
+  gap: -4, fit}`: its first row on its item, the submenu 4 pt over the menu's edge (the owner,
+  2026-12-21, T337, settled in the canvas's Dropdowns page; it replaced the point of space between
+  the two surfaces the owner asked for on 2026-12-18, T125; AppKit lays it 5 pt over the menu's
+  edge, measured in the macOS test VM). The safe triangle (T141): the triangle from the pointer's last accepted point to the
   submenu's two near corners, on whichever side it opened, is a safe zone. While the pointer
   crosses other rows (the gap included) and each move of at least 4 pt stays in it, the apex
   moves up, nothing else lights and the submenu stays; a move out of it hands the highlight to

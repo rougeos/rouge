@@ -86,6 +86,14 @@ The decision is unchanged. The way it is carried out differs from the study in [
 
 Left for a hardening pass before the first release: the items the sixth review listed and this round did not take (task list in T050's log).
 
+## Refined on 2026-12-21: an update asks for its room (T262)
+
+The decision said that updates draw on the reserve and that, if more is needed, the service can shrink open folders. The first half did not hold: the updater refuses to start unless the whole compressed image fits in the free space, and the reserve is fixed (4 GiB at most) while the image grows. Seen on a 16 GiB disk with someone signed in: refused in 1.3 s, 2.0 GB available against 2.1 GB required.
+
+So the second half was built. The system's one update command, `rouge-update`, asks the account service for the room the update needs; the service takes it back from the folders of the people signed in, leaving each its headroom, and holds it until the command ends. The reserve keeps its size and its purpose (the partition's bookkeeping, and the room a small update needs without touching anyone's folder); it is no longer the limit on an image's size.
+
+Accepted with it: while an update is written, the people signed in see less free space in their folders, and get it back when the command ends; a person whose files leave too little is told so and the update waits; an update started with the updater's own commands does not ask and is refused as before, which is why nobody is given those commands. The detail is in [31](../specs/31-folders-and-free-space.md) ("An update asks for its room").
+
 ## Supersedes
 
 Nothing as a record. It replaces the layout chosen in [26](../specs/26-account-service.md) section 10 (sparse images with discard), which was a choice of that spec and not a numbered decision, and it settles tracker item Q121.

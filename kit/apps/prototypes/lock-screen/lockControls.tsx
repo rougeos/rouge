@@ -37,8 +37,8 @@ const Pill = tiwi(Row)`
   p-1
   rounded-full
   corner-continuous
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
 `;

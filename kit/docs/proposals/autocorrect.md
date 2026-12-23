@@ -327,6 +327,74 @@ dictionary and a German frequency list:
   millisecond, to be measured in stage 2.
 - **Apple's rule on macOS**: not measurable from here (section 5).
 
+### 2.7 The common misspellings in print (measured 2026-12-21)
+
+The shipped rule leaves alone every word the list knows (its top 300,000), which keeps names,
+brands and slang. It also keeps the misspellings frequent in print: `teh`, `thier`, `beleive`,
+`goverment`, `untill`, `adress`, `begining` and `recieve` are all in the list's 300,000. An
+autocorrect that leaves `teh` reads as broken, so variants that lift that protection were
+measured on the same bench and inputs (the stage-1 program, its dictionaries, the ratio of 30, the
+edits the rule allows). In each, the protection is lifted only when the dictionary rejects the
+word and the word is outside the top 20,000.
+
+- **A-N**: the correction must be among the N most frequent words (N = 1,000, 5,000, 20,000).
+- **A-1000-T2**: A-1000, but only when the correction swaps two neighbouring letters, drops one
+  of a doubled pair, or doubles a letter.
+- **B-f**: a frozen list of known forms one edit from a top-5,000 word, with a count under 1/f of
+  that word's (15,608 English and 3,867 German forms at f = 1/1,000; not reviewable as drawn:
+  names, fragments of two letters, old spellings).
+
+Wrong changes are per 10,000 words of correct text; "slips" is the share of rejected synthetic
+slips corrected, then the share of corrections that are right.
+
+| English | Slips | News | Web | Wikipedia | Tatoeba | Our docs |
+| --- | --- | --- | --- | --- | --- | --- |
+| Shipped | 51.9% / 98.1% | 0.41 | 1.47 | 0.65 | 0.22 | 4.25 |
+| A-1000-T2 | 53.0% / 98.0% | 0.42 | 1.55 | 0.70 | 0.22 | 4.25 |
+| A-1000 | 57.6% / 97.4% | 0.87 | 2.36 | 1.54 | 0.41 | 5.67 |
+| A-5000 | 57.7% / 97.2% | 1.58 | 3.14 | 2.41 | 0.52 | 11.46 |
+| A-20000 | 57.8% / 97.0% | 4.52 | 5.18 | 5.94 | 1.24 | 19.76 |
+| B-1000 | 57.6% / 97.5% | 0.73 | 2.29 | 1.43 | 0.34 | 5.12 |
+
+| German | Slips | News | Wikipedia | Tatoeba |
+| --- | --- | --- | --- | --- |
+| Shipped | 52.2% / 98.1% | 0.74 | 0.34 | 0.50 |
+| A-1000-T2 | 53.1% / 98.1% | 0.87 | 0.43 | 0.52 |
+| A-1000 | 56.9% / 96.8% | 2.18 | 1.28 | 0.98 |
+| A-5000 | 57.1% / 96.6% | 2.40 | 1.62 | 1.12 |
+| A-20000 | 57.1% / 96.4% | 2.66 | 1.95 | 1.25 |
+| B-1000 | 56.7% / 97.0% | 1.63 | 1.01 | 0.86 |
+
+Which of the common misspellings each corrects:
+
+- **Shipped**: `definately` only.
+- **A-1000-T2**: also `teh`, `thier`, `beleive`, `untill`, `adress`, `begining`.
+- **A-1000** and **B-1000**: those and `goverment` (a dropped `n`, which is not a doubling).
+- **A-5000**: those and `seperate`, `occured` (their words rank above 1,000).
+- **None**: `recieve` (`receive` is only 10.7 times as frequent as `relieve`, under the ratio)
+  and `wich` (`with` is only 2.4 times `which`: ambiguous, and rightly left alone).
+
+What each costs, as the most frequent wrong changes it adds over the shipped rule:
+
+- **A-1000** (232 in English, 137 in German, over all the correct texts): `wifi` to `wife`,
+  `perf` to `per`, `olo` to `old`, `musl` to `must`, `util` to `until`, `txt` to `text`,
+  `thats` to `that`; in German dialect forms, old spellings with ß (`ißt` to `ist`) and
+  contractions (`gibts` to `gibt`). Words a person at a computer types on purpose.
+- **A-5000** turns `renderer` into `rendered` 264 times in our own docs; **A-20000** also
+  `backend` into `backed` 139 times, and British spellings into American ones (`colourful`,
+  `optimised`). Both are ruled out by our own docs.
+- **A-1000-T2** (8 in English, 11 in German): four single English occurrences (`pervious`,
+  `bene`, `homme`, `ordre`; the other four were real typos in the "correct" text), and in German
+  `voor` to `vor` and `weisse` to `weise` (the Swiss spelling of `weiße`, which the German
+  dictionary rejects).
+
+The choice is the owner's, made by typing: the canvas entry "Text fields: autocorrect" switches
+the whole process between the shipped rule ("as measured"), A-1000-T2 ("common slips too") and
+A-1000 ("common typos too"), a dev setting that goes once the choice is made. The crate holds
+floors for both variants beside the default's (`tests/floors.rs`), so that these figures stay true
+while the choice is open; the default does not change until it is made. The bench program for
+these runs was not committed.
+
 ## 3. The interaction
 
 ### 3.1 What the major systems do
@@ -527,6 +595,9 @@ at. The confidence rule of section 2 is then ours on our OS only, where we own t
 
 ## 6. Data and licenses
 
+> Measured since (T343, [autocorrect-data.md](autocorrect-data.md)): Google Books Ngram (CC BY 3.0)
+> is not worse than the CC BY-SA list measured here; Leipzig's terms still cannot be read.
+
 What the rule needs beyond the dictionaries, per language:
 
 | Data | Why | Size per language | Where it can come from |
@@ -568,7 +639,7 @@ commit on our fork of the renderer (`kit/patches/rune/README.md`).
 | Stage | What | Where | Estimate | Checked by |
 | --- | --- | --- | --- | --- |
 | 1 | Spell checking on in our fields: the `spelling` prop with its defaults, the core prop, the backend's `spellcheck(true)`; secure fields never | ours | 1 to 2 | A behavior check: a misspelled word in a `TextArea` is flagged in the accessibility tree, not in a secure field or a `SearchField` |
-| 2 | The rule: `correction(word) -> Option<String>` beside `suggest`, the one-edit candidates, the frequency list loaded on the checker's thread, the guards, a never-into list; the measurement program kept as its test, against the lists of section 2 | fork (`rune-spell`) | 3 to 4 | Unit tests on the typo lists and a sample of text, with the numbers of section 2 as floors |
+| 2 | The rule: `correction(word) -> Option<String>`, the one-edit candidates, the frequency lists and their loader, the guards, a never-into list; the measurement program kept as its test, with the numbers of section 2 as floors | ours (`kit/crates/autocorrect`), and one function in the fork (`rune-spell`'s `accepted_in`: does the loaded dictionary of a language accept these words). **Changed on 2026-12-21** (T343, the kit coordinator): it was the fork. Reasons: the rule is pure and needs nothing of the renderer but a dictionary's yes or no; in our code it is tested by our own unit job (the renderer's tests are never compiled); the fork is mid-port (T042), and one small function whose context is common to both of its branches is carried more easily than a rule; and it is the shape our own spell engine (D211) will want. | 3 to 4 | Unit tests of the rule's mechanics and of the shipped lists on every run; the floors (slips corrected, corrections right, changes per 10,000 words of correct text) with real dictionaries in a job of their own (`kit/crates/autocorrect/README.md`) |
 | 3 | The field: a correction source handed to the edit model's substitution step, its own undo step, Backspace right after restores, not again in place, never in a composition, secure field, code or with several carets | fork (`rune-edit`), ours (the hook) | 3 to 4 | Behavior checks typing through the real input path: "teh␣" gives "the␣"; Undo and Backspace give "teh␣"; a composition, a secure field, a code mark are left alone |
 | 4 | The mark, the bubble, the menu's Change Back, the announcement | ours (the bubble is our component), fork (the menu item, the mark's span) | 4 to 6, with a design round with the owner first | Pictures of the mark and the bubble; a behavior check of the announcement (`Tx` records announcements in tests) and of the bubble's button |
 | 5 | Persistence and the setting: per-user learned words (Linux has none today), the "do not correct" list, the switches read from Settings, the Edit menu item | ours, Settings | 3 to 5, after Settings has a home for them | Behavior checks: a restored word is not corrected after a restart of the app |

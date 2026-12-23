@@ -24,6 +24,7 @@ if (mode === "lines") {
   for (const c of names("border-color")) design.push(`border border-${c}`);
   for (const t of names("text").filter((t) => !t.startsWith("color-"))) design.push(`text-${t}`);
   for (const t of names("radius")) design.push(`rounded-${t}`, `corner-continuous rounded-${t}`);
+  for (const t of names("corner-smoothing")) design.push(`corner-smoothing-${t}`, `corner-continuous rounded-full corner-smoothing-${t}`);
   for (const t of names("shadow")) design.push(`shadow-${t}`);
   for (const t of names("font-weight")) design.push(`font-${t}`);
   for (const t of names("font")) design.push(`font-${t}`);

@@ -1,6 +1,7 @@
 // The desktop prototype's English strings (D75: strings live here, not in the components).
 export const strings = {
   desktop: "Desktop",
+  screen: "Screen",
   menuBar: "Menu Bar",
   dock: "Dock",
   taskbar: "Taskbar",
@@ -52,21 +53,12 @@ export const strings = {
   help_: (app: string) => `${app} Help`,
   /** The fixed clock (the fixture's time, 2026-01-15 16:40 UTC). */
   clockText: "Thu Jan 15  4:40 PM",
-  // The system change overlay (systemOverlay.tsx): what each change says, shown and announced.
+  // The liquid overlay's stills (liquidOverlay.canvas.tsx): what a level change says.
   overlay: {
     percent: (level: number) => `${Math.round(level * 100)}%`,
     volume: (level: string) => `Volume, ${level}`,
     volumeMuted: "Volume, muted",
     brightness: (level: string) => `Brightness, ${level}`,
-    keyboardBrightness: (level: string) => `Keyboard brightness, ${level}`,
-    microphoneOff: "Microphone Off",
-    microphoneOffSaid: "Microphone off",
-    headphones: "Headphones",
-    output: (name: string, level: string) => `Output: ${name}, volume ${level}`,
-    capsLockOn: "Caps Lock On",
-    capsLockOnSaid: "Caps Lock on",
-    discEjected: "Disc Ejected",
-    discEjectedSaid: "Disc ejected",
   },
   // Notifications and the notification center (notificationCard.tsx, notificationCenter.tsx;
   // T203). The notices themselves are made up, in notifications.ts.
@@ -145,5 +137,18 @@ export const strings = {
     battery: "82%, 4:10 left",
     batteryTitle: "Battery",
     batterySettings: "Battery Settings…",
+  },
+  /** The now-playing indicator in the middle of the black bar (T313; nowPlaying.ts). */
+  nowPlaying: {
+    nowPlaying: "Now Playing",
+    playing: (title: string, artist: string) => `Now Playing: ${title}, ${artist}`,
+    paused: (title: string, artist: string) => `Paused: ${title}, ${artist}`,
+    artwork: (album: string) => `Artwork: ${album}`,
+    previous: "Previous",
+    next: "Next",
+    play: "Play",
+    pause: "Pause",
+    position: "Position",
+    from: (app: string) => `From ${app}`,
   },
 };

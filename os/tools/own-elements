@@ -5,6 +5,7 @@
 # and rebuilt in every run).
 #
 #   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|node|kit|kitbuild|repro] [VARIANT]
+#   os/tools/own-elements check
 #
 #   cache   our elements kept in GitHub's cache between runs, without the
 #           kernel (kept apart) and the images (not cached); the default
@@ -18,8 +19,8 @@
 #   kitbuild  the framework's build tools (kit/tools/*.bst, task T257), kept
 #           apart: build-only, with a key that moves only with their elements
 #   repro   what repro.yml builds twice and compares: the kernel, Node, the cache
-#           list without the sealing tools (compared through two sealings),
-#           and the images
+#           list without the sealing tools (compared through two sealings)
+#           and oci/stack.bst (a stack), and the images
 #
 # KERNEL and ACCOUNTS are the build options of the same names (rouge or
 # fdsdk; own or homed). VARIANT, the option `variant` (default generic): for
@@ -27,7 +28,31 @@
 # and its relink kit (variants/VARIANT/), which base.yml's variant job keeps
 # in an entry of their own (os/docs/hardware-variant.md). Prints one element
 # per line.
+#
+#   check   every element file under os/elements is in one of the lists above
+#           (for some architecture, kernel and account service), or is one
+#           of the kinds that are not cached on purpose: the junction and
+#           the plugins, what composes an image (oci/), a hardware
+#           variant's elements (its job keeps its kernel only,
+#           os/docs/hardware-variant.md), and test/cargo-vendor.bst (built
+#           by no image). An element of ours in no list is built again in
+#           every run without anyone seeing it. Exit 1 with the names.
 set -euo pipefail
+if [ "${1:-}" = check ]; then
+  here="$(cd "$(dirname "$0")" && pwd)"
+  listed="$(for a in x86_64 aarch64; do for acc in own homed; do for w in cache kernel node kit kitbuild; do
+    "$0" "$a" rouge "$acc" "$w"; done; done; done | sort -u)"
+  missing="$(cd "${here}/../elements" && find . -name '*.bst' | sed 's#^\./##' | sort \
+    | grep -v -e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^oci/' -e '^variants/' -e '^test/cargo-vendor\.bst$' \
+    | grep -vxF -f <(printf '%s\n' "${listed}") || true)"
+  if [ -n "${missing}" ]; then
+    echo "own-elements: in no list (add each to a list, or to the kinds not cached on purpose):" >&2
+    printf '  %s\n' ${missing} >&2
+    exit 1
+  fi
+  echo "own-elements: every element is in a list ($(printf '%s\n' "${listed}" | wc -l | tr -d ' ') listed)"
+  exit 0
+fi
 arch="$1"; kernel="$2"; accounts="$3"; what="${4:-cache}"; variant="${5:-generic}"
 
 kernel_elements() {
@@ -45,10 +70,14 @@ cache_elements() {
   printf '%s\n' rouge/bootc.bst rouge/bootc-config.bst
   if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
   else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
-  printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst \
+  printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst rouge/fonts.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \
     test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst
+  # The service skeleton with its tests, and two test elements of the TEST
+  # image's stack: missing from this list until the review of 2026-12-21
+  # (T411), so built again in every run (`check` below now says so).
+  printf '%s\n' services/example/example.bst services/audio-dsp/audio-dsp.bst test/flatpak-ceiling.bst test/machine-secret-none.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
   # Our own compositor (task T240), TEST/dev image only for now.
@@ -56,7 +85,20 @@ cache_elements() {
   # The framework's launcher and the background app (task T257), TEST/dev
   # image only; small, so in this entry.
   echo kit/launcher.bst
+  # The play set (task T299): TEST/dev image only, small too.
+  echo kit/play.bst
+  echo kit/painter.bst
+  # The framework's helper for system values (task T571): TEST/dev image
+  # only; a small Rust build (58 crates), so in this entry.
+  echo kit/system.bst
+  # Our apps in the image (task T519, os/docs/apps.md): Files and the list
+  # of system apps, TEST/dev image only for now; small, so in this entry.
+  printf '%s\n' apps/files.bst apps/system-apps.bst
   if nvidia; then printf '%s\n' nvidia/kernel-modules.bst nvidia/userspace.bst nvidia/settings.bst nvidia/stack.bst; fi
+  # The product image's stack, which the TEST image's holds: base.yml's
+  # image job builds it, and the job that composes the product images after
+  # it (task T320) restores it from this entry instead of building it again.
+  echo oci/stack.bst
 }
 
 case "${what}" in
@@ -69,7 +111,10 @@ case "${what}" in
     kernel_elements
     echo rouge/nodejs.bst
     echo kit/node-host.bst
-    cache_elements | grep -vx rouge/seal-tools.bst
+    # Without the sealing tools (compared through two sealings) and the
+    # product image's stack (no files of its own; repro.yml reads every oci/
+    # element as an image).
+    cache_elements | grep -vx -e rouge/seal-tools.bst -e oci/stack.bst
     printf '%s\n' oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;

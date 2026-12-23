@@ -2,6 +2,7 @@
 // the task list and the selected task's details, each on a content card, and New Task.
 import { useMemo, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
+import { CommandScope } from "@rouge-kit/commands";
 import { Column, Row, Sidebar } from "@rouge-kit/components";
 import type { Answerer } from "./choice.ts";
 import { Details } from "./details.tsx";
@@ -10,8 +11,11 @@ import type { Previewer } from "./preview.ts";
 import type { Replier } from "./thread.ts";
 import { NewTaskDialog } from "./newTaskDialog.tsx";
 import type { View } from "./store.ts";
-import { strings } from "./strings.ts";
+import { t, Tr } from "@rouge-kit/intl";
 import { TaskList } from "./taskList.tsx";
+import { ReportDay } from "./reportDay.tsx";
+import { ReportDays } from "./reportDays.tsx";
+import type { TaskLinks } from "./markdown.tsx";
 import { sectionsOf, type Panels, type TasksState } from "./tasks-state.ts";
 
 //
@@ -131,10 +135,20 @@ const DetailsScroll = tiwi.scroll`
 export const TasksBody: FC<TasksBodyProps> = props => {
   const { s, folder, now, offset, panels, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
   const isEmpty = s.total === 0;
+  const isReports = s.view === "reports";
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
-  const listEmpty = isEmpty ? "" : s.search ? strings.noMatches : s.view === "inbox" ? strings.inboxEmpty : strings.noTasks;
+  // In a report, the id of a task the board has opens it.
+  const taskLinks = useMemo<TaskLinks>(() => {
+    const known = new Set(s.files.map((f) => f.tid));
+    return { isKnown: (tid) => known.has(tid), onOpen: s.openTask };
+  }, [s.files]);
+  const listEmpty = isEmpty ? "" : s.search ? t`No Matches` : s.view === "inbox" ? t`Nothing Waiting on You` : t`No Tasks`;
   // The task list, then the details: in their own cards, or both in one card.
-  const list = (
+  const list = isReports ? (
+    <ListPane role="none" $panels={panels}>
+      <ReportDays days={s.days} areas={s.areas} selected={s.day} now={now} offset={offset} testID={`${testID}-days`} onSelect={s.setDay} />
+    </ListPane>
+  ) : (
     <ListPane role="none" $panels={panels}>
       <TaskList
         rows={s.rows}
@@ -148,15 +162,29 @@ export const TasksBody: FC<TasksBodyProps> = props => {
       />
     </ListPane>
   );
-  const details = (
+  const details = isReports ? (
+    <Main role="none">
+      {s.day == null ? (
+        <Empty role="status" aria-label={t`No Reports Yet`} testID={`${testID}-no-reports`}>
+          <EmptyTitle><Tr>No Reports Yet</Tr></EmptyTitle>
+          <EmptyText><Tr>At the end of each day, each area’s coordinator writes a report of the day in the reports folder, beside the tasks. They show here as they are written.</Tr></EmptyText>
+        </Empty>
+      ) : (
+        <DetailsScroll key={s.day} testID={`${testID}-report-scroll`}>
+          <ReportDay folder={folder} day={s.day} areas={s.areas} area={s.reportArea} now={now} offset={offset} taskLinks={taskLinks}
+            testID={`${testID}-report`} onPickArea={s.setReportArea} />
+        </DetailsScroll>
+      )}
+    </Main>
+  ) : (
     <Main role="none">
       {isEmpty ? (
-        <Empty role="status" testID={`${testID}-empty`}>
-          <EmptyTitle>{strings.noTasks}</EmptyTitle>
-          <EmptyText>{strings.noTasksDetail}</EmptyText>
+        <Empty role="status" aria-label={t`No Tasks`} testID={`${testID}-empty`}>
+          <EmptyTitle><Tr>No Tasks</Tr></EmptyTitle>
+          <EmptyText><Tr>Task files in this folder show here as they are written.</Tr></EmptyText>
         </Empty>
       ) : s.shown == null ? (
-        <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
+        <Empty role="status" testID={`${testID}-none`}><EmptyTitle><Tr>No Task Selected</Tr></EmptyTitle></Empty>
       ) : (
         <DetailsScroll key={s.shown} testID={`${testID}-details-scroll`}>
           <Details folder={folder} file={s.shown} now={now} offset={offset} testID={`${testID}-details`} onSelect={s.select} onAnswer={onAnswer} onReply={onReply} onPreview={onPreview} />
@@ -167,7 +195,7 @@ export const TasksBody: FC<TasksBodyProps> = props => {
   return (
     <Body role="none">
       <Lists role="none">
-        <Sidebar label={strings.sidebar} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
+        <Sidebar label={t`Lists`} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
       </Lists>
       {panels === "two" ? (
         <>
@@ -176,8 +204,11 @@ export const TasksBody: FC<TasksBodyProps> = props => {
         </>
       ) : card(<Split role="none">{list}{details}</Split>, `${testID}-content`)}
       {s.isNewOpen ? (
-        <NewTaskDialog areas={s.areas} area={s.view.startsWith("area:") ? s.view.slice("area:".length) : null} files={s.files}
-          testID={`${testID}-new-task`} onCreate={onCreate} onDone={s.openNew} onCancel={() => s.setNewOpen(false)} />
+        // Modal for commands too: Command-Return in the dialog never sends the answer behind it.
+        <CommandScope name="new-task" isModal>
+          <NewTaskDialog areas={s.areas} area={s.view.startsWith("area:") ? s.view.slice("area:".length) : null} files={s.files}
+            testID={`${testID}-new-task`} onCreate={onCreate} onDone={s.openNew} onCancel={() => s.setNewOpen(false)} />
+        </CommandScope>
       ) : null}
     </Body>
   );

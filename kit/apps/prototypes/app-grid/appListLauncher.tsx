@@ -49,8 +49,8 @@ const Plate = tiwi(Column)`
   p-3
   rounded-[18px]
   corner-continuous
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
   shadow-floating
@@ -119,6 +119,7 @@ export const AppListLauncher: FC<AppListLauncherProps> = props => {
           label={strings.searchApps}
           placeholder={strings.search}
           value={query}
+          spelling="off"
           leading={search}
           isClearable
           shouldAutoFocus

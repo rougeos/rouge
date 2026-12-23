@@ -21,6 +21,12 @@ depends:
 - freedesktop-sdk.bst:components/ccid.bst
 - freedesktop-sdk.bst:components/cups-daemon.bst
 - freedesktop-sdk.bst:components/dbus.bst
+# update-desktop-database (T564): its integration command builds
+# /usr/share/applications/mimeinfo.cache when the image is composed, the
+# way shared-mime-info's builds mime.cache, so that GIO finds the apps
+# that declare a kind of file; Flatpak's trigger runs it over a person's
+# exported entries after each install (os/docs/desktop-entries.md).
+- freedesktop-sdk.bst:components/desktop-file-utils.bst
 - freedesktop-sdk.bst:components/dmidecode.bst
 - freedesktop-sdk.bst:components/dosfstools.bst
 - freedesktop-sdk.bst:components/dracut.bst
@@ -83,6 +89,11 @@ depends:
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 - rouge/presets.bst
+# The font preferences (T373): Noto for each script, the Han variant by the
+# text's language (os/docs/fonts.md).
+- rouge/fonts.bst
+# The one update command (rouge-update, T262).
+- rouge/update.bst
 
 (?):
 # The account service (spec 26): ours (the default), or the earlier front end
@@ -99,12 +110,12 @@ depends:
 # The kernel: freedesktop-sdk's own (from its public cache), or ours with
 # signed modules (kernel/linux.bst), unless the hardware variant brings its
 # own (os/docs/hardware-variant.md; the same list in rouge/firmware.bst and
-# rouge/seal-tools.bst).
-- kernel == "fdsdk" and variant not in ["pages16k"]:
+# rouge/seal-tools.bst, and a variant's config element in rouge/initramfs.bst).
+- kernel == "fdsdk" and variant not in ["pages16k", "apple"]:
     depends:
       (>):
       - freedesktop-sdk.bst:components/linux.bst
-- kernel == "rouge" and variant not in ["pages16k"]:
+- kernel == "rouge" and variant not in ["pages16k", "apple"]:
     depends:
       (>):
       - kernel/linux.bst
@@ -112,3 +123,7 @@ depends:
     depends:
       (>):
       - variants/pages16k/kernel.bst
+- variant == "apple":
+    depends:
+      (>):
+      - variants/apple/kernel.bst

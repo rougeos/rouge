@@ -2,10 +2,10 @@
 # One CI job's work, as stages (tests/ci/stage.sh), in the container that tests/ci/box.sh started.
 # Every stage runs even when an earlier one failed, except where a later one cannot (no
 # packages installed, nothing built); the exit status is non-zero when any stage failed.
-#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures
+#   kit/tests/ci/suite.sh build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect|debug-check
 # unit-pictures is unit then pictures in one job (the workflow's; T152), with one setup.
-# behaviour runs every behaviour suite; behaviour-SHARD only the parts that tests/ci/behaviour-shards
-# gives that shard, in one session for the components' parts.
+# behaviour runs every behaviour suite; behaviour-SHARD only the parts that declare that shard
+# (tests/ci/shards.py parts SHARD), in one session for the components' parts.
 # The commands are the ones the full check runs on the build machine (kit/docs/ci.md).
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -14,7 +14,9 @@ failed=0
 set_up=
 setup() {
   [ -n "$set_up" ] && return 0
-  stage setup "npm ci --no-audit --no-fund" || exit 1
+  # The workspace is the repository's root (T244); npm finds it from kit/. A kit/node_modules left
+  # from before (the remote machine's slots keep ignored files) would make npm take kit/ for it.
+  stage setup "rm -rf node_modules && npm ci --no-audit --no-fund" || exit 1
   set_up=1
 }
 suite() {
@@ -23,9 +25,16 @@ build)
   # The native module (as build-addon.sh builds it locally), the virtual pointer the session
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
   # largest single process's memory (the renderer's main crate).
-  stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt crates/node-host/build-addon.sh \
+  # With the checks' hooks (test-hooks: crates/backend-rune/Cargo.toml), which the image's build
+  # never names.
+  stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh \
     && cargo build --release -p vinput && cargo build --release -p kit-backend-rune --example scroll_trace \
     && ls -la target/addon/kit_node_host.node target/release/vinput target/release/examples/scroll_trace" || failed=1
+  # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
+  # and target, as system/tests/run.sh builds it, and put beside the native module, where the
+  # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
+  stage system-helper "cd system && cargo build --release --locked -q && install -m 755 target/release/kit-system ../target/addon/kit-system \
+    && ls -la ../target/addon/kit-system" || failed=1
   # What the unit job's cargo needs, so that it runs offline (tests/ci/cargo-offline.sh).
   stage cargo-offline "bash tests/ci/cargo-offline.sh pack target/cargo-offline.tar.zst" || failed=1
   ;;
@@ -38,12 +47,25 @@ unit)
   if [ -f "$here/../../target/cargo-offline.tar.zst" ]; then
     stage cargo-sources "bash tests/ci/cargo-offline.sh unpack target/cargo-offline.tar.zst" && offline="CARGO_NET_OFFLINE=true "
   fi
-  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros" || failed=1
+  stage cargo-test "${offline}cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect" || failed=1
+  # The autocorrect lists are the files their generator wrote (crates/autocorrect/README.md).
+  stage autocorrect-data "cd crates/autocorrect/data && sha256sum -c SHA256SUMS" || failed=1
   stage npm-test "npm test" || failed=1
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
   stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
   stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
-  stage cargo-lock "git diff --exit-code -- Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }" || failed=1
+  # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
+  # (tests/ci/locks.py; T570).
+  stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }
+    python3 tests/ci/locks.py" || failed=1
+  # The system helper (system/README.md; T570): its crates against their list of record, from the
+  # lock alone; then its build and checks, which fetch its crates (never offline: they are not in
+  # what the build job hands over).
+  stage system-licences "python3 system/tests/licences.py" || failed=1
+  stage system "bash system/tests/run.sh" || failed=1
+  # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
+  # under apps/* with no package.json, the image's build refuses it.
+  stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1
   ;;
 behaviour)
   setup
@@ -74,11 +96,21 @@ pictures)
   # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
   ;;
+autocorrect)
+  # The rule's floors with a real dictionary (crates/autocorrect/tests/floors.sh); needs no npm.
+  stage autocorrect-floors "bash crates/autocorrect/tests/floors.sh" || failed=1
+  ;;
+debug-check)
+  # The native module checked without the release profile (T480): the renderer's verify code and
+  # whatever else is compiled only with debug assertions, which every other job builds without.
+  # Needs no npm.
+  stage debug-check "cargo check --locked -p kit-node-host" || failed=1
+  ;;
 conformance)
   setup
   stage conformance "KIT_SCROLL_TRACE=/src/kit/target/release/examples/scroll_trace bash tests/conformance/run.sh" || failed=1
   ;;
-*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures" >&2; exit 2 ;;
+*) echo "usage: $0 build|unit|behaviour|behaviour-SHARD|pictures|conformance|unit-pictures|autocorrect|debug-check" >&2; exit 2 ;;
 esac
 }
 case "${1:-}" in

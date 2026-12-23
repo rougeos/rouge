@@ -1,0 +1,13 @@
+[Unit]
+Description=Stage the next version of the system (rouge-update)
+Documentation=file:///usr/bin/rouge-update
+Wants=network-online.target
+After=network-online.target rouge-accounts.service
+# The record of the versions set aside (T265) is on @machine.
+RequiresMountsFor=/var/lib/rouge/machine
+
+[Service]
+Type=oneshot
+# --auto (T265, D185): a version this machine went back from is skipped,
+# and nothing only a person may decide is done.
+ExecStart=/usr/bin/rouge-update --auto

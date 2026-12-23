@@ -193,13 +193,22 @@ def folder(name):
 
 
 def check_element(name, element, where, bad):
-    """ELEMENT is a .bst file of the service's own folder, and exists."""
+    """ELEMENT is a .bst file of the service's own folder, and exists. The
+    folder is services/<name>/, or, for the service of a hardware variant
+    (os/docs/hardware-variant.md), variants/<variant>/ when the user's name
+    is rouge-<variant>-<more>: the name is what puts the service's units
+    and files inside the variant's own bound (os/tools/variant-check)."""
     d = folder(name)
     parts = element.split("/")
     full = os.path.join(ELEMENTS, element)
-    if d is None or parts[:2] != ["services", d] or len(parts) < 3 or ".." in parts \
-            or "" in parts or "." in parts or not element.endswith(".bst"):
-        bad.append(f"{where}: {element} is not an element in services/{d or '<name>'}/ (for {name})")
+    clean = len(parts) >= 3 and ".." not in parts and "" not in parts and "." not in parts \
+        and element.endswith(".bst")
+    own = d is not None and parts[:2] == ["services", d]
+    variant = d is not None and parts[0] == "variants" and len(parts) >= 3 \
+        and re.fullmatch(r"[a-z0-9]+", parts[1]) is not None and d.startswith(parts[1] + "-")
+    if not clean or not (own or variant):
+        bad.append(f"{where}: {element} is not an element in services/{d or '<name>'}/ (for {name}), "
+                   "nor in variants/<variant>/ for a user named rouge-<variant>-<more>")
     elif os.path.islink(full):
         bad.append(f"{where}: {element} is a link, not an element")
     elif not os.path.isfile(full):

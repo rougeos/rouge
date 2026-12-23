@@ -67,13 +67,30 @@ fn is_blank(c: char) -> bool {
     c == ' ' || c == '\t'
 }
 
+/// What a piece's file declares.
+#[derive(Debug, PartialEq)]
+pub struct Decl {
+    pub order: u32,
+    pub argv: Vec<String>,
+    /// `reserves = yes`: the piece keeps space from windows (an exclusive
+    /// zone), so READY=1 waits for that zone (shell.rs; T351).
+    pub reserves: bool,
+    /// `feed = yes`: the piece is handed the focused window's feed (feed.rs;
+    /// T431). Only a piece that shows it asks.
+    pub feed: bool,
+    /// `keys = system`: the piece is told on its feed of the system keys the
+    /// compositor keeps (volume, brightness, the keyboard's light, the media
+    /// keys) and of Caps Lock's state (feed.rs; T555). Needs `feed = yes`.
+    pub keys: bool,
+}
+
 /// A piece's file, parsed: `None` if it is empty (only blanks and line
 /// ends), which removes the piece. The program is not checked here.
-pub fn parse_text(text: &str) -> Result<Option<(u32, Vec<String>)>, String> {
+pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order) = (None, None);
+    let (mut command, mut order, mut reserves, mut feed, mut keys) = (None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -86,6 +103,9 @@ pub fn parse_text(text: &str) -> Result<Option<(u32, Vec<String>)>, String> {
         let slot = match key {
             "command" => &mut command,
             "order" => &mut order,
+            "reserves" => &mut reserves,
+            "feed" => &mut feed,
+            "keys" => &mut keys,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
         if slot.is_some() {
@@ -105,7 +125,25 @@ pub fn parse_text(text: &str) -> Result<Option<(u32, Vec<String>)>, String> {
             _ => return Err(format!("`order` must be digits, 0 to {MAX_ORDER}, not `{o}`")),
         },
     };
-    Ok(Some((order, argv)))
+    let reserves = match reserves.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(r) => return Err(format!("`reserves` must be `yes` or `no`, not `{r}`")),
+    };
+    let feed = match feed.as_deref() {
+        None | Some("no") => false,
+        Some("yes") => true,
+        Some(f) => return Err(format!("`feed` must be `yes` or `no`, not `{f}`")),
+    };
+    let keys = match keys.as_deref() {
+        None | Some("no") => false,
+        Some("system") => true,
+        Some(k) => return Err(format!("`keys` must be `system` or `no`, not `{k}`")),
+    };
+    if keys && !feed {
+        return Err("`keys = system` comes on the feed, so it needs `feed = yes`".into());
+    }
+    Ok(Some(Decl { order, argv, reserves, feed, keys }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -197,7 +235,7 @@ fn list(dir: &OwnedFd) -> (Vec<Vec<u8>>, Option<std::io::Error>) {
 }
 
 /// One file, from its folder's descriptor: `None` if it removes the piece.
-fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<(u32, Vec<String>)>, String> {
+fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<Decl>, String> {
     let fd = open_at(Some(dir), name, libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
         .map_err(|e| if is_loop(&e) { "a symbolic link".to_string() } else { e.to_string() })?;
     let st = fstat(&fd).map_err(|e| e.to_string())?;
@@ -213,16 +251,32 @@ fn read_file(dir: &OwnedFd, name: &[u8], strict: bool) -> Result<Option<(u32, Ve
         return Err(format!("larger than {MAX_FILE} bytes"));
     }
     let text = String::from_utf8(bytes).map_err(|_| "not UTF-8".to_string())?;
-    let Some((order, mut argv)) = parse_text(&text)? else { return Ok(None) };
-    argv[0] = check_program(&argv[0], strict)?;
-    Ok(Some((order, argv)))
+    let Some(mut decl) = parse_text(&text)? else { return Ok(None) };
+    decl.argv[0] = check_program(&decl.argv[0], strict)?;
+    Ok(Some(decl))
+}
+
+/// The system keys go to one piece (T555): the first, in the order they
+/// start, that asks. The others that ask start without them; their names
+/// are returned, for the log.
+fn one_with_the_keys(list: &mut [(u32, String, Decl)]) -> Vec<String> {
+    let mut refused = Vec::new();
+    let mut taken = false;
+    for (_, name, d) in list.iter_mut().filter(|(_, _, d)| d.keys) {
+        if taken {
+            d.keys = false;
+            refused.push(name.clone());
+        }
+        taken = true;
+    }
+    refused
 }
 
 /// The pieces the folders declare, in the order they start. `strict`: the
 /// default folders, whose folders, files and programs must be root's.
 pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     // By name, the good file of the latest folder that has one.
-    let mut pieces: BTreeMap<String, (u32, Vec<String>)> = BTreeMap::new();
+    let mut pieces: BTreeMap<String, Decl> = BTreeMap::new();
     for folder in folders {
         let shown = folder.display();
         let dir = match open_at(None, folder.as_os_str().as_bytes(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) {
@@ -279,9 +333,12 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
             }
         }
     }
-    let mut list: Vec<(u32, String, Vec<String>)> = pieces.into_iter().map(|(n, (o, a))| (o, n, a)).collect();
-    list.sort();
-    list.into_iter().map(|(_, name, argv)| ShellProc::piece(name, argv)).collect()
+    let mut list: Vec<(u32, String, Decl)> = pieces.into_iter().map(|(n, d)| (d.order, n, d)).collect();
+    list.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    for name in one_with_the_keys(&mut list) {
+        tracing::warn!("shell piece `{name}`: `keys = system` refused, an earlier piece has the system keys; it starts without them");
+    }
+    list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d.argv, d.reserves, d.feed, d.keys)).collect()
 }
 
 #[cfg(test)]
@@ -314,17 +371,69 @@ mod tests {
         assert_eq!(program_verdict(true, 1000, 0o100644, false, false), Err("not executable by this user"));
     }
 
+    fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, feed: false, keys: false })
+    }
+
+    #[test]
+    fn feed_is_yes_or_no_and_off_when_absent() {
+        assert!(parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().feed);
+        assert!(!parse_text("command = /a\nfeed = no\n").unwrap().unwrap().feed);
+        assert!(!parse_text("command = /a\n").unwrap().unwrap().feed);
+        for bad in ["", "Yes", "true", "1", "yes please"] {
+            assert!(parse_text(&format!("command = /a\nfeed = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nfeed = yes\nfeed = no\n").unwrap_err(), "line 3: `feed` given twice");
+    }
+
+    #[test]
+    fn keys_is_system_or_no_and_needs_the_feed() {
+        // T555.
+        let d = parse_text("command = /a\nfeed = yes\nkeys = system\n").unwrap().unwrap();
+        assert!(d.keys && d.feed);
+        assert!(!parse_text("command = /a\nfeed = yes\nkeys = no\n").unwrap().unwrap().keys);
+        assert!(!parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().keys);
+        for bad in ["", "yes", "System", "all", "system please"] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\nkeys = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nkeys = system\n").unwrap_err(), "`keys = system` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = no\nkeys = system\n").unwrap_err(), "`keys = system` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\nkeys = system\nkeys = no\n").unwrap_err(), "line 4: `keys` given twice");
+    }
+
+    #[test]
+    fn only_the_first_piece_that_asks_has_the_keys() {
+        let keyed = |order| Decl { order, argv: vec!["/a".into()], reserves: false, feed: true, keys: true };
+        let mut list = vec![(10, "bar".to_string(), keyed(10)), (20, "plain".to_string(), Decl { keys: false, ..keyed(20) }), (30, "late".to_string(), keyed(30)), (40, "later".to_string(), keyed(40))];
+        assert_eq!(one_with_the_keys(&mut list), ["late", "later"]);
+        assert_eq!(list.iter().map(|(_, _, d)| d.keys).collect::<Vec<_>>(), [true, false, false, false]);
+        // The refused keep their feed.
+        assert!(list.iter().all(|(_, _, d)| d.feed));
+    }
+
+    #[test]
+    fn reserves_is_yes_or_no() {
+        // T351.
+        assert!(parse_text("command = /a\nreserves = yes\n").unwrap().unwrap().reserves);
+        assert!(!parse_text("command = /a\nreserves = no\n").unwrap().unwrap().reserves);
+        assert!(!parse_text("command = /a\n").unwrap().unwrap().reserves);
+        for bad in ["Yes", "true", "1", ""] {
+            assert!(parse_text(&format!("command = /a\nreserves = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nreserves = yes\nreserves = yes\n").unwrap_err(), "line 3: `reserves` given twice");
+    }
+
     #[test]
     fn blanks_are_spaces_and_tabs_and_order_is_digits() {
         // A4.
-        assert_eq!(parse_text("command =\t/a/b  x\ty\n"), Ok(Some((500, vec!["/a/b".into(), "x".into(), "y".into()]))));
-        assert_eq!(parse_text("command = /a/b\u{a0}x\n"), Ok(Some((500, vec!["/a/b\u{a0}x".into()]))));
+        assert_eq!(parse_text("command =\t/a/b  x\ty\n"), Ok(decl(500, &["/a/b", "x", "y"])));
+        assert_eq!(parse_text("command = /a/b\u{a0}x\n"), Ok(decl(500, &["/a/b\u{a0}x"])));
         assert_eq!(parse_text("\u{a0}command = /a\n").unwrap_err(), "line 1: unknown key `\u{a0}command`");
-        assert_eq!(parse_text("command = /a\norder = 10\n"), Ok(Some((10, vec!["/a".into()]))));
+        assert_eq!(parse_text("command = /a\norder = 10\n"), Ok(decl(10, &["/a"])));
         for bad in ["+10", "-1", "1000", " ", "0x1", "1_0", "0010"] {
             assert!(parse_text(&format!("command = /a\norder = {bad}\n")).is_err(), "{bad}");
         }
-        assert_eq!(parse_text("command = /a\norder = 007\n"), Ok(Some((7, vec!["/a".into()]))));
+        assert_eq!(parse_text("command = /a\norder = 007\n"), Ok(decl(7, &["/a"])));
         // Empty (blanks and line ends only) removes; comments only is bad.
         assert_eq!(parse_text(" \t\n\n"), Ok(None));
         assert_eq!(parse_text(""), Ok(None));

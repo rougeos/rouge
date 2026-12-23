@@ -16,6 +16,10 @@ depends:
     depends:
       (>):
       - variants/pages16k/stack.bst
+- variant == "apple":
+    depends:
+      (>):
+      - variants/apple/stack.bst
 
 public:
   bst:

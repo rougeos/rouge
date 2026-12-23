@@ -1,11 +1,11 @@
 ---
 id: T292
 title: Compositor: display scales between 1x and 2x, exact and drawn-at-2-and-shrunk, with a switch
-status: in-progress
+status: done
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:50Z
+updated: 2026-12-22T13:43Z
 ---
 
 ## Goal
@@ -21,11 +21,36 @@ It also offers the scales of D208 (steps of 25 percent nudged so the screen divi
 
 Placed after fullscreen and window frames in the desktop's plan; it needs a real screen between 1x and 2x to judge.
 
+## Choice
+
+Display scale between 1 and 2: both ways run on the laptop, and the last open item is yours, the comparison on a real screen.
+
+You said (2026-12-21): "we'll also do a test with a full 2x scale that we scale down. I haven't fully decided."
+
+To compare, on the laptop, in a terminal of the play session:
+
+- `rouge-session scale dev 1.5 exact`: every app draws at 1.5 itself
+- `rouge-session scale dev 1.5 shrink`: every app draws at 2 and the picture is scaled down, as macOS does
+- `rouge-session scale dev default`: back to the panel's own scale
+
+Things worth looking at in each: small text, one-pixel lines and separators, window edges side by side, and how it feels to drag a window.
+
+Known today, so that neither way is judged on it: windows have square corners on the laptop (being fixed, T377).
+
+1. Exact: apps draw at the fractional scale
+2. Shrink: draw at 2, scale the picture down
+3. Keep both, with a switch in Settings
+4. Not compared yet; ask me again later
+
+## Answer
+
+- 2026-12-22T13:42Z option 1: Exact: apps draw at the fractional scale; It's honestly very close. Let's do exact for now. I might do more tests with different displays in the future, so maybe keep it fairly easy to switch. No need to expose in settings though.
+
 ## Done when
 
 - [x] The compositor runs at 1.25, 1.5 and 1.75 in both ways, switched without a restart
 - [x] Checks: a window's pixels one for one in the exact way; no gap or blur between neighbors at 1.5
-- [ ] The owner has compared both on a real screen
+- [x] The owner has compared both on a real screen
 
 ## Log
 
@@ -143,3 +168,48 @@ Placed after fullscreen and window frames in the desktop's plan; it needs a real
   - B3 passes before any change: not a fault at our pin. Smithay's with_surfaces of a window and of a layer surface walks their popups (desktop/wayland/window.rs and layer.rs). The check is kept as a guard; no change to each_surface for it.
   - B5's first form did not hold the fit pending: the fit clears when its configure is acknowledged, and the probe acknowledges at once. Rewritten with the probe holding its acknowledgements, as the first-place check does; being run before the fix now.
   - Fixes committed (e0d4b348, 41aa8fd4), not pushed.
+- 2026-12-21T12:11Z Fixed head 41aa8fd4 on the remote machine: build, 21 unit tests, clippy -D warnings clean, the whole check 1076 passes; every p3 check passes but B5.
+  - B5: the decoration request makes first_fit count the bar again (856 high), while the configure the client acknowledges carries the fit first sent (884); the size recorded was not the one the client takes.
+  - Fix (6c0136b5): a window placed again while its fit is pending keeps the fit pending (WinData.fit) as its placed size. Running everything again on it now.
+- 2026-12-21T12:49Z Fixed head 6c0136b5 (a checked upload: the patch's sha256 compared on the remote machine before it is applied), both renderers:
+  - every p3 check passes, B5 included; the whole check 1079 passes, no failure; 21 unit tests; clippy -D warnings clean; stuck, popup_grabs and first_place twice more, all green.
+  - An earlier run had applied a stale patch: two runs uploading at once shared one file. The runner now uploads each run to its own file and checks the sum; the earlier runs printed their applied commit and stand.
+  - main had moved (T329's shadows, f2016807): merged as 261a8bde. Two conflicts, both test requests added side by side (control.rs; the list of steps). TestShadow now asks at draw_scale, the scale the frame asks its shadow at in either way. Running the whole check on the merge now.
+- 2026-12-21T13:06Z The merge 261a8bde on the remote machine, both renderers: the whole check 1091 passes (28 of them main's shadow checks), no failure; 21 unit tests; clippy clean.
+  - Pushed kit/t292-scale at 261a8bde, this round's one push; desktop run 50806966383 started.
+- 2026-12-21T13:19Z T312 (cursors, 3b40a7a0) landed on main just after the push. Merged as faa14c16; done myself, as it was a few lines.
+  - git put main's cursor hunk into this branch's cursor helper on its own. cursor_prepare asks at draw_scale, the scale the helper draws at in both ways, so it needed no change.
+  - Two conflicts: the probe's imports and the list of steps, both sides kept.
+  - Running the whole check on it (cursors included) on the remote machine; it will be pushed when green.
+- 2026-12-21T13:25Z desktop run 50806966383 on 261a8bde: green (build, unit tests, clippy, the headless check on both renderers), 18 minutes.
+- 2026-12-21T13:37Z The cursor merge faa14c16 on the remote machine: 1146 passes, 22 unit tests, clippy clean, and one check that failed on both renderers, stage 1's pointer at 2.
+  - The picture is right: since T312 a painter in that step draws our cursor, its hot spot (the stand-in's white pixel) exactly at the pointer, two pixels a point. The check still expected the built-in arrow's black tip.
+  - The check now expects our cursor (git log: the next commit). The built-in arrow without a painter is still checked by p3-A2 and by the cursors step. Running the scale and cursor steps on it.
+- 2026-12-21T13:44Z a939ea4d on the remote machine: the scale, cursor, way and review steps green on both renderers (239 checks), the pointer at 2 included. Pushed kit/t292-scale at a939ea4d (merges main c8c89a75 with T312's cursors); desktop run 50814006237.
+- 2026-12-21T14:04Z desktop run 50814006237 on a939ea4d: green, 19 minutes. This round is ready for the coordinator: A1, A2, A3, A4, B1, B2, B4 and B5 fixed, each with its check seen failing first; B3 not a fault at our pin.
+- 2026-12-21T14:04Z Reported the round to the coordinator. Head a939ea4d, desktop run 50814006237 green.
+  - Not fixed, per the round's scope: new_fractional_scale tells a new fractional-scale object the output's scale and not the scale composed at. In the shrink way, an object made after the switch hears 1.5 instead of 2 until the next change. Proposed for the follow-up.
+  - The default on common screens: 2 on the Mac variant's panels (if the connector reports a size), 2 on a 27-inch 4K, 1 on 1080p screens. None is fractional while the default keeps to whole steps.
+- 2026-12-21T14:05Z Landed on main as 23d8fd09 (branch head a939ea4d; desktop run 50814006237 green, as was 50806966383 on the push before it). The nine items of the outside review: seven fixed with a check seen to fail first on both renderers, A1 fixed though no client can reach it, B3 not a fault at our Smithay pin (its check stays as a guard). The merge of the cursors (T312) is in it: the cursor is asked at the scale it is drawn at.
+  - What the default gives today, in whole steps (1, 2, 3): the Mac laptops' built-in panels 2 (if the connector reports a physical size; 1 without, not yet seen on the Mac variant), a 27-inch 4K screen 2, 1080p screens 1, a 15.6-inch 1080p laptop 1.
+  - Left: C1, C2 and one sibling as a follow-up task; the owner's comparison of the two ways on a real screen.
+- 2026-12-21T14:06Z Landed on main by the coordinator (23d8fd09, from a939ea4d). Sent the coordinator the follow-up items (C1, C2 and the new fractional object's scale) and how to compare the two ways on the TEST image:
+  - rouge-session start dev --scale 1.5;
+  - then set_scale with way shrink or exact through dev's control socket.
+  - Not confirmed: that python3 is on the TEST image at run time, which the request's one-liner uses.
+- 2026-12-21T14:07Z The follow-up is T352: the exact way's seams, the filter chosen for each surface, the bar piece's span, the scale told to a window opened after a switch to the shrink way, and a plain way for the owner to switch scale and way on the play image. The owner's comparison waits for it, so that neither way is judged on a fault.
+- 2026-12-21T23:56Z Seen on real hardware by the Mac coordinator, 2026-12-21, pictures read by the kit coordinator: on an M1 laptop's own panel (2560 by 1600, 227 pixels an inch) the scale picked from the panel's size is 2; rouge-session scale dev 1.5 exact, then shrink, then default: no error in the journal, no seam, text and borders clean in both ways. This is the first run of the filter change on a real display path (the buffers are made again there), which no check covered.
+- 2026-12-22T01:36Z asked: Display scale between 1 and 2: both ways run on the laptop, and the last open item is yours, the comparison on a real screen. You said (2026-12-21): "we'll also do a test with a full 2x scale that we scale down. I haven't fully decided." To compare, on the laptop, in a terminal of the play session: - `rouge-session scale dev 1.5 exact`: every app draws at 1.5 itself - `rouge-session scale dev 1.5 shrink`: every app draws at 2 and the picture is scaled down, as macOS does - `rouge-session scale dev default`: back to the panel's own scale Things worth looking at in each: small text, one-pixel lines and separators, window edges side by side, and how it feels to drag a window. Known today, so that neither way is judged on it: windows have square corners on the laptop (being fixed, T377). (1: Exact: apps draw at the fractional scale; 2: Shrink: draw at 2, scale the picture down; 3: Keep both, with a switch in Settings; 4: Not compared yet; ask me again later)
+- 2026-12-22T13:42Z answered: option 1 (Exact: apps draw at the fractional scale); It's honestly very close. Let's do exact for now. I might do more tests with different displays in the future, so maybe keep it fairly easy to switch. No need to expose in settings though.
+- 2026-12-22T13:43Z checked: The owner has compared both on a real screen
+- 2026-12-22T13:43Z done
+
+## Result
+
+The owner compared both ways on a real screen and chose, 2026-12-22: "Exact: apps draw at the fractional scale; It's honestly very close. Let's do exact for now. I might do more tests with different displays in the future, so maybe keep it fairly easy to switch. No need to expose in settings though."
+
+Exact drawing is the one used; it already was the compositor's default, so nothing changes in what runs.
+
+Drawing at 2 and shrinking stays behind the compositor's switch and the session tool's command, with its checks, for later comparisons. The choice is not shown in Settings.
+
+Recorded as a refinement of D208 (1c5e720f).

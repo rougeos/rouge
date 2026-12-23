@@ -54,7 +54,7 @@ def scroll_checks():
         time.sleep(0.3)
 
         def flick():
-            pointer("swipe", 4, 6, 16)
+            pointer("swipe", 48, 6, 16)
 
         def back():
             a.inspect.call("scroll", id="plain-scroll", y=0)

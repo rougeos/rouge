@@ -1,0 +1,18 @@
+[package]
+name = "rouge-touchpad-trace"
+description = "The touchpad trace format: its reader, its writer and a generator of synthetic traces"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "rouge-touchpad-trace"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

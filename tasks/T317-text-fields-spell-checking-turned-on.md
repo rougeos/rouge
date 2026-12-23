@@ -5,7 +5,8 @@ status: in-progress
 owner: spell checking agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:52Z
+updated: 2026-12-22T02:06Z
+blocked: the coordinator: no agent is at work on it. Spell checking is on main; what is left is the coordinator's look on the booted image (type a misspelled word), which comes with the next play image
 ---
 
 ## Goal
@@ -69,3 +70,13 @@ A field says whether it is checked with a prop; the default follows the kind of 
   - Not verified: macOS at run time (the system's checker; only compiled in CI), and the image's module with the image's dictionaries.
   - A note for D70: the marks come from the checker's own thread, a frame or a few after a field is first drawn. In CI there is no dictionary, so no entry's first frame changes; on macOS and on the image, an entry whose text area holds a word the checker rejects will draw its mark shortly after its first frame.
 - 2026-12-21T11:52Z The owner answered T314 (D216): the prop is one prop, spelling, with off, check or correct (TextArea correct, TextInput check, search off, a secure field always off). The agent reworks the boolean into it, checks first, merges main, one push; landed on that run.
+- 2026-12-21T11:58Z D216 (the owner's answer on T314): one prop, spelling = off, check or correct, replaces isSpellChecked. Main merged first (renderer pin d4eb1a3f).
+  - Checks changed first and seen to fail on the old code (remote run 20261221-115330-9630, one slot, allowed by the coordinator): kit-core's test does not compile without the Spelling enum; the spelling part gave 4 FAIL: a text input as it is and one asked to correct are not marked, a text area given off and the toggled one still marked.
+  - The defaults now: TextArea correct, TextInput check, SearchField off, a secure field always off (in the core). Until the rule exists (T343), correct marks exactly as check does.
+- 2026-12-21T11:58Z Pushed b38079f8, then merged main again (it had moved: the painter's check and a doc; the pin is still d4eb1a3f) and pushed 156569c0, which replaced the first run. Workflow run 50795510331; x86_64 jobs come with it, as the root Cargo.toml's comment changed.
+- 2026-12-21T12:34Z Green: workflow run 50795510331 on 156569c0 (arm64 jobs and the macOS compile passed; x86_64 behaviour-2 still running, which does not decide the run). The spelling part: 14 PASS in behaviour-2 (arm64).
+  - TextInputs set to off (one token or a search): the app launchers' two search fields (prototypes/app-grid), the canvas's entry filter, the email example (TSX, and the proposed Rust one, .spelling(Spelling::Off)), the search-looking fields of the Scale and Text input sizes entries, and the behaviour app's search field. Left at check: names, file names, titles, a tag, a note, a notification's reply, the Tasks app's task title.
+  - Pictures: none changed in CI. The test container has no dictionary, so no field marks anything in a picture; on macOS and on the image, a TextInput whose text the checker rejects will now show a mark.
+- 2026-12-21T12:35Z Landed on main (72ac54e4), run 50795510331 read by the coordinator with the code: one prop, spelling (off, check, correct), as the owner chose (D216). Left for its last item: seen on the image with the image's own dictionaries (the image's kit commit moves with its next pin push), and the macOS system checker at run time (the coordinator looks in the canvas after the module's rebuild).
+- 2026-12-21T12:35Z checked: A prop on the text fields (a predicate, named by kit/docs/component-style.md's rules), through core and the protocol to the backend, with the defaults per kind of field; nothing of the renderer in what a developer writes
+- 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. Spell checking is on main; what is left is the coordinator's look on the booted image (type a misspelled word), which comes with the next play image

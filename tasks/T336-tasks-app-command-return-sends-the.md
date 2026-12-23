@@ -1,11 +1,11 @@
 ---
 id: T336
 title: Tasks app: Command-Return sends the answer
-status: in-progress
+status: done
 owner: tasks app agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T11:52Z
+updated: 2026-12-21T23:29Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
 
 ## Done when
 
-- [ ] Command-Return (Control-Return on Linux) sends the answer from the text field and with the focus on an option or elsewhere in the form; it does nothing when Send is disabled (nothing picked and nothing written, or a send in progress)
-- [ ] The Send button tells its shortcut the way our controls do (a tooltip or the command's own label), not a new text in the form
-- [ ] Behaviour checks: sent from the field, sent from a picked option, not sent when empty; the thread's field unchanged
-- [ ] Landed, and the owner's Tasks app restarted on it when they are not in the middle of an answer
+- [x] Command-Return (Control-Return on Linux) sends the answer from the text field and with the focus on an option or elsewhere in the form; it does nothing when Send is disabled (nothing picked and nothing written, or a send in progress)
+- [x] The Send button tells its shortcut the way our controls do (a tooltip or the command's own label), not a new text in the form
+- [x] Behaviour checks: sent from the field, sent from a picked option, not sent when empty; the thread's field unchanged
+- [x] Landed, and the owner's Tasks app restarted on it when they are not in the middle of an answer
 
 ## Log
 
@@ -47,3 +47,19 @@ In the Tasks app, Command-Return sends the answer of the task that is open: from
 - 2026-12-21T11:52Z Workflow run 50789974115 (on 7ec92fc7): arm64 build, conformance and both behaviour shards passed; unit-pictures failed in npm-test only.
   - The Tasks controllers' test (react-test-renderer, no native host) broke: an active CommandWindow publishes its commands to the host, which is not there.
   - Fixed in f3c8a4ac: the test draws the window inactive, both draws alike. Pushed unmarked; the unit tests rerun on the remote machine too.
+- 2026-12-21T11:55Z Remote: the Tasks unit tests on f3c8a4ac, 45 pass, 0 fail. Waiting for the workflow run on f3c8a4ac.
+- 2026-12-21T12:23Z Workflow run 50794617362 on f3c8a4ac: the arm64 jobs passed (build, unit-pictures, conformance, behaviour-1, behaviour-2); the x86_64 jobs that ended passed too, behaviour-2 x86_64 still running and not deciding.
+  - The Tasks suite in behaviour-1 arm64: 104 pass, 0 fail, the eight shortcut checks among them.
+  - Not verified: the key on macOS (Command-Return) in the owner's app; on Linux it is Control-Return, as the command system maps Mod.
+  - Ready for the coordinator to land.
+- 2026-12-21T12:23Z checked: Command-Return (Control-Return on Linux) sends the answer from the text field and with the focus on an option or elsewhere in the form; it does nothing when Send is disabled (nothing picked and nothing written, or a send in progress)
+- 2026-12-21T12:23Z checked: The Send button tells its shortcut the way our controls do (a tooltip or the command's own label), not a new text in the form
+- 2026-12-21T12:23Z checked: Behaviour checks: sent from the field, sent from a picked option, not sent when empty; the thread's field unchanged
+- 2026-12-21T12:25Z Landed on main (3752b9ee): run 50794617362 read by the coordinator (every arm64 job green; x86_64 green but its second behaviour shard, still running, which decides no run) and the app's code read. Left: the owner's Tasks app restarted on it (after the main checkout's module is rebuilt on the new renderer pin, and only when no answer is being written), and the key tried on macOS.
+- 2026-12-21T12:40Z The owner's Tasks app is restarted on main (72ac54e4) at 12:42Z, after reading its tree for unsent text (none) and with the owner away from the Mac for 13 minutes; its tree shows the Send button's tooltip. The display is off, so the window fills in when it turns on. Left: the key tried by the owner on macOS.
+- 2026-12-21T12:40Z checked: Landed, and the owner's Tasks app restarted on it when they are not in the middle of an answer
+- 2026-12-21T23:29Z done
+
+## Result
+
+On main and in the owner's Tasks app since 2026-12-21 12:42Z. Left for the owner: trying the key.

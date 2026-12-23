@@ -2,8 +2,8 @@
 // window the user places (the background, a bar, a dock, an overlay, the launcher's panel). It
 // is an element at the top of the tree of an app declared without a window (`"hasWindow": false`
 // in the `kit` section of its package.json). Mounted, it is shown; removed, it is gone; its props
-// change it while it is shown. Its size is its content's on the axes the display does not decide
-// (docs/shell-surfaces.md). Only the desktop's own processes get one: elsewhere the app exits with
+// change it while it is shown. Its size is its content's on the axes the display does not decide,
+// or its declared thickness across its edge (docs/shell-surfaces.md). Only the desktop's own processes get one: elsewhere the app exits with
 // status 69 and one line saying why.
 import type { FC, ReactNode } from "react";
 import type { CompiledStyle } from "./elements.ts";
@@ -27,13 +27,26 @@ export interface ShellSurfaceProps {
   readonly align?: "stretch" | "start" | "center" | "end";
   /** Points between it and its edge. */
   readonly offset?: number;
-  /** Windows are kept out of its size across its edge, plus its offset, as laid out. */
+  /** Windows are kept out of its thickness plus its offset, from its first frame on. A surface
+   *  that reserves space declares its `thickness`; without one it is not shown, and a line says
+   *  why. */
   readonly isSpaceReserved?: boolean;
+  /** Its size across its edge, in points (a bar's height, a side panel's width), fixed: content
+   *  that needs more is clipped, and a line says so once. Required with `isSpaceReserved`, so
+   *  that the space is reserved before anything is drawn. None: its content's size. */
+  readonly thickness?: number;
+  /** With `isSpaceReserved`: the part of the thickness, from the edge, that windows are kept
+   *  out of, when less than the whole (a bar 28 points tall whose surface is taller, for what
+   *  grows out of it). More than the thickness, or not more than 0: it is not shown, and a line
+   *  says why. None: the whole thickness. */
+  readonly reservedThickness?: number;
   /** When it has the keyboard: `never` (the default), when pressed (`onPress`), or the whole time
    *  it is shown (`whileShown`), given back when it is removed. */
   readonly keyboard?: "never" | "onPress" | "whileShown";
-  /** Whether presses stop at it (`all`, the default) or go through to what is under it (`none`). */
-  readonly pointer?: "all" | "none";
+  /** Whether presses stop at it (`all`, the default), go through to what is under it (`none`),
+   *  or stop only at the elements inside it that take the pointer (`regions`: `takesPointer`),
+   *  going through elsewhere. */
+  readonly pointer?: "all" | "none" | "regions";
   /** The display it is on, by name; none: the main display. */
   readonly display?: string;
   /** The display server closed it (its display went away). */
@@ -49,10 +62,10 @@ export interface ShellSurfaceProps {
 //
 
 export const ShellSurface: FC<ShellSurfaceProps> = props => {
-  const { name, level, edge, align, offset, isSpaceReserved, keyboard, pointer, display, onClose, className, style, testID, children } = props;
+  const { name, level, edge, align, offset, isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, onClose, className, style, testID, children } = props;
 
   // Only what is given goes on the wire: the core takes a missing field as its default.
-  const given = { edge, align, offset, reserves: isSpaceReserved, keyboard, pointer, display };
+  const given = { edge, align, offset, reserves: isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display };
   const shell = { name, level, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) };
 
   return (

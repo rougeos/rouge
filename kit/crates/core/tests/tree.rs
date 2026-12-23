@@ -1,5 +1,6 @@
 //! The retained tree: ops, versions, keys, text inputs and their fence, virtual-list rows.
 
+use kit_core::props::Spelling;
 use kit_core::protocol::{Kind, Op, decode_batch};
 use kit_core::tree::{Effect, Tree};
 use serde_json::{Map, Value, json};
@@ -68,6 +69,19 @@ fn bad_props_become_defaults_with_a_warning() {
 }
 
 #[test]
+fn an_element_that_asks_for_the_focus_at_start_says_so() {
+    // A focusable element with `autofocus` (a list, the panel a window starts in; T094) raises
+    // its own effect, which the backend treats as a field's; an input keeps InputCreated, and an
+    // element that does not ask raises nothing.
+    let mut t = Tree::default();
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"focusable": true, "autofocus": true})) }).unwrap();
+    t.apply(Op::Create { id: 2, kind: Kind::View, props: props(json!({"focusable": true})) }).unwrap();
+    t.apply(Op::Create { id: 3, kind: Kind::Input, props: props(json!({"autofocus": true})) }).unwrap();
+    assert_eq!(t.take_effects(), vec![Effect::AutoFocusCreated(1), Effect::InputCreated(3)]);
+    assert!(t.nodes[&1].props.autofocus);
+}
+
+#[test]
 fn inputs_fence_stale_values() {
     let mut t = Tree::default();
     t.apply(Op::Create { id: 5, kind: Kind::Input, props: Map::new() }).unwrap();
@@ -92,7 +106,7 @@ fn inputs_fence_stale_values() {
     t.take_effects();
     apply(&mut t, r#"[["d",1,5]]"#);
     assert_eq!(t.nodes[&1].inputs_below, 0);
-    assert_eq!(t.take_effects(), vec![Effect::InputRemoved(5)]);
+    assert_eq!(t.take_effects(), vec![Effect::InputRemoved(5), Effect::Deleted(vec![5])]);
 }
 
 #[test]
@@ -105,6 +119,26 @@ fn input_configuration_changes_are_reported() {
     assert!(t.take_effects().is_empty());
     t.apply(Op::Patch { id: 1, changes: props(json!({"multiline": true})) }).unwrap();
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
+}
+
+// What a field does with spelling (`spelling`: absent is off, `check`, `correct`), and a secure
+// field never anything, whatever it is given: its text is never handed to a spell checker (T317,
+// D216).
+#[test]
+fn spelling_is_asked_for_and_never_for_a_secure_field() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{}],["c",2,"input",{"spelling":"check"}],["c",3,"input",{"spelling":"correct","secure":true}],["c",4,"input",{"spelling":"correct","multiline":true}],["c",5,"input",{"spelling":"off"}]]"#);
+    let spelling = |t: &Tree, id: u32| t.nodes[&id].props.effective_spelling();
+    assert_eq!(spelling(&t, 1), Spelling::Off, "off unless asked");
+    assert_eq!(spelling(&t, 2), Spelling::Check);
+    assert_eq!(spelling(&t, 3), Spelling::Off, "a secure field is never checked");
+    assert_eq!(spelling(&t, 4), Spelling::Correct);
+    assert_eq!(spelling(&t, 5), Spelling::Off);
+    // Taken away, and a checked field made secure.
+    t.apply(Op::Patch { id: 2, changes: props(json!({"spelling": null})) }).unwrap();
+    assert_eq!(spelling(&t, 2), Spelling::Off);
+    t.apply(Op::Patch { id: 4, changes: props(json!({"secure": true})) }).unwrap();
+    assert_eq!(spelling(&t, 4), Spelling::Off);
 }
 
 #[test]
@@ -167,7 +201,7 @@ fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
     let mut t = Tree::default();
     apply(
         &mut t,
-        r#"[["c",1,"shell_surface",{"shell":{"name":"menu-bar","level":"aboveWindows","edge":"top","reserves":true}}],
+        r#"[["c",1,"shell_surface",{"shell":{"name":"menu-bar","level":"aboveWindows","edge":"top","reserves":true,"thickness":28}}],
             ["c",2,"view",{}],["a",1,2,0],["a",0,1,0],
             ["c",3,"shell_surface",{"shell":{"name":"launcher","level":"aboveAll","keyboard":"whileShown"}}],["a",0,3,0]]"#,
     );
@@ -190,4 +224,31 @@ fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
     // A bad level is a bad prop.
     apply(&mut t, r#"[["c",7,"shell_surface",{"shell":{"name":"x","level":"top"}}]]"#);
     assert!(!t.take_warnings().is_empty());
+    // Reserving space with no declared thickness: said, and not a surface (T390), until a patch
+    // declares it.
+    apply(&mut t, r#"[["c",8,"shell_surface",{"shell":{"name":"strip","level":"aboveWindows","edge":"bottom","reserves":true}}],["a",0,8,0]]"#);
+    assert!(t.take_warnings().iter().any(|w| w.contains("strip") && w.contains("thickness")));
+    assert_eq!(t.shell_surfaces().len(), 1);
+    apply(&mut t, r#"[["u",8,{"shell":{"name":"strip","level":"aboveWindows","edge":"bottom","reserves":true,"thickness":33}}]]"#);
+    assert!(t.take_warnings().is_empty());
+    assert_eq!(t.shell_surfaces().iter().map(|(id, s)| (*id, s.reserved())).collect::<Vec<_>>(), vec![(3, None), (8, Some(33))]);
+}
+
+#[test]
+fn a_tree_left_with_no_node_gives_its_map_back() {
+    // A removed node's slot stays in the map; once the last node is gone, the map's room goes
+    // too (T541): an app kept with no window would otherwise hold room for its largest window.
+    let mut t = Tree::default();
+    let mut ops = vec![r#"["c",1,"view",{}]"#.to_string(), r#"["a",0,1,0]"#.to_string()];
+    for id in 2..=500 {
+        ops.push(format!(r#"["c",{id},"view",{{}}]"#));
+        ops.push(format!(r#"["a",1,{id},0]"#));
+    }
+    apply(&mut t, &format!("[{}]", ops.join(",")));
+    assert_eq!(t.nodes.len(), 500);
+    apply(&mut t, r#"[["d",1,250]]"#);
+    assert!(t.nodes.capacity() >= 500, "a tree with nodes left keeps its room");
+    apply(&mut t, r#"[["d",0,1]]"#);
+    assert!(t.nodes.is_empty());
+    assert_eq!(t.nodes.capacity(), 0);
 }

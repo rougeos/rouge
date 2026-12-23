@@ -197,9 +197,10 @@ impl Resolver {
                     "--ui-exit" => out.push(Set("exit", json!(v))),
                     "--ui-child-exit" => out.push(Set("child_exit", json!(v))),
                     "--ui-blur-fade" => out.push(Set("blur_fade", match v.as_str() {
-                        "auto" | "none" => json!(v),
+                        "auto" | "none" | "text" => json!(v),
                         _ => json!(f(0, 0.0)),
                     })),
+                    "--ui-blur-trail" => out.push(Set("blur_trail", json!(f(0, 1.0)))),
                     "--ui-loop" => out.push(Set("loop", if parts[0] == "slide" {
                         json!({"k": "slide", "p": f(1, 3.0), "to": [f(2, 0.5), f(3, 0.0)]})
                     } else {
@@ -213,7 +214,23 @@ impl Resolver {
                     }
                     "--ui-bar-corners" => out.push(Set("bar_corners", json!(v != "none"))),
                     "--ui-fade" => out.push(Set("fade", json!(v != "none"))),
+                    "--ui-edge-fade" => out.push(Set("edge_fade", json!(v != "none"))),
                     "--ui-truncate" if v == "fade" => out.push(Set("truncate", json!("fade"))),
+                    // The material's backdrop (design/theme.css, `backdrop-material`): a blur in
+                    // px and a saturation, as the CSS property writes them.
+                    "backdrop-filter" => {
+                        for part in parts.iter() {
+                            if let Some(x) = part.strip_prefix("blur(").and_then(|r| r.strip_suffix(')')) {
+                                let px = eval_num(x).filter(|x| x.unit == "px").map(|x| x.n).ok_or_else(|| format!("not supported: {part} in @utility {u}"))?;
+                                out.push(Set("bblur", n(px)));
+                            } else if let Some(x) = part.strip_prefix("saturate(").and_then(|r| r.strip_suffix(')')) {
+                                let k = eval_num(x).filter(|x| x.unit.is_empty() || x.unit == "%").map(|x| if x.unit == "%" { x.n / 100.0 } else { x.n }).ok_or_else(|| format!("not supported: {part} in @utility {u}"))?;
+                                if k != 1.0 { out.push(Set("bsat", n(k))) }
+                            } else {
+                                return no(&format!("{part} in @utility {u} (only blur and saturate)"));
+                            }
+                        }
+                    }
                     _ => return no(&format!("{p} in @utility {u}")),
                 }
             }
@@ -336,6 +353,35 @@ impl Resolver {
             if let Some(v) = after(p) {
                 let px = self.spacing(v).ok_or_else(bad)?;
                 return Ok(keys.iter().map(|k| Set(k, n(px))).collect());
+            }
+        }
+        // A pill's longer, smoother end (utilities.css): a theme value only (corner-smoothing-bar-pill).
+        if let Some(v) = after("corner-smoothing-") {
+            let s = self.theme.var(&format!("--corner-smoothing-{v}")).and_then(|x| x.trim().parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 0.0);
+            return s.map(|s| vec![Set("cornerSmoothing", json!(s))]).ok_or_else(bad);
+        }
+        // The edge fade of any element (utilities.css): any of these turns it on. A band names its
+        // side and where along the other axis it is measured from.
+        for (side, keys, froms) in [
+            ("s", ("edge_fade_band_s", "edge_fade_band_from_s"), ["t", "b"]), ("e", ("edge_fade_band_e", "edge_fade_band_from_e"), ["t", "b"]),
+            ("t", ("edge_fade_band_t", "edge_fade_band_from_t"), ["s", "e"]), ("b", ("edge_fade_band_b", "edge_fade_band_from_b"), ["s", "e"]),
+        ] {
+            for from in froms {
+                if let Some(v) = after(&format!("edge-fade-band-{side}-{from}-")) {
+                    let px = self.spacing(v).ok_or_else(bad)?;
+                    return Ok(vec![Set("edge_fade", json!(true)), Set(keys.0, n(px)), Set(keys.1, json!(from))]);
+                }
+            }
+        }
+        for (p, keys) in [
+            ("edge-fade-inset-s-", &["edge_fade_inset_s"][..]), ("edge-fade-inset-e-", &["edge_fade_inset_e"]),
+            ("edge-fade-inset-t-", &["edge_fade_inset_t"]), ("edge-fade-inset-b-", &["edge_fade_inset_b"]),
+            ("edge-fade-s-", &["edge_fade_s"]), ("edge-fade-e-", &["edge_fade_e"]), ("edge-fade-t-", &["edge_fade_t"]), ("edge-fade-b-", &["edge_fade_b"]),
+            ("edge-fade-", &["edge_fade_s", "edge_fade_e", "edge_fade_t", "edge_fade_b"]),
+        ] {
+            if let Some(v) = after(p) {
+                let px = self.spacing(v).ok_or_else(bad)?;
+                return Ok(std::iter::once(Set("edge_fade", json!(true))).chain(keys.iter().map(|k| Set(k, n(px)))).collect());
             }
         }
         // A text cut to one line that fades at its end (utilities.css): its fade's length.

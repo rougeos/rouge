@@ -2,12 +2,13 @@
 // they come from).
 import type { Icon as IconData } from "@rouge-kit/icons";
 import type { ControlSize } from "./scale.ts";
+import type { Text } from "@rouge-kit/intl";
 
 /** One line of a menu: an item, a separator or a group's label. An item with `submenu` opens it. */
 export type MenuEntry =
   | {
     readonly value: string;
-    readonly label: string;
+    readonly label: Text;
     readonly icon?: IconData;
     readonly shortcut?: string;
     readonly isDisabled?: boolean;
@@ -33,6 +34,9 @@ export const SUBMENU_OPEN_MS = 200;
 export const SUBMENU_GRACE_MS = 450;
 /** How far the pointer moves from the triangle's apex before the move is judged (points). */
 export const APEX_STEP = 4;
-/** The space between a menu's edge and its submenu's: the theme's --menu-submenu-gap. AppKit lays
- *  a submenu 5 pt over its menu (measured); the owner asked for a point between them (T125). */
-export const SUBMENU_GAP = 1;
+/** From a menu's edge to its submenu's: the theme's --menu-submenu-gap; below zero, the submenu
+ *  lies over the menu. AppKit lays a submenu 5 pt over its menu (measured). The owner asked for a
+ *  point of space between them on 2026-12-18 (T125), and replaced it with an overlap of 4 on
+ *  2026-12-21 (T337: "Let's ship the current values: 9 for icon to label, and -4 for submenu
+ *  gap."). */
+export const SUBMENU_GAP = -4;

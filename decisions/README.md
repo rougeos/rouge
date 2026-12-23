@@ -155,6 +155,14 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D203](D203-how-our-apps-are-built-and-delivered.md) | Our apps live in this repository; installed apps share one framework Flatpak; the desktop, Settings and Files ship in the OS image | decided | 2026-12-21 |
 | [D204](D204-an-app-may-give-a-reason-for-each-permission.md) | An app may give a reason for each permission, and the first-launch dialog shows it | decided | 2026-12-21 |
 
+### App state and integrations
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D500](D500-account-providers-and-protocol-adapters.md) | Account packages and reusable protocol adapters | decided | 2026-12-21 |
+| [D501](D501-restoring-work-in-apps.md) | Restore apps, windows and unfinished work on restart | decided | 2026-12-21 |
+| [D502](D502-terminal-and-development-images.md) | Terminal and the boundary between development and product images | decided | 2026-12-22 |
+
 ### Agents and safety
 
 | ID | Title | Status | Date |
@@ -290,3 +298,7 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D193](D193-the-mac-work-lives-in-this-repository.md) | The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository | decided | 2026-12-21 |
 | [D194](D194-versions-follow-the-reference-apps-scheme.md) | Versions follow the reference app's scheme, 1.<UTC date>.<N>, with the date and N taken from the commit | decided | 2026-12-21 |
 | [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
+| [D196](D196-app-permissions-second-rulings.md) | App permissions, the second rulings: a short list of bus names that we serve, one X server per X11 app, the per-app secret store, the appearance settings given, switches that start by where the app comes from | decided | 2026-12-21 |
+| [D197](D197-out-of-memory-nothing-ended-without-an-answer.md) | When memory runs out, agents and development environments are paused and listed with the apps, and everything stays paused until the person answers | decided | 2026-12-21 |
+| [D198](D198-subordinate-ids-from-a-fixed-rule.md) | An account's subordinate IDs, for its rootless containers, come from a fixed rule on its ID and are stored nowhere; 1,023 accounts on a machine | decided | 2026-12-22 |
+| [D199](D199-virtual-input-devices-stay-with-their-app.md) | An app allowed input devices may create virtual ones; they stay with the app that made them; no separate line in the first-launch dialog | decided | 2026-12-22 |

@@ -125,6 +125,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(c) = s.curve {
         put("cornerCurve", json!(if c == CornerCurve::Continuous { "continuous" } else { "circular" }));
     }
+    if let Some(c) = s.corner_smoothing {
+        put("cornerSmoothing", json!(c.run - 1.0));
+    }
     if let Some(w) = s.bws {
         put("borderWidth", json!(w));
     } else if let Some(w) = s.bw {
@@ -208,8 +211,12 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(b) = s.blur_fade {
         put("blurFade", match b {
             BlurFade::BySize => json!("auto"),
+            BlurFade::ByText => json!("text"),
             BlurFade::Points(p) => json!(p),
         });
+    }
+    if let Some(t) = s.blur_trail {
+        put("blurTrail", json!(t));
     }
     if let Some(l) = &s.loop_ {
         put("loop", json!({"kind": format!("{:?}", l.kind), "period": l.period}));

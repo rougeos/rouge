@@ -1,11 +1,11 @@
 ---
 id: T165
 title: Localization: the developer interface and the tooling, proposed for the owner's review
-status: in-progress
+status: done
 owner: localization agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T04:57Z
+updated: 2026-12-21T23:29Z
 ---
 
 ## Goal
@@ -184,3 +184,10 @@ Lean: 1
 - 2026-12-21T04:57Z Owner, 2026-12-21: '1a. 2. Yes for now. But let's see in use if that works or if we should find a way to generate more stable IDs? And should the actual ID be a short hash maybe so that we don't end up with super long IDs? 3a. 4a.'
   - So: MessageFormat 2 in the files; ids generated from the English text, kept under watch in use (more stable ids are an open point); a computed value inside a message is a build error asking for a named value; t gives back a message value.
   - On the id's length: the generated id is already a short hash, 8 characters; to be said to the owner.
+- 2026-12-21T23:29Z done
+
+## Result
+
+The owner's four choices are recorded as D217 (2026-12-21): MessageFormat 2; ids generated from the English, 8 characters, for now; a computed value is a build error; t gives a message value, with t.string for plain text.
+The owner's question on a short hash is answered in the record: the id is already one. Whether ids should be more stable is looked at again in use.
+The first stage's build is T170.

@@ -252,8 +252,8 @@ def into_end(tool):
 
 def drawn(check):
     """`scroll.mac-list.drawn`, on Linux in the canvas: the "Glide and stretch" entry's lists
-    driven with compositor input, their offsets read from where their rows are drawn. The
-    compositor's swipe units are not points, so the pull is read against itself: the same swipe
+    driven with compositor input, their offsets read from where their rows are drawn. The pull
+    is read against itself (the finger's travel past the edge is not known): the same swipe
     held past the top of the long list and of the short one (196 points tall), the long list's
     stretch giving the finger travel, and the short list's must be the native formula for that
     travel and its own height (within 10%; a stretch that ignored the height would be 15 to 20%
@@ -280,7 +280,7 @@ def drawn(check):
             time.sleep(0.3)
             calib = -(scroll_bar.offset(c, list_id, 0) or 0)
             start, d = time.monotonic(), 0.0
-            pointer("swipe", -10, 8, 16, 300)
+            pointer("swipe", -120, 8, 16, 300)
             while time.monotonic() - start < 0.5:
                 d = max(d, abs(scroll_bar.offset(c, list_id, calib) or 0.0))
             deepest[list_id] = (d, b[3])
@@ -298,7 +298,7 @@ def drawn(check):
         pointer("move", *c.screen(b, b[2] / 2, b[3] / 2))
         time.sleep(0.3)
         calib = -(scroll_bar.offset(c, "scroll-long", 0) or 0)
-        for dy in (int(os.environ.get("KIT_MAC_LIST_FLICK", "3")), 2, 1):
+        for dy in (int(os.environ.get("KIT_MAC_LIST_FLICK", "36")), 24, 12):
             t0 = time.monotonic()
             pointer("swipe", dy, 6, 8)
             path = []
@@ -309,7 +309,7 @@ def drawn(check):
             out.setdefault("attempts", []).append({"swipe": dy, "samples": len(path), "from": path[0][1] if path else None, "to": path[-1][1] if path else None})
             if path and path[-1][1] < end - 2:
                 break
-            pointer("swipe", -60, 10, 8)
+            pointer("swipe", -720, 10, 8)
             time.sleep(3.0)
         moved = [p for i, p in enumerate(path) if i and abs(p[1] - path[i - 1][1]) >= 0.5]
         glide_ok, fit = False, None

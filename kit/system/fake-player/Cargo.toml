@@ -1,0 +1,12 @@
+[package]
+name = "kit-system-fake-player"
+version = "0.0.1"
+description = "A stand-in media player on a private bus, for the checks only; never shipped"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zbus.workspace = true
+tokio.workspace = true
+serde_json.workspace = true

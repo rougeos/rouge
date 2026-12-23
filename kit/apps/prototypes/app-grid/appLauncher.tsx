@@ -97,8 +97,8 @@ const Backdrop = tiwi.view`
       full: `
         top-0
         pt-12
-        bg-frosted-1
-        backdrop-blur-[40px]
+        bg-material
+        backdrop-material
       `,
       panel: `
         top-0
@@ -106,8 +106,8 @@ const Backdrop = tiwi.view`
       overview: `
         top-7
         pt-8
-        bg-frosted-1
-        backdrop-blur-[40px]
+        bg-material
+        backdrop-material
       `,
     },
   }}
@@ -130,8 +130,8 @@ const Plate = tiwi(Column)`
         p-4
         rounded-[18px]
         corner-continuous
-        bg-frosted-2
-        backdrop-blur-popup
+        bg-material
+        backdrop-material
         border-hairline
         border-line-1
         shadow-floating
@@ -291,6 +291,7 @@ export const AppLauncher: FC<AppLauncherProps> = props => {
           label={strings.searchApps}
           placeholder={design === "overview" ? strings.typeToSearch : strings.search}
           value={query}
+          spelling="off"
           leading={search}
           isClearable
           size={design === "panel" ? "regular" : "large"}

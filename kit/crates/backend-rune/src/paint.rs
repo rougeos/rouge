@@ -17,9 +17,8 @@ pub fn cv(c: &ColorValue, dark: bool) -> rune::Color {
 }
 
 /// The core's caret as the renderer's caret style, for a field whose text is `t`: width, round
-/// ends, where it stands (a share of the line box, which the renderer centres it on: the whole
-/// box by the tokens; or, with `--caret-extent: font`, from the font's ascender to its
-/// descender, hung from the baseline the renderer draws the text on),
+/// ends, how tall it is (a share of the line box, which the renderer centres it on: the whole
+/// box by the tokens),
 /// and the blink as a cycle with stepped fades (the renderer still keeps it solid when the system
 /// asks for no blinking or for reduced motion).
 pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
@@ -28,21 +27,22 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
     let line = t.line_height.unwrap_or(t.size * kit_core::style::NORMAL_LEADING).max(1.0);
     // The selection's highlight is the renderer's: each line's box (kit/docs/caret.md,
     // "Selection"). Its `selection_follows`, a highlight as tall as a caret shorter than the
-    // line (T181), is no longer asked for: the caret is the line box (T207). Over several lines
+    // line (T181), was dropped: the caret is the line box (T207, T042). Over several lines
     // it is one shape, as AppKit draws it: every line the selection runs past the end of goes
-    // to the text's edge, and only the shape's outer corners are rounded (T207).
-    let style = rune::CaretStyle::new()
+    // to the text's edge (T207). Its corners are square ([`selection_look`]).
+    rune::CaretStyle::new()
         .selection_one_shape()
         .width(c.width)
         .radius(c.radius)
         .extent(c.extent.height(t.size, line) / line)
-        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps));
-    // The font the renderer draws `t` with: its ascender and descender per em.
-    let around = rune::text::primary_extents(text_style(t)).and_then(|(asc, desc)| c.extent.around_baseline(t.size, asc, desc));
-    match around {
-        Some((above, below)) => style.baseline(above, below),
-        None => style,
-    }
+        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps))
+}
+
+/// The corners of every selection highlight the renderer draws, in a field and in selectable
+/// text: square (`theme::SELECTION_RADIUS`, T207). The renderer holds it for the whole process,
+/// so it is set before the first frame, by each way a runtime is made.
+pub fn selection_look() {
+    rune::SelectionStyle::set_corner_radius(kit_core::theme::SELECTION_RADIUS);
 }
 
 pub fn spring((d, b): (f32, f32)) -> Spring {
@@ -134,7 +134,10 @@ fn place(e: El, a: &Insets) -> El {
 /// gone about 80 ms into a 250 ms roll and read as not moving at all (the owner,
 /// 2026-12-21: "it should also animate the exiting number"). The two never overlap whatever the
 /// windows: each is offset by its own height, so they are a line apart.
-const ROLL_OUT_WINDOW: (f32, f32) = (0.0, 0.7);
+///
+/// Then earlier (the owner, 2026-12-21: "The fade needs to be still a little earlier."): the
+/// leaving digit fades from the start of its way and is gone at 75% of it.
+const ROLL_OUT_WINDOW: (f32, f32) = (0.25, 1.0);
 /// Where the entering element shows: from 30% of its way in, whole at its place.
 const ROLL_IN_WINDOW: (f32, f32) = (0.3, 1.0);
 
@@ -157,8 +160,10 @@ pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
                     e.blur = 0.0;
                     e.sized_blur = 1.0;
                 }
-                BlurFade::Points(_) => e.blur = b.radius(0.0, 0.0),
+                // By the text's size is made points by the plan (Plan::with_text_size).
+                BlurFade::Points(_) | BlurFade::ByText => e.blur = b.radius(0.0, 0.0),
             }
+            e.blur_trail = p.blur_trail;
         }
     }
     Some(t)
@@ -346,7 +351,11 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
         e = e.radius(r)
     }
     if s.curve == Some(CornerCurve::Continuous) {
-        e = e.continuous_corners()
+        e = e.continuous_corners();
+        // A pill's longer, smoother end (corner-smoothing-*); a smoothing of 0 keeps today's end.
+        if let Some(c) = s.corner_smoothing.filter(|c| c.run > 1.0) {
+            e = e.pill_end(c.run, c.exponent)
+        }
     }
     let border_color = || color(s.bc.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::border(dark)));
     let mut widest = 0.0f32;
@@ -509,6 +518,15 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     e
 }
 
+/// The length of `truncate: "fade"`'s fade in ems of the text's size, as the renderer takes it:
+/// `truncate_fade` points, or 1.5 ems.
+fn fade_em(s: &Style, inh: &Inherited) -> f32 {
+    match s.truncate_fade {
+        Some(pt) => pt.max(0.0) / inh.text_style().size.max(1.0),
+        None => 1.5,
+    }
+}
+
 /// Text properties that do not inherit, and the inherited colour and alignment.
 pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     let c = inh.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
@@ -526,13 +544,7 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
         // One line, clipped across and faded at its end only when it is cut: the end of the
         // text's own direction, so a Hebrew or Arabic title fades at its left. The length is
         // given in points and the renderer takes it in ems of the text's size.
-        Some(Truncate::Fade) => {
-            let size = inh.text_style().size.max(1.0);
-            e = match s.truncate_fade {
-                Some(pt) => e.truncate_fade_width(pt.max(0.0) / size),
-                None => e.truncate_fade(),
-            }
-        }
+        Some(Truncate::Fade) => e = e.truncate_fade_width(fade_em(s, inh)),
         Some(Truncate::Off) | None => {}
     }
     // OpenType features, in one call (a second would replace the first).
@@ -550,7 +562,12 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
         e = e.wrap()
     }
     if let Some(n) = s.lines.filter(|n| *n > 0) {
-        e = e.wrap().max_lines(n)
+        // A clamp with the fade: the last line it keeps fades out at its end when lines were
+        // cut, in place of the ellipsis.
+        e = match s.truncate {
+            Some(Truncate::Fade) => e.wrap().max_lines_fade_width(n, fade_em(s, inh)),
+            _ => e.wrap().max_lines(n),
+        }
     }
     if s.select == Some(true) {
         e = e.selectable(true)
