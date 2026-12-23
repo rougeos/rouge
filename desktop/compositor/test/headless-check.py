@@ -12803,8 +12803,9 @@ STEP_SECONDS = {
     "connections": (7, 7),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3),
-    # T764: not yet measured.
-    "nobody_there": (20, 20),
+    # T764: 15.8 s with each renderer on the remote build machine (7 s of it
+    # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
+    "nobody_there": (17, 17),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
