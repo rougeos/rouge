@@ -33,6 +33,9 @@ Each entry says what changed, and one of:
   was still ending made every value of its family `unknown` again, and a second or so later the app
   had two of them. It is no longer heard once its last watch has ended.
   - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
+  - `player.current` finds the session bus by itself in the same way (T719). With a bus that takes the
+    connection and never answers it now says `noService`, after 3 seconds, and one player that never
+    stops changing no longer keeps the others from showing.
   - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
     it read as "no battery".
 

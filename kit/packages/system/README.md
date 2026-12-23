@@ -97,7 +97,7 @@ characters become a space, the bidirectional controls go, and nothing left is `u
 value changes at most ten times a second: a change after a quiet moment shows at once, and those
 that follow it within 100 ms are held to the end of the 100 ms, the last one winning.
 
-`noService` when there is no session bus. `unknown` while a player is there that the helper has not
+`noService` when there is no session bus, or none that answers. `unknown` while a player is there that the helper has not
 read (it did not answer, or more than 32 are there) and none of those read is playing.
 
 The position is a point in time, not a running count: a new one comes with each change of track,

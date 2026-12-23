@@ -15,8 +15,12 @@ while it does), still when paused, a seek, a storm of seeks held to ten lines a 
 track never with the last one's position, a stream with no length, lengths, positions and rates
 that lie, a position not answered (null in 2 s) or refused, and a seek of a player not shown.
 What a player says in its errors, on the helper's standard error: one line, no control character.
+The start (T719): a bus that comes later, one that takes the connection and never answers, one that
+lets nobody follow it, each said and then found by itself; the input closed at each of these
+moments; a player that says something during every read of it, which holds up no other and is read
+a few times a second at most; and one that leaves and comes back on its connection, read afresh.
 """
-import json, math, os, select, signal, subprocess, sys, tempfile, time
+import json, math, os, select, signal, socket, subprocess, sys, tempfile, time
 
 target = sys.argv[1]
 HELPER = os.path.join(target, "kit-system")
@@ -80,6 +84,7 @@ bus_path = os.path.join(state, "bus")
 daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1",
                          f"--address=unix:path={bus_path}"], capture_output=True, text=True, check=True)
 bus_pid = int(daemon.stdout.split()[1])
+others = []
 address = f"unix:path={bus_path}"
 env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2")
 
@@ -87,12 +92,13 @@ env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2")
 class Fake:
     """A stand-in player, a process of its own."""
 
-    def __init__(self, name, *args, **change):
+    def __init__(self, name, *args, bus=None, **change):
         self.name = name
-        self.proc = subprocess.Popen([FAKE, name, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        its = dict(env, DBUS_SESSION_BUS_ADDRESS=f"unix:path={bus}") if bus else env
+        self.proc = subprocess.Popen([FAKE, name, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=its)
         self.out = Lines(self.proc)
         assert self.out.next() == "fake-player: ready", f"the stand-in {name} did not start"
-        self.calls = []
+        self.calls, self.reads = [], 0
         if change:
             self.tell(change)
 
@@ -102,6 +108,8 @@ class Fake:
         while (line := self.out.next(15.0)) is not None:
             if line.startswith("fake-player: called "):
                 self.calls.append(line.removeprefix("fake-player: called "))
+            elif line == "fake-player: read":
+                self.reads += 1
             elif line == said:
                 return
         raise AssertionError(f"{self.name} did not say {said!r}")
@@ -110,6 +118,8 @@ class Fake:
         while (line := self.out.next(quiet)) is not None:
             if line.startswith("fake-player: called "):
                 self.calls.append(line.removeprefix("fake-player: called "))
+            elif line == "fake-player: read":
+                self.reads += 1
         calls, self.calls = self.calls, []
         return calls
 
@@ -535,6 +545,48 @@ try:
     errors.quit()
     out.drain()
 
+    # A player that says something during every read of it, there before the helper: the others are
+    # shown all the same, at once, and it is read a few times in a row and then twice a second.
+    talker = Fake("talker", status="Paused", title="Talk", sayReads=True, speakAtEachRead=True)
+    t = time.monotonic()
+    other, other_out = start_helper()
+    other_out.json()
+    first = value(other_out.json(4.0))
+    took = time.monotonic() - t
+    report(first and took < 1.0, "one-that-speaks-at-each-read-holds-nobody", f"the first value in {took:.2f} s: {json.dumps(first)}")
+    beta.tell({"status": "Playing"})
+    v, _ = until_value(other_out, lambda v: v["name"] == "Beta" and v["state"] == "playing", 1.0)
+    report(v is not None, "and-another-is-shown", json.dumps(v and v["title"]))
+    talker.called(); talker.reads = 0
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        talker.called(0.05)
+    report(1 <= talker.reads <= 8, "and-it-is-read-at-most-twice-a-second", f"{talker.reads} reads in 3 s")
+    talker.tell({"speakAtEachRead": False, "title": "Quiet", "status": "Playing"})
+    v, _ = until_value(other_out, lambda v: v["title"] == "Quiet" and v["state"] == "playing", 1.0)
+    talker.called(1.0); talker.reads = 0
+    talker.called(1.5)
+    report(v is not None and talker.reads == 0, "and-once-quiet-is-not-read-again", f"{talker.reads} reads in 1.5 s")
+    talker.quit()
+
+    # A player that leaves and comes back on its connection while it is being read: another player,
+    # read afresh, whatever the read begun before still brings.
+    back = Fake("back", "--hold", sayReads=True)
+    time.sleep(0.2)
+    back.called(); before = back.reads
+    back.tell({"leave": True})
+    time.sleep(0.2)
+    back.called(); after = back.reads
+    back.tell({"hold": False})
+    back.tell({"status": "Playing", "title": "Back"})
+    v, _ = until_value(other_out, lambda v: v["title"] == "Back" and v["state"] == "playing", 1.0)
+    # `sayReads` is said once Back is there, so its first read may be before it.
+    report(after - before >= 1 and v and v["name"] == "back", "one-that-comes-back-is-read-afresh", f"{before} read(s), then {after}: {json.dumps(v)}")
+    back.quit()
+    other.stdin.close(); other.wait(2)
+    beta.tell({"status": "Paused"})
+    out.drain()
+
     # The input closed: the helper ends at once.
     t = time.monotonic()
     helper.stdin.close()
@@ -544,10 +596,79 @@ try:
         code = None
     report(code == 0, "ends-with-its-input", f"exit {code} in {time.monotonic() - t:.2f} s")
     beta.quit(); delta.quit()
+
+    # The first connection or the subscription fails, and the bus is right later: said meanwhile, a
+    # write and a watch answered, and the bus found by itself.
+
+    def silent(path):
+        """A bus that takes the connection and never answers. Gives the way to end it."""
+        taker = socket.socket(socket.AF_UNIX)
+        taker.bind(path)
+        taker.listen(16)
+        return taker.close
+
+    def deaf(path):
+        """One that lets nobody follow it."""
+        pid = bus_at(path, '<deny send_destination="org.freedesktop.DBus" send_interface="org.freedesktop.DBus" send_member="AddMatch"/>')
+
+        def end():
+            # Gone, not only told to go: a bus that ends removes its socket's file, which would be
+            # the next one's by then.
+            os.kill(pid, signal.SIGTERM)
+            while os.path.exists(f"/proc/{pid}") and open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[0] != "Z":
+                time.sleep(0.01)
+        return end
+
+    def bus_at(path, rules=""):
+        with open(path + ".conf", "w") as f:
+            f.write(f"""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:path={path}</listen><policy context="default">
+<allow send_destination="*" eavesdrop="true"/><allow receive_sender="*"/><allow own="*"/>{rules}
+</policy></busconfig>""")
+        if os.path.exists(path):
+            os.unlink(path)
+        started = subprocess.run(["dbus-daemon", f"--config-file={path}.conf", "--fork", "--print-pid=1"], capture_output=True, text=True, check=True)
+        others.append(int(started.stdout.split()[0]))
+        return others[-1]
+
+    for name, spoil, said in (("bus-later", lambda path: lambda: None, "noService"), ("bus-that-never-answers", silent, "noService"),
+                              ("bus-that-lets-nobody-follow", deaf, "unknown")):
+        path = os.path.join(state, name)
+        put_right = spoil(path)
+        # Its input closed while it tries the first time.
+        helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
+        out.json()
+        t = time.monotonic()
+        helper.stdin.close()
+        report(helper.wait(2) == 0 and time.monotonic() - t < 1.0, f"{name}-ends-while-it-starts", f"{time.monotonic() - t:.2f} s")
+        helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"})
+        t = time.monotonic()
+        out.json()
+        send(helper, {"watch": ["player.artwork"]})
+        lines = [out.json(5.0), out.json(1.0)]
+        report(lines == [{"source": SOURCE, "state": said}, {"source": "player.artwork", "state": "noService"}] and time.monotonic() - t < 4.5,
+               f"{name}-is-{said}", f"{json.dumps(lines)} in {time.monotonic() - t:.1f} s")
+        send(helper, {"write": SOURCE, "id": 1, "value": {"action": "play", "player": 1}})
+        line = out.json(1.0)
+        report(line == {"source": SOURCE, "write": 1, "result": "unavailable"}, f"{name}-write", json.dumps(line))
+        put_right()
+        bus_at(path)
+        t = time.monotonic()
+        line = out.json(12.0)
+        report(value(line) == NONE, f"{name}-found-by-itself", f"{json.dumps(line and line.get('state'))} {time.monotonic() - t:.1f} s after it was right")
+        late = Fake("late", bus=path, status="Playing", title="Late")
+        v, _ = until_value(out, lambda v: v["title"] == "Late" and v["state"] == "playing")
+        report(v is not None, f"{name}-then-followed", json.dumps(v and v["title"]))
+        late.quit()
+        t = time.monotonic()
+        helper.stdin.close()
+        report(helper.wait(2) == 0 and time.monotonic() - t < 1.0, f"{name}-ends-with-its-input")
 finally:
-    try:
-        os.kill(bus_pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
+    for pid in [bus_pid, *others]:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
 
 sys.exit(1 if failed else 0)
