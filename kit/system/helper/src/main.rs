@@ -6,11 +6,13 @@
 //! standard input. It ends when its standard input is closed (the app ended, or watches nothing
 //! of the family any more), or when a write to its output fails.
 //!
-//! Nothing here polls: between changes every thread sleeps in a read.
+//! Nothing here polls: between changes every thread sleeps. One reading is by the clock, that of
+//! the apps' folders every five minutes (folders.rs).
 mod apps;
 mod artwork;
 mod dump;
 mod entry;
+mod folders;
 mod input;
 mod lines;
 mod player;

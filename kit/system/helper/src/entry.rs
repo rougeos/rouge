@@ -3,7 +3,7 @@
 //!
 //! Any process of the person can write one, so nothing here trusts it: the bytes are read once
 //! from start to end, up to the first group's end, and a line that is not understood is passed
-//! over. The caller bounds the bytes (apps.rs); what comes out is bounded here.
+//! over. The caller bounds the bytes (folders.rs); what comes out is bounded here.
 use crate::player::clean;
 
 /// The longest name given, in characters: a bound on what is sent, not a look.
@@ -17,6 +17,14 @@ pub struct Entry {
     pub name: String,
     /// `StartupWMClass`: the id its windows have, where that is not the file's own.
     pub window_class: Option<String>,
+}
+
+/// What an entry says of its id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Said {
+    App(Entry),
+    /// `Hidden`: the app was removed here, whatever a folder further on says of it.
+    Removed,
 }
 
 /// The languages a name is looked for in, best first, as the specification matches them.
@@ -71,8 +79,8 @@ pub fn is_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= MAX_ID && !id.chars().any(is_taken_out)
 }
 
-/// The entry in `bytes`, if it is an app's and has a name. `Hidden` says that it was removed.
-pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Entry> {
+/// What the entry in `bytes` says, if it is an app's and has a name, or says that it was removed.
+pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Said> {
     let mut is_inside = false;
     let mut is_app = false;
     let mut name: Option<(usize, String)> = None;
@@ -93,7 +101,7 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Entry> {
         let (key, value) = (line[..at].trim_ascii_end(), line[at + 1..].trim_ascii_start());
         match key {
             b"Type" => is_app = value == b"Application",
-            b"Hidden" if value == b"true" => return None,
+            b"Hidden" if value == b"true" => return Some(Said::Removed),
             b"StartupWMClass" => window_class = text(value).filter(|class| is_id(class)),
             _ => {
                 let Some(rank) = languages.rank(key).filter(|rank| name.as_ref().is_none_or(|(best, _)| rank <= best)) else { continue };
@@ -105,7 +113,7 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Entry> {
         }
     }
     let (_, name) = name.filter(|_| is_app)?;
-    Some(Entry { name, window_class })
+    Some(Said::App(Entry { name, window_class }))
 }
 
 /// A value of the type string, its escapes read.
@@ -138,7 +146,14 @@ mod tests {
     use super::*;
 
     fn name(text: &str, locale: &str) -> Option<String> {
-        parse(text.as_bytes(), &Languages::of(locale)).map(|e| e.name)
+        app(text.as_bytes(), locale).map(|e| e.name)
+    }
+
+    fn app(bytes: &[u8], locale: &str) -> Option<Entry> {
+        match parse(bytes, &Languages::of(locale)) {
+            Some(Said::App(entry)) => Some(entry),
+            _ => None,
+        }
     }
 
     const CALENDAR: &str = "# a comment\n\n[Desktop Entry]\nType=Application\nGenericName=Planner\nName=Calendar\nName[fr]=Agenda\n\
@@ -154,7 +169,7 @@ mod tests {
         ] {
             assert_eq!(name(CALENDAR, locale).as_deref(), Some(want), "{locale}");
         }
-        assert_eq!(parse(CALENDAR.as_bytes(), &Languages::default()).unwrap().window_class.as_deref(), Some("calendar-window"));
+        assert_eq!(app(CALENDAR.as_bytes(), "").unwrap().window_class.as_deref(), Some("calendar-window"));
     }
 
     #[test]
@@ -169,13 +184,18 @@ mod tests {
         assert_eq!(with("Type=Application\nName=A"), Some("A".into()));
         for lines in [
             "Type=Link\nName=A", "Name=A", "Type=Application", "Type=Application\nName=", "Type=Application\nName= \\t \n",
-            "Type=Application\nName=A\nHidden=true", "Type=Application\nName[de]=A", "Type=Application\nGenericName=A",
+            "Type=Application\nName[de]=A", "Type=Application\nGenericName=A",
             "Type=Application\nName=\u{202e}\u{2066}", "Type=Application\nName", "[Desktop Entry]\nType=Application\nName=A",
         ] {
             assert_eq!(with(lines), None, "{lines:?}");
         }
         assert_eq!(name("Type=Application\nName=A", ""), None, "no group");
         assert_eq!(name("", ""), None);
+        // Removed, with nothing else said or with all of it.
+        for lines in ["Hidden=true", "Type=Application\nName=A\nHidden=true"] {
+            assert_eq!(parse(format!("[Desktop Entry]\n{lines}").as_bytes(), &Languages::default()), Some(Said::Removed));
+        }
+        assert_eq!(with("Type=Application\nName=A\nHidden=false\n[Other]\nHidden=true"), Some("A".into()));
     }
 
     #[test]
@@ -187,7 +207,7 @@ mod tests {
         }
         // Not UTF-8: that value alone is lost.
         let bytes = b"[Desktop Entry]\nType=Application\nName=Notes\nName[fr]=Caf\xe9\n";
-        assert_eq!(parse(bytes, &Languages::of("fr")).unwrap().name, "Notes");
+        assert_eq!(app(bytes, "fr").unwrap().name, "Notes");
     }
 
     #[test]
@@ -240,7 +260,7 @@ mod tests {
             for _ in 0..r.below(40) {
                 bytes.extend_from_slice(r.pick(&PIECES));
             }
-            let Some(e) = parse(&bytes, &languages) else { continue };
+            let Some(Said::App(e)) = parse(&bytes, &languages) else { continue };
             named += 1;
             assert!(!e.name.is_empty() && e.name.chars().count() <= MAX_NAME && e.name.trim() == e.name, "{:?}", e.name);
             assert_eq!(clean(&e.name, MAX_NAME).as_deref(), Some(&e.name[..]), "clean already");
@@ -264,30 +284,32 @@ mod tests {
             }
             lines.push("Name[fr]=Another");
             let text = lines.join("\n");
-            assert_eq!(parse(text.as_bytes(), &Languages::of("fr")), Some(Entry { name: "Agenda".into(), window_class: Some("w".into()) }), "{text}");
+            assert_eq!(app(text.as_bytes(), "fr"), Some(Entry { name: "Agenda".into(), window_class: Some("w".into()) }), "{text}");
         }
     }
 
     /// The largest files the family reads, each made to be the slowest of its kind: read in well
-    /// under the bound, which is wide for a loaded machine (README.md has the measured times).
+    /// under the bound, which is wide for a loaded machine (README.md has the measured times). Each
+    /// ends with a name, which shows that it was read to its end.
     #[test]
     fn the_worst_files_are_read_in_a_bounded_time() {
         const SIZE: usize = 256 * 1024;
         let head = "[Desktop Entry]\nType=Application\n";
-        let filled = |piece: &str| format!("{head}{}", piece.repeat(SIZE / piece.len()));
-        for (what, text) in [
-            ("a line with no end", filled("x")),
-            ("one name with no end", format!("{head}Name={}", "\\n".repeat(SIZE / 2))),
-            ("names, each better than nothing", filled("Name[fr]=x\n")),
-            ("keys", filled("a=\n")),
-            ("groups before the entry", format!("{}{head}Name=x", "[a]\n".repeat(SIZE / 4))),
-            ("empty lines", filled("\n")),
-            ("zeros", filled("\0")),
+        let filled = |piece: &str| format!("{head}{}\nName=Last\n", piece.repeat(SIZE / piece.len()));
+        for (what, text, want) in [
+            ("a line with no end", filled("x"), "Last"),
+            ("a value with no end", format!("{head}Name={}\nName=Last", "\\n".repeat(SIZE / 2)), "Last"),
+            ("names, each better than nothing", filled("Name[fr]=x\n"), "x"),
+            ("keys", filled("a=\n"), "Last"),
+            ("groups before the entry", format!("{}{head}Name=Last", "[a]\n".repeat(SIZE / 4)), "Last"),
+            ("empty lines", filled("\n"), "Last"),
+            ("zeros", filled("\0"), "Last"),
         ] {
             let t = Instant::now();
-            parse(text.as_bytes(), &Languages::of("fr_FR.UTF-8@euro"));
+            let got = name(&text, "fr_FR.UTF-8@euro");
             let took = t.elapsed();
             println!("entry: {what}: {took:?}");
+            assert_eq!(got.as_deref(), Some(want), "{what}");
             assert!(took < Duration::from_millis(100), "{what}: {took:?}");
         }
     }

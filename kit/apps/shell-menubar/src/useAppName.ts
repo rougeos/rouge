@@ -4,8 +4,9 @@
 // other apps' desktop entries. An id with no name there is shown whole, as the window gave it: its
 // last part alone would let any client's `x.y.Files` read as our Files.
 //
-// While the names are not known (the bar's first moments), nothing for a second, so that an id does
-// not flash before its name; then the id, which is what is left if they never come.
+// In the bar's first second an id with no name yet shows nothing, so that it does not flash before
+// its name: the image's names come first, the other apps' a moment later. Then the id, which is what
+// is left if none comes.
 import { useEffect, useState } from "react";
 import { controller } from "@rouge-kit/react";
 import { apps, useSystemValue } from "@rouge-kit/system";
@@ -15,7 +16,7 @@ import { apps, useSystemValue } from "@rouge-kit/system";
 //
 
 export interface AppNameController {
-  /** Undefined with no app, and for the first second while the names are not known. */
+  /** Undefined with no app, and in the bar's first second while there is no name for it. */
   readonly name: string | undefined;
 }
 
@@ -38,9 +39,6 @@ export const useAppName = controller(function useAppName(appId: string | undefin
     return () => clearTimeout(timer);
   }, []);
 
-  if (installed.kind === "unknown" && !hasWaited) {
-    return { name: undefined };
-  }
   const known = installed.kind === "value" && appId !== undefined ? installed.value.names.get(appId) : undefined;
-  return { name: known ?? appId };
+  return { name: known ?? (hasWaited ? appId : undefined) };
 });

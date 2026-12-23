@@ -144,7 +144,7 @@ def start_bar(feed, zone, n, power, sound, image):
     stand-in server whose state is `sound` and the apps' names from `image`, handed `feed` (one end
     of a socket pair, or None) inheritable, as the compositor hands it."""
     env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
-           "KIT_SYSTEM_IMAGE": image}
+           "KIT_SYSTEM_IMAGE": image, "FLATPAK_SYSTEM_DIR": os.path.join(image, "flatpak")}
     if feed is not None:
         fcntl.fcntl(feed, fcntl.F_SETFD, 0)
         env["ROUGE_SHELL_FEED"] = str(feed)

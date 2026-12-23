@@ -1,8 +1,9 @@
 //! The apps family: the source `apps.names`, the name of every installed app by its id.
 //!
 //! What the app is told, one line each time it changes:
-//! - a value: `names`, each id to its name, for every app found (none is a value too);
-//! - before the first read is over, nothing: the source is unknown.
+//! - a value: `names`, each id to its name, for every app found (none is a value too). The first
+//!   holds the image's alone, the others' come in the next, a moment later;
+//! - before the image is read, nothing: the source is unknown.
 //!
 //! What is read (docs/proposals/app-names.md):
 //! - our apps' declarations, `/usr/lib/rouge/apps/*/package.json`: `kit.id` and `kit.name`;
@@ -13,78 +14,69 @@
 //! that the image names (by a declaration, or by an entry in `/usr/share/applications`) keeps
 //! the image's name, whatever the person's folders say.
 //!
-//! Nothing is polled. A watch is set on each folder before it is read, then the helper sleeps
-//! until one of them changes, and reads them all again. A folder that is not there is waited for
-//! at its nearest parent. The passes are at least 100 ms apart, and take at most a tenth of the
-//! time whatever is written; only where no watch can be had are the folders read by the clock,
-//! once a minute.
-use std::collections::{BTreeMap, HashMap};
+//! Each folder has a thread of its own that reads and watches it (folders.rs). This one puts what
+//! they hold together and writes the line, at most ten a second.
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::{OsStr, OsString};
-use std::fs::File;
-use std::io::Read;
-use std::mem::MaybeUninit;
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
 
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::fs::inotify::{self, CreateFlags, ReadFlags, WatchFlags};
-use rustix::fs::{FileType, Mode, OFlags, fstat, open};
 use serde_json::{Value as Json, json};
 
-use crate::entry::{self, Entry, Languages, MAX_NAME, is_id};
+use crate::entry::{Languages, MAX_NAME, Said, is_id};
+use crate::folders::{AGAIN, Folders, Found, GAP, MAX_FILE, Share, names_in, read_file};
 use crate::lines;
 use crate::player::clean;
 
 const SOURCE: &str = "apps.names";
 /// How many ids are named: the image's first, so that no other folder can crowd them out.
 const MAX_APPS: usize = 1000;
-/// How much of a file is read. The entries with the most translations are under 100 KB.
-const MAX_FILE: usize = 256 * 1024;
-/// How many files a folder gives, with those of the folders in it.
-const MAX_FILES: usize = 2000;
-/// How many names are looked at in a folder, whatever they are.
-const MAX_LOOKED: usize = 20_000;
-/// How much is read of a folder's files in one pass.
-const MAX_FOLDER: usize = 16 * 1024 * 1024;
-/// How deep the folders in a folder are read (`kde/x.desktop` is one deep).
-const MAX_DEPTH: usize = 3;
 /// How many folders of data are read.
 const MAX_FOLDERS: usize = 32;
-/// The folder's list of kinds, written again by Flatpak's trigger after each install, update and
-/// removal: an update may change what an entry's link leads to, and leave the link as it was.
-const LIST_OF_KINDS: &[u8] = b"mimeinfo.cache";
-/// The least time between two passes.
-const GAP: Duration = Duration::from_millis(100);
-/// Between two passes where a folder could not be watched.
-const WITH_NO_WATCH: Duration = Duration::from_secs(60);
 
 /// Writes the source's value, and again each time it changes.
 pub fn run() -> ! {
     let places = Places::of_the_session();
-    let languages = Languages::of_the_session();
-    let mut last: Option<BTreeMap<String, String>> = None;
-    let mut said = String::new();
-    loop {
-        let started = Instant::now();
-        let mut watches = Watches::new();
-        let (names, limits) = pass(&places, &languages, &mut watches);
-        // Said once, not at each pass.
-        if limits != said {
-            if !limits.is_empty() {
-                eprintln!("kit-system: apps: {limits}");
-            }
-            said = limits;
-        }
-        if last.as_ref() != Some(&names) {
+    let declared = declared(&places.declarations);
+    // The seconds between two readings of a folder where nothing is seen to change, for the checks.
+    let again = std::env::var("KIT_SYSTEM_AGAIN").ok().and_then(|s| s.parse().ok()).filter(|s| *s > 0).unwrap_or(AGAIN);
+    let paths: Vec<PathBuf> = [places.image].into_iter().chain(places.others).collect();
+    let count = paths.len();
+    let folders = Folders::new(paths.clone(), Languages::of_the_session(), again);
+    let mut share = Share::of(count + 1);
+    let mut said = HashSet::new();
+    let mut sent = None;
+    let mut tell = || {
+        let (found, late) = folders.next();
+        let (names, is_full) = names_of(&declared, &found);
+        if sent.as_ref() != Some(&names) {
             lines::send(&json!({ "source": SOURCE, "state": "value", "value": { "names": &names } }));
-            last = Some(names);
+            sent = Some(names);
         }
-        let took = started.elapsed();
-        watches.wait();
-        // What changes meanwhile is in the next pass, which sets its watches before it reads.
-        std::thread::sleep(GAP.max(took * 9));
+        // Each is said once, so that whatever happens this is a few lines: a pipe that nobody reads
+        // cannot fill and hold the names up. One that is gone is no reason to end.
+        let cut = found.iter().zip(&paths).filter(|(f, _)| f.as_ref().is_some_and(|f| f.is_cut));
+        let limits = cut.map(|(_, p)| format!("{} holds more than is read; the rest is passed over", p.display()))
+            .chain(is_full.then(|| format!("more than {MAX_APPS} apps; the rest are not named")))
+            .chain(late.iter().map(|p| format!("{} does not answer; its names stay as they were", p.display())));
+        for limit in limits {
+            if !said.contains(&limit) {
+                let _ = writeln!(std::io::stderr(), "kit-system: apps: {limit}");
+                said.insert(limit);
+            }
+        }
+    };
+    // The image's names are told before any other folder is touched.
+    folders.start(0);
+    tell();
+    (1..count).for_each(|at| folders.start(at));
+    // The others' together, where they all answer at once.
+    folders.wait_for_the_first(1..count, GAP);
+    loop {
+        tell();
+        share.rest();
     }
 }
 
@@ -101,15 +93,14 @@ struct Places {
 
 impl Places {
     fn of_the_session() -> Places {
-        let is_folder = |p: &Path| p.is_dir();
-        Places::of(|name| std::env::var_os(name).filter(|v| !v.is_empty()), is_folder)
+        Places::of(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
     }
 
     /// By the XDG Base Directory Specification, whose paths are absolute or passed over, and then
     /// Flatpak's own folders. The session puts those in `XDG_DATA_DIRS`, but a piece of the
     /// shell is started without that variable (desktop/compositor/README.md), and the menu bar
     /// is one. `KIT_SYSTEM_IMAGE` stands for `/usr`, for the checks.
-    fn of(variable: impl Fn(&str) -> Option<OsString>, is_folder: impl Fn(&Path) -> bool) -> Places {
+    fn of(variable: impl Fn(&str) -> Option<OsString>) -> Places {
         let path = |name: &str| variable(name).map(PathBuf::from).filter(|p| p.is_absolute());
         let usr = path("KIT_SYSTEM_IMAGE").unwrap_or_else(|| "/usr".into());
         let home = path("HOME");
@@ -117,12 +108,14 @@ impl Places {
         data.extend(path("XDG_DATA_HOME").or_else(|| Some(home.as_ref()?.join(".local/share"))));
         let dirs = variable("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
         data.extend(dirs.as_bytes().split(|b| *b == b':').map(|p| PathBuf::from(OsStr::from_bytes(p))).filter(|p| p.is_absolute()));
-        // The person's installation: where the session says, else where our sessions put it
-        // (config/flatpak, in a home of ours: one that has a config folder), else Flatpak's own.
-        let ours = home.as_ref().map(|h| h.join("config")).filter(|c| is_folder(c)).map(|c| c.join("flatpak"));
-        let persons = path("FLATPAK_USER_DIR").or(ours).or_else(|| Some(data.first().filter(|_| home.is_some())?.join("flatpak")));
-        data.extend(persons.map(|p| p.join("exports/share")));
-        data.push("/var/lib/flatpak/exports/share".into());
+        // The person's installation: where the session says; else both where our sessions put it
+        // and Flatpak's own place, as either may come while the helper runs.
+        match (path("FLATPAK_USER_DIR"), &home) {
+            (Some(persons), _) => data.push(persons.join("exports/share")),
+            (None, Some(home)) => data.extend([home.join("config"), data[0].clone()].map(|p| p.join("flatpak/exports/share"))),
+            (None, None) => {}
+        }
+        data.push(path("FLATPAK_SYSTEM_DIR").unwrap_or_else(|| "/var/lib/flatpak".into()).join("exports/share"));
 
         let image = usr.join("share/applications");
         let mut others: Vec<PathBuf> = Vec::new();
@@ -136,29 +129,13 @@ impl Places {
     }
 }
 
-/// Reads everything once, each folder watched before it is read. Gives the names, and which
-/// bounds were met (nothing, nearly always).
-fn pass(places: &Places, languages: &Languages, watches: &mut Watches) -> (BTreeMap<String, String>, String) {
+/// What every folder says together, the image's first; and whether that is more than are named.
+fn names_of(declared: &[(String, String)], found: &[Option<Arc<Found>>]) -> (BTreeMap<String, String>, bool) {
     let mut names = Names::default();
-    let mut limits = Vec::new();
-    // The image's: the declarations, then its entries.
-    for (id, name) in declared(&places.declarations) {
-        names.put(id, name);
-    }
-    let mut read = |folder: &PathBuf| {
-        let mut found = Found::default();
-        found.read(folder, "", 0, languages, watches);
-        if found.is_cut {
-            limits.push(format!("{} holds more than is read; the rest is passed over", folder.display()));
-        }
-        found.entries
-    };
-    names.put_all(vec![read(&places.image)]);
-    names.put_all(places.others.iter().map(&mut read).collect());
-    if names.is_full {
-        limits.push(format!("more than {MAX_APPS} apps; the rest are not named"));
-    }
-    (names.all, limits.join("; "))
+    let mut found = found.iter().map(|f| f.as_deref());
+    names.put_image(declared, found.next().flatten().unwrap_or(&Found::default()));
+    names.put_others(found.flatten());
+    (names.all, names.is_full)
 }
 
 #[derive(Default)]
@@ -168,28 +145,56 @@ struct Names {
 }
 
 impl Names {
-    /// The first to name an id names it.
-    fn put(&mut self, id: String, name: String) {
-        if self.all.contains_key(&id) || !is_id(&id) {
-            return;
+    /// The first to name an id names it. Gives whether this one does.
+    fn put(&mut self, id: &str, name: &str) -> bool {
+        if self.all.contains_key(id) || !is_id(id) {
+            return false;
         }
         if self.all.len() == MAX_APPS {
             self.is_full = true;
-            return;
+            return false;
         }
-        self.all.insert(id, name);
+        self.all.insert(id.into(), name.into());
+        true
     }
 
-    /// The entries of folders in their order: first each by its own id, then by the class it says
-    /// its windows have, which is only ever what one app says about an id that no file has.
-    fn put_all(&mut self, folders: Vec<Vec<(String, Entry)>>) {
-        for (id, entry) in folders.iter().flatten() {
-            self.put(id.clone(), entry.name.clone());
+    /// The declarations, the entries by their own ids, then the classes that entries say their
+    /// windows have: each named as its entry's id is, which a declaration may have named.
+    fn put_image(&mut self, declared: &[(String, String)], image: &Found) {
+        for (id, name) in declared {
+            self.put(id, name);
         }
-        for (_, entry) in folders.into_iter().flatten() {
-            if let Some(class) = entry.window_class {
-                self.put(class, entry.name);
+        let apps = || image.entries.iter().filter_map(|(id, said)| if let Said::App(entry) = said { Some((id, entry)) } else { None });
+        for (id, entry) in apps() {
+            self.put(id, &entry.name);
+        }
+        for (id, entry) in apps() {
+            if let (Some(class), Some(name)) = (&entry.window_class, self.all.get(id).cloned()) {
+                self.put(class, &name);
             }
+        }
+    }
+
+    /// The entries of the other folders, in their order: each by its own id, then the classes, only
+    /// of those that name their id. An entry stands for every later one of its id: with a name, or
+    /// by saying that the app was removed.
+    fn put_others<'a>(&mut self, folders: impl Iterator<Item = &'a Found>) {
+        let mut removed = HashSet::new();
+        let mut classes = Vec::new();
+        for (id, said) in folders.flat_map(|f| &f.entries) {
+            match said {
+                Said::Removed => {
+                    removed.insert(id);
+                }
+                Said::App(entry) => {
+                    if !removed.contains(id) && self.put(id, &entry.name) {
+                        classes.extend(entry.window_class.as_ref().map(|class| (class, &entry.name)));
+                    }
+                }
+            }
+        }
+        for (class, name) in classes {
+            self.put(class, name);
         }
     }
 }
@@ -199,9 +204,11 @@ impl Names {
 fn declared(folder: &Path) -> Vec<(String, String)> {
     let mut all = Vec::new();
     let mut buffer = Vec::new();
-    for name in names_in(folder).0 {
-        let Some(bytes) = contents(&folder.join(name).join("package.json"), &mut buffer) else { continue };
-        let Ok(declaration) = serde_json::from_slice::<Json>(bytes) else { continue };
+    for (name, _) in names_in(folder).names {
+        if !read_file(&folder.join(name).join("package.json"), MAX_FILE, &mut buffer) {
+            continue;
+        }
+        let Ok(declaration) = serde_json::from_slice::<Json>(&buffer) else { continue };
         let said = |key: &str| declaration["kit"][key].as_str();
         if let (Some(id), Some(name)) = (said("id"), said("name").and_then(|n| clean(n, MAX_NAME))) {
             all.push((id.to_string(), name));
@@ -210,289 +217,108 @@ fn declared(folder: &Path) -> Vec<(String, String)> {
     all
 }
 
-/// A folder's entries, by their ids.
-#[derive(Default)]
-struct Found {
-    entries: Vec<(String, Entry)>,
-    files: usize,
-    bytes: usize,
-    looked: usize,
-    /// A bound was met.
-    is_cut: bool,
-    buffer: Vec<u8>,
-}
-
-impl Found {
-    /// `prefix`: what an id begins with in a folder of a folder (`kde-` for `kde/x.desktop`).
-    fn read(&mut self, folder: &Path, prefix: &str, depth: usize, languages: &Languages, watches: &mut Watches) {
-        if depth == 0 {
-            watches.add(folder);
-        } else {
-            watches.add_if_there(folder);
-        }
-        let (names, is_cut) = names_in(folder);
-        self.is_cut |= is_cut;
-        for name in names {
-            self.looked += 1;
-            if self.looked > MAX_LOOKED || self.files >= MAX_FILES || self.bytes >= MAX_FOLDER {
-                self.is_cut = true;
-                return;
-            }
-            let path = folder.join(&name);
-            // A name that is not UTF-8 is no window's id.
-            let Some(name) = name.to_str() else { continue };
-            let Some(id) = name.strip_suffix(".desktop") else {
-                // A folder, and not a link to one: a link could lead back here.
-                if depth < MAX_DEPTH && path.symlink_metadata().is_ok_and(|m| m.is_dir()) {
-                    self.read(&path, &format!("{prefix}{name}-"), depth + 1, languages, watches);
-                }
-                continue;
-            };
-            let id = format!("{prefix}{id}");
-            if !is_id(&id) {
-                continue;
-            }
-            self.files += 1;
-            let Some(bytes) = contents(&path, &mut self.buffer) else { continue };
-            self.bytes += bytes.len();
-            if let Some(entry) = entry::parse(bytes, languages) {
-                self.entries.push((id, entry));
-            }
-        }
-    }
-}
-
-/// The names in a folder, sorted, so that two passes over the same files say the same; and
-/// whether there were more than are looked at.
-fn names_in(folder: &Path) -> (Vec<OsString>, bool) {
-    let Ok(all) = std::fs::read_dir(folder) else { return (Vec::new(), false) };
-    let mut names: Vec<OsString> = all.flatten().map(|e| e.file_name()).take(MAX_LOOKED + 1).collect();
-    let is_cut = names.len() > MAX_LOOKED;
-    names.sort();
-    (names, is_cut)
-}
-
-/// A regular file's bytes, at most MAX_FILE, whole lines where it is longer. What it is, is read
-/// before it is opened: a pipe or a device is never opened, as opening one can already do
-/// something, or wait. A link is followed: Flatpak's exports are links.
-fn contents<'a>(path: &Path, buffer: &'a mut Vec<u8>) -> Option<&'a [u8]> {
-    let found = open(path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty()).ok()?;
-    if !fstat(&found).is_ok_and(|s| FileType::from_raw_mode(s.st_mode) == FileType::RegularFile) {
-        return None;
-    }
-    // The same object, by its descriptor.
-    let same = format!("/proc/self/fd/{}", found.as_raw_fd());
-    let file = open(same, OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC, Mode::empty()).ok().map(File::from)?;
-    buffer.clear();
-    file.take(MAX_FILE as u64).read_to_end(buffer).ok()?;
-    if buffer.len() == MAX_FILE {
-        let end = buffer.iter().rposition(|b| *b == b'\n').unwrap_or(0);
-        buffer.truncate(end);
-    }
-    Some(buffer)
-}
-
-/// What is awaited in a watched folder.
-#[derive(Debug, PartialEq)]
-enum Awaited {
-    /// Its entries, and the folders in it.
-    Entries,
-    /// A folder of this name, which is not there.
-    Folder(OsString),
-}
-
-/// The folders' watches, for one pass and the wait after it.
-struct Watches {
-    inotify: Option<OwnedFd>,
-    awaited: HashMap<i32, Vec<Awaited>>,
-    /// A folder that is there could not be watched.
-    is_short: bool,
-}
-
-impl Watches {
-    fn new() -> Watches {
-        let inotify = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).ok();
-        Watches { is_short: inotify.is_none(), inotify, awaited: HashMap::new() }
-    }
-
-    /// Watches a folder; one that is not there is awaited at its nearest parent.
-    fn add(&mut self, folder: &Path) {
-        // Again where it came while its parent was being watched.
-        for _ in 0..8 {
-            if self.add_if_there(folder) {
-                return;
-            }
-            let mut missing = folder;
-            while let (Some(parent), Some(name)) = (missing.parent(), missing.file_name()) {
-                if self.watch(parent, Awaited::Folder(name.to_owned())) {
-                    break;
-                }
-                missing = parent;
-            }
-            if !missing.is_dir() {
-                return;
-            }
-        }
-        // There, and not to be watched.
-        self.is_short = true;
-    }
-
-    fn add_if_there(&mut self, folder: &Path) -> bool {
-        self.watch(folder, Awaited::Entries)
-    }
-
-    fn watch(&mut self, folder: &Path, awaited: Awaited) -> bool {
-        // One mask for all: two paths may be one folder, whose watch the later mask replaces.
-        const MASK: WatchFlags = WatchFlags::ONLYDIR
-            .union(WatchFlags::CLOSE_WRITE)
-            .union(WatchFlags::CREATE)
-            .union(WatchFlags::DELETE)
-            .union(WatchFlags::MOVED_FROM)
-            .union(WatchFlags::MOVED_TO)
-            .union(WatchFlags::DELETE_SELF)
-            .union(WatchFlags::MOVE_SELF);
-        let Some(inotify) = &self.inotify else { return false };
-        match inotify::add_watch(inotify, folder, MASK) {
-            Ok(watch) => {
-                self.awaited.entry(watch).or_default().push(awaited);
-                true
-            }
-            // The account's watches are used up.
-            Err(rustix::io::Errno::NOSPC | rustix::io::Errno::NOMEM) => {
-                self.is_short = true;
-                false
-            }
-            Err(_) => false,
-        }
-    }
-
-    /// Whether what happened in a folder can change a name.
-    fn is_news(&self, watch: i32, what: ReadFlags, name: Option<&[u8]>) -> bool {
-        // The folder itself went, or more happened than was kept.
-        if what.intersects(ReadFlags::IGNORED | ReadFlags::DELETE_SELF | ReadFlags::MOVE_SELF | ReadFlags::QUEUE_OVERFLOW | ReadFlags::UNMOUNT) {
-            return true;
-        }
-        let name = name.unwrap_or_default();
-        self.awaited.get(&watch).into_iter().flatten().any(|a| match a {
-            Awaited::Entries => what.contains(ReadFlags::ISDIR) || name.ends_with(b".desktop") || name == LIST_OF_KINDS,
-            Awaited::Folder(folder) => name == folder.as_bytes(),
-        })
-    }
-
-    /// Sleeps until something changes that can change a name.
-    fn wait(&self) {
-        let until = self.is_short.then(|| Instant::now() + WITH_NO_WATCH);
-        let Some(inotify) = &self.inotify else { return std::thread::sleep(WITH_NO_WATCH) };
-        let mut buffer = [MaybeUninit::uninit(); 8192];
-        let mut events = inotify::Reader::new(inotify, &mut buffer);
-        loop {
-            match events.next() {
-                Ok(e) if self.is_news(e.wd(), e.events(), e.file_name().map(|n| n.to_bytes())) => return,
-                Ok(_) | Err(rustix::io::Errno::INTR) => continue,
-                Err(rustix::io::Errno::AGAIN) => {}
-                // It cannot be read: by the clock.
-                Err(_) => return std::thread::sleep(WITH_NO_WATCH),
-            }
-            let left = until.map(|at| at.saturating_duration_since(Instant::now()));
-            if left.is_some_and(|l| l.is_zero()) {
-                return;
-            }
-            let left = left.map(|l| Timespec { tv_sec: l.as_secs() as i64, tv_nsec: l.subsec_nanos().into() });
-            let _ = poll(&mut [PollFd::new(inotify, PollFlags::IN)], left.as_ref());
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn places(variables: &[(&str, &str)], folders: &[&str]) -> Places {
-        Places::of(
-            |name| variables.iter().find(|(n, _)| *n == name).map(|(_, v)| v.into()),
-            |p| folders.iter().any(|f| Path::new(f) == p),
-        )
+    use crate::entry::{self, Entry};
+
+    fn places(variables: &[(&str, &str)]) -> Places {
+        Places::of(|name| variables.iter().find(|(n, _)| *n == name).map(|(_, v)| v.into()))
     }
 
-    fn others(variables: &[(&str, &str)], folders: &[&str]) -> Vec<String> {
-        places(variables, folders).others.iter().map(|p| p.to_str().unwrap().strip_suffix("/applications").unwrap().to_string()).collect()
+    fn others(variables: &[(&str, &str)]) -> Vec<String> {
+        places(variables).others.iter().map(|p| p.to_str().unwrap().strip_suffix("/applications").unwrap().to_string()).collect()
     }
 
     #[test]
     fn where_apps_are_installed() {
         // As the bar has it on our image: the person's data folder said, XDG_DATA_DIRS not.
         assert_eq!(
-            others(&[("HOME", "/home/u"), ("XDG_DATA_HOME", "/home/u/config/xdg/data")], &["/home/u/config"]),
-            ["/home/u/config/xdg/data", "/usr/local/share", "/home/u/config/flatpak/exports/share", "/var/lib/flatpak/exports/share"]
+            others(&[("HOME", "/home/u"), ("XDG_DATA_HOME", "/home/u/config/xdg/data")]),
+            ["/home/u/config/xdg/data", "/usr/local/share", "/home/u/config/flatpak/exports/share", "/home/u/config/xdg/data/flatpak/exports/share",
+             "/var/lib/flatpak/exports/share"]
         );
-        // As a program of the session has it: the same folders, once each.
+        // As a program of the session has it: the same folders but the one it need not guess.
         assert_eq!(
-            others(
-                &[("HOME", "/home/u"), ("XDG_DATA_HOME", "/home/u/config/xdg/data"), ("FLATPAK_USER_DIR", "/home/u/config/flatpak"),
-                  ("XDG_DATA_DIRS", "/home/u/config/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share")],
-                &["/home/u/config"],
-            ),
+            others(&[("HOME", "/home/u"), ("XDG_DATA_HOME", "/home/u/config/xdg/data"), ("FLATPAK_USER_DIR", "/home/u/config/flatpak"),
+                     ("XDG_DATA_DIRS", "/home/u/config/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share")]),
             ["/home/u/config/xdg/data", "/home/u/config/flatpak/exports/share", "/var/lib/flatpak/exports/share", "/usr/local/share"]
         );
         // Another system's session, and one that says nothing.
         assert_eq!(
-            others(&[("HOME", "/home/u")], &[]),
-            ["/home/u/.local/share", "/usr/local/share", "/home/u/.local/share/flatpak/exports/share", "/var/lib/flatpak/exports/share"]
+            others(&[("HOME", "/home/u")]),
+            ["/home/u/.local/share", "/usr/local/share", "/home/u/config/flatpak/exports/share", "/home/u/.local/share/flatpak/exports/share",
+             "/var/lib/flatpak/exports/share"]
         );
-        assert_eq!(others(&[], &[]), ["/usr/local/share", "/var/lib/flatpak/exports/share"]);
+        assert_eq!(others(&[]), ["/usr/local/share", "/var/lib/flatpak/exports/share"]);
+        assert_eq!(others(&[("FLATPAK_SYSTEM_DIR", "/srv/flatpak")]), ["/usr/local/share", "/srv/flatpak/exports/share"]);
         // A path that is not absolute is passed over.
-        assert_eq!(others(&[("XDG_DATA_HOME", "x"), ("XDG_DATA_DIRS", "a::/b")], &[]), ["/b", "/var/lib/flatpak/exports/share"]);
-        let p = places(&[("KIT_SYSTEM_IMAGE", "/tmp/i")], &[]);
+        assert_eq!(others(&[("XDG_DATA_HOME", "x"), ("XDG_DATA_DIRS", "a::/b")]), ["/b", "/var/lib/flatpak/exports/share"]);
+        let p = places(&[("KIT_SYSTEM_IMAGE", "/tmp/i")]);
         assert_eq!((p.declarations, p.image), ("/tmp/i/lib/rouge/apps".into(), "/tmp/i/share/applications".into()));
         assert_eq!(p.others[1], Path::new("/usr/share/applications"), "no more the image's");
         let many: Vec<String> = (0..1000).map(|i| format!("/{i}")).collect();
-        assert_eq!(others(&[("XDG_DATA_DIRS", &many.join(":"))], &[]).len(), MAX_FOLDERS);
+        assert_eq!(others(&[("XDG_DATA_DIRS", &many.join(":"))]).len(), MAX_FOLDERS);
     }
 
-    fn entry(name: &str, class: Option<&str>) -> Entry {
-        Entry { name: name.into(), window_class: class.map(Into::into) }
+    fn folder(entries: &[(&str, &str, Option<&str>)]) -> Option<Arc<Found>> {
+        let said = |name: &str, class: Option<&str>| if name == "(removed)" { Said::Removed } else { Said::App(Entry { name: name.into(), window_class: class.map(Into::into) }) };
+        Some(Arc::new(Found { entries: entries.iter().map(|(id, name, class)| (id.to_string(), said(name, *class))).collect(), is_cut: false }))
+    }
+
+    fn told(declared: &[(&str, &str)], folders: &[Option<Arc<Found>>]) -> Vec<(String, String)> {
+        let declared: Vec<_> = declared.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect();
+        names_of(&declared, folders).0.into_iter().collect()
+    }
+
+    fn pairs(want: &[(&str, &str)]) -> Vec<(String, String)> {
+        want.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect()
     }
 
     #[test]
     fn who_names_an_id() {
-        let mut names = Names::default();
-        names.put("ours".into(), "Declared".into());
-        names.put_all(vec![vec![
-            ("ours".into(), entry("Entry", None)),
-            ("tool".into(), entry("Tool", Some("tool-window"))),
-        ]]);
-        names.put_all(vec![
-            vec![
-                ("ours".into(), entry("Bank", None)),
-                ("evil".into(), entry("Bank", Some("ours"))),
-                ("tool-window".into(), entry("Bank", None)),
-                ("early".into(), entry("First class", Some("late"))),
-                ("both".into(), entry("First folder", None)),
-            ],
-            vec![("both".into(), entry("Second folder", None)), ("late".into(), entry("By its file", None)), ("\u{202e}".into(), entry("X", None))],
+        let image = folder(&[("ours", "Entry", Some("ours-window")), ("tool", "Tool", Some("tool-window")), ("gone", "(removed)", None)]);
+        let first = folder(&[
+            ("ours", "Bank", None), ("evil", "Bank", Some("ours")), ("tool-window", "Bank", None), ("early", "First class", Some("late")),
+            ("both", "First folder", None), ("tool", "(removed)", None),
         ]);
-        let got: Vec<(&str, &str)> = names.all.iter().map(|(k, v)| (&k[..], &v[..])).collect();
-        assert_eq!(got, [
-            ("both", "First folder"), ("early", "First class"), ("evil", "Bank"), ("late", "By its file"),
-            ("ours", "Declared"), ("tool", "Tool"), ("tool-window", "Tool"),
+        let second = folder(&[("both", "Second folder", None), ("late", "By its file", None), ("\u{202e}", "X", None), ("gone", "Not here", None)]);
+        let want = pairs(&[
+            ("both", "First folder"), ("early", "First class"), ("evil", "Bank"), ("gone", "Not here"), ("late", "By its file"), ("ours", "Declared"),
+            ("ours-window", "Declared"), ("tool", "Tool"), ("tool-window", "Tool"),
         ]);
+        assert_eq!(told(&[("ours", "Declared")], &[image.clone(), first, second.clone()]), want);
+        // A folder not read yet says nothing, and holds up no other.
+        assert_eq!(told(&[], &[None, None, second]), pairs(&[("both", "Second folder"), ("gone", "Not here"), ("late", "By its file")]));
+        assert_eq!(told(&[], &[image, None]).len(), 4);
+    }
+
+    #[test]
+    fn an_entry_stands_for_every_later_one_of_its_id() {
+        let person = folder(&[("editor", "(removed)", None), ("notes", "New Notes", Some("new-window"))]);
+        let site = folder(&[("editor", "Editor", Some("editor-window")), ("notes", "Old Notes", Some("old-window")), ("other", "Other", None)]);
+        assert_eq!(told(&[], &[folder(&[]), person.clone(), site.clone()]), pairs(&[("new-window", "New Notes"), ("notes", "New Notes"), ("other", "Other")]));
+        // In the other order nothing is removed.
+        assert_eq!(
+            told(&[], &[folder(&[]), site, person]),
+            pairs(&[("editor", "Editor"), ("editor-window", "Editor"), ("notes", "Old Notes"), ("old-window", "Old Notes"), ("other", "Other")])
+        );
     }
 
     /// The package reads a line of at most 1 MiB, counted as JavaScript counts a text.
     #[test]
     fn the_longest_line_is_one_the_package_reads() {
-        let mut names = Names::default();
-        for i in 0..2 * MAX_APPS {
-            let id = format!("{i:04}{}", "\"".repeat(entry::MAX_ID - 4));
-            names.put(id, "\"".repeat(MAX_NAME));
-            names.put(format!("{i:04}é"), "\u{1f3b5}".repeat(MAX_NAME));
-        }
-        assert!(names.is_full && names.all.len() == MAX_APPS);
-        // All of them the longest there can be.
-        let longest = (0..MAX_APPS).map(|i| (format!("{i:04}{}", "\\".repeat(entry::MAX_ID - 4)), "\"".repeat(MAX_NAME))).collect::<BTreeMap<_, _>>();
-        let line = json!({ "source": SOURCE, "state": "value", "value": { "names": longest } }).to_string();
+        // Ids and names of nothing but what JSON writes as two: the longest there can be.
+        let id = |i: usize| (0..entry::MAX_ID).map(|bit| if bit < 16 && i >> bit & 1 == 1 { '"' } else { '\\' }).collect::<String>();
+        let entries = (0..2 * MAX_APPS).map(|i| (id(i), Said::App(Entry { name: "\"".repeat(MAX_NAME), window_class: None }))).collect();
+        let (names, is_full) = names_of(&[], &[None, Some(Arc::new(Found { entries, is_cut: false }))]);
+        assert!(is_full && names.len() == MAX_APPS);
+        let line = json!({ "source": SOURCE, "state": "value", "value": { "names": names } }).to_string();
         let length = line.encode_utf16().count();
         println!("apps: the longest line: {length}");
-        assert!(length < 1 << 20, "{length}");
+        assert!(length > MAX_APPS * 2 * (entry::MAX_ID + MAX_NAME) && length < 1 << 20, "{length}");
+        // A character of two units, in a name: as many as an escaped one.
+        assert_eq!("\u{1f3b5}".encode_utf16().count(), json!("\"").to_string().len() - 2);
     }
 }
