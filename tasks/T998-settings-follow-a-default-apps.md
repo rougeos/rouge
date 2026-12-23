@@ -1,12 +1,11 @@
 ---
 id: T998
 title: Settings — Follow a Default Apps invitation without changing a preference
-status: in-progress
+status: done
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:22Z
-blocked: Awaiting the Kit train on both Linux targets and coordinator landing.
+updated: 2026-12-23T23:18Z
 parent: T645
 ---
 
@@ -20,7 +19,7 @@ Prepare the smallest reusable nonvisual logic in the Settings app with controlle
 
 - [x] Exercise both a first and subsequent request. Handle a missing or unknown kind, another page, a slow earlier answer, repeated requests and a saved app that disappeared. Never display caller text or write a preference on receipt.
 - [x] Verify the known choice with the public Kit types. Compare the meanings of unavailable, unreadable, implicit and explicit choices with Files. Route missing Kit support before adding any workaround.
-- [ ] Review the nonvisual work and check both Linux targets before landing any code. Leave real launches, interaction and restart checks in T645.
+- [x] Review the nonvisual work and check both Linux targets before landing any code. Leave real launches, interaction and restart checks in T645.
 
 ## Log
 
@@ -47,3 +46,11 @@ Prepare the smallest reusable nonvisual logic in the Settings app with controlle
 - 2026-12-23T19:44Z Verified the signed commit b5791ba6a matches the reviewed diff and sent it to Kit for a joint Linux run. T645 will connect the actual lookup when T999 is available.
 - 2026-12-23T19:48Z Kit confirmed b5791ba6a is on the list for the fifth joint run.
 - 2026-12-23T20:22Z Reviewed Kit’s joint branch at c2c449a1d. The patch in ff936768e matches the signed Apps change byte for byte. The combined Linux checks and landing are still ahead.
+- 2026-12-23T23:18Z On main in 2b8f9c214. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 35 Settings tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The landing subject says T1004. Verified the patch against the reviewed change for T998.
+- 2026-12-23T23:18Z checked: Review the nonvisual work and check both Linux targets before landing any code. Leave real launches, interaction and restart checks in T645.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Settings receives a Default Apps invitation without changing the preference. Navigation retires earlier invitations. Installed launches remain in T645.

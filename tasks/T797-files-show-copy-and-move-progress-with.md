@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:33Z
+updated: 2026-12-23T23:06Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
@@ -79,3 +79,5 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T20:18Z T1018 found two calculations in the design branch that must stay out of production. Keep the T962 meter on main. Use the queue total across all jobs and combinedRate for just the rows shown together, excluding separate windows. A zero-byte copy must neither hide another job’s speed nor show Measuring on its own. The canvas still uses sample jobs.
 - 2026-12-23T20:30Z The T1024 trial exercised the real copy and move operations. When the proposed alternative was already taken, the queue returned a fresh conflict. Keep the source name separate from targetName when showing the attempted and completed destination. The sample changes the original name.
 - 2026-12-23T20:33Z In T1024 the exact byte name and the escaped text both named legal, different files. The same question could also offer two names before a queue retry. T1027 will share one current proposal across windows and ignore answers withdrawn before a retry.
+- 2026-12-23T23:06Z T1096 verified the shared meter in four runs. Use the all-job reading for the total. For a group, exclude the jobs in separate windows. Each separate window reads only its own job.
+  - Closing the browser preserved the displayed group rates in the headless trial. Slow writes were paced. Real window handoff and a slow device remain open.

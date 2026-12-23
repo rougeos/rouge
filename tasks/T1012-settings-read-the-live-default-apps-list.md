@@ -1,12 +1,11 @@
 ---
 id: T1012
 title: Settings — Read the live Default Apps list through Kit
-status: in-progress
+status: done
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:52Z
-blocked: Waiting for T999 and joint Kit checks on both Linux architectures before landing.
+updated: 2026-12-23T23:18Z
 parent: T645
 ---
 
@@ -17,7 +16,7 @@ Use the public Kit T999 reader in the Settings controller. Replace the proposed 
 ## Done when
 
 - [x] Work against the actual list and detail calls. Check recovery from a failed refresh and stale answers with the T1009 cases. Repeated render effects and query changes must not repeat the same list read.
-- [ ] Check the public contract with Kit and the Settings tests on both Linux architectures before landing. The installed service and page interaction stay in T645.
+- [x] Check the public contract with Kit and the Settings tests on both Linux architectures before landing. The installed service and page interaction stay in T645.
 
 ## Log
 
@@ -35,3 +34,10 @@ Use the public Kit T999 reader in the Settings controller. Replace the proposed 
 - 2026-12-23T20:22Z Kit confirmed it will include the Settings reader 251925354 with T999. The three invitation and search patches already match the reviewed versions on the joint branch at c2c449a1d.
 - 2026-12-23T20:50Z Kit reported that the T999 application list passed its focused checks at 56799a5ce. All 16 deliberate faults were detected. The signed Settings change 251925354 can join it. The combined workflow and translated names on the image still need checking.
 - 2026-12-23T20:52Z Reviewed e1edb069b in the combined branch at 561377b63. The Settings files match 251925354 and the lockfile adds the same localization dependency. The other lockfile difference is Kit’s separate file access dependency. Both Linux workflow results are still needed.
+- 2026-12-23T23:18Z On main in 5beaba266. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 35 Settings tests passed on each Linux target in jobs 158994356154 and 159013598321.
+- 2026-12-23T23:18Z checked: Check the public contract with Kit and the Settings tests on both Linux architectures before landing. The installed service and page interaction stay in T645.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Settings reads Default Apps through Kit and preserves an invitation through a retry. Controlled service replies covered the connection. Installed interaction stays in T645.

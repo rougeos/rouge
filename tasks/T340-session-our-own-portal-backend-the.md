@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T20:29Z
+updated: 2026-12-23T22:14Z
 ---
 
 ## Goal
@@ -97,3 +97,4 @@ Placed behind the session's bar, dock and Settings app.
   - From the same finding: on the image, in a real session, a sandboxed app read dark through the front end and this service.
 - 2026-12-23T18:46Z No step of its own at the moment: the work is on T935, the file dialogs' half of this service. The later interfaces wait for their order.
 - 2026-12-23T20:29Z The portal's own parts are on main; its agent works on the file dialogs of the same program (T935) tonight, whose log has the progress. This task goes on after them.
+- 2026-12-23T22:14Z Nothing under way here: the first step, the settings portal, is on main since earlier today. The later steps (keeping the screen on, notifications) wait until they are handed out. The file dialogs, in the same program, are T935 and are being worked on.

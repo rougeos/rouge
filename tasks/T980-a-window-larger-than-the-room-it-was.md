@@ -1,11 +1,11 @@
 ---
 id: T980
 title: A window larger than the room it was told shrinks when the keyboard leaves it
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:49Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -33,3 +33,12 @@ How to see it: a screen of 1200 by 800, an app's window asked by its own code to
   - Not run: x86_64, a GPU painter, and the whole behaviour suite on the patched renderer.
 - 2026-12-23T19:49Z checked: It is shown with the framework's own app, and who does it is known
 - 2026-12-23T19:49Z checked: A window keeps the size it has when a message without a size comes; a check sees it and fails without the repair
+- 2026-12-23T21:29Z In the fifth joint tree (ad3cc006b on kit/joint-e0), with its check. Nothing is left to do here but the landing of that tree, which is the coordinator's.
+- 2026-12-23T22:44Z done
+- 2026-12-23T22:44Z The fifth tree's kit run 51443097444: window-size.ours.room-held-once and own-after-person pass on arm64; the x86_64 half's lines are read with it.
+- 2026-12-23T22:44Z The fifth tree's kit run 51443097444: this task's line (window-size.ours.room-held-once) passes on arm64, and so do the other 54 lines on a window's size there.
+  - On x86_64 it is not judged: our compositor is not built in that half of the workflow, so window-size.ours and content-size.ours are skipped there by design (T437). This replaces what the entry before this one says of x86_64.
+
+## Result
+
+On main in d2ce58385: a window its app made larger keeps its size when the keyboard leaves it; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

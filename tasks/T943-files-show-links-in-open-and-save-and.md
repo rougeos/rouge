@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:49Z
-blocked: The controller and native trial passed. Waiting for T976 on main, the T659 design review, actual Table integration and the normal workflow.
+updated: 2026-12-23T23:18Z
+blocked: Waiting for the T659 chooser design and the real window check with T935 and T941.
 parent: T659
 ---
 
@@ -18,7 +18,7 @@ Files currently knows that a row is a link. The row alone does not say what it p
 
 ## Done when
 
-- [ ] Keep links to files visible and disabled. Never select one or replace it with Save. Check broken links and loops in a generated folder.
+- [x] Keep links to files visible and disabled. Never select one or replace it with Save. Check broken links and loops in a generated folder.
 - [ ] Open the real destination of a folder link and show its name and location. Preserve the Save draft and navigation history. Check inaccessible targets and a late answer when changing folders.
 - [ ] Review the chooser with T935 and T941. Check the look with the owner through T659 and run both Linux targets before landing any production change.
 
@@ -102,3 +102,23 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T20:14Z Kit T976 now uses 408b0e57a on kit/e-linked-folders. Two checks waiting on the same mount were timing each other. Kit reported 15 passes in 15 attempts after separating the measurements. Waiting for the joint tree and the design review.
 - 2026-12-23T20:49Z Compared T976 at 408b0e57a with 11e5824d8 from the Files controller trials. The link lookup, binding and TypeScript interface match. The Rust changes in links.rs are confined to tests.
   - Kit reports 102 checks each on btrfs and ext4 on arm64. The joint x86_64 run, T659 design and real table integration are still needed.
+- 2026-12-23T21:48Z unblocked: The current Kit tree includes T976. Combining the existing signed controller d385e1178 with 64db3c63f conflicts in navigation.test.mjs. Resolve on a fresh branch and check alongside the T1069 session contract. The T659 visual review is still open.
+- 2026-12-23T21:48Z started: Integrating the signed link controller against Kit T976 on 64db3c63f in a separate worktree. Checking compatibility with T1069 and the chooser default action.
+- 2026-12-23T21:51Z Combined the two navigation suites on 64db3c63f. The Linux byte-folder visit test and the signed link tests match their original sources. The first arm64 run passed 144 of 145, with the access-denied case skipped because the account could read the folder.
+  - Scoped types and component structure passed. Replacing the temporary link declaration with the public Kit function type and checking the T1069 adapter in a private copy.
+- 2026-12-23T21:52Z The public Kit function now supplies its own target type. The T1069 presenter dialog works without result or dispose. Ten generated arm64 cases with real Files sessions and controlled Kit link and pin replies passed.
+  - An ordinary folder needs an explicit visit on the focused table. Blind confirmation stayed put in Open and submitted the draft to the current folder in Save. Editing the name alone kept a folder link selected, so confirming navigated. Clearing selection on name edit let the new draft submit in the same folder.
+- 2026-12-23T21:54Z Ready for review on kit/t943-chooser-integration at base 64db3c63f. The staged four-file patch has SHA-256 d9b13a77c92f0baa40b46e0a505158a5683a51330abcf86cdb1d295d8b8c1745. Relative to d385e1178 only the injected resolver type and imports changed. Both test sets are intact.
+  - With read bypass capabilities dropped, all 145 focused Linux arm64 tests passed. The T1069 review patch 5e090e4ca28b combined cleanly. All 151 focused and ten extra handoff checks passed. Both copies passed Files types and structure.
+  - The local host predates the native link lookup. The handoff used the real public Kit wrapper with controlled link and pin replies. T659 still needs the focused default action, Table, owner review and both target checks.
+- 2026-12-23T21:54Z blocked: Waiting for Apps review of the combined controller, then both Kit targets. Actual chooser presentation and owner review remain with T659.
+- 2026-12-23T21:56Z unblocked: Apps approved the four-file integration patch. Verified the staged patch and tested files before signing locally.
+- 2026-12-23T21:56Z Signed 361dae88fc02d81cf4dfd58d5f9935a3f809e30f locally on kit/t943-chooser-integration with parent 64db3c63f9dcf129780f51e6bb2751a65295f701. Verified the signature and clean worktree. No push.
+  - All four source hashes match the tested copy. The committed diff matches the reviewed patch byte for byte with SHA-256 d9b13a77c92f0baa40b46e0a505158a5683a51330abcf86cdb1d295d8b8c1745.
+- 2026-12-23T21:56Z blocked: Waiting for joint Kit verification on both Linux targets. T659 still covers the real chooser, focused default actions and owner review.
+- 2026-12-23T21:57Z Apps verified the signed patch against the earlier controller, the Kit resolver type and both sets of navigation tests. T1072 covers the separate default action and Save draft issue. The link checks used controlled replies.
+- 2026-12-23T21:59Z Kit included the controller at d8026bdf7. Verified the full six-file combination with T1069. Scope confirmed for the internal controller only. Keep this task open through the real chooser review.
+- 2026-12-23T22:49Z checked: Keep links to files visible and disabled. Never select one or replace it with Save. Check broken links and loops in a generated folder.
+- 2026-12-23T22:49Z On main at 1e4a7a1d2 the controller disables file links and checks the destination again on entry. Reviewed the 61-case native trials, including loops and missing files, and the navigation test in unit job 158994356154. Back and Forward preserve the draft. Keep visible location, actual Table interaction and review in T659 outstanding.
+- 2026-12-23T23:18Z The controller in 1e4a7a1d2 passed both Linux targets in 51450202634. Compared all 442 passing Files tests and 65 Home and lifetime cases on each architecture. The real window still needs to show the destination while keeping the Save draft.
+- 2026-12-23T23:18Z blocked: Waiting for the T659 chooser design and the real window check with T935 and T941.

@@ -1,12 +1,11 @@
 ---
 id: T1027
 title: Files — Keep the same proposed destination across transfer windows
-status: in-progress
+status: done
 owner: t1027-shared-proposal
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:43Z
-blocked: Waiting for joint Linux checks and Apps review of both architectures before landing.
+updated: 2026-12-23T23:18Z
 parent: T797
 ---
 
@@ -19,7 +18,7 @@ Use the shared queue and transfer readings. Leave the choice of how to suggest a
 ## Done when
 
 - [x] Two views see one current proposal. Accept it at most once using the exact name shown. An answer to a withdrawn proposal or earlier conflict cannot dispatch a job. An occupied destination asks again without silently changing names.
-- [ ] Exercise both operations, a non-text name and its literal lookalike, changing a proposal, moving between views, cancellation, stale answers and cleanup. Keep attempts and source names intact and review both Linux results before landing.
+- [x] Exercise both operations, a non-text name and its literal lookalike, changing a proposal, moving between views, cancellation, stale answers and cleanup. Keep attempts and source names intact and review both Linux results before landing.
 
 ## Log
 
@@ -41,3 +40,11 @@ Use the shared queue and transfer readings. Leave the choice of how to suggest a
 - 2026-12-23T20:38Z Reviewed the four-file diff 8ee823fa6595 and verified the signature and tested sources. The competing writer kept the literal name while the confirmed byte name went to the correct operation. Sent 1879c6ef7 to Kit for joint verification after T1020.
 - 2026-12-23T20:40Z Kit accepted 1879c6ef7 for the fifth combined branch. Review the integrated source and the two Linux results when available.
 - 2026-12-23T20:43Z Verified that the four files in Kit’s combined branch at 73bbad63d match the tested version at 1879c6ef7. Both Linux results are still needed.
+- 2026-12-23T23:18Z On main in 9aa321d5d. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Exercise both operations, a non-text name and its literal lookalike, changing a proposal, moving between views, cancellation, stale answers and cleanup. Keep attempts and source names intact and review both Linux results before landing.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Keep Both uses the same proposed name across transfer views and ignores withdrawn answers. It keeps the original source name distinct from the attempted destination.
