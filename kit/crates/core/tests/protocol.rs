@@ -57,6 +57,7 @@ fn round_trips_through_the_encoder() {
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: None } },
             Op::Reveal { id: 1 },
             Op::FocusFirst { id: 1, ask: 12 },
+            Op::FocusPlace { id: 1, ask: 13 },
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },
             Op::Commands { doc: json!({"commands": [{"id": "file.newFolder", "isEnabled": true}]}) },
             Op::Blur,
@@ -169,6 +170,11 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Range { id: 2, first: 3, last: 40 }), json!({"t": "range", "id": 2, "first": 3, "last": 40}));
     assert_eq!(v(Event::Rows { id: 2, first: 3, last: 40, req: 7 }), json!({"t": "rows", "id": 2, "first": 3, "last": 40, "req": 7}));
     assert_eq!(v(Event::FocusedFirst { ask: 3, found: true }), json!({"t": "focusedfirst", "ask": 3, "found": true}));
+    assert_eq!(v(Event::FocusPlace { ask: 4, rect: None, visible: None }), json!({"t": "focusplace", "ask": 4}));
+    assert_eq!(
+        v(Event::FocusPlace { ask: 5, rect: Some([1.0, 2.0, 3.0, 4.0]), visible: Some([1.0, 2.0, 3.0, 0.0]) }),
+        json!({"t": "focusplace", "ask": 5, "rect": [1.0, 2.0, 3.0, 4.0], "visible": [1.0, 2.0, 3.0, 0.0]})
+    );
     assert_eq!(v(Event::Presented { seq: 9, ms: 1.5 }), json!({"t": "presented", "seq": 9, "ms": 1.5}));
     assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));

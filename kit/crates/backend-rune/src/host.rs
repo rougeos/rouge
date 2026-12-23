@@ -309,6 +309,11 @@ impl Host {
                 }
                 emit(Event::FocusedFirst { ask, found });
             }
+            Effect::FocusPlace(id, ask) => tx.read_elements(move |h: &mut Host, elements, _tx| {
+                let is_inside = |key: &str| h.tree.find_key(key).is_some_and(|f| h.tree.is_inside(f, id));
+                let e = elements.iter().find(|e| e.focused && e.key.as_deref().is_some_and(is_inside));
+                emit(Event::FocusPlace { ask, rect: e.map(|e| e.rect), visible: e.map(|e| e.visible) });
+            }),
             Effect::InputCreated(id) => {
                 if let Some(i) = self.tree.inputs.get(&id) {
                     let mut edit = TextEdit::new(&i.value);
