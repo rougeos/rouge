@@ -182,7 +182,7 @@ fn is_true(value: &str) -> bool {
 }
 
 /// A kind as an entry or a list may name it: one kind, never a wildcard; lowercased.
-fn one_kind(s: &str) -> Option<String> {
+pub(crate) fn one_kind(s: &str) -> Option<String> {
     let s = s.trim_ascii();
     (opens::is_declarable(s) && !s.ends_with("/*")).then(|| s.to_ascii_lowercase())
 }
@@ -553,6 +553,54 @@ impl Defaults {
 pub fn read_kinds(file: &Path) -> HashSet<String> {
     let bytes = read_within(file, MAX_FILE_BYTES, &mut { MAX_FILE_BYTES }).unwrap_or_default();
     bytes.split(|&b| b == b'\n').filter_map(|line| one_kind(std::str::from_utf8(line).ok()?)).collect()
+}
+
+/// A kind's name in the best language there is, cleaned as an app's is, from the kind's own file in the MIME
+/// database.
+pub fn read_comment(file: &Path, locale: &Locale) -> Option<String> {
+    let bytes = read_within(file, MAX_FILE_BYTES, &mut { MAX_FILE_BYTES }).ok()?;
+    comment(std::str::from_utf8(&bytes).ok()?, locale)
+}
+
+/// The text of the best `<comment>`: one for each language (`xml:lang="pt-BR"`), and one without.
+fn comment(xml: &str, locale: &Locale) -> Option<String> {
+    let all = xml.split("<comment").skip(1).filter_map(|element| {
+        let (attributes, rest) = element.split_once('>')?;
+        let (text, _) = rest.split_once("</comment>")?;
+        let language = attributes.split_once("xml:lang=\"").and_then(|(_, rest)| rest.split_once('"'));
+        let rank = language.map_or(Some(usize::MAX), |(language, _)| locale.rank(&language.replace('-', "_")))?;
+        Some((rank, text))
+    });
+    let (_, text) = all.min_by_key(|(rank, _)| *rank)?;
+    Some(clean(&unreferenced(text))).filter(|name| !name.is_empty())
+}
+
+/// XML's text with its references (`&amp;`, `&#38;`) read; any other is kept as it is written.
+fn unreferenced(mut text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    while let Some((before, after)) = text.split_once('&') {
+        out.push_str(before);
+        let read = after.split_once(';').and_then(|(name, rest)| Some((referenced(name)?, rest)));
+        let (c, rest) = read.unwrap_or(('&', after));
+        out.push(c);
+        text = rest;
+    }
+    out + text
+}
+
+fn referenced(name: &str) -> Option<char> {
+    match name {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        _ => {
+            let number = name.strip_prefix('#')?;
+            let code = number.strip_prefix('x').map_or_else(|| number.parse(), |hex| u32::from_str_radix(hex, 16));
+            char::from_u32(code.ok()?)
+        }
+    }
 }
 
 /// A folder of desktop entries.

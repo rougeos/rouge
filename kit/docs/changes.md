@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The default app for a kind of file, with no file: `appsForKind(kind)` and `openableKinds()`** of
+  `@rouge-kit/apps` (T999; [packages/apps/README.md](../packages/apps/README.md), "Kinds of file"). For Settings'
+  Default Apps.
+  - The apps, the default and the reason are what `appsForFile` says for a file of that kind.
+  - Each kind has a name in the session's language and its endings. The web and mail are in groups of their own.
+  - They only read. Nothing saves a choice yet.
+  - Build the native module again.
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:

@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadHost } from "@rouge-kit/react/platform";
-import { MAX_FILES, appsForFile, appsForFiles, openFile, openFileWith, openFiles, openSettings, startApp } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, startApp } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "kit-apps-test-"));
 const at = (...parts) => join(root, ...parts);
@@ -570,6 +570,43 @@ test("no app, several, a choice that is gone, and no file", options, async () =>
   assert.deepEqual(await openFile(at("files/none.kit")), { kind: "fileMissing" });
   chmodSync(path, 0);
   if (process.getuid() !== 0) assert.deepEqual(await openFile(path), { kind: "fileUnreadable", code: "EACCES" });
+});
+
+test("a kind has the apps that a file of it has, the person's choice with them", options, async () => {
+  const path = file("kind.kit");
+  put(at("image/mime", `${KIND}.xml`), '<comment>Test file</comment><comment xml:lang="fr">fichier de test</comment>');
+  entry("org.example.One", "Exec=/bin/true %f");
+  entry("org.example.Two", "Exec=/bin/true %f", `${KIND};x-scheme-handler/https`);
+  const choices = at("config/mimeapps.list");
+  const choose = (id) => put(choices, `[Default Applications]\n${KIND}=${id}.desktop\n`);
+  const same = async () => {
+    const { kind, ...ofFile } = await appsForFile(path);
+    const { kind: answered, group, name, extensions, ...ofKind } = await appsForKind(KIND);
+    assert.deepEqual([kind, answered, ofKind, group, name, extensions], ["apps", "apps", ofFile, "file", "Test file", ["kit"]]);
+    const all = await openableKinds();
+    assert.deepEqual(all.kinds.map((one) => one.fileKind), ["x-scheme-handler/https", "x-scheme-handler/mailto", KIND]);
+    assert.deepEqual(all.kinds[2], { ...ofFile, group, name, extensions });
+    return [ofKind.defaultId, ofKind.defaultFrom, ofKind.reason, ofKind.apps.length];
+  };
+  try {
+    assert.deepEqual(await same(), [undefined, undefined, "noDefault", 2]);
+    choose("org.example.Two");
+    assert.deepEqual(await same(), ["org.example.Two", "person", undefined, 2]);
+    choose("org.example.Gone");
+    assert.deepEqual(await same(), [undefined, undefined, "savedAppUnavailable", 2]);
+    rmSync(choices);
+    mkdirSync(choices);
+    assert.deepEqual(await same(), [undefined, undefined, "choicesUnreadable", 2]);
+  } finally {
+    rmSync(choices, { recursive: true, force: true });
+  }
+  // A choice made elsewhere is there at the next call.
+  const web = await appsForKind("x-scheme-handler/https");
+  assert.deepEqual([web.group, web.name, web.defaultId, web.defaultFrom], ["web", undefined, "org.example.Two", "onlyApp"]);
+  assert.deepEqual((await appsForKind("x-kit/other")).apps, []);
+  for (const text of ["", "x-kit/none", "x-scheme-handler/http", "x-scheme-handler/rouge-settings", "a".repeat(1_000_000)]) {
+    assert.deepEqual(await appsForKind(text), { kind: "unknownKind" });
+  }
 });
 
 test("a program that cannot begin", options, async () => {
