@@ -57,6 +57,18 @@ layer (`overlay.rs`), and nothing in the components:
 - A second right-click elsewhere: the press outside closes the first menu in one commit, the
   second menu opens in a later one, so the first goes on fading where it was.
 
+## What is drawn over what
+
+A leaving element keeps its place among its siblings by the one that came after it. The menu that
+just closed is most often the last in the layer, so it has none, and it is drawn over whatever opens
+next (N): over a dialog that its choice opened (M), and over a second context menu. So:
+
+> The layer draws overlays in the order they were opened, the leaving ones too.
+
+- How: each overlay takes a number when it opens, and the layer gives it as the element's drawing
+  order (`paint_order`), which a leaving element keeps (N). Not tried yet.
+- A select or a tooltip opened inside a dialog comes later than the dialog, so it stays above it.
+
 ## To look at when it is built
 
 Each could change what is proposed above; the first two are the owner's to see (the canvas entry
@@ -71,10 +83,11 @@ real components, the exit slowed 8 to 12 times where a picture was needed.
    against. Proposed: both shrink, as a menu alone.
 3. **The material.** The blur fades with the panel: sharp stripes behind an empty part of it come
    back evenly as it leaves, with no jump when it goes.
-4. **What it is placed against leaves with it.** A submenu stays on its row (2, above). A context
-   menu, placed against a point that goes too, is still to be looked at.
-5. **A dialog opened by a choice.** The menu still fades (kit coordinator, 2026-12-23), and must not
-   be drawn above the dialog's scrim: still to be looked at.
+4. **What it is placed against leaves with it.** A submenu stays on its row (2, above), and a context
+   menu, placed against a point that goes too, stays where it was drawn.
+5. **A dialog opened by a choice.** The menu still fades (kit coordinator, 2026-12-23), but above the
+   dialog: over its scrim, its panel and its words. That is a fault, and the layer has to mend it
+   ("What is drawn over what", above).
 
 ## Checks
 
@@ -88,6 +101,8 @@ once without the change or with the fault put in:
 - `menu-exit.keys-at-once`: a letter typed at once after Escape goes to the field that had the focus.
 - `menu-exit.second-right-click`: a second context menu opens during the fade of the first.
 - `menu-exit.replaced`: along a menu bar and between submenus, no frame draws two menus.
+- `menu-exit.under`: a menu whose choice opens a dialog fades under the dialog's scrim; a context menu
+  opened over one that is leaving is drawn above it.
 - `menu-exit.popover`: a popover fades and grows in, and leaves with the standard exit.
 - `menu-exit.reduced`: with reduced motion, a fade in place with no change of size.
 - `menu-exit.settled`: 0.5 s after a close, the picture is the one from before the menu opened.
