@@ -15,10 +15,12 @@ the ceiling's list: whole portal services (Documents, Flatpak) and,
 one interface at a time, the desktop portal's (FileChooser,
 Notification, ...) on its object, with the request and session objects
 its answers come through. A wildcard bus name in the ceiling covers the
-names under it. The own of the app's id that Flatpak gives every app is
-not given when the id is, or is above or under, a name other programs
-answer (the portals, Flatpak, D-Bus, systemd, logind, the accessibility
-bus, and the names the ceiling lists), unless an own line covers it.
+names under it, but an app that asks to own every media player's name
+(org.mpris.MediaPlayer2.*) gets none by it. The own of the app's id that
+Flatpak gives every app is not given when the id is, or is above or
+under, a name other programs answer (the portals, Flatpak, D-Bus,
+systemd, logind, the accessibility bus, and the names the ceiling
+lists), unless an own line covers it.
 "All devices" asked for becomes the graphics card when the ceiling has
 dri and not all, never against an explicit no. --devel and a runtime
 other than the app's own need the ceiling's "run devel" and "run
@@ -115,7 +117,7 @@ index 878f305..616fe26 100644
          {
            if (!sandboxed)
              {
-@@ -4623,3 +4629,601 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
+@@ -4623,3 +4629,604 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
                                                flatpak_context_features,
                                                evaluator);
  }
@@ -578,7 +580,10 @@ index 878f305..616fe26 100644
 +    {
 +      FlatpakPolicy max = FLATPAK_POLICY_NONE;
 +
-+      if (ceiling_has_name (ceiling, own, key))
++      /* A media player's name is an app's when the app names it; never every
++       * player's at once, whatever the ceiling or a grant file says. */
++      if (ceiling_has_name (ceiling, own, key) &&
++          !g_str_equal (key, "org.mpris.MediaPlayer2.*"))
 +        max = FLATPAK_POLICY_OWN;
 +      else if (talk >= 0 && ceiling_has_name (ceiling, talk, key))
 +        max = FLATPAK_POLICY_TALK;
