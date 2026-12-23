@@ -23,6 +23,28 @@ export const isBun = typeof (globalThis as any).Bun !== "undefined";
 export const inWorker = !isMainThread;
 export const runtimeName = isBun ? "bun" : "node";
 
+/** What the native module answers about a file and the apps for it (`@rouge-kit/apps`, which gives
+ *  each `kind` its own shape: only the fields that kind has are set). */
+export interface AppsAnswer {
+  readonly kind:
+    | "apps" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
+    | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
+  readonly fileKind?: string;
+  readonly app?: { readonly id: string; readonly name: string };
+  readonly apps?: readonly { readonly id: string; readonly name: string }[];
+  readonly defaultId?: string;
+  readonly defaultFrom?: string;
+  readonly reason?: string;
+  /** The system's own number, positive. */
+  readonly errno?: number;
+  readonly isTimedOut?: boolean;
+}
+
+/** One request to open a file, to give it up: the app that may have it already, if any. */
+export interface NativeOpenRequest {
+  giveUp(): { readonly id: string; readonly name: string } | null | undefined;
+}
+
 /** A file the native module opened: closed by `close`, or when the object is collected. */
 export interface NativeOpenedFile {
   /** -1 once `close` was called. */
@@ -74,6 +96,10 @@ export interface NativeHost {
   painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
+  /** Opening a file in another app (`@rouge-kit/apps`; absent from older modules). */
+  OpenRequest?: new () => NativeOpenRequest;
+  openFile?(path: Uint8Array, appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer>;
+  appsForFile?(path: Uint8Array): Promise<AppsAnswer>;
   /** Renames an entry of an open directory only if its new name is free (`@rouge-kit/fs`; absent
    *  from older modules). `errno` is the system's own number, positive. */
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
