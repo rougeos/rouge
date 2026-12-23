@@ -1,11 +1,11 @@
 ---
 id: T557
 title: Open a Home folder requested by the desktop in Files
-status: in-progress
+status: done
 owner: Files lifetime agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T00:35Z
+updated: 2026-12-23T00:53Z
 parent: T117
 ---
 
@@ -179,3 +179,18 @@ Coordinate the request format, focus rules and limits with Kit T486. The visibil
   - All five held shutdown tests reported one retry, a new Work window and key, both rows and clean exits. Live systemd and the installed image remain with OS.
 - 2026-12-23T00:33Z Verified push run 51208883382 on 120ea7d32 at 00:32 UTC. Both architectures requested in parallel. A dedicated monitor will report the actual jobs, with a deadline of 00:58:45 UTC. Kit T590 covers the first empty presentation. T589 compares real Files launches.
 - 2026-12-23T00:35Z Waiting on Kit workflow 51208883382 for 120ea7d329 on kit/t557-files-open. One waiter covers every scheduled job, including x86_64. Deadline 00:58:45 UTC.
+- 2026-12-23T00:51Z Kit 51208883382 passed on 120ea7d329. All 17 reported jobs that ran succeeded, including both builds, unit and pictures, conformance, and all four behaviour shards on each architecture. macOS, debug check, autocorrect floors and box image were skipped. The full waiter returned at 00:51:09 UTC.
+- 2026-12-23T00:52Z Read run 51208883382 at the exact branch commit 120ea7d32. All 17 jobs that ran passed, with up to 12 running together in this workflow. Both Linux behavior logs have 61 distinct Files passes, none failed or unjudged.
+  - Merged as 0b640296a on main. The ten changed paths are all under apps/files. Files and the entire Kit and desktop trees match the checked revision, so the merge skipped a duplicate run. Sent OS and Kit the commit and declaration.
+  - Verifying a clean offline install from the landed commit under Linux.
+- 2026-12-23T00:53Z After landing, repeated an offline clean install of 0b640296a on Linux arm64 under Sway. Typecheck, all 126 checks and both bundles passed. The app bundle matched the one in the production trial.
+  - OS confirmed the next image pin and planned a gio open check. Requested a distinct child inside Home to distinguish folder delivery from ordinary activation. That installed image result remains pending.
+- 2026-12-23T00:53Z done
+
+## Result
+
+Files now opens one readable folder in Home from a desktop request. The current folder keeps its selection. A valid new request uses the existing window or creates one after close.
+
+Landed at 0b640296a. Both architectures passed all 61 Files behavior checks in run 51208883382. Verified a clean Linux install, refusal, retry, early shutdown and reopening in a private session.
+
+An unsupported file is refused by Kit. An outside folder, link or multiple folders leave the view unchanged. OS owns the installed image check. Kit T590 covers the initial empty presentation.

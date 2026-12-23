@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:29Z
+updated: 2026-12-23T01:04Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -160,3 +160,14 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - sound.py passes 28 of 28, three times at 2 CPUs. Both hung tools, the one that closed its output too, are answered unavailable at 2.0 s, the next write is done, and no process is left behind.
   - sound-real passes 13 of 13.
   - Run 51208365367 started on the coordinator's word (x86_64 after arm64).
+- 2026-12-23T00:48Z The coordinator, 2026-12-23: the follow-up's hosted run 51208365367 (a3508a84) failed in unit-pictures on arm64; read by the coordinator.
+  - The licences check read the README's new cost table as rows of the crates' table. The table moves and the check reads only the table it means.
+  - The line 'an app watching nothing has 0 wakeups' counted 2, both from the JavaScript engine's own threads (its delayed-task scheduler and one worker) in an app that started no helper. It passed on main two hours before. The agent measures how often on main before any change to the line; no bound is loosened on a guess.
+- 2026-12-23T00:49Z Run 51208365367 on a3508a84 failed in unit-pictures (arm64), as the coordinator read:
+  - The licences check read the README's new cost table as crates. It now reads only the tables headed | Crate | Version | Licence |, and checks its own reading on a sample that has other tables of the same shape (6aa277b0, [skip ci]).
+  - power.a-resting-app-has-0-wakeups: 2 wakeups in the app watching nothing, from Node's DelayedTaskScheduler and one V8Worker. The app started no helper.
+  - Remote job 20261223-004949-29fa runs that line 20 times on this head and 20 times on main's package and check, at 2 CPUs, with the threads that woke.
+- 2026-12-23T01:04Z The resting app's two wakeups were the JavaScript engine's, not the branch's:
+  - 40 rounds of power.py at 2 CPUs on the build machine (20 on this head, 20 on main's package and check, alternating) all passed with 0 wakeups.
+  - The run's two wakeups were DelayedTaskScheduler and node-V8Worker, 5.2 s after the app's ready line, with its main thread still.
+  - Cure, with the argument in the commit (2bff2271, [skip ci]): a resting app is judged on its own threads, and the engine's two are printed beside the count, held to at most 4. Check job 20261223-010443-e222.

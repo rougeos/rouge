@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T00:32Z
+updated: 2026-12-23T00:35Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ To design first, short: what 'has content' means for the framework (the first co
 ## Log
 
 - 2026-12-23T00:32Z A correction to the goal's figures, from the apps coordinator, 2026-12-23: 51 to 94 ms was an earlier series, on a start held for a retry. On main, five plain visible starts showed the empty first frame 36.5 to 85.7 ms before the first rows, median 67.6 ms. An interleaved comparison follows from the apps side.
+- 2026-12-23T00:35Z The apps side's measurement (their T589), 2026-12-23, 12 interleaved trials a case under a compositor on Linux arm64 with the CPU painter: the first presented frame held an empty list in 11 of 12 starts on main and 12 of 12 on Files' new opening code, for a home folder and for a named one. From that first presentation to the complete rows: median 44 to 46 ms, at most 52 ms.
+  - A reopen in a running Files showed the right rows in its first presentation 36 times of 36: the blank frame is a start's only.
+  - Their finding for the design: the app claiming its window before the launch is handled cannot by itself guarantee content.
+  - How they measured, for the check here: the scroll recording with named keys, matching encoded frames that were presented by sequence number, with no forced present. Their recipe and fixtures are in their worktree's build folder, untracked.
