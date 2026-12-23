@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:47Z
+updated: 2026-12-23T00:54Z
 ---
 
 ## Goal
@@ -300,3 +300,10 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - lavapipe's 18 ms before the view is written as not found, and left; the CPU painter's split goes in the README as the popup path's price.
   - The window's look should follow the toplevel's activated state, not a timer.
   - The press that dismisses a menu is consumed (D63): the focus-away check needs its two presses by design.
+- 2026-12-23T00:51Z Head 0a8927194, pushed with [skip ci], on a merge of origin/main. It applies the coordinator's rulings of #3389:
+  - The macOS job builds the module with the overlay-surfaces feature (and mac_flick with it, one backend build), its switch off except for os.mac's popup lines.
+  - The 120 ms timer is gone.
+  - The focus-away check follows the consumed-press rule (D63). Lines that need T583 print KNOWN while they fail, FIXED when they pass.
+  - docs/overlays.md describes the popup path, its price and its limits.
+  - Waiting from now on remote run 20261223-005142-a3e7, in the background.
+- 2026-12-23T00:54Z The cleanup job 20261223-004536-554a waited about 14 minutes in the remote line and ran only at 01:00 (0 s, passed). I had started run 20261223-005142-a3e7 at 00:51 thinking it had already run, so for nine minutes I had two jobs in the line, against the one-at-a-time rule. Run 32 now waits for a slot.

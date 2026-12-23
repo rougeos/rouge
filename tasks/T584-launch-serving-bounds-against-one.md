@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:41Z
+updated: 2026-12-23T00:53Z
 ---
 
 ## Goal
@@ -68,3 +68,7 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - Stopped my queued job 20261223-003850-f038 (superseded by this commit); job 20261223-004018-a564 started.
 - 2026-12-23T00:41Z Coordinator (#3375): chroot and chroot-sandbox must be judged on the hosted run; own-namespace may stay unjudged there, its real case to be judged in the image's test (the coordinator asks the base system's coordinator), and T584 stays open until it is.
   - opens.md says so as it stands today (eec17e652).
+- 2026-12-23T00:53Z S1 job 20261223-004018-a564 at 87e85c65b: passed. kit-core 95/95; addon and typecheck OK; launches 84 PASS / 0 FAIL in 56 s.
+  - serving.root-stalls (refused Stalled at 209–211 ms), stuck-cap (the fifth refused at once, and an open refused naming the earlier reads), stuck-come-back: PASS through the hook.
+  - chroot, chroot-sandbox, own-namespace: UNJUDGED; this container runs as uid 501 with no capabilities (no chroot, no user or mount namespace).
+  - Docs since: eec17e652 (what is checked where), 52fdaf642 (Files declares, present tense). Branch head 52fdaf642.
