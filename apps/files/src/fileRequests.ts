@@ -1,4 +1,6 @@
+import type { ActiveRequest, FileRequest, FileRequestServer, PinnedChoice, PinResult } from "@rouge-kit/apps";
 import type { CheckChoice, Dialog, DialogResult } from "./dialogRequest.ts";
+import { entryBytes } from "./homeTrash.ts";
 import type { startFiles } from "./startFiles.tsx";
 
 type Session = Pick<Awaited<ReturnType<typeof startFiles>>, "requestDialog">;
@@ -9,8 +11,8 @@ interface Pending {
   request?: Request;
 }
 
-// Kit gives each call a unique ID and carries Close and service loss on
-// its signal, including a cancellation that preceded delivery to Files.
+// Close and service loss abort the caller. Kit can reuse an ended ID
+// before the previous request has finished unwinding.
 export function fileRequests(session: Session) {
   const requests = new Map<string, Pending>();
 
@@ -21,7 +23,7 @@ export function fileRequests(session: Session) {
     if (signal.aborted) {
       return { kind: "cancelled" };
     }
-    if (requests.has(id)) {
+    if (requests.get(id)?.signal.aborted === false) {
       return { kind: "failed" };
     }
     const pending: Pending = { signal };
@@ -34,7 +36,7 @@ export function fileRequests(session: Session) {
     } catch {
       return { kind: "failed" };
     } finally {
-      requests.delete(id);
+      if (requests.get(id) === pending) requests.delete(id);
     }
   }
 
@@ -56,4 +58,138 @@ export function fileRequests(session: Session) {
   }
 
   return { choose, active, dialog };
+}
+
+// Kit supplies the installed app name. The caller's cleaned title and
+// button label are plain text only. The parent belongs to the window alone.
+export interface FileChooser extends Pick<FileRequest, "id" | "app" | "title" | "acceptLabel" | "parent" | "isModal"> {
+  readonly kind: "open" | "save";
+  readonly allowsSeveral: boolean;
+  readonly check: { readonly kind: "checking" } | Exclude<PinResult, { kind: "pinned" | "superseded" }> | undefined;
+  readonly dialog: Omit<Request, "dispose" | "result">;
+  /** Called for the first frame of this window, never a sibling's. */
+  readonly presented: () => void;
+}
+
+export function fileRequestServer(session: Awaited<ReturnType<typeof startFiles>>) {
+  const files = fileRequests(session);
+  const pending = new Map<string, { signal: AbortSignal; isWaitingForPerson: boolean }>();
+  const listeners = new Set<() => void>();
+  let views: readonly FileChooser[] = [];
+
+  function publish(next: readonly FileChooser[]) {
+    views = next;
+    for (const notify of listeners) {
+      try {
+        notify();
+      } catch {
+        // A broken subscriber cannot settle or abandon another app's request.
+      }
+    }
+  }
+
+  const server: FileRequestServer = {
+    serves: ["openFiles", "openSeveralFiles", "save", "filters"],
+    active() {
+      const active: ActiveRequest[] = [];
+      for (const [id, state] of pending) {
+        if (!state.signal.aborted) active.push({ id, isWaitingForPerson: state.isWaitingForPerson });
+      }
+      return active;
+    },
+    async choose(request, turn) {
+      const { id, kind, folder, app, title, acceptLabel, parent, isModal } = request;
+      if (turn.signal.aborted) return { kind: "canceled" };
+      if (pending.get(id)?.signal.aborted === false || kind === "saveSeveral"
+        || (kind === "open" && request.picks !== "files")) {
+        throw new Error("Unsupported file request");
+      }
+      const { filters, filter } = request;
+      const allowsSeveral = kind === "open" && request.allowsSeveral;
+      const fields: Dialog = kind === "open"
+        ? { kind, folder, filters, filter, picks: "files", allowsSeveral }
+        : { kind, folder, filters, filter, name: request.name, file: request.file };
+      const state = { signal: turn.signal, isWaitingForPerson: false };
+      pending.set(id, state);
+
+      let chooser: FileChooser | undefined;
+      function showCheck(check: FileChooser["check"]) {
+        if (!chooser?.dialog.get() || chooser.check === check) return;
+        const before = chooser;
+        const after = { ...before, check };
+        chooser = after;
+        publish(views.map(view => view === before ? after : view));
+      }
+
+      // A changed selection can already be checking another attempt when an
+      // earlier pin answers. Only the current attempt can release or deliver.
+      let current: { signal: AbortSignal; choice?: PinnedChoice; isRejected: boolean } | undefined;
+      function release() {
+        if (!current) return;
+        const { signal, isRejected } = current;
+        signal.removeEventListener("abort", release);
+        current = undefined;
+        if (!isRejected) turn.releaseChoice();
+        showCheck(undefined);
+      }
+      const check: CheckChoice = async ({ path, names, identities }, signal) => {
+        const attempt: typeof current = { signal, isRejected: false };
+        current = attempt;
+        signal.addEventListener("abort", release, { once: true });
+        const pin = turn.pinChoice({
+          folder: session.cache.folderBytes(path),
+          folderIdentity: identities.directory,
+          items: names.map((name, i) => ({ name: entryBytes(name), identity: identities.entries[i] })),
+        });
+        if (attempt === current) showCheck({ kind: "checking" });
+        const result = await pin;
+        if (attempt !== current || signal.aborted) return false;
+        if (result.kind !== "pinned") {
+          attempt.isRejected = true;
+          showCheck(result.kind === "superseded" ? undefined : result);
+          return false;
+        }
+        attempt.choice = result.choice;
+        return true;
+      };
+
+      try {
+        const answer = files.choose({ id, ...fields }, turn.signal, check);
+        const dialog = files.dialog(id);
+        if (dialog) {
+          chooser = {
+            id, kind, allowsSeveral, app, title, acceptLabel, parent, isModal, dialog, check: undefined,
+            presented() {
+              if (dialog.get()) state.isWaitingForPerson = true;
+            },
+          };
+          dialog.subscribe(() => {
+            if (dialog.get()) return;
+            // A closed window is still handing off until choose settles.
+            state.isWaitingForPerson = false;
+            publish(views.filter(view => view !== chooser));
+          });
+          publish([...views, chooser]);
+        }
+        const result = await answer;
+        if (turn.signal.aborted || result.kind === "cancelled") return { kind: "canceled" };
+        if (result.kind !== "confirmed" || !current?.choice) throw new Error("File dialog did not finish");
+        const { signal, choice } = current;
+        signal.removeEventListener("abort", release);
+        current = undefined;
+        return { kind: "chosen", choice, filter: result.filter };
+      } finally {
+        if (pending.get(id) === state) pending.delete(id);
+        release();
+      }
+    },
+  };
+  return {
+    server,
+    get: () => views,
+    subscribe(notify: () => void) {
+      listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    },
+  };
 }

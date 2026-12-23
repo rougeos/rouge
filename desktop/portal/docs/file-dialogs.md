@@ -207,7 +207,8 @@ If one of these fails, the whole request ends with an error. An answer is never 
 - **It ends after 5 seconds in which it got no further,** and after 30 in all. The folder is one step, and then each item. So 1,000 files on a slow network folder have their time, and a dead one is found out. When the request ends, the look stops before its next item.
 - **One look at a time for one mount,** and four in all. The mount's number is read from the kernel, without asking the disk. The next one waits its turn, as long as the one before it gets on; its own 30 seconds run meanwhile. When that one stands still for 5 seconds, what waits behind it ends too, and from then on every further look there ends at once with an error, until the disk answers.
 - **When all four stand still, every further look ends at once with an error,** also for a good disk, until one of the dead ones answers. A thread that waits for a disk cannot be taken back. This is accepted: it takes four dead disks at the same time, and the settings portal goes on.
-- **`writable`** is yes when the person can write every chosen file, unless the app says that it only shows files (D239). That word (`X-Rouge-OpensReadOnly`) is in the app's installed entry. The service reads it as the request begins, off the main thread and with the same limits. No entry: the app has not said it. An entry that cannot be read, or not by the time of the answer: reading only.
+- **`writable`** is yes when the person can write every chosen file, unless the app says that it only shows files (D239). That word (`X-Rouge-OpensReadOnly`) is in the app's installed entry. The service reads it as the request begins, on a thread of its own. No entry: the app has not said it. An entry that cannot be read: reading only. The same when four others are being read at that moment.
+- **A choice waits for the entry, one second at most** after its look, and is then given for reading only. Without that wait an app got its file to read only for no reason, when the answer overtook the reading (seen once, on a busy machine). Nothing waits where the entry decides nothing: a save, or a file the person cannot write.
 
 **Folders are off at first,** until the owner has said what an app may do with one (section 11). When they come, some are never given to an app, whatever the answer (decided, the kit coordinator): `/`, the home folder and every folder above it, compared as folders and not as text; the system's own folders; and every hidden folder in the home folder with all that is in it, where settings and keys are. The service refuses them, and Files shows them disabled.
 
@@ -243,7 +244,7 @@ The service keeps one record for each request, in one place, changed by one task
 | **No answer to `Alive` for 15 s** | | error, for all requests of this Files | the same | goes on |
 | **`Alive` answers without it for 15 s** | | error, for this one alone | the same | goes on |
 | **The look before it at the same disk stands still** | | | | error, at once |
-| **Too long** | 30 s from the request to the shown dialog, in all: error | the same; 10 s when it hands over a choice | never: the person may take an hour | 5 s with no step done, 30 s in all: error |
+| **Too long** | 30 s from the request to the shown dialog, in all: error | the same; 10 s when it hands over a choice | never: the person may take an hour | 5 s with no step done, 30 s in all: error. Then 1 s for the app's entry: reading only |
 
 **When a request ends, all of it goes:** the front end's call is answered, the waiting `Choose` is given up, descriptors are closed, and the request's path is free again. If Files had it and did not end it itself, Files gets `Close`.
 
@@ -349,7 +350,7 @@ The service keeps one record for each request, in one place, changed by one task
 - A USB stick (FAT), where the numbers may change with nothing changed: open and save both work.
 - A Files that is quitting as the request comes: the next one gets it, and only that one. A Files that ends as it starts.
 - A caller that is not the front end, for a request and for its `Close`. Every limit of section 4, one past it.
-- **Dead mounts:** one, with a good one beside it: the first look ends after 5 seconds, one that waited behind it at the same moment, a later one at once, the good one is served all along. A slow disk: the second look there waits its turn, and is given its file. Four at the same time, and a fifth, good one. One that holds the app's entry. Then they answer again, and are served.
+- **Dead mounts:** one, with a good one beside it: the first look ends after 5 seconds, one that waited behind it at the same moment, a later one at once, the good one is served all along. A slow disk: the second look there waits its turn, and is given its file. Four at the same time, and a fifth, good one. One that holds the app's entry: the choice waits a second, and is given to read only. With Files gone meanwhile it is given too, and closed meanwhile it ends at once. A slow one that holds it for 0.3 seconds: the file is given to write. Then they answer again, and are served.
 - 1,000 files in a folder that answers slowly: they arrive.
 - **A flood,** in the real unit: messages of 50 MB, and requests that are closed at once, as fast as they go. Another app's request goes through, and memory, threads and descriptors stay within the unit's limits.
 - A request that stays open past 25 seconds, and past two minutes.
@@ -360,7 +361,34 @@ The service keeps one record for each request, in one place, changed by one task
 
 **Not covered yet:** folders and several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; FAT itself (the stand-in's disk has no lasting numbers either). By hand and not in the check: a file the person may use only through a group, and the flood within the unit's limits.
 
-**With the real Files, on the image:** a GTK app, a Qt app, Firefox and a sandboxed app each open and save a file; the sandboxed one cannot reach the file next to it. The cases of the older page's section 9 for the asking window come with T664.
+**With the front end in between, in a Linux machine** (tried by hand, 2026-12-23, with xdg-desktop-portal 1.22.1, the image's version, and 1.22.2). The two files of `units/` with `FileChooser` named in both, the real document portal, both halves, and the stand-alone Files of the step `framework`:
+
+- **The front end goes by the two files alone.** With the dialogs named it offers them, and its start does not start Files. The first request does.
+- **An app in a sandbox** (bubblewrap, with what Flatpak writes about it) opened two files, wrote to one, and saved under a new name and over a file. It saw nothing else of the folder. A file the person cannot write it could only read. 1,000 files took 0.9 s, the reading included.
+- **A GTK 4 app outside a sandbox** asks for our dialogs by itself, with no setting, as soon as they are named. Until then it shows its own. Told to use portals only, as it does in a sandbox, it showed nothing at all until then, and no error either.
+- **Named, and no Files:** the app hears 2 at once. **Named, and a Files that does not serve them:** nothing appears for 30 seconds, then 2. GTK shows no dialog of its own in either case.
+
+So the two lines go into the image in the same change as a Files that serves the dialogs, and never before it.
+
+**What an installed app does until then** (tried on 2026-12-23 with published Flatpak apps on hosted machines: Flatpak 1.18.6 as released, the front end 1.22.1, access to the home folder taken away). First with the two files as the image has them, `FileChooser` not named:
+
+| | At Open and at Save, the person sees | In the app's log |
+| --- | --- | --- |
+| **GTK 4** (Text Editor) | nothing: no dialog and no error | nothing about it |
+| **Qt 6** (KWrite) | Qt's own dialog, on the sandbox's empty home folder. A file saved there is gone once the app has ended | one line: the version of `FileChooser` could not be read |
+| **GTK 3** (gedit) | its own dialog, the same empty folder and the same loss | nothing about it |
+| **GTK 3 through `GtkFileChooserNative`** (a few lines of our own in gedit's sandbox) | nothing. The program then aborts on an assertion in GTK: when it lets go of the dialog, by GTK's source | the assertion |
+
+Then with `FileChooser` named in both, and a stand-in for Files that chooses:
+
+- Text Editor and KWrite open the chosen file and save in Documents. The lines through `GtkFileChooserNative` are given both files.
+- **gedit still shows its own dialog, and what it saves is still lost.** It never asks the portal, so serving the dialogs does not repair such an app. What the system does with a file that an app writes in its sandbox's home is open, and is the base system's. How many published apps do as gedit does was not counted.
+
+Not covered by this trial: the image, whose Flatpak has patches of ours and a permission ceiling; our compositor (it ran in another one); x86_64; the real Files. The apps were ended with `flatpak kill`, not from their own menu.
+
+**Only the image can show:** Flatpak's own proxy and the permission ceiling in between (the ceiling of the TEST image lists `FileChooser` already), this service within its unit, and Files started by its own.
+
+**With the real Files, on the image:** a GTK app, a Qt app, Firefox and a sandboxed app each open and save a file; the sandboxed one cannot reach the file next to it. One app that does not ask the portal, such as gedit: what becomes of a file it saves. The cases of the older page's section 9 for the asking window come with T664.
 
 **On the image, before the dialogs are offered:** what the service sees through a folder that Files has opened (the path, the rights, a group's file, a disk mounted in the home folder after the service started), and how many descriptors the bus carries. Tried in a Linux machine of ours, not yet on the image, with the program confined by its unit's lines (2026-12-23):
 
@@ -391,4 +419,4 @@ The service keeps one record for each request, in one place, changed by one task
 | The framework's half in Files: the three messages, the signal for each request, `pinChoice` | T625's agent, once this page is accepted |
 | The dialog, the shared folder list, the first 500 ms, the whole place of a save, filters, the limit of 1,000, `saveSeveral` | Apps (T659, T936) |
 | The asking window: parent, hold, focus | T664. Two dialogs of one window's handle: the compositor's library lets go of the last one only (read), a repair of its own |
-| `FileChooser` in `rouge.portal` and `rouge-portals.conf`, the unit, the checks on the image, the front end's last step | the base system (T341) |
+| `FileChooser` in `rouge.portal` and `rouge-portals.conf`, with the Files that serves it (section 10), the unit, the checks on the image, the front end's last step | the base system (T341) |

@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import truncate_middle as T  # noqa: E402
 from kitapp import App, centre, find, pointer  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 
 T.SHOTS = os.path.join(T.KIT, "tests", "results", "cut-text-layout")
 CASES = ("height", "lines", "width", "fits", "row", "grid", "list")

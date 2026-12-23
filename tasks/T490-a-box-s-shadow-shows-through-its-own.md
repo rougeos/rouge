@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:40Z
+updated: 2026-12-23T20:54Z
 ---
 
 ## Goal
@@ -40,3 +40,9 @@ It predates T155. It matters wherever a material has a shadow: a translucent win
   - First candidate, one line in the backend (always ask the renderer to keep the shadow outside): 0 off inside. Its cost: on an opaque window about 3% of the pixels at each round corner get up to 11 levels lighter, because the cut goes by how much of the pixel is covered.
   - Second candidate, now being compared picture by picture: the window's shadow on the frame itself, no Rust change. The old reason for two boxes (a clipped box clips its shadow) looks out of date: three surfaces clip and keep theirs.
   - On the real desktop the compositor's material leaves the window's own shadow out already (the compositor's agent, read in its source), so there the materials are right, and the canvas is what differs.
+- 2026-12-23T20:54Z Correction and progress.
+  - Wrong in my last entry: the old reason for two boxes holds. A box that clips its content loses its own shadow; with the shadow on the frame itself the drawn windows had none (job gh-51433224487). That candidate is dropped. Every existing check passed on those pictures, so nothing checks that a drawn window has its shadow.
+  - A fault beside this one, older than it: Quick Look's panel, the quick and the combined launcher's panels and the emoji picker clip their content and ask for a shadow, and draw none. With all shadows taken away only 140 to 270 corner pixels move in the pictures of Quick Look and the emoji picker. To be a task of its own, not repaired here.
+  - The backend line, every picture before and after (job gh-51430359046): beside the windows with a material, it moves about 220 corner pixels (up to 9 levels light, 3 dark) of every opaque drawn window.
+  - How much the canvas's window with a material is off today, over a colorful ground: up to 22 levels too dark in light and 45 in dark, over the whole sidebar and bar. It is easy to see, so it goes to the owner before anything lands.
+  - Third candidate, now being compared: for a window with a material, the material is on the outer box that casts the shadow, and the frame inside only clips. No Rust, and opaque windows are not touched.

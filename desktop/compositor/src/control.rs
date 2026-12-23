@@ -319,6 +319,8 @@ enum Request {
     TestKeysHeld { on: bool },
     /// How many activation tokens are remembered (activation.rs); never what they are.
     TestTokens,
+    /// The windows' handles that open something, and their uses (foreign.rs).
+    TestHandles,
     /// The answers on who started a program are held, or no more (launched.rs).
     TestLaunchedHold { hold: bool },
     /// A painter's piece shown at a place (logical points), for the check.
@@ -1045,6 +1047,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestIdle
             | Request::TestUnits { .. }
             | Request::TestTokens
+            | Request::TestHandles
             | Request::TestLaunchedHold { .. }
             | Request::Bench { .. }
             if !state.test_input => {
@@ -1292,6 +1295,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestToken if matches!(state.backend, crate::backend::Backend::Headless(_)) => json!({"ok": true, "token": state.activation.press_token()}),
         Request::TestToken => json!({"ok": false, "error": "headless only"}),
         Request::TestTokens => json!({"ok": true, "tokens": state.activation.tokens()}),
+        Request::TestHandles => {
+            let (given, uses) = state.foreign.counts();
+            json!({"ok": true, "given": given, "uses": uses})
+        }
         Request::TestLaunchedHold { hold } => {
             crate::launched::HOLD.store(hold, std::sync::atomic::Ordering::Relaxed);
             json!({"ok": true})
@@ -1494,6 +1501,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "mode": crate::mode::report(w),
                 "untouched": crate::state::untouched_now(w),
                 "opaque": opaque,
+                "dialog": state.dialog_report(w),
             })
         })
         .collect()

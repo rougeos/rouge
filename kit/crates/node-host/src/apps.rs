@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use kit_core::apps::kinds::{self, Group, KindApps, Unavailable};
+use kit_core::apps::save::{self, Saved};
 use kit_core::apps::{self, App, Candidates, DefaultFrom, Disks, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
 use kit_core::backend::Backend;
 use napi::Env;
@@ -266,5 +267,31 @@ pub fn apps_for_kinds(env: &Env, kind: Option<String>) -> Result<Object<'_>> {
             Ok(found) => KindsAnswer { unavailable: None, kinds: found.into_iter().map(KindAnswer::from).collect() },
             Err(why) => KindsAnswer { unavailable: Some(if why == Unavailable::Sandboxed { "sandboxed" } else { "timedOut" }.into()), kinds: Vec::new() },
         }
+    })
+}
+
+/// What became of a choice, by name. `didOthersChange`: of `saved` and `failed`, whether the choices for other kinds
+/// changed meanwhile.
+#[napi(object)]
+pub struct SaveAnswer {
+    pub kind: String,
+    pub did_others_change: Option<bool>,
+}
+
+/// JavaScript thread: saves the installed app `id` as the one that opens `kind`, by any of its names and not
+/// trusted.
+#[napi(ts_return_type = "Promise<SaveAnswer>")]
+pub fn save_default_app(env: &Env, kind: String, id: String) -> Result<Object<'_>> {
+    on_a_thread(env, move |places| {
+        let (kind, did_others_change) = match save::save(&kind, &id, places, disks()) {
+            Saved::Saved { did_others_change } => ("saved", Some(did_others_change)),
+            Saved::UnknownKind => ("unknownKind", None),
+            Saved::AppUnavailable => ("appUnavailable", None),
+            Saved::ChoicesUnreadable => ("choicesUnreadable", None),
+            Saved::Unavailable(Unavailable::Sandboxed) => ("sandboxed", None),
+            Saved::Unavailable(Unavailable::TimedOut) => ("timedOut", None),
+            Saved::Failed { did_others_change } => ("failed", Some(did_others_change)),
+        };
+        SaveAnswer { kind: kind.into(), did_others_change }
     })
 }

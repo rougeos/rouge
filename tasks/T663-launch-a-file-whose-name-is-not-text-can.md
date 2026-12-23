@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:38Z
+updated: 2026-12-23T21:05Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ Found by the study of opening a file from an app (T625, kit/docs/proposals/open-
 
 ## Done when
 
-- [ ] onLaunch gives the exact bytes when a name is not text, typed so that an app cannot take them for text by mistake; a check opens such a file in an app of ours; changes.md says it
+- [x] onLaunch gives the exact bytes when a name is not text, typed so that an app cannot take them for text by mistake; a check opens such a file in an app of ours; changes.md says it
 
 ## Log
 
@@ -37,3 +37,11 @@ Found by the study of opening a file from an app (T625, kit/docs/proposals/open-
   - The launches check has 196 passes and no failure. The packages for the command line, apps and React, and Files' own tests, have no failure either.
   - The core's unit tests did not compile: one test handed text where a path is now bytes. Repaired.
   - Merged with the joint tree and its new renderer pin. Two runs go now: everything on x86_64, and the core's tests with nine faults on arm64.
+- 2026-12-23T20:54Z Checked at 93401dd0a:
+  - x86_64: the core, the packages for the command line, apps and React, Files' own tests and the launches check (196 passes), no failure.
+  - arm64: the core's tests pass, and nine faults put in one at a time are each caught by a failing check.
+  - Files' part is reviewed by the apps coordinator.
+  - Merged with today's joint tree: one conflict, in the list of changes, both sides kept. A short run on arm64 checks the merged head.
+- 2026-12-23T20:54Z checked: onLaunch gives the exact bytes when a name is not text, typed so that an app cannot take them for text by mistake; a check opens such a file in an app of ours; changes.md says it
+- 2026-12-23T21:02Z The merged head b54c1edc3 is checked on arm64: the core, the command line, the apps package, Files' own tests and the launches parts for opening files and odd names, no failure. Ready to land.
+- 2026-12-23T21:05Z Read whole by the coordinator and merged into the fifth tree at b54c1edc3, with T1019.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:37Z
+updated: 2026-12-23T20:57Z
 ---
 
 ## Goal
@@ -64,3 +64,6 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-23T20:37Z Step 1 with the repairs: kit/t972-compositor b1a60c025. Nine steps of the compositor's check pass on both renderers (gh-51430091232), and each repair that has a check was seen to fail without it.
   - The whole check, every step on both renderers, runs now (gh-51432525300).
   - From the key to the screen: 17 ms at the median, once the key does not come in the closing's own frame. That was the reason for the 33 ms, in the compositor's check at least; the real panel is measured again in its next run.
+- 2026-12-23T20:57Z The launcher's part under our compositor, with the repairs: all five parts pass (gh-51432755619).
+  - From the key to the screen 17 ms at the median and 18 at the most, with 40 and with 500 apps, without a graphics card. The first letter 44 and 52 ms, a later one 18 ms.
+  - The panel is ready at the same time as the bar, 2.6 to 3.0 s after the compositor's start there.

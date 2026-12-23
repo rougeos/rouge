@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:58Z
+updated: 2026-12-23T20:46Z
 parent: T664
 ---
 
@@ -25,3 +25,5 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
 - 2026-12-23T17:56Z assigned: t625-default-apps
 - 2026-12-23T17:58Z T948 checked two simultaneous requests with a controlled clock. Presentation at 2500 ms refused confirmation at 2999 and accepted it at 3000. Keyboard refocus started a fresh interval.
   - A delayed default or assistive action must preserve the time the gesture began. The first press of a double, repeats and cancelled gestures matter. Escape and Cancel remain immediate. Shared the trial with Kit.
+- 2026-12-23T20:46Z Agreed with the agent of T820 what its second step carries for this task: the frame that is on the screen and the window's focus name their window, as a key already does.
+  - What stays here: the cause of the focus, when a gesture began, and whether a key was already held. Not started; it comes after T820's roots.

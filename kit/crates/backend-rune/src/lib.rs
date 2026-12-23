@@ -13,6 +13,11 @@
 // default limit of 128.
 #![recursion_limit = "256"]
 
+/// A line goes to the log in one write (kit_core::lines).
+macro_rules! eprintln {
+    ($($part:tt)*) => { ::kit_core::lines::say(::std::format_args!($($part)*)) };
+}
+
 mod activation;
 mod autocorrect;
 #[cfg(target_os = "linux")]
@@ -792,10 +797,7 @@ impl Backend for RuneBackend {
                 cut_text::ask(req, id, at);
                 json!(true)
             }
-            Request::Unfinished { summary } => {
-                unfinished::set(summary);
-                json!(true)
-            }
+            Request::Unfinished { summary } => json!(unfinished::set(summary)),
             Request::Quit { asks } => {
                 let h = HANDLE.get().ok_or("not running")?;
                 if asks { h.app.request_quit() } else { h.quit() }

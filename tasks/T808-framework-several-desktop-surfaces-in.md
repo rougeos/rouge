@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:41Z
+updated: 2026-12-23T20:49Z
 ---
 
 ## Goal
@@ -146,3 +146,6 @@ What must hold: a script error in one surface leaves the others standing, a surf
   - So the renderer's move does not explain the 424 and 332 ms. What differs is that these two were read in a full run, after 20 other parts, and the five each in a job of their own. The cause is not known.
 - 2026-12-23T20:41Z Second correction, counted this time: the full run had 17 parts before this one, and the five earlier jobs had 6 to 17, so 'in a job of their own' was wrong and the order explains nothing either.
   - What is left as a difference is the code between 602255a1e and 87ea5bb0b, or how the full run's machines are set up. The same check runs next at today's main in a hosted job: a reading near 120 ms there points at the machine, one over 300 at the code.
+- 2026-12-23T20:49Z The key in the stand-in launcher, read again (gh-51433678435, arm64, one machine, three readings in a row, at bd55fcd4f): the bar held once 442.4 ms, then 49.8, then 49.1. Of the 442.4 ms, 431.5 are the launcher's own encoding of a frame.
+  - As it opens: 669.0 ms, then 100.4 and 101.0. The lock screen: 225.5, then 91.8 and 86.8. In programs of their own the bar's longest was 20.3, 25.0 and 28.3 ms in the first reading.
+  - So the long time is the first reading's on a machine, and the code did not make it slower. What I take to be the cause, not proven yet: the drawing programs are compiled the first time and kept on the disk after that. A job that reads it with that folder empty and then kept is under way.

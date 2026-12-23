@@ -5,7 +5,10 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T20:41Z
+updated: 2026-12-23T20:52Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: canvas kit/t338-compare: Desktop: the old title as the track changes (compare)
 ---
 
 ## Goal
@@ -13,6 +16,28 @@ updated: 2026-12-23T20:41Z
 Seen in the lock screen's round (2026-12-21): an element that leaves with a fade is drawn where it stood inside its parent. If the parent lays out again because of that removal (a row as wide as its content, centered in a column, shrinks and centers again), the leaving element slides with it while it fades. The owner saw 'Signed in' slide to the right as it faded; the round worked around it by making the row full width.
 
 A leaving element stays where it was on screen while it fades, whatever its parent does. CrossFade with an instant resize in a centered parent may show the same.
+
+## Choice
+
+When the track changes, may the old title fade where it stands?
+
+Today the old title first jumps 7 to 18 points to the side, and fades there. It is a fault of the framework: the item takes the new title's width at once, and what is leaving moves with it. The repair is ready.
+
+I ask because you designed this change of title, and the repair changes how it looks.
+
+Open Preview shows both: today's above, the repaired one below. Next Track moves both at once. The lower one is a stand-in that draws what the repair does, so that nothing has to be compiled on your Mac.
+
+1. Yes: it fades where it stands
+2. No: keep today's look for this title
+3. Not yet: I will say more in the thread
+
+Lean: 1
+
+## Thread
+
+- 2026-12-23T20:45Z agent, iteration 1: now playing in the black bar, today and repaired: the old title as the track changes
+  - press Next Track, which goes on in both at once, and watch the old title as it fades. Today it first jumps 7 to 18 points to the side; repaired, it fades where it stands. The repaired one is a stand-in on today's renderer; at rest the two are the same
+  - your turn: may the old title fade where it stands, or keep today's jump?
 
 ## Done when
 
@@ -50,3 +75,8 @@ A leaving element stays where it was on screen while it fades, whatever its pare
   - The branch has main and the fifth joint tree, and the renderer's pin with the patch (9d987067); head 46b143c1f. One run on arm64, x86_64 and macOS is started.
   - The preview is not on this task yet: a branch's macOS run keeps no native module, and a preview takes only one that main's workflow made. Opening it would compile on the Mac.
   - Waiting for the coordinator's choice of how to show it.
+- 2026-12-23T20:45Z preview: canvas kit/t338-compare: Desktop: the old title as the track changes (compare)
+- 2026-12-23T20:45Z A comparison for the owner is ready (kit/t338-compare, 349d0162b, from main; it is not to land): the now playing item as it is today, and a stand-in for the repaired one, with one button that moves both to the next track.
+  - Played off-screen on main's own module: at rest the two are the same, byte for byte, on all four tracks. The item takes the same widths as in the hosted job, so today's jumps are the same: 14.6, 10.5, 18.5 and 6.6 points. The stand-in's old text did not move in the frames read.
+  - The preview compiles nothing: it found main's module. Iteration 1 is posted. Waiting for the owner.
+- 2026-12-23T20:52Z asked: When the track changes, may the old title fade where it stands? Today the old title first jumps 7 to 18 points to the side, and fades there. It is a fault of the framework: the item takes the new title's width at once, and what is leaving moves with it. The repair is ready. I ask because you designed this change of title, and the repair changes how it looks. Open Preview shows both: today's above, the repaired one below. Next Track moves both at once. The lower one is a stand-in that draws what the repair does, so that nothing has to be compiled on your Mac. (1: Yes: it fades where it stands; 2: No: keep today's look for this title; 3: Not yet: I will say more in the thread)

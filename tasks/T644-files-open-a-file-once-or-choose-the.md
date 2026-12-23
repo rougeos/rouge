@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:06Z
+updated: 2026-12-23T21:21Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
@@ -104,3 +104,6 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - Bind the request to the invoked key and folder. Dispatch once when that selection matches, and discard it on navigation or another selection. Preserve T921 ordering for an explicit multi-file Open. T1001 covers Table availability.
 - 2026-12-23T19:47Z T1002 covers one document invoked while selection changes. Keep the existing preview untouched until review.
 - 2026-12-23T20:06Z T1002 passed its controlled selection checks. After Kit T1001 lands, pair onOpen with isOpenable from the row and chooser capabilities. A selectable row can still lack Open. The keyboard command uses the current selection.
+- 2026-12-23T21:06Z Kit T625 now has a candidate preference writer. In T1044 check the two actions from Set Default and Open separately. A delayed write must leave the explicit Open free to proceed. The registered design is unchanged.
+- 2026-12-23T21:11Z T1044 reproduced an extra preference write after a double press and a write from an obsolete chooser, both in a trial that saved from the view. T1050 puts the explicit choice behind the controller check that already protects Open. Keep a fresh lookup when the chooser opens again.
+- 2026-12-23T21:21Z Kit T1051 now reports whether another file type’s default changed during a save. T1050 will retain this alongside the outcome of opening the file. Keep a fresh chooser read. Do not try to undo another preference change.
