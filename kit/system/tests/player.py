@@ -13,7 +13,7 @@ refused in the player's words, one the player cannot do, in order behind a slow 
 does not answer (a write and a read, each bounded, from its first or later), one that speaks while
 it is read, text of any length and with control characters, a flood of changes held to ten lines a
 second, the cap (a player's place taken when it goes), one player's change among 31 that speak
-without end, and the helper at rest: no line and no wakeup of any of its threads in 10 seconds, a
+without end, a start among three at full speed, and the helper at rest: no line and no wakeup of any of its threads in 10 seconds, a
 player playing.
 The track's length and position: read with the track, moving while it plays (and nothing said
 while it does), still when paused, a seek, a storm of seeks held to ten lines a second, a new
@@ -611,20 +611,25 @@ try:
     took = time.monotonic() - t
     report(value(line) and value(line)["isPresent"] and took <= 2.0, "one-that-starts-among-them-too", f"{json.dumps(value(line) and value(line)['title'])} in {took:.2f} s")
     close(other)
-    # Three of them as fast as the bus takes it: figures only, since what is measured is the bus too.
-    fast, n = many[:3], 120_000
-    for f in fast:
+    # Three as fast as the bus takes it (some 66,000 changes a second in all, on a hosted runner). A
+    # helper that starts then has its queues of signals full before it follows the last kind of them.
+    for f in many[:3]:
         f.proc.kill()
         f.proc.wait()
     fast = [Fake(f"fast{i}") for i in range(3)]
-    was, t = anonymous(helper.pid), time.monotonic()
     for f in fast:
-        f.begin({"flood": n, "isPaced": False})
-    times = shown_after("among the fast")
-    ended = [f for f in fast if has_flooded(f, 0.01)]
-    are_over = all(f in ended or has_flooded(f, 60.0) for f in fast)
-    print(f"INFO player.one-among-three-at-full-speed: after {', '.join(f'{t * 1000:.0f}' for t in times)} ms, {3 - len(ended)} of 3 speaking still; "
-          f"{f'{3 * n / (time.monotonic() - t):.0f} changes a second in all' if are_over else 'not over in 60 s'}; {anonymous(helper.pid) - was} kB more", flush=True)
+        f.begin({"flood": 10_000_000, "isPaced": False})
+    print(f"INFO player.one-among-three-at-full-speed: after {', '.join(f'{t * 1000:.0f}' for t in shown_after('among the fast'))} ms", flush=True)
+    times = []
+    for i in range(5):
+        t = time.monotonic()
+        other, other_out = start_helper()
+        other_out.json()
+        line = other_out.json(5.0)
+        times.append(time.monotonic() - t if value(line) and value(line)["isPresent"] else math.inf)
+        close(other)
+    are_fast = [f for f in fast if f.proc.poll() is None and not has_flooded(f, 0.01)]
+    report(max(times) <= 2.0 and len(are_fast) == 3, "one-that-starts-among-three-at-full-speed", f"in {', '.join(f'{t:.2f}' for t in times)} s, {len(are_fast)} of 3 speaking still")
     for f in many[3:] + fast:
         f.proc.kill()
         f.proc.wait()
