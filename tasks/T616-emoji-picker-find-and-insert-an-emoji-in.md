@@ -5,7 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:54Z
+updated: 2026-12-23T12:46Z
 waiting: the owner
 preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: the Mac's emoji and ours, side by side; Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
 ---
@@ -143,3 +143,5 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - The emoji were drawn at 90% opacity, the text color's; they are now fully opaque in the picker.
   - Not checked: the owner's own window, the pointer and the keyboard by hand, and the search's speed on a quiet machine.
 - 2026-12-23T11:54Z Correction: the check of Frequently Used made 49 inserts, not 48.
+- 2026-12-23T12:46Z Waiting on the owner's answer to iteration 3: no message in the thread after 50 minutes. Still waiting.
+  - The search's speed at 8 a row is not measured yet: the machine is still busy with other work.

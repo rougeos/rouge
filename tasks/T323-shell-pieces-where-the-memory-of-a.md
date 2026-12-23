@@ -5,7 +5,7 @@ status: in-progress
 owner: memory agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T12:20Z
+updated: 2026-12-23T12:47Z
 ---
 
 ## Goal
@@ -55,7 +55,7 @@ Lean: 1
 - [x] The breakdown of one idle shell piece on Linux: private against shared (proportional and unique set sizes), by kind: the JavaScript engine and its heap, the renderer and the GPU driver's mappings, fonts and text, our own code and data; on the software painter and on a GPU
 - [ ] The cost of the second, third and fifth piece measured (what is really shared), and of one process holding several surfaces
 - [x] A ranked list of cuts, each with its measured saving and its cost, and what is not ours to cut (a driver's mappings)
-- [ ] If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
+- [x] If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
 
 ## Log
 
@@ -203,3 +203,5 @@ Lean: 1
 - 2026-12-23T11:10Z The figures in the question, from what was logged at 04:10Z (proportional sizes, one reading, the test PC): the strip 199, the demo 135 and Tasks 150 are the test image's, 484 MB; the background 183 and the menu bar 137; Files 156; the compositor 52, the painter 32 and the 17 other processes about 46.
   - The totals with five parts are estimates: one program a part 680 to 830 MB, one program 350 to 365 MB, each with Files and the rest (about 286 MB) added. The figure of one shell process with several surfaces cannot be measured before the renderer allows it.
 - 2026-12-23T12:20Z answered: I would do one program for the desktop parts, and then have files be its own app (with file dialogs, copy dialogs, and quick look part of that process)
+- 2026-12-23T12:47Z checked: If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
+- 2026-12-23T12:47Z The owner's answer is D236: one program for the desktop's parts, Files an app of its own. The work is T810, T808 and T809. The cost of several surfaces in one process, still open here, is the first step of T808.

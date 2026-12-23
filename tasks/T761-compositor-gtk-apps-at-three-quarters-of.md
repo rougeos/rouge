@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:28Z
+updated: 2026-12-23T12:50Z
 ---
 
 ## Goal
@@ -53,3 +53,9 @@ The second step is to know which apps are GTK (shared with T755, which needs the
   - The new step (app_scaled) passes on both renderers at 1, 1.25, 1.5 and 2: the scale told, sizes, one for one drawing, pointer, scroll, keys, menus' places, resizing by either edge, maximized, fullscreen and back, a change of scale, an app nobody named. 19 and 21 s.
   - A frame costs the same scaled or not: 3.64 and 3.62 ms on the software renderer, 16.12 and 16.07 ms on OpenGL on the runner's processors (four large windows).
   - Left on the build machine: browsers, the unscaled control for the text selection, the pictures.
+- 2026-12-23T12:50Z The trial's second run: browsers, real apps and GTK 3 on the GPU renderer's path. The report is written, but for two results.
+  - The selection by a drag fails the same in a window that is not scaled, so scaling is not the cause. A better test of it is queued.
+  - Browsers: neither page changes with the raised font; Firefox's and Chromium's own tabs do. Scaled, their pages shrink to three quarters, so they are better not scaled.
+  - Raised by GTK's stylesheet instead of the portal, Chromium does not change by one pixel. Firefox still does; a rule that names its window is queued to be tried.
+  - GTK 3 at scale 1 and 2 is softer: the edges of its text are a fifth to a quarter less steep. The pictures are made; the owner is to judge.
+  - Waiting: the last short run is thirteenth in the build machine's line.

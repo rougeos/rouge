@@ -1,11 +1,11 @@
 ---
 id: T812
 title: Compositor: a window says it is dark, so that its shadow and outer line are dark's
-status: queued
+status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:27Z
+updated: 2026-12-23T12:57Z
 ---
 
 ## Goal
@@ -33,3 +33,8 @@ It comes after T622's first part, which puts the light line on the real windows.
 - [ ] A window that says nothing is drawn as today (light)
 - [ ] Both outside reviews are read before it merges, since any client can send the request
 - [ ] Pictures of a dark window over a dark and a light one, at scale 1, 1.75 and 2, looked at
+
+## Log
+
+- 2026-12-23T12:57Z started
+- 2026-12-23T12:57Z Started while T622's runs go, on kit/t812-dark-windows, cut from T622's branch. It lands after T622.

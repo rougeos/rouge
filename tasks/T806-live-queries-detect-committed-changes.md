@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:29Z
+updated: 2026-12-23T12:49Z
 parent: T497
 ---
 
@@ -15,8 +15,8 @@ T497 observed an external SQLite commit with data_version advancing from 2 to 3.
 
 ## Done when
 
-- [ ] Reproduce with generated data and check other supported platforms. Preserve the synchronous in-process update path and shared reads.
-- [ ] Agree how to recover missed events while a reader is subscribed. Keep idle cost bounded and stop monitoring after the last reader leaves.
+- [x] Reproduce with generated data and check other supported platforms. Preserve the synchronous in-process update path and shared reads.
+- [x] Agree how to recover missed events while a reader is subscribed. Keep idle cost bounded and stop monitoring after the last reader leaves.
 
 ## Log
 
@@ -27,3 +27,16 @@ T497 observed an external SQLite commit with data_version advancing from 2 to 3.
   - On Linux (arm64) both tell of each commit within 4 ms.
   - Node watches a folder on macOS through FSEvents, which reports a file once its writer closes it, and a file through kqueue, which reports each write.
   - Next: commits that the checks after an event could still miss, on both platforms.
+- 2026-12-23T12:47Z Repaired and pushed: 0c31e7192 on kit/t806-second-writer.
+  - Two faults, not one:
+  - macOS: the watch was on the folder, which tells of a file only once its writer closes it. It is now on the database's log (-wal), which tells of each write.
+  - Both systems: the checks came 5, 50 and 250 ms after a first write and took no notice of later ones, so a commit near the last check was lost until the next write: 5 of 160 rounds with a real writer. A write during the checks now starts them again, and two more follow at 1 and 4 s, for a writer whose disk is slow.
+  - With the repair a real writer in another process lost 0 of 400 commits (macOS and Linux arm64, synchronous NORMAL and FULL), seen after 5 to 19 ms at the median.
+  - Nothing runs while nothing is written, nor without a reader: the watch closes with the last one, and the first one reads what was committed meanwhile.
+  - Where the log cannot be watched, it is checked once a second while there is a reader.
+  - Tests: 14 new ones in external.test.mjs. Each part of the repair was taken out in turn, and a test failed each time. Under load on Linux, external.test.mjs passed 100 of 100.
+  - Not checked: x86_64, and an app with a window.
+- 2026-12-23T12:47Z checked: Reproduce with generated data and check other supported platforms. Preserve the synchronous in-process update path and shared reads.
+- 2026-12-23T12:48Z checked: Agree how to recover missed events while a reader is subscribed. Keep idle cost bounded and stop monitoring after the last reader leaves.
+- 2026-12-23T12:48Z The coordinator agrees to item 2 as built: no regular check while all is well, five short checks in 4 s after each write to the log, nothing without a reader, and one check a second only when the system refuses the watch, said once in the app's log. The limit is accepted: a commit that becomes readable more than 4 s after its last write shows with the next one. Its run is the joint one 1223s, with macOS.
+- 2026-12-23T12:49Z Under load on Linux, live.test.mjs passed 100 of 100 too.

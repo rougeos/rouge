@@ -5,7 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T12:31Z
+updated: 2026-12-23T12:38Z
 preview: page App icons: round 5
 ---
 
@@ -243,3 +243,10 @@ What I see in the family together: Terminal and Agents are both graphite and sit
   - White tiles: Calendar, Notes, Store and Browser drawn on white; the suggestion is four white tiles in all (Photos, Music, Calendar, Notes).
   - Checks: centering of every icon by box and mass, which also found the chosen Files icon 14 units low (shown before and after, moved up); overlaps on all 41 drawings (one fault found and fixed); every candidate looked at from 200 down to 16 on light and dark, and the page itself.
   - Rules 10 (centering) and 11 (pairs), white tiles and the printed mark are in the style file on kit/t224 (e0c83748b), not landed.
+- 2026-12-23T12:36Z The coordinator looked at round 6: everything stands but the Browser section, which goes back before the owner sees it.
+  - The pick (planet and moon) is too close to a known app framework's logo, and two others still show a ringed planet.
+  - Now: two or three new ideas that are not a disc in a circle, a look for near twins of each finalist, then the full set again.
+- 2026-12-23T12:38Z Checked the public vector of Ionic's logo: a thick ring open at the upper right, a small dot in the opening, a solid disc in the middle.
+  - That is the planet and moon I had recommended, almost shape for shape. It is dropped, on every tile color.
+  - I should have looked before recommending it: from now on each finalist gets that look first.
+  - Drawing now: a planet's edge with a light over it, the Earth rising over a horizon, a wide orbit that leaves the tile, a globe going from day to night, a window without the ring.

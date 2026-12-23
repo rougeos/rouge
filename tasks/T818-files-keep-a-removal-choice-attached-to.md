@@ -1,12 +1,11 @@
 ---
 id: T818
 title: Files — Keep a removal choice attached to the app that was confirmed
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:44Z
-blocked: The controlled trial confirmed the limitation. The same ID, source and location can refer to a fresh install with new data. Asked T770 for a check that stays stable across updates and changes on reinstall. The design remains available with generated records.
+updated: 2026-12-23T12:51Z
 parent: T771
 ---
 
@@ -18,7 +17,7 @@ Use generated records and a controlled recipient only. T770 and T807 own removal
 
 ## Done when
 
-- [ ] Check keep, explicit removal of data, cancel, an unknown size, no saved data, built-in and already removed apps. Confirm that changing the selection or replacing the installation cannot reuse a previous choice.
+- [x] Check keep, explicit removal of data, cancel, an unknown size, no saved data, built-in and already removed apps. Confirm that changing the selection or replacing the installation cannot reuse a previous choice.
 - [x] Convey the required identity and refusal cases to OS and Kit. Confirm one request at most, no retry after uncertain delivery and an unchanged original after cancel. Hand off any missing platform capability before live integration.
 
 ## Log
@@ -37,3 +36,19 @@ Use generated records and a controlled recipient only. T770 and T807 own removal
 - 2026-12-23T12:44Z checked: Convey the required identity and refusal cases to OS and Kit. Confirm one request at most, no retry after uncertain delivery and an unchanged original after cancel. Hand off any missing platform capability before live integration.
 - 2026-12-23T12:44Z blocked: Awaiting review of the unobserved same-source reinstall case. All observed changes invalidate the question. The service identity currently treats an unseen reinstall like an ordinary update.
 - 2026-12-23T12:44Z blocked: The controlled trial confirmed the limitation. The same ID, source and location can refer to a fresh install with new data. Asked T770 for a check that stays stable across updates and changes on reinstall. The design remains available with generated records.
+- 2026-12-23T12:46Z OS proposed the original install time in the second stage of T807. Compare it as well as ID, source and location on removal. Testing unrecorded installs and a same-second reinstall before using it to distinguish installations.
+- 2026-12-23T12:46Z unblocked: Comparing the proposed install time for ordinary updates, installs one second apart, unrecorded installs and same-second replacements.
+- 2026-12-23T12:47Z The seconds-based proposal passed 11 generated checks. A different recorded second, earlier or later, dismissed the observed question and returned Changed on delayed delivery. A new build at the original second was accepted.
+  - An unobserved same-second reinstall was accepted too. Explicitly unrecorded installs compared only the three original fields. For those, a source change was refused, but another unrecorded installation at the same source was indistinguishable. No permission inferred from a missing time.
+- 2026-12-23T12:47Z blocked: The seconds test leaves same-second and unrecorded reinstalls indistinguishable. Waiting for OS confirmation of the comparison for those cases.
+- 2026-12-23T12:48Z unblocked: OS confirms the new per-installation opaque ID remains through updates. The installation date is for display only. Unrecorded installs only support keeping data.
+- 2026-12-23T12:48Z All 11 final generated checks passed with the opaque installation ID in 95 ms. Reinstallation in the same second and losing a previously recorded ID both stop either old choice. A different build still works when its installation ID is unchanged. The date is never sent.
+  - An explicitly unrecorded installation only allows removing the program while keeping its data. Deleting the data was rejected before delivery and independently by the controlled recipient. Missing or contradictory evidence never starts a question. Exact service errors and installed behavior await stage B of T807.
+- 2026-12-23T12:48Z checked: Check keep, explicit removal of data, cancel, an unknown size, no saved data, built-in and already removed apps. Confirm that changing the selection or replacing the installation cannot reuse a previous choice.
+- 2026-12-23T12:51Z done
+
+## Result
+
+Recorded the agreed handoff in 782cdf873. Eleven generated cases passed, including a reinstall in the same second. A confirmed request checks the app ID, source, location and installation ID. An app with no installation record can only be removed while keeping its data.
+
+This was an isolated trial. T771 and T770 still need the live service in the second stage of T807.

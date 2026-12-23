@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:30Z
+updated: 2026-12-23T12:49Z
 ---
 
 ## Goal
@@ -85,3 +85,4 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - a start by hand with no window asks the manager whether what holds the name is the app (no check in the container).
   - Not so in systemd 261's source: a restart that cannot begin its program keeps the older times. The unit leaves 'failed' again at each restart, and the program's times are forgotten at each start.
   - Next: the check of this head, then the prompt for the second look.
+- 2026-12-23T12:49Z The coordinator started a hosted run with x86_64 on the head a554fa714: run 51336130156. The build machine's job for the same head is fifth in line; it is the one that takes the fixes out one by one.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:23Z
+updated: 2026-12-23T12:42Z
 parent: T506
 ---
 
@@ -35,3 +35,7 @@ Check cpu.stat usage_usec over elapsed time and memory.stat anon, kernel and shm
   - Agreed with the apps coordinator: the source gives ids and numbers only, and a figure with no baseline is unknown.
   - The reading takes one unit at a time with a turn of the loop between, so it never holds the app's drawing.
 - 2026-12-23T12:23Z The shape is accepted; the code starts on its own branch from main.
+- 2026-12-23T12:42Z The source is written, with its tests; not pushed yet.
+  - Checked over real units on Linux: the processor time agrees with the service manager's own count, and a file kept open stops answering when its unit ends (that was an assumption until now).
+  - A finding: the kernel says 0 bytes for a small app that has just started. The source gives that as not known.
+  - Left: the longest hold of the app's own thread over 40 units, waiting for the shared machine.
