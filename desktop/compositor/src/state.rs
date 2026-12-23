@@ -239,9 +239,10 @@ pub struct Comp {
     /// When the last pass that drew nothing ran (a flood of commits
     /// without damage gets one pass a refresh interval).
     pub last_empty_pass: Option<Instant>,
-    /// Frame callbacks owed after a frame that drew nothing (sent one frame
-    /// later, so a client that commits without damage cannot spin us).
-    pub callbacks_timer: Option<RegistrationToken>,
+    /// When the frame callbacks owed after a frame that drew nothing are
+    /// sent: one frame later, so a client that commits without damage cannot
+    /// spin us.
+    pub callbacks_due: Option<Instant>,
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
     pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
@@ -480,7 +481,7 @@ impl Comp {
             render_queued: false,
             render_failures: 0,
             last_empty_pass: None,
-            callbacks_timer: None,
+            callbacks_due: None,
             overdue_timer: None,
             last_take_out: None,
             pointer_recheck: false,
