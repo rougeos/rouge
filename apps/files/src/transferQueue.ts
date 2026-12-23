@@ -1,4 +1,5 @@
 // One Files queue for all views of the same operations (T814).
+import { isNameKey } from "./byteNames.ts";
 import { TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
 export interface TransferRequest {
@@ -7,6 +8,23 @@ export interface TransferRequest {
   readonly source: string;
   readonly destination: string;
   readonly name: string;
+}
+
+// Kit identifyEntries tokens for the selected item and the two directories.
+// An attempt must compare the newly opened parents and give Kit the original
+// item. A matching path alone never establishes which item the person chose.
+export interface TransferBinding {
+  readonly sourceParent: Uint8Array;
+  readonly item: Uint8Array;
+  readonly destinationParent: Uint8Array;
+}
+
+function copyBinding(binding: TransferBinding): TransferBinding {
+  return {
+    sourceParent: new Uint8Array(binding.sourceParent),
+    item: new Uint8Array(binding.item),
+    destinationParent: new Uint8Array(binding.destinationParent),
+  };
 }
 
 interface TransferAttempt extends TransferRequest {
@@ -20,12 +38,13 @@ interface TransferAttempt extends TransferRequest {
 export type TransferResult =
   | { readonly kind: "copied"; readonly completedBytes: number; readonly isShared: boolean }
   | { readonly kind: "exists"; readonly sizes?: { readonly incoming: number; readonly existing: number } }
-  | { readonly kind: "moved" | "missing" | "notRegular" | "sourceChanged" | "otherVolume" | "intoItself" | "canceled" | "unsupported" }
+  | { readonly kind: "moved" | "missing" | "notRegular" | "otherItem" | "sourceChanged" | "otherVolume" | "intoItself" | "canceled" | "unsupported" }
   | { readonly kind: "noSpace"; readonly side: "to" }
   | { readonly kind: "invalidName"; readonly name: "from" | "to" }
   | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" };
 
 export type TransferProducer = (request: TransferAttempt, options: {
+  readonly binding: TransferBinding;
   readonly signal: AbortSignal;
   readonly onProgress: (progress: {
     readonly phase: "copying" | "finalizing";
@@ -46,6 +65,7 @@ interface QueueSnapshot extends TransferSnapshot {
 
 interface Job {
   readonly request: TransferAttempt;
+  readonly binding: TransferBinding | undefined;
   controller?: AbortController;
   result?: TransferResult;
 }
@@ -106,9 +126,14 @@ export class TransferQueue {
     };
   }
 
-  enqueue(request: TransferRequest): string {
+  // Scheduling can start the producer before enqueue returns. Keep the
+  // binding on the job, never on a public snapshot or in a caller's buffer.
+  enqueue(request: TransferRequest, binding: TransferBinding | undefined): string {
     const id = String(this.nextId++);
-    this.submit({ ...request, id, attempt: 1, targetName: request.name });
+    const { operation, source, destination, name } = request;
+    this.submit({ operation, source, destination, name, id, attempt: 1, targetName: name },
+      binding?.sourceParent?.byteLength && binding.item?.byteLength && binding.destinationParent?.byteLength
+        ? copyBinding(binding) : undefined);
     return id;
   }
 
@@ -139,14 +164,14 @@ export class TransferQueue {
   keepBoth(shown: QueuedTransfer, targetName: string) {
     const job = this.current(shown);
     if (job?.result?.kind === "exists" && targetName !== job.request.targetName) {
-      this.submit({ ...job.request, attempt: shown.attempt + 1, targetName });
+      this.submit({ ...job.request, attempt: shown.attempt + 1, targetName }, job.binding);
     }
   }
 
   retry(shown: QueuedTransfer) {
     const job = this.current(shown);
     if (job?.result && resultPhase(job.result) === "failed") {
-      this.submit({ ...job.request, attempt: shown.attempt + 1 });
+      this.submit({ ...job.request, attempt: shown.attempt + 1 }, job.binding);
     }
   }
 
@@ -163,9 +188,22 @@ export class TransferQueue {
     this.listeners.forEach(listener => listener());
   }
 
-  private submit(request: TransferAttempt) {
-    const job = { request };
+  private submit(request: TransferAttempt, binding: TransferBinding | undefined) {
+    const job = { request, binding };
     this.jobs.set(request.id, job);
+    const { source, destination, name, targetName } = request;
+    if (!isNameKey(name) || (source !== "" && !source.split("/").every(isNameKey))) {
+      this.finish(job, { kind: "invalidName", name: "from" });
+      return;
+    }
+    if (!isNameKey(targetName) || (destination !== "" && !destination.split("/").every(isNameKey))) {
+      this.finish(job, { kind: "invalidName", name: "to" });
+      return;
+    }
+    if (!binding) {
+      this.finish(job, { kind: "unsupported" });
+      return;
+    }
     this.waiting.add(job);
     this.meter.remove(request.id);
     this.meter.observe({ id: request.id, phase: "discovering", completedBytes: 0 }, this.now());
@@ -201,7 +239,8 @@ export class TransferQueue {
 
     let result: TransferResult;
     try {
-      result = await this.produce(job.request, {
+      result = await this.produce({ ...job.request }, {
+        binding: copyBinding(job.binding!),
         signal: controller.signal,
         onProgress: ({ phase, completedBytes, totalBytes }) => {
           if (job.controller !== controller || controller.signal.aborted || operation !== "copy") {

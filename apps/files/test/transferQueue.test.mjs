@@ -2,15 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TransferQueue } from "../src/transferQueue.ts";
 
+const binding = () => ({
+  sourceParent: Uint8Array.of(1),
+  item: Uint8Array.of(2),
+  destinationParent: Uint8Array.of(3),
+});
+
 // Each call has its own signal, progress callback and outcome. Hold the
 // promise through cancellation and keep the callback past settlement.
 function controlled() {
   let now = 0;
   const calls = [];
-  const queue = new TransferQueue((request, { signal, onProgress }) => {
+  const queue = new TransferQueue((request, { binding, signal, onProgress }) => {
     const { promise, resolve, reject } = Promise.withResolvers();
     calls.push({
       request,
+      binding,
       signal,
       progress(completedBytes, totalBytes, phase = "copying") {
         onProgress({ phase, completedBytes, totalBytes });
@@ -27,7 +34,7 @@ function controlled() {
     queue,
     calls,
     advance(ms) { now += ms; },
-    start: (name, operation = "copy") => queue.enqueue({ operation, source: "From", destination: "To", name }),
+    start: (name, operation = "copy") => queue.enqueue({ operation, source: "From", destination: "To", name }, binding()),
     row: id => queue.snapshot().transfers.find(row => row.id === id),
   };
 }
@@ -249,7 +256,7 @@ test("synchronous refusals drain a long queue without recursing", async () => {
     throw new Error("Producer unavailable");
   });
   for (let i = 0; i < 3_000; i++) {
-    queue.enqueue({ operation: "copy", source: "From", destination: "To", name: String(i) });
+    queue.enqueue({ operation: "copy", source: "From", destination: "To", name: String(i) }, binding());
   }
   assert.equal(calls, 2);
   gate.resolve({ kind: "missing" });
@@ -268,7 +275,7 @@ test("a throwing view cannot interrupt progress, silence another view or change 
   const phases = new Set();
   queue.subscribe(() => { throw new Error("View failed"); });
   queue.subscribe(() => phases.add(queue.snapshot().transfers[0].phase));
-  queue.enqueue({ operation: "copy", source: "From", destination: "To", name: "item" });
+  queue.enqueue({ operation: "copy", source: "From", destination: "To", name: "item" }, binding());
   commit.resolve(copied(24));
   await commit.promise;
   assert.deepEqual([...phases], ["copying", "finalizing", "completed"]);
@@ -287,4 +294,108 @@ test("Keep Both preserves the source key and the chosen destination through a re
   assert.equal(row(id).phase, "completed");
   assert.equal(row(id).completedBytes, 41);
   assert.equal(queue.snapshot().transfers.length, 1);
+});
+
+test("identity bytes stay private and independent of the caller, worker and previous attempt", async () => {
+  const { queue, start, calls, row } = controlled();
+  start("first");
+  start("second");
+  const selected = { sourceParent: Buffer.of(1), item: Buffer.of(2), destinationParent: Buffer.of(3) };
+  const request = { operation: "copy", source: "From/\0ff", destination: "", name: "\\xFF" };
+  const id = queue.enqueue(request, selected);
+  request.name = "changed";
+  for (const bytes of Object.values(selected)) bytes.fill(9);
+  assert.equal(row(id).isQueued, true);
+  assert.equal("binding" in row(id), false);
+  await calls[0].finish(copied(1));
+  const first = calls[2];
+  assert.deepEqual(first.binding, binding());
+  assert.equal(first.request.source, "From/\0ff");
+  assert.equal(first.request.name, "\\xFF");
+  first.request.name = "changed";
+  first.binding.item.fill(8);
+  await first.finish({ kind: "exists" });
+  const conflict = row(id);
+  conflict.source = "another folder";
+  queue.keepBoth(conflict, "\0fe");
+  const next = calls[3];
+  assert.deepEqual(next.binding, binding());
+  assert.equal(next.request.name, "\\xFF");
+  assert.equal(next.request.targetName, "\0fe");
+  assert.equal(next.request.source, "From/\0ff");
+  next.binding.destinationParent.fill(7);
+  await next.finish({ kind: "failed", code: "EIO" });
+  queue.retry(row(id));
+  queue.keepBoth(conflict, "stale");
+  assert.deepEqual(calls[4].binding, binding());
+  assert.equal(calls[4].request.attempt, 3);
+  assert.equal(calls[4].request.targetName, "\0fe");
+  assert.equal(calls.length, 5);
+  await calls[4].finish(copied(8));
+  assert.equal("binding" in row(id), false);
+});
+
+test("a producer comparing the selected item and pinned parents refuses a replacement on retry", async () => {
+  for (const changed of ["sourceParent", "destinationParent", "item"]) {
+    const current = binding();
+    let starts = 0;
+    const queue = new TransferQueue(async (_, { binding: expected }) => {
+      if (!Buffer.from(current.sourceParent).equals(expected.sourceParent)
+        || !Buffer.from(current.destinationParent).equals(expected.destinationParent)) {
+        return { kind: "failed", code: "ESTALE" };
+      }
+      if (!Buffer.from(current.item).equals(expected.item)) return { kind: "otherItem" };
+      starts++;
+      return { kind: "exists" };
+    });
+    queue.enqueue({ operation: "copy", source: "", destination: "To", name: "note" }, current);
+    const shown = () => queue.snapshot().transfers[0];
+    await Promise.resolve();
+    const conflict = shown();
+    current[changed].fill(42);
+    queue.keepBoth(conflict, "note 2");
+    await Promise.resolve();
+    assert.deepEqual(shown().result, changed === "item" ? { kind: "otherItem" } : { kind: "failed", code: "ESTALE" });
+    queue.retry(shown());
+    queue.keepBoth(conflict, "stale");
+    await Promise.resolve();
+    assert.equal(shown().phase, "failed");
+    assert.equal(shown().completedBytes, 0);
+    assert.equal(starts, 1);
+  }
+});
+
+test("no missing or empty identity can start a transfer, even after a retry", () => {
+  const { queue, calls, row } = controlled();
+  const request = { operation: "move", source: "", destination: "To", name: "note" };
+  const incomplete = Object.keys(binding()).flatMap(key =>
+    [undefined, new Uint8Array()].map(value => ({ ...binding(), [key]: value })));
+  for (const selected of [undefined, ...incomplete]) {
+    const id = queue.enqueue(request, selected);
+    assert.equal(row(id).result.kind, "unsupported");
+    queue.retry(row(id));
+    assert.equal(row(id).result.kind, "unsupported");
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("invalid keys stop before dispatch, including either parent and the Keep Both name", async () => {
+  const { queue, calls, row, start } = controlled();
+  const request = { operation: "copy", source: "From", destination: "To", name: "note" };
+  for (const name of ["", ".", "..", "a/b", "x\0y", "bad\ud800", "\0ff00", "\0ff2f", "\0FF", "\x0061"]) {
+    const id = queue.enqueue({ ...request, name }, binding());
+    assert.deepEqual(row(id).result, { kind: "invalidName", name: "from" });
+  }
+  for (const path of ["/root", "a//b", "a/../b", "a/\0FF", "a/\ud800"]) {
+    const from = queue.enqueue({ ...request, source: path }, binding());
+    const to = queue.enqueue({ ...request, destination: path }, binding());
+    assert.deepEqual(row(from).result, { kind: "invalidName", name: "from" });
+    assert.deepEqual(row(to).result, { kind: "invalidName", name: "to" });
+  }
+  assert.equal(calls.length, 0);
+  const id = start("note");
+  await calls[0].finish({ kind: "exists" });
+  queue.keepBoth(row(id), "bad/path");
+  assert.deepEqual(row(id).result, { kind: "invalidName", name: "to" });
+  assert.equal(calls.length, 1);
 });
