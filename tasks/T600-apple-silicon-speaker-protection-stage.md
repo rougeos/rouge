@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T11:15Z
+updated: 2026-12-23T11:26Z
 ---
 
 ## Goal
@@ -91,3 +91,11 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
   - Five findings fall away because the driver itself ends the lease, fades and stops when the program dies or lets go.
   - One list sent to the Mac coordinator: nine things to change, three to take out, three checks to write first. Then G1 again.
 - 2026-12-23T11:15Z Coordinator: the third reading (the device layer) is in. It names the same fault of age, adds four small points and three things to take out, and finds nothing against the ceiling. The list to the Mac coordinator is complete
+- 2026-12-23T11:26Z Received complete G2 ruling (os-coordinator #5094, #5115; build/t600/g2/ruling.md: R1-R11, T1-T6, C1-C4). Ceiling holds (-30.00 dB); main fix is single capture-timestamp freshness (R1) + capture restart on non-silence releases (R2) + exact tas2770/macaudio TLV/range constants (R7) + shorter codebase (T1-T6).
+  - Completed C4 live test on 7.4.0-rouge-apple + PipeWire 1.6.11 + WirePlumber 0.5.19 with dev seat0:
+  - Caught two real issues: (1) alsa-lib opens controlC* during snd_pcm_open, so denying uaccess on RougeSpkLoop controlC* blocked playback; (2) PipeWire spa/plugins/alsa/alsa-udev.c check_access() drops an entire card when any pcmC* node returns EACCES (hiding both RougeSpkLoop and AppleJ313 headphone jack).
+  - Verified clean fix live without relaxing any PCM isolation: keep all raw speaker/sense/loopback-capture PCMs strictly TAG-='uaccess' (EACCES for dev), grant TAG+='uaccess' on RougeSpkLoop controlC* while rouge-audio-dsp holds ELEM_LOCK on both PCM Notify and PCM Rate Shift 100000, and expose Built-in Speakers via a static PipeWire api.alsa.pcm.sink (hw:RougeSpkLoop,0, latency.internal.rate=1536) in pipewire.conf.d/50-rouge-apple.conf. Live pw-cat -p as dev delivered 32 non-zero S32_LE periods (max_abs=1073741824) cleanly to pcmC2D1c.
+  - Delegated C1/C3 test-first + R1-R11 + T1-T6 + C2 (numbered blocks + 200x random 26-120 ms SIGSTOP) + C4 rule/lock update in build/worktrees/audio-dsp-v2.
+- 2026-12-23T11:26Z Coordinator: the Mac coordinator tried the sound rules with the person's own PipeWire (check C4), and it found two faults before anyone could hear them.
+  - The loopback card was hidden from the session, as its control node was closed. It is opened, and the service locks the two controls that matter.
+  - PipeWire drops a whole card when one of its nodes is closed to it, so the headphone jack would have gone with the speakers. New check C5: with the rules on, headphones and their microphone behave as today. The rules and the service stay off until it passes
