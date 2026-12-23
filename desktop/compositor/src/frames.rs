@@ -48,7 +48,7 @@ use smithay::{
     desktop::Window,
     reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
     backend::renderer::element::solid::SolidColorBuffer,
-    utils::{Logical, Physical, Point, Rectangle, Transform},
+    utils::{Logical, Physical, Point, Rectangle, Size, Transform},
     wayland::shm::with_buffer_contents,
 };
 
@@ -67,10 +67,25 @@ pub const SHADOW_REACH_MAX: u32 = 59;
 /// (points), and how dark it is at the window's edge, active and inactive.
 const MADE_SHADOW_REACH: u32 = 16;
 const MADE_SHADOW_ALPHA: (f32, f32) = (0.28, 0.14);
+/// The same under a dark window: as much darker as the design's shadow is.
+const MADE_SHADOW_ALPHA_DARK: (f32, f32) = (0.49, 0.29);
 /// The line just outside the window's edge, one point wide, that the shadow made in code has as
 /// the piece does (T622): red, green, blue and alpha. The design's `--window-outline`
 /// (kit/design/theme.css); `window-outline.test.mjs` in the kit keeps the two equal.
 const MADE_OUTLINE: [u8; 4] = [0, 0, 0, 56];
+/// The same around a dark window, active and inactive.
+const MADE_OUTLINE_DARK: [u8; 4] = [0, 0, 0, 230];
+const MADE_OUTLINE_DARK_INACTIVE: [u8; 4] = [0, 0, 0, 217];
+
+/// How dark the shadow made in code is at the window's edge, and its line.
+fn made_look(active: bool, dark: bool) -> (f32, [u8; 4]) {
+    match (dark, active) {
+        (false, true) => (MADE_SHADOW_ALPHA.0, MADE_OUTLINE),
+        (false, false) => (MADE_SHADOW_ALPHA.1, MADE_OUTLINE),
+        (true, true) => (MADE_SHADOW_ALPHA_DARK.0, MADE_OUTLINE_DARK),
+        (true, false) => (MADE_SHADOW_ALPHA_DARK.1, MADE_OUTLINE_DARK_INACTIVE),
+    }
+}
 
 /// How far the curve of a window's corner of radius `r` runs in from the
 /// window's sides, in points, with that of the line one point outside it:
@@ -265,9 +280,10 @@ pub struct WinFrame {
     shadow: Vec<(MemoryRenderBuffer, i32, i32)>,
     shadow_a: i32,
     shadow_b: i32,
-    /// The shadow made in code the slices hold (its radius and reach in
-    /// pixels, and whether active), when there is no piece.
-    shadow_made: Option<(i32, i32, bool)>,
+    /// The shadow made in code the slices hold, when there is no piece: all
+    /// that its pixels come from (its radius in points, the scale's bits,
+    /// whether active, and whether dark).
+    shadow_made: Option<(u32, u64, bool, bool)>,
     /// Which mask and which commit the corners were copied from.
     /// (And whether they were darkened: its app not answering.)
     /// (And the geometry they were cut at.)
@@ -311,11 +327,16 @@ impl Comp {
         self.frame_draws.clear();
         let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;
-        let windows: Vec<Window> = self.space.elements().cloned().collect();
-        let mut spinning = false;
+        // Front to back, and the pointer before them: past the number of
+        // pieces the painter is asked for (painter.rs, `WANTED_MAX`), those
+        // furthest behind go without (T867). What is drawn over what is not
+        // decided here (render.rs).
+        let windows: Vec<Window> = self.space.elements().rev().cloned().collect();
         // The spinner's phase for this frame: the clock's (the first with
         // reduced motion), the same for every window.
         self.spin.phase = if self.reduced_motion { 0 } else { ((self.start.elapsed().as_millis() % SPINNER_PERIOD_MS) * SPINNER_PHASES as u128 / SPINNER_PERIOD_MS) as u32 };
+        // The pointer's cursor: its piece, and a spinner cursor's cell.
+        let mut spinning = self.cursor_prepare(scale, s120);
         for w in &windows {
             let Some(data) = w.user_data().get::<RefCell<WinData>>() else { continue };
             let mut frame = Frame::default();
@@ -370,8 +391,6 @@ impl Comp {
                 self.frame_draws.insert(crate::state::win_id(w), frame);
             }
         }
-        // The pointer's cursor: its piece, and a spinner cursor's cell.
-        spinning |= self.cursor_prepare(scale, s120);
         // The spinner turns: the next frame is asked for, by a timer of
         // its own (asking from here would be undone by the frame being
         // drawn); never while nothing is spinning.
@@ -514,15 +533,20 @@ impl Comp {
         let Some(loc) = self.space.element_location(w) else { return };
         let geo = crate::shape::geometry(w);
         let g = Rectangle::new(loc, geo.size);
-        let r = radius.min(RADIUS_MAX).min(g.size.w.max(0) as u32 / 2).min(g.size.h.max(0) as u32 / 2);
+        // The largest radius up to the one asked that a rectangle can have.
+        let fit = |s: Size<i32, Logical>| radius.min(RADIUS_MAX).min(s.w.max(0) as u32 / 2).min(s.h.max(0) as u32 / 2);
+        let px = |v: u32| (v as f64 * scale).round() as u32;
+
+        // The shadow: state is the radius, doubled, plus one when inactive.
+        // The radius by what the shadow goes around: a content one point high
+        // under our bar has no corners to cut, and still a shadow. In the
+        // window's own appearance: dark's is stronger (T812).
+        let r = fit(around.size);
         if r == 0 {
             return;
         }
-        let px = |v: u32| (v as f64 * scale).round() as u32;
-        frame.outline = Some((g, r, bottom_only));
-
-        // The shadow: state is the radius, doubled, plus one when inactive.
-        let key = shadow_key(r, active, scale, Appearance::Light);
+        let appearance = crate::shape::appearance(w);
+        let key = shadow_key(r, active, scale, appearance);
         if let Some(key) = &key {
             self.painter.want(key);
         }
@@ -544,13 +568,13 @@ impl Comp {
                 }
                 // No piece (none yet, no painter, or refused): ours.
                 None => {
-                    let made = (px(r) as i32, px(MADE_SHADOW_REACH) as i32, active);
+                    let made = (r, scale.to_bits(), active, appearance == Appearance::Dark);
                     if wf.shadow_made != Some(made) {
-                        let (rp, b, _) = made;
+                        let b = px(MADE_SHADOW_REACH) as i32;
                         let a = px(MADE_SHADOW_REACH + corner_run(r)) as i32;
                         let n = 2 * a + 1;
-                        let alpha = if active { MADE_SHADOW_ALPHA.0 } else { MADE_SHADOW_ALPHA.1 };
-                        wf.shadow = nine_slices(&made_shadow(n, rp, b, alpha, scale as f32), n, a);
+                        let look = made_look(active, appearance == Appearance::Dark);
+                        wf.shadow = nine_slices(&made_shadow(n, px(r) as i32, b, look, scale as f32), n, a);
                         wf.shadow_a = a;
                         wf.shadow_b = b;
                         wf.shadow_made = Some(made);
@@ -560,6 +584,12 @@ impl Comp {
             }
             frame.shadow = Some(Shadow { slices: wf.shadow.clone(), a: wf.shadow_a, b: wf.shadow_b, around });
         }
+
+        let r = fit(g.size);
+        if r == 0 {
+            return;
+        }
+        frame.outline = Some((g, r, bottom_only));
 
         // The corners: in a shader (OpenGL ES), cut as the surfaces are
         // drawn; nothing is copied and no mask is asked.
@@ -646,12 +676,12 @@ impl Comp {
 
 /// A plain shadow made in code (premultiplied), `n` pixels a side, around a
 /// window whose continuous corners have radius `r` and whose edges are `b` in
-/// from the picture's: darkest at the window's edge, `alpha`, and fading to nothing
-/// `b` pixels out, with [`MADE_OUTLINE`], `line` pixels wide, over it just
-/// outside the edge.
-fn made_shadow(n: i32, r: i32, b: i32, alpha: f32, line: f32) -> Vec<u8> {
+/// from the picture's: darkest at the window's edge and fading to nothing `b`
+/// pixels out, with a line `line` pixels wide over it just outside the edge.
+/// `look`: how dark it is at the edge, and the line's color ([`made_look`]).
+fn made_shadow(n: i32, r: i32, b: i32, look: (f32, [u8; 4]), line: f32) -> Vec<u8> {
     let mut px = vec![0u8; (n * n * 4) as usize];
-    let [red, green, blue, opacity] = MADE_OUTLINE;
+    let (alpha, [red, green, blue, opacity]) = look;
     // The window's rounded rectangle, centered: half its side.
     let half = f64::from(n) / 2.0;
     let side = half - f64::from(b);
@@ -948,7 +978,7 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{MADE_OUTLINE, SHADOW_REACH_MAX, Shadow, corner_run, made_shadow, nine_slices, place, shadow_key};
+    use super::{SHADOW_REACH_MAX, Shadow, corner_run, made_look, made_shadow, nine_slices, place, shadow_key};
     use crate::painter::{Appearance, RADIUS_MAX};
     use smithay::utils::Rectangle;
 
@@ -966,17 +996,18 @@ mod tests {
 
     /// The shadow made in code has the design's line just outside the
     /// window's edge, one point wide, over the shadow, and nothing of it
-    /// further out (T622).
+    /// further out (T622), in each appearance's strength (T812).
     #[test]
     fn made_shadow_has_the_outline() {
-        for line in [1, 2] {
-            let (r, b, alpha) = (18 * line, 16 * line, 0.28);
+        for (line, active, dark) in [(1, true, false), (2, true, false), (1, false, false), (1, true, true), (2, true, true), (2, false, true)] {
+            let (alpha, outline) = made_look(active, dark);
+            let (r, b) = (18 * line, 16 * line);
             let n = 2 * (b + corner_run(18) as i32 * line) + 1;
-            let px = made_shadow(n, r, b, alpha, line as f32);
+            let px = made_shadow(n, r, b, (alpha, outline), line as f32);
             // The opacity `out` pixels above the window's top edge, at its middle.
             let at = |out: i32| f32::from(px[(((b - 1 - out) * n + n / 2) * 4 + 3) as usize]) / 255.0;
             let shadow = |out: i32| alpha * (1.0 - (out as f32 + 0.5) / b as f32).powi(2);
-            let outline = f32::from(MADE_OUTLINE[3]) / 255.0;
+            let outline = f32::from(outline[3]) / 255.0;
             for out in 0..line {
                 let want = outline + shadow(out) * (1.0 - outline);
                 assert!((at(out) - want).abs() < 0.01, "{line} px: {out} out: {} for {want}", at(out));
@@ -998,7 +1029,7 @@ mod tests {
                 let (rp, b) = (r as i32 * line, 16 * line);
                 let a = b + corner_run(r) as i32 * line;
                 let (n, large) = (2 * a + 1, 2 * a + 101);
-                let (px, of) = (made_shadow(n, rp, b, 0.28, line as f32), made_shadow(large, rp, b, 0.28, line as f32));
+                let (px, of) = (made_shadow(n, rp, b, made_look(true, false), line as f32), made_shadow(large, rp, b, made_look(true, false), line as f32));
                 let (row, row_of) = ((n * 4) as usize, (large * 4) as usize);
                 for y in 0..a as usize {
                     let w = (a * 4) as usize;

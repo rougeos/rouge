@@ -2856,8 +2856,9 @@ def stage1(renderer, target, work):
 def painter(renderer, target, work):
     """T120 stage 2 (i): rouge_painter_v1 and the piece store, with the test
     painter (examples/test-painter.rs), after the outside reviews' smaller
-    model: one painter, a violation is a protocol error, only pictures
-    complete a set. Each check names its point (README, the table)."""
+    model: one painter, a violation is a protocol error, a set comes in at
+    once when every piece shown is answered. Each check names its point
+    (README, the table)."""
     rt = os.path.join(work, renderer + "-painter")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -2987,24 +2988,132 @@ def painter(renderer, target, work):
     finally:
         stop(comp, log)
 
-    # --- What abandons a coming set and keeps the one shown: a failed, a
-    # question left unanswered (late answers dropped, no error), a hello
-    # of the set shown.
-    for mode, extra, why in (("fail", "", "failed"), ("normal", " --slow 1200", "in time"), ("back", " --back a", "cancelled")):
-        name = "wayland-abandon-" + mode
-        comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", f"--set b --color cc3333 --wait 1000 --mode {mode}{extra}",
-                                         extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "500"})
+    # --- What does not take the shown set's place: a set of which nothing
+    # could be painted, and one its painter takes back (a hello of the set
+    # shown).
+    for mode, extra, said in (("fail", "", "could not paint"), ("back", " --back a", "cancelled")):
+        name = "wayland-kept-" + mode
+        comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", f"--set b --color cc3333 --wait 1000 --mode {mode}{extra}")
         try:
             show(ctl)
             wait_for(lambda: all_of(ctl, BLUE), 5)
-            wait_for(lambda: lines(name, "set `b`", "abandoned") or lines(name, "set `b`", "cancelled"), 5)
-            time.sleep(2.0)
-            said = lines(name, "set `b`", "abandoned") + lines(name, "set `b`", "cancelled")
-            escaped = mode != "fail" or any("on purpose\\nwith" in l for l in lines(name, "could not paint"))
-            check(said and all_of(ctl, BLUE) and not lines(name, "protocol error") and not lines(name, "switched to set `b`") and escaped,
-                  f"{renderer}: {mode}: the coming set is given up ({why}) and the one shown stays: {said[:1]} (A3, A4)")
+            got = wait_for(lambda: lines(name, "painter:", said), 5) or []
+            time.sleep(1.0)
+            escaped = mode != "fail" or any("on purpose\\nwith" in l for l in got)
+            check(got and all_of(ctl, BLUE) and not lines(name, "protocol error") and not lines(name, "switched to set `b`") and escaped,
+                  f"{renderer}: {mode}: the set shown stays: {got[:1]} (A3, A4)")
         finally:
             stop(comp, log)
+
+    # --- One picture that does not come (T867): refused, or later than a
+    # question stays open. It counts as answered: the set comes in whole but
+    # for that one, over a set shown and as the first, and the painter is
+    # asked for what is shown afterwards. A late picture is used when it
+    # comes; a refused one is not asked for again.
+    def later(ctl):
+        """A piece shown now, that nothing was asked for before: its color
+        once it is painted, or what it is after 3 s."""
+        at = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], 85, 132)
+        ask(ctl, {"cmd": "test_piece", "kind": 1, "state": 1, "width": 90, "height": 24, "x": 40, "y": 120})
+        wait_for(lambda: close(at(), RED), 3)
+        return at()
+
+    for how, mode in (("refused", "--mode fail-first --count 1"), ("late", "--mode late --first-delay 2500")):
+        for over in (True, False):
+            what = f"{how}, {'over a set shown' if over else 'the first set'}"
+            name = f"wayland-one-{how}-{'over' if over else 'first'}"
+            painters = (["--set a --color 3366cc"] if over else []) + [f"--set b --color cc3333 --wait 1000 {mode}"]
+            comp, ctl, cenv, log = comp_with(name, *painters, extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "700"})
+            try:
+                show(ctl)
+                if over:
+                    wait_for(lambda: all_of(ctl, BLUE), 5)
+                switched = wait_for(lambda: lines(name, "switched to set `b`"), 4)
+                time.sleep(0.2)
+                cs = colours(ctl)
+                check(switched and close(cs[0], FALLBACK[0]) and all(close(c, RED) for c in cs[1:]),
+                      f"{renderer}: {what}: the set comes in, the one picture its fallback: {switched and switched[0][-60:]} {cs} (T867)")
+                ended = lines(name, "test-painter: disconnected")
+                check(not ended, f"{renderer}: {what}: no painter lost its connection: {ended[-1:]} (T867)")
+                if how == "late":
+                    done = wait_for(lambda: all_of(ctl, RED), 4)
+                    check(done and not lines(name, "protocol error"), f"{renderer}: {what}: it is used when it comes: {colours(ctl)} (T867)")
+                c = later(ctl)
+                check(close(c, RED), f"{renderer}: {what}: a piece shown afterwards is painted: {c} (T867)")
+                if how == "refused":
+                    n = len(lines(name, "could not paint"))
+                    check(n == 1, f"{renderer}: {what}: it is asked for once: refused {n} times (T867)")
+            finally:
+                stop(comp, log)
+
+    # Nothing in time, over a set shown: that one stays until there is a
+    # picture to show, and every late picture is used.
+    name = "wayland-all-late"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", "--set b --color cc3333 --wait 1000 --slow 1200",
+                                     extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "500"})
+    try:
+        show(ctl)
+        wait_for(lambda: all_of(ctl, BLUE), 5)
+        wait_for(lambda: lines(name, "not answered in time"), 5)
+        time.sleep(0.2)
+        kept = all_of(ctl, BLUE)
+        done = wait_for(lambda: all_of(ctl, RED), 6)
+        check(kept and done and not lines(name, "protocol error"),
+              f"{renderer}: every answer late: the set shown stays until one comes ({kept}), then all are used: {colours(ctl)} (T867)")
+    finally:
+        stop(comp, log)
+
+    # No room for one of the pictures (the store cut to 14,000 bytes; the
+    # title takes 15,360): the same.
+    name = "wayland-no-room"
+    comp, ctl, cenv, log = comp_with(name, "--set b --color cc3333 --wait 1000", extra_env={"ROUGE_COMPOSITOR_TEST_STORE_BYTES": "14000"})
+    try:
+        show(ctl)
+        switched = wait_for(lambda: lines(name, "switched to set `b`"), 4)
+        time.sleep(0.2)
+        cs = colours(ctl)
+        ask(ctl, {"cmd": "test_piece", "kind": 3, "state": 4, "width": 12, "height": 12, "x": 40, "y": 120})
+        at = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], 46, 126)
+        wait_for(lambda: close(at(), RED), 3)
+        check(switched and close(cs[0], RED) and close(cs[1], RED) and close(cs[2], FALLBACK[2]) and close(at(), RED),
+              f"{renderer}: no room for one picture: the set comes in without it, and a piece shown afterwards is painted: {cs} {at()} (T867)")
+    finally:
+        stop(comp, log)
+
+    # A refusal is remembered while its painter lives, also of a piece that
+    # leaves the screen and comes back.
+    name = "wayland-refused-back"
+    comp, ctl, cenv, log = comp_with(name, "--set a --mode fail")
+    try:
+        show(ctl)
+        wait_for(lambda: len(lines(name, "could not paint")) >= 3, 4)
+        for _ in range(3):
+            ask(ctl, {"cmd": "test_piece_clear"})
+            time.sleep(0.2)
+            show(ctl)
+            time.sleep(0.3)
+        n = len(lines(name, "could not paint"))
+        check(n == 3, f"{renderer}: three refused pieces that leave the screen and come back three times are asked for once each: {n} refusals (T867)")
+    finally:
+        stop(comp, log)
+
+    # Titles that change without end cannot hold every open question: a
+    # painter that answers no title still paints a button at once.
+    name = "wayland-titles"
+    comp, ctl, cenv, log = comp_with(name, "--set b --color cc3333 --mode no-titles")
+    try:
+        wait_for(lambda: lines(name, "switched to set `b`"), 3)
+        for turn in range(3):
+            ask(ctl, {"cmd": "test_piece_clear"})
+            for i in range(40):
+                ask(ctl, {"cmd": "test_piece", "kind": 6, "state": 0, "width": 40, "height": 10, "text": f"{turn} {i}",
+                          "x": 40 + (i % 10) * 70, "y": 300 + (i // 10) * 40})
+        ask(ctl, {"cmd": "test_piece", "kind": 3, "state": 0, "width": 20, "height": 20, "x": 200, "y": 42})
+        at = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], 210, 52)
+        ok = wait_for(lambda: close(at(), RED), 2)
+        check(ok, f"{renderer}: with 120 titles asked and none answered, a button is painted at once: {at()} (T867)")
+    finally:
+        stop(comp, log)
 
     # --- Bound once for a client's whole life: after a destroy, and after
     # being replaced (the new painter's coming set untouched).
@@ -3070,6 +3179,46 @@ def painter(renderer, target, work):
         ok = wait_for(lambda: lines(name, "switched to set `b` (0 pieces"), 4)
         check(ok, f"{renderer}: once nothing is shown, a new set asks for nothing and switches at once (A5)")
     finally:
+        stop(comp, log)
+
+
+def painter_front(renderer, target, work):
+    """T867: more pieces than are painted (WANTED_MAX, 48): the pointer and
+    the windows in front keep theirs, those furthest behind go without. 42
+    windows with our bar, each with a title of its own (55 pieces)."""
+    rt = os.path.join(work, renderer + "-painter-front")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-front", env, ("--no-shell-folders", "--shell", f"{tp} --set s --styled"))
+    probes = []
+    try:
+        for i in range(42):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            pr("toplevel 300 200 3355aa")
+            pr(f"title window {i}")
+            pr("decoration server")
+        ws = ask(ctl, {"cmd": "windows"})["windows"]
+        w = next(w for w in ws if w["title"] == "window 41")
+        # A place that is nobody's, for the pointer.
+        px, py = next((x, y) for y in range(SIZE[1] - 60, 0, -20) for x in range(SIZE[0] - 60, 0, -20)
+                      if not any(o["x"] - 40 < x < o["x"] + o["width"] + 40 and o["y"] - 70 < y < o["y"] + o["height"] + 40 for o in ws))
+        ask(ctl, {"cmd": "test_motion", "x": px, "y": py})
+
+        def seen():
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            x, y = w["x"], w["y"]
+            return {"bar": pixel(rows, x + 66, y - 14), "close": pixel(rows, x + 15, y - 14), "title": pixel(rows, x + 182, y - 14),
+                    "pointer": pixel(rows, px + 5, py + 5)}
+        want = {"bar": (0x33, 0x66, 0xcc), "close": (0xcc, 0x88, 0x00), "title": (0x22, 0x22, 0x22), "pointer": cursor_color("default")}
+        ok = wait_for(lambda: all(close(c, want[k]) for k, c in seen().items()), 5)
+        got = seen()
+        check(ok and w["focused"], f"{renderer}: with 42 titled windows, the front one and the pointer are painted: "
+              + ", ".join(f"{k} {got[k]}" + ("" if close(got[k], want[k]) else f" not {want[k]}") for k in want) + " (T867)")
+    finally:
+        for pr in probes:
+            pr.close()
         stop(comp, log)
 
 
@@ -3644,6 +3793,28 @@ def shapes(renderer, target, work):
         check(not any(close(c, C1) for c in corners) and close(pixel(rows, x - 20, y + 100), (0, 0, 0)),
               f"{name}: the corners cut and the painter's shadow around: {corners} (radius)")
 
+        # The appearance (T812): light until said, at the commit, and back. The styled test
+        # painter paints a dark piece with its red and blue exchanged, and a dark shadow blue.
+        DARK_BUTTON, DARK_SHADOW = BUTTON[::-1], (0, 0, 0x80)
+
+        def looks():
+            rows = pic()
+            return pixel(rows, x + 10 + 3, y + 20), pixel(rows, x - 20, y + 100)
+        said = [(byid(id1).get("shape") or {}).get("dark")]
+        p1("shape appearance 1")
+        said.append((byid(id1).get("shape") or {}).get("dark"))
+        p1("shape commit")
+        said.append((byid(id1).get("shape") or {}).get("dark"))
+        in_dark = wait_for(lambda: (lambda b, s: close(b, DARK_BUTTON) and close(s, DARK_SHADOW))(*looks()), 5)
+        dark_looks = looks()
+        check(said == [False, False, True] and in_dark,
+              f"{name}: a window that says it is dark has dark's shadow and buttons, from its commit: said {said}, button and shadow {dark_looks} (appearance; T812)")
+        p1("shape appearance 0")
+        p1("shape commit")
+        in_light = wait_for(lambda: (lambda b, s: close(b, BUTTON) and close(s, (0, 0, 0)))(*looks()), 5)
+        check(in_light and (byid(id1).get("shape") or {}).get("dark") is False,
+              f"{name}: and light's again when it says so: button and shadow {looks()} (appearance; T812)")
+
         # A press in the drag region moves the window; the client sees no press.
         b0 = int(p1("pointer").split()[3])
         drag(x + 150, y + 30, 30, 20)
@@ -3718,6 +3889,17 @@ def shapes(renderer, target, work):
         b5 = int(p1("pointer").split()[3])
         check(s["decorated"] and close(pixel(rows, s["x"] + 13 + 40, s["y"] + 20), C1) and (s2["x"], s2["y"]) == (s["x"], s["y"]) and b5 > b4,
               f"{name}: a server-framed window ignores its shape: no controls, the drag region inert (server frame)")
+        # But for its appearance, which the compositor's bar follows (T812).
+        fr = byid(id1)["frame"]
+        # Past the title's room and the buttons', at the bar's end.
+        bar_at = lambda: pixel(pic(), fr["x"] + fr["width"] - 14, fr["y"] + 14)
+        light_bar = bar_at()
+        p1("shape appearance 1")
+        p1("shape commit")
+        followed = wait_for(lambda: close(bar_at(), light_bar[::-1]) and not close(light_bar, light_bar[::-1]), 5)
+        check(followed, f"{name}: the bar of a server-framed window follows the appearance it says: {light_bar} then {bar_at()} (server frame; T812)")
+        p1("shape appearance 0")
+        p1("shape commit")
         p1("decoration")
         p1("frame 300")
 
@@ -3750,6 +3932,7 @@ def shapes(renderer, target, work):
 
         # The bounds as protocol errors.
         for cmds, word in ((["shape radius 33"], "bad_radius"), (["shape drag-many 65"], "too_complex"),
+                           (["shape appearance 2"], "bad_appearance"), (["shape appearance 4294967295"], "bad_appearance"),
                            (["shape radius 1", "shape second"], "already_shaped")):
             pe, _ = new("777777", 100, 80)
             answers = [pe(c) for c in cmds]
@@ -4375,6 +4558,87 @@ def grip_band(renderer, target, work):
             for pr in probes:
                 pr.close()
             stop(comp, log)
+
+
+def dark_fallback(renderer, target, work):
+    """T812, with no painter: the frame made in code follows the appearance a window says; a window
+    with our bar over one point of content keeps its shadow; and a shape object made at version 1,
+    asked what only version 2 has."""
+    rt = os.path.join(work, renderer + "-dark-fallback")
+    os.mkdir(rt, 0o700)
+    name, BACK = renderer, (40, 46, 58)
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-dark-fallback")
+    probes = []
+
+    def pic():
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def new(w, h, *cmds):
+        p = Probe(target, cenv)
+        probes.append(p)
+        before = {x["id"] for x in ask(ctl, {"cmd": "windows"})["windows"]}
+        p(f"toplevel {w} {h} 3355aa")
+        for c in cmds:
+            p(c)
+        p("frame 500")
+        return p, next(x["id"] for x in ask(ctl, {"cmd": "windows"})["windows"] if x["id"] not in before)
+
+    def byid(i):
+        return next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+
+    def followed(p, i, place, light, dark):
+        """What is drawn at a place, and what is reported, as the window says light, dark, light."""
+        seen = []
+        for said, want in ((None, light), (1, dark), (0, light)):
+            if said is not None:
+                p(f"shape appearance {said}")
+                p("shape commit")
+            wait_for(lambda: close(pixel(pic(), *place), (want,) * 3), 3)
+            seen.append((pixel(pic(), *place), (byid(i).get("shape") or {}).get("dark")))
+        return seen, all(close(got, (want,) * 3) and told is (want == dark) for (got, told), want in zip(seen, (light, dark, light)))
+
+    try:
+        p1, i1 = new(300, 200, "decoration server")
+        fr = byid(i1)["frame"]
+        seen, ok = followed(p1, i1, (fr["x"] + fr["width"] - 14, fr["y"] + 14), 0xd8, 0x38)
+        check(ok, f"{name}: with no painter, our bar is dark on a window that says it is, and light again: {seen} (T812)")
+        p2, i2 = new(300, 200, "shape radius 10", "shape controls 10 20", "shape commit")
+        w = byid(i2)
+        seen, ok = followed(p2, i2, (w["x"] + 13, w["y"] + 20), 0x80, 0x90)
+        check(ok, f"{name}: and so are the buttons in a window that draws its own header: {seen} (T812)")
+        while probes:
+            probes.pop().close()
+        wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        _, i3 = new(300, 1, "decoration server")
+        fr = byid(i3)["frame"]
+        rows = pic()
+        beside, away = pixel(rows, fr["x"] - 1, fr["y"] + 14), pixel(rows, fr["x"] - 60, fr["y"] + 14)
+        check(close(away, BACK) and sum(beside) < 0.9 * sum(BACK),
+              f"{name}: a window one point high under our bar has its shadow: {beside} beside {fr}, {away} away from it (T812)")
+
+        # The protocol's version 1 has no appearance: asked for on an object made at version 1,
+        # it ends that client, not reaching our code, and nobody else.
+        wire = Wire(os.path.join(rt, cenv["WAYLAND_DISPLAY"]))
+        try:
+            compositor, base, manager = (wire.bind(g) for g in ("wl_compositor", "xdg_wm_base", "rouge_window_shape_manager_v1"))
+            surface, xdg, toplevel, shape = (wire.new_id() for _ in range(4))
+            wire.send(compositor, 0, struct.pack("<I", surface))
+            wire.send(base, 2, struct.pack("<II", xdg, surface))
+            wire.send(xdg, 1, struct.pack("<I", toplevel))
+            wire.send(manager, 1, struct.pack("<II", shape, toplevel))
+            wire.send(shape, 1, struct.pack("<I", 10))
+            took = wire.sync()
+            wire.send(shape, 4, struct.pack("<I", 1))
+            refused = not wire.sync()
+            check(took and refused and wire.error is not None and wire.error[0] == 1 and byid(i3)["mapped"],
+                  f"{name}: an appearance on a shape object of version 1 is a protocol error, the version's own requests are not: {took}, {wire.error} (T812)")
+        finally:
+            wire.close()
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
 
 
 def shape_review(renderer, target, work):
@@ -8906,10 +9170,37 @@ def shadow_reach(renderer, target, work):
                   f"{what}: {why}: the window has the shadow made in code: 3 points out {got[0]}, 40 out {got[1]}{', refused in the log' if refused else ''} (T329)")
         return body
 
+    def made_dark(scale):
+        # The shadow made in code follows the window's appearance, and its line with it: just
+        # outside the edge, a dark window's is nearly black, a light one's a shade of the ground.
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-shadow-dark-{scale}", env,
+                                     ("--no-shell-folders",) + (("--scale", str(scale)) if scale != 1 else ()))
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 120 80 3355aa")
+            for c in (f"shape radius {R}", "shape commit"):
+                pr(c)
+            w = window(ctl)
+
+            def line():
+                rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+                return pixel(rows, int(w["x"] * scale) - 1, int((w["y"] + 40) * scale))
+            wait_for(lambda: sum(line()) < 0.8 * sum(BACK), 5)
+            light = line()
+            pr("shape appearance 1")
+            pr("shape commit")
+            ok = wait_for(lambda: sum(line()) < 0.2 * sum(BACK), 5)
+            check(ok and 0.35 * sum(BACK) < sum(light) < 0.8 * sum(BACK),
+                  f"{renderer} at {scale}x: with no painter, the line outside the edge of a light window {light}, of a dark one {line()}, over {BACK} (T622, T812)")
+        finally:
+            pr.close()
+            stop(comp, log)
+
     for scale in (1, 2):
         case("design", scale, f"{tp} --set a --shadow-reach 59", accepted)
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
         case("none", scale, None, made_in_code("no painter"))
+        made_dark(scale)
 
 
 def corners_any(renderer, target, work):
@@ -14050,7 +14341,8 @@ TOUCHPAD_TARGET = [os.path.join("..", "touchpad", "target", "checked")]
 # the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and
 # the check prints each step's time to refresh these.
 STEP_SECONDS = {
-    "modes": (138, 138), "painter": (66, 41), "stuck": (51, 51), "scale_follow": (31, 31),
+    # T867: painter and painter_front on a hosted runner, with the checks of a refused picture.
+    "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (51, 51), "scale_follow": (31, 31),
     "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (19, 20),
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
@@ -14067,6 +14359,9 @@ STEP_SECONDS = {
     # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
     # compositors, 20 pictures), one and a half times that for a runner.
     "materials": (25, 23),
+    # T812: about 2 s on either renderer on the remote build machine but for
+    # its waits, one and a half times that for a runner.
+    "dark_fallback": (3, 3),
     # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
     "fills": (39, 35),
     # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
@@ -14207,7 +14502,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, popup_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
