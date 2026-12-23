@@ -219,7 +219,8 @@ workflow's own token, not the agents' shared budget). Its lists:
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`;
   and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
   `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`; and of
-  its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`.
+  its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`;
+  and of its `back-forward` (T548): `packages/components/test/back_forward.py`, `app/backForward.tsx`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
   the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
@@ -522,6 +523,9 @@ every other check's starts of one app are processes of their own; `launches` uns
 `scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
 takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
 
+`back-forward` (T548: the mouse's back and forward buttons as the app's Back and Forward) needs our
+compositor and is in shard 2; without the binary it is UNJUDGED. Its script runs on macOS too (below).
+
 `list-top` (T874: a list shown with one row first in view), `long-press` (T872: a press held still,
 by a real pointer) and `scroll-place` (T549: scroll views that open where they were left; 3 s on a
 hosted runner) are in shard 1.
@@ -676,6 +680,11 @@ A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_
 app of `packages/components/test/app/lifetime.tsx` with its window said to stay, reads which of the
 window's three buttons take a press, and presses close and minimize through the system. UNJUDGED
 where the session takes no posted input.
+
+`back-forward.mac` (T548; `packages/components/test/back_forward.py`), the Linux part's own script and
+app, presses the mouse's back and forward buttons through the system. UNJUDGED where the session
+takes no posted input.
+
 Another, `os.mac.present` (T843; `packages/components/test/present_mac.py`), asks a window that
 stands still for one more frame (the inspect request `present`) again and again, with the painter
 the renderer chooses and with its software one, and holds a still window to drawing nothing. A

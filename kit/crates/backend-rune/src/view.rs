@@ -883,7 +883,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
         // leaving the window closes what a press outside would close (activation.rs, T560).
         .on_window_focus(crate::activation::keyboard);
-    root = content(h, root, env);
+    root = content(h, crate::pointer::back_and_forward(root), env);
     // The window's edge, over the content and under what opens over it (shape.rs).
     crate::shape::drawn_in(env.dark);
     if let Some(rim) = crate::shape::rim(cx, env.dark) {
