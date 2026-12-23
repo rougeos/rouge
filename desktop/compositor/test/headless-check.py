@@ -10018,12 +10018,7 @@ def corners_any(renderer, target, work):
                 pr(line)
             k = 2 if scale == 1 else scale
             bw, bh = round(w * k), round(h * k)
-            # The buffer has a row more than is shown: Smithay's OpenGL ES
-            # renderer keeps a surface's texture for a buffer of the same
-            # size, and with it whether it has alpha, so a translucent
-            # buffer after the first, opaque one would be drawn opaque
-            # (seen in T563; not ours, and not what is judged here).
-            pr(f"view 0 0 {bw} {bh} {w} {h} {bw} {bh + 1}" if view else f"rescale {math.ceil(scale)}")
+            pr(f"view 0 0 {bw} {bh} {w} {h} {bw} {bh}" if view else f"rescale {math.ceil(scale)}")
             if material:
                 pr(f"material win rects 0 0 {w} {h} 0")
                 pr("material win commit")
@@ -12829,9 +12824,8 @@ def popup_keyboard(renderer, target, work):
                   f"{renderer}: a press outside that menu dismisses it ({d1 - d0} of 1): {kf1}, grabs {g1}, gone {bool(left)} (T683)")
         a("popup-hide")
         # What the compositor logged meanwhile: nothing above information
-        # but the library's own line for such a commit (docs/upstream.md),
-        # and the event loop's for a source taken out in the same turn as its
-        # event came: that event is dropped, which is what is wanted (hosted
+        # but the event loop's line for a source taken out in the same turn as
+        # its event came: that event is dropped, which is what is wanted (hosted
         # run 51341671554 had it here). It comes from the frame callbacks'
         # timer; branch kit/t683-removed-source has that timer end by itself.
         # When it is on main, this allowance goes: such a line is then news.
@@ -12839,11 +12833,8 @@ def popup_keyboard(renderer, target, work):
         with open(log.name, errors="replace") as f:
             f.seek(log_at)
             loud = [ln.strip() for ln in f if " ERROR " in ln or " WARN " in ln]
-        known = [ln for ln in loud if ln.endswith("surface missing from known popups")]
-        other = [ln for ln in loud if ln not in known and "calloop::loop_logic: Received an event for non-existent source" not in ln]
+        other = [ln for ln in loud if "calloop::loop_logic: Received an event for non-existent source" not in ln]
         check(not other, f"{renderer}: nothing else is logged as an error or a warning by it: {other} (T683)")
-        print(f"    NOTE {renderer}: the library logged a hidden popup's bare commit {len(known)} times"
-              + ("" if known else ": no longer, so its row in docs/upstream.md can go") + " (T683)", flush=True)
 
         # 6. The app gone with its menu open (no destroy request: the
         # connection closed), a menu shown again on a hidden one's surface
