@@ -1916,7 +1916,7 @@ mod tests {
 
     #[test]
     fn an_app_is_started_by_its_id_or_comes_forward() {
-        let w = World::new("start");
+        let w = World::new("start-by-id");
         w.entry("flatpak", "org.line", "Type=Application\nName=Line\nExec=view --new %U\n");
         w.entry("flatpak", "org.bus", "Type=Application\nName=Bus\nDBusActivatable=true\nExec=gone\n");
         w.entry("flatpak", "org.terminal", "Type=Application\nName=Terminal\nExec=view\nTerminal=true\n");
