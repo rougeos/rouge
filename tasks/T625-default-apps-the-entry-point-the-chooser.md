@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:41Z
+updated: 2026-12-23T08:19Z
 ---
 
 ## Goal
@@ -86,3 +86,10 @@ Also read that day: an installed Flatpak can make itself GIO's default for progr
   - Hostile files: a file at the size bound is read in under 4 ms, 8,192 entries in 24 ms, 500 ordinary entries in 2.3 ms.
   - The second reading of the text package's trial agrees with T576's: with an editor every text kind reaches it, a program stays refused; with none, all are refused.
   - A second job runs on the head, with the trial of the real portal.
+- 2026-12-23T08:12Z Step 1 passes on Linux at 42b49418a: the shared reader's tests, the hostile ones included, and all 12 package tests, with real programs and a real session bus. The branch is at dc486652a.
+  - The outside readers' prompt is with the coordinator, who starts them.
+  - Not run yet: a real user manager, a real Flatpak, Files' own unit as the caller, x86_64, and the kit workflow.
+  - The trial with the real portal gave no result: a fault in its stand-in for Files. It is corrected and waits in the build machine's line.
+- 2026-12-23T08:19Z First outside reader of step 1: it declined the security part and gave one finding, that entries marked NoDisplay are offered in Open With.
+  - By the Desktop Entry Specification that is right: the mark keeps an entry out of menus and is meant for entries that only open files. The note in the code says otherwise and will be corrected, with a test.
+  - Nothing is changed until the second reader has answered.

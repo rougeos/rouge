@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T07:28Z
+updated: 2026-12-23T08:19Z
 blocked: Landed (21acae15). Waiting on the owner's variant choice in the thread; nothing to do until it comes.
 waiting: the owner
 preview: canvas kit/t343-variant: Text fields: autocorrect
@@ -255,3 +255,6 @@ Lean: 1
   - The first job failed on a test of the shipped lists that still held the old rule ('becuase' left alone); it now expects 'because'.
   - Not checked: the canvas entry on a Mac (its Rust changed, so the next Open Preview builds the module first, 162 s last time), and macOS at all.
 - 2026-12-23T07:28Z main (1d35177c, with T639 landed) is merged into kit/t343-variant, now at dcf71d56, pushed [skip ci]. The type checks and the components' Node tests pass; the coordinator starts the workflow run, the first build of the two together.
+- 2026-12-23T08:19Z The owner's choice landed on main as 1741ad7a: 'teh' becomes 'the', 'wifi' stays. My branch's autocorrect files and main's are the same.
+  - My scratch files for it are removed. The branch stays, since the thread's preview opens it.
+  - Still open for the owner in the thread: macOS, Apple's own correction or our rule there too. I am still listening on the thread.

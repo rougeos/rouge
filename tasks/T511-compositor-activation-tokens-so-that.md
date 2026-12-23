@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T07:49Z
+updated: 2026-12-23T08:02Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -58,3 +58,15 @@ Lean: 1
   - Second: the rule for windows without a token, once the strip, the launcher, the renderer and the image's opener pass tokens, and GTK, Qt, Firefox and Chromium are measured.
   - Started on the first.
 - 2026-12-23T07:49Z asked: May every app, sandboxed ones included, ask for a window to come forward? This is what makes pressing an open app's icon bring it to the front, and a link in one app open the browser on top. Today neither works. The rule is that it only works off your own last key press or click: once, within 10 seconds, and not if you have pressed anything since. An app that asks without that gets nothing but a mark that says it wants attention. It learns nothing about other apps. One effect you would notice: an app you start by typing a command in a terminal opens behind the terminal, with a mark, and the keyboard stays in the terminal. That follows from your earlier ruling that a window nobody asked for never takes the keyboard. We can't tell a program you just typed from one that started itself. Say so if you want terminals to be an exception. (1: Yes, every app may ask, under that rule; 2: Yes, but look for a way to let apps started from a terminal open in front; 3: Only our own apps for now)
+- 2026-12-23T07:52Z Part 1, the compositor's side is written and pushed, not compiled yet: 011eb05f1 on kit/t511-activation.
+  - The rule is a module with no Wayland in it (desktop/compositor/src/activation.rs) and 10 unit tests; a headless step, activation, has a check for each token that works and each that must be refused.
+  - The build machine has nine jobs waiting; asked the coordinator for a place in the line.
+  - Next: the renderer's patch, the framework and the strip.
+- 2026-12-23T07:54Z Correction: our renderer needs no patch. It already names the last press when it asks for a token, and has a call that gives a layer surface a token for a program it starts. An earlier entry here said otherwise; it was read in a function nothing of ours calls.
+  - Left on our side: the framework hands on the token a launch carries, one call for the strip and the launcher, and the image's opener passes the variable on.
+- 2026-12-23T07:59Z The framework's side of the first landing is written, on kit/t511-activation (e9a17515b); not compiled yet, its job waits in the build machine's line.
+  - A launch's token goes to the compositor with the window it shows. launchEnvironment() gives a bar what a program it starts needs, and the development strip uses it.
+  - A new part, launch-token, checks the whole way under our compositor: with the token the app comes forward; without it, or after a press elsewhere, it keeps its place and asks for attention.
+- 2026-12-23T08:02Z Waiting on the build machine's line, last of 10: one job (20261223-080218-8000, on b28780838) compiles both halves for the first time and runs their checks.
+  - The same job measures what GTK, Qt, Firefox and Chromium do with a token they are started with (test/toolkits/activation.py), which the second landing waits for.
+  - Also written: an app's own start token is no longer in the environment its code passes on to what it starts.

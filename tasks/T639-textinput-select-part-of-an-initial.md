@@ -1,11 +1,11 @@
 ---
 id: T639
 title: TextInput — Select part of an initial value for Rename in Files
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:28Z
+updated: 2026-12-23T08:04Z
 parent: T634
 ---
 
@@ -46,3 +46,11 @@ Files can choose the range for files, folders and dot names. Kit should apply it
 - 2026-12-23T07:28Z checked: Expose a supported initial selection in TextInput, including how to express ranges for Unicode names.
 - 2026-12-23T07:28Z checked: Typing replaces just the selected part. Rerendering does not reset a selection the person changed. Tell Apps how to use it.
 - 2026-12-23T07:28Z Landed on main as 1d35177c by the coordinator, who told the apps' coordinator how to use it. Both 'Done when' items hold: the checks are in the behaviour part initial-selection, the use in kit/docs/changes.md. main's run 51276051060 on the joint tree is the coordinator's to read; macOS stays unchecked.
+- 2026-12-23T08:04Z main's run 51276051060 (1d35177c5) read job by job: every job green, 0 FAIL on arm64, x86_64 and macOS. It is the proof on main that the landing still owed.
+- 2026-12-23T08:04Z done
+
+## Result
+
+A text field can open with part of its text selected: initialSelection on TextInput, in the string's own units, widened to whole characters.
+Typing replaces only the selected part, and a selection the person changed is never reset.
+On main, and main's full run 51276051060 is green on arm64, x86_64 and macOS.

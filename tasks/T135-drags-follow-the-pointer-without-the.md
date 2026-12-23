@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T07:49Z
+updated: 2026-12-23T08:18Z
 parent: T115
 ---
 
@@ -366,3 +366,9 @@ Lean: 1
   - Checked here: the type check of the kit is clean, and 13 Node tests pass (5 new for the handles and the answers, the reconciler's 3 for forgotten nodes, 5 for the component structure).
   - Not compiled yet: the Rust part waits for the build machine, where the second-press check on main's code is still in the line (one job at a time).
   - Two things go with follow: the Materials desktop's Dragging switch and the drag bench's --through-app, since nothing moves through the app alone any more.
+- 2026-12-23T08:10Z The second-press check has not run yet: remote run 20261223-073858-aeb9 built main's code and then stopped at my own command, which imported the test file by a name that two files share. No check ran, so it says nothing about the code.
+  - Queued again with the file loaded by its path: 20261223-081041-6d78, on the same commit (0722dc056).
+  - Step 2 (kit/t135-draggable) is pushed and still uncompiled: it waits for step 1's landing, to merge main first, and for this run.
+- 2026-12-23T08:18Z Step 2's first compile and the second-press check on main's code are one job now, on the coordinator's word: at 5a989e90e. It took the place of 20261223-081041-6d78, stopped while it waited.
+  - It builds step 2, runs kit-core's and the Node tests, the Materials desktop, the screen corners and the components' main and desktop parts; then goes back to 0722dc056 for the second-press check.
+- 2026-12-23T08:18Z Correction to the entry before: the joined job had not been started then. It is started now, as 20261223-081821-77e1.

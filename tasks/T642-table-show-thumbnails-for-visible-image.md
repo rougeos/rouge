@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:42Z
+updated: 2026-12-23T08:18Z
 parent: T524
 ---
 
@@ -80,3 +80,13 @@ Please provide a way to show an already decoded picture in the icon slot and req
   - Waiting: the remote checks of the merged branch (20261223-072827-868c) are 8th in the line of 9.
 - 2026-12-23T07:42Z The coordinator's full run (51277828400: arm64, x86_64, macOS) is going on a5f903197. The queued remote job of the same checks (20261223-072827-868c) was stopped before it began, at the coordinator's word: it gave no result.
   - The branch's head is 6d58b100a, the same work with main merged in; pushed after that run began, which it did not cancel.
+- 2026-12-23T07:55Z The hosted run on a5f903197 (51277828400): unit-pictures is red with 3 FAILs, one row of the compare entry ('Lighthouse' on the accent, dark, scale 1: text -1.5 pt off center).
+  - Cause: the check, not the row. It tells an icon from a letter by its width, 10 pt or more; a tall picture is 8 pt wide, so its ink was read as the row's text. The text alone is 0.19 to 0.3 pt off, as in every other row.
+  - Fix, in packages/components/test/checks.mjs: with no icon found, the row is measured from where the tree says its text starts. With the tree moved by 1 pt the check fails on all 12 of those rows.
+  - A Mac build that my picture command queued by itself is stopped.
+- 2026-12-23T08:01Z Run 51277828400 on a5f903197 ended: arm64 and macOS green but for unit-pictures. The 40 checks of the two new parts passed, the border's among them.
+  - Not judged by it: scale 2, the prototypes, the Tasks app and the examples (the job stops at its first red step), and x86_64 (it starts only after a green arm64).
+  - The check's fix has a test that must fail when a row's text is 1 pt low, with an icon, with a picture 8 pt wide and with neither. Over the pictures of two hosted runs it turns the red ones green and leaves 341 other entries green.
+  - Committed, not pushed: it goes up with main once T672 has landed, for one full run.
+- 2026-12-23T08:18Z Main is merged in with T672 (landed as 44b754031), and the check's fix is pushed: head 632603607, 33 files, +1773 -52 against main. The coordinator is asked for the full run on it.
+  - Checked on this head: types, the shard list, the react package's 42 tests, the picture check's own tests. Nothing native has run on it yet.

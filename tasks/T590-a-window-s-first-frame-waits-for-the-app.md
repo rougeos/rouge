@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:52Z
+updated: 2026-12-23T07:53Z
 ---
 
 ## Goal
@@ -167,3 +167,5 @@ Lean: 1
   - The follow-up patch is with the coordinator for the fork; the tracked patch file holds the whole.
   - Left for the hosted run: prototypes, conformance, and the follow-up's first macOS build.
 - 2026-12-23T07:52Z The fork's follow-up is pushed by the coordinator (0a1cf38f, tag first-present-hold-2); its tree equals the one tested. Pinned, main merged (b2051e51b), pushed [skip ci] at 887f88a8f: the head for the full run.
+- 2026-12-23T07:53Z The motion fault is fixed: a window drawn on the processor kept its animations stopped after its hold ended. 493 checks pass and none fails on Linux arm64 with the fix.
+  - The full hosted run is going at 887f88a8f, both processors and macOS.
