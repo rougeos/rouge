@@ -59,6 +59,17 @@ Each entry says what changed, and one of:
 
 - **Note. The slider's knob and fill stay at the pointer while the app is busy** (T135). Nothing to
   change; its value, its keys and its look at rest are as they were.
+- **Note. React's transitions and `Suspense` work; before, using one ended the app** (T733):
+  `startTransition`, `useTransition`, `useDeferredValue`, `useActionState`, `useOptimistic`,
+  `Activity`, and a `Suspense` boundary whose data comes late.
+  - How an app loads its data is as before: controller hooks and live queries
+    ([app-structure.md](app-structure.md)).
+  - Put a `Suspense` boundary inside `<Window>`, not around it. React takes the effects of a waiting
+    boundary's content down, so a window in one closes, and opens again when the data comes.
+  - `<ViewTransition>` draws its children and animates nothing: motion is the elements' classes.
+  - A ref on a `<Fragment>` stays `null`, and the app's log says so once. Put it on an element.
+  - Known fault: when a boundary waits the first time it is shown, the elements of React's first try
+    are never given back. Avoid it in an app that stays running, until T736 lands.
 
 - **Note. No blue ring around a menu or a web view after a key press** (T697). The renderer draws a
   ring of its own, blue and 3 points wide, around an element that takes the focus and says nothing
