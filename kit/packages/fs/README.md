@@ -169,7 +169,7 @@ name already is `copied`, and in `finalizing` a cancel can take a moment.
 | `canceled` | |
 | `noSpace` | The destination's volume is full, or the person's share of it. |
 | `unsupported`, `invalidName` | As for the rename. `unsupported` comes before any data is copied. |
-| `failed` | Any other reason, as the system's `code`, with the `side` it is about: `from` or `to`. A file too large for a FAT volume is `EFBIG`. |
+| `failed` | Any other reason, as the system's `code`, with the `side` it is about: `from` or `to`. A file too large for a FAT volume is `EFBIG`. `ENOENT` with `to` is a destination folder that was removed, or its hidden file (above): try again only after the folder is opened anew. |
 
 - `exists` is first looked for before anything is copied, and decided at the end.
 - A change of the source is known by its size and its modification time. A program that sets the time
