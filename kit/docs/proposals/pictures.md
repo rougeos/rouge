@@ -143,7 +143,7 @@ only: a PDF is `unsupported` until the extension has Poppler (T701). **The exten
 helper yet (T1017); until it does, the answer is `unsupported`.**
 
 - **Where.** `/app/lib/kit/libexec/rouge/picture-helper`, with its decoders beside it as on the image.
-- **How.** The platform's own `flatpak-spawn --sandbox --no-network --watch-bus --directory=/` makes the
+- **How.** The platform's own `flatpak-spawn --sandbox --no-network --directory=/` makes the
   call to the portal, with the open file and the output handed on. Kit speaks to no bus for it. The
   helper gets `--in-flatpak`, and refuses to decode in any other kind of sandbox.
 - **What an app must declare: nothing.** Flatpak lets every app call its portals. An app that was told
@@ -153,11 +153,14 @@ helper yet (T1017); until it does, the answer is `unsupported`.**
 - **A file from the document portal** is read as any other: only the open file is passed on.
 - **Canceled:** the call closes its end of the helper's output, and the helper ends itself. `canceled` is
   answered once it has gone, which is seen by the pipe of its errors, that it holds to its end.
-  - It takes no longer than the start of the sandbox: at most 57 ms on x86_64 and 79 on arm64, in 180
-    cancels each, spread over 60 ms from the start. So where an arrow key is held, two or three can overlap.
-  - A signal is not used. One sent through the portal did not end a helper that was decoding: it went on to its
-    end, up to 300 ms later. One of 60 left a process behind for good (SIGTERM, x86_64).
-  - `--watch-bus` is for an app that dies. In 400 tries, 200 on each architecture, nothing was left behind.
+  - It takes about as long as the start of the sandbox: at most 57 ms on one hosted x86_64 runner and 118
+    on a slower one, 79 on arm64, in 180 cancels each time.
+  - Where an arrow key is held, a new read waits while two canceled ones are still leaving, and one that
+    is canceled as it waits is never started. Without that they piled up: ten at once on the slower runner.
+  - **No signal is sent, and `--watch-bus` is left out.** A helper that decodes goes on to its end after
+    one, up to 300 ms. And one that came while the sandbox was being made left it behind for good: one of 60
+    with SIGTERM through `flatpak-spawn`, one of 800 with `--watch-bus`, whose signal the portal sends.
+  - An app that dies closes the output too, so its helper ends the same way.
 - **The size first** (`onFacts`) takes two sandboxes. One that sent the size and then the picture would
   save the picture 2 to 6 ms, and the size would come no sooner: nearly all of its time is the start.
 

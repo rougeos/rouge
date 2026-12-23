@@ -48,11 +48,12 @@ const GIVEN_UP_MS = 15_000;
  * in a Flatpak"). Flatpak's portal starts it, for this one file, in a sandbox inside the app's: with
  * nothing of the app's files and no network, which must be asked for. The helper refuses to decode in
  * any other. `flatpak-spawn` is the platform's own caller of that portal: it hands on the open file
- * and the output, and ends with the helper's status. If it dies the portal ends the helper.
+ * and the output, and ends with the helper's status. Nothing sends the helper a signal, `--watch-bus`
+ * included: one that comes while its sandbox is made can leave that behind for good.
  */
 export function helperInFlatpak(path: string): Helper {
   // From the root: the app's own folder may not be there in the new sandbox, and the start then fails.
-  const spawn = ["--sandbox", "--no-network", "--watch-bus", "--directory=/"];
+  const spawn = ["--sandbox", "--no-network", "--directory=/"];
   return { command: ["/usr/bin/flatpak-spawn", ...spawn, path, "--in-flatpak"], isInFlatpak: true };
 }
 
@@ -67,9 +68,19 @@ export async function askHelper(
   if (signal.aborted) {
     return { kind: "canceled" };
   }
-  const answer = onFacts
-    ? await runWithFacts(helper, request, asked, onFacts, givenUpMs)
-    : await run(helper, request, asked, "picture", signal, givenUpMs);
+  if (helper.isInFlatpak) {
+    await roomToStart(signal);
+    if (signal.aborted) {
+      return { kind: "canceled" };
+    }
+  }
+  const reading = onFacts
+    ? runWithFacts(helper, request, asked, onFacts, givenUpMs)
+    : run(helper, request, asked, "picture", signal, givenUpMs);
+  if (helper.isInFlatpak) {
+    signal.addEventListener("abort", () => leave(reading), { once: true });
+  }
+  const answer = await reading;
   if (signal.aborted) {
     return { kind: "canceled" };
   }
@@ -87,6 +98,27 @@ export async function askHelper(
       return resultOf(answer, onFailed);
     case "pixels":
       return { kind: "pixels", ...answer.facts, pixels: answer.pixels };
+  }
+}
+
+/** The reads in a Flatpak that are canceled and not gone: each ends once its sandbox has started. */
+const leaving = new Set<Promise<unknown>>();
+const MAX_LEAVING = 2;
+
+function leave(reading: Promise<unknown>) {
+  leaving.add(reading);
+  const isGone = () => leaving.delete(reading);
+  reading.then(isGone, isGone);
+}
+
+/** Waits while too many canceled reads are leaving, and no longer than `signal`. Where an arrow key is
+ *  held, each start would else slow the ones before it, and they would pile up. */
+async function roomToStart(signal: AbortSignal) {
+  const canceled = new Promise<void>(resolve => {
+    signal.addEventListener("abort", () => resolve(), { once: true });
+  });
+  while (leaving.size >= MAX_LEAVING && !signal.aborted) {
+    await Promise.race([...leaving, canceled]).catch(() => {});
   }
 }
 
