@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T08:44Z
+updated: 2026-12-23T08:50Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -157,3 +157,19 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - Gap for Quick Look. A named PDF replacement and in-place write produced no notification. An unnamed event in a mixed folder refreshed the image alone. In a PDF-only folder it gave no notification. The cache invalidates image rows only. For PDF support also invalidate previewable document rows without adding them to the thumbnail queue. No implementation change pending review.
   - A completely missed event gave no refresh for either type. The next ordinary warm read kept the cached entries. The ten cases made no per-entry stat or lstat calls, with three initial listings and eight delivered-event listings. Real watch delivery and undetected changes on shares remain unknown.
 - 2026-12-23T08:44Z Approved a separate nonvisual trial for PDF row invalidation. First reproduce the missing notification at 4cc790eef. Limit the change to the folder cache. The image icon and thumbnail decoder lists must stay unchanged.
+- 2026-12-23T08:45Z Both new notification cases failed on 4cc790eef. A named PDF replacement in a PDF-only or mixed folder gave zero notifications. The separate staged change refreshes PDF row identities on named or ambiguous events and does not alter image icons or thumbnail scheduling.
+  - The focused type check and all 37 folder and queue checks passed. A burst of duplicate events produced one notification. Unnamed events refreshed PDFs and pictures, leaving unrelated items, folders and links intact. No per-entry stat or lstat calls or PDF thumbnail requests.
+  - The case and byte checks use exact synthetic keys including a collision with a literal display name. No Linux file with an undecodable name was opened. A completely missed event is still undetectable. This does not decide PDF rendering.
+- 2026-12-23T08:45Z Reviewed the PDF row change and local results. Both new cache cases failed before the change. All 37 checks passed afterwards, with zero skips. The staged change refreshes a PDF row after a named or unnamed event and leaves icon choice and image thumbnail requests alone. It adds no per-file metadata reads.
+  - Keep the change local pending integration with the shared reader. This covers cache behavior with controlled events. Rendering PDFs remains a separate question.
+- 2026-12-23T08:47Z Signed 9b77cc44b locally on kit/t524-pdf-rows after typechecking. Its four paths match the reviewed PDF row patch. The owner preview and T690 reader trial remain separate. No push or workflow.
+  - Checking the two changes with T635 in a separate checkout.
+- 2026-12-23T08:48Z Confirmed the signature is present on local 9b77cc44b. Its four paths and stable patch ID match the reviewed diff. The T635 branch already records directory identity. The integration check should keep one identity per folder for both the mutation and preview checks.
+- 2026-12-23T08:49Z Combined the nonvisual PDF row, thumbnail queue and shared reader changes on T635 at 3f9f9dc01 in an isolated checkout. Kept T635’s directory identity, rename argument and invalidation method. The optional file opener is argument three.
+  - Focused typechecking against Kit 92e649429 and whitespace passed. On macOS 50 checks passed, none failed. Nine Linux-only checks were skipped, comprising three creation, three injected rename and three native rename cases.
+  - A separate check showed a parent event renewed only the image and PDF rows. Replacing the entire folder with equal names renewed every row. The old PDF failed revalidation before and after the event and the replacement passed.
+  - The reader used a stand-in opener and decoder. The combined diff is staged only. No native module, live preview changes or workflow.
+- 2026-12-23T08:50Z Local arm64 Linux passed all 56 non-native checks in 6.64 seconds on the combined checkout, including the six Linux-only creation and injected rename checks from T635. Zero failures. The three actual Kit rename cases were skipped for Kit’s run.
+  - Used the shared lock, existing Node 24.22.3 and a private Linux tmpfs under build. The staged patch is unchanged.
+- 2026-12-23T08:50Z Reviewed the combined cache and source checks on 3f9f9dc01. One directory identity now covers the preview and rename paths in staging. Linux arm64 passed all 56 non-native cases, including the six Linux-only creation and injected rename cases. Three cases require the native Kit module and were skipped.
+  - The separate folder replacement check rejected the old PDF before and after watch delivery. The Kit workflow covers T635 on its own. The combined local trial still uses stand-ins for opening and decoding.

@@ -46,7 +46,15 @@ Before keeping a thumbnail (T524), Files also checks that the directory entry st
 
 T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
 
-For T576 the Apps coordinator requested `com.rougeos.Files.desktop` as the image default for `inode/directory` wherever the image ships that entry with folder support. Installing a second app that accepts folders should leave Files as the default. A person’s explicit choice takes precedence. The default does not extend Files’ access beyond Home. OS will check the behavior on the image.
+The [image defaults](../os/docs/desktop-entries.md) include `com.rougeos.Files.desktop` for `inode/directory` where Files ships with folder support (T576). Installing another folder browser leaves that default intact. A person’s explicit choice takes precedence. The default does not extend Files’ access beyond Home.
+
+The shared chooser in Files and Settings (T644, T645) needs to distinguish a saved preference from the app that would open a file today.
+
+- With only one viewer installed, **Always** still saves a choice. If another viewer is installed later, that explicit choice holds. Opening once leaves the preference alone.
+- If the chosen viewer is missing, offer the available alternatives. Opening once preserves the original choice in case the viewer returns.
+- If preferences cannot be read, allow **Open Once** with a compatible app. Disable **Always** and explain why. Leave the preference file untouched.
+
+Use Kit’s list of compatible apps. Kit will use the image’s `text-kinds.list` to include plain-text editors for scripts and other file types the system treats as text. Keep the system’s refusal entry out of the chooser.
 
 ## First read-only window
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:19Z
+updated: 2026-12-23T09:13Z
 ---
 
 ## Goal
@@ -45,3 +45,10 @@ With a page zoomed in, every edge of it can be scrolled into view, by trackpad a
 - 2026-12-23T08:19Z The fix is accepted and in a full run with macOS, together with two other branches (kit/joint-t674-t656).
   - The one picture that differed at 100% (Icon twins) is a scroll position the old zoom left behind: the old canvas opened that page 180 points down, the fix opens it at its top. Its size and edges are the same.
   - Next: read the run, land, and reopen the owner's canvas from main.
+- 2026-12-23T09:06Z On main as f2251284, 2026-12-23. The page at any zoom scrolls to each of its four edges.
+  - Run 51285102852 read job by job. The canvas checks (zoom.*) pass on arm64 and x86_64: at 200% and 400% each edge of the page meets the stage's edge.
+  - One job of that run failed on x86_64, on the time a scroll bar stays after a glide. Nothing of this change is in what it checks; it is rerun, and the check has a task of its own (T698).
+  - Next: the owner's canvas is built again from main and opened, and the coordinator looks at it before saying so.
+- 2026-12-23T09:13Z The owner's canvas is built from main and open, 2026-12-23.
+  - Not looked at yet on the Mac: its displays are asleep, and the canvas draws nothing while they are. The fix is proved on Linux, with real clicks, wheel and two-finger swipes.
+  - Left: a look on the Mac with a real pinch, by the coordinator or the owner.
