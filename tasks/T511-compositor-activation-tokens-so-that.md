@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T09:58Z
+updated: 2026-12-23T10:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -88,3 +88,6 @@ Lean: 1
 - 2026-12-23T09:58Z Both outside readers are at work on landing 1; their findings come back through the coordinator in one round.
   - The landing waits for them, for the job on the merged head and for the owner's answer on offering the protocol to every app.
   - T609's listener lands first; its one conflict with this branch, in test/headless-check.py, is joined here.
+- 2026-12-23T10:07Z Both outside readers have read landing 1. Nine points to fix and one sentence of the doc to correct; none changes the rule.
+  - The ones that matter to a person: a launch that arrives while the app is still starting now brings its window forward, and one app cannot keep others from asking for attention.
+  - The checks move from the build machine to the hosted runs. The landing still waits for the owner's answer.
