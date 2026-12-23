@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T06:50Z
+updated: 2026-12-23T03:58Z
 ---
 
 ## Goal
@@ -141,3 +141,45 @@ Lean: 1
   - The guide's ordinary sections name only rouge-update; bootc's commands are in one section headed for developers of the OS, each with the command of ours to use instead.
   - Recorded with the merge: D185 has a section on what is built and what the coordinator chose while building it; Q172 (a) is answered by it.
   - Left on this task, the second stage: nothing before the owner's answers on the report (Q129) and the error signature (Q172 b). Settings' warning is the apps' work, from status --json
+- 2026-12-22T08:30Z Coordinator: no agent is at work here. The first stage is on main (8b889f27); its run there (50994435055) started late because it queued behind the run before it, and is in progress; I read it when it ends, then try back and --again on the lab PC. The second stage (the report, the error signature) does not start before the owner's answers (Q129, Q172 b)
+- 2026-12-22T08:33Z Coordinator: main's run on the merge (50994435055 on 8b889f27) failed, and not in the update command: every updates job passed, B1 to B6 included; the one failure is G7 in the graphics job, 'a double-click selects one Japanese word': the test clicked before the new window had a place (listed with no position yet), a race of the test's own, seen once before on the resume branch and fixed there (it waits for a placed window). That fix is on main since bc56c706, so the next run (51011698480) covers this merge and the resume fix together. Not run again: the image of 8b889f27 is simply never published, the next one is
+- 2026-12-22T09:54Z Coordinator: main's run with the rollback commands is read (51011698480 on bc56c706: every job green, B1 to B6 pass) and the lab PC runs that image (update staged in 5.7 s, one restart, no failed unit). 'rouge-update status' there: runs 1e6751c3, kept to go back to 0f4a8d37, follows rouge-dev:latest, nothing set aside.
+  - 'back' and '--again' are not tried on the lab PC yet, on purpose: the kept version predates the commands, so '--again' could not be run from it. Tried when the next published image arrives and both versions hold them
+- 2026-12-22T11:34Z Coordinator: not stalled. The lab PC's try of 'back' and '--again' waits for main's run on 2d1085a0 (51037532333, in progress): its image is the first that gives the machine two versions that both hold the commands. Stage B of this task waits on the owner (Q129, Q172 b)
+- 2026-12-22T12:41Z Coordinator: going back and forward again tried on the lab PC (the real machine, RTX 5080), from main's published images, three restarts, no failed unit at any of them.
+  - 'rouge-update back' said which version it returns to and that the one it leaves is set aside; after the restart the machine ran the earlier version.
+  - A plain 'rouge-update' then installed nothing and said why in two lines, naming '--again'. That is the owner's first rule seen on hardware: the version gone back from is not installed again by itself.
+  - 'rouge-update --again' brought it back with nothing downloaded; after the restart the machine ran it, nothing set aside.
+  - Two things a person would trip on, both for later stages: every version reads '0.1', so only the digest tells them apart (the version scheme, T325), and after '--again' the status line says 'the version kept to go back to' for a version one is going forward to
+- 2026-12-22T15:41Z Coordinator: nothing runs on this task now. Stage A is on main and was tried on the lab PC. Stage B (the going-back rules that need an order between versions, Q129 and Q172 b, and the status wording after --again) waits for T325 to merge: that branch changes the same command (versions shown, the same-files rule) and adds the helper that orders versions, which stage B builds on. T325's run is on its last job
+- 2026-12-22T18:41Z blocked: Stage B waits for T325 (versions) to merge: it changes the same command and brings the helper that orders versions. T325 is green on its named jobs and waits for one full run, which waits for main's x86_64 job to refill the cache (T538)
+- 2026-12-22T18:41Z blocked: Stage B waits for T325 (versions) to merge: it changes the same command and brings the helper that orders versions
+- 2026-12-23T02:25Z unblocked
+- 2026-12-23T02:26Z Coordinator: versions are on main (the merge of T325), so stage B is started with a delegated agent on its own branch (base/update-order): versions ordered where a rule needs an order (the automatic form never moves to an older version; a later version is later by number; an unversioned image ordered lowest), the status wording after --again, one new VM part. Not in it: the error signature, any report, Settings' side. My watch's quiet limit for this task is one hour
+- 2026-12-23T02:26Z started
+- 2026-12-23T02:26Z Stage B agent: started on branch base/update-order (from main ba4d095c). Reading rouge-update, rouge_version and the B tests before writing the state table.
+- 2026-12-23T02:33Z Stage B agent: read the command, the version helper, the B tests and the updates workflow. Plan:
+  - compare by version where a rule needs an order: the version that runs against what the name gives (older: not taken by either form; the same version under another digest: not taken unless both files digests are known and differ); closing a version set aside when a version later than it runs.
+  - two images unversioned stay unordered (stage A's rule), so B1 to B6 keep their meaning.
+  - status: after_restart and next_change added to --json; the text says what starts at the restart and what is kept after it.
+  - B7 on part B's machine after B6, with relabeled images carrying made-up versions. Writing the state table in the self-test first.
+- 2026-12-23T02:38Z Stage B agent: the state table is in the self-test (self_test_order, 58 checks plus a path against a model of bootc with versions). Grafted onto main's rouge-update, 48 of them fail; the 10 that pass are rows that keep stage A's behaviour on purpose (unversioned images, a name change only, the closing by a later version).
+  - The code is in: decide orders by number (by_order), notice closes by number, back keeps an earlier version set aside in force when the one left is not later than it, status says what starts at the restart and what is kept after it. All the T265, review, T325 and new sections pass; the full self-test is next, then the VM part B7.
+- 2026-12-23T02:41Z Stage B agent: part B7 written in os/tests/updates.py (after B6, same machine): follow moves to v20 (a version), v10 (older, not on the disk: --auto one line, by hand plain, nothing staged, no room), then v30 (later: staged, status says an update waits, runs after the restart). The three are copies of two and A with a made-up version label, made in the workflow (make-variant --label).
+  - B4 also reads status between --again and the restart (the line seen on the lab PC). B7's logic dry-run against a fake machine passes; the VM run is next, on the branch.
+- 2026-12-23T02:43Z Stage B agent: commit f3adea53 on base/update-order (signed), pushed with [updates] [lint]: base run 51230739641 (x86_64 image, products, lint x86_64, updates F MS I P B with B7).
+  - Locally before the push: rouge-update self-test 290 ok, 0 failed; rouge_version self-test 0 failed; test_harness 40 tests OK; ci-plan self-test all passed. Waiting for the run (image about 45 min, then updates about 25).
+- 2026-12-23T02:44Z Stage B agent: a consequence for the coordinator to rule on before any merge. lab/update.sh runs 'rouge-update --to <commit tag>' to put a branch's image on the lab PC. A branch commit's version counts the commits reachable from it, so it is usually lower than main's head that the lab runs: with stage B as briefed (by hand, an older version is never installed, --to included), that switch stages nothing, and lab/update.sh then says 'nothing staged' and exits 0.
+  - Not changed by me (the brief: propose a way to take an older version by hand, do not build it). Options in my report: exempt --to a name other than the one followed from the older rule (one line), or a flag for it that lab/update.sh passes.
+- 2026-12-23T02:47Z Stage B agent: waiting on base run 51230739641 (x86_64 image first). Meanwhile: specs/25-hardware-lab.md section 6 still says rouge-update does not order versions; a spec, so I propose its new sentence in my report instead of editing it.
+- 2026-12-23T02:53Z Stage B agent: run 51230739641: plan done, the x86_64 image and the products image building since 02:43Z; the updates jobs start after the image (expected verdict near 04:00Z).
+- 2026-12-23T03:05Z Stage B agent: 03:05Z, run 51230739641 still on the x86_64 image (22 min in, about 45 warm).
+- 2026-12-23T03:17Z Stage B agent: 03:17Z, the x86_64 image job still running (34 min).
+- 2026-12-23T03:26Z Stage B agent: 03:26Z, the x86_64 image is built; updates F, MS, I, P and B (with B7) are running; lint waits on the products image.
+- 2026-12-23T03:38Z Stage B agent: 03:38Z, updates jobs and lint (x86_64) running.
+- 2026-12-23T03:42Z Stage B agent: run 51230739641, updates B: B1 to B6 pass, and B4's new check passes (before the restart after --again, status says 'Kept to go back to: ours, after the restart' and 'At the next restart: two starts (installed again)'). B7 fails on one check of the test's own: the first --auto after v20 runs also writes the closing of the version set aside (one more line), so 'one line' counted 2. The rest of B7 passed: v10 refused by --auto and by hand with both numbers, no room, nothing staged; v30 staged and runs.
+  - Fix in the test (the closing line not counted); the other jobs of the run are still going, so nothing is pushed until it ends.
+- 2026-12-23T03:48Z Stage B agent: run 51230739641 ended: image, products, lint x86_64 (the self-test), updates F, MS, I, P pass; updates B fails on B7's line count alone (B1 to B6 and B4's new status check pass). Part B took 14.6 min with B7 (15.3 min before it, run 51011698480).
+  - Commit d? (the test fix, [skip ci]) pushed; part B alone run again with the workflow updates, against this branch's image of run 51230739641: run 51241071936.
+- 2026-12-23T03:49Z Stage B agent: (the test fix of the entry above is commit 5a18e6fd.)
+- 2026-12-23T03:58Z Stage B agent: 03:58Z, part B (run 51241071936) running.

@@ -1,9 +1,8 @@
 // Shadows: each token on a plain box, spaced so no two shadows meet, for test/shadows-vs-browser.mjs
 // to compare with a browser's rendering of the same CSS values.
-import { useState, type FC } from "react";
+import type { FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
-import { SegmentedControl } from "./segmentedControl.tsx";
 import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 
@@ -11,7 +10,7 @@ import { Text } from "./text.tsx";
 // Types.
 //
 
-type When = "before" | "after" | "proposed";
+type When = "before" | "after";
 
 //
 // Constants.
@@ -35,13 +34,21 @@ const CHOICES = [
 // "before" (the values before T142, written out: the light ones in both appearances, and T127's dark
 // window shadows) over a row "after" (the tokens as they are now, each with its dark value), on three
 // grounds: a dark one, a wallpaper's mid blue (flat, so that every point of it is a reference), and
-// another window's surface. The canvas draws it in light and in dark; light is unchanged.
+// another window's surface. The canvas draws it in light and in dark; in light only the window's
+// two differ (T155).
 // test/shadows-elevation.mjs reads the pixels at and below each surface's bottom edge.
 export const ELEVATIONS = ["xs", "sm", "menu", "lg", "floating", "dialog", "window", "window-inactive"] as const;
 const LABELS: Record<(typeof ELEVATIONS)[number], string> = {
   xs: "xs · tooltip", sm: "sm · thumb", menu: "menu", lg: "lg", floating: "floating", dialog: "dialog", window: "window", "window-inactive": "window, inactive",
 };
-const WHEN_LABEL: Record<When, string> = { before: "Before", after: "After", proposed: "Light proposed" };
+const WHEN_LABEL: Record<When, string> = { before: "Before", after: "After" };
+// What the light window shadow is against macOS's (T155): opacity below the window's bottom edge at
+// 2, 4, 8, 16, 24, 32, 48 and 64 pt, and where it falls under 2%, measured on this entry's snapshot
+// at scale 2 by test/shadows-window-macos.mjs (remote machine, 2026-12-22) and in the macOS test VM.
+const LIGHT_NOTE = [
+  "Light, selected: 0 18 41 black 42%. Below the window: .33 .32 .29 .23 .16 .10 .03 0, 51 pt; macOS .32 .31 .28 .22 .16 .10 .03 .01, 52 pt. Before: .33 .31 .28 .23 .17 .14 .09 .05, 83 pt.",
+  "Light, not selected: 0 7 17 black 24%. Below the window: .18 .16 .11 .04 0 0 0 0, 18 pt; macOS .16 .15 .11 .03 .01 0 0 0, 17 pt. Before: .10 .08 .05 .01 0 0 0 0, 13 pt.",
+] as const;
 
 //
 // Props.
@@ -276,11 +283,11 @@ const Head = tiwi.view`
 `;
 
 // Window shadows: macOS's size, before and after (T155). Top: one window of each kind alone on white,
-// before (the tokens' values before T155, written out), after (shadow-window and
-// shadow-window-inactive) and with the proposed light values (light only; dark is the tokens'), for
-// test/shadows-window-macos.mjs to read the shadow's darkness by distance from each edge and set it
-// beside macOS's. Below: a selected window over an unselected one, before and after, on a plain
-// ground and on a wallpaper; the switch puts the proposed light values in "after".
+// before (the tokens' values before T155, written out) and after (shadow-window and
+// shadow-window-inactive), for test/shadows-window-macos.mjs to read the shadow's darkness by
+// distance from each edge and set it beside macOS's. Below: a selected window over an unselected
+// one, before and after, on a plain ground and on a wallpaper. The note above says what the light
+// values are against macOS's; dark's are in kit/design/tokens.md.
 const WinBefore = tiwi.view`
   flex
   flex-col
@@ -341,40 +348,6 @@ const WinAfter = tiwi.view`
   }}
 `;
 
-// The light values proposed against macOS's (one layer each, fitted to its profile; T155), not the default.
-const WinProposed = tiwi.view`
-  flex
-  flex-col
-  rounded-window
-  corner-continuous
-  bg-chrome
-  ring-[0.5px]
-  ring-line-2
-
-  ${{
-    state: {
-      active: `
-        shadow-[0_18px_41px_rgb(0_0_0/0.42)]
-        dark:shadow-window
-      `,
-      inactive: `
-        shadow-[0_7px_17px_rgb(0_0_0/0.24)]
-        dark:shadow-window-inactive
-      `,
-    },
-    size: {
-      probe: `
-        w-[240px]
-        h-[150px]
-      `,
-      scene: `
-        w-[200px]
-        h-[120px]
-      `,
-    },
-  }}
-`;
-
 const WinTitle = tiwi.text`
   self-center
   pt-2
@@ -408,12 +381,12 @@ const SceneGround = tiwi.view`
   }}
 `;
 
-const Switcher = tiwi.view`
+const Note = tiwi.view`
   flex
-  flex-row
-  items-center
-  gap-3
+  flex-col
+  gap-1
   p-4
+  max-w-[720px]
 `;
 
 const Probes = tiwi.view`
@@ -462,22 +435,21 @@ const FrontWindow = tiwi.view`
 
 const Win: FC<WinProps> = props => {
   const { when, state, size, testID } = props;
-  const Box = when === "before" ? WinBefore : when === "after" ? WinAfter : WinProposed;
+  const Box = when === "before" ? WinBefore : WinAfter;
   return <Box $state={state} $size={size} testID={testID}><WinTitle $state={state}>{`${WHEN_LABEL[when]}, ${state === "active" ? "selected" : "not selected"}`}</WinTitle></Box>;
 };
 
 const WindowShadowsMacosEntry: FC = () => {
-  const [light, setLight] = useState<"today" | "proposed">("today");
   return (
     <Grounds>
-      <Switcher>
-        <Text>Light, after</Text>
-        <SegmentedControl label="Light window shadow" size="small" value={light} onChange={setLight} options={[{ value: "today", label: "Today's" }, { value: "proposed", label: "Proposed" }]} testID="wsh-light" />
-      </Switcher>
+      <Note testID="wsh-note">
+        <Text $tone="secondary">{LIGHT_NOTE[0]}</Text>
+        <Text $tone="secondary">{LIGHT_NOTE[1]}</Text>
+      </Note>
       <Probes testID="wsh-probes">
         {(["active", "inactive"] as const).map((state) => (
           <ProbeRow key={state}>
-            {(["before", "after", "proposed"] as const).map((when) => (
+            {(["before", "after"] as const).map((when) => (
               <Win key={when} when={when} state={state} size="probe" testID={`wsh-probe-${when}-${state}`} />
             ))}
           </ProbeRow>
@@ -486,7 +458,7 @@ const WindowShadowsMacosEntry: FC = () => {
       <Scenes>
         {(["plain", "wallpaper"] as const).map((tone) => (
           <SceneGround key={tone} $tone={tone}>
-            {(["before", light === "proposed" ? "proposed" : "after"] as const).map((when) => (
+            {(["before", "after"] as const).map((when) => (
               <Scene key={when}>
                 <BackWindow><Win when={when} state="inactive" size="scene" /></BackWindow>
                 <FrontWindow><Win when={when} state="active" size="scene" /></FrontWindow>

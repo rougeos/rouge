@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:42Z
+updated: 2026-12-22T15:55Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -48,6 +48,19 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - On a desktop with no battery, my lean: the room becomes 'Power & Storage' with the power mode and sleep only.
   - Search finds it from 'battery health', 'cycle count', 'battery usage', 'drain'. The test has two more items (what drained it this afternoon, is it worn out): one step in every organization.
   - your turn: do the charts read right, and is the desktop's room right?
+- 2026-12-22T12:44Z agent, iteration 4: One more choice for you, from your answer on T343 ('We'll have a page in the settings, or about or something with all the notices').
+  - I placed a Notices row (the licenses of the software and data the system ships) in About This Computer, which sits under Updates & Backup; typing 'licenses', 'open source' or 'legal' finds it. Only placed, not designed.
+  - your turn: notices in About This Computer inside Settings, also reachable from the system's About window (my lean), or only in the About window?
+- 2026-12-22T15:51Z owner: - Sidebar is too messy. No item should have a subtitle that takes two lines.
+  - Content should be full height, like the messages app.
+  - Have you looked at screenshots to tweak the result? Please be your own critique and do a first pass of improvements.
+- 2026-12-22T15:51Z agent, state: working on it: one-line sidebar, full-height content, then my own critique pass from the stills; about 30 minutes
+- 2026-12-22T15:55Z agent, iteration 5: Your three remarks, done. Open 'Settings: ten rooms' (and any other entry: all 19 changed).
+  - Sidebar: every area has one line under its name, written to fit and never cut, naming what the title does not already say ('VPN, Sharing, Printers'; 'About This Computer'). Every row is the same height.
+  - Content runs the window's full height, as in Messages: the card starts under the window's top edge, and Back and the page's name sit on the line of the window's lights.
+  - My own pass, from the stills: the page's big icon and title are gone (the name is in that header), and so are the small tiles on each section heading. The only tile left is the area's, in the sidebar. An app's page now has Back, and no longer shows its size twice.
+  - The test without search is unchanged for the ten rooms (79 steps, nothing with no obvious place). 'By what you want to do' lost 5 places with its shorter lines.
+  - your turn: is the sidebar calm enough now, or should the second line go entirely?
 
 ## Done when
 
@@ -93,3 +106,19 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - 2026-12-22T06:53Z From the OS coordinator, 2026-12-22, for the Updates screen when it is designed: the update command now reports everything Settings needs after a person went back to the previous version (what is running, staged and kept, which version was set aside and why, whether going back or installing again is possible). The fields are in os/docs/install.md, section 7. The owner's rule for it (D185): the version set aside is still shown as a possible update, with a big warning about what happened and no prompt to update. Not built yet: a way for an app to ask for these actions without being root.
 - 2026-12-22T07:36Z For the Language screen, from the fonts work (T371): Chinese characters are drawn in a regional form chosen from a language. An app's own language decides it today; a person with an English interface who reads Japanese needs a list of preferred languages in Settings for the right forms.
 - 2026-12-22T07:42Z For the Trackpad screen: 'Tap and drag' is a switch that is off by default (T370: with it on, every tap waits for a possible second touch, and the owner found the click late).
+- 2026-12-22T12:44Z Owner, 2026-12-22, answering T343 on the data under attribution licences (D221): "We'll have a page in the settings, or about or something with all the notices."
+  - So the Settings design owes a place for a notices page: every NOTICE of data and code we ship that is not under our own licence, readable in the product. Where it lives (Settings, or an About screen) is the owner's to choose in the design round; it is owed before a release.
+- 2026-12-22T12:44Z From the OS coordinator, 2026-12-22, for the notices page: the image already keeps every licence text in one folder, one subfolder for each element, our own and the base's. The autocorrect data's two notices go there with the desktop pin that brings T343. So the page reads one folder and needs nothing new from the base; if it wants an index (name, licence, where the text is) instead of walking the folder, that is a task of area os from whoever builds the page.
+- 2026-12-22T12:44Z Notices placed (commit on the branch, [skip ci]): a row of About This Computer, found by search from licenses, open source, legal, credits; put to the owner as iteration 4, with the About window as the other option.
+- 2026-12-22T13:45Z The display's drawing way is taken out of Settings, as the owner chose on T292.
+  - Owner (2026-12-22, on T292): "Let's do exact for now", and "No need to expose in settings though."
+  - Screen & Look now offers the size in five steps and nothing about how it is drawn.
+  - The open choice it was (AREAS.md §6, number 6) is gone; notices is now choice 6.
+  - Commit 6f9f143d on the branch. All 19 entries render. The Screen & Look stills were checked in light and dark.
+- 2026-12-22T15:51Z Owner, 2026-12-22, in the thread: "Sidebar is too messy. No item should have a subtitle that takes two lines. Content should be full height, like the messages app. Have you looked at screenshots to tweak the result? Please be your own critique and do a first pass of improvements."
+- 2026-12-22T15:51Z Quiet because the round waits on the owner: iteration 4 is posted in the thread and nothing is owed by the agent until they answer.
+- 2026-12-22T15:55Z Iteration 5 posted (owner's remarks of 15:51Z).
+  - One-line sidebar lines written by hand; content full height as in Messages, with Back and the page's name on the lights' line.
+  - Own pass: no page title block, no tiles on section headings, Back on an app's page, size shown once.
+  - Test: ten rooms unchanged (79, 0 wrong, 0 no place); By what you want to do now 5 with no obvious place.
+  - All 19 entries render; read in light and dark: ten rooms, updates, app's page, battery, pane layout, search, home first, by what you want to do.

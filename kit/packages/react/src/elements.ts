@@ -126,6 +126,10 @@ export interface BaseProps {
   forceState?: ("press" | "focus")[];
   disabled?: boolean;
   focusable?: boolean;
+  /** Takes the keyboard focus as it appears when nothing in the window has it: a field (T353),
+   *  or a focusable element such as a list, the panel a window starts in (T094). The first
+   *  element of a change that asks takes it, never inside `ignoresAutoFocus`. */
+  autoFocus?: boolean;
   /** Spring for layout and paint changes: [duration in s, bounce]. */
   spring?: [number, number];
   /** Animate layout changes (position and size) on a default spring. */
@@ -185,8 +189,13 @@ export interface BaseProps {
    *  does (an app's own bar); the controls and fields inside it keep their presses, and a double
    *  press does what the platform does on a title bar. Elsewhere it does nothing. */
   movesWindow?: boolean;
-  /** A field inside this element, at any depth, that asks for the focus at start (`autoFocus`)
-   *  does not take it as it appears: for a preview of an app's screen (the canvas's stage).
+  /** In a shell surface whose pointer is by regions (`<ShellSurface pointer="regions">`): this
+   *  element's box takes presses and hovering; elsewhere they go through to what is under the
+   *  surface (a bar taller than it draws). Elsewhere it does nothing. */
+  takesPointer?: boolean;
+  /** An element inside this one, at any depth, that asks for the focus at start (`autoFocus`: a
+   *  field, a list) does not take it as it appears: for a preview of an app's screen (the
+   *  canvas's stage).
    *  A press on the field takes the focus as everywhere. Tab moves it as everywhere. A focus
    *  the app asks for (`native.focus`) is given as everywhere. A dialog's own focus as it
    *  opens is given as everywhere. */
@@ -324,8 +333,6 @@ export interface InputProps extends BaseProps {
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
    *  secure field does nothing, whatever it is given. */
   spelling?: "off" | "check" | "correct";
-  /** Takes the keyboard focus as it appears when nothing in the window has it (T353). */
-  autoFocus?: boolean;
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;
   onSubmit?: (text: string) => void;

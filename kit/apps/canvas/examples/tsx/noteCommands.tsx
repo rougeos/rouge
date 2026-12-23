@@ -13,16 +13,16 @@ import { tiwi } from "@rouge-kit/style";
 //
 
 // Three commands: what the app can do, declared once.
-const NewNote = command("file.new-note", { title: "New Note" });
-const ToggleStar = command("note.toggle-star", { title: "Star" });
-const SetColor = command("note.set-color", { title: "Color", input: input<{ readonly color: string }>() });
+const NewNote = command("file.newNote", { title: "New Note" });
+const ToggleStar = command("note.toggleStar", { title: "Star" });
+const SetColor = command("note.setColor", { title: "Color", input: input<{ readonly color: string }>() });
 
 // The shortcut table: every command has an entry, or the types say which is missing. A command
 // with an input has "none": a key cannot give it one (its menu items do).
 const KEYMAP = defineShortcuts([NewNote, ToggleStar, SetColor], {
-  "file.new-note": "Mod+N",
-  "note.toggle-star": { default: "Mod+Shift+S", mac: "Mod+Ctrl+S" },
-  "note.set-color": "none",
+  "file.newNote": "Mod+N",
+  "note.toggleStar": { default: "Mod+Shift+S", mac: "Mod+Ctrl+S" },
+  "note.setColor": "none",
 });
 
 const COLORS: MenuItem[] = [

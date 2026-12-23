@@ -1,0 +1,470 @@
+"""The menu bar (T430), started as it ships, from its own declaration (apps/shell-menubar), under the
+headless session's compositor (sway), with an ordinary window beside it (the shell part's test
+window, test/app/shell.tsx in the components' tests):
+
+- it is shown along the top of the display, as wide as the display and 28 high, drawn black,
+  with the system menu's mark at its start (read from the display's pixels: the one check that
+  the bar is drawn at all), and the mark is labelled "System menu"; its surface is 126 high, for
+  what grows out of the bar's middle (T555);
+- it reserves the bar's height only: a tiled window starts 28 below the display's top;
+- only the bar takes the pointer: a press on the window's button, under the surface's clear part
+  below the bar, reaches the window (T555);
+- Caps Lock, from the feed: the first state is where the bar starts, and shows nothing; a change
+  grows the overlay's pill under the bar's middle, drawn black within 6 s and saying "Caps Lock
+  on", then "Caps Lock off" in place; it goes 2 s after the last change, and the window shows there
+  again (T555). On time, black within 1.5 s, is its own line, KNOWN on an empty shader cache
+  until T577 lands;
+- the volume (T555, step 2), with the sound helper (kit/system) over its stand-in sound server
+  (kit/system/tests/standin, following every write): the first volume read shows nothing; the
+  volume keys on the feed step it by a sixteenth and the pill says the value read back ("Volume,
+  94%"), up at full writes nothing and keeps the pill; mute says "Volume, muted", and down while
+  muted unmutes; a held key (a press and its repeats) ends at its last step, the pill never going
+  back on its way, with every write quick and with writes slower than the repeat (steps waiting
+  behind a write replaced by the last); a change from elsewhere shows, and the pill goes after
+  1.5 s; with no sound service a key shows nothing and writes nothing, and the service's return
+  shows nothing;
+- it never takes the keyboard: with the window's field focused, keys typed go to the field, and
+  still do after a press on the bar;
+- the focused app's name follows the compositor's feed (a socket pair handed as the compositor
+  hands it, ROUGE_SHELL_FEED): "Tasks" for our app's id, "org.example.Other" for another id,
+  shown as itself, and no name with no focus;
+- the clock follows the session's zone (TZ): the clock of a bar in a zone 5:30 east of UTC and
+  of a bar in UTC, read in the same minute, say that minute in each zone, in the bar's words
+  ("Thu Jan 15  4:40 PM");
+- the battery is the machine's: with a fake power-supply folder (`--power-supply`) holding a
+  battery at 57% on battery power, it reads "Battery 57%"; with one holding only the mains and a
+  mouse's own battery (scope Device), there is none.
+
+The words are read from the inspect interface's tree, which holds a shell surface's content
+(docs/backend.md, "The inspect interface").
+
+The bar's bundle is apps/shell-menubar/dist/app.mjs, the sound helper the build job's (beside the
+native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of the bar with
+another keyboard mode, to show that the keyboard's check fails when it should). Linux, in the
+headless session:
+
+    python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import errno, fcntl, json, os, shutil, socket, sys, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, COMPONENTS_TEST)
+from kitapp import App, centre, find, pointer  # noqa: E402
+from behaviour import check, failures, typed  # noqa: E402
+from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
+
+BAR = os.path.join(KIT, "apps", "shell-menubar")
+BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(BAR, "dist", "app.mjs")
+HEIGHT = 28
+# The surface: the bar and, under it, the room for what grows out of its middle (src/overlay.ts).
+SURFACE = HEIGHT + 8 + 90
+# The overlay's pill at rest: 8 under the bar, 232 by 44, centred.
+PILL_Y, PILL_W, PILL_H = HEIGHT + 8, 232, 44
+ZONE, ZONE_OFFSET = "Asia/Kolkata", 330  # minutes east of UTC, with no summer time
+
+# The clock's words, as src/clock.tsx writes them in English.
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+# The mark's place: after the band's 8 pt, the mark's box (8, 16, 8).
+MARK_END = 40
+
+# The sound helper and its stand-in tools (pw-dump, wpctl), over a state folder made for the run.
+# The helper is KIT_SYSTEM_HELPER, the one the build job put beside the native module, or a
+# checkout's own build, the first that is there (the part's build makes the last where cargo is).
+SYSTEM = os.path.join(KIT, "system")
+HELPERS = [h for h in (os.environ.get("KIT_SYSTEM_HELPER"), os.path.join(KIT, "target", "addon", "kit-system"),
+                       os.path.join(SYSTEM, "target", "release", "kit-system")) if h]
+HELPER = next((h for h in HELPERS if os.access(h, os.X_OK)), None)
+STANDIN = os.path.join(SYSTEM, "tests", "standin")
+
+
+def ink(x0, x1, y=0):
+    """The columns from x0 to x1 (excluded) of the bar whose top is at `y` that hold a light pixel
+    (the bar's ink, on its black)."""
+    w, h, px = pixels((x0, y, x1 - x0, HEIGHT))
+    cols = []
+    for x in range(w):
+        if any(sum(px[(r * w + x) * 3:(r * w + x) * 3 + 3]) > 3 * 96 for r in range(2, h - 2)):
+            cols.append(x0 + x)
+    return cols
+
+
+def span(cols):
+    return 0 if not cols else cols[-1] - cols[0] + 1
+
+
+def power_supply(root, supplies):
+    """A folder laid out as /sys/class/power_supply, one subfolder a supply, one file an attribute."""
+    for name, attributes in supplies.items():
+        os.makedirs(os.path.join(root, name))
+        for key, value in attributes.items():
+            with open(os.path.join(root, name, key), "w") as f:
+                f.write(value + "\n")
+    return root
+
+
+def start_bar(feed, zone, n, power, sound):
+    """The bar from its own folder, in `zone`, reading its battery from `power` and its sound from
+    the stand-in server whose state is `sound`, handed `feed` (one end of a socket pair, or None)
+    inheritable, as the compositor hands it."""
+    env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound}
+    if feed is not None:
+        fcntl.fcntl(feed, fcntl.F_SETFD, 0)
+        env["ROUGE_SHELL_FEED"] = str(feed)
+    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=BAR, pass_fds=(feed,) if feed is not None else (), env=env,
+               args=("--power-supply", power))
+
+
+def send(ours, *messages):
+    ours.sendall("".join(json.dumps(m) + "\n" for m in messages).encode())
+
+
+def sound_state():
+    """A state folder for the stand-in sound server, following every write."""
+    state = tempfile.mkdtemp(prefix="menubar-sound-")
+    os.mkfifo(os.path.join(state, "control"))
+    open(os.path.join(state, "follow"), "w").close()
+    return state
+
+
+def sound_control(state, line, timeout=5):
+    """Has the stand-in server write `line` (a recorded change, or `volume V`, `mute 0|1`: as
+    another app would set it), and waits until it has. False if no server read it."""
+    done = os.path.join(state, "done")
+    count = lambda: open(done).read().count("\n") if os.path.exists(done) else 0
+    before, end = count(), time.time() + timeout
+    while True:
+        try:
+            fd = os.open(os.path.join(state, "control"), os.O_WRONLY | os.O_NONBLOCK)
+            break
+        except OSError as e:
+            if e.errno != errno.ENXIO or time.time() > end:
+                return False
+            time.sleep(0.05)
+    with os.fdopen(fd, "w") as f:
+        f.write(line + "\n")
+    while time.time() < end:
+        if count() > before:
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def writes(state):
+    """The stand-in tool's calls so far (`set-volume 29 0.938`)."""
+    path = os.path.join(state, "wpctl.log")
+    return open(path).read().splitlines() if os.path.exists(path) else []
+
+
+def key(ours, name, repeat=False):
+    send(ours, {"key": name, "repeat": repeat})
+
+
+def label(app, id):
+    """The label of the bar's node `id` (a text's words, an image's label), or None with no such node."""
+    node = find(app.tree(), id)
+    return None if node is None else node.get("label")
+
+
+def label_once(app, id, want, timeout=5):
+    """The label of node `id` once it is `want` (None: once there is no such node), or as it is
+    after `timeout`."""
+    end = time.time() + timeout
+    got = label(app, id)
+    while time.time() < end and got != want:
+        time.sleep(0.1)
+        got = label(app, id)
+    return got
+
+
+def clock_words(now, offset):
+    """What the clock says at `now` (seconds since the epoch) in a zone `offset` minutes east of UTC."""
+    t = time.gmtime(now // 60 * 60 + offset * 60)
+    hour = t.tm_hour % 12 or 12
+    return "%s %s %d  %d:%02d %s" % (WEEKDAYS[t.tm_wday], MONTHS[t.tm_mon - 1], t.tm_mday, hour, t.tm_min,
+                                     "AM" if t.tm_hour < 12 else "PM")
+
+
+def main():
+    w = window()
+    power = tempfile.mkdtemp(prefix="menubar-power-")
+    on_battery = power_supply(os.path.join(power, "on-battery"), {
+        "AC": {"type": "Mains", "online": "0"},
+        "BAT0": {"type": "Battery", "scope": "System", "present": "1", "capacity": "57", "status": "Discharging"},
+    })
+    no_battery = power_supply(os.path.join(power, "no-battery"), {
+        "AC": {"type": "Mains", "online": "1"},
+        "hid-mouse-battery": {"type": "Battery", "scope": "Device", "present": "1", "capacity": "30", "status": "Discharging"},
+    })
+    sound, utc_sound = sound_state(), sound_state()
+    ours, theirs = socket.socketpair()
+    send(ours, {"feed": 1}, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
+    bar = start_bar(theirs.fileno(), ZONE, 11, on_battery, sound)
+    theirs.close()
+    utc = None
+    try:
+        bar.wait_sockets(30)
+        surf = shown_surface(bar)
+        ow, oh = output_size()
+        black = colour_at(ow // 2, HEIGHT // 2)
+        mark = ink(8, MARK_END)
+        mark_label = label(bar, "menu-bar-system")
+        check("menubar.shown", surf.get("label") == "menu-bar" and surf["bounds"][2:] == [ow, SURFACE]
+              and near(black, (0, 0, 0), 8) and 8 <= span(mark) <= 20 and mark_label == "System menu",
+              {"surface": surf, "output": [ow, oh], "middle_of_the_bar": black, "mark_columns": [mark[:1], mark[-1:]],
+               "mark_label": mark_label})
+
+        sway("[pid=%d]" % w.p.pid, "floating", "disable")
+        r = window_y_once_moved(w, HEIGHT)
+        check("menubar.reserves-its-height", r["y"] == HEIGHT, {"window": r})
+
+        # The keyboard: the window's field focused, keys typed; then a press on the bar's middle
+        # (its spacer) and more keys. Every key must reach the field.
+        sway("[pid=%d]" % w.p.pid, "focus")
+        w.action("sh-field", "focus")
+        time.sleep(0.3)
+        typed("abc")
+        pointer("move", ow // 2, HEIGHT // 2)
+        pointer("click")
+        time.sleep(0.3)
+        typed("xyz")
+        time.sleep(0.3)
+        field = find(w.tree(), "sh-field").get("value") or ""
+        check("menubar.never-takes-the-keyboard", "abc" in field and "xyz" in field, {"field": field})
+
+        first = label_once(bar, "menu-bar-app-name", "Tasks")
+        send(ours, {"focus": {"app_id": "org.example.Other", "title": "Untitled"}})
+        other = label_once(bar, "menu-bar-app-name", "org.example.Other")
+        send(ours, {"focus": None})
+        none = label_once(bar, "menu-bar-app-name", None)
+        check("menubar.name-follows-the-feed", first == "Tasks" and other == "org.example.Other" and none is None,
+              {"com.rougeos.Tasks": first, "org.example.Other": other, "no focus": none})
+
+        battery = label(bar, "menu-bar-battery")
+        check("menubar.battery", battery == "Battery 57%", {"battery": battery})
+
+        # Only the bar takes the pointer: the window's button is under the surface's clear part.
+        n = lambda text: int((text or "pressed -1").split()[-1])
+        x0, y0 = centre(w, "sh-press")
+        before = label(w, "sh-press")
+        pointer("move", int(x0), int(y0) + 1)
+        pointer("move", int(x0), int(y0))
+        time.sleep(0.3)
+        pointer("click")
+        time.sleep(0.5)
+        after = label(w, "sh-press")
+        check("menubar.passes-presses-under-the-bar", HEIGHT < y0 < SURFACE and n(after) == n(before) + 1,
+              {"at": [x0, y0], "before": before, "after": after})
+
+        # Caps Lock. A point inside the pill at rest, past its words: its black, or the window's.
+        px, py = ow // 2 + PILL_W // 2 - 20, PILL_Y + PILL_H // 2
+        send(ours, {"capsLock": False})
+        time.sleep(0.8)
+        at_start = label(bar, "bar-overlay-change")
+        # Two lines. menubar.caps-lock-pill: the pill is drawn (black at its point within 6 s of the
+        # change, its words in the tree, gone once the key is off). menubar.caps-lock-pill.on-time:
+        # black within 1.5 s, timed from the feed line, the screen read on its own while a thread
+        # reads the words (a read of the tree can take 0.6 s; T555, remote job
+        # 20261222-202958-4243: 0.21 to 0.77 s, twenty fresh bars at 2 and 4 CPUs).
+        # The second is KNOWN until T577 lands: the graphics driver compiles the blur's pipeline at
+        # its first use, about 0.7 s of one core on the remote machine and more on a hosted runner,
+        # and a hosted runner's shader cache is empty at every run (T577, remote jobs
+        # 20261222-211649-d81e and 20261222-212418-63e2). The cache's key follows the set of CPUs a
+        # process may use, so a machine whose cache was filled under another set misses it too.
+        sent = time.time()
+        words = {}
+
+        def watch_words():
+            while time.time() - sent < 3 and "at" not in words:
+                if label(bar, "bar-overlay-change") == "Caps Lock on":
+                    words["at"] = round(time.time() - sent, 2)
+                else:
+                    time.sleep(0.05)
+        reader = threading.Thread(target=watch_words, daemon=True)
+        reader.start()
+        send(ours, {"capsLock": True})
+        out, black_at = None, None
+        while time.time() - sent < 6:
+            out = colour_at(px, py)
+            if near(out, (0, 0, 0), 8):
+                black_at = round(time.time() - sent, 2)
+                break
+            time.sleep(0.05)
+        reader.join(4)
+        on_time = black_at is not None and black_at <= 1.5
+        # When late or never: what the bar says it drew, and whether it still draws.
+        late = None
+        if not on_time:
+            late = {}
+            for what, call in (("frames", lambda: bar.inspect.frames()),
+                               ("drawn", lambda: bar.inspect.drawn("bar-overlay", surface="menu-bar")),
+                               ("frames_later", lambda: (time.sleep(0.5), bar.inspect.frames())[1])):
+                try:
+                    late[what] = call()
+                except Exception as e:
+                    late[what] = "error: %s" % str(e)[:120]
+        send(ours, {"capsLock": False})
+        off = label_once(bar, "bar-overlay-change", "Caps Lock off", 3)
+        gone = label_once(bar, "bar-overlay-change", None, 5)
+        time.sleep(0.6)
+        after = colour_at(px, py)
+        seen = {"at_start": at_start, "black_at_s": black_at, "pill": out, "words_at_s": words.get("at"), "at": [px, py],
+                "off": off, "then": gone, "there_after": after, "late": late}
+        check("menubar.caps-lock-pill",
+              at_start is None and black_at is not None and words.get("at") is not None and off == "Caps Lock off"
+              and gone is None and not near(after, (0, 0, 0), 40), seen)
+        if on_time:
+            print(f"FIXED menubar.caps-lock-pill.on-time: black {black_at} s after the change; remove its known mark (T577)", flush=True)
+        else:
+            print(f"KNOWN menubar.caps-lock-pill.on-time: T577, black {black_at} s after the change, not within 1.5 s "
+                  "(the driver compiles the blur's pipeline at its first use, with an empty shader cache)", flush=True)
+
+        if HELPER is None:
+            check("menubar.system-helper", False,
+                  {"error": "no system helper, so the volume's checks did not run: none at " + ", ".join(HELPERS)
+                            + ", and no cargo to build one (the build job puts it beside the native module)"})
+        else:
+            volume_checks(bar, ours, sound)
+
+        # A second bar in UTC, which the compositor puts under the first; both clocks read in the
+        # same minute, away from a minute's turn. The words are compared space for space as words:
+        # how the tree gives the two spaces before the time is not what is checked.
+        utc = start_bar(None, "UTC", 12, no_battery, utc_sound)
+        utc.wait_sockets(30)
+        shown_surface(utc)
+        time.sleep(1.0)
+        while not 3 <= time.time() % 60 <= 50:
+            time.sleep(0.5)
+        now = time.time()
+        said = {"ours": label(bar, "menu-bar-clock"), "utc": label(utc, "menu-bar-clock")}
+        want = {"ours": clock_words(now, ZONE_OFFSET), "utc": clock_words(now, 0)}
+        words = lambda text: None if text is None else text.split()
+        check("menubar.clock-follows-the-zone", all(words(said[k]) == words(want[k]) for k in want),
+              {"said": said, "want": want})
+
+        no_battery_label = label(utc, "menu-bar-battery")
+        check("menubar.no-battery", no_battery_label is None and find(utc.tree(), "menu-bar-clock") is not None,
+              {"battery": no_battery_label})
+    except Exception as e:
+        check("menubar.run", False, {"error": str(e)[:800]})
+    finally:
+        sway("[pid=%d]" % w.p.pid, "floating", "enable")
+        bar.stop()
+        if utc is not None:
+            utc.stop()
+        ours.close()
+        if failures:
+            log_tail(bar)
+        w.stop()
+        shutil.rmtree(power, ignore_errors=True)
+        shutil.rmtree(sound, ignore_errors=True)
+        shutil.rmtree(utc_sound, ignore_errors=True)
+    return len(failures)
+
+
+def volume_checks(bar, ours, sound):
+    """The volume's overlay, after Caps Lock's has gone. The stand-in server starts at full, not
+    muted; the helper's tool is the stand-in wpctl, a Python start a write (some 30 to 60 ms, where
+    the real tool takes 4 to 6)."""
+    at_start = label(bar, "bar-overlay-change")
+    started = writes(sound)
+
+    # Down a step, up a step, up at full (no write, the pill kept).
+    key(ours, "volumeDown")
+    down = label_once(bar, "bar-overlay-change", "Volume, 94%")
+    key(ours, "volumeUp")
+    up = label_once(bar, "bar-overlay-change", "Volume, 100%")
+    before = len(writes(sound))
+    key(ours, "volumeUp")
+    time.sleep(0.6)
+    at_full = label(bar, "bar-overlay-change")
+    check("menubar.volume-keys",
+          at_start is None and started == [] and down == "Volume, 94%" and up == "Volume, 100%" and at_full == "Volume, 100%"
+          and len(writes(sound)) == before,
+          {"at_start": at_start, "writes_at_start": started, "down": down, "up": up, "up_at_full": at_full,
+           "writes": writes(sound)})
+
+    # Mute, then down while muted: unmuted, a step down.
+    key(ours, "mute")
+    muted = label_once(bar, "bar-overlay-change", "Volume, muted")
+    muted_write = writes(sound)[-1:]
+    key(ours, "volumeDown")
+    unmuted = label_once(bar, "bar-overlay-change", "Volume, 94%")
+    check("menubar.volume-mute",
+          muted == "Volume, muted" and muted_write == ["set-mute 29 1"] and unmuted == "Volume, 94%"
+          and "set-mute 29 0" in writes(sound)[-2:],
+          {"muted": muted, "muted_write": muted_write, "then_down": unmuted, "writes": writes(sound)[-3:]})
+
+    # A held key: a press and six repeats, 40 ms apart (a keyboard's 25 a second), seven steps down.
+    # The words are read all along, until they say the end or for 3 s (the pill goes 1.5 s after
+    # the last step); they never go back up. First with each write ending before the next repeat
+    # (the stand-in tool's start, 30 to 60 ms, is near a repeat's spacing): every step is written,
+    # from 94% (15 steps) to 50%. Then with a tool that takes half a second a write: a step waiting
+    # behind it is replaced by the next (the family answers "superseded"), so only the first and the
+    # last are written, from 50% to 6% (1 step), and the words go from one to the other.
+    def held_key(end_words):
+        before = len(writes(sound))
+        seen = []
+        pressed = time.time()
+
+        def read_words():
+            while time.time() - pressed < 3 and (not seen or seen[-1][1] != end_words):
+                got = label(bar, "bar-overlay-change")
+                if got and (not seen or seen[-1][1] != got):
+                    seen.append((round(time.time() - pressed, 2), got))
+                time.sleep(0.02)
+        reader = threading.Thread(target=read_words, daemon=True)
+        reader.start()
+        for i in range(7):
+            key(ours, "volumeDown", repeat=i > 0)
+            time.sleep(0.04)
+        reader.join(4)
+        percents = [int(w.split()[-1].rstrip("%")) for _, w in seen if w.endswith("%")]
+        return (seen[-1][1] if seen else None), percents == sorted(percents, reverse=True), seen, writes(sound)[before:]
+
+    held, is_down_only, seen, held_writes = held_key("Volume, 50%")
+    check("menubar.volume-held-key",
+          held == "Volume, 50%" and is_down_only and held_writes[-1:] == ["set-volume 29 0.500"],
+          {"end": held, "words_seen_s": seen, "writes": held_writes})
+    open(os.path.join(sound, "slow"), "w").close()
+    held, is_down_only, seen, held_writes = held_key("Volume, 6%")
+    os.remove(os.path.join(sound, "slow"))
+    check("menubar.volume-held-key-slow-writes",
+          held == "Volume, 6%" and is_down_only and held_writes == ["set-volume 29 0.438", "set-volume 29 0.062"],
+          {"end": held, "words_seen_s": seen, "writes": held_writes})
+
+    # From elsewhere: another app sets a quarter; the pill says it, then goes 1.5 s after.
+    gone_before = label_once(bar, "bar-overlay-change", None, 5)
+    told = sound_control(sound, "volume 0.25")
+    changed = time.time()
+    elsewhere = label_once(bar, "bar-overlay-change", "Volume, 25%")
+    gone = label_once(bar, "bar-overlay-change", None, 5)
+    gone_after = round(time.time() - changed, 2)
+    check("menubar.volume-from-elsewhere",
+          gone_before is None and told and elsewhere == "Volume, 25%" and gone is None and 1.4 <= gone_after <= 4,
+          {"before": gone_before, "told": told, "shown": elsewhere, "then": gone, "gone_after_s": gone_after})
+
+    # No service (the session manager gone: no default output): a key shows and writes nothing;
+    # its return is where the bar starts again, and shows nothing.
+    before = len(writes(sound))
+    gone_told = sound_control(sound, "wireplumber-gone")
+    time.sleep(0.5)
+    key(ours, "volumeUp")
+    time.sleep(1.0)
+    without = label(bar, "bar-overlay-change")
+    back_told = sound_control(sound, "wireplumber-back")
+    time.sleep(1.0)
+    back = label(bar, "bar-overlay-change")
+    check("menubar.volume-no-service",
+          gone_told and back_told and without is None and back is None and len(writes(sound)) == before,
+          {"told": [gone_told, back_told], "key_without_service": without, "service_back": back,
+           "writes": writes(sound)[before:]})
+
+
+if __name__ == "__main__":
+    sys.exit(main())

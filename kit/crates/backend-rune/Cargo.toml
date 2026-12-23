@@ -8,6 +8,9 @@ publish.workspace = true
 
 [dependencies]
 kit-core.workspace = true
+# The correcting rule (D216, T343): ours, with no renderer in it; this crate asks the
+# renderer's checker for it (src/autocorrect.rs).
+kit-autocorrect.workspace = true
 rune.workspace = true
 # The renderer's default features that the workspace's `rune` line cannot name (kit/Cargo.toml).
 rune-core.workspace = true
@@ -25,6 +28,13 @@ rune-kit-core.workspace = true
 serde_json.workspace = true
 
 [features]
+# For the behaviour checks' build of the native module only (tests/ci/suite.sh): KIT_QUIET_FOR_MS
+# sets how long a start by the bus whose calls were refused stays (src/bus.rs, QUIET_FOR),
+# KIT_HOLD_BEFORE_RELEASE_MS holds an ending between its gate and its name's release,
+# KIT_TEST_PANIC_IN_CALL makes a call of the application interface panic, and kit-core's moves
+# the file-kind database. Never in the image's build, which a test reads
+# (packages/cli/test/test-hooks.test.mjs).
+test-hooks = ["kit-core/test-hooks"]
 default = ["hunspell"]
 # The renderer's spell checking on Linux (`spellbook`, MPL-2.0). On by default, and named by the
 # image's element too: the owner allowed it unchanged (D211).
@@ -33,13 +43,20 @@ hunspell = ["rune/hunspell"]
 # RUNE_FRAME_LOG: for measurements only (tests/bench/switch.py).
 frame-profile = ["rune/frame-profile"]
 
+# The signals that end a session, caught once (src/closing.rs), and on Linux memfd for the
+# painter's buffers. In the lock already.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # The desktop's painter on Linux (src/painter.rs): our compositor's painter protocol, generated
-# from its XML, and memfd for the pieces' buffers. All three are in the lock already (the
-# renderer's windowing uses the first two).
+# from its XML (libc, above, gives memfd for the pieces' buffers). Both are in the lock already
+# (the renderer's windowing uses them).
 [target.'cfg(target_os = "linux")'.dependencies]
+# The app's name on the session bus and its launches (src/bus.rs; T486): the renderer's own
+# client, in the lock already.
+rune-dbus.workspace = true
 wayland-client = "0.31"
 wayland-scanner = "0.31"
-libc = "0.2"
 # The window's shape on our compositor (src/shape.rs): its protocol names xdg-shell's toplevel,
 # and its objects are made on the window's own connection (libwayland's, as the renderer's
 # windowing has it). Both in the lock already, MIT. `dlopen`: libwayland-client is loaded at run

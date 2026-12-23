@@ -1,7 +1,7 @@
 //! The two backends behind one type, and the headless one: an output with
 //! no screen, drawn into a buffer of our own, for checks.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use smithay::{
     backend::{
@@ -130,6 +130,101 @@ impl Backend {
         }
     }
 
+    /// pixman's materials while they move (blur.rs, `Cache::freeze`): None
+    /// the rule, Some forced. OpenGL ES is always live.
+    pub fn set_material_freeze(&mut self, freeze: Option<bool>) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_pixman.freeze = freeze;
+    }
+
+    /// The check's: every blur fails (blur.rs, `Cache::fail`).
+    pub fn set_material_fail(&mut self, fail: bool) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.set_fail(fail);
+        shrink.blur_pixman.set_fail(fail);
+    }
+
+    /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
+    pub fn set_material_held(&mut self, held: bool) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_pixman.set_held(held);
+    }
+
+    /// Whether the clients are told the blur is not drawn: its programs could not be made, or
+    /// it failed (blur.rs, `Cache::told_off`; schedule.rs, `Health`).
+    pub fn material_failed(&self) -> bool {
+        match self {
+            Backend::Headless(h) => h.shrink.blur_gles.told_off() || h.shrink.blur_pixman.told_off(),
+            Backend::Udev(u) => u.shrink.blur_gles.told_off() || u.shrink.blur_pixman.told_off(),
+        }
+    }
+
+    /// How long until a blur is tried again while it is off (schedule.rs, `Health`), if it is.
+    pub fn material_retry_in(&self) -> Option<Duration> {
+        let shrink = match self {
+            Backend::Headless(h) => &h.shrink,
+            Backend::Udev(u) => &u.shrink,
+        };
+        let now = Instant::now();
+        match (shrink.blur_gles.retry_in(now), shrink.blur_pixman.retry_in(now)) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// The check's: the first wait before a blur failing everywhere is tried again.
+    pub fn set_material_retry(&mut self, first: Duration) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.set_retry_first(first);
+        shrink.blur_pixman.set_retry_first(first);
+    }
+
+    /// Whether a frozen material was drawn since last asked.
+    pub fn material_refresh(&mut self) -> bool {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.take_refresh() | shrink.blur_pixman.take_refresh()
+    }
+
+    /// The materials' blurs (blur.rs): what the control socket reports.
+    pub fn material_stats(&self) -> crate::blur::Stats {
+        let shrink = match self {
+            Backend::Headless(h) => &h.shrink,
+            Backend::Udev(u) => &u.shrink,
+        };
+        match self {
+            Backend::Headless(Headless { gfx: HeadlessGfx::Pixman { .. }, .. }) => shrink.blur_pixman.stats.clone(),
+            Backend::Udev(u) if matches!(u.renderer, ScreenRenderer::Pixman(_)) => shrink.blur_pixman.stats.clone(),
+            _ => shrink.blur_gles.stats.clone(),
+        }
+    }
+
+    /// The display properties of the screen's device (display_props.rs;
+    /// T537): none headless, and why.
+    pub fn display_properties(&self) -> serde_json::Value {
+        match self {
+            Backend::Headless(_) => serde_json::json!({
+                "connectors": [],
+                "why": "headless: no display device (its output is a picture in memory)",
+            }),
+            Backend::Udev(u) => u.display_properties(),
+        }
+    }
+
     pub fn describe(&self) -> String {
         match self {
             Backend::Headless(h) => format!("headless, {}", h.desc),
@@ -241,17 +336,19 @@ impl Comp {
         let age = h.age;
         let injected = h.fail_renders > 0;
         h.fail_renders = h.fail_renders.saturating_sub(1);
-        let mut failed = None;
+        let (mut failed, mut spared) = (None, None);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
             HeadlessGfx::Gles { renderer, fb } => {
                 let mut c = compose_gles(renderer, &input, &mut h.shrink, true);
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 let age = if c.whole { 0 } else { age };
-                let mut target = renderer.bind(fb).map_err(|e| e.to_string());
-                target.as_mut().map_err(|e| e.clone()).and_then(|target| {
-                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
-                }).map(|(d, st)| (d, crate::render::merged(st, inner)))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                    h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             HeadlessGfx::Pixman { renderer, fb } => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -262,10 +359,12 @@ impl Comp {
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 let age = if c.whole { 0 } else { age };
-                let mut target = renderer.bind(fb).map_err(|e| e.to_string());
-                target.as_mut().map_err(|e| e.clone()).and_then(|target| {
-                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
-                }).map(|(d, st)| (d, crate::render::merged(st, inner)))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                    h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
         } };
         // A failed pass leaves the buffer as it was: the next is drawn whole.
@@ -278,6 +377,9 @@ impl Comp {
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
         let seq = h.seq;
+        if let Some(why) = spared {
+            self.frame_spared(&why);
+        }
         if let Some(why) = failed {
             self.shrink_failed(why);
             // The next frame, at the exact scale; a failed frame's own retry
@@ -305,26 +407,44 @@ impl Comp {
 
     /// The check's timing (test input only, headless): `n` frames of the
     /// whole scene drawn in full, each waited for; their times in ms.
-    pub fn bench_frames(&mut self, n: usize) -> Result<Vec<f64>, String> {
+    pub fn bench_frames(&mut self, n: usize, reblur: bool, watched: bool) -> Result<Vec<f64>, String> {
         let output = self.output.clone();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
         let mut times = Vec::with_capacity(n);
         let mut failed = None;
+        // The least blur of the bench's frames (blur.rs, `Stats::least_blur_ms`).
+        h.shrink.blur_gles.stats.least_blur_ms = 0.0;
+        h.shrink.blur_pixman.stats.least_blur_ms = 0.0;
         let run = (|| -> Result<(), String> {
             for _ in 0..n {
                 let mut tracker = OutputDamageTracker::from_output(&output);
                 // Whole frames: the shrink way's picture drawn in full too.
                 h.shrink.reset();
+                // And, asked, every material blurred again (blur.rs).
+                if reblur {
+                    h.shrink.blur_gles.blur_again();
+                    h.shrink.blur_pixman.blur_again();
+                }
                 let t = Instant::now();
                 match &mut h.gfx {
                     HeadlessGfx::Gles { renderer, fb } => {
                         let mut c = compose_gles(renderer, &input, &mut h.shrink, false);
                         failed = c.failed.take();
-                        let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                        let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
-                        renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))?;
+                        // The same pass, on the elements as they are or watched.
+                        macro_rules! pass {
+                            ($elems:expr) => {{
+                                let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                                let res = tracker.render_output(renderer, &mut target, 0, $elems, BG).map_err(|e| format!("{e:?}"))?;
+                                renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))
+                            }};
+                        }
+                        if watched {
+                            crate::render::draw_sparing(&mut c.elems, |elems| pass!(elems)).0?
+                        } else {
+                            (|| -> Result<(), String> { pass!(&c.elems) })()?
+                        }
                     }
                     HeadlessGfx::Pixman { renderer, fb } => {
                         // SAFETY: `c` lives only in this arm: its elements go
@@ -332,9 +452,19 @@ impl Comp {
                         // and it is dropped before `h.shrink` is used again.
                         let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink, false) };
                         failed = c.failed.take();
-                        let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                        let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
-                        res.sync.wait().map_err(|e| format!("{e:?}"))?;
+                        // The same pass, on the elements as they are or watched.
+                        macro_rules! pass {
+                            ($elems:expr) => {{
+                                let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                                let res = tracker.render_output(renderer, &mut target, 0, $elems, BG).map_err(|e| format!("{e:?}"))?;
+                                res.sync.wait().map_err(|e| format!("{e:?}"))
+                            }};
+                        }
+                        if watched {
+                            crate::render::draw_sparing(&mut c.elems, |elems| pass!(elems)).0?
+                        } else {
+                            (|| -> Result<(), String> { pass!(&c.elems) })()?
+                        }
                     }
                 }
                 // The shrink way's picture could not be made: no more tries.

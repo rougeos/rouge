@@ -224,7 +224,7 @@ impl crate::state::Comp {
     /// pointer.
     /// And where it comes from (for the debug mark); None with it: nothing
     /// is shown.
-    fn cursor_shown(&self) -> (Option<Look>, Option<Source>) {
+    pub(crate) fn cursor_shown(&self) -> (Option<Look>, Option<Source>) {
         use smithay::input::pointer::CursorImageStatus;
         if let Some(name) = self.grab_cursor {
             return (Some(look(name)), Some(Source::Named));

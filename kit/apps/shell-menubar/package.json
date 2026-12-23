@@ -1,0 +1,31 @@
+{
+  "name": "@rouge-kit/shell-menubar",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The menu bar, an early version (T430): a black band along the top of the screen with the focused app's name at its start and the battery and the clock at its end, one of the shell's processes",
+  "kit": {
+    "id": "com.rougeos.MenuBar",
+    "name": "Menu bar",
+    "hasWindow": false,
+    "readsShellFeed": true,
+    "takesSystemKeys": true
+  },
+  "scripts": {
+    "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
+    "start": "kit-react start --bundle dist/app.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/cli": "*"
+  }
+}

@@ -75,7 +75,8 @@ jobs:
   updates:
     name: updates ${{ matrix.part }} (x86_64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    # Longest part measured: 34 min (I). Three times that, rounded.
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -167,17 +168,20 @@ jobs:
         done
     - name: Seal
       run: |
-        seal() {  # SOURCE TARGET KEYS NAME
+        # Versions (D194, task T325): in part MS, A, ours and kernel carry
+        # made-up versions, in that order, so that R1 can read them in
+        # bootc's status; the other parts' images stay unversioned.
+        seal() {  # SOURCE TARGET KEYS NAME [VERSION]
           t0=$(date +%s)
-          sudo SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
+          sudo SEAL_VERSION="${5:-}" SEAL_OUT=out/seal-$4 os/tools/seal-image /var/tmp/seal-tools "$1" "$2" "$3" > out/seal-$4.log 2>&1 \
             || { tail -40 out/seal-$4.log; exit 1; }
           echo "seal_seconds_$4=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         }
         k="$RUNNER_TEMP/keys"
-        seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a
+        seal localhost/rouge-test:unsigned-a localhost/rouge-test:a "$k" a "$([ "$PART" = MS ] && echo 1.20000101.1)"
         if [ "$PART" = MS ]; then
-          seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
-          seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel
+          seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours 1.20000101.2
+          seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel 1.20000101.3
         elif [ "$PART" = P ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
         elif [ "$PART" = I ] || [ "$PART" = B ]; then
@@ -213,11 +217,13 @@ jobs:
           skopeo copy -q oci:/var/tmp/registry:two oci:/var/tmp/registry:follow
         fi
         if [ "$PART" = MS ]; then
-          # a2: A's files under another config (one label more), as a rebuild
-          # that changes nothing in the system looks: the same composefs
-          # digest as A, another manifest and config (S tests).
+          # a2: A's files under another config (one label more, and another
+          # version), as a rebuild that changes nothing in the system looks:
+          # the same composefs digest as A, another manifest and config (S
+          # tests; R1 for a later version with the same files, task T325).
           skopeo copy -q oci:/var/tmp/registry:a oci:/var/tmp/oci/a-reg
-          python3 os/tests/make-variant.py /var/tmp/oci/a-reg /var/tmp/oci/a2 --label test.rebuild=1 | tee out/variant-a2.txt
+          python3 os/tests/make-variant.py /var/tmp/oci/a-reg /var/tmp/oci/a2 --label test.rebuild=1 \
+            --label org.opencontainers.image.version=1.20000101.4 | tee out/variant-a2.txt
           skopeo copy -q oci:/var/tmp/oci/a2 oci:/var/tmp/registry:a2
           rm -rf /var/tmp/oci/a-reg /var/tmp/oci/a2
         fi

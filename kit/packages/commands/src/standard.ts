@@ -13,7 +13,7 @@ export const Redo = command("edit.redo", { title: t`Redo` });
 export const Cut = command("edit.cut", { title: t`Cut` });
 export const Copy = command("edit.copy", { title: t`Copy` });
 export const Paste = command("edit.paste", { title: t`Paste` });
-export const SelectAll = command("edit.select-all", { title: t`Select All` });
+export const SelectAll = command("edit.selectAll", { title: t`Select All` });
 export const Settings = command("app.settings", { title: t`Settings…` });
 export const Hide = command("app.hide", { title: t`Hide` });
 export const Quit = command("app.quit", { title: t`Quit` });
@@ -31,7 +31,7 @@ export const STANDARD_SHORTCUTS = {
   "edit.cut": "Mod+X",
   "edit.copy": "Mod+C",
   "edit.paste": "Mod+V",
-  "edit.select-all": "Mod+A",
+  "edit.selectAll": "Mod+A",
   "app.settings": { mac: "Mod+,", default: "none" },
   "app.hide": { mac: "Mod+H", default: "none" },
   // Elsewhere than macOS, Alt+F4 closes the window through the window manager, not the app.

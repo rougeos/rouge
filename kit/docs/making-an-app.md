@@ -4,7 +4,7 @@ For the apps' coordinator and anyone writing an app of ours (T244). Linux, from 
 root, with the set-up of [../README.md](../README.md) in place (`npm ci` at the root):
 
 ```sh
-npx kit-react create apps/notes --id io.rouge.Notes --name "Notes"   # a new app, from the template
+npx kit-react create apps/notes --id com.rougeos.Notes --name "Notes"   # a new app, from the template
 npm install                                                           # adds it to the root's lock
 cd apps/notes && npm run build                                        # its bundle, dist/app.mjs
 npm start                                                             # its window, as it ships
@@ -26,7 +26,7 @@ changes only its names (`packages/cli/node/create.mjs`). For `--name "Hello Note
 
 | File | What it is |
 | --- | --- |
-| `package.json` | The app's declaration, its `kit` section: `id` and `name` from the command, `hasWindow`, `minSize`. The scripts `build`, `start` and `dev`, with the window's size and its hidden title bar. |
+| `package.json` | The app's declaration, its `kit` section: `id` and `name` from the command, `hasWindow`, `minSize`, the window's first size (`size`) and its hidden title bar (`titleBar`). The scripts `build`, `start` and `dev`. |
 | `src/main.tsx` | Starts the app: a database, then `render(<HelloNotes isAppWindow testID="helloNotes" />)`. |
 | `src/helloNotes.tsx` | The window, `HelloNotes`, in the three sections of [component-style.md](component-style.md): a field and Add, the notes, Remove. Its words are written localized, in place (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)). |
 | `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the database. |
@@ -41,7 +41,7 @@ folder that is neither in `apps/` nor inside `kit/` (below), an id that is not a
 (`declaration.mjs`), and a name that is not words of letters and digits or that the template's
 code already uses (`Button`, `List`).
 
-Ids of our apps are `io.rouge.<Name>`; the build warns about an id outside that namespace
+Ids of our apps are `com.rougeos.<Name>`; the build warns about an id outside that namespace
 (`APP_ID_NAMESPACE` in `declaration.mjs`).
 
 The template is a real app, checked like the others: kit's type check covers it, the canvas
@@ -106,7 +106,7 @@ keeps it under the main checkout's `build/kit-mac/`):
   there is a change under `os/`, which the base system's coordinator lands.
 - **By hand, while developing**: copy the app's `package.json` and `dist/app.mjs` to the
   machine, then, as root, `systemd-run -M dev@ --user --collect --slice=app.slice
-  /usr/bin/kit-react start --app <folder> --size 480x560 --title-bar hidden`. The bundle must
+  /usr/bin/kit-react start --app <folder>`: the window's size and title bar come from the app's `package.json`. The bundle must
   be built from the commit the image's framework was built from
   (`/usr/lib/rouge/kit/source-commit`): the bundle and the native module speak one protocol,
   which has no version yet. Not tried with an app made by `create`.
@@ -120,10 +120,10 @@ A push that changes `apps/`, the root's `package.json` or its lock starts kit's 
 - **Clean install**: the conformance check `clean-install` installs the workspace from the lock
   (`npm ci`) in a copy, creates an app under `apps/` there, installs it (`npm install`, which must
   add exactly its two lines to the lock), and loads every canvas entry of `kit/` and `apps/`.
-- **Behaviour**: its check as a part of `kit/packages/components/test/behaviour.sh` (a line that
-  builds it and runs `test/check.py`, as the part `template` does for an app it creates in
-  `apps/`), and the part in one shard of `kit/tests/ci/behaviour-shards`, the shorter of 2 and 3.
-  A part in no shard fails the run.
+- **Behaviour**: its check as a part of `kit/packages/components/test/behaviour.sh`: a file of
+  its own in `kit/packages/components/test/parts/` that builds it and runs `test/check.py`, as the
+  part `template` does for an app it creates in `apps/`, and declares its shard, the shortest
+  ([ci.md](ci.md), "The behaviour shards"). A part in no shard fails the run.
 - **Unit tests**, when it has some: a `test` script in its `package.json`; `npm test` at the root
   runs every workspace's.
 - **Pictures**: `kit/packages/components/test/snapshots.sh` takes pictures of named folders only
@@ -156,7 +156,7 @@ exist: checks are Python over `kit/tests/lib`, as the template's.
   with its desktop file, metainfo and icons; and the image's elements for the apps that ship in
   it. Until then apps run unsandboxed from the image's framework on the dev image (D203).
 - The rest of the declaration: an icon, a version, the windows and the permissions with their
-  reasons (D204). Today it holds `id`, `name`, `hasWindow`, `hasSurfaces` and `minSize`.
+  reasons (D204). Today it holds `id`, `name`, `hasWindow`, `hasSurfaces`, `minSize`, `size` and `titleBar`.
 - An app's data folder: the template keeps its notes in memory and starts empty each time.
 - A generic opener for an app's window on macOS, and a way to put an app on a running dev image
   without building the image (`--vm`, `--sandboxed` in the proposal).

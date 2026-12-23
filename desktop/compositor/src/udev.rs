@@ -40,7 +40,7 @@ use smithay::{
         },
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
-            AbsolutePositionEvent, Axis, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
+            AbsolutePositionEvent, Axis, Event, GestureBeginEvent, GestureEndEvent, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
             PointerButtonEvent, PointerMotionEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
@@ -126,6 +126,19 @@ pub struct Udev {
     pub active: bool,
     /// The shrink way's picture (render.rs).
     pub shrink: ShrinkCache,
+}
+
+impl Udev {
+    /// Every connector's display properties, with the CRTC and plane we
+    /// drive named (display_props.rs). Queries only.
+    pub fn display_properties(&self) -> serde_json::Value {
+        on_screen!(&self.screen, |m, o| {
+            let ours = (o.crtc(), o.with_compositor(|c| c.plane()));
+            let mut v = crate::display_props::report(m.device(), Some(ours));
+            v["active"] = serde_json::json!(self.active);
+            v
+        })
+    }
 }
 
 /// How long a queued frame's page flip may take before it is given up.
@@ -552,7 +565,7 @@ impl Comp {
         }
         self.dirty = false;
         let t = Instant::now();
-        let mut failed = None;
+        let (mut failed, mut spared) = (None, None);
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
                 let mut c = compose_gles(r, &input, &mut u.shrink, true);
@@ -561,20 +574,24 @@ impl Comp {
                 if c.whole {
                     output.reset_buffers();
                 }
-                output
-                    .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
-                    .map(|f| {
-                        // Without usable fences, the frame must be finished
-                        // before it is queued for scan-out.
-                        if f.needs_sync()
-                            && let PrimaryPlaneElement::Swapchain(e) = &f.primary_element
-                            && e.sync.wait().is_err()
-                        {
-                            tracing::warn!("waiting for the frame's rendering was interrupted");
-                        }
-                        (!f.is_empty, crate::render::merged(f.states, inner))
-                    })
-                    .map_err(|e| format!("{e:?}"))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    output
+                        .render_frame(r, elems, BG, FrameFlags::DEFAULT)
+                        .map(|f| {
+                            // Without usable fences, the frame must be finished
+                            // before it is queued for scan-out.
+                            if f.needs_sync()
+                                && let PrimaryPlaneElement::Swapchain(e) = &f.primary_element
+                                && e.sync.wait().is_err()
+                            {
+                                tracing::warn!("waiting for the frame's rendering was interrupted");
+                            }
+                            (!f.is_empty, f.states)
+                        })
+                        .map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             (ScreenRenderer::Pixman(r), Screen::Dumb { output, .. }) => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -588,14 +605,18 @@ impl Comp {
                 if c.whole {
                     output.reset_buffers();
                 }
-                output
-                    .render_frame(r, &c.elems, BG, FrameFlags::DEFAULT)
-                    .map(|f| (!f.is_empty, crate::render::merged(f.states, inner)))
-                    .map_err(|e| format!("{e:?}"))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    output.render_frame(r, elems, BG, FrameFlags::DEFAULT).map(|f| (!f.is_empty, f.states)).map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             _ => Err("renderer and screen do not match".to_string()),
         };
         self.frames.sharp = u.shrink.sharp_seen();
+        if let Some(why) = spared {
+            self.frame_spared(&why);
+        }
         if let Some(why) = failed {
             self.shrink_failed(why);
             // The next frame, at the exact scale; a failed frame's own retry
@@ -712,14 +733,24 @@ impl Comp {
                 let kb = self.seat.get_keyboard().unwrap();
                 for code in kb.pressed_keys() {
                     let serial = SERIAL_COUNTER.next_serial();
-                    kb.input::<(), _>(self, code, smithay::backend::input::KeyState::Released, serial, time, |_, _, _| {
-                        FilterResult::Forward
+                    // Each release goes where its press went, as in
+                    // `key_input`: a key kept (a VT key, a system key) was
+                    // never the client's, and its release is not either.
+                    kb.input::<(), _>(self, code, smithay::backend::input::KeyState::Released, serial, time, |data, _, keysym| {
+                        if data.release_is_kept(keysym.raw_code()) { FilterResult::Intercept(()) } else { FilterResult::Forward }
                     });
                 }
-                self.vt_keys.clear();
+                self.key_fates.clear();
+                self.key_repeat_stop();
+                // Caps Lock as the keyboard holds it after those releases.
+                let caps = kb.modifier_state().caps_lock;
+                self.feed_caps_lock(caps);
                 kb.unset_grab(self);
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
+                // A hold in progress too, its end would never come
+                // (scroll.rs): after the grab, through the default one.
+                self.cancel_hold();
                 let Backend::Udev(u) = &mut self.backend else { return };
                 u.active = false;
                 u.resume_tries = 0;
@@ -855,6 +886,13 @@ impl Comp {
                     time: event.time(),
                 });
             }
+            // Fingers resting on a touchpad (scroll.rs, Hold; T449).
+            InputEvent::GestureHoldBegin { event } => {
+                self.hold_input(event.device().sysname(), crate::scroll::Hold::Begin { fingers: event.fingers() }, event.time());
+            }
+            InputEvent::GestureHoldEnd { event } => {
+                self.hold_input(event.device().sysname(), crate::scroll::Hold::End { cancelled: event.cancelled() }, event.time());
+            }
             // A touchpad gets the values in force now (touchpad.rs, Pads).
             InputEvent::DeviceAdded { device } => {
                 if let Some(applied) = self.touchpads.add(device) {
@@ -862,6 +900,12 @@ impl Comp {
                 }
             }
             InputEvent::DeviceRemoved { device } => {
+                // A key held on it never sends its release: a system key's
+                // repeat ends now (state.rs, `key_repeat_start`).
+                if device.has_capability(smithay::reexports::input::DeviceCapability::Keyboard) {
+                    self.key_repeat_stop();
+                }
+                self.hold_device_removed(device.sysname());
                 self.touchpads.remove(&device);
             }
             _ => {}

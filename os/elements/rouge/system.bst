@@ -21,6 +21,12 @@ depends:
 - freedesktop-sdk.bst:components/ccid.bst
 - freedesktop-sdk.bst:components/cups-daemon.bst
 - freedesktop-sdk.bst:components/dbus.bst
+# update-desktop-database (T564): its integration command builds
+# /usr/share/applications/mimeinfo.cache when the image is composed, the
+# way shared-mime-info's builds mime.cache, so that GIO finds the apps
+# that declare a kind of file; Flatpak's trigger runs it over a person's
+# exported entries after each install (os/docs/desktop-entries.md).
+- freedesktop-sdk.bst:components/desktop-file-utils.bst
 - freedesktop-sdk.bst:components/dmidecode.bst
 - freedesktop-sdk.bst:components/dosfstools.bst
 - freedesktop-sdk.bst:components/dracut.bst

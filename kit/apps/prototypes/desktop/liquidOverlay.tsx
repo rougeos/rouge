@@ -1,6 +1,7 @@
 // The system change overlay as a black pill that comes out of the black menu bar like a liquid
 // (T226), on the desktop whose bar is black and whose desktop is a rounded area under it (T133).
-// The pill is an ordinary black element with continuous corners that holds the content (the icon
+// The pill is an ordinary black element with continuous corners and the bar's pill ends
+// (corner-smoothing-bar-pill, T347, which the scene's own pill draws too) that holds the content (the icon
 // and the level, white) and clips it to its own shape; the framework's `liquid` scene moves it
 // (a shared value the scene publishes each frame, which the pill follows with a `bind`) and draws,
 // on the GPU, the liquid around it: the neck that joins it to the bar, thins and breaks as it
@@ -77,6 +78,7 @@ const Pill = tiwi(Row)`
   bg-black
   rounded-full
   corner-continuous
+  corner-smoothing-bar-pill
   overflow-hidden
 `;
 

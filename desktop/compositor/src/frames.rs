@@ -58,10 +58,10 @@ use crate::{
 };
 
 /// The most a shadow may reach outside its window, in points: the design's
-/// largest, the active window's in light (`shadow-window`, `0 24px 80px`:
-/// 24 + 80 below the window; T329). Each window's shadow piece is asked
-/// with room for it.
-pub const SHADOW_REACH_MAX: u32 = 104;
+/// largest, the active window's (`shadow-window`, `0 18px 41px` in light and
+/// dark: 18 + 41 below the window; T155, T329). Each window's shadow piece is
+/// asked with room for it.
+pub const SHADOW_REACH_MAX: u32 = 59;
 
 /// The shadow made in code, when there is no piece: how far it reaches
 /// (points), and how dark it is at the window's edge, active and inactive.
@@ -162,6 +162,10 @@ pub struct Frame {
     pub dim: Vec<(Rectangle<i32, Logical>, SolidColorBuffer)>,
     /// Its spinner, in front of the dark layer.
     pub spinner: Option<Slice>,
+    /// Its rounded outline, on either renderer (logical, absolute; the
+    /// radius in points; only the bottom corners round): what its material
+    /// is cut by (blur.rs).
+    pub outline: Option<(Rectangle<i32, Logical>, u32, bool)>,
 }
 
 /// How dark the layer over a window that is not answering is.
@@ -501,6 +505,7 @@ impl Comp {
             return;
         }
         let px = |v: u32| (v as f64 * scale).round() as u32;
+        frame.outline = Some((g, r, bottom_only));
 
         // The shadow: state is the radius, doubled, plus one when inactive.
         let key = shadow_key(r, active, scale, Appearance::Light);
