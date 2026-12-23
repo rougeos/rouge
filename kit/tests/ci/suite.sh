@@ -31,6 +31,11 @@ build)
   stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh \
     && cargo build --release -p vinput && cargo build --release -p kit-backend-rune --example scroll_trace \
     && ls -la target/addon/kit_node_host.node target/release/vinput target/release/examples/scroll_trace" || failed=1
+  # The backend crate's own tests (T542), here because the renderer they link with is here. This crate
+  # alone is not optimized for them: the link takes 17 s and not 77 (arm64), and what the stage above built is
+  # left as it is. The renderer's own tests are never built.
+  stage backend-tests "cargo test --release --locked -p kit-backend-rune --lib \
+    --config profile.release.package.kit-backend-rune.opt-level=0" || failed=1
   # The system helper (system/README.md), for the menu bar's part (T555): built in its own workspace
   # and target, as system/tests/run.sh builds it, and put beside the native module, where the
   # package's lookup finds it (packages/system/README.md), so that it goes to the test jobs with it.
