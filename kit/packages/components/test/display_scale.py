@@ -8,9 +8,10 @@ The display's scale is changed under it: 1.5, 2, 4/3 (160/120, which no decimal 
 - `display-scale.ours.*`: a window on our compositor, headless and started at 1.5: it keeps its size
   in points, so the scale alone changes.
 
-Of each: the number shown is the display's, exactly; the component rendered once for each change,
-and the first render of all may have had 1 (before the window has its display); the sibling
-rendered once. FAIL on main, which has no such hook.
+Of each: the number shown is the display's, exactly; the component rendered once for each change;
+the sibling rendered once. At the start (`start`) the first render of all may have had 1, before
+the window has its display; and the bar, started at 1.5, may then have 2, the whole number a shell
+surface is drawn at until its display has given the fraction. FAIL on main, which has no such hook.
 
 Our compositor's binary as for the painter's check (painter.py); without one an UNJUDGED line,
 except on arm64 in the workflow, where a missing one is a FAIL.
@@ -20,7 +21,7 @@ Linux, in the shard's sway session:
     python3 packages/components/test/display_scale.py     # after building test/app/displayScale.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, subprocess, sys, tempfile
+import json, math, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -43,7 +44,7 @@ def swaymsg(*args):
 
 
 def judge(tag, work, set_scale, env, first, **app):
-    """One start of the fixture at the scale `first`, then each of STEPS."""
+    """One start of the fixture at the scale `first`, then each of STEPS that is a change."""
     out = os.path.join(work, tag + ".jsonl")
     set_scale(first)
     a = App(bundle=BUNDLE, n=0, cwd=work, env={"DISPLAY_SCALE_OUT": out, **env}, **app)
@@ -62,16 +63,17 @@ def judge(tag, work, set_scale, env, first, **app):
 
     try:
         a.wait_sockets(30)
-        for n in (first, *STEPS):
+        for name, n in (("start", first), *((str(n), n) for n in STEPS[STEPS[0] == first:])):
             before = lines("reader")
-            if n != first:
+            if name != "start":
                 set_scale(n)
             want = n / 120
             got = wait_for(lambda: (t := shown()) and float(t) == want and t, 15)
             renders = lines("reader")
-            # At the start: the one render with the last scale known may come before the real one.
-            allowed = ([want], [1, want]) if n == first else (before + [want],)
-            check(f"display-scale.{tag}.{n}", bool(got) and renders in allowed,
+            allowed = (before + [want],)
+            if name == "start":
+                allowed = ([want], [1, want]) + (([1, math.ceil(want), want],) if tag == "surface" else ())
+            check(f"display-scale.{tag}.{name}", bool(got) and renders in allowed,
                   {"want": want, "shown": shown(), "renders": renders})
         check(f"display-scale.{tag}.only-its-readers", len(lines("other")) == 1, {"other": len(lines("other"))})
     except Exception as e:

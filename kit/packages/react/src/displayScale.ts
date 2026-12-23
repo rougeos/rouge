@@ -42,7 +42,9 @@ function subscribe(listener: () => void): () => void {
  *
  * Always a number. Before the window has its display it is the last scale known, else 1, and the
  * component renders again with the real one: a picture asked for with the first is one to cancel
- * (its request's signal). It does not count a zoom of the app's own, nor the size of the text.
+ * (its request's signal). A shell surface that comes up at a scale such as 1.5 may be given 2
+ * first, which it is drawn at until its display has given the fraction. It does not count a zoom
+ * of the app's own, nor the size of the text.
  */
 export const useDisplayScale = controller(function useDisplayScale(): number {
   const ofPicture = useContext(PictureScale);
