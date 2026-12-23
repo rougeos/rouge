@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T02:42Z
+updated: 2026-12-23T03:21Z
 ---
 
 ## Goal
@@ -96,3 +96,6 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - Fixed (ac1a9cd7c): an app of their own for the no-launch checks; only new notes counted. Job 20261223-024038-fbce started.
 - 2026-12-23T02:42Z S2 job 20261223-024038-fbce at ac1a9cd7c: passed. kit-core 95/95; addon and typecheck OK; launches 91 PASS / 0 FAIL / 3 UNJUDGED (the real-root lines, as agreed) in 71 s.
   - ci.md's launches time updated (41baf51b3, docs only). Head 41baf51b3, ready for the hosted run.
+- 2026-12-23T03:21Z The coordinator, 2026-12-23: step 2 landed on main as 310bd8ab (one signed commit, 5 files), on hosted run 51230700509 read by the coordinator: both architectures and macOS green, 0 FAIL, no failed stage.
+  - A start by the bus counts its quiet time from the first refused call; a kept app goes on with no window at its end; an app that is not kept and was started with no launch opens nothing and ends (about 2.3 s in the checks, status 0).
+  - Step 3, the deferred reply, goes on; the OS and apps coordinators are told of the visible change.

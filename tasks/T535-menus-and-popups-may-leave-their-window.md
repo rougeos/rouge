@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T02:51Z
+updated: 2026-12-23T03:19Z
 ---
 
 ## Goal
@@ -384,3 +384,11 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Fix: when a window is not ours, the check now says what was on screen (the helper's new windows command: every window front to back, and ours that are off screen), with the app's state, its frame, the frontmost app and the time. A helper that does not build is a FAIL with the compiler's words.
   - Also: merged main (T583), dropped T583's KNOWN marks and second presses, and brought overlays.md and ci.md up to date.
   - Head 462c0ac50, pushed with [skip ci]. Waiting from now on remote run 20261223-025107-b9a0: packages/cli's npm test, the imports, and the part on the merged tree at 2 and 4 CPUs.
+- 2026-12-23T02:55Z Remote run 20261223-025107-b9a0 on 462c0ac50 (merged main, T583's marks dropped):
+  - packages/cli npm test: 41 of 41 pass.
+  - The part passed at 2 CPUs (44 PASS, exit 0, 29.9 s) and at 4 CPUs (44 PASS, exit 0, 29.8 s), with no KNOWN line.
+  - The macOS check's imports pass without PIL.
+  - Head 53d30d3eb adds the helper's exit and error to the evidence. Pushed with [skip ci], reported to the coordinator (who starts the hosted run with both architectures and macOS).
+- 2026-12-23T02:55Z The coordinator, 2026-12-23: a fourth hosted run is started on 53d30d3e (main merged, with the popup keyboard fix): the build-guard test accepts the checks' added feature; the two known marks and the second presses are gone, the part passing in 30 s at 2 and at 4 processors on the build machine by the agent.
+  - macOS: the popup's line was unjudged because the helper found no window of ours under the trigger's point, after 26 presses at that same point had worked; our window lost the keyboard about then. The run before could not say why, so the helper now prints every window on screen when that happens. The macOS step took 33.7 s of the job's 7 m 13 s (the install 5 s, the bundle under 1 s, the check about 28 s).
+- 2026-12-23T03:19Z Hosted run 51232652458 on 53d30d3eb is in progress (started 02:55Z). The coordinator reads it; I wait for its word and do not push.
