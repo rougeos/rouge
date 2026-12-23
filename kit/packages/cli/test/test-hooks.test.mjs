@@ -29,5 +29,7 @@ test("no crate turns the hooks on by default", () => {
 
 test("the checks' build is the only place that asks for them", () => {
   const suite = read("../../../tests/ci/suite.sh");
-  assert.match(suite, /KIT_ADDON_FEATURES=test-hooks crates\/node-host\/build-addon\.sh/);
+  // The test hooks first, then any of our own crates' features the checks need (T535:
+  // kit-backend-rune/overlay-surfaces), quoted as one word when there are several.
+  assert.match(suite, /KIT_ADDON_FEATURES=(test-hooks|'test-hooks( kit-[a-z-]+\/[a-z-]+)+') crates\/node-host\/build-addon\.sh/);
 });

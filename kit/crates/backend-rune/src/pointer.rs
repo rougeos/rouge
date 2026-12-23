@@ -13,7 +13,12 @@ pub(crate) fn pointer_moves(e: El, id: NodeId, p: &Props) -> El {
         return e;
     }
     e.on_pointer_move_any(move |m: PointerEvent, tx: &mut Tx| {
-        emit(Event::Pointer { id, x: m.window_x, y: m.window_y });
+        // In a popup of its own, the window's points are the popup's surface's (popups.rs).
+        #[cfg(feature = "overlay-surfaces")]
+        let [x, y] = crate::popups::point_in_window(id, [m.window_x, m.window_y]);
+        #[cfg(not(feature = "overlay-surfaces"))]
+        let [x, y] = [m.window_x, m.window_y];
+        emit(Event::Pointer { id, x, y });
         tx.live_only();
     })
 }

@@ -479,6 +479,14 @@ Rust); where cargo is and no helper was handed over (the remote machine, a devel
 build makes one, 10 to 11 s on the remote machine with the crates fetched; with neither, one FAIL
 line, `menubar.system-helper`, says so.
 
+`overlay-surfaces` (T535: a menu at a small window's edge, in the window and in a popup of its
+own, under our compositor on the CPU painter, 5 opens a path and the behaviors of each) took
+30 s on the remote machine's container at 2 CPUs and at 4, with the compositor of T583 (run
+20261223-021644-4db8; 61 s before it, when a dismissing press could need a second); it needs the
+compositor and is in shard 2. The checks' build compiles the backend's `overlay-surfaces`
+feature in, its switch off but for this part's popup path; a module built without it makes both
+paths UNJUDGED.
+
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from
