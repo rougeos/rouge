@@ -153,7 +153,7 @@ function Compare<V extends string>(props: CompareProps<V>) {
     return (
       <Side role="none">
         {options.map((o) => (
-          <Labeled key={o.value} role="none">
+          <Labeled key={o.value} role="group" aria-label={o.label}>
             <Caption>{o.label}</Caption>
             {render(o.value)}
           </Labeled>
