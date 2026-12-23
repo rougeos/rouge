@@ -601,7 +601,8 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
         }
     }
     if s.select == Some(true) {
-        e = e.selectable(true)
+        let highlight = s.sel.unwrap_or_else(theme::selection);
+        e = e.selectable(true).selection_color(color(highlight.resolve(dark)))
     }
     e
 }
