@@ -309,6 +309,59 @@ test("a browser and two requests share two background slots without reopening Qu
   await next.close();
 });
 
+for (const nextSize of [size, { width: 48, height: 32 }, { width: 32, height: 48 }]) {
+  const anotherDialog = nextSize === size;
+  const change = anotherDialog ? "a new dialog" : `a resize to ${nextSize.width} × ${nextSize.height}`;
+  test(`a mounted view drops its old row picture on ${change}`, async t => {
+    const entry = { name: "Image.jpg", kind: "file" };
+    const snapshot = { entries: [entry] };
+    const byName = new Map([[entry.name, entry]]);
+    const cache = { readThumbnail: async (path, row, active, read) => read({}) };
+    const calls = [];
+    const image = { release: t.mock.fn() };
+    const read = async request => {
+      calls.push(request.size);
+      return calls.length === 1 ? { kind: "picture", image } : { kind: "noRoom" };
+    };
+    let tree, current;
+    function Table({ picture, onRowsInView, report }) {
+      const row = picture(entry);
+      useLayoutEffect(() => {
+        current = { row, onRowsInView };
+      }, [row, onRowsInView]);
+      useLayoutEffect(() => {
+        if (report) onRowsInView([entry.name]);
+      }, [report, onRowsInView]);
+      return null;
+    }
+    function View({ state, report, size }) {
+      const table = useQuickLookItem(cache, { snapshot, size, read }, state, byName, jpeg, false);
+      return state && h(Table, { ...table, report });
+    }
+    const state = { path: "", selected: [] };
+    await act(() => { tree = create(h(View, { state, size, report: true })); });
+    t.after(() => act(() => tree.unmount()));
+    await until(() => current.row === image);
+    assert.equal(calls.length, 1);
+
+    if (anotherDialog) {
+      const previous = current.onRowsInView;
+      await act(() => tree.update(h(View, { size })));
+      await act(() => tree.update(h(View, { state: { ...state }, size })));
+      assert.equal(calls.length, 1);
+      await act(() => previous([entry.name]));
+      assert.equal(calls.length, 1);
+      await act(() => current.onRowsInView([entry.name]));
+    } else {
+      await act(() => tree.update(h(View, { state, size: nextSize })));
+    }
+    await until(() => calls.length === 2);
+    assert.deepEqual(calls, [size, nextSize]);
+    assert.equal(current.row, undefined);
+    assert.equal(image.release.mock.callCount(), 0);
+  });
+}
+
 test("only a commit can retire a showing, including with equal labels in Strict Mode", async () => {
   const bytes = { name: "\0ff2e6a7067", label: "\\xFF.jpg", kind: "file" };
   const literal = { name: bytes.label, kind: "file" };

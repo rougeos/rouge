@@ -19,6 +19,11 @@ export interface QuickLookItemController {
   readonly onRowsInView: (keys: readonly string[]) => void;
 }
 
+interface VisibleRows {
+  keys: readonly string[];
+  update?: () => void;
+}
+
 interface Showing {
   readonly revision: number;
   readonly target?: { readonly name: string; readonly kind: string };
@@ -36,10 +41,15 @@ export const useQuickLookItem = controller(function useQuickLookItem(
   const { snapshot, size: { width, height }, read } = thumbnails;
   const path = state?.path ?? "";
   const isOpen = state !== undefined;
-  const keys = useRef<readonly string[]>([]);
-  const update = useRef<(() => void) | undefined>(undefined);
+  // A table can report during its first layout, before our own effect.
+  // Give each open request its own rows, including any late callbacks.
+  const rows = useMemo<VisibleRows>(() => ({ keys: [] }), [isOpen]);
+  const settings = useMemo(() => ({ cache, size: { width, height }, read }), [cache, width, height, read]);
   const [version, refresh] = useReducer((value: number) => value + 1, 0);
-  const queue = useRef<ReturnType<typeof visiblePictures> | undefined>(undefined);
+  const queue = useRef<{
+    settings: typeof settings;
+    pictures: ReturnType<typeof visiblePictures>;
+  } | undefined>(undefined);
 
   // Only committed views can borrow background slots. Dismissing the
   // panel leaves its table alive. Finishing a dialog retires both.
@@ -47,30 +57,34 @@ export const useQuickLookItem = controller(function useQuickLookItem(
     if (!isOpen) {
       return;
     }
-    const current = visiblePictures(cache, { width, height }, refresh, read);
-    queue.current = current;
+    const pictures = visiblePictures(settings.cache, settings.size, refresh, settings.read);
+    queue.current = { settings, pictures };
     return () => {
       queue.current = undefined;
-      current.close();
+      pictures.close();
     };
-  }, [isOpen, cache, width, height, read]);
+  }, [isOpen, settings]);
 
   // A scroll retires work immediately, even if a result is about to
-  // arrive. Use only the committed listing. Table can report before our
-  // layout effect, or keep the same keys through a replacement.
+  // arrive. Reapply the keys when a replacement keeps the same name.
   const onRowsInView = useCallback((visible: readonly string[]) => {
-    keys.current = visible;
-    update.current?.();
-  }, []);
+    rows.keys = visible;
+    rows.update?.();
+  }, [rows]);
   useLayoutEffect(() => {
-    update.current = () => queue.current?.update(path, byName, keys.current, snapshot);
-    update.current();
-    return () => { update.current = undefined; };
-  }, [isOpen, cache, width, height, read, path, byName, snapshot]);
+    rows.update = () => queue.current?.pictures.update(path, byName, rows.keys, snapshot);
+    rows.update();
+    return () => { rows.update = undefined; };
+  }, [rows, settings, path, byName, snapshot]);
 
-  const picture = useCallback((row: FolderEntry) => queue.current?.picture(path, row), [path, version]);
+  // A new size may never yield a picture. Clear the old one on render,
+  // before the layout effect switches queues.
+  const picture = useCallback((row: FolderEntry) => {
+    const current = queue.current;
+    return isOpen && current?.settings === settings ? current.pictures.picture(path, row) : undefined;
+  }, [isOpen, settings, path, version]);
   const source = useMemo(() => quickLookSource(cache, {
-    picture: (folder, row) => queue.current?.picture(folder, row),
+    picture: (folder, row) => queue.current?.pictures.picture(folder, row),
   }), [cache]);
   const entry = isShowing && state?.selected.length === 1 ? byName.get(state.selected[0]) : undefined;
   const target = useMemo(() => entry?.kind === "file" ? { name: entry.label ?? entry.name, kind } : undefined,
