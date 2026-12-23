@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A List that is a window's sidebar: `isInSidebar`** (T691; `packages/components/src/list.tsx`).
+  For a sidebar of conversations or mailboxes, drawn with `List` rather than `Sidebar`:
+  `<List isInSidebar … />`.
+  - Its rows fade out at both ends as the Sidebar's do. In a unified window it keeps 8 points under
+    its last row at the end, and its scroll bar stops where the Sidebar's does. So give the pane no
+    bottom padding of its own, and let the list run to the window's bottom.
+  - Its first row keeps the List's own 3 points above it. The other lists are unchanged.
+  - The Messages prototype uses it.
+
 - **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
   says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a
   caller by its user, its control group and its name. A sandboxed app's launch is still refused.
