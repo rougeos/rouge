@@ -18,7 +18,7 @@ use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -403,6 +403,7 @@ mod tests {
     use super::*;
     use crate::fs::Identities;
     use std::fs;
+    use std::os::unix::ffi::OsStrExt;
     use std::sync::mpsc::channel;
 
     /// A look to its end.
