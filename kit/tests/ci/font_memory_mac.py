@@ -7,7 +7,7 @@ KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 BUNDLE = os.path.join(KIT, "packages", "components", "test", "app", "dist", "tableOpen.mjs")
 OURS = os.path.join(KIT, "fonts", "files", "InterVariable.ttf")
-FONTS = {"23 MB": "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "55 MB": "/System/Library/Fonts/AppleSDGothicNeo.ttc"}
+FONTS = {"Arial Unicode": "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "Gothic Neo": "/System/Library/Fonts/AppleSDGothicNeo.ttc"}
 libc = ctypes.CDLL(None)
 
 
@@ -47,12 +47,12 @@ def one(way, fonts, look=False):
 
 rows = {}
 for turn in range(4):
-    for way in ("vec", "one", "mapped"):
+    for way in ("vec", "one"):
         for name, path in {"none": None, **FONTS}.items():
             if path and not os.path.exists(path):
                 continue
-            rows.setdefault((way, name), []).append(one(way, [OURS] + ([path] if path else []), turn == 0 and name == "55 MB"))
+            rows.setdefault((way, name), []).append(one(way, [OURS] + ([path] if path else []), turn == 0 and name == "Arial Unicode"))
 for (way, name), got in rows.items():
     size = os.path.getsize(FONTS[name]) / 1e6 if name in FONTS else 0
     more = statistics.median(got) - statistics.median(rows[(way, "none")])
-    print(f"{way:7} {name:6} {[round(v, 1) for v in got]} MB; " + (f"{more:.1f} MB more for {size:.1f}: {more / size:.2f} times" if size else ""), flush=True)
+    print(f"{way:7} {name:13} {[round(v, 1) for v in got]} MB; " + (f"{more:.1f} MB more for {size:.1f}: {more / size:.2f} times" if size else ""), flush=True)
