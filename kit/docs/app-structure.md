@@ -796,9 +796,22 @@ export const App: FC = () => {
 };
 ```
 
-What a launch brings forward is the window the person used last. An app that wants another for a launch, or
-wants to bring one forward itself, waits for the next step of T820. The check is `several-windows` in the
-behaviour suite (`packages/components/test/several_windows.py`).
+**Bringing one forward.** `bringForward(id)` puts an open window in front, with the keyboard, and shows it
+again if it is minimized. It is false when none has that `id`, and the app then renders it, which opens it in
+front:
+
+```tsx
+const showFolder = (path: string) => {
+  const open = browsers.find((browser) => browser.path === path);
+  if (open) bringForward(open.id);
+  else addBrowser(path);
+};
+```
+
+Call it for what the person just did. While they are in another app it takes nothing from it: the window asks
+for attention. Which window comes forward for a launch is what `onLaunch` answers ("Launches", below).
+
+The check is `several-windows` in the behaviour suite (`packages/components/test/several_windows.py`).
 
 ## Launches
 
@@ -862,10 +875,31 @@ type Launch =
   - The same answer is given when the app's code fails while it loads: a launch that had the app
     started is answered once the code has loaded, not before. It waits 10 s at most, and an app
     that still loads then has the launch.
-- **What the app does with one.** A window that is open has been brought forward already. An app
-  that runs without a window opens it in its handler (it renders its `<Window>`). An `open` names
-  paths the person asked to see: the app shows them, and never runs or hands to another program
-  what they name.
+- **What the app does with one.** An app that runs without a window opens it in its handler (it
+  renders its `<Window>`). An `open` names paths the person asked to see: the app shows them, and
+  never runs or hands to another program what they name.
+- **Which window comes forward** (T820). For an `activate`, the one the person used last, at once. For
+  any other launch, the one that the handler answers with, or its promise when it has to look first:
+
+  | The answer | What comes forward, with the keyboard |
+  | --- | --- |
+  | a window's `id` | that window, at once when it is open, else as the app opens it |
+  | nothing | the window that the handler's own changes opened, or else the one used last |
+  | `false` | none: the app refused what was asked |
+
+  ```ts
+  onLaunch(async launch => {
+    if (launch.kind !== "open") return;
+    const folder = await readFolder(launch.paths[0]);
+    return folder ? showFolder(folder) : false; // the id of its window
+  });
+  ```
+
+  - An app with one window has nothing to answer: it comes forward as the handler returns.
+  - An app of several returns the `id`. Without it, a window that opens meanwhile for something else may
+    be taken for the answer.
+  - After half a second without an answer the window used last comes forward, so that a launch into a busy
+    app never looks lost. A window that the app opens after that still opens in front.
 - **The launches before the first handler** (the start's own, a call the bus held while the app
   started) wait for it and are given to it in order.
 - **Actions** are declared, each with what it takes, none or one text:

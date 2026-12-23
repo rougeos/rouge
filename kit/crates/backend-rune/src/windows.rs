@@ -705,12 +705,14 @@ pub(crate) fn opens(h: &mut Host, slot: Slot) {
     crate::first_content::window_made(slot);
     crate::launches::forget_first_content(slot);
     let Some(handle) = of_slot(slot) else { return };
+    crate::launches::opens(slot);
     if slot == OWN_WINDOW {
         crate::activation::opened(h);
         crate::launches::show(&handle);
     } else {
         crate::launches::made(&handle);
     }
+    crate::launches::opened(slot);
 }
 
 /// The window closes: the person asked for it, or the app took its node away.

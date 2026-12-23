@@ -621,9 +621,15 @@ pub enum Event {
     QuitRequest,
     /// A launch reached the app (docs/app-structure.md, "Launches"): its own start, or a later
     /// one handed to it on the session bus, accepted by [`crate::launch`]'s rules:
-    /// `{"t":"launch","kind":"open","paths":[…]}`.
+    /// `{"t":"launch","kind":"open","paths":[…],"ask":3}`. With `ask`, the interface answers which
+    /// window comes forward for it ([`Request::Launched`]), within half a second.
     #[serde(rename = "launch")]
-    Launch(crate::launch::Launch),
+    Launch {
+        #[serde(flatten)]
+        launch: crate::launch::Launch,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ask: Option<u64>,
+    },
     /// The answer to [`Request::ActivationToken`], once for each: a token, or none where the
     /// desktop gives none. A secret for a few seconds: never written to a log.
     #[serde(rename = "activationtoken")]
@@ -809,10 +815,29 @@ pub enum Request {
     /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
     /// way is asked first ([`Event::QuitRequest`]).
     Quit { asks: bool },
+    /// The interface's answer to the [`Event::Launch`] numbered `ask`, after the batches sent before
+    /// it: `{"op":"launched","ask":3,"root":7}`, `"window":"b"`, `"refused":true` or nothing more.
+    Launched { ask: u64, answer: LaunchAnswer },
+    /// An open window comes to the front, with the keyboard (`bringForward`):
+    /// `{"op":"bringForward","root":7}`, after the batches sent before it.
+    BringForward { root: NodeId },
     /// The app's Close Window command: the window closes as if the person had pressed its close
     /// control, or stays if that would do nothing: `{"op":"closeWindow","root":7}`. `root`: the
     /// window, by its node; without one, the window used last.
     CloseWindow { root: Option<NodeId> },
+}
+
+/// Which window comes forward for a launch ([`Request::Launched`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LaunchAnswer {
+    /// The one with this node.
+    Root(NodeId),
+    /// The one with this `id`, once a batch opens it.
+    Named(String),
+    /// The app named none: the one used last.
+    Any,
+    /// None: the app refused what was asked.
+    Refused,
 }
 
 impl Request {
@@ -856,6 +881,18 @@ impl Request {
                 Request::Unfinished { summary: text("summary"), window: text("window") }
             }
             "quit" => Request::Quit { asks: v.get("asks").and_then(Value::as_bool).unwrap_or(false) },
+            "launched" => Request::Launched {
+                ask: v.get("ask").and_then(Value::as_u64).ok_or("launched: `ask` must be a number")?,
+                answer: match (v.get("root").and_then(Value::as_u64), v.get("window").and_then(Value::as_str)) {
+                    _ if v.get("refused").and_then(Value::as_bool) == Some(true) => LaunchAnswer::Refused,
+                    (Some(root), _) => LaunchAnswer::Root(root as NodeId),
+                    (None, Some(id)) => LaunchAnswer::Named(id.to_string()),
+                    (None, None) => LaunchAnswer::Any,
+                },
+            },
+            "bringForward" => Request::BringForward {
+                root: v.get("root").and_then(Value::as_u64).ok_or("bringForward: `root` must be a number")? as NodeId,
+            },
             "closeWindow" => Request::CloseWindow { root: v.get("root").and_then(Value::as_u64).map(|r| r as NodeId) },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");

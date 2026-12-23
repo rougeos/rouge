@@ -254,6 +254,11 @@ pub fn requests() -> Vec<Value> {
         json!({"op": "activationToken", "req": 3}),
         json!({"op": "unfinished", "summary": "Copying", "window": "transfer"}),
         json!({"op": "quit", "asks": true}),
+        json!({"op": "launched", "ask": 3, "root": 7}),
+        json!({"op": "launched", "ask": 3, "window": "b"}),
+        json!({"op": "launched", "ask": 3, "refused": true}),
+        json!({"op": "launched", "ask": 3}),
+        json!({"op": "bringForward", "root": 7}),
         json!({"op": "closeWindow", "root": 7}),
         json!({"op": "launch", "launch": "chosen"}),
         json!({"op": "launch", "launch": "native"}),
@@ -370,8 +375,9 @@ pub fn events() -> Vec<Event> {
             Launch::Action { name: "new".into(), input: Some("a".into()) },
             Launch::Action { name: "new".into(), input: None },
         ]
-        .map(Event::Launch),
+        .map(|launch| Event::Launch { launch, ask: None }),
     );
+    all.push(Event::Launch { launch: Launch::Open { paths: vec!["/a".into()] }, ask: Some(3) });
     all
 }
 
