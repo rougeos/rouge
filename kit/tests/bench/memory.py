@@ -255,7 +255,7 @@ def by_holder(pid, path, stacks):
 def start(name, painter, work, heap, more, added):
     folder, _, _, _ = APPS[name]
     bundle = f"{folder}/dist/app.mjs"
-    env = {"KIT_SYSTEM_HELPER": "/nonexistent"} if name == "shell" else {}
+    env = {"KIT_SYSTEM_HELPER": "/nonexistent"} if name in ("shell", "menu-bar") else {}
     if name == "tasks":
         env |= {"TASKS_DIR": os.path.join(REPO, "tasks"), "TASK_TOOL": os.path.join(REPO, "tools", "task")}
     if heap:
@@ -271,9 +271,14 @@ def start(name, painter, work, heap, more, added):
             a.wait_first_frame(60)
         a.wait_sockets(30)
         end = time.time() + 30
-        while not (a.tree().get("children")):
-            if time.time() > end:
-                raise SystemExit(f"{name}: nothing on the screen in 30 s")
+        while True:
+            try:
+                if a.tree().get("children"):
+                    break
+            except OSError:  # it does not answer yet, or has ended
+                pass
+            if a.p.poll() is not None or time.time() > end:
+                raise SystemExit(f"{name}: nothing on the screen\n" + open(a.err_path, errors="replace").read()[-3000:])
             time.sleep(0.1)
         time.sleep(SETTLE_S)
         return a
