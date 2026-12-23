@@ -29,6 +29,9 @@ selection of everything must be equal bands that touch: highlighted rows from th
 box's top to the last line box's bottom, none unpainted and none painted twice (a row where two
 lines' highlights overlap is darker). The pictures go to tests/results/caret-height, and beside
 the CI logs.
+And the caret's place along the line (T821): its middle is the insertion point, which is where a
+selection made from there begins, at the start, inside and at the end of a line; and the whole of its
+width is drawn, at both ends of a text longer than its field too.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
 and at scale 2.
   python3 caret_height.py"""
@@ -298,6 +301,47 @@ def multi_check(a, tag, scale, shots, fid="f-multi", cases=MULTI):
     return out
 
 
+# Where the caret is put, by keys; the key that selects one character from there; and which edge of
+# that selection is the insertion point.
+PLACES = {"start": (["Home"], "shift+Right", 0), "inside": (["Home", "Right"], "shift+Right", 0), "end": (["End"], "shift+Left", 1)}
+
+
+def highlight_edges(rows, scale, caret_top):
+    """The selection highlight's left and right edges, in device pixels, read on a row just under
+    the top of its line, above the glyphs. None if the row has none."""
+    y, edge = int(round(caret_top)) + 1, int(4 * scale)
+    bg = rows[y][len(rows[0]) - edge - 2]
+    warm = {x: max(0, (rows[y][x][0] - rows[y][x][2]) - (bg[0] - bg[2])) for x in range(edge, len(rows[0]) - edge)}
+    peak = max(warm.values())
+    lit = [x for x, v in warm.items() if v > 0.5 * peak]
+    return (lit[0], lit[-1] + 1) if peak > 4 else None
+
+
+def place_check(a, fid, tag, scale, shots):
+    """The caret's middle against the insertion point, and its whole width (T821). A bar of an odd
+    number of device pixels cannot be centred on a pixel's edge: half a device pixel is allowed."""
+    x, y = centre(a, fid)
+    pointer("move", int(x), int(y))
+    pointer("click")
+    time.sleep(0.25)
+    for where, (keys, select, side) in PLACES.items():
+        pictures = []
+        for name, press in (("caret", keys), ("selected", [select])):
+            key(*press)
+            time.sleep(0.25)
+            p = os.path.join(shots, f"{fid}.{where}.{name}{tag}.png")
+            a.inspect.call("snapshot", path=p, id=fid)
+            pictures.append(C.read_png(p)[2])
+        m = measure(pictures[0], scale)
+        edges = m and highlight_edges(pictures[1], scale, m["caret px"][0])
+        if not edges:
+            check(f"caret-place.{fid}.{where}{tag}", False, {"caret": m, "selection": edges})
+            continue
+        off = m["caret x px"] - edges[side]
+        check(f"caret-place.{fid}.{where}{tag}", abs(off) <= 0.6 and abs(m["caret width"] - C.tokens()["width"]) <= 0.35,
+              {"caret's middle less the insertion point, pt": round(off / scale, 2), "width, pt": round(m["caret width"], 2), "scale": round(scale, 3)})
+
+
 def lines_check(a, fid, size, tall, tag, scale, shots):
     """A text area `tall` lines tall (a paragraph that wraps, a blank line, a last line) at `size`:
     the caret on each line against that line's box, and a selection of everything against the
@@ -407,6 +451,8 @@ def main():
                 width = C.tokens()["width"]
                 check(f"caret-width.{tag}", abs(m["caret width"] - width) <= 0.35, {"drawn": m["caret width"], "token": width})
                 m["selection"] = selection_check(a, fid, tag, m["baseline px"], m["caret px"], scale, shots)
+            for fid in ("f-small", "f-regular", "f-large", "f-long", "f-area2"):
+                place_check(a, fid, ".dark" if dark else "", scale, shots)
             seen["f-multi"] = multi_check(a, ".dark" if dark else "", scale, shots)
             seen["f-bidi"] = multi_check(a, ".dark" if dark else "", scale, shots, "f-bidi", BIDI)
             for fid, (size, tall) in AREAS.items():

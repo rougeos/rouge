@@ -127,6 +127,31 @@ the pixel and did not snap the caret. If the font's metrics cannot be read, the 
 back to that centred caret, 1.21 em tall. The caret's x, its width (2.00 pt) and the selection
 highlight (the line box: 16, 18 and 20 pt in the three fields) are the same in both (since T181 the highlight is the caret's height: "Selection").
 
+## Place along the line
+
+**The caret's middle is the insertion point,** 1 pt to each side of it, as AppKit's is (T821).
+
+- At the start of a line the left half stands in the field's padding, and it is drawn whole there, also
+  where the text is longer than its field and is cut at the padding.
+- A caret 3 device pixels wide (scale 1.5) cannot be centered on a pixel's edge: it is half a device pixel off.
+- A field with no padding keeps the caret inside its box, so there it starts at the text's edge.
+
+Until T821 the renderer held the caret inside the text, so at the start of every line, and in an empty
+field, it stood 1 pt too far right, over the first letter or the placeholder's. Everywhere else it was centered
+already. The repair is a patch of the renderer (`patches/rune/proposed/caret-into-padding.patch`).
+
+Measured from pictures on Linux (`caret-place.*` in `test/caret_height.py`, 2026-12-23), five fields, light and dark
+the same: the caret's middle less the insertion point, in points. The insertion point is the edge of a selection
+made from it.
+
+| | Scale 1 | Scale 1.5 | Scale 2 |
+|---|---|---|---|
+| Start of a line, before | 1.00 | 1.00 | 1.00 |
+| Start of a line | 0.00 | 0.33 either way | 0.00 |
+| Inside a line, at its end (before and after) | 0.00 | 0.33 either way | 0.00 |
+
+Not measured: a right-to-left line's start, and a field the app lays out itself.
+
 ## Selection
 
 **Since T207 (2026-12-18) a line's highlight is its line box**, as the caret is ("Height"): the
