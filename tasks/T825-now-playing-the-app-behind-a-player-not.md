@@ -1,11 +1,11 @@
 ---
 id: T825
 title: Now playing: the app behind a player, not the name it claims
-status: queued
+status: in-progress
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:52Z
+updated: 2026-12-23T13:48Z
 ---
 
 ## Goal
@@ -20,3 +20,7 @@ The base's rule (D408): whoever shows a player shows the app behind it, found fr
 - [ ] A player that is neither, such as a program started in a terminal, has no app name, and the pill shows the track without one
 - [ ] The player's own name is not given to authors as an app's name; the package's README and changes.md say what changed
 - [ ] A test with a player that claims another app's name
+
+## Log
+
+- 2026-12-23T13:48Z started

@@ -5,8 +5,7 @@ status: in-progress
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:19Z
-blocked: Arm64 passed. At the 13:19 UTC deadline the x86_64 build in 51336207434 was running after the ARM jobs. Asked Kit once for all three tasks. The real copy operation is separate in T800.
+updated: 2026-12-23T13:37Z
 parent: T797
 ---
 
@@ -49,3 +48,17 @@ Exercise the queue behind a controlled producer until Kit T800 is available. Res
 - 2026-12-23T12:52Z Confirmed this change is in Kit workflow 51336207434 at 4e8b98695. Both Linux architectures requested. Check results by 13:19 UTC if still outstanding.
 - 2026-12-23T13:17Z On ARM64 in 51336207434, closing all views left two transfers running and one queued. Keep Both, cancellation, a late result and a throwing view all passed. The controlled worker still needs the real T800 operation.
 - 2026-12-23T13:19Z blocked: Arm64 passed. At the 13:19 UTC deadline the x86_64 build in 51336207434 was running after the ARM jobs. Asked Kit once for all three tasks. The real copy operation is separate in T800.
+- 2026-12-23T13:30Z unblocked: Checking the actual Kit T800 JavaScript wrapper at 13f79362c against the real Files queue and meter at 8864b5b30 in a generated trial with a controlled native host. Native I/O and the earlier hosted queue checks remain separate.
+- 2026-12-23T13:31Z The queue can call the producer before enqueue returns the operation ID. A later attempt only carries paths, entry key and target key. T800 compares the source opened for that attempt. Its public CopyOptions has no expected source identity. Preparing separate controls for a replacement during the wait and one at handoff.
+- 2026-12-23T13:32Z First 10 isolated cases passed. Keys alone allowed a replaced source, in-place edit, switched source folder and switched destination folder to reach the controlled host. Capturing generated facts before queue entry and rechecking both opened parents blocked those four changes. A replacement after that check still reached the controlled host.
+  - Kept the real T814 queue and T798 meter at 8864b5b30. Used the current Files name helper at 13f79362c because the older queue base predates isNameKey. Next testing conflicts, cancellation and late progress against the public wrapper.
+- 2026-12-23T13:32Z Kit accepted an expected source item. T800 will compare it with the opened copy source and return otherItem on mismatch. The move operation has a separate comparison and rename. Kit plans a follow-up to distinguish a refusal from a move requiring recovery.
+  - Keep the expected item from the original action across queueing and Keep Both. Native support and recovery fields still await Kit.
+- 2026-12-23T13:33Z 21 generated cases passed. While Keep Both waited the original was replaced. Carrying its original evidence refused the new file, whereas keys alone reached it. At handoff a controlled recipient checked its opened descriptor against the original test token and returned otherItem. This token was supplied outside the wrapper to model #6139 only.
+  - The real wrapper reported copying at 100 ms, idle at two seconds in the meter and finalizing before success. Simulated cancellation held the slot until the result, including a late success. Conflicts with and without sizes, shared zero-byte outcomes, stale progress, six malformed keys and raw byte delivery to the host passed. The controlled move returned otherVolume and did not fall back.
+- 2026-12-23T13:34Z 25 controlled checks passed on the local arm64 Mac in build/t814-copy. Retrying after a conflict with a replaced source and choosing Keep Both after a destination parent switch both stopped before another Kit call. A simulated deadline suppressed later ticks while allowing the result to settle. All trial directory pins closed.
+  - Bind the selected source and both parent identities privately before scheduling. At each attempt validate newly pinned parents and the source again, retaining the same binding through retries. Keep Both changes only the target name and attempt. The final copy must compare the opened source against that original identity. The queue has no field for it or typed otherItem yet.
+  - The real wrapper at 13f79362c has no item option. The recipient simulation used a separate generated token. No native copy or move, actual UI selection, byte-name volume, service connection or workflow was exercised.
+- 2026-12-23T13:34Z blocked: Waiting for the T800 opened-source check, Files binding and native Linux verification. The existing hosted run covers only the earlier controlled queue.
+- 2026-12-23T13:35Z unblocked: Starting the independent private binding for queued selections, parent identities and retry attempts on 8864b5b30. Keeping the queue independent of native calls. Kit T800 and T726 handoffs remain separate.
+- 2026-12-23T13:37Z Signed local merge 476e5881a on kit/t814-files-binding combines main cc5ea6a69 with 8864b5b30. The queue, meter and both tests match the reviewed source byte for byte. Main supplies the current Files key validation. Missing identity evidence stops the identity-bound operation without deciding a fallback for other volumes.

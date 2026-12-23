@@ -15,6 +15,7 @@ mod frames;
 mod globals;
 mod grips;
 mod grips_show;
+mod idle;
 mod mode;
 mod grabs;
 mod painter;

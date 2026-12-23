@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T13:00Z
+updated: 2026-12-23T13:50Z
 ---
 
 ## Goal
@@ -209,3 +209,23 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-23T13:00Z The Files agent's trial of the motion was looked at, in two still pictures from the canvas: the picture stays whole in the panel, opening and leaving.
   - The preview runs an older framework, where the exit shrinks to 85%; on main it is 96%. The Files agent is asked to record both sizes with the owner's answer, so that what is approved is what lands.
   - Not shown yet: the exit on an overlay in a real window.
+- 2026-12-23T13:12Z On main as e62ff6e85: the panel, the keys, the decoded pictures. Compared with the branch: the panel's files are the same.
+  - Next is the panel on readPicture (T681, on main too). It needs the display's scale (T762), which is not on main yet.
+  - The coordinator is asked whether it may start on T762's branch. Nothing is written until the answer.
+- 2026-12-23T13:14Z The coordinator's yes (13:13Z): the panel on readPicture is started on kit/t102-panel-pictures, cut from main with T762's branch merged in.
+  - Nothing of it lands before T762.
+- 2026-12-23T13:19Z The panel reads its picture through readPicture: ef6775d8d on kit/t102-panel-pictures, with T762's branch in it.
+  - Nothing is decoded in the app; the picture is asked for at the panel's size on its display, and released when its showing ends.
+  - A file that changes while it is read is read once more; one that changes again is given up until its item has another id.
+  - Twenty quick changes, with real programs in the helper's place: never two that go on, the last item shown, no file and no process left.
+  - On the Mac: 270 Node tests pass, 32 native ones are skipped, the type checks of the framework and of Files are clean. Each new rule was taken out once, and a test failed.
+  - On Linux: the window check and the pictures are started, not read yet.
+- 2026-12-23T13:39Z The picture helper is on main (T675), in the TEST and dev images.
+  - The coordinator is asked how the times from the key press to the picture are measured: a script written here, run by a coordinator on the x86_64 test machine.
+  - The Linux window check of ef6775d8d still waits for a place on the build machine.
+- 2026-12-23T13:49Z The coordinator's yes (13:48Z) to a measuring script for the key press to the picture: one command, a table, two minutes at most, run by the OS coordinator on the x86_64 test machine.
+  - The OS coordinator is asked for the form of the bundle, the photos behind the 91 ms, and how keys may be pressed there.
+  - Read: on Linux the framework's presented time is the compositor's confirmation of the frame, so the figure is to the screen.
+- 2026-12-23T13:50Z The OS coordinator answered (13:49Z): one folder in a tar with a run.sh, run in the machine's own session as the development account, on the real screen.
+  - They have the two 24-megapixel photos behind the 91 ms, and copy them in. The bundle brings its own x86_64 build of the framework's module.
+  - The measuring app is written and type checks; it has not run. The script waits for how the keys may be pressed: the compositor takes keys only from the kernel on a real screen.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:45Z
+updated: 2026-12-23T13:18Z
 ---
 
 ## Goal
@@ -40,3 +40,11 @@ The framework gives one operation: the lasting identity of an open folder, or of
 - 2026-12-23T12:45Z The coordinator accepted the step with mounted images and asked me to start the run. Started on kit/t784-trash at b6118c59c, arm64 and macOS.
   - The step checks btrfs, ext4, exFAT and FAT. A runner that does not mount one of the last two is written UNJUDGED, never a pass.
   - Its time is known only after this run; it is cut if it takes more than a minute.
+- 2026-12-23T13:15Z Hosted run 51335576383 at b6118c59c, on mounted images: ext4 is right (identified, the same after a remount, another for a file made again with its number); exFAT and FAT answer unavailable, as meant. On btrfs every identity was unavailable: 4 lines failed, with 9 of the 65 file tests, all of them the identity's.
+  - The cause, read in the kernel's sources (6.11, 6.17 and our 7.4): btrfs does not answer the general call for a volume's UUID, because it never sets the UUID's length. Its handle is good.
+  - The repair is to ask btrfs with its own call. The design and the types stay. The volumes step took 14 seconds.
+- 2026-12-23T13:17Z The repair is pushed: kit/t784-trash at 6105c48f8, with main merged. On btrfs the volume's UUID is asked by btrfs's own call. Not compiled yet; the coordinator starts the hosted run.
+  - The remount check passed on btrfs with no identity at all, two refusals being equal. It now needs all four identities.
+  - Cost on ext4 on the runner: 12,000 names in 19 ms, 100 names in 0.2 ms.
+- 2026-12-23T13:18Z The OS coordinator tried both calls on the real image (main's of today, kernel 7.4.0) as an ordinary account: the handle and btrfs's own call answer on the home folder, outside a sandbox and inside a Flatpak app. Both disks are btrfs in every image, the Mac variant included.
+  - /tmp and the runtime folder are tmpfs, which answers the general call. A stick or a network share stays unavailable, as designed.

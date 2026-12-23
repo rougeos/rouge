@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:00Z
+updated: 2026-12-23T13:40Z
 parent: T508
 ---
 
@@ -96,3 +96,6 @@ The current service contract allows 4096 UTF-8 request bytes before a zero termi
 - 2026-12-23T13:00Z An empty text from the apps service now reads as none (`not-known`), as the types promise; found by T508's generated cases.
   - The head is `ec81df9d1`, with `main` merged in. On the Mac: types clean, 19 tests of the calls and readers pass, one of them against the service's current interface file.
   - Remote job `20261223-130017-6e4e` is in line on that head: the full-queue trial, and the package's tests on Linux. It replaces two queued jobs on older heads, stopped before they started. The landing waits for it.
+- 2026-12-23T13:35Z The T508 trial passes all 42 controlled cases with the system package at 79e720394. When the T807 permission types arrive, please cover one request partly granted, with all devices refused and rendering allowed. Preserve the unavailable state while the service supplies no measurements.
+- 2026-12-23T13:40Z The permission fields (Look's `permissions`, and Access) wait for their shape in the service's interface file, which still says `?object`. T782's three examples exist, as Flatpak prints them.
+  - They come as a change of their own after this landing. The full-queue trial is still in line on the build machine.

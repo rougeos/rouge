@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:24Z
+updated: 2026-12-23T13:26Z
+blocked: Reviewed the independent 40-launch result on 6a20e117e, including all six sort changes and the seven shutdown cases. Waiting for T785 and native T794 before closing this regression.
 parent: T495
 ---
 
@@ -18,7 +19,7 @@ Start with an isolated trial. Keep the app’s current behavior for ordinary lau
 ## Done when
 
 - [x] Use the real startup controller and SQLite. Compare a session end, an explicit close and a restart with a supplied key. Check the saved selection and descending order alongside the first visible rows.
-- [ ] Reopen with the folder temporarily unavailable, with the selected file removed, and after restoring the folder. Include two distinct names with the same display text if supported. Verify no unrelated selection or filesystem write.
+- [x] Reopen with the folder temporarily unavailable, with the selected file removed, and after restoring the folder. Include two distinct names with the same display text if supported. Verify no unrelated selection or filesystem write.
 - [x] Count the retained keys in repeated ordinary launches and contrast a supplied key. Report the gaps in desktop support to Kit and identify concrete follow-ups. Make no new policy choice.
 
 ## Log
@@ -49,3 +50,11 @@ Start with an isolated trial. Keep the app’s current behavior for ordinary lau
   - Reported to T785 and Apps in #6092 and #6098. Reproduce from main with sh build/t737-replay/repeat-sort.sh. Only the pending sort fails. Explicit selection, clearing, leaving and returning, and sorting after confirmation pass. Replay instructions and raw data are in build/t737-replay.
 - 2026-12-23T13:22Z blocked: Waiting for T785 to correct the pending sort case before the independent restore recheck.
 - 2026-12-23T13:24Z unblocked: Rechecking the independent 33-process startup trial against T785 6a20e117e. The prior failing run stays separate.
+- 2026-12-23T13:25Z All 33 independent processes passed on 6a20e117e, tree 593afba9904ed5341579ddfb89be9b830a31a8b3. In three pending and three completed checks the new sort and item2 were both restored. Five focused cases passed. Checking late delivery during shutdown separately.
+- 2026-12-23T13:26Z Seven additional processes held the identity answer until shutdown. No late highlight appeared. Session end and Quit preserved the key, ascending order and proof, and the next process confirmed selected.txt. Explicit close retired only the supplied key, and reuse of that key produced no table.
+  - The full run retained the new explicit choice and a cleared selection on restart. No replacement inherited a highlight, including a same-name directory and the original linked under a replacement parent. All 40 invocations left their generated user trees unchanged.
+  - Median activation to first table props was 10.8 ms across 17 ordinary callbacks, with 7.6 ms more to highlight across six matching cases. These are controlled renderer times only. See build/t737-fixed for the scripts and evidence.
+  - Kit’s native T794 identity stability, Linux raw filenames and the desktop key handoff remain separate. No branch changes or hosted work.
+- 2026-12-23T13:26Z checked: Reopen with the folder temporarily unavailable, with the selected file removed, and after restoring the folder. Include two distinct names with the same display text if supported. Verify no unrelated selection or filesystem write.
+- 2026-12-23T13:26Z blocked: Independent controlled replay passed on 6a20e117e. Waiting for Apps review and the T785 landing with Kit T794.
+- 2026-12-23T13:26Z blocked: Reviewed the independent 40-launch result on 6a20e117e, including all six sort changes and the seven shutdown cases. Waiting for T785 and native T794 before closing this regression.
