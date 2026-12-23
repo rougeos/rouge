@@ -378,3 +378,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The traces: right after the app reports the translucent form, the compositor's last frame still shows the opaque fill (229) in 11 of 40 runs at scale 1 and 5 of 40 at scale 2. Every time, the very next frame the compositor draws shows the tint (253), with no other input.
   - So the old baseline, read once at once, would have failed about one run in four at scale 1. Scale 2 is not different in kind: it passed on the hosted run by chance.
   - The jump case had the same pattern behind a 0.3 s pause: now it waits for the frames too (2f721e593). Job 20261223-051524-ef9d runs the part 10 times at 2 and 4 CPUs on it.
+- 2026-12-23T05:15Z The failure of run 51247055728 was the check's, by evidence: the agent's job ran the part 40 times pinned at 2 and at 4 CPUs with a frame-by-frame trace. After the app reports it is translucent again the compositor's last frame is sometimes still the opaque one (11 of 40 at scale 1, 5 of 40 at scale 2), and the next frame always shows the tint, with no other input.
+  - The check now waits for the compositor's frames, and a new line fails if the tint does not come on its own. A fixed pause in the jump case was replaced the same way. No bound was loosened.
+  - Read by the coordinator; hosted run started on 2f721e59.
