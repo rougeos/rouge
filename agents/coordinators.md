@@ -21,6 +21,8 @@ These apply to coordinators only: the orchestrating session of an area (see Task
 
 The owner told Apps on 2026-12-22 (T118) to keep advancing whatever is independent of an outstanding question. Record the choice on the task that needs it. Keep the other work active and tell the owner what still depends on the answer. During the Files design round, for instance, the window waited for feedback while the directory watcher was checked on Linux.
 
+The owner reiterated this for Apps on 2026-12-23 (T118). Before an assignment finishes, identify the next piece in the Apps plan that can proceed. When a review or dependency holds a change, move on to that work. If the queue really is empty, ask the owner for more work in Tasks.
+
 For Apps, put major architecture choices in the owner’s Tasks inbox before committing to a design. The owner specifically named thumbnail storage (T636) and folder view settings (T637) in T118 on 2026-12-23. Ask with `tools/task ask` and keep the independent work moving.
 
 ### Checking that a listener wakes its session

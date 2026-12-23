@@ -67,6 +67,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
+  `whitespace-normal` wraps between words, and a word longer than its line between its
+  characters (never inside one), as `line-clamp-*` does, so no `break-*` class is needed;
   `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead, below);
   `underline` underlines in the text's colour (at the font's own position: `underline-offset-*`,
   `decoration-*`, `overline` and `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element

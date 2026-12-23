@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:50Z
+updated: 2026-12-23T10:00Z
 ---
 
 ## Goal
@@ -68,3 +68,9 @@ One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so
   - Two checks of the package are rewritten: one expected a number to be given again at once, the other hardly ever met the change it was about.
   - A timing test of the standard folders (T660) failed in the workspace's run; this branch does not touch it, and the kit coordinator knows.
   - Job 20261223-085046-aa49 runs everything again at ccd22ed7c.
+- 2026-12-23T09:22Z Remote job 20261223-085046-aa49 (arm64) found a real fault: closing a file a second time while the first close still runs threw, instead of doing nothing. Fixed in the native module (2f74fed4a).
+  - The check of an entry that keeps changing now meets what it is about: of 3,000 opens about 420 gave the right file, 2,300 were refused, 260 found nothing; never the wrong file.
+  - All the other checks of the package passed ten times of ten.
+  - The timing test of the standard folders (T660) passes alone and fails beside the rest of the suite; the kit coordinator has the figures.
+  - Job 20261223-092153-a783 runs everything again.
+- 2026-12-23T10:00Z The preview work (T706) asked for a Linux module of 2f74fed4a: there is none before job 20261223-092153-a783 has run (place 7 of 13 in the line). It will be told the result.

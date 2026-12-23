@@ -202,6 +202,8 @@ pub struct Style {
     /// The length of `truncate: "fade"`'s fade, in points (`truncate-fade-N`); without it, 1.5
     /// times the text's size.
     pub truncate_fade: Option<f32>,
+    /// The text wraps at its element's width (`whitespace-normal`): between words, and inside a
+    /// word, between whole characters, only when the word is longer than a line.
     pub wrap_text: Option<bool>,
     pub lines: Option<usize>,
     pub select: Option<bool>,

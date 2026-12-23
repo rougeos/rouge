@@ -5524,6 +5524,86 @@ def t_node():
            crit, ok, "\n".join(ev))
 
 
+
+def t_delivery():
+    """DL1 to DL3 (task T245; decisions D402 and D406; os/docs/app-delivery.md):
+    an app of ours, built with the framework as one shared Flatpak extension
+    (os/elements/delivery/), from a signed repository whose key is in the
+    image's folder of trusted keys only. The machine's side is
+    os/tests/app-delivery-guest.py, on the same disk as the
+    repository; the keys are TEST keys it makes in the machine."""
+    import random
+    crits = {
+        "DL1": ("An app of ours on the shared framework installs and starts in a user's session, its key in the image only",
+                "The image's folder of trusted keys and its folder of sources are empty but for their README; both stood in "
+                "for in the machine, the user's sign-in adds our source with gpg-verify and gpg-verify-summary on, its "
+                "address, and no key file in the account, and Flathub as before; `flatpak install --user` of the TEST app "
+                "takes the app, the framework's extension and a stand-in platform from it, at the published commit; the "
+                "exported desktop entry's command, run as a service of the user's manager, opens one window of the app on "
+                "the compositor. Recorded: a second start while the first runs"),
+        "DL2": ("Updates follow the image's keys: a new key is taken, a withdrawn one refused, an older build can be published again",
+                "An update signed with key B alone is taken while A and B are trusted; with A withdrawn, one signed with A "
+                "alone is refused, also under a list of contents signed with B; the same version signed with both is taken; "
+                "version 1 published again (a rollback) is taken and gives version 1's files; os/tools/app-publish refuses a "
+                "second publication at the same time, and a single signature"),
+        "DL3": ("Our source is never left unchecked in an account",
+                "Each of seven faults (a check off, both off or unset, another address, another key named, a key file in the "
+                "account) is put right by the sign-in's unit; a source the user disabled stays disabled; the script killed at "
+                "24 moments of its run leaves the source absent or checked, never unchecked; a .flatpakrepo with no key is "
+                "not added; the only key file in the account is Flathub's"),
+    }
+    user, pw = "dl", f"dl-{random.getrandbits(32):08x}"
+    qsock = os.path.join(tempfile.mkdtemp(prefix="dl-"), "qmp.sock")
+    # Written to by the test, for the room: QEMU throws the changes away.
+    v = vm(overlay("DL1"), "DL1", extra_args=["-drive", f"file={A.app_repo_disk},format=raw,if=virtio,snapshot=on",
+                       "-vga", "none", "-device", "virtio-vga,xres=1280,yres=800", "-qmp", f"unix:{qsock},server=on,wait=off"])
+    guest = "python3 -I /run/apprepo/app-delivery-guest.py"
+    done = set()
+
+    def phase(cmd, timeout):
+        """One phase in the machine: its checks and what it printed."""
+        t0 = time.time()
+        v.run(f"{guest} {cmd} > /run/dl.out 2>&1", timeout=timeout)
+        _, out = v.run("tail -n 1 /run/dl.out | fold -w 2000", timeout=60)
+        try:
+            r = json.loads("".join(out.splitlines()))
+        except ValueError:
+            _, out = v.run("tail -c 3000 /run/dl.out")
+            r = {"checks": {f"{cmd.split()[0]} answered": False}, "evidence": out}
+        return r["checks"], f"{r['evidence']}\n({cmd.split()[0]}, from outside: {time.time() - t0:.0f} s)"
+
+    def judge(tid, checks, ev):
+        done.add(tid)
+        record(tid, *crits[tid], bool(checks) and all(checks.values()),
+               "\n".join(f"{'ok' if ok else 'NOT OK'}: {n}" for n, ok in checks.items()) + "\n" + ev)
+
+    try:
+        v.start()
+        v.login(300)
+        v.run("mkdir -p /run/apprepo && mount LABEL=apprepo /run/apprepo", check=True)
+        checks, ev = phase("setup /run/apprepo/repo /run/apprepo/app-publish", 600)
+        for title, cmd in (("the user is made", f"NEWPASSWORD='{pw}' rouge-accounts create {user} --size 1G"),
+                           ("and signed in", f"PASSWORD='{pw}' rouge-accounts signin {user}"),
+                           ("and has a session", f"rouge-session start {user}")):
+            rc, _ = v.run(f"{cmd} > /run/dl.cmd 2>&1", timeout=300)
+            checks[title] = rc == 0
+            if rc:
+                ev += f"\n--- {title}: rc {rc}\n" + v.run("tail -5 /run/dl.cmd")[1]
+        c, e = phase(f"install {user}", 900)
+        with contextlib.suppress(Exception):
+            screendump(qsock, "DL1-window")
+        judge("DL1", {**checks, **c}, ev + "\n" + e)
+        judge("DL2", *phase(f"update {user}", 900))
+        judge("DL3", *phase(f"repair {user}", 900))
+        v.poweroff()
+    finally:
+        with contextlib.suppress(Exception):
+            v.stop()
+        for tid in crits:
+            if tid not in done:
+                record(tid, *crits[tid], False, "not reached")
+
+
 # F1 (task T373): the image's font preferences (rouge/fonts.bst,
 # os/files/fonts/52-rouge-fonts.conf), read through fc-match in the booted
 # TEST image. Each case is a pattern and the family the file means it to
@@ -6149,6 +6229,7 @@ TESTS["PC"] = t_product_credentials  # what reaches the product from outside its
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
 TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
+TESTS["DL1"] = t_delivery  # an app of ours on the shared framework, from a signed repository (task T245); records DL1, DL2 and DL3
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 
 
@@ -6166,6 +6247,7 @@ def main():
     ap.add_argument("--tools", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--image-b-disk", dest="image_b_disk")
+    ap.add_argument("--app-repo-disk", dest="app_repo_disk", help="the disk with delivery/repo.bst's repository (DL1)")
     ap.add_argument("--old-disk", dest="old_disk", help="the TEST image of the newest green base run on main (U3)")
     ap.add_argument("--kernel", default="fdsdk")
     ap.add_argument("--cold-file", default="/usr/bin/dmidecode")

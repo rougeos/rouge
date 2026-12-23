@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T08:17Z
+updated: 2026-12-23T08:58Z
 ---
 
 ## Goal
@@ -142,3 +142,4 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - The lint holds the exact set, that no refused kind is in it, that text/plain is the first parent, and what gio answers with and without an editor. With the file under a name that sorts late it fails and says why (tried in a container).
   - One script for the four readings, for the booted image: 33 checks, all pass in 25 s in a container with a stand-in for Files. Its account part has not run on a booted machine.
 - 2026-12-23T08:17Z OS coordinator: the branch at a3e71249d is read whole: the elements, the tool, the tests and the script for the lab PC (its encoded part is os/tests/flatpak-repo.sh, byte for byte). Good to land once the full run 51284612933 is green and the readings have passed on the lab PC with the real Files
+- 2026-12-23T08:58Z OS coordinator: landed on main at c972fac7a, after the green full run 51284612933 on a3e71249d. The four readings with the real Files run on the lab PC from the published image

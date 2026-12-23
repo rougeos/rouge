@@ -475,7 +475,7 @@ jobs:
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst
+        sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst delivery/repo.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # After a build step that failed or ran out of time, and before anything
     # reads BuildStream's cache: BuildStream runs as root, under sudo, in a
@@ -720,6 +720,14 @@ jobs:
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
         sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-$a.tar.zst
         sudo rm -rf os/.seal-tools
+        # The framework's Flatpak extension and a TEST app in a repository, not
+        # signed (task T245, os/docs/app-delivery.md): in no image.
+        t0=$(date +%s)
+        sudo -E $BST artifact checkout --deps none --directory /src/.app-repo delivery/repo.bst
+        sudo tar -C os/.app-repo --numeric-owner -cf - . | zstd -T0 -3 -q -o out/app-repo-$a.tar.zst
+        { echo "app_repo_checkout_seconds=$(( $(date +%s) - t0 ))"; sed 's/^/app_repo_ref /' os/.app-repo/refs.txt
+          echo "app_repo_bytes=$(sudo du -sb os/.app-repo/repo | cut -f1) app_repo_zst_bytes=$(stat -c %s out/app-repo-$a.tar.zst)"; } | tee out/app-repo-$a.txt
+        sudo rm -rf os/.app-repo
         # Each service's elements (os/elements/services/NAME/ and the folders
         # below it) against what the service rouge-NAME may install, and
         # against the element the registry names for it
@@ -782,6 +790,14 @@ jobs:
         path: |
           out/rouge-test-${{ matrix.arch }}.oci.tar.zst
           out/seal-tools-${{ matrix.arch }}.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: ignore
+    # Apart, so that only the job that tests it downloads it (DL1; T245).
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: app-repo-${{ matrix.arch }}
+        path: out/app-repo-${{ matrix.arch }}.tar.zst
         retention-days: 5
         compression-level: 0
         if-no-files-found: ignore

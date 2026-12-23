@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:05Z
+updated: 2026-12-23T10:03Z
 ---
 
 ## Goal
@@ -31,3 +31,9 @@ The owner's rule is that a list with a clear selection of its own needs no outli
   - Fix: the rows turn that ring off, since the highlighted row shows the focus. The surface a web view is drawn in does too, unless the app gives it a ring; it had the same fault, by reading.
   - Checks: a new part, menu-ring, compares a menu's picture before and after Down and Up (context menu, menu, select, menu bar, a surface; light and dark). The macOS check gets the same step. A rule in the style tests fails for any component that takes the focus without saying how it shows it; it fails on the menu without the fix.
   - The search: one remote job draws every canvas entry with that ring forced on and painted magenta, and lists who has it. The job is in the shared machine's line.
+- 2026-12-23T10:03Z First remote job (20261223-090507-b869, at 37bca604e): the fault is on Linux too and the fix removes it, but my own check was wrong in three places, so it is not green.
+  - Without the fix, 1,194 to 1,758 pixels differ around the context menu, a menu, a select's list and a menu bar's menu, light and dark, after Down and Up. With it, none. I looked at the pictures: a square blue ring, then none.
+  - The check failed all the same: it counted recorded frames, and the recorder records none without a watch list. It now asks that Down alone moves the highlight, which proves the keys arrived.
+  - The surface I had added to the list checks' app stopped that app from starting (the CPU painter draws no surface), so 'tables' failed too. That app is as on main again; the surface has a small app of its own, on the GPU path.
+  - The search drew nothing; why is not known, my job kept no output. It now runs first, outside the checks' session, and prints its output if it fails.
+  - A second job is submitted with all three.

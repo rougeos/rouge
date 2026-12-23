@@ -689,7 +689,9 @@ shares no build with the renderer.
     covered by a window above it does not count; a maximized or fullscreen window gives no lines
     but covers. An output's edge where another output joins it is not a line.
   - No pull: a window is only stopped when a step would land on or cross a line, never moved
-    toward one. A drag that starts on a line does not hold there.
+    toward one. A drag that starts on a line does not hold there, and a window that a fast drag
+    left exactly on a line goes on freely; a pointer that arrives slowly, stops on the line and
+    goes on is held.
   - It lets go when the travel past the line goes over `hold`, when the pointer is faster than
     `pass_speed` (over its last 50 ms, the press counting as its first sample, two samples never closer than
     20 ms; a sample older than 100 ms is not used, so a jump at once after the press reads as fast,
@@ -710,6 +712,35 @@ shares no build with the renderer.
     | `hold` | 32 points of the pointer's travel (0: off) | macOS 27.0.1, measured in the macOS test VM: 33 to 34 |
     | `pass_speed` | 250 points a second (0: speed never passes) | macOS always held at about 100 points a second, passed at 500; in between it varied |
     | `gap` | 1 point between two windows that meet (none at the screen's or the usable area's edges) | macOS 27.0.1, measured: 1 between windows, 0 at the screen's side |
+
+  - To try them, in a terminal of the session (the control socket must be on, as in the test
+    image's session). Each command answers with the values in force; each takes effect at once,
+    keeps the others, and lasts until the compositor stops:
+
+    ```sh
+    align() {
+      python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.argv[2].encode()+b"\n"); print(s.makefile().readline())' \
+        "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" "$1"
+    }
+    align '{"cmd":"alignment"}'                          # the values now, and the defaults
+
+    # How much resistance: drag a window slowly across another's edge.
+    align '{"cmd":"set_alignment","hold":16}'            # lighter
+    align '{"cmd":"set_alignment","hold":48}'            # firmer
+    align '{"cmd":"set_alignment","hold":32}'            # the default
+
+    # Whether a quick drag passes: throw a window across the same edge.
+    align '{"cmd":"set_alignment","pass_speed":400}'     # only a faster drag passes
+    align '{"cmd":"set_alignment","pass_speed":0}'       # no speed passes, only Alt
+    align '{"cmd":"set_alignment","pass_speed":250}'     # the default
+
+    # The space between two windows that meet: rest one against the other.
+    align '{"cmd":"set_alignment","gap":0}'              # they touch
+    align '{"cmd":"set_alignment","gap":1}'              # the default
+
+    align '{"cmd":"set_alignment","hold":0}'             # no resistance at all, to compare
+    align '{"cmd":"set_alignment","default":true}'       # everything back
+    ```
 
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
   buttons, the drag region and the radius read the decoration mode the client acknowledged and

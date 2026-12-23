@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:01Z
+updated: 2026-12-23T09:10Z
 waiting: the owner
 parent: T572
-preview: canvas kit/t644-files-chooser-design: Open With; Default App Unavailable; No Other App; App Failed to Start
+preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
 ---
 
 ## Goal
@@ -28,6 +28,10 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - In No Other App, double-click a picture. There’s no replacement for the unavailable default.
   - In App Failed to Start, choose Photo Studio with Open Once, then with Set Default and Open. Both attempts fail, but only the second saves your choice in the sample.
   - your turn: Does the message make clear what happened to your default?
+- 2026-12-23T09:08Z agent, iteration 3: Two new examples use simulated launches and preferences.
+  - In Only One Viewer, use Open With, check Always and choose Set Default and Open. Reopen the chooser to see Preview marked as your default.
+  - In Can’t Read Preferences, double-click a picture and choose an app. Open Once is available, and Always explains why saving is disabled.
+  - Is it clear when you can save a choice and when you can only open once?
 
 ## Done when
 
@@ -80,3 +84,14 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - Stage these states separately from the current design. Confirm the one-time open behavior with Kit before presenting a choice.
 - 2026-12-23T09:01Z Staging a separate design on the registered sample’s Kit revision. The sole viewer can become a saved choice. A preferences read failure must leave the original data untouched. Checking with Kit whether Open Once remains available.
 - 2026-12-23T09:01Z Kit confirmed that an unreadable preference file still allows opening once. Disable Always and explain why beside the control.
+- 2026-12-23T09:05Z Kit confirmed a one-time choice remains available when preferences cannot be read. Staged Only One Viewer and Can’t Read Preferences in an isolated copy. The latter disables saving, explains why and supplies no writer. Both missing and unreadable preferences use distinct text through Open and Open With.
+  - A sole viewer or system choice can be saved explicitly. Once saved, the viewer is marked as the default. The four earlier samples remain. Typechecking used a local copy of the announced interface pending the real package.
+  - The existing host drew both appearances including 680 × 360. For each preference problem, the two simulated entry routes drew identical dialogs. Live input, launches and preference writes remain unverified. The registered preview has not changed.
+- 2026-12-23T09:07Z Reviewed how Open With and double-click handle an unavailable app and unreadable preferences. Both paths produced identical pictures for each case in light and dark mode.
+  - The sample lets someone save the only viewer or the system suggestion as their own default. If settings cannot be read, choosing an app still allows Open Once.
+  - This was an offscreen review with simulated files and choices. Live input, launching and writing preferences remain to be checked.
+- 2026-12-23T09:08Z preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
+- 2026-12-23T09:08Z Iteration 3 registered six entries while the preview was inactive. The prior checkout remains available. No native build, preference writes or app launches.
+- 2026-12-23T09:09Z Kit published the updated default source and refusal reasons at 84a98052b. Checking an isolated copy of the registered chooser against those declarations.
+- 2026-12-23T09:10Z The six-entry Files design now also passes the focused typecheck against Kit 84a98052b. The separate source copy matches the registered Files source. The compiler read Kit’s actual apps and platform types, including ChoiceReason, DefaultFrom, appsForFile and openFileWith.
+  - No source change was needed. This checked type compatibility only. No launches, preferences or native build.

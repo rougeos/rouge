@@ -35,6 +35,8 @@ for scale in 1 2; do
   # Every gradient direction against a browser's drawing of the same CSS (T151).
   limited 60 node packages/components/test/gradients.mjs "$out/scale-$scale" "$scale"
   limited 60 node packages/components/test/inline-text.mjs "$out/scale-$scale" "$scale"
+  # A name longer than its line breaks between characters and stays clear of what is beside it.
+  limited 60 node packages/components/test/long-names.mjs "$out/scale-$scale" "$scale"
   # A table row's icon ink by tone and by selection (T521, T523).
   limited 60 node packages/components/test/table-icon-ink.mjs "$out/scale-$scale" "$scale"
   # The code view's syntax colors (T148), at scale 2 only (the check's header says why).

@@ -19,6 +19,7 @@ mod bus;
 mod busy;
 mod closing;
 mod drags;
+mod first_content;
 mod follow;
 mod group_focus;
 mod group_press;
@@ -322,12 +323,25 @@ fn run_loop(w: WindowSpec) {
         .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
-    let app = if w.shell { app.windowless() } else { app };
+    // Any other's window presents nothing until it has content (first_content.rs, T590), but
+    // under our checks' variable for a window shown before its content.
+    first_content::set_holds(!w.shell && !w.test_shows_before_content);
+    let app = if w.shell {
+        app.windowless()
+    } else if w.test_shows_before_content {
+        app
+    } else {
+        app.hold_first_present(None)
+    };
     // An app that runs without a window keeps its process and its state when its window closes,
     // and gives back the window's drawing parts until it opens one again (closing.rs; T486). It
     // starts with none when asked (`kit-react start --windowless`).
     closing::RUNS_WITHOUT_WINDOW.store(w.runs_without_window, std::sync::atomic::Ordering::Relaxed);
     closing::WINDOW_OPEN.store(!w.shell && !(w.runs_without_window && w.starts_windowless), std::sync::atomic::Ordering::Relaxed);
+    first_content::start(w.app_id.clone());
+    if !w.shell && !(w.runs_without_window && w.starts_windowless) {
+        first_content::window_made();
+    }
     let app = match (w.runs_without_window, w.starts_windowless) {
         (true, true) => app.windowless().release_gpu_when_closed(),
         (true, false) => app.keep_running().release_gpu_when_closed(),
@@ -592,6 +606,9 @@ impl Backend for RuneBackend {
                 // frame draws them. The renderer applies the request after this handler.
                 let app = h.app.clone();
                 closing::WINDOW_OPEN.store(open, std::sync::atomic::Ordering::Relaxed);
+                if open {
+                    first_content::window_made();
+                }
                 h.app.update_if(move |host, tx| {
                     if open {
                         // A launch's activation token is for this window; dropped until the
@@ -600,7 +617,9 @@ impl Backend for RuneBackend {
                         // Its first content: what is applied already, else the next batch's.
                         launches::window_opened();
                         launches::first_content(tx, !host.tree.nodes.is_empty());
-                        app.open()
+                        app.open();
+                        // Held until it has content: what was applied before, if anything.
+                        first_content::applied(!host.tree.nodes.is_empty(), None);
                     } else {
                         app.close()
                     }
