@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:05Z
+updated: 2026-12-23T18:06Z
 parent: T659
 ---
 
@@ -24,3 +24,4 @@ Keep the full destination available from the same state a confirmation will use.
 ## Log
 
 - 2026-12-23T18:05Z started
+- 2026-12-23T18:06Z Starting from dec31e54e in a separate worktree. The initial chooser can share the existing folder request checks for Home and links while preserving byte components. Holding a temporary subscription until the first visit allows cancellation or an edit to retire the hint immediately.

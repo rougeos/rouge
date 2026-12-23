@@ -5,8 +5,7 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:04Z
-blocked: Waiting for Kit T514 on sharing the loop check before signing. Both Linux checks still required.
+updated: 2026-12-23T18:07Z
 parent: T903
 ---
 
@@ -40,3 +39,5 @@ Kit T514 isolates a reader error from a saved write. Verify Files’ own subscri
 - 2026-12-23T18:02Z Kit confirmed the reader guard is private. Requested a shared way to preserve the loop error for local reveals, restores and edits. This keeps React’s error text out of Files.
 - 2026-12-23T18:02Z blocked: Waiting for Kit T514 on sharing the loop check before signing. Both Linux checks still required.
 - 2026-12-23T18:04Z Kit agreed to share a reader notification function that preserves errors for runaway updates. The revised local proof fixed the sidebar. Use Kit’s guard when available before signing.
+- 2026-12-23T18:06Z Kit shared tellReaders in ccbe1f4d7. Requested the Files integration on that version with the original regressions and the sidebar case.
+- 2026-12-23T18:07Z unblocked
