@@ -8,6 +8,7 @@ mod clients;
 mod control;
 mod corners;
 mod cursor;
+mod damage;
 mod decorations;
 mod display_props;
 mod feed;
@@ -365,7 +366,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // goes through the same check as set_scale; what is kept is what is in
     // effect.
     state.max_texture = state.backend.max_texture();
-    state.shader_corners = state.backend.round_program();
+    state.backend.round_program();
     state.material_global.set_drawn(args.material);
     state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
     // The materials' fills follow it (fill.rs).
@@ -391,6 +392,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         }
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_ASK_MS").ok().and_then(|v| v.parse().ok()) {
             state.painter.ask_timeout = std::time::Duration::from_millis(ms);
+        }
+        // The painter's store, smaller, so that a piece finds no room in it.
+        if let Some(n) = std::env::var("ROUGE_COMPOSITOR_TEST_STORE_BYTES").ok().and_then(|v| v.parse().ok()) {
+            state.painter.store_max = n;
         }
         // The bound on a held system key's repeat (state.rs, REPEAT_LIMIT), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS").ok().and_then(|v| v.parse().ok()) {

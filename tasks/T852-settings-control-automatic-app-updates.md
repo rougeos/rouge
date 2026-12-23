@@ -1,11 +1,12 @@
 ---
 id: T852
 title: Settings — Control automatic app updates
-status: queued
-owner: Apps coordinator
+status: in-progress
+owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:18Z
+updated: 2026-12-23T15:56Z
+blocked: Waiting for the Settings design in T372 and actual automatic update operations in the OS service and Kit. Both installed targets remain unchecked.
 parent: T498
 ---
 
@@ -23,3 +24,15 @@ Use sample data to design the pending and unavailable states. Keep a missing rea
 ## Log
 
 - 2026-12-23T14:18Z OS proposes Settings and SetUpdates. While a change is pending, show it as pending. Use the saved value in the reply, including when different from the request. A lost reply requires a new reading. Watch also carries external changes. A missing value stays unknown.
+- 2026-12-23T15:47Z started: Checking the automatic update setting against generated service replies in isolation. Kit owns the Settings design in T372. No system changes or modifications to the pending design.
+- 2026-12-23T15:48Z The Settings design already separates Update Apps Automatically from updating idle apps. This trial concerns the first setting only. Stage B gives Watch and SetUpdates no common sequence. A delayed Watch snapshot could otherwise undo a newer confirmed value.
+  - Testing one observer shared by Settings windows and a new subscription boundary when resolving a write. A lost reply needs a distinct Settings read.
+- 2026-12-23T15:50Z The first nine cases passed with generated replies through the real Kit controller function and two nonvisual hook consumers. Both shared one Watch and a single pending write. A refused save restored the confirmed reading. A different saved value prevailed over the request.
+  - Service loss and an unreadable saved setting produced separate states. A timeout or dropped answer triggered one Settings read and zero repeat writes. Old observations and closures were ignored after close and reopen.
+- 2026-12-23T15:50Z OS confirms a fresh Watch is read under the same lock as writes. A lost SetUpdates may already be in its first snapshot or finish later. Both cases exposed a premature confirmation from Settings alone.
+  - The revised controller stays unsettled after that one-shot reading until the new Watch answers. Both timings passed, including a delayed prior observer, multiple subscribers, and repeated identical job snapshots. An explicit On or Off from an unreadable state also remained unknown on refusal.
+- 2026-12-23T15:51Z Strict TypeScript and 12 nonvisual cases passed. Replay with bash build/t852-updates/repeat. The trial uses Kit’s controller and public result types. Stage B replies, timeouts and subscription ordering were simulated. No system or design change.
+  - Kit needs ordered, cancellable Watch subscriptions with a fresh initial answer and distinct service failures, unsent requests and lost replies. Sent the state mapping and suggested wording to Apps for T372.
+- 2026-12-23T15:51Z blocked: Waiting for the Settings design in T372 and actual automatic update operations in the OS service and Kit. Both installed targets remain unchecked.
+- 2026-12-23T15:51Z Replayed all 12 controlled cases with strict types. Shared the wording and state transitions with Kit for T372. OS confirms the replacement Watch starts with a current snapshot and orders later changes. The trial keeps a lost save unsettled through the separate Settings read and never repeats the write.
+- 2026-12-23T15:56Z Reviewed the states with Kit T372. Off or unreadable pauses automatic app updates, including while away. The service currently supplies only the main switch. Keep the additional scheduling preference a design proposal. Manual updates are separate.
