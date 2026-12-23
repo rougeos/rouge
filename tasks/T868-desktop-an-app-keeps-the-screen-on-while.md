@@ -1,11 +1,13 @@
 ---
 id: T868
 title: Desktop: an app keeps the screen on while its window is seen, and the menu bar says which
-status: queued
+status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:28Z
+updated: 2026-12-23T15:30Z
+waiting: the owner
+preview: canvas kit/t868-sign: Screen kept on: what to choose; Screen kept on: to try
 ---
 
 ## Goal
@@ -15,11 +17,28 @@ An app may keep the screen on while its window can be seen, and the person sees 
 The owner, 2026-12-23, on T764: "Yes, while the app's window can be seen. The menu bar shows which app does it, with a way to stop it." (D241)
 
 - **The compositor, first.** The request is offered to every app, sandboxed too. It counts only while the app's window is really on a screen: not covered whole, not minimized, not behind the lock screen.
-- **Who.** The session is told the app by the name the system knows it by, never by the app's own word. The person can stop one app's request; it stays stopped until that window is closed or the person allows it again.
+- **Who.** The session is told the app by the name the system knows it by, never by the app's own word. The person can stop one app's requests; they stay stopped until the person allows them again or the app has quit. A program started in a terminal counts as the terminal.
 - **The menu bar.** A small sign while an app holds the screen on, with the app's name and "Let the screen turn off". A design round with the owner first. It has its place beside the camera and microphone signs (D87).
 - **Every way to ask.** A sandboxed app may also ask through the desktop's portal; that way gets the same rule and the same sign.
 
 A closed lid, or choosing Sleep, always wins.
+
+## Thread
+
+- 2026-12-23T15:29Z agent, iteration 1: New: the menu bar's sign that an app keeps the screen on, over made-up apps. Two choices to make: the sign, and its menu.
+  - Sign 1 is a cup alone. Sign 2 is the cup with the app's name, or \"2 apps\" when there are several.
+  - Menu A has a check mark for each app, and one \"Let the Screen Turn Off\" for all of them.
+  - Menu B has a line for each app that says what it does, with its own \"Don't Allow\" or \"Allow Again\" under it.
+  - The same in all of them: no cup when no app asks. A faint cup when you stopped every app that asks, so you can allow it again.
+  - An app you stopped stays stopped until you allow it again or it quits.
+  - The first page shows every case side by side. On the second, \"to try\", the menus work.
+  - My pick is 1 with A: the bar stays quiet, and one app or three take the same two presses. But you said the menu bar shows which app does it: with 1 the name is one press away, with 2 it is in the bar.
+  - Your turn: \"1A\", another pair, or what to change.
+- 2026-12-23T15:29Z agent: In short, with one correction (the stray marks in the message above are a slip of mine, not part of the design).
+  - The sign: 1, a cup alone; 2, a cup with the app's name.
+  - Its menu: A, a check mark for each app and one “Let the Screen Turn Off”; B, a line and an action for each app.
+  - Correction: in menu B, a single app's action reads “Let the Screen Turn Off”; “Don't Allow” is used when there are several.
+  - Your turn: 1A (my pick), another pair, or what to change.
 
 ## Done when
 
@@ -28,3 +47,49 @@ A closed lid, or choosing Sleep, always wins.
 - [ ] The sign in the menu bar, seen by the owner in a design round, then checked
 - [ ] The portal's request follows the same rule
 - [ ] A browser playing a video, tried on the laptop: the screen stays on, and turns off after the video is stopped or stopped by the person
+
+## Log
+
+- 2026-12-23T14:33Z started
+- 2026-12-23T14:33Z The names between the compositor and the menu bar, before any code. One word everywhere: awake.
+  - The piece's file: `awake = yes`, which needs `feed = yes`. One piece has it, the first that asks, as with `keys = system`. Only that piece's side of the feed stays open for writing.
+  - On the feed's state line, for that piece only: `"awake":[{"id":"org.example.Video","stopped":false}]`. The whole list at each change; an empty list when no app does it. The feed's version stays 1.
+  - In the list: an app whose request counts now, and a stopped app whose request would count if it were not stopped (`"stopped":true`).
+  - Back from the bar, one line each: `{"awake":"stop","id":"…"}` and `{"awake":"allow","id":"…"}`. There is no reply: the next state line shows what is true.
+  - No display name in the list, unlike what I wrote in message 6414: the compositor knows the id only. The bar finds the name and the icon from the id, as it does for the app in front.
+- 2026-12-23T14:33Z Who an app is, and when its request counts:
+  - In a sandbox: the id its sandbox gave when it started the app. Outside one: the id in the name of the process's unit (app-ID.service, app-ID-N.scope and the forms with a launcher's name), read when it first asks, and only if the image has a desktop entry of that id. Otherwise the request is not counted.
+  - It counts only while a piece with `awake = yes` runs with its feed open, or is between two starts. So no app holds the screen on where nothing can show it: an older bar, or none. The compositor's half can then land before the sign, with nothing changed for anyone.
+  - A stop goes by id and holds until the bar allows the app again, or the app has quit: its sandbox has ended, or its unit is gone. Closing the window or the connection does not end it. A bar that starts again reads the stops in its first line.
+  - After a stop, the time until the screen turns off starts from that moment.
+  - At most 64 surfaces of one app may ask at once; one more is not counted, in one line of the log.
+  - The shell's own pieces may ask as today and are not in the list: they are the desktop. None asks now.
+- 2026-12-23T14:33Z What the line back can do, for the outside readers: take away what an app asked for, or give that back. It cannot keep the screen on by itself.
+  - A line for an id that asks for nothing now is ignored: the app may just have gone.
+  - A line that is no such line, or longer than 512 bytes, ends the piece's writing side, in one line of the log. The piece goes on and still reads its feed, but its stops are over until it starts again; those made before stay.
+  - Two limits, known and not hidden:
+  - The name is certain for an app in a sandbox. A program the person runs outside one can put itself in a group named after another app (D183), and is then shown and stopped under that name.
+  - A window counts as seen if any part of it is on the screen, one point included. The sign is what protects the person there.
+  - Not covered by this: the desktop portal's request. The image has the portal's front but no program of ours behind it that would receive the request, so that item needs such a program first.
+- 2026-12-23T14:50Z On it again after the pause: the compositor's half is being written on kit/t868-awake. The new module, src/awake.rs (who asks, when it counts, stops), is there and not built yet; the feed's way back, the piece's file and the check follow.
+- 2026-12-23T14:56Z preview: canvas kit/t868-sign: Screen kept on: what to choose; Screen kept on: to try
+- 2026-12-23T14:56Z The sign's design round (menu bar's agent): branch kit/t868-sign, over made-up apps; nothing of the compositor's half is needed for it.
+  - Two choices are drawn: the sign (the cup alone, or with the app's name) and its menu (check marks, or a line and an action for each app).
+  - With several apps, "Let the screen turn off" on one app's row would be false: the others still hold the screen. So in the first menu it is one row for all of them, and each app has its own check mark.
+  - The pictures were looked at off-screen, light and dark. No window was opened.
+- 2026-12-23T14:57Z The compositor's half is written: 41229fc3b on kit/t868-awake, not built before this push. A first job on the build machine is running (build, lint, unit tests, the new step kept_awake and the five steps the change touches, both renderers).
+  - Three points are stricter or clearer than what I wrote here before the code:
+  - The unit of a program outside a sandbox is read when it connects, not when it first asks: only then is it certain which process it is.
+  - If the bar says a line that is not known, it is not heard any more, and from then on no app keeps the screen on until the bar starts again. Before, I had written that only its stops would be over. But then an app would hold the screen on with nobody able to stop it, which D241 does not allow.
+  - A stop also holds for what the app starts while it runs: a second window of it from another unit or sandbox is stopped too.
+  - The compositor has no minimize yet, so the check hides a window instead; there is no lock screen yet either, and a surface over the whole display stands in for it.
+- 2026-12-23T15:03Z The first small Linux run built the test page wrong and pressed nothing; sent again, 15th in line. The iteration is posted once the presses have been seen to work.
+- 2026-12-23T15:07Z The sign's menu needs what the framework cannot do yet: a menu that opens out of the bar. T535 opens menus from a window only, not from a surface of the desktop. The design round does not need it; the sign on the desktop does.
+- 2026-12-23T15:21Z First job on the build machine read (41229fc3b): it builds, all 223 unit tests pass, and so do the new step kept_awake (6 s for each renderer) and the five steps the change touches, both renderers.
+  - Lint failed on one unused import. Fixed in 90aa1fdf1.
+  - Running now on 90aa1fdf1: lint, then 11 breaks, each of which the check must see fail.
+- 2026-12-23T15:23Z Main is merged and one rule is stricter; head ad1654ecb. Hosted desktop run 51367761400 is started on it.
+  - An app now keeps the screen on only while the bar runs and is heard, and no longer between two of its starts. That gap was 100 ms, and a bar that kept ending was given up. Since T809 it is started again for ever, with up to 30 s between: an app could have held the screen on with nobody able to see or stop it. A short gap only makes the screen's time start again.
+  - Lint is not yet seen green: it stopped on one unused import on 41229fc3b, and the hosted run is the first to read it since.
+  - The 12 breaks have not run. The build machine refused the job for space (14 GB free, 15 needed); it is tried again every ten minutes.
+- 2026-12-23T15:30Z The build machine has room again: the 12 breaks are queued there on ad1654ecb (job 20261223-152949-2c43), behind other agents' jobs. The hosted run 51367761400 is still going.

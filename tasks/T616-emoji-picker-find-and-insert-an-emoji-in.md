@@ -5,8 +5,8 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:13Z
-preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: the Mac's emoji and ours, side by side; Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+updated: 2026-12-23T14:56Z
+preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: skin tones; Emoji picker: where the categories sit (compare); Emoji picker: every emoji, made-up names
 ---
 
 ## Goal
@@ -193,3 +193,10 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Eight entries stay. The pictures of six are identical to the approved ones; the every-emoji one differs only in its line of measured times; skin tones has a new, single entry.
   - Checked: 110 plain tests, the type check, the pictures. Not checked: Linux, and the stand-ins on a CI runner, which the first hosted run shows.
   - The coordinator decides on the merge with main, the run and the landing.
+- 2026-12-23T14:51Z preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: skin tones; Emoji picker: where the categories sit (compare); Emoji picker: every emoji, made-up names
+- 2026-12-23T14:51Z On it again after the restart. The preview now names the five entries that stay; the comparison of the categories is kept.
+- 2026-12-23T14:53Z The library's gaps are on the board: T872 (press and hold in a list row), T873 (the caret's place, and an insert there), T874 (show a row at a list's top).
+  - Two needed no new task: main's lists now tell which rows are in view (T642), and the caret over a placeholder goes with T821.
+  - The question for the owner on the real picker (key, no text field, apps that can't receive text, names and their license) is written and with the coordinator for review. It is not in the inbox yet.
+- 2026-12-23T14:56Z The proposal's sections 2.3, 4, 6 and 8 brought up to date, 21929c241, one Markdown file, pushed with [skip ci]. It lands with the rest.
+  - The question on the real picker is on a task of its own, T876, so T616 can close when it lands.
