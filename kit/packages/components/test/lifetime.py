@@ -136,8 +136,10 @@ LIST_FROM = 10
 # own count) and the worker's JavaScript heap, over 20 closes in each, so 100 KB a close. Not the
 # private memory, which stays in the line as a figure: it also counts free pages, held at one
 # reading and given back at the other. In 49 readings of each case on the workflow's runners
-# (2026-12-23) it grew by up to 4.4 MB (list-cycles) and 7.8 MB (cycles) with nothing kept, while
-# what is in use grew by 0.2 to 0.8 MB and -0.8 to 0.3 MB.
+# (2026-12-23) it grew by up to 4.3 MB (list-cycles) and 7.6 MB (cycles) with nothing kept, while
+# what is in use grew by 0.2 to 0.8 MB and -0.7 to 0.3 MB. With the faults of T541 put back, what
+# is in use grew by 17.9 MB (each list's scratch tree kept) and 23.5 MB (the reconciler keeping
+# removed descendants) at the least (docs/ci.md, `lifetime`).
 IN_USE_ROOM_KB = 2 * 1024
 # The rest case (T541): the page of the cycles case, its memory read as it is, with no collection
 # of the check's own: the worker's heap is what the framework's collection at rest gave back
