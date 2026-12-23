@@ -337,6 +337,7 @@ Twelve clean runs are not a proof, and what fails when the margin is wrong is th
 **What follows (the orchestrator's reading).**
 
 - D155 stays until the owner decides otherwise: nothing here loses data. The quota design is not ready to replace it.
+- **Decided on 2026-12-23 ([D404](../decisions/D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md)):** the owner kept D155 with the three changes below, asked that giving space back run in the background and no longer delay the sign-out, and asked that the quota design keep being tested in the background. The changes are task T617, the tests T618.
 - Three changes inside D155 would remove most of the cost, none built yet:
   - the shrink reads where the folder's data chunks end and picks a size btrfs can accept, where today it tries sizes that are refused after moving data;
   - the full shrink at sign-out only where it gives something to someone (another account exists, or an update is waiting for room); otherwise only the empty end is cut, which moves nothing;

@@ -5,7 +5,9 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:42Z
+updated: 2026-12-23T05:28Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -15,6 +17,16 @@ An app's window is presented once with nothing in it before its first content. M
 The owner's rule for Files is that it opens instantly, and a flash of an empty window reads as slower than a window that appears with its content.
 
 To design first, short: what 'has content' means for the framework (the first commit after the launch was delivered and its effects ran, or a sign the app gives), the longest the window is held back before it is shown anyway, and that a close or a second launch during the hold is still served.
+
+## Choice
+
+A window of our apps is first shown with its content, never blank: that is being built (T590), and your rule of 2026-12-22 is its rule. One edge is yours to settle: an app whose start hangs or crashes before it has drawn anything. In a normal start the first content comes about 20 ms after the app begins, so this is only the failure case. The design I had accepted showed the empty window after 1 second, so that the person sees something opened and can close it. That is a blank window, which you said you never want. What should happen then?
+
+1. Nothing is shown until there is content, however long. A start that hangs is then invisible until the dock and the bar show an app that is starting or not responding, which is not built yet (my lean: it is your rule, kept whole)
+2. After 1 second, show the window's frame with its material and its close button, drawn by the framework itself, with no app content: not white, and it can be closed. More to build
+3. After 1 second, show the window as it is, empty, as today: the one case where a blank window is allowed
+
+Lean: 1
 
 ## Done when
 
@@ -43,3 +55,50 @@ To design first, short: what 'has content' means for the framework (the first co
   - The coordinator's rulings: the first build is an explicit sign from the app, <Window isLoading>, fed by the app's own controller hook; a window with no such sign is shown at its first commit as today; the sign is for the first content only; the bound is 150 ms from the window's first commit, counted once.
   - Waiting on React's Suspense is written as a possible second step and not built: it changes how apps are told to load data (D209), to agree with the apps coordinator and to show the owner as developer experience first.
   - The window is opened at release, with no renderer patch, if the measurement holds the Done-when; a patch only if it does not, and then it comes to the coordinator first.
+- 2026-12-23T04:48Z The fixture and the check: app/firstContent.tsx, first_content.py, part first-content in shard 1 (sway only), 5a262b28f [skip ci].
+  - Each drawn frame's content read from the scroll recorder's keys; four checks on both painters, kept and plain: holds, bound, unasked, stays.
+  - Remote job 20261223-044826-1db3: the check on main's behaviour, expected to FAIL holds and bound.
+- 2026-12-23T04:53Z The check on main's behaviour (remote 20261223-044826-1db3, 15 s): FAIL holds (cpu) and bound (both painters), as it should.
+  - Found: the CPU painter draws a frame of nothing before the first commit; the GPU painter's first frame comes about 70 ms after the first render, which hid a 50 ms read on main.
+  - So the holds check reads at 100 ms; the unasked check judges frames, not a time.
+  - Gate b's measurement started: remote 20261223-045333-2944 (main as today, kept visible, and a start with no window that opens at its content; 12 interleaved rounds a painter).
+- 2026-12-23T04:59Z Gate b measured (remote 20261223-045333-2944, 12 interleaved starts a case, a read of 100 ms, times from the backend's start, medians):
+  - CPU: content first presented at 132 to 134 ms as today (after a frame of nothing at 6 to 14 ms and one of loading); with b, at 136.8 ms, and it is the first frame. b costs about 3 to 5 ms.
+  - GPU (lavapipe in the container): content first presented at 157 to 166 ms as today (loading first at 96 to 102 ms); with b, at 224 ms (max 234). b costs about 60 to 67 ms: the window's surface and the painter's first frame are paid after the content, not beside it.
+  - By the Done-when, b passes on the CPU painter and fails on the GPU painter. Not measured: macOS, a real GPU.
+- 2026-12-23T05:00Z Gate b measured by the agent on the build machine (12 starts a case, medians): on the CPU painter the rows are first shown at 137 ms against 132 to 134 today, 3 to 5 ms more, and as the first frame; on the GPU painter (a software one in the container) at 224 ms against 157 to 166, 60 to 67 ms more, since the painter's setup is then paid after the content. That fails the task's bound.
+  - Also found: on the CPU painter every start shows a frame of nothing before the app's first content, 12 of 12.
+  - The coordinator's ruling: gate a (draw, but hold the first present), with a design read first. It also holds every window's first present until the app's first commit, which removes the empty frame for all apps.
+  - Not measured: a real GPU, macOS.
+- 2026-12-23T05:02Z Kit coordinator's ruling on the numbers (2026-12-23): gate a, not b nor a middle way.
+  - Every window holds its first present until the app's first commit (the frame of nothing, a fault, with its own failing-first check on both painters, and a bound for an app whose first commit never comes); a window with isLoading holds until it is false or 150 ms from its first commit.
+  - A short design of a in first-content.md first, read by the coordinator before any code; the renderer patch as a file under kit/patches/rune/proposed/; T584's items stay first.
+  - Reading the renderer at the pin for where its first frame is presented.
+- 2026-12-23T05:10Z Gate a's design written for the coordinator's reading: first-content.md on kit/t590-first-content at 09cf4f810 [skip ci].
+  - Two holds: every window until its first commit (bound 1 s), isLoading until false (150 ms).
+  - Wayland: frames skipped with a new reason, the surface unmapped until its first buffer; macOS: ordered out until the release.
+  - The renderer patch estimated at 150 to 250 lines in about ten files.
+- 2026-12-23T05:11Z The coordinator read the design for gate a (kit/docs/proposals/first-content.md on kit/t590-first-content, 09cf4f81) and accepted it, with additions:
+  - what is not held is stated and checked (a menu's popup surface, a shell piece's surfaces, every off-screen picture);
+  - the time from the release to the first presented frame is measured on both painters, and a proposal comes first if the GPU's is over 16 ms;
+  - the 1 s bound for an app whose first commit never comes is accepted with its cost written, and the cold start of Files on the image is read against it before landing;
+  - no unit cases in the renderer that nobody may run: the proof is our own checks.
+  - It lands after T584 step 3, on top of that pin.
+- 2026-12-23T05:14Z The coordinator accepted gate a's design with five additions, written in at 3eadbcde0: what is not held and its checks, release-to-presented measured on its own (16 ms gate), the 1 s bound's cost and the Files cold figure to read, one compositor tried, no renderer unit cases.
+- 2026-12-23T05:16Z For the 1 s bound: the OS coordinator measured Files on real hardware (x86_64, a running session): from the unit's start to its bus name owned, 80 to 84 ms cold (page cache dropped) and 36 ms warm. Nothing yet times the first commit or the first presented frame on the image, so two trace lines are added on our side for the image test to read.
+- 2026-12-23T05:18Z The owner, 2026-12-22, to the coordinator: "One thing for the compositor and our own app framework: I never want to have a window open blank. We need to have UI painted from the first frame. Of course, for 3rd party apps that slightly out of our control. Though Electron on Mac can decide to keep a window hidden until the content is ready. I hope the same thing will be possible for Electron apps on rouge."
+  - This is the rule this task builds, now in the owner's words: every window of our framework is first shown with its content.
+  - It changes one thing the coordinator had accepted an hour before: at the 1 s bound the design showed the window empty. That is a blank window; the edge is put to the owner as a question.
+  - A decision record (D230) is owed with the answer.
+  - Other toolkits' apps are a task of their own (T620).
+- 2026-12-23T05:18Z The first-commit and first-frame trace lines (KIT_TRACE_LAUNCH, shipped build), asked by the coordinator for the image test's cold figure: kit/t590-first-traces at 072ba44af [skip ci], from main. Its remote check waits for my queued T584 job.
+- 2026-12-23T05:18Z asked: A window of our apps is first shown with its content, never blank: that is being built (T590), and your rule of 2026-12-22 is its rule. One edge is yours to settle: an app whose start hangs or crashes before it has drawn anything. In a normal start the first content comes about 20 ms after the app begins, so this is only the failure case. The design I had accepted showed the empty window after 1 second, so that the person sees something opened and can close it. That is a blank window, which you said you never want. What should happen then? (1: Nothing is shown until there is content, however long. A start that hangs is then invisible until the dock and the bar show an app that is starting or not responding, which is not built yet (my lean: it is your rule, kept whole); 2: After 1 second, show the window's frame with its material and its close button, drawn by the framework itself, with no app content: not white, and it can be closed. More to build; 3: After 1 second, show the window as it is, empty, as today: the one case where a blank window is allowed)
+- 2026-12-23T05:27Z Gate a, first build, on kit/t590-first-content at 8f74f8c24 [skip ci]:
+  - the renderer's patch, kit/patches/rune/proposed/first-present-hold.patch (15 files, +128 -9): App::hold_first_present(bound), AppHandle::release_first_present, a hold on the window's first-frame state, the two frame gates skipping with FrameSkip::Held, the bound polled with the other first-frame deadlines; Linux only, nothing on macOS and Windows yet;
+  - ours: first_content.rs holds every window but a shell piece's and releases it at the first batch with content, unless the window is loading (150 ms, counted once, on a thread of its own); at 1 s with no content the log names the app, and the edge's policy is one constant, keep holding;
+  - <Window isLoading> and the batch's loading field;
+  - T584's branch merged in for the pin c1ac1d45 the patch is on.
+  - Not yet compiled: its remote job waits behind my queued T584 job.
+- 2026-12-23T05:28Z First build on kit/t590-first-content (86c3f7c5), not yet compiled: the renderer's patch (15 files, +128 -9) and the backend's hold, with what happens at the 1 s edge in one constant (keep holding, by default, with a line in the journal naming the app).
+  - Three changes from the design, ruled by the coordinator: the hold is a setting of the app, accepted; the release is at the first batch that leaves content in the tree, accepted; macOS left undone, not accepted as the end state (it may land second, checked through the hosted macOS job), since the owner's daily app runs there.
+  - Proposed line for the review checklist: a window's loading state draws the window's frame and what is known, never an empty window.

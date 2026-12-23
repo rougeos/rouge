@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:36Z
+updated: 2026-12-23T04:58Z
 ---
 
 ## Goal
@@ -52,3 +52,7 @@ The fix belongs in the tool or in the one sending function the scripts share, no
   - 470 checks: 468 PASS, 0 UNJUDGED, 0 failed sends, 0 broken pipes, 0 stopped scripts.
   - 2 FAIL, both back-to-back, each one second click of 15 lost in a burst sent in one write: pointer-burst in round 3, pointer-control (the bar already enabled) in round 6.
   - A burst in one write reads the same through either tool, so this looks like the input hold's, not the pipe's. To show it, a run of back-to-back alone at 2 CPUs, main's tool and the branch's taking turns, ten rounds each: started.
+- 2026-12-23T04:58Z Back-to-back alone at 2 CPUs, main's tool and the branch's taking turns, ten rounds each (run 20261223-043650-356b):
+  - main's tool: one second click of 15 lost once (pointer-control, round 9); the branch's: none.
+  - So the lost second click is older than this change and not the pipe's: a burst in one write, read the same by both tools. Worth a task of its own if it shows on hosted runs.
+  - Ten rounds at 4 CPUs: started.

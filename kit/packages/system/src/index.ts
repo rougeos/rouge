@@ -1,8 +1,8 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
 // docs/proposals/system-values.md, the helper kit/system/README.md).
-export { player, power, sound } from "./sources.ts";
+export { mediaPositionAt, player, power, sound } from "./sources.ts";
 export type {
-  Battery, BatteryState, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, SoundOutput, SoundOutputWrite,
+  Battery, BatteryState, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, SoundOutput, SoundOutputWrite,
   Source, SystemValue, WritableSource,
 } from "./sources.ts";
 export { useSystemValue } from "./useSystemValue.ts";
