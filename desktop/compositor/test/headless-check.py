@@ -9700,19 +9700,54 @@ def popup_keyboard(renderer, target, work):
         # client's surface for a press outside a menu.
         sh = ShellProbe(listener)
         sh("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        inside = lambda w, x, y, m=0: w["x"] - m <= x < w["x"] + w["width"] + m and w["y"] - m <= y < w["y"] + w["height"] + m  # noqa: E731
+        by_id = lambda i: next((w for w in mapped() if w["id"] == i), {})  # noqa: E731
+        top = lambda: mapped()[-1]["id"]  # noqa: E731
+
+        def place(i, x, y):
+            """Window `i` moved to (x, y) by the compositor's own drag (the
+            Control and Command keys held), wherever it was placed."""
+            w = by_id(i)
+            for code in (29, 125):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            ask(ctl, {"cmd": "test_drag", "x": w["x"] + 20, "y": w["y"] + 20, "to_x": x + 20, "to_y": y + 20})
+            for code in (125, 29):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            return by_id(i)
+
+        def free(at_, owner, what):
+            """`at_` on `owner`'s window (None: on no window), 24 points
+            clear of every other: else a FAIL line with the windows'
+            rectangles, and the step goes no further."""
+            others = [w for w in mapped() if not owner or w["id"] != owner["id"]]
+            ok = (not owner or inside(owner, *at_)) and not any(inside(w, *at_, 24) for w in others)
+            if not ok:
+                rects = [(w["id"], w["x"], w["y"], w["width"], w["height"]) for w in mapped()]
+                check(False, f"{renderer}: {what} at {at_} is clear of the other windows: windows (id, x, y, w, h) {rects} (T583)")
+            return ok
+
+        # Two apps placed by the check, apart: B (500x300) at the bottom
+        # right, A (300x200) at the top left, under a bar 28 points tall.
         b = Probe(target, cenv)
         probes.append(b)
         b("toplevel 500 300 aa5533")
-        wb = mapped()[-1]
+        wb = place(mapped()[-1]["id"], 280, 280)
         a = Probe(target, cenv)
         probes.append(a)
         a("toplevel 300 200 3355aa")
-        wa = mapped()[-1]
+        wa = place(mapped()[-1]["id"], 40, 60)
         # A point of A's away from its menu (100x60, centred on the window's
         # point 10, 10, as the probe's positioner asks; or slid inside it)
         # and the submenu; one on the menu wherever it is slid.
         pt = (wa["x"] + 250, wa["y"] + 150)
         on_menu = (wa["x"] + 5, wa["y"] + 5)
+        on_b = (wb["x"] + 250, wb["y"] + 150)
+        on_nothing = (600, 100)
+        if not (free(pt, wa, "A's point") and free(on_b, wb, "B's point") and free(on_nothing, None, "a point on nothing")):
+            return
+        for p_ in (a, b):  # the keys of the drags read and dropped
+            p_("keys-on")
+            p_("kevents")
 
         def opened(sub=None):
             """A focused by a click, its menu open with a grab, and with
@@ -9818,15 +9853,7 @@ def popup_keyboard(renderer, target, work):
         # which stays the active one and on top. The app then destroys its
         # menus, as on popup_done; the first click on its window after that
         # is its window's, and the window keeps the keyboard.
-        inside = lambda w, x, y, m=0: w["x"] - m <= x < w["x"] + w["width"] + m and w["y"] - m <= y < w["y"] + w["height"] + m  # noqa: E731
-        by_id = lambda i: next(w for w in mapped() if w["id"] == i)  # noqa: E731
-        wa, wb = by_id(wa["id"]), by_id(wb["id"])
-        on_b = next(((x, y) for y in range(wb["y"] + 5, wb["y"] + wb["height"], 10) for x in range(wb["x"] + 5, wb["x"] + wb["width"], 10)
-                     if not inside(wa, x, y, 24)), None)
         on_bar = (SIZE[0] - 20, 10)
-        on_nothing = next(((x, y) for y in range(60, SIZE[1] - 30, 10) for x in range(30, SIZE[0] - 30, 10)
-                           if not any(inside(w, x, y, 24) for w in mapped())), None)
-        top = lambda: mapped()[-1]["id"]  # noqa: E731
         for where, at_, other in (("another app's window", on_b, b), ("the bar", on_bar, sh), ("nothing", on_nothing, None)):
             r, ev = opened("hover")
             o0 = other("pointer").split() if other else []
@@ -9909,10 +9936,10 @@ def popup_keyboard(renderer, target, work):
         a2 = Probe(target, cenv)
         probes.append(a2)
         a2("toplevel 300 200 3355aa")
-        w2, wb = mapped()[-1], by_id(wb["id"])
-        on_b = next(((x, y) for y in range(wb["y"] + 5, wb["y"] + wb["height"], 10) for x in range(wb["x"] + 5, wb["x"] + wb["width"], 10)
-                     if not inside(w2, x, y, 24)), None)
-        ask(ctl, {"cmd": "test_click", "x": w2["x"] + 250, "y": w2["y"] + 150})
+        w2 = place(mapped()[-1]["id"], 40, 60)
+        if not (free(pt, w2, "the new app's point") and free(on_b, by_id(wb["id"]), "B's point")):
+            return
+        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
         r = a2("popup 100 60 22aa22 grab last")
         ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press"})
         ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release"})
