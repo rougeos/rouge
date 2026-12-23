@@ -252,13 +252,17 @@ pub struct Headless {
     pub size: Size<i32, Physical>,
     damage: OutputDamageTracker,
     age: usize,
-    last_frame: Option<Instant>,
+    /// The refresh that shows the last frame: the next pass is not before it.
+    next_refresh: Option<Instant>,
     seq: u64,
     /// The shrink way's picture (render.rs).
     shrink: ShrinkCache,
     /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
     /// next N renders fail, for the check that frames still come after.
     fail_renders: u32,
+    /// Test only (ROUGE_COMPOSITOR_TEST_DRAW_MS=N, headless only): each pass
+    /// takes this much longer, as one with a slow blur would.
+    draw_time: Duration,
 }
 
 impl Headless {
@@ -283,10 +287,11 @@ impl Headless {
             size,
             damage: OutputDamageTracker::from_output(output),
             age: 0,
-            last_frame: None,
+            next_refresh: None,
             seq: 0,
             shrink: ShrinkCache::default(),
             fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+            draw_time: Duration::from_millis(std::env::var("ROUGE_COMPOSITOR_TEST_DRAW_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0)),
         })
     }
 }
@@ -319,10 +324,9 @@ impl Comp {
     pub fn render_headless(&mut self) {
         let frame = self.frame_duration();
         let Backend::Headless(h) = &mut self.backend else { return };
-        // Paced at the output's refresh, as a screen would be.
-        if let Some(last) = h.last_frame
-            && let Some(wait) = frame.checked_sub(last.elapsed()).filter(|w| !w.is_zero())
-        {
+        // Paced at the output's refresh, as a screen would be: a pass begins
+        // when the last frame is shown.
+        if let Some(wait) = h.next_refresh.map(|at| at.saturating_duration_since(Instant::now())).filter(|w| !w.is_zero()) {
             if !self.render_after(wait) {
                 tracing::error!("cannot pace the next frame");
             }
@@ -330,6 +334,7 @@ impl Comp {
         }
         self.dirty = false;
         let t = Instant::now();
+        self.before_frame();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Headless(h) = &mut self.backend else { return };
@@ -370,7 +375,10 @@ impl Comp {
         // A failed pass leaves the buffer as it was: the next is drawn whole.
         h.age = if result.is_ok() { 1 } else { 0 };
         self.frames.sharp = h.shrink.sharp_seen();
-        h.last_frame = Some(Instant::now());
+        std::thread::sleep(h.draw_time);
+        // Shown at the first refresh after it is done, counted from the pass's start.
+        let refreshes = (t.elapsed().as_secs_f64() / frame.as_secs_f64()).ceil().max(1.0);
+        h.next_refresh = Some(t + frame.mul_f64(refreshes));
         if let Ok((Some(px), _)) = &result {
             h.seq += 1;
             self.frames.damaged_px += *px;
@@ -393,7 +401,7 @@ impl Comp {
                 self.update_primary_outputs(&states);
                 if drawn {
                     let mut fb = self.take_feedback(&states);
-                    fb.presented(self.clock.now(), Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
+                    fb.presented(self.pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
                     self.frames.drawn(ms, t.elapsed(), hw);
                 } else {

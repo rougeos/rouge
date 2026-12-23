@@ -1933,8 +1933,8 @@ impl Comp {
         }
     }
 
-    /// A frame could not be drawn: draw again later (sooner at first), and
-    /// send the frame callbacks anyway, so that no client waits on us.
+    /// A frame could not be drawn: draw again later (sooner at first). No
+    /// client waits on it: the frame callbacks went out at its start.
     pub fn frame_failed(&mut self, why: &str) {
         self.render_failures = self.render_failures.saturating_add(1);
         if self.render_failures <= 3 || self.render_failures.is_power_of_two() {
@@ -1945,7 +1945,7 @@ impl Comp {
         if !self.render_after(delay) {
             tracing::error!("cannot schedule a retry: the next event draws");
         }
-        self.send_frame_callbacks();
+        self.after_pass();
     }
 
     pub fn has_window(&self) -> bool {
@@ -1978,41 +1978,59 @@ impl Comp {
         }
     }
 
-    /// After a frame: frame callbacks. When nothing was drawn, they wait
-    /// one frame, so a client that commits without damage cannot make us
-    /// spin.
+    /// A pass begins, before anything of it is composed: now the clients may
+    /// draw their next frame, while we draw this one. So no client waits for
+    /// our drawing, and none is told by its callback how long that took (a
+    /// blur behind another's window). A client that commits without damage
+    /// cannot make us spin by it: passes that draw nothing are at most one a
+    /// refresh (`render`).
+    pub fn before_frame(&mut self) {
+        self.pass_began = self.clock.now();
+        self.send_frame_callbacks();
+    }
+
+    /// After a frame, drawn or with nothing to draw.
     pub fn after_frame(&mut self, drawn: bool) {
         self.render_failures = 0;
         self.keep_awake_look();
         self.frames_shown();
         self.last_empty_pass = (!drawn).then(Instant::now);
-        if drawn {
-            self.callbacks_due = None;
-            self.send_frame_callbacks();
-        } else if self.callbacks_due.is_none() {
-            // A frame drawn meanwhile sends the callbacks itself and leaves
-            // this timer to end by itself, with nothing to do. It does not
-            // remove it: that frame's own timer (`render_after`) is due a
-            // moment earlier, so the loop often has both events in hand, and
-            // it warns of an event whose source is gone.
-            let due = Instant::now() + self.frame_duration();
-            let timed = self.handle.insert_source(Timer::from_deadline(due), move |_, _, state| {
-                if state.callbacks_due == Some(due) {
-                    state.callbacks_due = None;
-                    state.send_frame_callbacks();
-                }
-                TimeoutAction::Drop
-            });
-            self.callbacks_due = timed.is_ok().then_some(due);
-        }
+        self.after_pass();
     }
 
-    /// Frame callbacks: every surface shown on the output gets its own at
-    /// each frame (Smithay's, without its throttle); a surface shown nowhere
-    /// (covered) gets its pending ones once a second (`FRAME_THROTTLE`)
-    /// after its last, here, even when nothing is drawn: a client waiting
-    /// on one would otherwise wait for ever on an idle screen. The wake-up
-    /// is at the earliest such deadline.
+    /// A surface that this pass uncovered was not among those shown when the
+    /// pass began: its callbacks go out a refresh after that, if no other
+    /// pass sends them before.
+    fn after_pass(&mut self) {
+        let output = self.output.clone();
+        let mut owed = false;
+        let mut look = |surface: &WlSurface, states: &SurfaceData| {
+            owed |= surface_primary_scanout_output(surface, states).is_some_and(|o| o == output)
+                && !states.cached_state.get::<SurfaceAttributes>().current().frame_callbacks.is_empty();
+        };
+        for w in self.space.elements() {
+            w.with_surfaces(&mut look);
+        }
+        for l in layer_map_for_output(&output).layers() {
+            l.with_surfaces(&mut look);
+        }
+        if owed {
+            let ago: Duration = Duration::from(self.clock.now()).saturating_sub(self.pass_began.into());
+            self.arm_overdue((self.start.elapsed() + self.frame_duration()).saturating_sub(ago));
+        }
+        self.space.refresh();
+        self.popups.cleanup();
+        layer_map_for_output(&output).cleanup();
+        let _ = self.dh.flush_clients();
+    }
+
+    /// Frame callbacks: every surface the last frame showed on the output
+    /// gets its own at each pass (Smithay's, without its throttle), and so
+    /// does one that never had any. A surface shown nowhere (covered) gets
+    /// its pending ones once a second (`FRAME_THROTTLE`) after its last,
+    /// here, even when nothing is drawn: a client waiting on one would
+    /// otherwise wait for ever on an idle screen. The wake-up is at the
+    /// earliest such deadline.
     pub fn send_frame_callbacks(&mut self) {
         let time = self.start.elapsed();
         let output = self.output.clone();
@@ -2068,9 +2086,6 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut covered);
         }
-        self.space.refresh();
-        self.popups.cleanup();
-        layer_map_for_output(&output).cleanup();
         let _ = self.dh.flush_clients();
         if let Some(at) = next {
             self.arm_overdue(at);
@@ -2080,6 +2095,10 @@ impl Comp {
     /// Wake at `at` (time since start) to send overdue callbacks, unless a
     /// wake-up is already set at or before it. A failed registration is
     /// logged; the next frame pass tries again.
+    ///
+    /// The loop warns of an event whose source is gone (T683). It has none in
+    /// hand of a wake-up removed here: that one is later than `at`, and `at`
+    /// is later than the beginning of the pass, or than now.
     fn arm_overdue(&mut self, at: Duration) {
         if let Some((token, when)) = self.overdue_timer {
             if when <= at {
