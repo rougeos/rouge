@@ -4,6 +4,10 @@
 // light windows that blend at the top). The windows are as the owner settled them: the material,
 // tinted by the whole picture at the strongest step. In dark both columns are the same, today's
 // two lines, to compare the effect with.
+//
+// "Today" is the window as the canvas draws it. An app's window on the real desktop has less: its
+// frame draws no line, and the compositor asks for the light shadow in both appearances, which has
+// none either (T622).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Tr, t, type Text } from "@rouge-kit/intl";
@@ -85,7 +89,7 @@ export const EdgeCompare: FC = () => {
         <Pair key={i}>
           {EDGES.map(edge => (
             <Case key={edge}>
-              <Title>{g.name}{" · "}{edge === "today" ? <Tr>Today</Tr> : <Tr>Double line</Tr>}</Title>
+              <Title>{g.name}{" · "}{edge === "today" ? <Tr>Today in the canvas</Tr> : <Tr>Double line</Tr>}</Title>
               <Scene style={{ w: SCENE_W, h: SCENE_H }}>
                 <WallpaperField wallpaper={WALLPAPERS[g.wallpaper]} w={SCENE_W} h={SCENE_H} />
                 {g.hasWindow ? (

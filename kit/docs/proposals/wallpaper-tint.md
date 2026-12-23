@@ -281,6 +281,10 @@ In light the outside line is transparent and the inside one is black at 20%, so 
 the Gray wallpaper it has nearly the wallpaper's own tone and is lost. Over another light window it is
 thin.
 
+That is the window as the canvas draws it. An app's window on the real desktop has less: its frame draws
+no line, and the compositor asks for the light shadow in both appearances, which has none either. So
+it has no line at all, in light or in dark (T622).
+
 The entry "Window edge: light, today and the double line" puts the same two lines in light, dark
 outside and light inside, beside today's one (`edge-lines.ts`):
 
