@@ -195,7 +195,7 @@ No system was found that keeps keys for a window that is opening.
   ([xdg-activation](https://wayland.app/protocols/xdg-activation-v1)) **(D)**.
 - **macOS.** Apple's documents say that an app gets keys while it is active, and nothing of a launch
   ([Event Architecture](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/EventArchitecture/EventArchitecture.html))
-  **(D)**. How it behaves was not tried.
+  **(D)**. How it behaves was not tried, and is left open: nothing here depends on it.
 
 So this is a bet of ours, and the reason to keep it to the shell's own launches.
 
@@ -247,12 +247,12 @@ a piece of the shell and two clients, each seen to fail first:
 
 ## 11. To be decided
 
-1. **Whether to build it, and for the launcher and the dock only.** Recommended: yes, both landings, with the
-   launcher (T143) and not before.
-2. **The time.** Recommended: 5 s from the press.
-3. **What happens at its end.** Recommended: dropped, and the keyboard goes back.
-4. **On for everyone.** Recommended: yes, with no setting. A setting would only bring back letters in the wrong
-   window.
+The kit coordinator's first word on each (2026-12-23), before a full reading of this page:
 
-The second and the fourth can be felt every day, so they may be the owner's. They are easier to judge with
-the launcher in hand than on paper.
+1. **Whether to build it, and for the launcher and the dock only.** Yes, with the launcher (T143) and not before.
+2. **The time.** 5 s from the press. To be put to the owner.
+3. **What happens at its end.** Dropped, and the keyboard goes back.
+4. **On for everyone.** Yes, with no setting. A setting would only bring back letters in the wrong window. To be put to
+   the owner.
+
+The second and the fourth can be felt every day, so they go to the owner, with the launcher in hand.
