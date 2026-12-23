@@ -9,7 +9,8 @@
 //!
 //! ```json
 //! {"kind": "view", "props": {"tw": {...}, "role": "listitem"},
-//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E, "disabled": E},
+//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E, "disabled": E,
+//!           "actionsDisabled": [E, null]},
 //!  "styles": [{"by": E, "cases": {"true": {...}, "false": {...}}}],
 //!  "on": {"press": 3, "longPress": 4, "actions": [5]},
 //!  "children": [ ... ]}
@@ -19,6 +20,9 @@
 //! (text joined), `{"fmt": "bytes"|"date"|"time"|"datetime"|"number"|"relative", "of": E}`,
 //! `{"plural": E, "one": "# file", "other": "# files"}`, `{"not": E}`,
 //! `{"eq": [E, E]}`, `{"case": E, "cases": {"value": E}, "else": E}`. A string is text as is.
+//!
+//! `actionsDisabled` holds one entry for each of the node's named actions, in their order: true for a
+//! record that does not have the action, `null` for an action that every record has.
 //!
 //! A template node is a `view`, a `text`, an `icon` or an `image`. An icon's glyph (`{"v", "o", "f"}`, as the
 //! element's prop) may be bound, to a field that holds one or names it by number
@@ -276,6 +280,8 @@ pub struct TNode {
     pub bind_pixels: Option<Expr>,
     /// Whether the node is disabled: it takes no press, and assistive technology hears so.
     pub bind_disabled: Option<Expr>,
+    /// Whether a record is without each of the named actions, in the order of `props.actions`.
+    pub bind_actions_disabled: Vec<Option<Expr>>,
     pub styles: Vec<StyleCase>,
     /// Action number to report when the node is pressed.
     pub on_press: Option<u32>,
@@ -353,6 +359,10 @@ impl TNode {
             bind_filled: b("filled")?,
             bind_pixels: b("pixels")?,
             bind_disabled: b("disabled")?,
+            bind_actions_disabled: match w.bind.get("actionsDisabled").and_then(Value::as_array) {
+                Some(of) => of.iter().map(|e| if e.is_null() { Ok(None) } else { Expr::decode(e).map(Some) }).collect::<Result<_, _>>()?,
+                None => Vec::new(),
+            },
             styles,
             on_press: action("press"),
             on_long_press: action("longPress"),
@@ -392,6 +402,11 @@ impl TNode {
         }
         if let Some(e) = &self.bind_disabled {
             p.disabled = truthy(&e.eval(rec, now_ms));
+        }
+        for (action, e) in p.actions.iter_mut().zip(&self.bind_actions_disabled) {
+            if e.as_ref().is_some_and(|e| truthy(&e.eval(rec, now_ms))) {
+                *action = None;
+            }
         }
         if let Some(e) = &self.bind_expanded {
             // A field that is null or missing: the row does not expand (a leaf).

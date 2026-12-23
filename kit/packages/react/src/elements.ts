@@ -304,6 +304,8 @@ export interface ZoomEvent {
 export interface AccessibleAction {
   /** What it does, as it is read out: "Open". */
   readonly name: HostText;
+  /** It is not to be had now, and is not offered. In a list's row this may depend on a field. */
+  readonly isDisabled?: boolean;
   readonly onInvoke: () => void;
 }
 
