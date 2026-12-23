@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:37Z
+updated: 2026-12-23T08:08Z
 waiting: the owner
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
@@ -60,3 +60,7 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T07:37Z Shared useStandardFolders with T659. Dialogs plan to reuse this controller once integrated. The current binding matches Kit’s 7d5ea539c source. The two owner samples remain injected and unchanged.
   - Plan after approval. Check one sidebar destination when Documents and Downloads point to the same folder. Unknown should delay only optional preloads. A settled missing folder should give no shortcut or guessed destination.
   - Change a redirect while inside the old destination and check that the shortcut updates while the current location and Back history retain their exact keys. Cover nested byte names, literal names resembling escaped bytes and matching translations using the real location keys throughout.
+- 2026-12-23T08:06Z The account service candidate in T493 at 778c8ed7f writes XDG_PROJECTS_DIR. Our original T660 brief assumed there was no entry. Kit’s reader currently supplies only Documents and Downloads.
+  - Asked Kit and OS to align the reader and account behavior before wiring the sidebar. Old accounts must keep their existing folders. The current design samples stay in place.
+- 2026-12-23T08:08Z Kit accepted Projects in T689 after T660. A configured destination must exist within Home. A folder named Projects without a mapping stays visible in the ordinary listing. Staging the third binding separately from the live review.
+- 2026-12-23T08:08Z OS confirmed the reader rules. The T493 account fixture places Projects under the directory shown as Home, alongside Documents and Downloads. Reviewed that line at 778c8ed7f. The Files spec and Apps plan now reference T689.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:05Z
+updated: 2026-12-23T08:08Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -159,3 +159,9 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T08:03Z Checked the previous preview’s recorded process and found it inactive. Registered kit/t650-shared-panel, retained the old branch, and posted iteration 6. The entry drew with the existing 534e88374 module. No owner window was opened or closed.
 - 2026-12-23T08:05Z The next step is shared with T524. Pass one read-only file from the selected row to the viewer. Resolve the exact name from the listing and check that a thumbnail still belongs to the same file before displaying it.
   - This can be exercised on disposable files without decoding personal pictures or settling thumbnail retention. Kit has queued both immediate reopen checks in T102.
+- 2026-12-23T08:07Z Agreed the read-only trial with T524. A listed entry supplies its exact key. The caller will close the handle and can ask whether the path and open file are still current after decoding. This is separate from the active preview.
+  - Linux Node omits O_PATH. Testing the descriptor approach with generated fixtures and target header checks while Kit considers the shared interface. No decoding or new build.
+- 2026-12-23T08:08Z Kit has taken the regular-file operation in T690 alongside the rename in T641. Quick Look, thumbnails and Preview can pass its result to the same decoder in T681. Asked for exact names, a read-only handle and clear ownership through cancellation.
+  - The local file trial is solely for evidence. Keep it on disposable fixtures while Kit prepares the shared operation.
+- 2026-12-23T08:08Z Agreed on a small shared open-file type with Kit. T681 borrows it until completion, including cancellation. Quick Look closes the file it receives. The thumbnail caller checks whether the item is current and closes its own file.
+  - T690 still needs implementation and the Linux checks. The proposed macOS implementation has a weaker check for device replacement, so keep its fixtures disposable.
