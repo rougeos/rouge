@@ -18,9 +18,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
 
 ## Done when
 
-- [ ] A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
+- [x] A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
 - [ ] The owner has seen a real window whose chrome shows the wallpaper through, and said whether it is right
-- [ ] Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask
+- [x] Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask
 
 ## Log
 
@@ -336,3 +336,5 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The worst case the check records, on a hosted runner: 32 thin full-width materials each blurred every frame take a whole frame of 36 ms on the CPU painter and 168 ms on OpenGL ES over software GL. No real-GPU figure yet.
   - Both outside readers read the cut before it landed; the six fixes from their reading are in it. What is left is T608.
   - Next: the framework's half (the window prop and the style variant), on the renderer fork's new pin, which holds the opaque-region patch the coordinator read and pushed.
+- 2026-12-23T03:32Z checked: A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
+- 2026-12-23T03:32Z checked: Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask

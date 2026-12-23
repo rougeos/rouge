@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:30Z
+updated: 2026-12-23T03:32Z
 ---
 
 ## Goal
@@ -215,3 +215,8 @@ What is not known yet and comes first, as a short written design: where each val
   - Docs follow-up landed as f5e8a415.
   - Left of this task: the brightness (waits for the base's value), now playing from the player value (on main since 61507078), and the held key at the real tool's write speed, for the laptop's trial. The coordinator's own look at the pill is in progress.
 - 2026-12-23T03:30Z Step 3 started (now playing in the running bar, from player.current): branch kit/t555-now-playing from main at a8d638da. A design note goes to the coordinator before any build.
+- 2026-12-23T03:32Z Step 3 design note sent to the coordinator, before any build.
+  - Four places where the real data forces a difference: no artwork, no position, no spectrum, and buttons the player cannot use.
+  - Proposed for each: the placeholder square, the player's name in the panel's lower row, the level left out until step 4, and quieter unpressable buttons. All go behind a compare entry.
+  - Also proposed: the media keys act on the shown player.
+  - Waiting for the coordinator's rulings.
