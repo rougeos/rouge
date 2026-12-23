@@ -39,12 +39,13 @@ Each entry says what changed, and one of:
   is shown. A layout that a style can express stays a style, which is right in the same frame.
   - `{ width, height }` in points, of an element that the same component draws and names by `ref`. The
     component renders again when the size changes, and not for a move or a scroll.
-  - `undefined` in the first render: there is no layout yet. The real size comes one render later, so
-    the first frame is drawn without it. Always `undefined` in an off-screen picture.
+  - `undefined` means "not laid out yet" and nothing else. So it is in the first render; the real size
+    comes one render later, and the first frame is drawn without it. An off-screen picture is rendered
+    once, before its layout, so there it is always `undefined`.
   - `useViewSize(ref, { when: "settled" })` gives the first size at once, then a new one only after
     200 ms without a change: one request for a picture when the drag of a window's edge rests, not one
     a frame. The example is in [images.md](images.md), "A picture at the size it is shown".
-  - Hidden, it keeps the last size, with no render. It is a controller, so a canvas entry can give one
+  - A hidden element keeps its last size, with no render. It is a controller, so a canvas entry can give one
     with `fake(useViewSize, () => ({ width: 400, height: 300 }))`.
 
 - **Note. An app with no window open ends when its JavaScript thread ends** (T809;

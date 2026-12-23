@@ -31,14 +31,14 @@ const isSame = (a: ViewSize | undefined, b: ViewSize | undefined) => a?.width ==
  * const width = size && Math.round(size.width * scale);
  * ```
  *
- * - `undefined` in the first render, before there is a layout, and always in an off-screen
- *   picture. The real size follows in one more render.
+ * - `undefined` means one thing: not laid out yet. So it is in the first render, and the real size
+ *   follows in one more. An off-screen picture is rendered once, before its layout: always there.
  * - It is the size the layout gives, borders included: not where a motion is on its way there, and
  *   not in pixels, so another display's scale alone changes nothing. A move or a scroll is no
  *   change.
- * - Hidden (an `<Activity>`, the `hidden` class), it stays what it was, with no render; if it is
- *   another when shown again, that is a change. An element with no size at all, 0 by 0, counts as
- *   hidden.
+ * - A hidden element (an `<Activity>`, the `hidden` class) keeps its last size, with no render; if
+ *   it is another when shown again, that is a change. An element with no size at all, 0 by 0, counts
+ *   as hidden.
  * - At most one new size a frame, and only the newest for an app that is behind.
  */
 export const useViewSize = controller(function useViewSize(ref: RefObject<HostNode | null>, options?: ViewSizeOptions): ViewSize | undefined {
