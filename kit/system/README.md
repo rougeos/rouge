@@ -271,15 +271,18 @@ seconds.
 
 ### What a family costs at rest
 
-Measured on the remote build machine (aarch64), the helper alone, after 10 seconds with no
-wakeup:
+Measured on the remote build machine (aarch64), and `apps` in the workflow's arm64 unit job, the
+helper alone, after 10 seconds with no wakeup:
 
 | Family | Threads | Resident | Anonymous | Beside it |
 | --- | --- | --- | --- | --- |
 | `power` | 2 | 5.4 MB | 2.4 MB | nothing |
 | `sound`, a server of 122 objects (17 outputs and inputs) | 3 | 9.1 MB | 6.4 MB | its monitor, `pw-dump`: 6.9 MB, 2.6 MB anonymous |
 | `player`, two players on the bus (stand-ins) | 2 | 4.5 to 7.6 MB | 0.3 to 4.4 MB | nothing |
-| `apps`, a few folders of entries | 2 | 5.2 to 7.2 MB | 2.4 to 4.4 MB | nothing |
+| `apps`, five folders of entries beside the image's | 8 | 5.3 MB | 2.5 MB | nothing |
+
+The apps family has a thread a folder, asleep on its watch. Its folders are read again every five
+minutes: with 500 apps, 8.4 ms of a core each time.
 
 The player's figures are a helper started with two players there, one second after its first
 line: 5.6 MB and 2.4 MB on the remote build machine (aarch64), 7.6 MB and 4.4 MB in the workflow's
