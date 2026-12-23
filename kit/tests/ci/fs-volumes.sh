@@ -80,4 +80,5 @@ for fs in btrfs ext4; do
   check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 done
 echo "fs-volumes.sh: $((SECONDS - t0)) s, $failed failed"
+"$repo/kit/tests/ci/copy-count.sh" || true # The measurement of T847, on its branch only.
 exit "$failed"
