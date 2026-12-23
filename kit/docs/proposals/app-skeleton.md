@@ -632,7 +632,9 @@ nothing of ours runs that tool. `metadata` is the manifest.
 
 - **New in the declaration:** `kit.icon`, `kit.summary` and `kit.description`. The template gets
   all three.
-- **The same input gives the same bytes:** no date, lists sorted, modes 644 and 755. The
+- **The same input gives the same bytes:** no date, lists sorted, modes 644 and 755, and nothing
+  that follows from the folder the sources are in (the style compiler named its styles by a
+  module's whole path until this step compared two machines). The
   architecture is always named, never taken from the machine, and it changes only `metadata`. So
   the metainfo file has no release entry, which needs a date: that comes with publishing.
 
@@ -710,7 +712,8 @@ and 128), not from the metainfo file. Without it the app installs, and a store t
 source's catalogue shows nothing for it. The step does not write it: it needs a date, a version
 and PNG icons. The base system composes it when an app is published (T669), from this folder's
 metainfo file and SVG icon; so the step refuses an app without a name, a summary, a description
-or a square icon.
+or a square icon. `appstreamcli validate` (1.1.3) finds no error in the metainfo file and still
+ends with a failure, for one warning: it names no home page. The declaration has no word for one.
 
 ### What is verified and what is assumed about Flatpak
 

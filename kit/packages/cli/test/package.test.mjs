@@ -88,11 +88,13 @@ autodelete=false
   assert.deepEqual(readdirSync(join(PACKAGE, "files/share/licenses/com.rougeos.Sample")).sort(), ["icons", "react", "react-reconciler", "rouge", "scheduler", "tiwi"]);
 });
 
-test("the same input gives the same bytes, whatever the umask, and the architecture changes metadata alone", async () => {
+test("the same input gives the same bytes, whatever the umask and the folder, and the architecture changes metadata alone", async () => {
   const before = process.umask(0o077);
   let again;
   try { again = await packaged(SAMPLE); } finally { process.umask(before); }
   assert.deepEqual(contents(again), contents(PACKAGE));
+  // The same app in another folder: a compiled style was once named after its module's whole path.
+  assert.deepEqual(contents(await packaged(app())), contents(PACKAGE));
 
   const other = await packaged(SAMPLE, "aarch64");
   const [a, b] = [contents(PACKAGE), contents(other)];

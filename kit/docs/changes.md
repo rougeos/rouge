@@ -37,6 +37,7 @@ Each entry says what changed, and one of:
     folder). An app without them builds and starts as before.
   - A new app gets all three from the template, with a placeholder icon. Files has them too, with the
     same placeholder until its own drawing lands (T224).
+  - A production bundle (`kit-react build` too) no longer depends on the folder the sources are in.
   - A package is refused when `kit` holds a field that is not one, or asks for a permission: there
     is no word for one yet. **An app that will need one, the network included, says so in a task of
     area `kit`**, and the owner is asked.
