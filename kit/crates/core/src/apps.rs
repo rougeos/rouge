@@ -1707,7 +1707,7 @@ mod tests {
         w.app("flatpak", "org.a", "image/png;");
         let sent = Sent::new(Reply::Taken);
         let (request, places) = (Request::new(1), w.places());
-        let handing = Handing { request: &request, files: &[0], app: app("org.a"), places: &places };
+        let handing = Handing { request: &request, files: &[0], app: app("org.a"), is_in_front: false, places: &places };
         assert!(!handing.is_given_up());
         assert_eq!(request.give_up(), [Outcome::Canceled]);
         assert!(handing.is_given_up());
@@ -1715,7 +1715,7 @@ mod tests {
         assert_eq!(open_one(&png, None, &w.places(), &sent, &request), Outcome::Canceled);
         assert!(sent.lines().is_empty());
         let request = Request::new(1);
-        assert!(Handing { request: &request, files: &[0], app: app("org.a"), places: &places }.may_go());
+        assert!(Handing { request: &request, files: &[0], app: app("org.a"), is_in_front: false, places: &places }.may_go());
         assert_eq!(request.give_up(), [Outcome::NoAnswer(app("org.a"))]);
         // Answered already: that answer stays.
         let request = Request::new(1);
@@ -1726,7 +1726,7 @@ mod tests {
     #[test]
     fn a_file_that_did_not_arrive_can_be_given_up_again() {
         let (request, places) = (Request::new(1), World::new("again").places());
-        let handing = Handing { request: &request, files: &[0], app: app("org.a"), places: &places };
+        let handing = Handing { request: &request, files: &[0], app: app("org.a"), is_in_front: false, places: &places };
         assert!(handing.may_go());
         handing.did_not_arrive();
         assert!(!handing.is_given_up() && handing.may_go(), "it goes to the app's next process");
@@ -1738,7 +1738,7 @@ mod tests {
         assert_eq!((handing.variable("LANG"), handing.variable("HOME")), (Some("C".as_ref()), None));
         // Given up once it is known not to have arrived: in time.
         let request = Request::new(1);
-        let handing = Handing { request: &request, files: &[0], app: app("org.a"), places: &places };
+        let handing = Handing { request: &request, files: &[0], app: app("org.a"), is_in_front: false, places: &places };
         assert!(handing.may_go());
         handing.did_not_arrive();
         assert_eq!(request.give_up(), [Outcome::Canceled]);
