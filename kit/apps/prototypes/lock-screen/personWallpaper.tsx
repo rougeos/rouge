@@ -36,7 +36,6 @@ const Picture = tiwi.view`
   overflow-hidden
 `;
 
-// Blurred, the picture is drawn larger than the screen, so that its edges do not darken.
 const Inner = tiwi.view`
   absolute
 `;
@@ -55,10 +54,16 @@ export const PersonWallpaper: FC<PersonWallpaperProps> = props => {
   const seed = 3 + 5 * Math.max(0, USERS.findIndex(u => u.id === user.id));
   const m = isBlurred ? BLUR_MARGIN : 0;
 
+  // Blurred, a larger copy lies under the picture and reaches past the screen, so that its edges do
+  // not darken; the picture itself is the same one at the same place, sharp or blurred (a poster
+  // lays its blocks out by its size: drawn larger, they stood elsewhere).
   return (
     <Picture role="none" testID={`wallpaper-${user.id}`} style={{ abs: [0, 0], w, h }}>
       <Inner role="none" style={{ abs: [-m, -m], w: w + 2 * m, h: h + 2 * m, ...(isBlurred ? { blur: 40 } : {}) }}>
-        <Poster w={w + 2 * m} h={h + 2 * m} seed={seed} label="" />
+        {isBlurred ? <Poster w={w + 2 * m} h={h + 2 * m} seed={seed} label="" /> : null}
+        <Inner role="none" style={{ abs: [m, m], w, h }}>
+          <Poster w={w} h={h} seed={seed} label="" />
+        </Inner>
         <Wash role="none" style={{ abs: [0, 0], w: w + 2 * m, h: h + 2 * m, fill: user.color }} />
       </Inner>
     </Picture>
