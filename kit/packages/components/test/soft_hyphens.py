@@ -8,6 +8,8 @@ broken at one, and the line that ends there shows a hyphen.
   with one at the text's end, a mark before a space.
 - `....room.tight`, `....room.loose`: in a box one point too narrow for the word and its hyphen the
   word is cut without one, and in a box that has the room it has it.
+- `....clamp`: a text cut at its third line shows the hyphen of its second.
+- `....width`: made wide, the box shows the text on one line with no hyphen; narrow again, with it.
 - `....unbroken`: with room for all of it, a marked text is the same picture as one without marks.
 - `....said-whole`: a screen reader is given the text, and an accessibility label, without the marks.
 - `....copied-as-written`: selected and pasted into a field, the text still has its marks.
@@ -21,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, find, pointer, window_rect  # noqa: E402
+from kitapp import App, find, pointer, screenshot, window_rect  # noqa: E402
 from behaviour import check, click, failures, key, not_judged  # noqa: E402
 from truncate_middle import differing, is_inked  # noqa: E402
 import caret as C  # noqa: E402
@@ -34,7 +36,7 @@ IN_OPEN = 0x20
 
 
 def start(n, **env):
-    a = App(bundle=os.path.join(HERE, "app", "dist", "softHyphens.mjs"), size="800x760", n=n, env=env)
+    a = App(bundle=os.path.join(HERE, "app", "dist", "softHyphens.mjs"), size="800x900", n=n, env=env)
     a.wait_first_frame()
     a.wait_sockets()
     a.inspect.idle(5)
@@ -47,8 +49,8 @@ def picture(a, id):
     return C.read_png(p)
 
 
-def same(a, name, id):
-    got, want = picture(a, f"sh-{id}-box"), picture(a, f"sh-{id}-want-box")
+def same(a, name, id, want=None):
+    got, want = picture(a, f"sh-{id}-box"), picture(a, f"sh-{want or id}-want-box")
     d = differing(got, want)
     check(f"soft-hyphens.{name}", d == 0 and is_inked(want), {"pixels that differ": d, "size": got[:2], "want": want[:2]})
 
@@ -68,7 +70,8 @@ def copied(a):
         pointer("move", int(o["x"] + x + 1 + (w - 4) * i / 8), int(o["y"] + y + 6 + (h - 12) * i / 8))
     pointer("up")
     key("ctrl+c")
-    picture(a, "sh-read-box")
+    # As the display shows it, for a person to look at.
+    screenshot(a, os.path.join(SHOTS, "selected.png"))
     click(a, "sh-into")
     key("ctrl+v")
     end = time.time() + 5
@@ -126,7 +129,13 @@ def main():
         tree = a.tree()
         for c in CASES:
             same(a, f"lines.{c}", c)
+        same(a, "clamp", "clamp")
         same(a, "unbroken", "wide")
+        for step, want in (("narrow", "one"), ("wide", None), ("narrow-again", "one")):
+            if step != "narrow":
+                a.action("sh-width")
+                a.inspect.idle(5)
+            same(a, f"width.{step}", "width", want)
         said = {id: (find(tree, id) or {}).get("label") for id in ("sh-one", "sh-every", "sh-named")}
         want = {"sh-one": TEXT.replace(MARK, ""), "sh-every": TEXT.replace(MARK, ""), "sh-named": "Benannt"}
         check("soft-hyphens.said-whole", said == want, {k: ascii(v) for k, v in said.items()})

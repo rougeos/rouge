@@ -373,6 +373,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | behaviour `kept-size` | T565 |
 | Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, `10292ab3`, in the pin from `ebdc7cf0`): `El::tab_inserts`, with Ctrl+Tab as the way out | none on `main` yet: behaviour `document-tab` lands with the document text | T791 |
 | Assistive clients read native popups on Linux (`popup-accessibility.patch`, `ebdc7cf0`, tag `pin-2026-12-23f`): an adapter for each popup, and `PopupHost::accessibility_json`, `press_element` and `focus_element` for tools | behaviour `shell-menus` and `assistive` | T535 |
+| A line that ends at a soft hyphen draws a hyphen (`proposed/soft-hyphen-drawn.patch`, not in a pin yet) | behaviour `soft-hyphens` | T958 |
 
 ## Worth offering upstream
 
@@ -2272,6 +2273,25 @@ size.
 - **Tests**: none in the renderer. Behaviour `shell-menus` and `assistive`.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `ebdc7cf0` (tag `pin-2026-12-23f`), on `10292ab3`.
+
+### Text: a line that ends at a soft hyphen draws a hyphen (T958)
+
+- **What**: `proposed/soft-hyphen-drawn.patch`, against `ebdc7cf0`. A soft hyphen (U+00AD) was a place
+  where a line could end, and nothing was drawn there. The line now shows the hyphen of its text's font
+  (U+2010, else "-"), which has its room in the line's width. Where it has no room, that place is not
+  taken. The text and its offsets stay as they are.
+- **Also**: no fallback font is looked up for U+00AD, and names and spoken text are without it. A
+  field's text keeps it, because its offsets are counted in it.
+- **Why**: a long word of a translation is broken where the translator says, and reads as one word
+  (`docs/proposals/hyphens.md`).
+- **Cost**: a text with a mark is broken anew as a whole when it changes, where another is broken from
+  the change on; a text with a line that ends at a mark is kept twice in its shaped form.
+- **Not covered**: a justified paragraph breaks at its spaces only, as before; a text on one line or cut
+  with an ellipsis draws no hyphen.
+- **Tests**: none in the renderer. Behaviour `soft-hyphens`. Two changed places have no check, because
+  the framework does not offer them: balanced text (`pretty.rs`) and the least width of a text
+  (`min_content.rs`).
+- **Upstream**: a candidate.
 
 ## Open
 

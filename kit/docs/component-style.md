@@ -181,6 +181,11 @@ New text is written localized (D95, D217; how, in
   (`` closeLabel = t`Close` ``). Text outside a message is an error in the library and a warning
   in an app (`unwrappedLevel` in `packages/intl/src/transform.mjs`); a canvas entry and a test
   keep their own text.
+- **A long word in a translation is given its place to break** with a soft hyphen, written `\u00ad`
+  so that a review can see it: between the parts of a compound ("Wiederherstellungs\u00adpunkte"),
+  nowhere else, and only where the word is long for its place. The line that ends there shows a
+  hyphen; anywhere else nothing is drawn, and a screen reader hears the word whole. A button's label
+  stays on one line: one that does not fit is shortened.
 - **An id or a key is never made from what is shown**: `sourceOf(text)` gives a text's English
   as written, the same in every language (a menu's test id, a menu item's value).
 - **An app's own name is a message** (the owner, 2026-12-22, answering T170: "An app's name is a

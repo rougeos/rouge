@@ -6,10 +6,12 @@
 //   sh-line, sh-line-bare  "Wiederherstellungs" at its own width, with a hyphen and without.
 //   sh-tight, sh-loose     that word, marked, in boxes of the widths SH_TIGHT and SH_LOOSE.
 //   sh-wide, sh-wide-want  a marked text with room for all of it, and the text without marks.
+//   sh-width-box           a marked text in a box that the button sh-width makes wide and narrow.
+//   sh-clamp, sh-clamp-want  a marked text cut at its third line, and that line as text cut with "…".
 //   sh-read, sh-into       a text that can be selected, and a field to paste it into.
 // SH_ONLY=marked or plain draws one word alone, for the fonts it makes the renderer open.
-import type { FC, ReactNode } from "react";
-import { Text, TextInput } from "@rouge-kit/components";
+import { useState, type FC, type ReactNode } from "react";
+import { Button, TextInput } from "@rouge-kit/components";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -29,17 +31,18 @@ interface Case {
 
 const CASES: readonly Case[] = [
   { id: "one", text: "Keine Wiederherstellungs|punkte", want: ["Keine", `Wiederherstellungs${H}`, "punkte"] },
-  { id: "every", text: "Keine Wie|der|her|stel|lungs|punk|te", want: [`Keine Wiederher${H}`, "stellungspunkte"] },
+  { id: "every", text: "Keine Wie|der|her|stel|lungs|punk|te", want: [`Keine Wiederherstel${H}`, "lungspunkte"] },
   { id: "end", text: "Keine Wiederherstellungs|punkte", want: ["Keine", `Wiederherstellungs${H}`, "punkte"], align: "end" },
   { id: "center", text: "Keine Wiederherstellungs|punkte", want: ["Keine", `Wiederherstellungs${H}`, "punkte"], align: "center" },
   { id: "finnish", text: "Käyttöjärjestelmä|päivitykset", want: [`Käyttöjärjestelmä${H}`, "päivitykset"] },
   // Two marks in a row draw one hyphen, and one at the text's end none.
   { id: "two", text: "Keine Wiederherstellungs||punkte|", want: ["Keine", `Wiederherstellungs${H}`, "punkte"] },
-  // A space ends the line before the mark does.
-  { id: "space", text: "Alle Wiederherstellung| jetzt", want: ["Alle", "Wiederherstellung", "jetzt"] },
+  // The line ends at the space after the mark, not at the mark.
+  { id: "space", text: "Alle Wiederherstellung| jetzt", want: ["Alle Wiederherstellung", "jetzt"] },
 ];
 const TIGHT = Number(process.env.SH_TIGHT ?? 200);
 const LOOSE = Number(process.env.SH_LOOSE ?? 210);
+const MORE = "und noch viel mehr davon";
 const WORD = "Wiederherstellungs|punkte";
 
 //
@@ -95,6 +98,14 @@ const Title = tiwi.text`
   }}
 `;
 
+const Clamped = tiwi(Title)`
+  line-clamp-3
+`;
+
+const Cut = tiwi(Title)`
+  truncate
+`;
+
 const Read = tiwi(Title)`
   select-text
 `;
@@ -106,6 +117,8 @@ const Read = tiwi(Title)`
 const Page: FC<PageProps> = ({ children }) => <Sheet>{children}</Sheet>;
 
 const App: FC = () => {
+  const [isWide, setIsWide] = useState(false);
+
   if (process.env.SH_ONLY) {
     return (
       <Page>
@@ -142,7 +155,16 @@ const App: FC = () => {
         <Box testID="sh-loose-want-box" style={{ w: LOOSE }}><Title>{`Wiederherstellungs${H}`}</Title><Title>punkte</Title></Box>
         <Box testID="sh-read-box"><Read testID="sh-read">{mark(CASES[0]!.text)}</Read></Box>
         <Box><TextInput label="Into" defaultValue="" testID="sh-into" onChange={text => console.error(`sh-into: ${JSON.stringify(text)}`)} /></Box>
-        <Text testID="sh-named" accessibilityLabel={mark("Be|nannt")}>x</Text>
+        <Box testID="sh-clamp-box"><Clamped testID="sh-clamp">{mark(`${CASES[0]!.text} ${MORE}`)}</Clamped></Box>
+        <Box testID="sh-clamp-want-box">
+          <Title>Keine</Title>
+          <Title>{`Wiederherstellungs${H}`}</Title>
+          <Cut>{`punkte ${MORE}`}</Cut>
+        </Box>
+        <Box testID="sh-width-box" style={{ w: isWide ? 320 : 220 }}><Title>{mark(CASES[0]!.text)}</Title></Box>
+        <Box testID="sh-width-want-box" style={{ w: 320 }}><Title>{CASES[0]!.text.replaceAll("|", "")}</Title></Box>
+        <Button testID="sh-width" onPress={() => setIsWide(is => !is)}>Width</Button>
+        <Title testID="sh-named" aria-label={mark("Be|nannt")}>x</Title>
       </Column>
     </Page>
   );
