@@ -5,8 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:26Z
-blocked: Waiting on a Linux Kit module with T641 to exercise the byte file, folder and concurrent collision cases. No native build was started.
+updated: 2026-12-23T07:43Z
 parent: T117
 ---
 
@@ -69,3 +68,8 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
 - 2026-12-23T07:16Z blocked: Waiting on a Linux Kit module with T641 to exercise the byte file, folder and concurrent collision cases. No native build was started.
 - 2026-12-23T07:26Z Reviewed 15ecbbe37 and the two local logs. Linux arm64 passed 24 and skipped three native cases. macOS passed 18 and skipped nine Linux cases. T641 updated its same-name behavior at 4c0823d3c. The exported TypeScript contract has not changed. Asked Kit about a matching module to exercise the remaining checks.
 - 2026-12-23T07:26Z The remote Kit builds produce no reusable module. Kit will send the verified head once its Linux check is complete. T634 handles accepting an unchanged name before calling the filesystem. A case-only edit remains a rename.
+- 2026-12-23T07:42Z unblocked: Kit’s 4c0823d3c passed its 12 Linux arm64 package checks through the native module. Run the three additional Files cases in one focused remote job while Kit owns the hosted run and landing.
+- 2026-12-23T07:42Z Kit updated the candidate to db282428f in message 4274. Using that head for one targeted Linux job on the operation branch. The TypeScript contract remains the same.
+- 2026-12-23T07:43Z Integrated T641 db282428f on the Files operations branch in signed commit 736028b32. Its difference from the Kit candidate is limited to the Files cache, tests and package declaration. The focused typecheck and whitespace checks passed.
+  - The pushed branch matched the signed head. Remote job 20261223-074305-4b8f started at 07:43:05 UTC to exercise the three real operations with disposable Linux fixtures. No hosted workflow was requested.
+- 2026-12-23T07:43Z The first status read at 07:43 UTC put this run seventh of seven in the queue. The remote job uses the container’s temporary storage to preserve non-UTF-8 names, with cleanup on exit.

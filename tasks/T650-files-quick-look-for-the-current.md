@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:38Z
+updated: 2026-12-23T07:43Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-files-quick-look: Quick Look
@@ -124,3 +124,5 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T07:36Z Reviewed OS’s T675 proposal at 78437a227 with the Preview agent. Quick Look can ask once for a picture at the panel size and get its original dimensions, page count and pixels. No separate metadata request is needed. Switching rows cancels the old request.
   - Asked Kit to confirm who supplies the shared JS call and OS to measure a foreground picture while thumbnails run. The quoted 55 ms for a reduced JPEG is an estimate. The helper has not been built.
 - 2026-12-23T07:38Z Kit created T681 for the shared call with a file handle, page, target, cancellation and decoded pixels. Use 1040 × 650 physical pixels at 2× for the current Files and dialog samples. A 2080 × 1300 measurement is a separate larger case.
+- 2026-12-23T07:43Z T675 measured a 24-megapixel JPEG at 975 × 650 on an idle x86_64 machine. Reduced decoding took 92 ms including sandbox startup, compared with 232 ms through the general library. Progressive JPEG took 232 ms and AVIF 261 ms.
+  - That leaves only 8 ms of the 100 ms goal for the rest of the ordinary JPEG path. Still needed are the call from JS, concurrent thumbnails, delivery and the first displayed frame. Show the matching thumbnail or a file icon until the right picture arrives.

@@ -22,10 +22,10 @@ Quick Look comes first. Try it with the three sample pictures in T650. T634 show
 
 ## In progress
 
-- In T634 the Files actions agent made Return on an unchanged name finish editing. Selecting just the name before the extension is next. The operations agent checked folder creation against conflicting names and changed parents on Linux. Real renames still need Kit T641.
+- In T634, Return on an unchanged name finishes editing. I checked the selection in six focused offscreen views. In `Book list.txt`, typing would replace `Book list`. The Files actions agent has queued the Linux rename checks (T635) and started the Open With controller (T644).
 - The Preview agent showed five generated thumbnails and a fallback icon in the list (T524, T642). The sidebar sample follows a redirected Downloads folder (T658). Kit is checking how to read those paths from an account (T660).
 - The Files actions agent showed Quick Look in the browser (T650) and in a dialog to attach a picture to a sample Mail draft (T659). Save asks before replacing a name. These designs use sample files. Kit will try two callers and a stalled browser with the portal (T625).
-- The Preview agent is comparing image sizes and title spacing (T643). OS is designing a shared decoder for Quick Look, thumbnails and Preview (T675). A full 24-megapixel JPEG took 131 to 144 ms on x86_64. The next measurement is at the panel’s size, aiming for 100 ms to the first picture.
+- The Preview agent is comparing image sizes and title spacing (T643). OS is designing a shared decoder for Quick Look, thumbnails and Preview (T675). In the x86_64 trial a 24-megapixel JPEG reduced to 975 × 650 took 92 ms with sandbox startup. A progressive JPEG took 232 ms and AVIF took 261 ms. The goal is 100 ms to a visible picture. Drawing and the call from Files still need measuring.
 
 ## Decided
 

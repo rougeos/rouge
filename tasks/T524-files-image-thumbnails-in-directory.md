@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T07:38Z
+updated: 2026-12-23T07:43Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -112,3 +112,10 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T07:37Z The owner question on sign-out and backups is T682. Keep the first design in memory. Try a 32 MiB cap only as an estimate for persistent cache sizing. Reject stale results on replacement, deletion or access loss. Kit T681 covers the shared decoder call.
 - 2026-12-23T07:38Z Kit confirmed T681 keeps the caller’s file open and a canceled request settles only after its helper exits. Files can compare the open file with the current path before closing it and keep the queue slot occupied until the helper is gone.
   - The current two slots are per window. A process-wide limit for multiple windows belongs in Files if needed. T682 holds the retention question. No real images or stored cache in this design round.
+- 2026-12-23T07:39Z Trying a process-wide limit in the isolated queue. Two Files windows and a dialog will share the same generated decoder budget. Check a busy list, delayed cancellation and an independent foreground request. The owner sample stays unchanged.
+- 2026-12-23T07:42Z Local ce101448a shares two adjustable background slots across Files listings. Each waiting listing gets one turn before it goes to the back, regardless of scrolling. Closing retires its waiting rows but keeps active slots occupied until those jobs settle.
+  - All seven isolated queue checks and the focused Files type check passed. Simulated two windows and a dialog. With a single slot and 40 scroll updates in one window, both other lists took a turn before it got another.
+  - In a separate generated-data trial, a direct foreground picture request completed while the two background slots remained occupied. Only after the canceled window’s request settled did the dialog start. This checks the intended call pattern. T681, the live helper and actual multi-window integration still need verification.
+  - No disk cache, owner sample edits, push or workflow.
+- 2026-12-23T07:43Z Reviewed ce101448a. The in-memory queue shares two slots between listings. In the cancellation example a dialog must wait for a closed window’s request to finish. In the one-slot example the busy listing still gets its queued turn, then both newcomers run before its next turn.
+  - The seven queue checks used generated inputs. Quick Look will call T681 directly. The 100 ms target with real images and thumbnails competing still needs measurement.
