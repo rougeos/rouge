@@ -5,6 +5,7 @@
 //! Decoding runs on the caller's thread (for React, the JavaScript thread), so the thread that
 //! draws never parses anything.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -12,6 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::NodeId;
 use crate::styles::{Drawing, StyleTable};
+use crate::system_menu::SystemMenu;
 
 /// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
 /// text instance).
@@ -571,6 +573,10 @@ pub enum Event {
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
     Pointer { id: NodeId, x: f32, y: f32 },
+    /// The menu the system showed for the [`Request::SystemMenu`] numbered `id` is gone: `value`
+    /// is the chosen item's, or null when nothing was chosen. Sent once for each such request.
+    #[serde(rename = "system-menu-closed")]
+    SystemMenuClosed { id: u64, value: Option<String> },
 }
 
 impl Event {
@@ -595,7 +601,9 @@ pub enum Request {
     Appearance { dark: Option<bool> },
     /// The app's language as a BCP 47 tag (D217), for the whole process: the text engine shapes
     /// and falls back in it (Han's regional forms, a script's own font). `None`: no language.
-    Language { tag: Option<String> },
+    /// `words` are that language's, by name, for the menus we do not draw (a text field's own, on
+    /// macOS): `cut`, `copy`, `paste`, `learnSpelling`, `noGuesses`. One left out stays English.
+    Language { tag: Option<String>, words: HashMap<String, String> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
@@ -608,6 +616,12 @@ pub enum Request {
     /// batches sent before this request are applied, so that the window's first frame draws
     /// them: `{"op":"window","open":true}`. An error for any other app.
     Window { open: bool },
+    /// Whether the system shows this app's menus: when it does, the interface asks for each with
+    /// `SystemMenu` instead of drawing it. The same for the life of the process.
+    SystemMenus,
+    /// Opens a menu shown by the system, numbered `id` by the interface; answered by one
+    /// [`Event::SystemMenuClosed`]. An error where the system shows none.
+    SystemMenu { id: u64, menu: SystemMenu },
     /// A token that lets a program the app starts now bring its window forward, for the person's
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
     /// [`Event::ActivationToken`] with the same number.
@@ -624,11 +638,19 @@ impl Request {
             "scroll" => Request::Scroll { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
-            "language" => Request::Language { tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string) },
+            "language" => Request::Language {
+                tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string),
+                words: v.get("words").and_then(Value::as_object).into_iter().flatten().filter_map(|(k, w)| Some((k.clone(), w.as_str()?.to_string()))).collect(),
+            },
             "marks" => Request::Marks,
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "system-menus" => Request::SystemMenus,
+            "system-menu" => Request::SystemMenu {
+                id: v.get("id").and_then(Value::as_u64).ok_or("system-menu: `id` must be a number")?,
+                menu: SystemMenu::decode(&v)?,
             },
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,

@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. On a Mac, an app's menus are the Mac's own** (T624;
+  [proposals/system-menus.md](proposals/system-menus.md)). Menu, ContextMenu and Select open as the
+  system's menus, with their icons, checks, shortcuts, submenus and red for a destructive item.
+  - No prop changes, and Linux draws our menus as before. So does the canvas on a Mac.
+  - A menu shows its entries as they were when it opened, and the app cannot close it. `align`
+    has no effect on it: it opens at its button's start.
+  - The inspect interface does not see such a menu. A check that opens one on a Mac starts the app
+    with `KIT_SYSTEM_MENUS=0`.
+  - A right-click in a text field opens the system's menu there too, with the app's own words.
+
 - **Note. On Linux a window's `inactive:` look follows the desktop's word, not the keyboard**
   (T593; [backend.md](backend.md), "The active look"). Nothing to change in an app.
   - A window that opens behind another is drawn inactive once it is shown. Before, it was drawn
