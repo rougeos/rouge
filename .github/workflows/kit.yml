@@ -75,6 +75,8 @@ jobs:
         rustc --version
     - name: Patch the renderer and build the native module
       id: build
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: kit/tests/ci/mac-trial build
     - name: Run the parts
       run: kit/tests/ci/mac-trial check

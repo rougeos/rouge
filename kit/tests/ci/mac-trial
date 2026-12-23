@@ -42,6 +42,15 @@ patch_renderer() {
 }
 
 build() {
+  # `module_run=ID` in the list: the module an earlier trial built from the same sources and patches,
+  # for a head that changes only a check. No renderer is built.
+  if [ -n "${module_run:-}" ]; then
+    mkdir -p "$(dirname "$addon")" "$logs/module"
+    gh run download "$module_run" -R "$GITHUB_REPOSITORY" -n kit-mac-trial-module -D "$logs/module"
+    mv "$logs/module/$(basename "$addon")" "$addon"; chmod +x "$addon"
+    say "the module of run $module_run: $(shasum -a 256 "$addon" | cut -c1-16)"
+    return
+  fi
   patch_renderer
   local t code=0; t=$(date +%s)
   CARGO_BUILD_JOBS=3 "$kit/crates/node-host/build-addon.sh" >"$logs/macos.log" 2>&1 || code=$?
