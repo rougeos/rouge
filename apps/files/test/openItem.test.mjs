@@ -201,8 +201,8 @@ test("Kit lists exact paths, keeps the source of a default and permits opening o
   const choice = { kind: "needsChoice", apps: [imageApp], reason: "choicesUnreadable", fileKind: "image/png" };
   const host = {
     OpenRequest: class {},
-    appsForFile: t.mock.fn(async () => apps),
-    openFile: t.mock.fn(async (_, id) => id ? { kind: "delivered", app: imageApp } : choice),
+    appsForFiles: t.mock.fn(async () => [apps]),
+    openFiles: t.mock.fn(async (_, id) => [id ? { kind: "delivered", app: imageApp } : choice]),
   };
   globalThis.__kitHost = host;
   t.after(() => { globalThis.__kitHost = {}; });
@@ -213,21 +213,21 @@ test("Kit lists exact paths, keeps the source of a default and permits opening o
     apps.defaultFrom = source;
     await act(() => browser.current.listApps());
     assert.equal(browser.current.state.defaultFrom, source);
-    assert.deepEqual(host.appsForFile.mock.calls.at(-1).arguments[0], bytes);
+    assert.deepEqual(host.appsForFiles.mock.calls.at(-1).arguments[0], [bytes]);
     await act(() => browser.current.cancel());
   }
-  assert.equal(host.openFile.mock.callCount(), 0);
+  assert.equal(host.openFiles.mock.callCount(), 0);
   await act(() => browser.current.open());
   assert.deepEqual(browser.current.state, choice);
   await act(() => browser.current.openWith(imageApp.id));
   assert.equal(browser.current.state.kind, "delivered");
-  assert.deepEqual(host.openFile.mock.calls.map(call => call.arguments.slice(0, 2)), [
-    [bytes, undefined], [bytes, imageApp.id],
+  assert.deepEqual(host.openFiles.mock.calls.map(call => call.arguments.slice(0, 2)), [
+    [[bytes], undefined], [[bytes], imageApp.id],
   ]);
   await browser.select({ kind: "file", name: raw.label }, "Pictures/\\xFF/\\xFF");
   await act(() => browser.current.listApps());
   const literal = Buffer.from(join(dir, "Pictures", "\\xFF", "\\xFF", raw.label));
-  assert.deepEqual(host.appsForFile.mock.calls.at(-1).arguments[0], literal);
+  assert.deepEqual(host.appsForFiles.mock.calls.at(-1).arguments[0], [literal]);
 });
 
 test("file open rejects malformed parent and leaf keys before handing a path to Kit", async t => {
@@ -244,7 +244,7 @@ test("file open rejects malformed parent and leaf keys before handing a path to 
 
 test("Kit reports a failed start once and the next selection clears it", async t => {
   const failed = { kind: "startFailed", app: imageApp };
-  const host = { OpenRequest: class {}, openFile: t.mock.fn(async () => failed) };
+  const host = { OpenRequest: class {}, openFiles: t.mock.fn(async () => [failed]) };
   globalThis.__kitHost = host;
   t.after(() => { globalThis.__kitHost = {}; });
   const browser = await openController(t);
@@ -252,15 +252,17 @@ test("Kit reports a failed start once and the next selection clears it", async t
   assert.deepEqual(browser.current.state, failed);
   await browser.select({ ...image, name: "another.png" });
   assert.equal(browser.current.state, undefined);
-  assert.equal(host.openFile.mock.callCount(), 1);
+  assert.equal(host.openFiles.mock.callCount(), 1);
 });
 
 test("Kit distinguishes an aborted request before handoff from one that may have been delivered", async t => {
   let delivered;
   const late = Promise.withResolvers();
   const host = {
-    OpenRequest: class { giveUp() { return delivered; } },
-    openFile: t.mock.fn(() => late.promise),
+    OpenRequest: class {
+      giveUp() { return [delivered ? { kind: "noAnswer", app: delivered } : { kind: "canceled" }]; }
+    },
+    openFiles: t.mock.fn(() => late.promise),
   };
   globalThis.__kitHost = host;
   t.after(() => { globalThis.__kitHost = {}; });
@@ -273,10 +275,10 @@ test("Kit distinguishes an aborted request before handoff from one that may have
     });
     assert.equal(browser.current.state.kind, delivered ? "noAnswer" : "canceled");
   }
-  await act(() => { late.resolve({ kind: "delivered", app: imageApp }); });
+  await act(() => { late.resolve([{ kind: "delivered", app: imageApp }]); });
   assert.equal(browser.current.state.kind, "noAnswer");
   await act(() => browser.current.open());
-  assert.equal(host.openFile.mock.callCount(), 2);
+  assert.equal(host.openFiles.mock.callCount(), 2);
 });
 
 test("a dismissed chooser cannot accept or cancel a later choice for the same row", async t => {
@@ -302,8 +304,8 @@ test("a temporary folder refusal keeps the row and offers no apps, copy or autom
   const refused = { kind: "refused", reason: "temporaryFolder" };
   const host = {
     OpenRequest: class {},
-    appsForFile: t.mock.fn(async () => refused),
-    openFile: t.mock.fn(async () => refused),
+    appsForFiles: t.mock.fn(async () => [refused]),
+    openFiles: t.mock.fn(async () => [refused]),
     copyWithoutReplacing: t.mock.fn(),
   };
   globalThis.__kitHost = host;
@@ -318,8 +320,8 @@ test("a temporary folder refusal keeps the row and offers no apps, copy or autom
   await browser.select(image, "Pictures");
   assert.deepEqual(browser.current.state, refused);
   assert.equal(browser.current.canOpen, true);
-  assert.deepEqual(host.openFile.mock.calls.map(call => call.arguments.slice(0, 2)), [[expected, undefined]]);
-  assert.deepEqual(host.appsForFile.mock.calls.map(call => call.arguments), [[expected]]);
+  assert.deepEqual(host.openFiles.mock.calls.map(call => call.arguments.slice(0, 2)), [[[expected], undefined]]);
+  assert.deepEqual(host.appsForFiles.mock.calls.map(call => call.arguments), [[[expected]]]);
   assert.equal(host.copyWithoutReplacing.mock.callCount(), 0);
   await browser.select({ ...image, name: "other.png" }, "Pictures");
   assert.equal(browser.current.state, undefined);
@@ -330,7 +332,7 @@ test("a single noDefault option still needs a choice, and a later temporary refu
   const refused = { kind: "refused", reason: "temporaryFolder" };
   const host = {
     OpenRequest: class {},
-    openFile: t.mock.fn(async (_, id) => id ? refused : choice),
+    openFiles: t.mock.fn(async (_, id) => [id ? refused : choice]),
     copyWithoutReplacing: t.mock.fn(),
   };
   globalThis.__kitHost = host;
@@ -340,15 +342,15 @@ test("a single noDefault option still needs a choice, and a later temporary refu
   assert.deepEqual(browser.current.state, choice);
   assert.equal(browser.current.canOpen, false);
   await act(() => browser.current.open());
-  assert.equal(host.openFile.mock.callCount(), 1);
+  assert.equal(host.openFiles.mock.callCount(), 1);
   const chooser = browser.current;
   await act(() => chooser.openWith(imageApp.id));
   await act(() => chooser.openWith(imageApp.id));
   await browser.select(image);
   assert.deepEqual(browser.current.state, refused);
   const expected = Buffer.from(join(dir, image.name));
-  assert.deepEqual(host.openFile.mock.calls.map(call => call.arguments.slice(0, 2)), [
-    [expected, undefined], [expected, imageApp.id],
+  assert.deepEqual(host.openFiles.mock.calls.map(call => call.arguments.slice(0, 2)), [
+    [[expected], undefined], [[expected], imageApp.id],
   ]);
   assert.equal(host.copyWithoutReplacing.mock.callCount(), 0);
 });
