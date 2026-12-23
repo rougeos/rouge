@@ -24,9 +24,9 @@ there. No request can change them, so they hold for the client's whole life.
 - **A client without a context** is a person's program. That is right for Files, Settings and a terminal, and wrong
   for an app that reached the ordinary socket. Section 4 closes those ways.
 
-The library leaves three things to us: hiding the manager from apps, judging the facts (a missing, overlong or
-malformed id is no id, and the client is still an app), and surviving a failed accept, which today would end the event
-loop and the session.
+The library leaves two things to us: hiding the manager from apps, and judging the facts (a missing, overlong or
+malformed id is no id, and the client is still an app). The sockets are taken from by our own source, one for all of
+them.
 
 ## 2. The table of globals
 
@@ -82,12 +82,18 @@ What would change:
    an app could make a new surface for each frame and time that.
 3. **A missing hardware time** is counted on from the last refresh, never "now". The headless backend does the same.
 
-What stays, for the coordinator to accept or not:
+This changes the pacing of every app, ours included. So it is a commit of its own, with the frame bench before and after
+(dropped frames, press to frame).
 
-- **A refresh missed because of a blur** shows to every app. T530's limits bound it. The CPU blur's own loops do the
-  same work whatever the pixels are, so its time tells how much was blurred and not what. For a graphics card that is not known.
-- **Any reply.** The compositor is one thread: while the CPU painter blurs, replies wait, and an app can time them. Only a
-  blur on its own thread would close that.
+What stays, accepted by the kit coordinator:
+
+- **A refresh missed because of a blur** shows to every app. T530's limits bound it.
+- **Any reply.** The compositor is one thread: while the CPU painter blurs, replies wait, and an app can time them.
+
+Both tell when something behind changed and how large the area was, which is what the owner accepted. They do not tell
+what is there: the CPU blur's own loops do the same work whatever the pixels are. For a graphics card that is not known.
+It would have to be measured on real hardware: one blur's time over flat, busy and noisy pictures of the same size, on
+each maker's card.
 
 ## 4. The task for area `os`
 
