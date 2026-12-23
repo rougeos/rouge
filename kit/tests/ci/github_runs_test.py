@@ -54,6 +54,8 @@ class Clock:
             self.turn.notify_all()
 
     def sleep(self, seconds):
+        if seconds <= 0:
+            return  # it goes on at once: counted as asleep, the clock would move under its call
         with self.turn:
             until = self.now + seconds
             self.sleepers.append(until)
