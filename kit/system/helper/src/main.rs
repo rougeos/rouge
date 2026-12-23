@@ -1,7 +1,7 @@
 //! `kit-system FAMILY`: the framework's helper for system values (kit/system/README.md, D228).
 //!
 //! The app's package (`@rouge-kit/system`) starts it at the first watch of a value of FAMILY and
-//! reads its standard output as lines of JSON: first `{"protocol":1,"family":"…"}`, then a line
+//! reads its standard output as lines of JSON: first `{"family":"…","protocol":1}`, then a line
 //! for a source each time what it holds changes. A write to a source comes as a line on its
 //! standard input. It ends when its standard input is closed (the app ended, or watches nothing
 //! of the family any more), or when a write to its output fails.

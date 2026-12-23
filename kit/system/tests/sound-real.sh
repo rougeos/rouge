@@ -25,13 +25,20 @@ export SPA_PLUGIN_DIR=$R/usr/lib64/spa-0.2 PIPEWIRE_MODULE_DIR=$R/usr/lib64/pipe
 export WIREPLUMBER_MODULE_DIR=$(ls -d "$R"/usr/lib64/wireplumber-0.* | head -1)
 export KIT_SYSTEM_TOOLS=$R/usr/bin
 rm -rf "$W/pwconf"; cp -r "$R/usr/share/pipewire" "$W/pwconf"; mkdir -p "$W/pwconf/pipewire.conf.d"
-cat > "$W/pwconf/pipewire.conf.d/null.conf" <<'CONF'
-context.objects = [
-  { factory = adapter
-    args = { factory.name = support.null-audio-sink node.name = "null-speakers" node.description = "Speakers"
-             media.class = Audio/Sink audio.position = [ FL FR ] monitor.channel-volumes = true } }
-]
-CONF
+# The output the check reads, and enough other outputs and inputs for a server of a desktop's
+# size (its memory is measured with them).
+{
+  echo 'context.objects = ['
+  echo '  { factory = adapter args = { factory.name = support.null-audio-sink node.name = "null-speakers" node.description = "Speakers"'
+  echo '      media.class = Audio/Sink audio.position = [ FL FR ] monitor.channel-volumes = true priority.session = 3000 } }'
+  for i in $(seq 8); do
+    echo "  { factory = adapter args = { factory.name = support.null-audio-sink node.name = \"spare-out-$i\" node.description = \"Spare $i\""
+    echo "      media.class = Audio/Sink audio.position = [ FL FR ] priority.session = 100 } }"
+    echo "  { factory = adapter args = { factory.name = support.null-audio-sink node.name = \"spare-in-$i\" node.description = \"Spare input $i\""
+    echo "      media.class = Audio/Source/Virtual audio.position = [ FL FR ] priority.session = 100 } }"
+  done
+  echo ']'
+} > "$W/pwconf/pipewire.conf.d/null.conf"
 echo "INFO sound-real: $(pw-dump --version 2>&1 | grep -m1 Linked), $(uname -m)"
 python3 "$kit/system/tests/sound-real.py" "$kit/system/target/release/kit-system"
 code=$?
