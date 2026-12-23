@@ -29,6 +29,19 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. `kit-react package`: the folder an app's Flatpak is made from** (T656, D402, D406;
+  [making-an-app.md](making-an-app.md#packaging-it)). It builds the app, writes the folder from the
+  app's `package.json` and checks it. It installs and signs nothing.
+  - Three new fields of the declaration, needed only by a package: `kit.summary` (one line),
+    `kit.description` (a few sentences) and `kit.icon` (one square SVG drawing in the app's
+    folder). An app without them builds and starts as before.
+  - A new app gets all three from the template, with a placeholder icon. Files has them too, with the
+    same placeholder until its own drawing lands (T224).
+  - A production bundle (`kit-react build` too) no longer depends on the folder the sources are in.
+  - A package is refused when `kit` holds a field that is not one, or asks for a permission: there
+    is no word for one yet. **An app that will need one, the network included, says so in a task of
+    area `kit`**, and the owner is asked.
+
 - **Note. A picture shown twice stays when one of the two goes** (T102). Two `Image`s with the same
   `bytes` array share them. When one that had rendered more than once was removed, the other lost
   them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
