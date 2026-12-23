@@ -131,8 +131,8 @@ For the design rounds, with what I would draw first:
 - **The list of shortcuts** is the same panel opened by another key: the app's commands under its menus' titles,
   then the desktop's own. The field searches both, and Return runs the one selected.
 - **The desktop's own shortcuts** come from the compositor, which acts on them, so the list cannot be wrong.
-- **A checked command** shows its check in place of its shortcut in the launcher, as in our menus, which never have both on a
-  row. The list of shortcuts shows the shortcut. Picking it does what the menu does.
+- **A checked command** shows its check before its shortcut in the launcher, which has the room a menu has not. The shortcut
+  is always there, in both places: they teach it. Picking the command does what the menu does.
 - **A disabled command** is dimmed in the list of shortcuts, and Return does nothing on it. In the launcher it is left out (question 3).
 
 ## Bounds
