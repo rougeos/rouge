@@ -111,6 +111,53 @@ window, on an active one too. No glyph under the pointer, no press, and announce
   disabled unless the app handles it, and nothing public ends the app. `role("close")` is the same
   for its window. This gives both roles their handler and exports `quit()`.
 
+## The first work, just as the app quits (T1055)
+
+**Status: for the apps coordinator's yes.** With nothing set, a quit is accepted at once. Until the app
+hears of it (`onClosing`), it can still start its first work, which the end then cuts short. So the
+announcement gets an answer:
+
+```ts
+/** Whether the app may start it: false once the app is quitting, and then nothing is kept. */
+export function setUnfinishedWork(work: UnfinishedWork | undefined): boolean;
+```
+
+```ts
+if (!setUnfinishedWork({ summary, onQuitRequest })) return; // The app is quitting: start nothing.
+startTransfer();
+```
+
+- **The answer is there when the call returns.** No promise, so no older answer can be taken for a
+  newer job's: a job canceled and its line cleared, then a new one with the same summary, is a call of
+  its own with its own answer.
+- **One place decides:** one lock on the host's side, which holds what is under way and whether a quit
+  was accepted.
+  - The work came first: the app may start, and the quit is held (`onQuitRequest`), as today.
+  - The quit came first: false. The app starts nothing, and `onClosing` follows.
+- **Every call with work asks,** the same summary too, so a second job is not started in an app that is
+  ending. A false leaves what was set before as it was. `undefined` always gives true.
+- **A quit that is held was never accepted.** When the person cancels the question, the next
+  announcement gets its yes.
+- Also false: after the app's own `quit()`, and once SIGTERM has asked the app to end.
+- Not a quit, so still true: the close of the window of an app that runs without one.
+- Nobody is asked, as today: force quit, and the second Quit of an app that is stuck.
+
+**(R)** The order, as the code has it:
+
+1. The app's call goes from its worker straight into the backend and comes back with the result; it does
+   not wait for the drawing thread. It is also how it works with the app's code on that thread.
+2. Quit from a menu, a Mac's Quit, its Dock and its log out all come to one function on the drawing
+   thread, `holds_quit` (`unfinished.rs`). So does the close of the one window of an app that ends with
+   it, on both systems (`close_requested`, `closing.rs`). Today it reads "no work" and lets go of the
+   lock before the quit is noted anywhere: that is the gap. The answer and the note become one step.
+3. Nothing takes an accepted quit back: the renderer can cancel one, and we never ask it to.
+4. The close of a kept app's window does not come to that function, and the renderer does not ask about
+   a quit there.
+
+**The check** holds the backend between the accepted quit and the closing it sends, and has the app
+announce its first work there and start it if it may: a file appears without the repair, and none with
+it. Then the other rows above.
+
 ## The session's end
 
 What T859 settled stands. The parts, with who does each:
