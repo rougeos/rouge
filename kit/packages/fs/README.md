@@ -104,7 +104,7 @@ Only `moved` changed anything:
   refused. If they change in that moment, the reason can be the wrong one; nothing was moved.
 - The same folder given twice is a rename, and answers as one.
 
-## `copyWithoutReplacing(from, to, { signal, onProgress })`
+## `copyWithoutReplacing(from, to, { item, signal, onProgress })`
 
 Copies one regular file to another open folder, only if its name is free there, with a count to show
 and a way to stop.
@@ -128,6 +128,9 @@ const result = await copyWithoutReplacing(
   `isShared` is true, `completedBytes` is 0 and `onProgress` is not called. Show no speed.
 - **Each copy has a thread of its own**, so a long one does not hold up the app's other file work. How
   many run at once is the app's choice.
+- **Given `item`**, the identity `identifyEntries` gave, only that file is copied: another one that has
+  come under the name is `otherItem`, and so is one that nothing proves. What is compared is the file
+  that was opened, so what is copied is what was compared, whatever happens to the name meanwhile.
 - Its permissions and its modification date come with it, where the volume can hold them. Not kept
   today: extended attributes, and the holes of a sparse file, which take their full size.
 
@@ -147,6 +150,7 @@ name already is `copied`, and in `finalizing` a cancel can take a moment.
 | `exists` | The destination has an item of that name. `sizes` has the `incoming` and the `existing` one, in bytes; it is missing if that item is not a regular file, or came while the file was copied. |
 | `missing` | The source has no entry of that name. |
 | `notRegular` | The entry is a folder, a link (which is not followed), a pipe or a device. |
+| `otherItem` | The file of that name is not `item`, or nothing proves that it is. |
 | `sourceChanged` | The file changed while it was read. A new call reads it again. |
 | `canceled` | |
 | `noSpace` | The destination's volume is full, or the person's share of it. |

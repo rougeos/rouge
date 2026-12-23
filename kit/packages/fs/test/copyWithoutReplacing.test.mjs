@@ -4,10 +4,10 @@
 // at once: what is said of a count holds where one was given.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { copyWithoutReplacing } from "../src/index.ts";
+import { copyWithoutReplacing, identifyEntries } from "../src/index.ts";
 import { folder, hex } from "./folder.mjs";
 import { needsNative } from "./native.mjs";
 
@@ -86,6 +86,24 @@ test("a refusal says why and leaves both sides as they were", { skip }, async (t
   assert.equal(work.read("a"), "incoming");
 });
 
+test("only the file that is meant is copied", { skip }, async (t) => {
+  const { work, archive, copy } = await folders(t);
+  work.write("a", "seen");
+  const { entries: [seen] } = await identifyEntries(work.handle, ["a"]);
+  assert.deepEqual(await copy("a", "b", { item: Buffer.from("any") }), { kind: "otherItem" });
+  if (seen.kind !== "identified") {
+    t.diagnostic("nothing proves an item in the temporary folder");
+    return;
+  }
+  assert.equal((await copy("a", "b", { item: seen.identity })).kind, "copied");
+  // A save that replaces the file.
+  work.write("new", "saved since");
+  renameSync(join(work.path, "new"), join(work.path, "a"));
+  assert.deepEqual(await copy("a", "c", { item: seen.identity }), { kind: "otherItem" });
+  assert.deepEqual(archive.names(), hex("b"));
+  assert.equal(archive.read("b"), "seen");
+});
+
 test("a canceled copy leaves nothing, and one that was made is whole", { skip }, async (t) => {
   const { work, archive, copy } = await folders(t);
   const size = 64 * MIB;
@@ -143,4 +161,5 @@ test("a mistake in the code rejects", async (t) => {
   await assert.rejects(copyWithoutReplacing({ directory: d.path, name: "a" }, entry), TypeError);
   await assert.rejects(copyWithoutReplacing(entry, { directory: NaN, name: "a" }), TypeError);
   await assert.rejects(copyWithoutReplacing(entry, { directory: d.handle, name: 1 }), TypeError);
+  await assert.rejects(copyWithoutReplacing(entry, { directory: d.handle, name: "b" }, { item: "text" }), TypeError);
 });

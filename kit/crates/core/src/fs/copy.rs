@@ -15,6 +15,9 @@
 //! - On one volume that can, the two files share their data (`FICLONE`; `fclonefileat` on macOS,
 //!   which gives the name in the same call): nothing is written, and there is nothing to count.
 //!
+//! Given the identity of the item that is meant (`identity.rs`), the file that was opened is compared
+//! with it before a byte is read: what is compared is what is copied, whatever happens to the name.
+//!
 //! The source is compared after it was read: another size or modification time, and the copy is
 //! dropped. A program that sets the time back, or that writes twice within one tick of the file
 //! system's clock, is not noticed.
@@ -25,12 +28,12 @@ use std::ffi::{CStr, CString, OsStr};
 use std::fmt;
 use std::fs::{File, FileTimes, Metadata, Permissions};
 use std::io::{self, Read, Write};
-use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
-use super::{OpenError, RenameError, Which, entry_name, open_regular_file, rename_without_replacing, stat_at};
+use super::{OpenError, RenameError, Which, entry_name, identify_open, open_regular_file, rename_without_replacing, stat_at};
 
 /// What is read and written at a time; a cancel waits for one at most.
 const CHUNK: usize = 1 << 20;
@@ -68,6 +71,8 @@ pub enum CopyError {
     Missing,
     /// The entry is a folder, a link, a pipe, a device.
     NotRegular,
+    /// The file of that name is not the one asked for, or nothing proves that it is.
+    OtherItem,
     /// The source changed while it was read.
     SourceChanged,
     Canceled,
@@ -87,6 +92,7 @@ impl fmt::Display for CopyError {
             CopyError::Exists(_) => f.write_str("the destination has an item with that name"),
             CopyError::Missing => f.write_str("the item to copy is not there"),
             CopyError::NotRegular => f.write_str("the item is not a regular file"),
+            CopyError::OtherItem => f.write_str("the file of that name is another one"),
             CopyError::SourceChanged => f.write_str("the file changed while it was copied"),
             CopyError::Canceled => f.write_str("the copy was canceled"),
             CopyError::Unsupported => f.write_str("this file system cannot promise a copy that does not replace"),
@@ -159,16 +165,24 @@ impl CopyControl {
 }
 
 /// Copies the regular file `from` of `from_directory` to `to_directory`, as `to`, only if no entry is
-/// named `to` there. Its permissions and its modification time come with it, where the volume can
-/// hold them.
+/// named `to` there. Given `item`, only if it is still the file of that identity. Its permissions and
+/// its modification time come with it, where the volume can hold them.
 pub fn copy_without_replacing(
     from_directory: BorrowedFd<'_>,
     from: &OsStr,
+    item: Option<&[u8]>,
     to_directory: BorrowedFd<'_>,
     to: &OsStr,
     control: &CopyControl,
 ) -> Result<Copied, CopyError> {
-    copy(from_directory, from, to_directory, to, control, Way::default(), |_| ())
+    copy(Asked { directory: from_directory, name: from, item }, to_directory, to, control, Way::default(), |_| ())
+}
+
+/// The entry to copy and, where the caller knows it, the identity it must have.
+struct Asked<'a> {
+    directory: BorrowedFd<'a>,
+    name: &'a OsStr,
+    item: Option<&'a [u8]>,
 }
 
 /// What the checks leave out, to go through the ways of other volumes on this one.
@@ -180,22 +194,26 @@ struct Way {
 
 /// `at` is told of each phase, and of each chunk written: where the checks interfere.
 fn copy(
-    from_directory: BorrowedFd<'_>,
-    from: &OsStr,
+    from: Asked<'_>,
     to_directory: BorrowedFd<'_>,
     to: &OsStr,
     control: &CopyControl,
     way: Way,
     mut at: impl FnMut(CopyPhase),
 ) -> Result<Copied, CopyError> {
-    entry_name(from).ok_or(CopyError::InvalidName(Which::Source))?;
+    entry_name(from.name).ok_or(CopyError::InvalidName(Which::Source))?;
     let name = entry_name(to).ok_or(CopyError::InvalidName(Which::Destination))?;
-    let mut source = open_regular_file(from_directory, from).map_err(|e| match e {
+    let mut source = open_regular_file(from.directory, from.name).map_err(|e| match e {
         OpenError::NotRegular => CopyError::NotRegular,
         OpenError::Missing => CopyError::Missing,
         OpenError::InvalidName => CopyError::InvalidName(Which::Source),
         OpenError::Other(e) => CopyError::Other(Side::Source, e),
     })?;
+    if let Some(item) = from.item
+        && !identify_open(source.as_fd()).is_ok_and(|found| found.as_bytes() == item)
+    {
+        return Err(CopyError::OtherItem);
+    }
     let before = facts(&source)?;
     control.total.store(before.len(), Ordering::Relaxed);
     // Asked before anything is copied, for a quick answer; the end decides.
@@ -484,12 +502,16 @@ mod tests {
         (Scratch::new(&format!("{tag}-work")), Scratch::new(&format!("{tag}-archive")))
     }
 
+    fn any<'a>(directory: &'a File, name: &'a OsStr) -> Asked<'a> {
+        Asked { directory: directory.as_fd(), name, item: None }
+    }
+
     fn go(s: &Scratch, from: &[u8], d: &Scratch, to: &[u8], way: Way, at: impl FnMut(CopyPhase)) -> Result<Copied, CopyError> {
         go_with(s, from, d, to, way, &CopyControl::new(), at)
     }
 
     fn go_with(s: &Scratch, from: &[u8], d: &Scratch, to: &[u8], way: Way, control: &CopyControl, at: impl FnMut(CopyPhase)) -> Result<Copied, CopyError> {
-        copy(s.dir().as_fd(), OsStr::from_bytes(from), d.dir().as_fd(), OsStr::from_bytes(to), control, way, at)
+        copy(any(&s.dir(), OsStr::from_bytes(from)), d.dir().as_fd(), OsStr::from_bytes(to), control, way, at)
     }
 
     /// Bytes that differ from chunk to chunk: two chunks and a half.
@@ -727,6 +749,50 @@ mod tests {
         assert!(archive.names().is_empty());
     }
 
+    /// In the temporary folder and, where there is one, the memory file system: in a container only
+    /// the second gives identities.
+    #[test]
+    fn only_the_file_that_is_meant_is_copied() {
+        for place in [std::env::temp_dir(), "/dev/shm".into()].iter().filter(|p| p.is_dir()) {
+            for way in WAYS {
+                let (work, archive) = (Scratch::within(place, "meant-work"), Scratch::within(place, "meant-archive"));
+                let (from, to) = (work.dir(), archive.dir());
+                let go = |item: &[u8], to_name: &str, at: &mut dyn FnMut(CopyPhase)| {
+                    let asked = Asked { directory: from.as_fd(), name: OsStr::new("a"), item: Some(item) };
+                    copy(asked, to.as_fd(), OsStr::new(to_name), &CopyControl::new(), way, at)
+                };
+                assert!(matches!(go(b"any", "b", &mut |_| ()), Err(CopyError::Missing)));
+                work.write(b"a", "meant");
+                let result = go(b"any", "b", &mut |_| panic!("it began"));
+                assert!(matches!(result, Err(CopyError::OtherItem)), "{result:?}");
+                let Ok(meant) = identify_open(File::open(work.path(b"a")).unwrap().as_fd()) else {
+                    println!("{}: nothing proves an item here", place.display());
+                    continue;
+                };
+                // A save that replaces the file while it is read: the one that was meant is copied.
+                let mut is_replaced = false;
+                go(meant.as_bytes(), "b", &mut |_| {
+                    if !std::mem::replace(&mut is_replaced, true) {
+                        work.write(b"new", "saved since");
+                        fs::rename(work.path(b"new"), work.path(b"a")).unwrap();
+                    }
+                })
+                .unwrap();
+                assert_eq!(archive.read(b"b").as_deref(), Some("meant"));
+                if !is_replaced {
+                    // Shared in one call: there was no moment in between.
+                    work.write(b"new", "saved since");
+                    fs::rename(work.path(b"new"), work.path(b"a")).unwrap();
+                }
+                // And from now on it is another item.
+                let result = go(meant.as_bytes(), "c", &mut |_| panic!("it began"));
+                assert!(matches!(result, Err(CopyError::OtherItem)), "{result:?}");
+                assert_eq!(archive.names(), vec![b"b".to_vec()]);
+                assert_eq!(work.read(b"a").as_deref(), Some("saved since"));
+            }
+        }
+    }
+
     #[test]
     fn each_side_is_told_of_its_own_error() {
         // SAFETY: the call takes nothing and cannot fail.
@@ -758,7 +824,7 @@ mod tests {
             fs::create_dir(archive.path(b"d")).unwrap();
             let d = File::open(archive.path(b"d")).unwrap();
             fs::remove_dir(archive.path(b"d")).unwrap();
-            let result = copy(work.dir().as_fd(), OsStr::new("a"), d.as_fd(), OsStr::new("a"), &CopyControl::new(), way, |_| ());
+            let result = copy(any(&work.dir(), OsStr::new("a")), d.as_fd(), OsStr::new("a"), &CopyControl::new(), way, |_| ());
             assert!(matches!(&result, Err(CopyError::Other(Side::Destination, e)) if e.raw_os_error() == Some(libc::ENOENT)), "{result:?}");
         }
     }
@@ -823,7 +889,7 @@ mod tests {
         const FOLDERS: &str = "KIT_FS_ENDS";
         if let Some(both) = std::env::var_os(FOLDERS) {
             let [work, archive] = [0, 1].map(|i| File::open(std::env::split_paths(&both).nth(i).unwrap()).unwrap());
-            let _ = copy(work.as_fd(), OsStr::new("a"), archive.as_fd(), OsStr::new("b"), &CopyControl::new(), WAYS[1], |phase| {
+            let _ = copy(any(&work, OsStr::new("a")), archive.as_fd(), OsStr::new("b"), &CopyControl::new(), WAYS[1], |phase| {
                 if phase == CopyPhase::Finalizing {
                     std::process::abort();
                 }
@@ -871,6 +937,7 @@ mod tests {
             CopyError::Exists(None),
             CopyError::Missing,
             CopyError::NotRegular,
+            CopyError::OtherItem,
             CopyError::SourceChanged,
             CopyError::Canceled,
             CopyError::Unsupported,

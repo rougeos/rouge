@@ -3,7 +3,7 @@
 // thread of its own.
 import { getSystemErrorName } from "node:util";
 import { loadHost, type NativeCopyControl } from "@rouge-kit/react/platform";
-import { directoryDescriptor, nameBytes } from "./entry.ts";
+import { directoryDescriptor, itemBytes, nameBytes, type ItemOptions } from "./entry.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
 
 /** Where a copy that writes is. */
@@ -15,7 +15,7 @@ export interface CopyProgress {
   readonly totalBytes: number;
 }
 
-export interface CopyOptions {
+export interface CopyOptions extends ItemOptions {
   /** Stops the copy. The result tells how it ended: one that has its name already is `copied`. */
   readonly signal?: AbortSignal;
   /** At most every 100 ms, and at each phase. A copy that is made gives `copying` at 0 bytes, its
@@ -35,6 +35,8 @@ export type CopyResult =
   | { readonly kind: "missing" }
   /** The entry is a folder, a link, a pipe, a device. */
   | { readonly kind: "notRegular" }
+  /** The file of that name is not `item`, or nothing proves that it is. */
+  | { readonly kind: "otherItem" }
   /** The source changed while it was read. */
   | { readonly kind: "sourceChanged" }
   | { readonly kind: "canceled" }
@@ -53,7 +55,8 @@ const PROGRESS_MS = 100;
 
 /**
  * Copies the regular file `from` to `to`, only if the destination has no entry of that name. Until
- * the copy is whole and on the disk, nothing has the name. The source is only read.
+ * the copy is whole and on the disk, nothing has the name. The source is only read. Given `item`,
+ * another file that has come under the name is not copied: the one compared is the one read.
  *
  * Both directories may be closed as soon as this returns its promise. Rejects only for a mistake in
  * the caller's code (an argument of another type) or a native module that is missing or older than
@@ -64,6 +67,7 @@ export async function copyWithoutReplacing(from: Entry, to: Entry, options: Copy
   // as soon as it has the promise.
   const fromDirectory = directoryDescriptor(from.directory, "copyWithoutReplacing");
   const toDirectory = directoryDescriptor(to.directory, "copyWithoutReplacing");
+  const item = itemBytes(options, "copyWithoutReplacing");
   const fromName = nameBytes(from.name, "copyWithoutReplacing");
   if (!fromName) {
     return { kind: "invalidName", name: "from" };
@@ -85,7 +89,7 @@ export async function copyWithoutReplacing(from: Entry, to: Entry, options: Copy
   const cancel = () => control.cancel();
   signal?.addEventListener("abort", cancel);
   try {
-    const answer = await host.copyWithoutReplacing(fromDirectory, fromName, toDirectory, toName, control);
+    const answer = await host.copyWithoutReplacing(fromDirectory, fromName, item, toDirectory, toName, control);
     switch (answer.kind) {
       case "copied":
         if (!answer.isShared) {

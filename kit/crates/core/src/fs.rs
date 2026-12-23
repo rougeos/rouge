@@ -54,7 +54,7 @@ mod open;
 mod trash;
 
 pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_without_replacing};
-pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_entries};
+pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_entries, identify_open};
 pub use moving::{MoveError, move_without_replacing};
 pub use open::{OpenError, open_regular_file};
 pub use trash::{RecordError, TrashError, TrashRecord, move_to_trash, put_back, read_trash_record};

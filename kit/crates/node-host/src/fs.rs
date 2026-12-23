@@ -577,7 +577,7 @@ impl Drop for NativeCopyControl {
 
 /// How a copy ended, as the package reads it: `kind` is `copied` (with `completed_bytes` and
 /// `is_shared`), `exists` (with the two sizes if they are known), `missing`, `notRegular`,
-/// `sourceChanged`, `canceled`, `unsupported`, `noSpace`, `invalidName` (with `name`, `from` or
+/// `otherItem`, `sourceChanged`, `canceled`, `unsupported`, `noSpace`, `invalidName` (with `name`, `from` or
 /// `to`) or `failed` (with `side`, `from` or `to`, and the system's `errno`).
 #[napi(object)]
 pub struct CopyAnswer {
@@ -613,6 +613,7 @@ impl CopyAnswer {
             }
             CopyError::Missing => CopyAnswer::of("missing"),
             CopyError::NotRegular => CopyAnswer::of("notRegular"),
+            CopyError::OtherItem => CopyAnswer::of("otherItem"),
             CopyError::SourceChanged => CopyAnswer::of("sourceChanged"),
             CopyError::Canceled => CopyAnswer::of("canceled"),
             CopyError::Unsupported => CopyAnswer::of("unsupported"),
@@ -624,20 +625,22 @@ impl CopyAnswer {
 }
 
 /// JavaScript thread: copies the regular file `from` of the open directory `from_directory` (a
-/// descriptor) to the open directory `to_directory`, as `to`, only if no entry is named `to` there
-/// (kit_core::fs), on a thread of its own: Node's pool has four, and a copy can take hours.
+/// descriptor) to the open directory `to_directory`, as `to`, only if no entry is named `to` there and,
+/// given `item`, only the file of that identity (kit_core::fs), on a thread of its own: Node's pool has four, and a copy can take hours.
 #[napi(ts_return_type = "Promise<CopyAnswer>")]
 pub fn copy_without_replacing<'a>(
     env: &'a Env,
     from_directory: i32,
     from: Uint8Array,
+    item: Option<Uint8Array>,
     to_directory: i32,
     to: Uint8Array,
     control: &NativeCopyControl,
 ) -> Result<Object<'a>> {
     let (deferred, promise) = env.create_deferred::<CopyAnswer, _>()?;
     let (source, destination) = (duplicate(from_directory), duplicate(to_directory));
-    let (from, to, control) = (from.to_vec(), to.to_vec(), control.control.clone());
+    let (from, item, to) = (from.to_vec(), item.map(|i| i.to_vec()), to.to_vec());
+    let control = control.control.clone();
     std::thread::Builder::new()
         .name("kit-copy".into())
         .spawn(move || {
@@ -645,6 +648,7 @@ pub fn copy_without_replacing<'a>(
                 (Ok(source), Ok(destination)) => kit_core::fs::copy_without_replacing(
                     source.as_fd(),
                     OsStr::from_bytes(&from),
+                    item.as_deref(),
                     destination.as_fd(),
                     OsStr::from_bytes(&to),
                     &control,
