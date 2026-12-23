@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { serveFileRequests } from "@rouge-kit/apps";
 import { identifyEntries } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
@@ -24,7 +25,7 @@ const bundle = join(dir, "launch.mjs");
 await build({
   stdin: {
     contents: `
-      export { fileRequests } from "./src/fileRequests.ts";
+      export { fileRequests, fileRequestServer } from "./src/fileRequests.ts";
       export { startFiles } from "./src/startFiles.tsx";
       export { useTransferWindow } from "./src/useTransferWindow.ts";
       export { openFilesDb } from "./src/openFilesDb.ts";
@@ -80,7 +81,7 @@ await build({
     },
   }],
 });
-const { fileRequests, host, startFiles, openFilesDb, FilesWindows, useTransferWindow } =
+const { fileRequests, fileRequestServer, host, startFiles, openFilesDb, FilesWindows, useTransferWindow } =
   await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -1433,4 +1434,289 @@ test("a Linux folder launched by its bytes reopens at the same key", { skip: pro
     assert.equal(window.key, key);
     assert.equal(window.get().path, "\0ff");
   });
+});
+
+test("Kit routes two choosers independently through matching, Replace and delivery", { skip, timeout: 5000 }, async t => {
+  const { session, user } = await windowlessSession(t);
+  const folder = Buffer.concat([Buffer.from(user + "/"), Buffer.of(255)]);
+  const names = [Buffer.of(255), Buffer.from("\\xFF")];
+  await mkdir(folder);
+  for (const name of names) await writeFile(Buffer.concat([folder, Buffer.from("/"), name]), "");
+  const parent = await fs.open(folder);
+  const proof = await identifyEntries(parent, names).finally(() => parent.close());
+
+  // Run Kit's real request reader and opaque-choice handoff. Only the host
+  // connection, matching and pin answers are controlled here.
+  const previous = globalThis.__kitHost;
+  let matching = Promise.withResolvers();
+  const pins = [];
+  const replies = [];
+  const settled = new Map();
+  let deliver, offered, activity, capabilities;
+  globalThis.__kitHost = {
+    identifyEntries: previous.identifyEntries,
+    serveFileRequests(serves, dispatch) { capabilities = serves; deliver = dispatch; return 1; },
+    stopFileRequests() {},
+    takeFileRequest() { return JSON.stringify(offered); },
+    listFileRequests(_, question, ids, waiting) { activity = ids.map((id, i) => [id, waiting[i]]); },
+    settleFileRequest(...args) { replies.push(args); settled.get(args[0]).resolve(); },
+    MatchCancel: class { cancel() {} },
+    matchFilters: () => matching.promise,
+    async pinChoice(id, picked) {
+      pins.push({ id, picked });
+      return { kind: "pinned", attempt: pins.length };
+    },
+  };
+  const service = fileRequestServer(session);
+  const stop = serveFileRequests(service.server);
+  t.after(() => { stop(); globalThis.__kitHost = previous; });
+  const changes = [];
+  const unsubscribe = service.subscribe(() => changes.push(service.get().map(view => view.id)));
+  function ask(request) {
+    offered = {
+      appId: "org.example.Editor", appName: "Editor", parent: "example", title: "Attach", acceptLabel: "Add",
+      isModal: true, folder: null, file: null, name: null, filters: [], filter: null, ...request,
+    };
+    settled.set(request.id, Promise.withResolvers());
+    deliver(JSON.stringify({ event: "request", id: request.id }));
+  }
+  function active() {
+    deliver(JSON.stringify({ event: "alive", question: 1 }));
+    return activity;
+  }
+  assert.deepEqual(capabilities, ["openFiles", "openSeveralFiles", "save", "filters"]);
+  ask({ id: "a", kind: "open", folder: [...folder], allowsSeveral: true,
+    filters: [{ name: "All", kinds: [], patterns: ["*"] }], filter: 0 });
+  ask({ id: "b", kind: "save", name: "note", parent: null, isModal: false });
+  const [a, b] = service.get();
+  assert.equal(a.parent.handle, "example");
+  assert.equal(a.app.name, "Editor");
+  assert.equal(a.title, "Attach");
+  assert.equal(a.acceptLabel, "Add");
+  assert.ok(a.isModal && a.allowsSeveral);
+  assert.equal(b.parent, undefined);
+  assert.equal(b.isModal, false);
+  assert.deepEqual(active(), [["a", false], ["b", false]]);
+  a.presented();
+  const [files, draft] = await Promise.all([listed(a.dialog), listed(b.dialog)]);
+  assert.equal(files.isMatching, true);
+  assert.deepEqual(active(), [["a", true], ["b", false]]);
+  b.presented();
+  assert.equal(await b.dialog.confirm(draft), "askReplace");
+  assert.equal(pins.length, 0);
+  const handoff = [];
+  b.dialog.subscribe(() => { if (!b.dialog.get()) handoff.push(active()); });
+  await b.dialog.confirm(draft, "replace");
+  await settled.get("b").promise;
+  assert.deepEqual(handoff, [[["a", true], ["b", false]]]);
+  assert.deepEqual(active(), [["a", true]]);
+  assert.equal(pins[0].picked.mayBeNew, true);
+  assert.equal(pins[0].picked.names[0].toString(), "note");
+  assert.ok(pins[0].picked.shown[0].identity.length);
+  matching.resolve(Uint8Array.of(2, 2));
+  const ready = Promise.withResolvers();
+  a.dialog.subscribe(() => { if (!a.dialog.get()?.isMatching) ready.resolve(); });
+  await ready.promise;
+  a.dialog.update(a.dialog.get(), { selected: ["\0ff", "\\xFF"] });
+  await a.dialog.confirm(a.dialog.get());
+  await settled.get("a").promise;
+  assert.deepEqual(replies, [["b", "chosen", 1, undefined], ["a", "chosen", 2, 0]]);
+  assert.deepEqual(Buffer.from(pins[1].picked.folder), folder);
+  assert.deepEqual(pins[1].picked.names, names);
+  assert.deepEqual(pins[1].picked.folderShown.identity, proof.directory.identity);
+  assert.deepEqual(pins[1].picked.shown.map(item => item.identity), proof.entries.map(item => item.identity));
+  assert.deepEqual(active(), []);
+  assert.deepEqual(changes, [["a"], ["a", "b"], ["a", "b"], ["a"], ["a"], []]);
+  unsubscribe();
+
+  matching = Promise.withResolvers();
+  ask({ id: "c", kind: "open", allowsSeveral: false, filters: [{ name: "All", kinds: [], patterns: ["*"] }] });
+  const [c] = service.get();
+  c.presented();
+  assert.ok((await listed(c.dialog)).isMatching);
+  assert.deepEqual(active(), [["c", true]]);
+  c.dialog.cancel();
+  await settled.get("c").promise;
+  matching.resolve(undefined);
+  assert.deepEqual(replies.at(-1), ["c", "canceled"]);
+  assert.equal(pins.length, 2);
+  assert.deepEqual(service.get(), []);
+});
+
+function chooserTurn() {
+  const caller = new AbortController();
+  const pins = [];
+  const released = [];
+  let next = Promise.withResolvers();
+  const turn = {
+    signal: caller.signal,
+    pinChoice(picked) {
+      const pin = Promise.withResolvers();
+      pins.push(picked);
+      next.resolve(pin.resolve);
+      next = Promise.withResolvers();
+      return pin.promise;
+    },
+    releaseChoice() { released.push(pins.length); },
+  };
+  return { caller, pins, released, turn, next: () => next.promise };
+}
+
+test("only the current pin of a draft can win, and a slow check keeps Cancel available", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [{ kind: "missing" }] }));
+  const { server, get } = fileRequestServer(session);
+  const { pins, released, turn, next } = chooserTurn();
+  const result = server.choose({ kind: "save", name: "draft", id: "a", filters: [] }, turn);
+  const [view] = get();
+  const { dialog } = view;
+  view.presented();
+  const draft = await listed(dialog);
+  const old = next();
+  const checking = dialog.confirm(draft);
+  const finishOld = await old;
+  assert.deepEqual(server.active(), [{ id: "a", isWaitingForPerson: true }]);
+  dialog.update(draft, { name: "another" });
+  dialog.update(dialog.get(), { name: "draft" });
+  assert.deepEqual(released, [1]);
+  const retry = next();
+  const second = dialog.confirm(dialog.get());
+  (await retry)({ kind: "noAnswer" });
+  await second;
+  const failed = get()[0];
+  assert.equal(failed.dialog, view.dialog);
+  assert.equal(failed.presented, view.presented);
+  assert.deepEqual(failed.check, { kind: "noAnswer" });
+  assert.equal(view.check, undefined);
+  const winner = next();
+  const confirmed = dialog.confirm(dialog.get());
+  const finish = await winner;
+  const waiting = get();
+  assert.equal(waiting[0].check.kind, "checking");
+  finishOld({ kind: "changed", items: [0] });
+  await checking;
+  assert.equal(get(), waiting);
+  assert.deepEqual(failed.check, { kind: "noAnswer" });
+  assert.deepEqual(server.active(), [{ id: "a", isWaitingForPerson: true }]);
+  const choice = {};
+  finish({ kind: "pinned", choice });
+  await confirmed;
+  const response = await result;
+  assert.equal(response.kind, "chosen");
+  assert.equal(response.choice, choice);
+  assert.equal(pins.length, 3);
+  assert.deepEqual(pins[2].items, [{ name: Buffer.from("draft"), identity: { kind: "missing" } }]);
+  assert.deepEqual(released, [1]);
+});
+
+test("caller loss, local Cancel and shutdown retire pins without confusing the next request", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { server, get } = fileRequestServer(session);
+  const request = { id: "a", kind: "open", picks: "files", allowsSeveral: false, filters: [] };
+  await assert.rejects(server.choose({ ...request, picks: "folders" }, chooserTurn().turn));
+  await assert.rejects(server.choose({ ...request, kind: "saveSeveral" }, chooserTurn().turn));
+  let previous;
+  for (const reason of ["lost", "cancel", "shutdown"]) {
+    const { caller, turn, next, released } = chooserTurn();
+    const result = server.choose(request, turn);
+    const [view] = get();
+    previous?.presented();
+    assert.deepEqual(server.active(), [{ id: "a", isWaitingForPerson: false }]);
+    view.presented();
+    previous = view;
+    const { dialog } = view;
+    dialog.update(await listed(dialog), { selected: ["note"] });
+    const started = next();
+    const checking = dialog.confirm(dialog.get());
+    const finish = await started;
+    if (reason === "lost") caller.abort();
+    else if (reason === "cancel") dialog.cancel();
+    else host.finish("quit");
+    assert.deepEqual(get(), []);
+    assert.deepEqual(server.active(), reason === "lost" ? [] : [{ id: "a", isWaitingForPerson: false }]);
+    if (reason === "shutdown") await assert.rejects(result, /did not finish/);
+    else assert.deepEqual(await result, { kind: "canceled" });
+    finish({ kind: "pinned", choice: {} });
+    await checking;
+    assert.deepEqual(released, [1]);
+    assert.deepEqual(server.active(), []);
+  }
+});
+
+test("a held Open choice is released once on Cancel during refresh or caller loss at close", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { server, get } = fileRequestServer(session);
+  for (const id of ["refresh", "close"]) {
+    const { caller, turn, next, released } = chooserTurn();
+    const result = server.choose({ id, kind: "open", picks: "files", allowsSeveral: false, filters: [] }, turn);
+    const [view] = get();
+    const { dialog } = view;
+    view.presented();
+    dialog.update(await listed(dialog), { selected: ["note"] });
+    const started = next();
+    const checking = dialog.confirm(dialog.get());
+    const pin = await started;
+    const entered = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    const refresh = t.mock.method(session.cache, "prepareForOpen", () => { entered.resolve(); return gate.promise; });
+    pin({ kind: "pinned", choice: {} });
+    await entered.promise;
+    refresh.mock.restore();
+    assert.deepEqual(server.active(), [{ id, isWaitingForPerson: true }]);
+    if (id === "refresh") dialog.cancel();
+    else dialog.subscribe(() => { if (!dialog.get()) caller.abort(); });
+    gate.resolve();
+    await checking;
+    assert.deepEqual(await result, { kind: "canceled" });
+    assert.deepEqual(released, [1]);
+    assert.deepEqual(get(), []);
+    assert.deepEqual(server.active(), []);
+  }
+});
+
+test("a broken subscriber cannot lose a new turn that reuses a just-ended id", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [identified(2)] }));
+  const { server, get, subscribe } = fileRequestServer(session);
+  const observed = [];
+  subscribe(() => { throw new Error("broken subscriber"); });
+  subscribe(() => observed.push(get()[0]));
+  const request = { id: "one", kind: "open", picks: "files", allowsSeveral: false, filters: [] };
+  const first = chooserTurn();
+  const old = server.choose(request, first.turn);
+  const [a] = get();
+  a.presented();
+  first.caller.abort();
+  const next = chooserTurn();
+  const current = server.choose(request, next.turn);
+  const [b] = get();
+  assert.deepEqual(await old, { kind: "canceled" });
+  a.presented();
+  assert.deepEqual(server.active(), [{ id: "one", isWaitingForPerson: false }]);
+  b.presented();
+  assert.deepEqual(server.active(), [{ id: "one", isWaitingForPerson: true }]);
+  b.dialog.cancel();
+  assert.deepEqual(await current, { kind: "canceled" });
+  assert.deepEqual(observed, [a, undefined, b, undefined]);
+  assert.deepEqual(server.active(), []);
+});
+
+test("a changed draft retires the exact failed check and superseded replies stay silent", { timeout: 5000 }, async t => {
+  const { session } = await windowlessSession(t, async () => ({ directory: identified(1), entries: [{ kind: "missing" }] }));
+  const { server, get } = fileRequestServer(session);
+  const { turn, next, released } = chooserTurn();
+  const result = server.choose({ kind: "save", name: "draft", id: "a", filters: [] }, turn);
+  const { dialog } = get()[0];
+  await listed(dialog);
+  for (const reply of [{ kind: "changed", items: [0] }, { kind: "notAllowed", items: [0] },
+    { kind: "folderUnavailable" }, { kind: "superseded" }]) {
+    const started = next();
+    const pending = dialog.confirm(dialog.get());
+    (await started)(reply);
+    await pending;
+    assert.deepEqual(get()[0].check, reply.kind === "superseded" ? undefined : reply);
+    dialog.update(dialog.get(), { name: dialog.get().name + "2" });
+    assert.equal(get()[0].check, undefined);
+  }
+  dialog.cancel();
+  assert.deepEqual(await result, { kind: "canceled" });
+  assert.deepEqual(released, []);
 });
