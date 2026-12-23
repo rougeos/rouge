@@ -23,8 +23,9 @@
 //   (`--windowless`) and the allocator's two pools (MALLOC_ARENA_MAX=2, which saves the
 //   launcher's new start), and is started again after a crash, more and more slowly when it
 //   crashes again; an app without the field starts with its window and ends with it, and is not
-//   restarted. No unit has a start limit (T693). The unit is Type=dbus, BusName= the app's id: it
-//   follows the app's name (T579).
+//   restarted. No unit has a start limit (T693). A start that ends before it owns its name has the
+//   launches that wait for it answered by the unit's `ExecStopPost=` (T714). The unit is Type=dbus,
+//   BusName= the app's id: it follows the app's name (T579).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readDeclaration, unitName, unitNameProblem } from "./declaration.mjs";
@@ -110,6 +111,12 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       `BusName=${decl.id}`,
       "Slice=app.slice",
       `ExecStart=${start}${kept ? " --windowless" : ""} --from-bus`,
+      // Each time the unit stops (T714): a start that ended before it owned the app's name is told to
+      // the launches the bus holds for it, which it would otherwise hold for its own 120 s
+      // (did-not-start.mjs). It is this and not OnFailure= with a unit of its own, because the
+      // manager starts the app again only once it has ended, so the two never ask for the name at
+      // the same time. `-`: whatever becomes of it, the unit's own result stands.
+      `ExecStopPost=-${launcher} did-not-start ${decl.id}`,
       // After a crash: started again 1 s later, then after longer and longer, up to 30 s, in five
       // steps. A call does not wait for that: it has the unit started at once (measured by the base
       // system on the lab machine, 2026-12-23: 32 to 36 ms after each of six crashes).

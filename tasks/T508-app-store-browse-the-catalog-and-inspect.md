@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T15:51Z
+updated: 2026-12-23T16:45Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -164,3 +164,4 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - Of 5,407 generated components, 5,404 had matching bundles on x86_64. The other three include raw Preview metainfo. A generated bundle restored its search match. The available local Flathub audit contains summary and permission records, so it cannot establish coverage in a real AppStream file.
   - Trial choice only: collapse identical duplicates and omit an ambiguous winning branch without promoting a different branch. No change to the application or review.
 - 2026-12-23T15:51Z OS confirmed the corrected helper now uses the full Flatpak bundle for the selected build. Its tests passed for mismatched app ID, different architecture, absent bundle and a Snap bundle. The scratch Store trial passed six offline cases. A real published catalog is still needed.
+- 2026-12-23T16:45Z For the Store access page, use the service’s Look and Access answers. An app can request access it does not need here. Keep the full list available and distinguish a refusal from a proven failure to run. T527 corrects a known error for names under the app’s own ID before these reports can be shown.

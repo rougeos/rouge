@@ -4,7 +4,7 @@
 import type { FileHandle } from "node:fs/promises";
 import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, nameBytes, type EntryName } from "./entry.ts";
+import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions } from "./entry.ts";
 
 /** One entry of an open directory. */
 export interface Entry {
@@ -20,6 +20,8 @@ export type MoveResult =
   | { readonly kind: "exists" }
   /** The source has no entry of that name. */
   | { readonly kind: "missing" }
+  /** The entry of that name is not `item`, or nothing proves that it is. */
+  | { readonly kind: "otherItem" }
   /** The two directories are not on one volume, or not reached through one mount: two folders of
    *  one disk can answer this too. */
   | { readonly kind: "otherVolume" }
@@ -37,17 +39,19 @@ export type MoveResult =
 /**
  * Moves the entry `from` to `to`, only if the destination has no entry of that name. The check and
  * the move are one call of the system's: an item another program creates there meanwhile is never
- * replaced. Never copies and deletes.
+ * replaced. Never copies and deletes. Given `item`, another item that has come under the name `from`
+ * is not moved; the two are compared just before the move, not in the same call of the system's.
  *
  * Both directories may be closed as soon as this returns its promise. Rejects only for a mistake in
  * the caller's code (an argument of another type) or a native module that is missing or older than
  * this package.
  */
-export async function moveWithoutReplacing(from: Entry, to: Entry): Promise<MoveResult> {
+export async function moveWithoutReplacing(from: Entry, to: Entry, options: ItemOptions = {}): Promise<MoveResult> {
   // No `await` before the native call: it duplicates the descriptors, which the caller may close
   // as soon as it has the promise.
   const fromDirectory = directoryDescriptor(from.directory, "moveWithoutReplacing");
   const toDirectory = directoryDescriptor(to.directory, "moveWithoutReplacing");
+  const item = itemBytes(options, "moveWithoutReplacing");
   const fromName = nameBytes(from.name, "moveWithoutReplacing");
   if (!fromName) {
     return { kind: "invalidName", name: "from" };
@@ -60,7 +64,7 @@ export async function moveWithoutReplacing(from: Entry, to: Entry): Promise<Move
   if (!host.moveWithoutReplacing) {
     throw new Error("moveWithoutReplacing: the native module is older than @rouge-kit/fs; build it again");
   }
-  const answer = await host.moveWithoutReplacing(fromDirectory, fromName, toDirectory, toName);
+  const answer = await host.moveWithoutReplacing(fromDirectory, fromName, item, toDirectory, toName);
   switch (answer.kind) {
     case "invalidName":
       return { kind: answer.kind, name: answer.name };

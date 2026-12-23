@@ -1,28 +1,26 @@
-// The picture of the file a Quick Look panel shows: opened, read and closed here, off the panel's
-// own code, so that a canvas entry or a test puts a picture of its own in its place
-// (`fake(useQuickLookPicture, …)`; kit/docs/app-structure.md). A showing is one life of the hook:
-// the panel keys the part that calls it by the item's id, so a file that comes late has nowhere
-// to go, and here it is only closed.
-//
-// The file's bytes are decoded by `Image`, in this process, until the base system's confined decoder
-// (T675) is called here (T681) and gives pixels. Before that, the panel is not for files that the
-// person did not make.
-import { controller, type DecodedImage, type ImageErrorKind } from "@rouge-kit/react";
-import { fstat, readFile } from "node:fs";
-import { promisify } from "node:util";
-import { useEffect, useState } from "react";
+// The picture of the file a Quick Look panel shows: opened, decoded by the base system's confined
+// helper (`readPicture`, T681) and closed here, off the panel's own code, so that a canvas entry or a
+// test puts a picture of its own in its place (`fake(useQuickLookPicture, …)`;
+// kit/docs/app-structure.md). A showing is one life of the hook: the panel keys the part that calls
+// it by the item's id, so a file or a picture that comes late has nowhere to go, and here it is only
+// let go.
+import type { OpenFile } from "@rouge-kit/fs";
+import { PICTURE_FORMATS, readPicture, type PictureResult } from "@rouge-kit/pictures";
+import { controller, useDisplayScale, type DecodedImage, type ImageErrorKind } from "@rouge-kit/react";
+import { fstat, type BigIntStats } from "node:fs";
+import { useEffect, useRef, useState } from "react";
 import type { QuickLookItem } from "./quickLook.tsx";
 
 //
 // Types.
 //
 
-/** The file's own picture: pixels decoded for the panel's size, with the size of the file's picture;
- *  or, until the confined decoder is called here (T681), the bytes of the file. The object is kept
- *  between renders, since another one is another picture (docs/images.md). */
-export type QuickLookPicture =
-  | { readonly pixels: DecodedImage; readonly originalSize: PictureSize }
-  | { readonly bytes: Uint8Array };
+/** The file's own picture: pixels decoded for the panel's size, with the size of the file's picture.
+ *  The object is kept between renders, since another one is another picture (docs/images.md). */
+export interface QuickLookPicture {
+  readonly pixels: DecodedImage;
+  readonly originalSize: PictureSize;
+}
 
 /** In pixels. */
 export interface PictureSize {
@@ -31,7 +29,7 @@ export interface PictureSize {
 }
 
 export interface QuickLookPictureController {
-  /** The file's own picture, once it is read. */
+  /** The file's own picture, once it is decoded. */
   readonly picture: QuickLookPicture | undefined;
   /** Why there is none. */
   readonly failure: ImageErrorKind | undefined;
@@ -43,66 +41,124 @@ export interface QuickLookPictureController {
 
 const WAITING: QuickLookPictureController = { picture: undefined, failure: undefined };
 
-/** The size over which `Image` refuses a file: nothing larger is read. */
-const MAX_BYTES = 256 * 1024 * 1024;
+/** The panel's picture area, in points (`Stage`, quickLookContent.tsx). */
+const AREA = { width: 520, height: 325 };
 
-const statOf = promisify(fstat);
+/** Pictures alone: whether the panel shows a PDF's first page is for its design round (T650). */
+const FORMATS = PICTURE_FORMATS.filter(format => format !== "pdf");
+
+/** What the panel says for each answer that is no picture. */
+const FAILURES: Readonly<Record<Exclude<PictureResult["kind"], "picture" | "canceled">, ImageErrorKind>> = {
+  unsupported: "unsupported",
+  damaged: "corrupt",
+  tooLarge: "tooLarge",
+  locked: "unreadable",
+  noSuchPage: "unreadable",
+  noRoom: "unreadable",
+  outOfTime: "unreadable",
+  failed: "unreadable",
+};
 
 //
 // Controller.
 //
 
 export const useQuickLookPicture = controller(function useQuickLookPicture(item: QuickLookItem): QuickLookPictureController {
+  return usePictureReadBy(item, readPicture);
+});
+
+/** The controller with another reader in place of the system's: for the tests alone, which have no
+ *  picture helper. */
+export function usePictureReadBy(item: QuickLookItem, read: typeof readPicture): QuickLookPictureController {
   const [state, setState] = useState(WAITING);
+  // Of the display the panel is on when its file is open. The file is opened once a showing, so a
+  // window moved to a sharper display has the sharper picture from the next showing on.
+  const scale = useRef(1);
+  scale.current = useDisplayScale();
 
   useEffect(() => {
     const showing = new AbortController();
-    readPicture(item, showing.signal).then(
+    const { signal } = showing;
+    let shown: DecodedImage | undefined;
+    // An effect that runs again (a boundary that waited) has let the picture before go.
+    setState(WAITING);
+    readItem(item, signal, file => read({
+      file,
+      size: { width: AREA.width * scale.current, height: AREA.height * scale.current },
+      fit: "contain",
+      formats: FORMATS,
+      isBackground: false,
+      signal,
+    })).then(
       next => {
-        if (!showing.signal.aborted) {
-          setState(next);
+        if (signal.aborted) {
+          next.picture?.pixels.release();
+          return;
         }
+        shown = next.picture?.pixels;
+        setState(next);
       },
       (error: NodeJS.ErrnoException) => {
-        if (!showing.signal.aborted) {
-          setState({ picture: undefined, failure: error?.code === "ENOENT" ? "notFound" : "unreadable" });
+        if (!signal.aborted) {
+          setState(failed(error?.code === "ENOENT" ? "notFound" : "unreadable"));
         }
       },
     );
-    return () => showing.abort();
+    return () => {
+      showing.abort();
+      shown?.release();
+    };
     // Once a showing: a render with the same id reads nothing again.
   }, [item.id]);
 
   return state;
-});
+}
 
-/** Opens the file, reads it and closes it, whatever happens in between; once the showing is over,
- *  nothing more is read. */
-async function readPicture(item: QuickLookItem, signal: AbortSignal): Promise<QuickLookPictureController> {
-  // Not opened for a kind that has no picture: a film would be read whole to be refused.
+/** Opens the file, decodes it and closes it, whatever happens in between. A file that changes while
+ *  it is decoded is decoded once more: what came of the first may be half of each. One that changes
+ *  again is given up, until the caller gives the item another id. */
+async function readItem(item: QuickLookItem, signal: AbortSignal, decode: (file: OpenFile) => Promise<PictureResult>): Promise<QuickLookPictureController> {
+  // Not opened for a kind that has no picture.
   if (!item.kind.startsWith("image/")) {
-    return { picture: undefined, failure: "unsupported" };
+    return failed("unsupported");
   }
   const file = await item.open(signal);
   try {
     signal.throwIfAborted();
-    const stat = await statOf(file.fd);
-    if (!stat.isFile()) {
-      return { picture: undefined, failure: "unreadable" };
+    let before = await statOf(file);
+    // Not a reading for a showing that has ended meanwhile.
+    signal.throwIfAborted();
+    if (!before.isFile()) {
+      return failed("unreadable");
     }
-    if (stat.size > MAX_BYTES) {
-      return { picture: undefined, failure: "tooLarge" };
+    for (let tries = 0; tries < 2; tries++) {
+      const result = await decode(file);
+      const after = await statOf(file);
+      if (signal.aborted || isUnchanged(before, after)) {
+        return shownFor(result);
+      }
+      if (result.kind === "picture") {
+        result.image.release();
+      }
+      before = after;
     }
-    return { picture: { bytes: await readAll(file.fd, signal) }, failure: undefined };
+    return failed("unreadable");
   } finally {
     await file.close();
   }
 }
 
-/** The whole of an open file. Node's `readFile` on a promise takes no descriptor. Once `signal`
- *  has fired it reads no further, and it has ended when this rejects: the file can be closed. */
-function readAll(fd: number, signal: AbortSignal): Promise<Uint8Array> {
-  return new Promise((resolve, reject) => {
-    readFile(fd, { signal }, (error, bytes) => error ? reject(error) : resolve(bytes));
-  });
+function shownFor(result: PictureResult): QuickLookPictureController {
+  if (result.kind === "picture") {
+    return { picture: { pixels: result.image, originalSize: result.original }, failure: undefined };
+  }
+  return result.kind === "canceled" ? WAITING : failed(FAILURES[result.kind]);
 }
+
+const failed = (failure: ImageErrorKind): QuickLookPictureController => ({ picture: undefined, failure });
+
+const isUnchanged = (a: BigIntStats, b: BigIntStats) => a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+
+const statOf = (file: OpenFile) => new Promise<BigIntStats>((resolve, reject) => {
+  fstat(file.fd, { bigint: true }, (error, stats) => error ? reject(error) : resolve(stats));
+});
