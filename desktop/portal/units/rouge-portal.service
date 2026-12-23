@@ -1,0 +1,52 @@
+# The desktop's portal backend (desktop/portal/README.md). The lines are those of
+# os/docs/service.md for a per-user service, each tried with test/check.py.
+[Unit]
+Description=Portals of the desktop
+PartOf=graphical-session.target
+After=graphical-session.target
+# However often it was ended, it is started again: a flood must not leave the desktop without it.
+StartLimitIntervalSec=0
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.impl.portal.desktop.rouge
+ExecStart=/usr/libexec/rouge-portal/rouge-portal
+Slice=session.slice
+# It ends with an error when the bus goes, and a caller's flood may end it (MemoryMax). The bus
+# starts it again at the next call; this starts it sooner, for the signals.
+Restart=on-failure
+# For the signals: a call does not wait for the delay but starts it at once. The delay grows for a
+# program that fails at every start.
+RestartSec=100ms
+RestartSteps=5
+RestartMaxDelaySec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+# It reads ~/config/desktop and writes nothing, so it has no StateDirectory=.
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Measured: 7 MB and 2 threads at rest, up to 259 MB under a flood of the largest messages a bus
+# carries (128 MB each, received whole before they can be refused).
+MemoryMax=384M
+# Without this line the limit ends nothing: what is over it goes to swap (seen).
+MemorySwapMax=0
+TasksMax=16
+
+[Install]
+WantedBy=graphical-session.target
