@@ -206,10 +206,21 @@
 //!   cursor-hide                                  wl_pointer.set_cursor with no surface: "ok"
 //!   cursor-tree RGB HX HY [X Y]...               a 16x16 cursor surface with its hotspot at (HX, HY) and a
 //!                                                16x16 subsurface at each (X, Y), set as the pointer's: "ok"
+//!   clipboard                                    the seat's data device, as a toolkit makes at its start
+//!   copy TEXT                                    wl_data_device.set_selection with it (text/plain)
+//!   paste / pasted                               asks for what is copied: "asked", or "nothing" (none offered);
+//!                                                then what came: "text TEXT". The client that copied has to
+//!                                                read its events in between (any command with a wait)
 //!   drag-icon                                    wl_data_device.start_drag with an 8x8 icon, from the window,
 //!                                                with the last button serial: "ok"
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
 //!                                                asking presentation feedback: "done D presented P ms T"
+//!   timed                                        one frame: "callback C presented P", in ms from its commit: when
+//!                                                its callback arrived, and the time its feedback says
+//!   pace MS WORK                                 for MS, a frame at each callback, WORK ms in the drawing:
+//!                                                {"seen": the button events come before each was begun,
+//!                                                "shown": when each was presented (monotonic, ms), "held":
+//!                                                the buffers not yet released at each one's start}
 //!   token last|release|enter|none|N              xdg-activation-v1: a token asked with the serial of the last
 //!                                                press, the last release or the last pointer enter, with none,
 //!                                                or with N, and the window's surface if there is one:
@@ -384,6 +395,8 @@ struct State {
     pings: u32,
     closes: u32,
     presented: u32,
+    /// When each presented frame was, in ms of the monotonic clock.
+    shown: Vec<f64>,
     discarded: u32,
     done: u32,
     /// Buffers the compositor released (wl_buffer.release).
@@ -405,6 +418,12 @@ struct State {
     /// for a popup grab (GTK's implicit grab serial); `release_serial`, the
     /// last release's.
     input_serial: u32,
+    /// The clipboard: the seat's device, what this client copied, what is
+    /// offered to it, and the pipe it pastes from.
+    clipboard: Option<(WlDataDeviceManager, WlDataDevice)>,
+    copied: String,
+    selection: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
+    pasting: Option<std::io::PipeReader>,
     release_serial: u32,
     keys: u32,
     kb_enters: u32,
@@ -589,6 +608,14 @@ struct Ctx {
     wm: XdgWmBase,
     shm: WlShm,
     state: State,
+}
+
+/// The clock of wp_presentation (CLOCK_MONOTONIC here), in ms.
+fn monotonic_ms() -> f64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: writes one timespec of ours.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t) };
+    t.tv_sec as f64 * 1000.0 + t.tv_nsec as f64 / 1e6
 }
 
 fn main() {
@@ -1796,6 +1823,46 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("done {} presented {} ms {took}", cx.state.done - d0, cx.state.presented - p0)
             }
+            ["timed"] => {
+                cx.dispatch_for(Duration::from_millis(50));
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let d0 = cx.state.done;
+                cx.state.shown.clear();
+                let wn = win.as_mut().unwrap();
+                cx.draw(wn);
+                wn.surface.frame(&cx.qh, ());
+                p.feedback(&wn.surface, &cx.qh, ());
+                wn.surface.commit();
+                let (at, mono) = (Instant::now(), monotonic_ms());
+                cx.dispatch_until(at + Duration::from_secs(2), |st| st.done > d0 && !st.shown.is_empty());
+                let callback = cx.state.done_at.map_or(-1.0, |d| (d - at).as_secs_f64() * 1000.0);
+                format!("callback {callback:.1} presented {:.1}", cx.state.shown.first().map_or(-1.0, |s| s - mono))
+            }
+            ["pace", ms, work] => {
+                let (ms, work): (u64, u64) = (ms.parse().unwrap(), work.parse().unwrap());
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let (d0, b0, r0) = (cx.state.done, cx.state.buttons, cx.state.released);
+                cx.state.shown.clear();
+                let end = Instant::now() + Duration::from_millis(ms);
+                let (mut seen, mut held) = (Vec::new(), Vec::new());
+                while Instant::now() < end {
+                    let n = seen.len() as u32;
+                    if cx.state.done - d0 == n {
+                        // What came before it began to draw is in the frame.
+                        seen.push(cx.state.buttons - b0);
+                        held.push(i64::from(n) - i64::from(cx.state.released - r0));
+                        std::thread::sleep(Duration::from_millis(work));
+                        let wn = win.as_mut().unwrap();
+                        cx.draw(wn);
+                        wn.surface.frame(&cx.qh, ());
+                        p.feedback(&wn.surface, &cx.qh, ());
+                        wn.surface.commit();
+                    }
+                    cx.dispatch_until(end, |st| st.done - d0 > n);
+                }
+                cx.dispatch_for(Duration::from_millis(200));
+                serde_json::json!({"seen": seen, "shown": cx.state.shown, "held": held}).to_string()
+            }
             ["still", n] => {
                 let wn = win.as_ref().unwrap();
                 for _ in 0..n.parse::<u32>().unwrap() {
@@ -2070,6 +2137,44 @@ fn main() {
                 drags.push((source, dev));
                 "ok".into()
             }
+            // The clipboard (T609): what is copied is given to it at each
+            // focus from now on, as to a toolkit.
+            ["clipboard"] => {
+                cx.clipboard();
+                "ok".into()
+            }
+            ["copy", words @ ..] => {
+                let (mgr, dev) = cx.clipboard();
+                let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
+                source.offer("text/plain".into());
+                cx.state.copied = words.join(" ");
+                dev.set_selection(Some(&source), cx.state.input_serial);
+                cx.roundtrip();
+                "ok".into()
+            }
+            // Asks for what is copied; `pasted` reads it, once its owner had
+            // the time to send it.
+            ["paste"] => {
+                cx.roundtrip();
+                match &cx.state.selection {
+                    None => "nothing".into(),
+                    Some(offer) => {
+                        let (read, write) = std::io::pipe().expect("a pipe");
+                        offer.receive("text/plain".into(), write.as_fd());
+                        cx.state.pasting = Some(read);
+                        cx.roundtrip();
+                        "asked".into()
+                    }
+                }
+            }
+            ["pasted"] => match cx.state.pasting.take() {
+                None => "nothing".into(),
+                Some(mut read) => {
+                    let mut text = String::new();
+                    std::io::Read::read_to_string(&mut read, &mut text).expect("what is pasted");
+                    format!("text {text}")
+                }
+            },
             ["drag-cancelled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("cancelled {}", cx.state.drag_cancelled)
@@ -2263,6 +2368,17 @@ fn main() {
 }
 
 impl Ctx {
+    /// The seat's data device, made once and kept.
+    fn clipboard(&mut self) -> (WlDataDeviceManager, WlDataDevice) {
+        if self.state.clipboard.is_none() {
+            let mgr: WlDataDeviceManager = self.globals.bind(&self.qh, 1..=3, ()).expect("wl_data_device_manager");
+            let dev = mgr.get_data_device(self.state.seat.as_ref().unwrap(), &self.qh, ());
+            self.state.clipboard = Some((mgr, dev));
+            self.roundtrip();
+        }
+        self.state.clipboard.clone().unwrap()
+    }
+
     fn roundtrip(&mut self) {
         self.queue.roundtrip(&mut self.state).expect("roundtrip");
     }
@@ -2301,12 +2417,15 @@ impl Ctx {
 
     /// Dispatch whatever arrives for a while.
     fn dispatch_for(&mut self, d: Duration) {
-        let end = Instant::now() + d;
+        self.dispatch_until(Instant::now() + d, |_| false);
+    }
+
+    fn dispatch_until(&mut self, end: Instant, enough: impl Fn(&State) -> bool) {
         loop {
             self.queue.dispatch_pending(&mut self.state).expect("dispatch");
             self.conn.flush().ok();
             let left = end.saturating_duration_since(Instant::now());
-            if left.is_zero() {
+            if left.is_zero() || enough(&self.state) {
                 return;
             }
             let Some(guard) = self.conn.prepare_read() else { continue };
@@ -2555,7 +2674,11 @@ delegate_noop!(State: wayland_client::protocol::wl_data_device_manager::WlDataDe
 delegate_noop!(State: ignore wayland_client::protocol::wl_data_offer::WlDataOffer);
 
 impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for State {
-    fn event(_: &mut Self, _: &wayland_client::protocol::wl_data_device::WlDataDevice, _: wayland_client::protocol::wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_device::WlDataDevice, ev: wayland_client::protocol::wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wayland_client::protocol::wl_data_device::Event::Selection { id } = ev {
+            st.selection = id;
+        }
+    }
 
     wayland_client::event_created_child!(State, wayland_client::protocol::wl_data_device::WlDataDevice, [
         wayland_client::protocol::wl_data_device::EVT_DATA_OFFER_OPCODE => (wayland_client::protocol::wl_data_offer::WlDataOffer, ()),
@@ -2564,8 +2687,12 @@ impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for St
 
 impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for State {
     fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_source::WlDataSource, ev: wayland_client::protocol::wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wayland_client::protocol::wl_data_source::Event::Cancelled = ev {
-            st.drag_cancelled += 1;
+        match ev {
+            wayland_client::protocol::wl_data_source::Event::Cancelled => st.drag_cancelled += 1,
+            wayland_client::protocol::wl_data_source::Event::Send { fd, .. } => {
+                std::io::Write::write_all(&mut std::fs::File::from(fd), st.copied.as_bytes()).expect("what is copied");
+            }
+            _ => {}
         }
     }
 }
@@ -2725,7 +2852,10 @@ impl Dispatch<WpPresentationFeedback, ()> for State {
     fn event(st: &mut Self, _: &WpPresentationFeedback, ev: wp_presentation_feedback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         st.feedback_at = Some(Instant::now());
         match ev {
-            wp_presentation_feedback::Event::Presented { .. } => st.presented += 1,
+            wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, .. } => {
+                st.presented += 1;
+                st.shown.push(((u64::from(tv_sec_hi) << 32) + u64::from(tv_sec_lo)) as f64 * 1000.0 + f64::from(tv_nsec) / 1e6);
+            }
             wp_presentation_feedback::Event::Discarded => st.discarded += 1,
             _ => {}
         }
