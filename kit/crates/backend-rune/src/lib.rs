@@ -304,13 +304,33 @@ fn font_bytes(path: &str) -> std::io::Result<std::sync::Arc<[u8]>> {
     Ok(bytes)
 }
 
+/// Trial only: the file mapped for as long as the process runs.
+fn mapped(path: &str) -> std::io::Result<&'static [u8]> {
+    use std::os::fd::AsRawFd;
+    let file = std::fs::File::open(path)?;
+    let size = file.metadata()?.len() as usize;
+    // SAFETY: a new private read-only mapping of an open file, never unmapped.
+    let at = unsafe { libc::mmap(std::ptr::null_mut(), size, libc::PROT_READ, libc::MAP_PRIVATE, file.as_raw_fd(), 0) };
+    if at == libc::MAP_FAILED {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: the mapping above, `size` bytes long, never written or unmapped.
+    Ok(unsafe { std::slice::from_raw_parts(at.cast(), size) })
+}
+
 /// Registers the font files of one role and returns the first family they declare.
 fn register_fonts(role: &str, files: &[String]) -> Option<String> {
     let mut first = None;
     for f in files {
-        match font_bytes(f) {
-            Ok(bytes) => {
-                let families = rune::text::add_font(bytes);
+        // Trial only: the ways to read it, one build.
+        let way = std::env::var("KIT_TRIAL_FONT_WAY").unwrap_or_default();
+        let read = match way.as_str() {
+            "vec" => std::fs::read(f).map(rune::text::add_font),
+            "mapped" => mapped(f).map(rune::text::add_static_font),
+            _ => font_bytes(f).map(rune::text::add_font),
+        };
+        match read {
+            Ok(families) => {
                 if families.is_empty() {
                     eprintln!("kit: {role} font {f}: not a font the renderer can read");
                 }

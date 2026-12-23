@@ -1,0 +1,7 @@
+# What this branch tries: see mac-trial beside this file. T653: what a font registered from bytes costs.
+patches=()
+keep=()
+parts() {
+  bundle tableOpen.tsx tableOpen.mjs
+  part font-memory 420 python3 kit/tests/ci/font_memory_mac.py
+}
