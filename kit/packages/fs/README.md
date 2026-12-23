@@ -47,7 +47,7 @@ The promise gives one of these. Only `renamed` changed anything:
 | `kind` | |
 | --- | --- |
 | `renamed` | Done. |
-| `exists` | An item has the new name: a file, a folder (an empty one too) or a link. Both are as they were. The same name twice gives this too. |
+| `exists` | An item has the new name: a file, a folder (an empty one too) or a link. Both are as they were. The same name twice gives this too, and so does a second hard link of the same file. |
 | `missing` | No entry has the present name. |
 | `unsupported` | This file system cannot promise a rename that does not replace: an SMB or an NFS share, for example. Nothing was changed. |
 | `invalidName` | `name` (`from` or `to`) is not one entry's name: it is empty, `.` or `..`, holds a `/` or a NUL, or is a string with half of a surrogate pair. Refused before any call. |
@@ -72,9 +72,14 @@ The promise gives one of these. Only `renamed` changed anything:
   - A FUSE file system is as good as the program behind it, which cannot be told from here.
   - This was read in the source of Linux 7.4, not measured; every file system that was read is
     listed in `crates/core/src/fs.rs`.
-- **macOS**: `renameatx_np` with `RENAME_EXCL`. Its file systems take only names that are UTF-8, and
-  its usual volumes ignore case, which Rouge's do not: do not judge on a Mac what a rename that
-  changes only the case of a name answers.
+- **macOS**: `renameatx_np` with `RENAME_EXCL`. Its file systems take only names that are UTF-8.
+- **Three cases give the same answer on both**:
+  - The same name twice: `exists`. The Mac's own call succeeds there and changes nothing, so the
+    operation answers for it.
+  - A second hard link of the same file as the new name: `exists`, and both links stay.
+  - A change of case only (`a.txt` to `A.txt`): `renamed`, and the item has the new name.
+- A Mac's usual volumes ignore case, which Rouge's do not. `b.txt` and `B.txt` are one name on such
+  a volume, so with another item called `b.txt`, a rename to `B.txt` is free on Rouge only.
 
 ## In Rust
 

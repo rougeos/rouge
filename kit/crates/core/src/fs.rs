@@ -9,7 +9,9 @@
 //!   [`RenameError::Unsupported`] and never falls back to a check followed by a plain rename,
 //!   which would bring the race back.
 //! - macOS: `renameatx_np` with `RENAME_EXCL` (rename(2), macOS 10.12 and later). A volume that
-//!   cannot do it answers `ENOTSUP`: [`RenameError::Unsupported`].
+//!   cannot do it answers `ENOTSUP`: [`RenameError::Unsupported`]. A name renamed to itself succeeds
+//!   there and changes nothing, where Linux answers that the name exists: the operation answers
+//!   [`RenameError::Exists`] on both.
 //! - Elsewhere: [`RenameError::Unsupported`], after the names are checked.
 //!
 //! On Linux the promise is the file system's to keep. On a local one the kernel holds the
@@ -43,12 +45,15 @@ use std::os::fd::{AsRawFd, BorrowedFd};
 use std::os::unix::ffi::OsStrExt;
 
 /// Which of the two names of a rename.
+///
+/// No variant here is called `From`: with one, the compiler no longer shortens `std::convert::From`
+/// in the errors it shows whoever builds on this crate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Which {
     /// The entry's present name.
-    From,
+    Source,
     /// Its new name.
-    To,
+    Destination,
 }
 
 /// Why an entry was not renamed. Nothing was changed in each case.
@@ -73,8 +78,8 @@ impl fmt::Display for RenameError {
             RenameError::Exists => f.write_str("an item with the new name exists"),
             RenameError::Missing => f.write_str("the item to rename is not there"),
             RenameError::Unsupported => f.write_str("this file system cannot promise a rename that does not replace"),
-            RenameError::InvalidName(Which::From) => f.write_str("the present name is not a single entry's name"),
-            RenameError::InvalidName(Which::To) => f.write_str("the new name is not a single entry's name"),
+            RenameError::InvalidName(Which::Source) => f.write_str("the present name is not a single entry's name"),
+            RenameError::InvalidName(Which::Destination) => f.write_str("the new name is not a single entry's name"),
             RenameError::Other(e) => write!(f, "the rename failed: {e}"),
         }
     }
@@ -93,8 +98,8 @@ impl std::error::Error for RenameError {
 /// the system's, so that no item can appear under `to` between a check and the rename. Both names
 /// are single entries of `directory`, compared and passed as their bytes.
 pub fn rename_without_replacing(directory: BorrowedFd<'_>, from: &OsStr, to: &OsStr) -> Result<(), RenameError> {
-    let from = entry_name(from).ok_or(RenameError::InvalidName(Which::From))?;
-    let to = entry_name(to).ok_or(RenameError::InvalidName(Which::To))?;
+    let from = entry_name(from).ok_or(RenameError::InvalidName(Which::Source))?;
+    let to = entry_name(to).ok_or(RenameError::InvalidName(Which::Destination))?;
     sys::rename(directory.as_raw_fd(), &from, &to).map_err(classify)
 }
 
@@ -173,7 +178,11 @@ mod sys {
         // SAFETY: as for Linux's: both names are NUL-terminated and live through the call, and
         // `fd` is borrowed for it.
         let r = unsafe { libc::renameatx_np(fd, from.as_ptr(), fd, to.as_ptr(), libc::RENAME_EXCL) };
-        if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+        if r != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // A name to itself: the call succeeded and changed nothing. Answered as Linux does.
+        if from == to { Err(io::Error::from_raw_os_error(libc::EEXIST)) } else { Ok(()) }
     }
 }
 
@@ -354,14 +363,14 @@ mod tests {
         s.write(b"a", "a");
         let bad: [&[u8]; 7] = [b"", b".", b"..", b"sub/a", b"/a", b"a/", b"a\0b"];
         for b in bad {
-            assert!(matches!(rename(&s, b, b"z"), Err(RenameError::InvalidName(Which::From))), "{:?}", OsStr::from_bytes(b));
-            assert!(matches!(rename(&s, b"a", b), Err(RenameError::InvalidName(Which::To))), "{:?}", OsStr::from_bytes(b));
+            assert!(matches!(rename(&s, b, b"z"), Err(RenameError::InvalidName(Which::Source))), "{:?}", OsStr::from_bytes(b));
+            assert!(matches!(rename(&s, b"a", b), Err(RenameError::InvalidName(Which::Destination))), "{:?}", OsStr::from_bytes(b));
         }
         // The refused "sub/a" would have moved the file into the folder: nothing moved.
         assert_eq!(s.names(), vec![b"a".to_vec(), b"sub".to_vec()]);
         assert_eq!(fs::read_dir(s.path(b"sub")).unwrap().count(), 0);
         // The source's name is checked first.
-        assert!(matches!(rename(&s, b"..", b"."), Err(RenameError::InvalidName(Which::From))));
+        assert!(matches!(rename(&s, b"..", b"."), Err(RenameError::InvalidName(Which::Source))));
     }
 
     #[test]
@@ -467,8 +476,8 @@ mod tests {
             RenameError::Exists,
             RenameError::Missing,
             RenameError::Unsupported,
-            RenameError::InvalidName(Which::From),
-            RenameError::InvalidName(Which::To),
+            RenameError::InvalidName(Which::Source),
+            RenameError::InvalidName(Which::Destination),
             RenameError::Other(io::Error::from_raw_os_error(libc::EACCES)),
         ] {
             assert!(!e.to_string().contains('/'), "{e}");

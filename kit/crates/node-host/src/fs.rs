@@ -47,7 +47,7 @@ impl Task for Rename {
             Err(RenameError::Missing) => answer("missing"),
             Err(RenameError::Unsupported) => answer("unsupported"),
             Err(RenameError::InvalidName(which)) => RenameAnswer {
-                name: Some(if which == Which::From { "from" } else { "to" }.into()),
+                name: Some(if which == Which::Source { "from" } else { "to" }.into()),
                 ..answer("invalidName")
             },
             Err(RenameError::Other(e)) => RenameAnswer { errno: Some(e.raw_os_error().unwrap_or(libc::EIO)), ..answer("failed") },

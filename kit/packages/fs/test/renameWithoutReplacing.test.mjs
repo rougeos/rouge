@@ -83,6 +83,7 @@ test("a missing source", { skip }, async (t) => {
   d.write("b", "b");
   assert.deepEqual(await renameWithoutReplacing(d.handle, "a", "c"), { kind: "missing" });
   assert.deepEqual(await renameWithoutReplacing(d.handle, "a", "b"), { kind: "missing" });
+  assert.deepEqual(await renameWithoutReplacing(d.handle, "a", "a"), { kind: "missing" });
   assert.deepEqual(d.names(), hex("b"));
 });
 
@@ -205,9 +206,7 @@ test("only the case of a name changes", { skip }, async (t) => {
   const result = await renameWithoutReplacing(d.handle, "a.txt", "A.txt");
   const names = readdirSync(d.path);
   t.diagnostic(`${process.platform}: a.txt to A.txt answers ${JSON.stringify(result)}, leaving ${JSON.stringify(names)}`);
-  assert.equal(names.length, 1);
-  assert.equal(d.read(names[0]), "a");
-  if (process.platform === "linux") {
-    assert.deepEqual(result, { kind: "renamed" });
-  }
+  assert.deepEqual(result, { kind: "renamed" });
+  assert.deepEqual(names, ["A.txt"]);
+  assert.equal(d.read("A.txt"), "a");
 });
