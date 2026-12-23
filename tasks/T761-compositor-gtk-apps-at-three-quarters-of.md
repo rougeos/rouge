@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:21Z
+updated: 2026-12-23T14:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page GTK apps at our size
@@ -104,3 +104,4 @@ Lean: 1
   - GTK 3's scroll factor is worked out from the window's height, which GTK counts in its own points. For a window drawn at three quarters the height must be the app's own, or it scrolls about 20% too far.
   - The scale itself needs no change: it is applied below the call that both of T755's senders use.
   - The two branches conflict in README.md, state.rs and headless-check.py (tried in memory).
+- 2026-12-23T14:31Z Read by the coordinator: desktop run 51354148838 on f79bc5280, 3,235 lines, 0 failed. It waits for the owner's answer alone.

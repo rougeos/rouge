@@ -1,11 +1,11 @@
 ---
 id: T754
 title: Table — Edit a selected name in place for Files
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:43Z
+updated: 2026-12-23T15:00Z
 parent: T634
 preview: canvas kit/t754-edit-name: Table: a name edited in its row
 ---
@@ -20,9 +20,9 @@ Please coordinate the smallest usable Kit interface with the Files design agent.
 
 ## Done when
 
-- [ ] Show an editor for one exact row and column. Keep its draft and focus through a rejected edit, sorting and updates to unrelated rows. Never transfer the edit to another row.
-- [ ] Return requests confirmation and Escape cancels. Restore focus and selection to the table. Allow Files to provide the initial selection and handle a disappearing item.
-- [ ] Share the design branch and usage with Apps. Check keyboard handling and existing read-only tables after design approval.
+- [x] Show an editor for one exact row and column. Keep its draft and focus through a rejected edit, sorting and updates to unrelated rows. Never transfer the edit to another row.
+- [x] Return requests confirmation and Escape cancels. Restore focus and selection to the table. Allow Files to provide the initial selection and handle a disappearing item.
+- [x] Share the design branch and usage with Apps. Check keyboard handling and existing read-only tables after design approval.
 
 ## Log
 
@@ -88,3 +88,11 @@ Please coordinate the smallest usable Kit interface with the Files design agent.
   - The four checks of the arrows after a rename that moves the row pass.
   - The one failure was the picture check of the field's focus ring in dark, three lines. The ring is right; the check measured it against the wrong background.
   - Pushed the check's repair: kit/t754-edit-name at 1868ecb85. On the run's own pictures all its lines pass, and a ring made uneven on purpose is still refused. It merges cleanly with main of now.
+- 2026-12-23T15:00Z checked: Show an editor for one exact row and column. Keep its draft and focus through a rejected edit, sorting and updates to unrelated rows. Never transfer the edit to another row.
+- 2026-12-23T15:00Z checked: Return requests confirmation and Escape cancels. Restore focus and selection to the table. Allow Files to provide the initial selection and handle a disappearing item.
+- 2026-12-23T15:00Z checked: Share the design branch and usage with Apps. Check keyboard handling and existing read-only tables after design approval.
+- 2026-12-23T15:00Z done
+
+## Result
+
+On main as 701ec7d77. Run 51347768497, green on arm64, x86_64 and macOS, read by the coordinator; main equals the tested tree. Files' own use of it is T634's.
