@@ -158,7 +158,7 @@ const Inserted = tiwi.text`
 const drawing = (): Drawing => (process.env.KIT_EMOJI_GLYPHS === "font" || (!isSnapshot() && !process.env.CI) ? "system" : "standIn");
 
 /** The canvas was started with the font tried (KIT_FONT_CODE; see the entry that compares). */
-const hasTrialFont = (): boolean => (process.env.KIT_FONT_CODE ?? "").includes("Noto-3D");
+const hasTrialFont = (): boolean => (process.env.KIT_FONT_CODE ?? "").endsWith("Noto-3D-system.ttf");
 
 /** A choice for the owner: a switch over one picker on the canvas; every option side by side in
  *  a picture, so that one picture shows the whole question. */
@@ -241,7 +241,8 @@ export const NearTheBottom = entry("Emoji picker: at a caret near the window's f
 ), { group: GROUP, size: [640, 580], db: FIXTURE, keywords: ["emoji"] });
 
 // The font tried is Noto 3D (T131, SIL Open Font License 1.1), a build with its 48 and 96 px
-// images: the candidate for the system's emoji font, not artwork of ours. The emoji font is one
+// images at 84%, so that a standard face is the size of the Mac's: the candidate for the system's
+// emoji font, not artwork of ours. The emoji font is one
 // for the whole process, so the font tried comes in the code font's role: the window is started
 // with KIT_FONT_CODE naming its file (build/preview.env, read by dev/focus-mac on this branch
 // only). The file is never tracked.

@@ -421,16 +421,13 @@ smallest example; each becomes a task of area `kit` when the design is right.
   candidate for the system's emoji font (T131). The emoji font is one for the whole process, so
   the candidate comes in the code font's role, from a file outside the repository's tracked files
   that the preview's script reads on this branch only. That hook does not land.
-  - **Noto's artwork is larger than the Mac's, in any text.** At one text size a standard face is
-    31 points wide where the Mac's is 25.75 (measured at 28 points), and it stands about a point
-    left of its middle. It is the font's own: each emoji is 1.245 times as wide as the text's size,
-    against 1 for the Mac's.
-  - The owner, 2026-12-23: "Let's have the standard faces be the same size as Apple's emojis as
-    reference." The entry sets Noto at 84% of the size (23.5 points for 28), and moves it by a point;
-    the faces are then 26 points wide in both. Hearts and signs come out slightly smaller than the
+  - **Noto's artwork is larger than the Mac's, in any text**, as its maker publishes it: at 28 points
+    a standard face is 31 points wide where the Mac's is 25.75. The owner, 2026-12-23: "Let's have
+    the standard faces be the same size as Apple's emojis as reference."
+  - It is corrected in the font's own build (T131), so that every app gets it: at 84%, each emoji as
+    wide as the text's size. The entry loads that build with no size of its own. A standard face is
+    then 26 by 25 points against the Mac's 26 by 26; hearts and signs are slightly smaller than the
     Mac's.
-  - For the system, the same 84% belongs in the font or in the renderer, not in each app. That is
-    T131's.
 - **With real glyphs.** `KIT_EMOJI_GLYPHS=font` draws the real emoji in a picture of one's own,
   kept under the gitignored build folder.
 
