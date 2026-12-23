@@ -20,6 +20,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find, pointer, window_rect  # noqa: E402
+from focus_at_start import Sway  # noqa: E402
 from behaviour import bounds, check, click, failures, focused, key, out, typed, wait_for, walk  # noqa: E402
 
 FIELD = "t-edit"
@@ -125,11 +126,13 @@ def main():
         a.inspect.call("scroll", id="t-list", y=0)
         check("table-edit.scrolled-away.keeps-all", wait_for(lambda: value(a) == "KeptABC.txt") and focused(a) == [FIELD], {"value": value(a), "focused": focused(a)})
         # A press on the desktop makes the window inactive; a press on the field makes it active.
-        x, top, w, h = window_rect(a.p.pid)
-        pointer("move", int(x + w + 60), int(top + h / 2))
+        o = window_rect(a.p.pid)
+        before = {**before, "active": Sway().active(a)}
+        pointer("move", int(o["x"] + o["width"] + 60), int(o["y"] + o["height"] / 2))
         pointer("click")
         time.sleep(0.6)
-        s = state(a)
+        s = {**state(a), "active": Sway().active(a)}
+        check("table-edit.inactive.is-inactive", before["active"] and not s["active"], [before["active"], s["active"]])
         check("table-edit.inactive.commits-nothing", value(a) == "KeptABC.txt" and s["commits"] == before["commits"] and s["cancels"] == before["cancels"], {"value": value(a), **s})
         click(a, FIELD)
         key("End")
