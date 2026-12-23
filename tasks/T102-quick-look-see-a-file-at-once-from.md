@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T07:46Z
+updated: 2026-12-23T08:04Z
 ---
 
 ## Goal
@@ -120,3 +120,14 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-23T07:46Z Answered the Files agent on fit, the extra buttons, the close button and motion for the round (T650).
   - The look changes in the component itself; the interface stays as it is until the round is settled.
   - If the round drops the step and open buttons, onStep and onOpen have no caller: the kit coordinator decides then.
+- 2026-12-23T08:00Z The blank thumbnail is on macOS too, seen by the Files agent with a matching module at 534e88374.
+  - Drawn alone, the entry shows its thumbnail in 49 ms; after the entry that shows the same picture it stays blank and never goes idle.
+  - So it is no painter's fault. It is the moment the last element showing a picture leaves and a new one asks for the same picture.
+  - The count of the bytes in JavaScript was read and is correct. The traced run is to show what the native side is told.
+  - To add with the fix: a check that dismisses the panel, shows the same item again and reads the pixels.
+- 2026-12-23T08:03Z Checks written for the blank thumbnail: the same item dismissed and shown again at once, while its picture loads and after it is on screen.
+  - Also a step between two items that have the same thumbnail. Each reads the color drawn.
+  - They are committed locally and not pushed, since no push is wanted until the full runs are read.
+  - They run as a patch on the pushed head: 20261223-080350-8bad, waiting for a slot.
+- 2026-12-23T08:04Z The kit coordinator lifted the hold on pushes. The checks for a picture shown again are pushed at 8fdf6f192.
+  - They have not run yet. The full run stays held until the blank thumbnail is explained.

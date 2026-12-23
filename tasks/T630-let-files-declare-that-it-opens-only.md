@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:51Z
+updated: 2026-12-23T08:00Z
 parent: T594
 ---
 
@@ -45,3 +45,11 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
   - the launcher's messages are plain English strings, none through the intl package; the refusal's sentence will match its neighbours, to be raised with the coordinator if the command line is to be localized.
 - 2026-12-23T07:51Z Waits for T590, whose hosted run comes next: the same agent holds both, and this branch is built on it. Nothing is blocked on anyone else.
 - 2026-12-23T07:51Z Building begins, on kit/t630-opens-within cut from main at b2051e51b (the T584 train landed). T590 keeps its priority: this goes on while its renderer commit is pending.
+- 2026-12-23T07:55Z Written and pushed [skip ci] at 7bfe58e7a, not yet run on Linux:
+  - kit.opensWithin: "home" read and checked by the launcher; the judging of a path's place in one function (Within::judge, kit_core::opens), before its kind, on the bus and on the command line;
+  - the refusal com.rougeos.Launch.NotInHome, "this app opens only what is in Home", with no path;
+  - unit tests, and the behaviour checks launches.within.* (no window, window open, the command line) and launches.from-bus.not-in-home (the app not running), all with a Home reached through a link;
+  - opens.md ("The place"), app-structure.md, changes.md.
+  - One slip: the launcher's declaration tests were run once on the owner's Mac (node only, small temporary folders it removes), against the brief's rule that nothing is tested there. They run on the build machine from now on.
+  - Its first job on the build machine: 20261223-075548-1897.
+- 2026-12-23T08:00Z Waiting for a slot on the build machine: job 20261223-075548-1897 was 11th in the line when sent, 10th now. The code, the checks, the documents and the outside readers' prompt are written; nothing else of T630 can go on before the job's result.

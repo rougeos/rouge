@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:49Z
+updated: 2026-12-23T08:05Z
 ---
 
 ## Goal
@@ -66,3 +66,18 @@ A module is already shared between worktrees whose Rust is the same, but the fir
   - 57 checks with stand-ins for GitHub and for the Mac's commands wait in the remote machine's line (last of nine).
 - 2026-12-23T07:47Z Correction: the checks are 49, not 57.
 - 2026-12-23T07:49Z The workflow and the fetching code are read whole and accepted. 41 of the 49 checks pass on the development Mac; the eight that run the build script go to the build machine, since on a Mac they would find the real compiler.
+- 2026-12-23T07:58Z Ready to land: kit/t673-prebuilt-module at 04ac3acfc. All 49 checks of the module and the 10 of the artifact lookup pass on the remote machine (run 20261223-075012-cbbf).
+  - They use stand-ins for GitHub, cargo, npm and the Mac's own commands. build-mac's eight are judged on Linux only, since on a Mac the real cargo would be found.
+  - Not run yet: the workflow itself (it can start only from main), the preview and picture scripts' own changes, and build-mac with macOS's real lock and clone.
+- 2026-12-23T08:02Z Landed on main as 4d147b692, after 49 of 49 module checks and 10 of 10 artifact lookup checks on Linux.
+  - The push started the first module run (51281469111) and main's full run (51281469243).
+  - Not proven yet: that a hosted module loads on a Mac. No worktree is told to merge main before that.
+- 2026-12-23T08:02Z Landed on main as 4d147b692 by the coordinator. The push started the workflow's first run by itself (51281469111); when it ends, the module is fetched with addon-prebuilt and loaded once in Node on the development Mac, with no window.
+- 2026-12-23T08:05Z Main's hosted module works on the development Mac: fetched by addon-prebuilt in 7 s and loaded in Node 26.15.1, with no window.
+  - The run (51281469111) took 4m21s from its start: the build 184 s, with the renderer carried from an earlier run of main. The artifact is 17.2 MB, kept 3 days.
+  - All the checks of the fetch passed on the real answers of GitHub: origin, commit in origin/main, digest, hash, stamp.
+  - What was inferred in step 1 is now read from the module: SDK 15.5, deployment target 11.0, ad hoc signature by the linker, valid here. It links the same frameworks as a module built on this Mac.
+  - No quarantine mark. A second fetch takes 0.07 s and asks GitHub nothing.
+  - Not shown yet: a picture or a window drawn with it here, and build-mac itself with macOS's own lock and clone.
+- 2026-12-23T08:05Z The first hosted module was made in 4 min 21 s, fetched on the Mac in 7 s with every check passed, and loaded once in Node.
+  - Not shown yet: that it draws. One worktree draws three entries with it and compares them with a module compiled on the Mac, before the others are told.
