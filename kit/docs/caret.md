@@ -307,7 +307,7 @@ A press in the empty space under the last line of a text area puts the caret at 
 text, wherever the pointer is along the line. A drag from there selects from the end, a drag down
 into it selects to the end, and a double click there takes the last word (T901).
 
-Read on 2026-12-23 on macOS 27.2 from AppKit itself: a text view in no window, with 20 pt of
+Read on 2026-12-23 on macOS 27.2.1 from AppKit itself: a text view in no window, with 20 pt of
 padding, was asked with its public `characterIndexForInsertion(at:)` for points at four places
 along the line. No press was made.
 
@@ -319,7 +319,14 @@ along the line. No press was made.
 | on the last line | the nearest character | the nearest character |
 | above the first line, in the padding | the start of the text | the end of the text |
 
-Ours differs above the first line: a press there goes to the nearest character of the first line.
+Public reports on browsers' text areas say the same of a press under the text, on Linux and on
+macOS: it is a press at the very end
+([WebKit 28154](https://bugs.webkit.org/show_bug.cgi?id=28154),
+[WebKit 86423](https://bugs.webkit.org/show_bug.cgi?id=86423)).
+
+Ours differs above the first line: a press there goes to the nearest character of the first line,
+as before. Only the padding is there, a few points tall, so such a press is most often one meant
+for the first line. The second report asks browsers on macOS for just that.
 
 The renderer's change is `patches/rune/proposed/press-under-the-text.patch`, in the one function
 that every press, drag and drop into a field asks. It is for editable text. Text that is only
