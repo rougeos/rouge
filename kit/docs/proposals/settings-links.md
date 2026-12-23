@@ -62,10 +62,15 @@ through the entry point. A link from a web page is no worse, since it can only n
   Settings may declare links, and only this scheme.
 - **For Settings:** `readSettingsLink(uri)` gives the page and the kind, or `undefined`.
 
-**Not held yet: the press.** The rule that Settings neither opens nor comes forward without a token is not
-built. An ordinary window's press gives none today, so Settings would refuse every app. A link without one opens
-Settings, or has its window ask for attention. Until then the bound is launch serving's 10 calls a second from
-one caller. So apps that are not ours do not have this.
+**Not held yet: the press.** D234 allows this only on a press by the person. Nothing checks that today, for any
+app: our own, or another program outside a sandbox.
+
+- **Why:** the check needs the press's token, and a press in an ordinary window gives none yet. Asking for one
+  would refuse every app.
+- **What happens meanwhile** (the kit coordinator, 2026-12-23): our own apps have it as it is. A link without a
+  token opens Settings, or has its window ask for attention. The bound is launch serving's 10 calls a second
+  from one caller.
+- **Sandboxed apps do not have this** until the token is asked for.
 
 ## What it asks of others
 

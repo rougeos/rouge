@@ -111,7 +111,7 @@ const result = await openSettings({ page: "apps.defaults", kind: "application/pd
 ```
 
 - **Only for a press by the person,** first thing in its handler: a button such as "Choose the app for PDF
-  files…". Never by itself, at start or on a timer.
+  files…". Never by itself, at start or on a timer. Nothing checks this yet, so it is yours to keep.
 - **`page`** is one of a short list. Today that is `apps.defaults`, Default Apps. `kind` is the kind of file it
   is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail.
 - **It answers `delivered` or `notDelivered`,** and no more: not whether the page has that kind, which app is
