@@ -288,9 +288,13 @@ workflow's unit job, run 51361166153):
 | A folder that never answers, until the others' names | 101 ms | |
 | A folder of hostile files, from the start to the names | 7 ms | 5.8 MB at most, against 5.1 MB without them |
 | More files than are read, 1,000 of them named | 36 ms | 7.4 MB at most |
-| Entries written without end | 1.4% of a core, 9 lines in 20 s | |
+| An entry replaced without end, among 1,900 | 1.6% of a core; a change beside it told in 3.8 s at most, the last of its million files 4.1 s at most after it (three runs on the build machine) | |
 | Written to without end, with nothing in it changed | 1.2% of a core | |
 | At rest, 10 s, 8 threads | no wakeup | 5.3 MB resident, 2.5 MB anonymous |
+
+An entry replaced without end may be missing from the names while that goes on. Each replacement puts it
+at another place in the folder, and 299 of 300 listings of such a folder did not have it, while none
+missed another file. It is named again once the writing stops.
 
 The reading by the clock is 8.4 ms of a core in every five minutes with 500 apps: 0.003% of it.
 
