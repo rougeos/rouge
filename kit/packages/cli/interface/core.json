@@ -1,14 +1,14 @@
 {
   "about": "Made from the code by kit/crates/core/tests/interface (KIT_INTERFACE=write); docs/interface-number.md. Never by hand.",
   "batches": [
-      {"animate":true,"answers":4,"content_size":{"height":480.0,"is_proportional":true,"width":640.0},"controls":{"closable":true,"minimizable":false},"input":{"committing":3.0,"handled":2.0,"n":3,"received":1.0,"sent":4.0},"loading":true,"min_size":{"height":240.0,"width":320.0},"notify":true,"ops":[["b"]],"seq":12,"tells_late_size":true,"trace":{"render":1.5}},
-      {"content_size":null,"min_size":null,"ops":[]},
-      {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{}],["c",13,"image",{}]]},
-      {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["rv",4],["ff",1,7],["fp",1,8],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}]]}
-    ],
+    {"animate":true,"answers":4,"content_size":{"height":480.0,"is_proportional":true,"width":640.0},"controls":{"closable":true,"minimizable":false},"input":{"committing":3.0,"handled":2.0,"n":3,"received":1.0,"sent":4.0},"loading":true,"min_size":{"height":240.0,"width":320.0},"notify":true,"ops":[["b"]],"seq":12,"tells_late_size":true,"trace":{"render":1.5}},
+    {"content_size":null,"min_size":null,"ops":[]},
+    {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{}],["c",13,"image",{}]]},
+    {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["rv",4],["ff",1,7],["fp",1,8],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}]]}
+  ],
   "counts": {
     "events": 41,
-    "examples": 110,
+    "examples": 109,
     "fields": 277,
     "kinds": 13,
     "listen": 20,
@@ -207,7 +207,7 @@
     ],
     "style::values::Shadow": [[0.0,1.0,2.0,0.0,"#00000040"],[0.0,1.0,2.0,0.0,"#00000040",true]],
     "style::values::TransformOrigin": ["top","bottom","left","right","start","end","center top","50% 0%","top 25%"],
-    "style::values::Transition": ["fade","scale","slide-up","slide-down","slide-left","slide-right","push","blur","roll-up","roll-down","scale-110","zoom-94"],
+    "style::values::Transition": ["fade","scale","slide-up","slide-down","slide-left","slide-right","blur","roll-up","roll-down","scale-110","zoom-94"],
     "style::values::Truncate": [true,false,"ellipsis","fade","middle"]
   },
   "fields": {
@@ -549,30 +549,30 @@
   "operations": ["a","b","c","cm","d","f","ff","fp","gl","it","rd","rv","s","sh","st","sv","t","u","v"],
   "props": "props::Props",
   "requests": [
-      {"op":"stats"},
-      {"id":5,"op":"rect"},
-      {"id":5,"op":"scroll"},
-      {"id":5,"op":"caret"},
-      {"name":"feed","op":"value"},
-      {"dark":true,"op":"appearance"},
-      {"op":"language","tag":"fr","words":{"cut":"Couper"}},
-      {"op":"marks"},
-      {"op":"drags"},
-      {"op":"window","open":true},
-      {"at":[120.0,48.5],"id":7,"op":"cutText","req":5},
-      {"op":"system-menus"},
-      {"anchor":"edit","entries":[{"icon":{"o":"M4 12h16","v":24},"isChecked":true,"label":"Copy","shortcut":"Mod+C","value":"copy"},{"separator":true},{"group":"Change"},{"entries":[{"isDestructive":true,"label":"Upper","value":"upper"}],"isDisabled":true,"label":"More"}],"gap":2.0,"iconSize":14.0,"iconStroke":1.5,"id":7,"minWidth":160.0,"op":"system-menu","selected":"copy"},
-      {"at":[12.0,34.5],"entries":[],"id":8,"op":"system-menu"},
-      {"op":"activationToken","req":3},
-      {"op":"unfinished","summary":"Copying"},
-      {"asks":true,"op":"quit"},
-      {"op":"closeWindow"},
-      {"launch":"chosen","op":"launch"},
-      {"launch":"native","op":"launch"}
-    ],
+    {"op":"stats"},
+    {"id":5,"op":"rect"},
+    {"id":5,"op":"scroll"},
+    {"id":5,"op":"caret"},
+    {"name":"feed","op":"value"},
+    {"dark":true,"op":"appearance"},
+    {"op":"language","tag":"fr","words":{"cut":"Couper"}},
+    {"op":"marks"},
+    {"op":"drags"},
+    {"op":"window","open":true},
+    {"at":[120.0,48.5],"id":7,"op":"cutText","req":5},
+    {"op":"system-menus"},
+    {"anchor":"edit","entries":[{"icon":{"o":"M4 12h16","v":20},"isChecked":true,"label":"Copy","shortcut":"Mod+C","value":"copy"},{"separator":true},{"group":"Change"},{"entries":[{"isDestructive":true,"label":"Upper","value":"upper"}],"isDisabled":true,"label":"More"}],"gap":2.0,"iconSize":14.0,"iconStroke":1.5,"id":7,"minWidth":160.0,"op":"system-menu","selected":"copy"},
+    {"at":[12.0,34.5],"entries":[],"id":8,"op":"system-menu"},
+    {"op":"activationToken","req":3},
+    {"op":"unfinished","summary":"Copying"},
+    {"asks":true,"op":"quit"},
+    {"op":"closeWindow"},
+    {"launch":"chosen","op":"launch"},
+    {"launch":"native","op":"launch"}
+  ],
   "templates": [
-      {"bind":{"checked":{"f":"c"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
-    ],
+    {"bind":{"checked":{"f":"c"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
+  ],
   "texts": {
     "props::Props.force": ["press","focus"],
     "props::Props.keys": ["Mod+","Ctrl+","*"],

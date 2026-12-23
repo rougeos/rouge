@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Act. A bundle says which framework interface it was built for, and is refused without it** (T427;
+  [interface-number.md](interface-number.md)). `kit-react build` writes the first line; the launcher
+  reads it before anything of the app runs.
+  - Build an app again once: a `dist/app.mjs` from before ends its start with "the app is too old,
+    build it again with kit-react build". Development mode is as it was.
+  - A script that makes a bundle by itself puts `interfaceLine()` of `@rouge-kit/cli/interface-line`
+    first.
+  - A change of a prop, an event, a request, a native function or a `KIT_` variable that a bundle
+    reads now changes a list in `kit/packages/cli/interface`. The check that fails says which command
+    writes it.
 - **New. Alt+Left and Alt+Right run Back and Forward outside macOS** (T548;
   [commands.md](commands.md), "The mouse's back and forward buttons"). They are in
   `STANDARD_ALTERNATES`. A field that has the focus keeps them, to move by a word. The key shown in
