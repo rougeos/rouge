@@ -29,7 +29,8 @@
 //!   output, made disjoint. Nothing in front is taken away, on either
 //!   painter: so moving anything over a material blurs nothing again. One
 //!   exception, decided in each frame alone: wholly covered by one opaque
-//!   rectangle of one element in front (`covered`), it is skipped.
+//!   rectangle of one element in front (`covered`), it is skipped, unless a
+//!   material between the two reads it for its own blur (`wanted`).
 //! - **Kept**: each admitted surface's blurred picture, with its own damage.
 //!   It is made again only when what is behind it changed within its box and
 //!   the blur's reach (`margin`): an element there new, gone, moved, or
@@ -93,7 +94,7 @@ use smithay::{
 };
 
 use crate::render::{BG, OutElem, OutElems};
-use crate::schedule::{ADMIT_MAX, Decision, Health, Now, Told, admit, decide, drawing};
+use crate::schedule::{ADMIT_MAX, Decision, Health, LOOKED_MAX, Now, Told, admit, decide, drawing};
 
 type Rect = Rectangle<i32, Physical>;
 
@@ -579,10 +580,12 @@ where
         // backdrop is drawn moved: `Moved`).
         let d = Point::<i32, Physical>::from((dst.loc.x.saturating_sub(self.geo.loc.x), dst.loc.y.saturating_sub(self.geo.loc.y)));
         let at = shift(*at, d);
-        // Each pixel once: the damage made disjoint (its box past the bound).
-        let damage: Vec<Rect> = damage.iter().filter_map(|r| clip(shift(*r, dst.loc), at)).collect();
-        let Some(bbox) = damage.iter().copied().reduce(merge) else { return Ok(()) };
-        let damage = disjoint(damage).unwrap_or_else(|| vec![bbox]);
+        // Each pixel once, and never one outside the damage: what is in front is not drawn again
+        // there.
+        let damage = once(damage.iter().filter_map(|r| clip(shift(*r, dst.loc), at)).collect());
+        if damage.is_empty() {
+            return Ok(());
+        }
         let clip = |v: &[Rect]| -> Vec<Rect> { v.iter().map(|r| shift(*r, d)).flat_map(|r| damage.iter().filter_map(move |x| clip(*x, r))).collect() };
         let inside = clip(&self.inside);
         let edges = clip(&self.edges);
@@ -1204,18 +1207,34 @@ fn place<T>(m: &MaterialElement<T>, out: Rect) -> Option<(Vec<Rect>, Rect)> {
     Some((disjoint(rects).unwrap_or_else(|| vec![at]), at))
 }
 
-/// Whether one opaque rectangle of one element in front of the material at `i` covers all of
-/// `at`: then it is skipped in this frame.
-pub(crate) fn covered<R>(elems: &[OutElem<R>], i: usize, at: Rect, scale: f64) -> bool
+/// The last element in front of the material at `i` of which one opaque rectangle covers all
+/// of `at` (`wanted`).
+pub(crate) fn covered<R>(elems: &[OutElem<R>], i: usize, at: Rect, scale: f64) -> Option<usize>
 where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let sc = Scale::from(scale);
-    elems[..i].iter().any(|e| {
+    elems[..i].iter().rposition(|e| {
         let g = e.geometry(sc);
         covers(g, at) && e.opaque_regions(sc).into_iter().any(|o| covers(shift(o, g.loc), at))
     })
+}
+
+/// Which materials (each its element and its place, front to back) have a use in this frame:
+/// those on the output, but one wholly covered (`cover`: by which element) with no material
+/// between the two that has a use itself and whose blur reads (`reads`) where it is. The first
+/// `LOOKED_MAX` are looked at; one past them has a use.
+fn wanted(mats: &[(usize, Option<Rect>)], reads: impl Fn(Rect) -> Rect, mut cover: impl FnMut(usize, Rect) -> Option<usize>) -> Vec<bool> {
+    let mut out: Vec<bool> = Vec::with_capacity(mats.len());
+    for (k, (i, at)) in mats.iter().enumerate() {
+        let on = at.is_some_and(|at| {
+            let Some(by) = (k < LOOKED_MAX).then(|| cover(*i, at)).flatten() else { return true };
+            mats[..k].iter().zip(&out).any(|((j, b), on)| *on && *j > by && b.is_some_and(|b| meets(reads(b), at)))
+        });
+        out.push(on);
+    }
+    out
 }
 
 /// The region a blur of `at` reads: `at` and the blur's reach, within the output.
@@ -1443,14 +1462,10 @@ where
     let places: Vec<Option<(Vec<Rect>, Rect)>> = idx.iter().map(|&i| if let OutElems::Material(m) = &elems[i] { place(m, out_rect) } else { None }).collect();
     let ranks: Vec<u8> = idx.iter().map(|&i| if let OutElems::Material(m) = &elems[i] { m.rank } else { 2 }).collect();
     let kept_max = PICTURES_OUTPUTS.saturating_mul(picture_bytes(out_rect));
-    // Looked at and taking no part (wholly covered): not turned away by a cap.
-    let mut no_part = vec![false; idx.len()];
-    let admitted = admit(&ranks, ADMIT_MAX, kept_max, |k| {
-        let (_, at) = places[k].as_ref()?;
-        let b = (!covered(elems, idx[k], *at, scale)).then(|| charged(*at));
-        no_part[k] = b.is_none();
-        b
-    });
+    // One without a use takes no part: not turned away by a cap.
+    let mats: Vec<(usize, Option<Rect>)> = idx.iter().zip(&places).map(|(&i, p)| (i, p.as_ref().map(|(_, at)| *at))).collect();
+    let wanted = wanted(&mats, |at| region_of(at, out_rect, scale), |i, at| covered(elems, i, at, scale));
+    let admitted = admit(&ranks, ADMIT_MAX, kept_max, |k| mats[k].1.filter(|_| wanted[k]).map(charged));
     let keys: HashSet<ObjectId> =
         idx.iter().zip(&admitted).filter(|(_, a)| **a).filter_map(|(&i, _)| if let OutElems::Material(m) = &elems[i] { Some(m.key.clone()) } else { None }).collect();
     cache.entries.retain(|k, _| keys.contains(k));
@@ -1467,7 +1482,7 @@ where
     let st = &mut cache.stats;
     st.materials = idx.len();
     st.admitted = keys.len();
-    let over = (0..idx.len()).filter(|&k| places[k].is_some() && !admitted[k] && !no_part[k]).count();
+    let over = (0..idx.len()).filter(|&k| wanted[k] && !admitted[k]).count();
     st.without = st.without.saturating_add(over as u64);
     if over > 0 && !st.told_over {
         st.told_over = true;
@@ -2274,6 +2289,75 @@ mod tests {
         let over: Rect = Rectangle::new((1900, 1000).into(), (i32::MAX - 10, i32::MAX - 10).into());
         assert_eq!(clip(over, out), Some(Rectangle::new((1900, 1000).into(), (20, 80).into())));
         assert_eq!(clip(out, out), Some(out));
+    }
+
+    /// Many scattered pieces of damage: each drawn, and no pixel between them (what is in front
+    /// is not drawn again there).
+    #[test]
+    fn nothing_is_drawn_outside_the_damage() {
+        use smithay::backend::renderer::{Bind, ExportMem, Offscreen};
+        use smithay::reexports::pixman;
+        let mut r = PixmanRenderer::new().unwrap();
+        let n = 200;
+        let size: Size<i32, Physical> = (n, n).into();
+        let whole: Rect = Rectangle::from_size(size);
+        let white = vec![255u8; (n * n * 4) as usize];
+        let tex = r.import_memory(&white, Fourcc::Abgr8888, (n, n).into(), false).unwrap();
+        let m = MaterialElement {
+            key: ObjectId::null(),
+            parts: vec![PxPart::new(whole, [0.0; 4])],
+            outline: None,
+            geo: whole,
+            id: Id::new(),
+            damage: DamageSnapshot::empty(),
+            tex: Some((tex, whole)),
+            inside: vec![whole],
+            edges: Vec::new(),
+            opaque: Vec::new(),
+            skip: 0,
+            grabbed: false,
+            rank: 2,
+        };
+        let pieces: Vec<Rect> = (0..=PIECES_MAX as i32).map(|k| Rectangle::new(((k % 14) * 14, (k / 14) * 14).into(), (5, 5).into())).collect();
+        assert!(pieces.len() > PIECES_MAX);
+        let mut img = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(&mut r, Fourcc::Abgr8888, (n, n).into()).unwrap();
+        let mut target = r.bind(&mut img).unwrap();
+        let mut frame = r.render(&mut target, size, Transform::Normal).unwrap();
+        frame.clear([0.0, 0.0, 0.0, 1.0].into(), &[whole]).unwrap();
+        RenderElement::<PixmanRenderer>::draw(&m, &mut frame, m.src(), whole, &pieces, &[], None).unwrap();
+        let _ = frame.finish().unwrap();
+        let map = r.copy_framebuffer(&target, Rectangle::from_size((n, n).into()), Fourcc::Abgr8888).unwrap();
+        let px = r.map_texture(&map).unwrap();
+        for y in 0..n {
+            for x in 0..n {
+                let want = if pieces.iter().any(|p| p.contains((x, y))) { 255 } else { 0 };
+                assert_eq!(px[((y * n + x) * 4) as usize], want, "at {x},{y}");
+            }
+        }
+    }
+
+    /// A covered material is skipped, but where one between it and what covers it, seen or read
+    /// itself, reads it.
+    #[test]
+    fn a_covered_material_another_reads_has_a_use() {
+        let at = |x: i32| Some(Rect::new((x, 0).into(), (100, 100).into()));
+        let reads = |r: Rect| grow(r, 20);
+        // Elements: 0 opaque, over x 0 to 100; then materials.
+        let by = |i: usize, r: Rect| (i > 0 && r.loc.x == 0).then_some(0);
+        assert_eq!(wanted(&[(1, at(0))], reads, by), [false], "covered, none between");
+        assert_eq!(wanted(&[(1, at(50)), (2, at(0))], reads, by), [true, true], "one between, seen, reads it");
+        assert_eq!(wanted(&[(1, at(110)), (2, at(0))], reads, by), [true, true], "beside it, within its blur's reach");
+        assert_eq!(wanted(&[(1, at(300)), (2, at(0))], reads, by), [true, false], "too far to read it");
+        assert_eq!(wanted(&[(1, at(0)), (2, at(0))], reads, by), [false, false], "the one between is covered too");
+        assert_eq!(wanted(&[(1, at(50)), (2, at(0)), (3, at(0))], reads, by), [true, true, true], "read by one that is read");
+        assert_eq!(wanted(&[(1, None), (2, at(0))], reads, by), [false, false], "the one between is off the output");
+        // What covers it is behind the one that reads near it: not in that one's backdrop alone.
+        assert_eq!(wanted(&[(1, at(50)), (3, at(0))], reads, |_, r| (r.loc.x == 0).then_some(2)), [true, false], "covered in the backdrop too");
+        // Past the bound nothing is looked at.
+        let many = vec![(1, at(0)); LOOKED_MAX + 1];
+        let mut looks = 0;
+        let w = wanted(&many, reads, |i, r| { looks += 1; by(i, r) });
+        assert!(looks == LOOKED_MAX && w[LOOKED_MAX] && !w[LOOKED_MAX - 1]);
     }
 
     /// The prepass's end of frame and its try while off, as the prepass calls them: the frame

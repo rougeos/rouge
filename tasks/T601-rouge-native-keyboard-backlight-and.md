@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T14:53Z
+updated: 2026-12-23T15:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -101,3 +101,8 @@ Lean: 1
 - 2026-12-23T14:53Z OS coordinator: the light sensor's calibration does not come through the firmware reader. It has to be captured when the system is installed (T474).
   - Until then a Mac offers no automatic brightness. The keys, the idle dimming and the lid work without it.
 - 2026-12-23T14:53Z reworded: Defaults for automatic brightness and keyboard dimming (rouge-power, Stage 1). Our session power service will be the single writer for the display and keyboard backlights. On machines without a working ambient light sensor, automatic mode is simply not offered and manual brightness plus keyboard idle dimming still work. Note: on the M1 laptop today, the ambient light sensor needs its calibration file captured at install time (T474), so automatic brightness will not be seen on the M1 until T474 lands. Stage 1 delivers manual brightness, Settings control, and keyboard idle dimming right away, and automatic brightness activates once calibration is present. Which defaults should we ship (and build for brightness-key behavior — we will build only the one you pick, not a setting for both)? - Automatic brightness on first sign-in (when the sensor gives readings): both display and keyboard automatic (like a Mac). - Pressing a brightness key while automatic is on: your chosen level wins until the ambient light shifts significantly, then automatic gently resumes. - Keyboard backlight idle timeout: dim to off after 30 seconds of no input, wake immediately on the first key or touch. (1: Ship all three defaults above: display + keyboard auto ON (when sensor works), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout (Recommended); 2: Same as option 1, except a brightness key applies a lasting bias on top of the automatic curve instead of a temporary hold; 3: Keep display automatic OFF by default (keyboard auto ON only), key press holds until ambient light shifts significantly, 30 s keyboard idle timeout)
+- 2026-12-23T15:59Z Built answer-independent Stage 1 core of os/services/power (rouge-power, io.rouge.Power) on local unpushed branch mac/t601-rouge-power (bcc6a9ce67):
+  - Standalone MIT crate (#![forbid(unsafe_code)], panic=abort, 1.9 MiB stripped release binary, links only libc/libm/libgcc_s, 96 permissively licensed crates)
+  - Implemented pure-integer curves/EMA/hysteresis/fade engine, strict precedence (inactive > lid > input-idle > manual > ALS), strict rouge_peer::state persistence (max 4 KiB), read-only sysfs discovery, zbus-on-Tokio logind and non-blocking SensorProxy (3 s timeout -> ReleaseLight) clients, pure-Rust ext_idle_notifier_v1 v2 Wayland client, and rouge-peer guarded Varlink server (0700/0600, Slots, Subscribe coalescing)
+  - Isolated the pending T601 defaults and manual-override choice in src/policy.rs
+  - Verified in rouge-base: 15/15 tests PASS (including live rouge-peer socket allow/refuse, mock logind zero-retry inactive session, mock SensorProxy 3 s ReleaseLight), cargo clippy --all-targets -- -D warnings clean (0 warnings)

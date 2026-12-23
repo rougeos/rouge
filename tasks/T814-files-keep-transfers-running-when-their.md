@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:01Z
+updated: 2026-12-23T16:06Z
 blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
 parent: T797
 ---
@@ -108,3 +108,4 @@ Exercise the queue behind a controlled producer until Kit T800 is available. Res
 - 2026-12-23T15:34Z The shared run includes the corrected T800 and T834 at c2f135484. Its separate run 51364495556 passed the arm64 unit job and still needs the other Linux target. Check by 16:17 UTC.
 - 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
 - 2026-12-23T16:01Z The independent Kit run 51364495556 at c2f135484 has 18 successes and only the x86_64 unit job outstanding at 16:00 UTC. The 16:17 follow-up for that run is unchanged.
+- 2026-12-23T16:06Z Read both Linux unit logs for 51364495556 at c2f135484. All 19 executed jobs passed. The changed temporary file was neither published nor removed. Both targets passed all 87 filesystem checks on btrfs and ext4, and 210 Files cases with one skip. The next commit 21b54066a changes only the Kit README. Kit owns the landing. The combined app run is still pending.
