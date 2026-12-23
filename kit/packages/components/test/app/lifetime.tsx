@@ -27,6 +27,8 @@
 // With LIFETIME_ROWS set, the page holds that many buttons, each with its own handler, in place of
 // 40 lines of text: the heavier window of T541's measurement. With LIFETIME_LIST set, it holds a
 // list of that many rows instead, whose rows the core builds from a template (as a table's).
+// With LIFETIME_HOLD_PRESS set, a press of the second button holds the app's thread until that file
+// is there.
 // With LIFETIME_CONTROLS=1, the page starts with the room for the window's own buttons, as a title bar
 // of the app's own has it.
 // With LIFETIME_MATERIAL=1, the page starts with a strip of the window's material, wider at every
@@ -69,6 +71,7 @@ const HAS_MATERIAL = process.env.LIFETIME_MATERIAL === "1";
 const KEY = process.env.LIFETIME_KEY ?? "";
 const HANDOFF = process.env.LIFETIME_HANDOFF ?? "";
 const HAS_CONTROLS = process.env.LIFETIME_CONTROLS === "1";
+const HOLD_PRESS = process.env.LIFETIME_HOLD_PRESS ?? "";
 const HIDDEN_START = process.env.LIFETIME_HIDDEN_START === "1";
 
 const note = (line: object) => {
@@ -220,9 +223,16 @@ const App: FC = () => {
         {LISTED.length ? (
           <List label="Rows" items={LISTED} />
         ) : (
-          ROWS.map((r) =>
+          ROWS.map((r, i) =>
             BUTTONS ? (
-              <Button key={r} onPress={() => note({ event: "press", row: r })}>
+              <Button
+                key={r}
+                testID={`press-${i + 1}`}
+                onPress={() => {
+                  note({ event: "press", row: r });
+                  if (HOLD_PRESS && r === ROWS[1]) holdUntil(HOLD_PRESS, true);
+                }}
+              >
                 {r}
               </Button>
             ) : (

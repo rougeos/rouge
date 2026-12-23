@@ -56,6 +56,8 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
     nothing is kept as told.
   `ours.busy.late-answer`: the app answers just as its wait was read as too long
   (KIT_TEST_LATE_ANSWER): the window is not drawn busy after it, and its close is refused still.
+  `ours.busy.some-answered`: the app answers one press after a stall, and is held by the next: that
+  one's wait is counted from the answer, not from the first press.
 - **work** (T858): the app has work under way (`setUnfinishedWork`).
   - `quit`: its Quit asks it (`onQuitRequest`, once a Quit) and it goes on, then its own `quit()`
     ends it, with `closing` `quit` and 0; with no work left, Quit ends it at once. `quit.windowless`:
@@ -1330,6 +1332,29 @@ def told_on_ours(ours, mapped, ctl, work):
         return {"off": off, "refused": refused, "read_late": read, "answered": answered, "is_live": busy.get("shown") is False and busy.get("busy") is False,
                 "refused_again": again, "stayed": shown() is not None, "off_still": drawn_off() == both}
 
+    def some_answered(s):
+        busy = lambda: s.a.inspect.call("busy")
+        presses = lambda: [e["row"] for e in s.events() if e.get("event") == "press"]
+        wait_for(lambda: shown() and busy()["unanswered_events"] == 0, 10, 0.02)
+        before = len(busy()["stalls"])
+        # Each button's middle, as the inspect tree has it.
+        rows = [find(s.a.tree(), name) for name in ("press-1", "press-2")]
+        line_call(s.sock, {"cmd": "hold", "until": go}, 10)
+        for r in rows:
+            x, y, w, h = r["bounds"]
+            press(x + w / 2, y + h / 2)
+        is_busy = bool(wait_for(lambda: busy()["shown"], 10, 0.02))
+        open(go, "w").close()
+        one = bool(wait_for(lambda: len(busy()["stalls"]) > before, 10, 0.02))
+        stall = busy()["stalls"][before] if one else {"at": 0, "ms": 0}
+        again = wait_for(lambda: busy()["since"], 10, 0.02) or 0
+        open(go + "-press", "w").close()
+        free = bool(wait_for(lambda: busy()["unanswered_events"] == 0 and not busy()["shown"], 10, 0.02))
+        os.remove(go + "-press")
+        # Both are whole milliseconds, cut.
+        return {"busy": is_busy, "one_answered": one, "from_the_answer": again >= stall["at"] + stall["ms"] - 2, "free": free,
+                "both_pressed": presses() == ["Row 1", "Row 2"], "stall": stall, "since": again}
+
     def blink(s):
         off = bool(wait_for(lambda: drawn_off() == both, 10, 0.02))
         line_call(s.sock, {"cmd": "hold", "until": go}, 10)
@@ -1356,6 +1381,8 @@ def told_on_ours(ours, mapped, ctl, work):
     case("told.while-busy", KEPT, {"LIFETIME_STAYS": "0", "LIFETIME_ROWS": "3", "KIT_BUSY_MS": "500"}, while_busy)
     case("told.blink", KEPT, {"KIT_BUSY_MS": "500", "KIT_TEST_BLINK": "1"}, blink)
     case("busy.late-answer", {**KEPT, **DECLARED}, {"LIFETIME_CONTROLS": "1", "KIT_BUSY_MS": "500", "KIT_TEST_LATE_ANSWER": "1"}, late_answer)
+    case("busy.some-answered", KEPT, {"LIFETIME_STAYS": "0", "LIFETIME_ROWS": "3", "LIFETIME_HOLD_PRESS": go + "-press", "KIT_BUSY_MS": "1500",
+                                      "KIT_INPUT_HOLD": "0", "KIT_HOLD_TRACE": "1"}, some_answered)
     case("told.reopened", KEPT, {"KIT_TEST_SHAPE_FAILS": "1"}, reopened)
     case("told.older", KEPT, {"KIT_TEST_SHAPE_VERSION": "2"}, older)
 

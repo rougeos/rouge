@@ -194,15 +194,18 @@ pub fn has_reached(count: u64) -> bool {
     crate::rows::js_here() || ANSWERED.load(Ordering::Acquire) >= count
 }
 
-/// The app answered the ping numbered `seq`: it has handled every event sent before it.
+/// The app answered the ping numbered `seq`: it has handled every event sent before it. Those still
+/// waiting are timed from now: an app that answers is slow, not stuck.
 pub fn pong(seq: u64) {
-    ANSWERED.fetch_max(seq, Ordering::AcqRel);
+    let is_news = ANSWERED.fetch_max(seq, Ordering::AcqRel) < seq;
     input_answered(ANSWERED.load(Ordering::Acquire));
     let was_shown = {
         // One step for the watchdog, which decides under the same lock ([`too_late`]).
         let mut l = LOG.lock().unwrap();
         if ANSWERED.load(Ordering::Acquire) >= SENT.load(Ordering::Acquire) {
             WAITING_SINCE.store(0, Ordering::Release);
+        } else if is_news {
+            WAITING_SINCE.store(now_ms() as u64, Ordering::Release);
         }
         let was = !GONE.load(Ordering::Acquire) && SHOWN.swap(false, Ordering::AcqRel);
         if was {
