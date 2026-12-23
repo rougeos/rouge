@@ -584,7 +584,7 @@ AppKit's numbers above:
 | Shown | on the frame that moves the list, at full strength (Linux: 35 to 47 ms after the wheel event, the first picture taken) | the same |
 | After a wheel notch | the fade starts 0.55 s after the content's last move | about 0.65 s after the event |
 | After a slow drag | the fade starts 0.55 s after the fingers lift (2.86 s into the drag against AppKit's 2.87; held through 0.4 s of resting fingers on Linux) | 0.55 s after the lift |
-| After a flick | the fade starts 0.7 s after our glide stops (0.63 to 0.66 s on Linux) | 0.70 s after the content stops; AppKit's glide stops a second sooner in this flick (1.05 s against our 2.01 s), so its bar goes sooner: the glide's length, not the bar |
+| After a flick | the fade starts 0.7 s after our glide stops (Linux: between 0.68 and 0.80 s by the closest of 15 readings); a flick that runs past an end and springs back is no glide's stop, and is held the plain 0.55 s (between 0.51 and 0.63 s) | 0.70 s after the content stops; AppKit's glide stops a second sooner in this flick (1.05 s against our 2.01 s), so its bar goes sooner: the glide's length, not the bar |
 | Pointer over the edge, hidden | nothing | nothing |
 | Pointer over the strip, shown | the knob widens to 11 points (a 0.085 s spring) over an 11 point pill track at 0.05 (0.053 measured), held while the pointer is there | the same; the track at once |
 | Pointer leaves | full for 0.8 s, then the fade: gone 0.99 s after (Linux) | full for 0.80 s, gone 1.02 s after |
