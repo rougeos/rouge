@@ -497,7 +497,9 @@ nothing.
   delivering it brings the window forward before the app's handler runs. The case that showed it,
   a folder outside Home asked of Files (the apps coordinator, 2026-12-22), is refused by the check
   now ("The place", T630). What is left is what only the app can judge, and there this is a
-  documented limit: the app keeps its view, and the raise stands. The way back is a reply that waits for the app's handler, bounded in time, with the window
+  documented limit: the app keeps its view, and the raise stands. For Files that is three cases, on
+  purpose (T557; confirmed by the apps coordinator, 2026-12-23): a path in Home with a `..` in it, a
+  folder reached through a link in Home, and an open of more than one folder. The way back is a reply that waits for the app's handler, bounded in time, with the window
   brought forward only once the handler has taken the launch. It needs a
   reply that the bus thread can send later, and whether `rune-dbus` allows that has not been
   read. It is its own task, not part of this one.
