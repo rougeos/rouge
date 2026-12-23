@@ -61,6 +61,11 @@ def state(a):
     return m, fill
 
 
+def close(c, ref):
+    """Two pixels within the comparison's bound (4 a channel)."""
+    return max(abs(c[k] - ref[k]) for k in range(3)) <= 4
+
+
 def region_area(rects):
     """The area of a committed opaque region (["add"|"sub", x, y, w, h], adds only here)."""
     if not rects:
@@ -126,21 +131,44 @@ def run(scale, work):
         win = wait_for(whole, 5, 0.1) or (window(ctl) or [{}])[0]
         check(f"{tag}.off-opaque-region", region_area(win.get("opaque")) == w * h - 4 * radius * radius,
               {"opaque": win.get("opaque"), "want_area": w * h - 4 * radius * radius})
-        ask(ctl, {"cmd": "set_material", "on": True})
-        got = settled(True)
-        m, fill = got or state(a)
-        check(f"{tag}.on-again", got is not None and alpha(fill) < 1, {"fill": fill, "material": m})
-
-        # Sampled frames while it resizes: the material's band at the top (above the controls'
-        # center, clear of them and of the search), at a point of the old width and of the new.
+        # The material's band at the top (above the controls' center, clear of them and of the
+        # search), at a point of the window's width and of the width it is resized to.
         win = (window(ctl) or [{}])[0]
         x0, y0 = win.get("x", 0), win.get("y", 0)
-        at_rest = png_rows(ask(ctl, {"cmd": "picture"})["png"])
         points = [(x0 + 300, y0 + 3), (x0 + w + 40, y0 + 3)]
 
         def px(rows, p):
             X, Y = round(p[0] * scale), round(p[1] * scale)
             return tuple(rows[Y][X * 4:X * 4 + 3]) if 0 <= Y < len(rows) and 0 <= X * 4 < len(rows[Y]) else None
+
+        def shown():
+            """The compositor's frames drawn so far, and the band's pixel in the last of them."""
+            f = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+            return f, px(png_rows(ask(ctl, {"cmd": "picture"})["png"]), points[0])
+        # The opaque form's pixel: the frame's fill as the app reports it while the blur is off.
+        opaque_px = tuple(int(fill[i:i + 2], 16) for i in (1, 3, 5)) if isinstance(fill, str) and len(fill) >= 7 else None
+
+        ask(ctl, {"cmd": "set_material", "on": True})
+        got = settled(True)
+        m, fill = got or state(a)
+        check(f"{tag}.on-again", got is not None and alpha(fill) < 1, {"fill": fill, "material": m})
+
+        # The screen shows the tint again with no other input: the frames the compositor draws
+        # after the app reports the translucent form, until the band's pixel is not the opaque
+        # one; at most 10 frames, or 3 s if it draws none (a frame that never comes is the fault).
+        f0, first = shown()
+        trace, t0 = [(0, first)], time.time()
+        while opaque_px is not None and trace[-1][1] is not None and close(trace[-1][1], opaque_px) and trace[-1][0] < 10 and time.time() - t0 < 3:
+            time.sleep(0.01)
+            f, p = shown()
+            if f != f0 + trace[-1][0] or p != trace[-1][1]:
+                trace.append((f - f0, p))
+        tinted = opaque_px is not None and trace[-1][1] is not None and not close(trace[-1][1], opaque_px)
+        print(f"NOTE {tag}.on-again-shown: the opaque pixel {opaque_px}; first read {first}; frames after the report, pixel: "
+              f"{trace} in {time.time() - t0:.3f} s", flush=True)
+        check(f"{tag}.on-again-shown", tinted, {"opaque": opaque_px, "trace": trace})
+        # At rest: the tint, as the screen shows it (the event above, never a pause).
+        at_rest = png_rows(ask(ctl, {"cmd": "picture"})["png"])
         ref = px(at_rest, points[0])
         a.inspect.call("resize", width=w + 80, height=h)
         samples = [png_rows(ask(ctl, {"cmd": "picture"})["png"]) for _ in range(4)]
