@@ -8995,6 +8995,35 @@ def corners_any(renderer, target, work):
             session(scale, True)
 
 
+def crowds(renderer, target, work):
+    """The lists an app's surfaces send are bounded together (damage.rs):
+    with many surfaces, of one window and of a hundred, the picture is the
+    same whether each sends as much damage and as large an opaque region as a
+    surface may, or one damage and no region."""
+    rt = os.path.join(work, renderer + "-crowds")
+    os.mkdir(rt, 0o700)
+    for what, windows, each in (("300 surfaces of a window", 1, 300), ("3 surfaces of each of 100 windows", 100, 3)):
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{windows}")
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 760 560 3355aa")
+            if windows > 1:
+                pr(f"extra {windows - 1} 300 200 aa5533", timeout=60)
+            made = pr(f"crowd {each} 128 {20 if windows == 1 else 60}", timeout=60)
+            pics, said = [], []
+            for damages, opaque, color in ((1, 0, "336699"), (64, 64, "996633"), (1, 0, "996633"), (64, 64, "336699")):
+                said.append(pr(f"crowd-frame {damages} {opaque} {color} 3", timeout=60))
+                time.sleep(0.3)
+                pics.append(png_rgba(ask(ctl, {"cmd": "picture"}, timeout=60)["png"])[2])
+            same = (pics[0] == pics[3], pics[1] == pics[2])
+            check(made == f"ok {windows * each}" and all(v.startswith("ok") for v in said) and all(same) and pics[0] != pics[1],
+                  f"{renderer}: {what}: made {made}, drawn {said}: the picture is the same with their lists and without, in two colors: {same}, "
+                  f"and another in the other color: {pics[0] != pics[1]}")
+        finally:
+            pr.close()
+            stop(comp, log)
+
+
 def corners_review(renderer, target, work):
     """T377, the outside readings' points, each a check (seen failing on the
     first pushed head where it was a fault):
@@ -14086,6 +14115,8 @@ STEP_SECONDS = {
     # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
     # out of the scene and the third stack since, about 8 s (4.2 of them waits).
     "corners_review": (20, 21),
+    # Not yet measured on a runner.
+    "crowds": (12, 20),
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.
     "materials": (38, 38),
@@ -14228,7 +14259,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
