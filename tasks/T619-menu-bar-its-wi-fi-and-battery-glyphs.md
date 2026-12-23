@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:07Z
+updated: 2026-12-23T05:11Z
 ---
 
 ## Goal
@@ -18,3 +18,7 @@ Also: the bar's clock is plain text. Once the notification column opens from it 
 
 - [ ] The Wi-Fi fan (with its levels) and the battery glyph (drawn to its level) are in the icon package; the bar and the prototypes use them; the copies are gone; the bar's pictures do not change
 - [ ] The bar's clock is a control with its states, drawn as the owner settles it in T203; nothing opens from it until that round says so
+
+## Log
+
+- 2026-12-23T05:11Z Also found in the notifications round: the prototypes' black bar clears the screen's corner by moving its first and last items to 17.9 pt from the edge, where the real bar uses a fixed 16 pt. Left as it is in the entries the owner is judging; settled here when the prototypes and the bar share their pieces.

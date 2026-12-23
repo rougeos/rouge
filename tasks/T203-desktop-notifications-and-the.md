@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T05:06Z
+updated: 2026-12-23T05:11Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -110,6 +110,9 @@ Lean: 1
   - The standard springs: the Motion switch has a third choice, "The standard motion". The edge moves on Move (0.4 s in, 0.3 s back), the content's zoom and blur fade on Appear (0.25 s in, 0.2 s out), with no bounce. The current motion stays the default, with the fade now 40 ms behind the edge.
   - I am still measuring how long each motion takes to come to rest. The numbers follow here.
   - Your turn: does the bar now read as the one you validated, and which motion feels better, the current one or the standard?
+- 2026-12-23T05:11Z agent: Two small corrections to the sixth iteration, in the same entries:
+  - The Wi-Fi and Low Power tiles now use the bar's own Wi-Fi fan and battery, so the tiles and the bar show one family.
+  - The bar's ends now sit exactly where the validated menu bar puts them, 16 pt from the screen's edges; they had been 2 pt further in. The time now lines up with the column's right edge, and the clock's highlight when open reaches 8 pt around it, as every menu title's does.
 
 ## Done when
 
@@ -318,3 +321,8 @@ Lean: 1
   - The standard springs as a third Motion choice, with T291's own values (Move 0.4/0.3 s, Appear 0.25/0.2 s, no bounce); the proposed slide stays the default.
   - Commit 1051aafb pushed to kit/t203-round3 with [skip ci]; the motion is being measured frame by frame on the remote machine (run 20261223-045920-3edf).
 - 2026-12-23T05:06Z Waiting on the remote machine: the motion measurement (run 20261223-045920-3edf) has been queued for a slot since 04:59Z (two kit jobs at once, both taken). Iteration 6 is posted without it; its numbers follow in the thread.
+- 2026-12-23T05:11Z Iteration 6, follow-up (d1387114, pushed with [skip ci]), on the coordinator's two points:
+  - The Wi-Fi and battery tiles take the bar's copied glyphs (a filledIcon prop on QuickTile).
+  - The clock's open highlight past the tiles: measured from the tree. The time's ink ended at 1446.1 against the tiles' 1448, because the prototype's black bar (T133) moves its ends in to clear the screen's corner, 17.9 pt in place of 16.
+  - In this entry the ends are now 16 pt, as the menu bar settled them (asterisk at 16, time ending at 1448.1, 12 pt after the battery). The highlight reaches 8 pt around the time, as every menu title's does: that is why it passes the tiles' edge.
+  - T133's corner clearance is left as it is for the other entries with the black bar (now playing, the bar's center).
