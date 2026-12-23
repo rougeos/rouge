@@ -102,6 +102,18 @@ run() {
   P=$W/pictures; A=/app/lib/app
   step "what the app and a sandbox in it see"
   app -- $APP -e 'const fs=require("fs");console.log(fs.readFileSync("/.flatpak-info","utf8"));console.log(process.cwd(), process.version, fs.existsSync("/usr/bin/flatpak-spawn"))'
+  sandboxes() { echo "bwrap processes: $(ps -eo stat,comm | awk '$2 ~ /^bwrap/ {n[substr($1,1,1)]++} END {for (k in n) printf "%s %d, ", k, n[k]; print ""}')(Z: ended, not yet collected)"; }
+  if [ "${1:-}" = signals ]; then
+    sandboxes
+    app --env=TRIAL_RUN=1 -- $APP $A/test/limits.mjs environment || echo "exit $?"
+    sandboxes
+    for how in /app/lib/app/goes-on /app/lib/app/stubborn "/usr/bin/sleep 61"; do
+      app -- $APP $A/test/limits.mjs signals "$P/small.png" "$how" || echo "exit $?"
+      sandboxes; ps -eo pid,ppid,pgid,stat,args | grep -E "sleep 6[01]|goes-on|stubborn" | grep -v grep | cut -c1-170 || true
+      pkill -KILL -f "goes-on|stubborn|sleep 6[01]" || true; sleep 1
+    done
+    return
+  fi
   step "the real helper's checks"
   flatpak run --user --command=sh $APP -c "mkdir -p \$XDG_CACHE_HOME/w && /app/lib/kit/bin/node $A/test/realHelper.mjs /app/lib/kit/libexec/rouge/picture-helper \$XDG_CACHE_HOME/w --in-flatpak" || echo "exit $?"
   sleep 0.5; echo "helpers left: $(helpers)"

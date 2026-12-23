@@ -1,5 +1,6 @@
 // What the package's own file does at its limits, inside a Flatpak (trial.sh).
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { closeSync, openSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { askHelper, helperInFlatpak } from "../src/helper.ts";
@@ -11,6 +12,7 @@ const request = (file, more) => ({ file, size: { width: 30, height: 30 }, fit: "
 if (mode === "environment") {
   // Two invented variables, one set by the app and one it was started with. Only whether each is there.
   const env = { ...process.env, TRIAL_APP: "1" };
+  for (const name of ["TRIAL_APP", "TRIAL_RUN"]) console.log(`environment: ${name} in the app itself: ${spawnSync("/usr/bin/printenv", [name], { env, encoding: "utf8" }).stdout.trim() === "1"}`);
   for (const more of [[], ["--clear-env"]]) for (const name of ["TRIAL_APP", "TRIAL_RUN"]) {
     const { stdout, status } = spawnSync("/usr/bin/flatpak-spawn", ["--sandbox", "--no-network", "--directory=/", ...more, "/usr/bin/printenv", name], { env, encoding: "utf8" });
     console.log(`environment: ${name} ${more.join(" ")}: ${stdout.trim() === "1" ? "arrives" : `is not there (status ${status})`}`);
@@ -27,6 +29,21 @@ if (mode === "hung") {
     if (isCanceled) setTimeout(() => showing.abort(), 500);
     const { kind } = await answer;
     console.log(`hung: ${program.replace(/.*\//, "")}, ${isCanceled ? "canceled at 500 ms" : "left alone"}: ${kind} after ${Math.round(performance.now() - from)} ms of 4000 ${why.join()}`);
+  }
+}
+
+if (mode === "signals") {
+  // Which signal, sent to flatpak-spawn, ends what the portal started: a program that would go on.
+  for (const more of [[], ["--watch-bus"]]) for (const signal of ["SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT", "SIGKILL"]) {
+    const child = spawn("/usr/bin/flatpak-spawn", ["--sandbox", "--no-network", "--directory=/", ...more, ...program.split(" ")], { stdio: ["ignore", "pipe", "pipe"] });
+    let closed;
+    child.on("close", (status, by) => { closed ??= `its pipes closed after ${Math.round(performance.now() - from)} ms (status ${status}, ${by})`; });
+    child.stdout.resume(); child.stderr.resume();
+    await sleep(1000);
+    const from = performance.now();
+    child.kill(signal);
+    await sleep(2500);
+    console.log(`signals: ${signal} ${more.join()} ${program.replace(/.*\//, "")}: ${closed ?? "still running after 2500 ms"}`);
   }
 }
 
