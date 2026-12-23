@@ -5,7 +5,7 @@ status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:00Z
+updated: 2026-12-23T13:00Z
 ---
 
 ## Goal
@@ -49,6 +49,13 @@ The menu was drawn and closed correctly, so nothing is seen by a person today. I
   - Not checked: the real Electron app, and the other steps of the headless check. The third item becomes true when the row lands.
 - 2026-12-23T10:00Z checked: Fixed on our side, or a row in the desktop's upstream list
 - 2026-12-23T10:00Z done
+- 2026-12-23T13:00Z The step popup_keyboard failed once today on the event loop's warning of a source that no longer exists (run 51335509365). Read by the agent of T535, at the coordinator's word (#5951); not proven by a run yet.
+  - The source is a timer of ours, the one that sends frame callbacks one frame after a pass that drew nothing. A frame drawn meanwhile removed it.
+  - That frame has a timer of its own, due a moment earlier. When both are due as the loop wakes, the first removes the second, whose event the loop already holds.
+  - Nothing is lost: the drawn frame sends the callbacks itself.
+  - It is not rare. The line is in 20 places of the hosted logs kept so far, with both renderers; only this step fails on it.
+  - Fix on kit/t683-removed-source (ea410c610, [skip ci]): the timer is no longer removed, and ends by itself with nothing to do. The check is unchanged and still fails on any such line.
+  - Remote job 20261223-130047-f199 is queued: main with each removal told in the log, then the fix.
 
 ## Result
 

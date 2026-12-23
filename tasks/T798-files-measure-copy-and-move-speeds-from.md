@@ -1,0 +1,52 @@
+---
+id: T798
+title: Files — Measure copy and move speeds from actual progress
+status: in-progress
+owner: Files transfer progress agent
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T12:52Z
+blocked: Reviewed the measurement code and all 12 local checks. Waiting for the shared Linux run on both architectures before landing. T814 exercises this meter independently.
+parent: T797
+---
+
+## Goal
+
+Use one transfer ID across all presentations. Measure completed bytes over monotonic time. Calculate a recent rate per transfer and a total across simultaneous transfers without counting a popped-out transfer twice. Make transitions between discovery, byte copying, finalizing and completion explicit.
+
+## Done when
+
+- [x] Exercise bursts, zero bytes, unknown totals, idle stalls, clock irregularities, failures and completion. Avoid fake percentages or speeds during same-volume rename. Measure updates with a bounded history.
+- [x] Demonstrate actual byte counts from a generated local copy and an instant move in an isolated directory. Check cancellation, existing targets and loss of a source without touching personal files. Keep production filesystem policy with Kit.
+
+## Log
+
+- 2026-12-23T12:19Z started: Measuring Files transfer progress separately from the T797 presentation and the T800 filesystem work.
+- 2026-12-23T12:20Z Agreed on one observation format with T797 and the Apps coordinator.
+  - Each transfer has an ID, phase, written byte count and optional total. Presentation details stay separate.
+  - A same-volume rename has no byte total, fraction or rate. A measured stall can report zero.
+- 2026-12-23T12:21Z Using a two-second rate window with samples combined in 100 ms intervals. Elapsed time starts with the first copying sample.
+  - The final byte measures data written. Only a completed phase reports success.
+- 2026-12-23T12:22Z The meter now keeps one history per transfer ID. The two-second smoothing window is a trial.
+  - Individual rates remain available if a new copy has too little information for a combined speed.
+- 2026-12-23T12:23Z The first Files TypeScript check passed using the existing workspace dependencies.
+- 2026-12-23T12:23Z The first focused run passed six of seven checks. A burst after a quiet period could appear faster as an older reading aged out.
+  - I will weight the interval that crosses the window boundary and test uneven reporting times.
+- 2026-12-23T12:24Z All seven progress checks pass with the revised window.
+  - A burst of 2,000 bytes after a two-second pause now reads 1,000 B/s across the window, then 500 B/s and zero without another callback.
+- 2026-12-23T12:25Z All twelve focused checks passed. The generated copy reported 524,325 bytes at 123,067,726 B/s before finalizing, with identical contents.
+  - A same-volume rename kept the device and inode in 0.394 ms and showed no byte progress or rate.
+  - Cancellation after a write kept the source. An existing target retained its contents. A missing source produced no written bytes. All fixtures were removed.
+- 2026-12-23T12:25Z checked: Demonstrate actual byte counts from a generated local copy and an instant move in an isolated directory. Check cancellation, existing targets and loss of a source without touching personal files. Keep production filesystem policy with Kit.
+- 2026-12-23T12:26Z With eight active copies and 100,000 updates, history peaked at 22 samples per copy and cleared on completion.
+  - Median and 95th percentile batch averages were 0.142 and 0.418 µs per update, 5.326 and 29.848 µs for a snapshot of all eight.
+  - Measured 100 batches of 1,000 after 10 warm-up batches. These are local measurements of the meter alone.
+- 2026-12-23T12:26Z checked: Exercise bursts, zero bytes, unknown totals, idle stalls, clock irregularities, failures and completion. Avoid fake percentages or speeds during same-volume rename. Measure updates with a bounded history.
+- 2026-12-23T12:27Z Review tightened the check for a changed total at completion and verified the actual final write count before finalizing.
+  - Files typecheck, all 12 focused tests and the whitespace check pass. A repeat measurement again peaked at 22 samples per copy.
+- 2026-12-23T12:27Z Signed local commit 869ea83a5 on kit/t798-transfer-speed is ready for coordinator review. The worktree is clean.
+  - Only the Files meter and its tests changed. T797 owns presentation, T800 the real filesystem operation, and T799 remains open for lifetime.
+  - No push, CI, native build, app launch or installation.
+- 2026-12-23T12:28Z Reviewed 869ea83a5 and the fixture checks. Requested Linux coverage in the next available joint run on kit/t798-transfer-speed-check. T797 will use this meter with generated observations in its design.
+- 2026-12-23T12:42Z blocked: Reviewed the measurement code and all 12 local checks. Waiting for the shared Linux run on both architectures before landing. T814 exercises this meter independently.
+- 2026-12-23T12:52Z Confirmed this change is in Kit workflow 51336207434 at 4e8b98695. Both Linux architectures requested. Check results by 13:19 UTC if still outstanding.
