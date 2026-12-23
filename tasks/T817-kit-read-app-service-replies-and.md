@@ -1,11 +1,11 @@
 ---
 id: T817
 title: Kit — Read app service replies and progress for the Store and Settings
-status: in-progress
+status: done
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:41Z
+updated: 2026-12-23T17:20Z
 parent: T508
 ---
 
@@ -22,8 +22,8 @@ The current service contract allows 4096 UTF-8 request bytes before a zero termi
 
 ## Done when
 
-- [ ] Name the Kit entry point for each consumer and coordinate request limits and availability with T807. Keep the example independent of an installed service.
-- [ ] Check split and combined replies, missing values, terminal errors and interrupted reads against fixtures. Share any further dependencies with Apps.
+- [x] Name the Kit entry point for each consumer and coordinate request limits and availability with T807. Keep the example independent of an installed service.
+- [x] Check split and combined replies, missing values, terminal errors and interrupted reads against fixtures. Share any further dependencies with Apps.
 
 ## Log
 
@@ -124,3 +124,12 @@ The current service contract allows 4096 UTF-8 request bytes before a zero termi
 - 2026-12-23T15:33Z T817 with the permission types is in the joint tree `kit/joint-j1` at `5dfa68d00`: its code and tests there are the same as at `47802e2d8`. Its run has started, on arm64, x86_64 and macOS; it is the first on Linux for the permission types.
 - 2026-12-23T15:41Z The apps service's final interface has a branch in three places, and the reader has them: a source's default (or not given), the one Look describes, and the installed one in Access. Commit ad2c7b2fd on kit/t817-permissions.
   - Checked on the Mac against the service's file: 9 of 9 tests of the reader pass, and with any one of the file's branch lines taken out the interface test fails. Not run on Linux; the joint run under way does not have this commit.
+- 2026-12-23T17:20Z checked: Name the Kit entry point for each consumer and coordinate request limits and availability with T807. Keep the example independent of an installed service.
+- 2026-12-23T17:20Z checked: Check split and combined replies, missing values, terminal errors and interrupted reads against fixtures. Share any further dependencies with Apps.
+- 2026-12-23T17:20Z done
+
+## Result
+
+On main (ced1f0315, 6db11f9c4). callService and followService make one call a connection; the apps service has typed readers (list, look, access, refresh) and startFakeService is the stand-in for tests (D237).
+
+Split and combined replies, missing values, errors and cut-off reads are checked against fixtures. The real service (T807) lands on the base system's side.

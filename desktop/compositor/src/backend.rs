@@ -456,6 +456,8 @@ impl Comp {
                     fb.presented(self.pass_began, Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
                     let (ms, hw) = (self.ms_since_start(), self.has_window());
                     self.frames.drawn(ms, t.elapsed(), hw);
+                    self.launcher.queued(&states);
+                    self.launcher.on_screen(std::time::Duration::from(self.pass_began) + frame.mul_f64(refreshes));
                 } else {
                     self.frames.empty += 1;
                 }

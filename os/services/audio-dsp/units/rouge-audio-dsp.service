@@ -50,6 +50,7 @@ SystemCallFilter=prlimit64
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 MemoryMax=32M
+MemorySwapMax=0
 TasksMax=2
 Restart=on-failure
 RestartSec=1s

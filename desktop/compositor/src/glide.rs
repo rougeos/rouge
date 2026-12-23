@@ -41,7 +41,11 @@ use smithay::{
 };
 use std::time::Duration;
 
-use crate::{scroll::Hold, state::Comp, toolkit::Toolkit};
+use crate::{
+    scroll::{Kind, Step},
+    state::Comp,
+    toolkit::Toolkit,
+};
 
 /// How long after the last movement a stop starts no glide in any toolkit
 /// (200 ms was too short for Chromium, 3 tries of 8).
@@ -246,6 +250,11 @@ impl Comp {
         self.glide_says(None, self.now_us());
     }
 
+    /// No glide follows from how the fingers moved so far.
+    pub fn glide_forget(&mut self) {
+        (self.glides, self.glide_of) = Default::default();
+    }
+
     /// The pointer is about to leave the surface that glides, or a grab to
     /// take it: its stop is sent while it can be, and that a finger rests, for
     /// a moment (the leave ends it as well), so that the app adds no glide of
@@ -263,13 +272,13 @@ impl Comp {
         }
         self.glide_says(Some(Say::Stop), self.now_us());
         if !self.holds.is_on() {
-            self.hold_input(OURS, Hold::Begin { fingers: 1 }, InputTime::now());
+            self.gesture_input(OURS, Kind::Hold, Step::Begin { fingers: 1 }, InputTime::now());
             let ends = self.handle.insert_source(Timer::from_duration(REST), |_, _, state| {
-                state.hold_input(OURS, Hold::End { cancelled: true }, InputTime::now());
+                state.gesture_input(OURS, Kind::Hold, Step::End { cancelled: true }, InputTime::now());
                 TimeoutAction::Drop
             });
             if ends.is_err() {
-                self.hold_input(OURS, Hold::End { cancelled: true }, InputTime::now());
+                self.gesture_input(OURS, Kind::Hold, Step::End { cancelled: true }, InputTime::now());
             }
         }
     }

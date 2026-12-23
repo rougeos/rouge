@@ -5,18 +5,19 @@
 //!
 //! Two ways the app can fail to answer, one per threading model:
 //!
-//! - **JavaScript on the interface thread** (the default): a script that runs long holds the
+//! - **JavaScript on the interface thread** (an option): a script that runs long holds the
 //!   thread that draws, so nothing in this process can draw the loader; the window keeps its
 //!   last frame on screen (the compositor holds its buffer) and input waits in the queue. The
 //!   watchdog here only notices and reports it (the log, and the inspect request `busy`, which is
 //!   answered off the interface thread). Drawing the loader over the held frame is the
 //!   compositor's part on our OS, and the system's on macOS (docs/threads.md).
-//! - **JavaScript in a worker**: the interface thread is free, so it draws the busy state itself.
-//!   A list that waited for rows past the limit stops waiting, or events have waited for the
-//!   app past the limit (a ping the app answers tells when it has reached them), and the whole
-//!   window is drawn with a dimmed layer and a loader over it, which takes every pointer event,
-//!   until the app answers. A worker that has ended (`app_gone`) leaves the window busy for good,
-//!   and says so in the log; with no window open, the process ends ([`end_without_app`]).
+//! - **JavaScript in a worker** (the default): the interface thread is free, so it draws the busy
+//!   state itself. A list that waited for rows past the limit stops waiting, or events have waited
+//!   for the app past the limit (a ping the app answers tells when it has reached them), and the
+//!   whole window is drawn with a dimmed layer and a loader over it, which takes every pointer
+//!   event, until the app answers. A worker that has ended (`app_gone`) leaves the window busy for
+//!   good, and says so in the log; with no window on screen, the process ends
+//!   ([`end_without_app`]).
 //!
 //! The watchdog is a thread that polls every 20 ms, but only while there is something to watch:
 //! a script running on the interface thread, or events the app has not answered. Otherwise it is
@@ -66,20 +67,68 @@ pub fn js_leave() {
     end();
 }
 
-fn begin(at: f64, why: &str) {
-    let mut l = LOG.lock().unwrap();
-    if l.since.is_none() {
-        l.since = Some(at);
-        eprintln!("kit: the app has not answered for {} ms ({why}); the window is busy", (now_ms() - at).round());
+impl Log {
+    fn begin(&mut self, at: f64, why: &str) {
+        if self.since.is_none() {
+            self.since = Some(at);
+            eprintln!("kit: the app has not answered for {} ms ({why}); the window is busy", (now_ms() - at).round());
+        }
+    }
+
+    fn end(&mut self) {
+        if let Some(at) = self.since.take() {
+            let ms = now_ms() - at;
+            eprintln!("kit: the app answered after {} ms", ms.round());
+            self.stalls.push(json!({"at": at, "ms": ms}));
+        }
     }
 }
 
+fn begin(at: f64, why: &str) {
+    LOG.lock().unwrap().begin(at, why);
+}
+
 fn end() {
-    let mut l = LOG.lock().unwrap();
-    if let Some(at) = l.since.take() {
-        let ms = now_ms() - at;
-        eprintln!("kit: the app answered after {} ms", ms.round());
-        l.stalls.push(json!({"at": at, "ms": ms}));
+    LOG.lock().unwrap().end();
+}
+
+/// The wait that `wait` holds the start of was read as over the limit, begun at `since`: said in the
+/// log and, with `is_drawn`, the window is drawn busy.
+///
+/// Nothing if that wait has ended since it was read: it is read again under the log's lock, which an
+/// answer is taken under too ([`pong`], [`answered`]). Without that, an answer that came between the
+/// two found no busy window to end, and the window was drawn busy after it: for good, as nothing was
+/// left for the app to answer (T858).
+fn too_late(wait: &AtomicU64, since: u64, why: &str, is_drawn: bool) {
+    let_answer_in(wait, since);
+    let is_new = {
+        let mut l = LOG.lock().unwrap();
+        if wait.load(Ordering::Acquire) != since {
+            return;
+        }
+        l.begin(since as f64, why);
+        is_drawn && set_shown()
+    };
+    if is_new {
+        redraw();
+    }
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_LATE_ANSWER, the app's answer comes just after
+/// its wait was read as too long. Waits for it, 10 s at most; a trace line says that it waits
+/// (`read-late`), and another that the answer has come (`answered-late`).
+fn let_answer_in(_wait: &AtomicU64, _since: u64) {
+    #[cfg(feature = "test-hooks")]
+    if std::env::var_os("KIT_TEST_LATE_ANSWER").is_some() {
+        eprintln!(r#"{{"event":"trace-busy","what":"read-late"}}"#);
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while _wait.load(Ordering::Acquire) == _since {
+            if std::time::Instant::now() >= until {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        eprintln!(r#"{{"event":"trace-busy","what":"answered-late"}}"#);
     }
 }
 
@@ -146,15 +195,26 @@ pub fn has_reached(count: u64) -> bool {
     crate::rows::js_here() || ANSWERED.load(Ordering::Acquire) >= count
 }
 
-/// The app answered the ping numbered `seq`: it has handled every event sent before it.
+/// The app answered the ping numbered `seq`: it has handled every event sent before it. Those still
+/// waiting are timed from now: an app that answers is slow, not stuck.
 pub fn pong(seq: u64) {
-    ANSWERED.fetch_max(seq, Ordering::AcqRel);
+    let is_news = ANSWERED.fetch_max(seq, Ordering::AcqRel) < seq;
     input_answered(ANSWERED.load(Ordering::Acquire));
-    if ANSWERED.load(Ordering::Acquire) >= SENT.load(Ordering::Acquire) {
-        WAITING_SINCE.store(0, Ordering::Release);
-    }
-    if !GONE.load(Ordering::Acquire) && SHOWN.swap(false, Ordering::AcqRel) {
-        end();
+    let was_shown = {
+        // One step for the watchdog, which decides under the same lock ([`too_late`]).
+        let mut l = LOG.lock().unwrap();
+        if ANSWERED.load(Ordering::Acquire) >= SENT.load(Ordering::Acquire) {
+            WAITING_SINCE.store(0, Ordering::Release);
+        } else if is_news {
+            WAITING_SINCE.store(now_ms() as u64, Ordering::Release);
+        }
+        let was = !GONE.load(Ordering::Acquire) && SHOWN.swap(false, Ordering::AcqRel);
+        if was {
+            l.end();
+        }
+        was
+    };
+    if was_shown {
         redraw();
     } else if held_input() && input_outstanding() == (0, 0) {
         // Input waits in the renderer for this answer: the loop goes on with it. A turn of the
@@ -167,6 +227,10 @@ pub fn pong(seq: u64) {
 }
 
 /// A JavaScript thread connected (a new worker): it answers from now on.
+///
+/// Nothing is drawn for it. Where the one before had ended, what the window holds is that one's: the
+/// busy layer stays over it until the new one's first batch, which draws the window. Its buttons are
+/// as they were told (window.rs, `connected`).
 pub fn connected() {
     GONE.store(false, Ordering::Release);
     ANSWERED.store(SENT.load(Ordering::Acquire), Ordering::Release);
@@ -243,10 +307,13 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
     match e {
         Event::Press { .. }
         | Event::DoublePress { .. }
+        | Event::LongPress { .. }
+        | Event::Action { .. }
         | Event::Context { .. }
         | Event::Row { .. }
         | Event::Key { .. }
         | Event::KeyDown { .. }
+        | Event::Navigate { .. }
         | Event::Input { .. }
         | Event::Submit { .. }
         | Event::Focus { .. }
@@ -413,15 +480,16 @@ pub fn closing() {
 }
 
 /// The app's JavaScript thread has ended (node-host's cleanup hook on the worker's environment):
-/// said in the log, and the window is drawn busy from now on. With no window open (a piece of the
-/// desktop, an app kept without its window) the process ends instead.
+/// said in the log, and the window is drawn busy from now on. With no window on screen (a piece of
+/// the desktop, an app kept without its window, one whose window still waits for its first content)
+/// the process ends instead.
 pub fn app_gone(why: &str) {
     if CLOSING.load(Ordering::Acquire) || GONE.swap(true, Ordering::AcqRel) {
         return;
     }
     crate::unfinished::set(None);
     let gone = json!({"event": "app-gone", "why": why, "at": now_ms()});
-    if !crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) {
+    if crate::first_content::is_unseen() {
         eprintln!("{gone}");
         end_without_app();
     }
@@ -434,30 +502,97 @@ pub fn app_gone(why: &str) {
     show();
 }
 
-/// The app's thread has ended and no window is open for a person to see it by and to close: the
+/// The app's thread has ended and no window is on screen for a person to see it by and to close: the
 /// process ends, so that what started it starts it again (our compositor a piece of the desktop,
 /// its unit an app kept without its window). A piece that stayed drew its last frame for ever and
 /// answered nothing (T809). With status 1: 0 is an app that asked to end, and 69 asks not to be
 /// started again. The line comes last, as the compositor keeps a process's last line. `_exit`, for
 /// the reason [`crate::shell::unavailable`] gives.
-pub(crate) fn end_without_app() -> ! {
-    eprintln!("kit: the app's JavaScript thread has stopped and no window is open: the process ends with status 1");
+fn end_without_app() -> ! {
+    eprintln!("kit: the app's JavaScript thread has stopped and no window is on screen: the process ends with status 1");
     // SAFETY: `_exit` takes any status and does not return; nothing is torn down under the
     // threads still running.
     unsafe { libc::_exit(1) }
 }
 
+/// What took the app's tree down while a window of it was on screen ([`app_failed`]).
+static FAILED: OnceLock<String> = OnceLock::new();
+
+/// The app's whole tree was taken down by an error that nothing caught (a built app;
+/// packages/react/src/reconciler.ts). Its thread goes on, but it can draw nothing any more. With a
+/// window on screen the app is left as it is, and this returns: the person can close it. With none
+/// it would be a process that nobody sees, and, as its id's one process, it would take every later
+/// launch and show nothing: it ends ([`end_failed`]; T306). `has_drawn`: a frame of the app's has
+/// been on screen; before that, a window that was just released shows nothing yet. A piece of the
+/// desktop is left as it is too.
+pub(crate) fn app_failed(error: &str, has_drawn: bool) {
+    if CLOSING.load(Ordering::Acquire) || crate::shell::active() {
+        return;
+    }
+    if !has_drawn || crate::first_content::is_unseen() {
+        end_failed(error);
+    }
+    let _ = FAILED.set(error.to_owned());
+}
+
+/// The window of an app kept without one has gone, closed by the person or with the app's tree. With
+/// no app left behind it, the process ends.
+pub(crate) fn window_gone() {
+    if gone() {
+        end_without_app();
+    }
+    if let Some(error) = FAILED.get() {
+        end_failed(error);
+    }
+}
+
+/// With status 1 and one line that says why, so that what started the app hears it and may start it
+/// again. The work the app said it had under way goes with it, and the line says so.
+fn end_failed(error: &str) -> ! {
+    let cut = if crate::unfinished::is_under_way() { ", and the work it had under way was cut short" } else { "" };
+    crate::unfinished::set(None);
+    // The launches still waiting for the app's code (T714).
+    #[cfg(target_os = "linux")]
+    crate::bus::app_loaded(false);
+    let app = crate::first_content::app_id().unwrap_or("the app");
+    eprintln!("kit: {app} failed with no window on screen{cut}: the process ends with status 1: {error}");
+    // SAFETY: as in `end_without_app`.
+    unsafe { libc::_exit(1) }
+}
+
 fn show() {
-    if !SHOWN.swap(true, Ordering::AcqRel) {
-        SHOWN_AT.store(now_ms() as u64, Ordering::Release);
+    if set_shown() {
         redraw();
     }
 }
 
+/// Whether it was not drawn busy before.
+fn set_shown() -> bool {
+    let is_new = !SHOWN.swap(true, Ordering::AcqRel);
+    if is_new {
+        SHOWN_AT.store(now_ms() as u64, Ordering::Release);
+    }
+    is_new
+}
+
+/// After a change of what [`shown`] says: the view is run again, and a frame drawn even when that
+/// changes nothing in it (present.rs). What a frame tells the compositor is read as it is handed over
+/// (shape.rs): one built before the change and drawn between it and the next may have told the other
+/// word, and no later frame would come to mend it.
+///
+/// The second is a precaution. Only the GPU painter may leave out a frame that looks like the last, and
+/// only in a window at rest; no check has made it do so here (T858).
 fn redraw() {
     if let Some(h) = crate::HANDLE.get() {
-        h.update_if(|_, _| true);
+        h.update_if(|_, tx| {
+            draw_anyway(tx);
+            true
+        });
     }
+}
+
+fn draw_anyway(tx: &mut rune::Tx) {
+    tx.after_presented(|_: &mut crate::view::Host, _, _: &mut rune::Tx| {});
 }
 
 /// A turn of the interface thread's loop, the view not run again.
@@ -560,7 +695,7 @@ pub fn start_watchdog() {
             }
             let since = JS_SINCE.load(Ordering::Acquire);
             if since != 0 && now - since as f64 >= limit {
-                begin(since as f64, "a script is running on the interface thread");
+                too_late(&JS_SINCE, since, "a script is running on the interface thread", false);
             }
             if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
                 continue;
@@ -577,8 +712,7 @@ pub fn start_watchdog() {
             }
             let waiting = WAITING_SINCE.load(Ordering::Acquire);
             if waiting != 0 && now - waiting as f64 >= limit {
-                begin(waiting as f64, "events are waiting for the app");
-                show();
+                too_late(&WAITING_SINCE, waiting, "events are waiting for the app", true);
             }
         }
     });
@@ -586,19 +720,25 @@ pub fn start_watchdog() {
 
 /// Worker model: a list waited for rows past the limit. The window is drawn busy from the next
 /// frame until the app's next batch is applied.
+///
+/// An answer that comes just after the wait was given up is not missed: rows are answered by a batch
+/// (docs/lists.md), and this thread, which waited, is the one that applies it.
 pub fn rows_unanswered(asked_at: f64) {
     begin(asked_at, "a list is waiting for its rows");
     show();
 }
 
 /// A batch from the app was applied: it is answering again. Returns whether the window was
-/// drawn busy (it must be drawn again).
-pub fn answered() -> bool {
+/// drawn busy (it must be drawn again; a frame is asked for, as [`redraw`] does).
+pub fn answered(tx: &mut rune::Tx) -> bool {
+    // One step for the watchdog, as [`pong`]'s.
+    let mut l = LOG.lock().unwrap();
     // Events still waiting are timed from now: the app is running.
     let _ = WAITING_SINCE.try_update(Ordering::AcqRel, Ordering::Acquire, |s| (s != 0).then_some(now_ms() as u64));
     let was = SHOWN.swap(false, Ordering::AcqRel);
     if was {
-        end();
+        l.end();
+        draw_anyway(tx);
     }
     was
 }

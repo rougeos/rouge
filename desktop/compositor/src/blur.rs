@@ -93,7 +93,7 @@ use smithay::{
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
-use crate::damage::{App, share};
+use crate::damage::{App, Claims, share};
 use crate::render::{BG, OutElem, OutElems};
 use crate::schedule::{ADMIT_MAX, Decision, Health, LOOKED_MAX, Now, Told, admit, decide, drawing};
 
@@ -467,12 +467,12 @@ pub struct MaterialElement<T> {
     inside: Vec<Rect>,
     edges: Vec<Rect>,
     opaque: Vec<Rect>,
-    /// Whom it is counted with, and whether what is opaque of it is looked at (damage.rs).
+    /// Whom it is counted with, and what is looked at of where it is opaque (damage.rs).
     pub app: App,
-    pub claims: bool,
+    pub claims: Claims,
     /// How many elements right behind it are its window's own shadow: not
-    /// in its backdrop (it is drawn in front of them, so that the shadow's
-    /// slices, which reach under the window's edge, do not darken it).
+    /// in its backdrop (it is drawn in front of them: the blur reads the
+    /// pixels beside the window too, where the shadow would darken it).
     pub skip: usize,
     /// Its window is being moved or resized by the compositor's own grab
     /// (pixman's move rule): set where the scene is built, never by a client.
@@ -510,7 +510,7 @@ impl<T> MaterialElement<T> {
             edges: Vec::new(),
             opaque: Vec::new(),
             app: App::of(surface),
-            claims: true,
+            claims: Claims::default(),
             skip: 0,
             grabbed: false,
             rank: if surface.client().is_some_and(|c| crate::shell::is_shell(&c)) { 0 } else { 2 },
@@ -564,7 +564,7 @@ impl<T: Texture> Element for MaterialElement<T> {
     }
 
     fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        if self.claims { OpaqueRegions::from_slice(&self.opaque) } else { OpaqueRegions::default() }
+        self.claims.of(&self.opaque)
     }
 
     fn kind(&self) -> Kind {
@@ -2330,7 +2330,7 @@ mod tests {
             edges: Vec::new(),
             opaque: Vec::new(),
             app: App::default(),
-            claims: true,
+            claims: Claims::default(),
             skip: 0,
             grabbed: false,
             rank: 2,

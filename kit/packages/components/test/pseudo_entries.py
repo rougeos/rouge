@@ -16,7 +16,8 @@ import json, os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
-from behaviour import check, failures  # noqa: E402
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from checks import check, failures  # noqa: E402
 
 # Where the library writes a word by itself: the end of the element's id, and the word ({name}
 # for any text). The element may carry an entry's own text instead (a dialog's confirmLabel), and

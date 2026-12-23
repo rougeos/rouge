@@ -204,6 +204,12 @@ export const usePagePicture = controller(function usePagePicture(box: RefObject<
 `width` is `undefined` in the first render, before there is a layout, so nothing is asked for at a
 size that is then replaced. An `Image` given a file or bytes does all of this by itself.
 
+For a window that opens on such a picture, give `<Window isLoading={!picture}>`. The window then waits
+for it, 150 ms at most, and the size and the scale are known meanwhile: a picture made in that time is
+in the first frame. With `initialContentSize` the size is the one the window opens at. When that is read
+from the file, mount the box in the render that gives it: one there before is told its size in the
+window as it was, and a picture is asked for that nobody sees.
+
 ## Formats
 
 PNG (and APNG's first frame), JPEG, WebP and SVG, and also GIF, BMP and ICO: all decoded by what
@@ -243,8 +249,8 @@ settle timer started (`docs/environment.md`).
 - `packages/react/test/decodedImage.test.mjs`: what an `image` prop, a record and a template carry of
   a decoded picture, refused and released ones.
 - `packages/components/test/decoded_pixels.py`, the part `decoded-pixels`: the fits, the array
-  written over, the release, what a page of 2000 by 3000 costs, and 200 pictures of 4 MiB dropped
-  with no release. `table_pictures.py`, the part `table-pictures`: pictures in a table's rows.
+  written over and given away, the release, what a page of 2000 by 3000 costs, and 200 pictures of
+  4 MiB dropped with no release. `table_pictures.py`, the part `table-pictures`: pictures in a table's rows.
 - `packages/components/test/images.py`, the behaviour part `images` (second shard), under sway:
   cover crops the sides, contain letterboxes, cover aligned left keeps the left end, a missing
   file draws the box alone and says why, each failure's kind (a missing file, a corrupt one,

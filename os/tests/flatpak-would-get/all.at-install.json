@@ -1,0 +1,10 @@
+{
+  "gets": [
+    {"what": {"kind": "share", "name": "network"}, "from": "app", "asked": true},
+    {"what": {"kind": "socket", "name": "pulseaudio"}, "from": "app", "asked": true},
+    {"what": {"kind": "socket", "name": "wayland"}, "from": "app", "asked": true},
+    {"what": {"kind": "device", "name": "dri"}, "from": "app", "asked": true},
+    {"what": {"kind": "folder", "name": "~/user", "level": "write"}, "from": "image", "asked": false}
+  ],
+  "refused": []
+}

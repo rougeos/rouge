@@ -1,7 +1,7 @@
 // Image elements that draw decoded pixels (test/decoded_pixels.py; T642, docs/images.md): a picture
 // of 40 by 20, its left half red and its right half blue, in boxes of 140 by 140 that are light gray
 // where nothing is drawn; and what pictures cost. Buttons: the array the picture was made of is
-// written over; the picture of one box is released, then the app renders again; a page of 2000 by
+// written over, and its buffer given away as to a worker; the picture of one box is released, then the app renders again; a page of 2000 by
 // 3000 is made, shown and taken away; 2,000 pictures of 32 by 32 are made and kept, then let go; 200
 // pictures of 4 MiB are made and dropped, one a turn; the garbage is collected. Readouts: how many of those were refused, and what each box was told.
 import { useRef, useState, type FC } from "react";
@@ -134,6 +134,7 @@ const App: FC = () => {
       {page ? <PageBox testID="dp-page" source={{ pixels: page }} label="a page" /> : undefined}
       <Act id="do-scribble" onPress={() => {
         HALVES.rgba.fill(0);
+        structuredClone(HALVES.rgba.buffer, { transfer: [HALVES.rgba.buffer] });
         setTicks((n) => n + 1);
       }} />
       <Act id="do-release" onPress={() => LET_GO.release()} />

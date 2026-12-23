@@ -121,7 +121,7 @@ Proposed in T295 (not yet a decision): the way a visual change is designed with 
 
 - `owner: text` is the owner's message, written by the app (the details, and the panel of the focused canvas) through `tools/task thread owner`: one writer, the folder's lock, as answers are.
 - `agent: text` is the agent's message (`thread say`); `agent, state: text` a short state of its work ("working on it", "needs a rebuild, about two minutes"; `thread state`); `agent, iteration N: text` says something new is on screen: what changed, what to look at, what it waits for (`thread iteration`, numbered by the tool from 1).
-- `thread iteration` is refused while the preview's branch lacks changes that `main`, as last fetched, has made to `kit/apps/canvas/src`: the tool names the commits and prints the command that takes them. `--older-canvas` posts the iteration all the same, and adds a line to it saying that its canvas is older than `main`'s.
+- `thread iteration` is refused while the canvas of the preview's branch lacks a commit of `main`'s, as last fetched, that it can take as a patch: the tool names the commit and prints the command. A commit that changed the framework with the canvas is only told, since it comes with a merge of `main`. `--older-canvas` posts the iteration all the same, and adds a line to it saying that its canvas is older than `main`'s.
 - An iteration sets `waiting: the owner`, so the task is in the inbox until the owner has looked; the owner's next message removes `waiting` again, unless a question in `Choice` is still unanswered. A message of the agent's (`thread say`) sets it again, since the agent has answered and it is the owner's turn; a state does not, and neither does a message sent with `--fyi`. Between a remark and the next iteration, the thread itself says that the agent is at work (its last entry is the owner's, or a state). No other field is added.
 - `tools/task thread wait ID [--timeout S]` is the agent's side: it exits when the owner has written, printing the owner's messages since the agent's last entry, and posts the state `seen`. `thread show ID` prints the thread.
 - The thread is not the record: what the owner settles in it is copied by the agent into the log, in the owner's words. Nothing of the thread is written to the log by the tool.
@@ -165,6 +165,9 @@ tools/task answer T026 (--option 2 | --text "..." | --option 2 --text "note")
                                                  # appends to Answer; removes waiting and blocked
 tools/task reflow T012 --section Goal < text     # lays a Goal, Result, Choice's question, Log or Done when out again;
                                                  # refused unless the words are the same, in the same order
+tools/task reword T012 --title "Scroll bar: insets at both ends"   # new words; the old ones go into the log
+tools/task reword T012 --goal - < text           # the whole goal, from standard input (or --goal "...")
+tools/task reword T012 --item 2 "A check on drawn frames fails before and passes after."   # an open item, as `check` counts
 tools/task preview T295 --branch kit/t232-scene --entry "Lock screen"   # or --page NAME --url https://…, or --clear
 tools/task thread say|state|iteration T295 "text"   # the agent's side of the design round's thread
 tools/task thread wait T295 [--timeout S]           # waits for the owner's message, prints it
@@ -190,6 +193,15 @@ tools/task validate                              # every file in the folder agai
 `watch` prints `T040 new <title>` for a task of the area whose owner is `unassigned`, and `T041 answered <title>` for one whose last log line is an `answered:` line. Any later log line (an `assigned`, a `started`, a note) ends that, which is how a coordinator acknowledges an answer. It prints a task once each time it newly needs the coordinator, never a repeat, and prints the current ones when it starts. While nothing changes it costs one stat of the folder a second, plus one for each file that could not be read; it never stops on a file caught half written. `tools/task` replaces a file by renaming, which changes the folder, so its own writes are never missed; an editor that saves a file in place is seen only when the folder next changes.
 
 `reflow` takes the new text of one section on standard input and refuses it unless it holds the same words in the same order as the old: it lays a text out, it cannot change it. A goal or a result may gain bullets (`- `) and lose them, paragraph breaks and line breaks; a line may not newly start with anything else the app would draw as Markdown (a heading, a numbered item, a code fence, a rule), and a paragraph or an item may not split inline code or bold. A question gains or loses only line and paragraph breaks; its options and its `Lean:` line stay byte for byte. A Log or a `Done when` is laid out entry by entry: each entry keeps its time or its check mark, its place and its words, and entries written since the text was read are kept. A reflow changes no fact: it writes no log line and leaves `updated` as it is, so the order of the lists does not move. `done` keeps a result's lines and paragraphs, as `ask` keeps a question's; a result added under an earlier one is a paragraph of its own.
+
+`reword` writes one part of a task in new words, so that a goal which is no longer true does not stay on the board: the title, the whole goal, or one open item of `Done when` with the lines under it. The old words go into the log (`reworded the goal; it was: ...`), so nothing that was written is lost, and `updated` is set. The file keeps its name when the title changes. The same words again change nothing.
+
+It is refused, and the file left as it is:
+
+- on a task that is done, and on a ticked item: their words are the record of what was done and checked;
+- when it would change the owner's words. A quote counts as the owner's when a date or the word "owner" stands beside it in its paragraph; for a quote that starts its paragraph, the paragraph before counts too. Each one must be in the new text word for word, still in quotes and still with a date or the owner beside it. It may be laid out again, and everything around it may change.
+
+It cannot know the owner's words when they are not in quotes, as in a goal typed in the app's New Task. Put such a goal in quotes, with who said it and when, in the new text.
 
 `list --waiting` is the inbox as text, oldest question first.
 

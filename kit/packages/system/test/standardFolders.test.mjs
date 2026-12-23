@@ -177,7 +177,7 @@ test("an account whose own path has a link: the same answer", async (t) => {
   assert.deepEqual(seen, [{ ...NONE, documents: "Documents", downloads: "Downloads" }]);
 });
 
-test("a name that is not UTF-8 comes as its bytes, a replacement character as text", async (t) => {
+test("a name that is not UTF-8 comes as its bytes, a replacement character as text", { skip: process.platform === "darwin" && "macOS refuses such a name" }, async (t) => {
   const it = account({ make: ["\uFFFD"] });
   const name = Buffer.from([0x54, 0xe9, 0x6c, 0xe9]); // "Télé" in Latin-1
   mkdirSync(Buffer.concat([Buffer.from(`${it.home}/`), name]));
@@ -285,7 +285,7 @@ test("a burst of changes is read at most ten times a second, its last one includ
   assert.equal(timers(), before, "no timer of the source's");
 });
 
-test("the last watch's end closes every watch, and what is read again starts unknown", async (t) => {
+test("the last watch's end closes every watch, and what is read again starts unknown", { skip: process.platform !== "linux" && "the kernel's own count of watches is Linux's" }, async (t) => {
   const it = account({ file: lines("$HOME/user/A", undefined), make: ["A", "B"] });
   const { seen, stop } = await watching(t);
   assert.ok(watched() >= 5, `${watched()} directories watched, those on the way to the file and to Home among them`);

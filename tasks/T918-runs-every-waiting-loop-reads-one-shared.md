@@ -5,7 +5,7 @@ status: in-progress
 owner: short hosted jobs agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:11Z
+updated: 2026-12-23T22:21Z
 ---
 
 ## Goal
@@ -51,3 +51,19 @@ One answer is shared instead: the first that needs the state of the runs asks on
 - 2026-12-23T17:04Z The coordinator started a kit run on main, 51389258622, so that new branches find the renderer again, and allowed a second macOS job. The rule is written in kit/docs/ci.md and in the renderer's README, step 9: a landing that moves the pin is followed at once by a kit run on main.
 - 2026-12-23T17:11Z The new download works on Linux (gh-51389969885): 856 MB in 5.2 s over eight connections, no part started again, its SHA-256 checked, unpacked in 5 s.
   - The job is still red: the renderer's main crate was compiled again (117 s) though the artifact was there. A warm kit run compiles only our own crates, so this belongs to the hosted job or to the new pin, and is being looked for with cargo's own reasons (gh-51390916673).
+- 2026-12-23T17:21Z Found why hosted jobs compile the renderer's main crate again, in cargo's words (gh-51392344971): 'rune-preview: the env variable CI changed'. A kit run sets CI, the hosted job did not, and the renderer's build script watches it. It is a gap of T886 and not of the new download: the job reported there as compiling with the renderer build (51371213762) had been a cold one.
+  - Fixed in ad70b1d95 on kit/t918-workflow: the job's command gets CI=true. Its trial is gh-51393207112.
+- 2026-12-23T17:26Z The fix holds (gh-51393207112): with the renderer fetched, a hosted job compiles only our own crates, 102 s with the checks' hooks and 102 s without. Without a renderer build to take it was 267 s. kit/docs/remote.md gave 183 s, a cold build taken for a warm one, and is corrected.
+  - The OS coordinator has the new line of kit-job.yml to read. Still to come: the end of the full run 51387660151, then its macOS job alone for the download on a Mac.
+- 2026-12-23T17:57Z The full run 51387660151 passed: every arm64 job and macOS. Its x86_64 build took the renderer with the new download in 4 s.
+  - One x86_64 job is red, unit-pictures: four checks of the system helper's app names (T613). The same four fail on main in run 51389258622, so they are not from this branch; the coordinator has been told, with a lead.
+  - The run's macOS job is started again alone, for the download on a Mac.
+- 2026-12-23T18:07Z The download works on a Mac as well (the run's macOS job alone, second attempt, passed): 757 MB in 15 s, no part started again, and the renderer was carried and not compiled.
+  - Head to land: 75002ff22 on kit/t918-workflow, which merges cleanly into main. It waits for one thing, the OS coordinator's reading of ad70b1d95 (CI=true in kit-job.yml); the message is sent and not yet delivered.
+  - Not tried: kit-mac-module.yml, which runs on main only.
+- 2026-12-23T19:24Z The coordinator takes 20d4f375b (what the OS coordinator has read, and the rule about the pin) into the joint tree D, whose run proves the download steps once more. ad70b1d95 (CI=true for hosted jobs) and its line in kit/docs/remote.md wait for the OS coordinator's word on their own; they save a hosted job that compiles 15 to 30 s.
+- 2026-12-23T19:38Z Tree D (run 51420238207) says nothing about the download: it moves the renderer's pin, no build of the new one was kept, and its builds skipped the step. The proof is run 51387660151: x86_64 4 s, macOS 15 s.
+- 2026-12-23T20:09Z The renderer's fetch over eight connections, the limits of the shards' logs and the compositor's protocols as a trigger are on main in a94530fdf. Left: one line of kit-job.yml, read by the base system's coordinator.
+- 2026-12-23T21:49Z No change here: ad70b1d95 and 75002ff22 (kit/t918-workflow) still wait for the OS coordinator, who has not read since about 18:50Z (#7483).
+- 2026-12-23T21:49Z Correction to the entry before: when the OS coordinator last read is not known to the minute; the message tool said "3h ago" at 21:17Z.
+- 2026-12-23T22:21Z The OS coordinator is asked again in one message, which replaces #7483: ad70b1d95.

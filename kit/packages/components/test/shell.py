@@ -37,7 +37,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, CLI, NODE, RUN, centre, find, pointer, window_rect  # noqa: E402
-from behaviour import check, failures, typed  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import typed  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "shell.mjs")
 BACKGROUND = os.path.join(KIT, "apps", "shell-background")
@@ -444,7 +445,7 @@ def thread_end_check(w):
                 code = None
             lines = [l for l in open(s.err_path).read().splitlines() if l.strip()]
             check(f"shell.thread-end-ends-the-process.{ends}",
-                  code == 1 and lines[-1].startswith("kit: the app's JavaScript thread has stopped and no window is open"),
+                  code == 1 and lines[-1].startswith("kit: the app's JavaScript thread has stopped and no window is on screen"),
                   {"status": code, "last_line": lines[-1][:120] if lines else None})
         finally:
             s.stop()

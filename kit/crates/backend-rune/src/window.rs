@@ -17,12 +17,13 @@
 //! from the content, and the controls' element takes no room.
 
 use std::cell::Cell;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::NodeId;
 use kit_core::backend::TitleBar;
 use kit_core::protocol::WindowControls;
-use rune::{App, Chrome, Cx, El, Titlebar, WindowOptions};
+use rune::{App, Chrome, Cx, El, Titlebar, Tx, WindowOptions};
 
 use crate::view::Host;
 
@@ -34,6 +35,8 @@ static ASKED_HIDDEN: AtomicBool = AtomicBool::new(false);
 /// ([`set_controls`]).
 static CLOSABLE: AtomicBool = AtomicBool::new(true);
 static MINIMIZABLE: AtomicBool = AtomicBool::new(true);
+/// The app's name, for a window that the app gives no title.
+static APP_NAME: OnceLock<&'static str> = OnceLock::new();
 
 thread_local! {
     /// Where the window's controls end, from its start edge, in the last view run: the
@@ -51,6 +54,21 @@ const OPENING_BAR: f32 = 44.0;
 /// The room of the window's controls on our compositor: the design's three 12-point lights, 8
 /// apart (windowFrame.tsx). The compositor draws its own buttons centered in it.
 const SHAPED_CONTROLS: f32 = 52.0;
+
+/// The app's own name, by which its window opens.
+pub(crate) fn app_is_called(name: &'static str) {
+    let _ = APP_NAME.set(name);
+}
+
+/// The window is called as its element says, or else as the app is: where the desktop lists windows,
+/// in the platform's title bar, and by a screen reader.
+pub(crate) fn call_by_its_name(h: &mut Host, tx: &mut Tx) {
+    let title = h.tree().window_name(h.root).and_then(|n| n.title.clone());
+    if h.title != title {
+        tx.set_title(title.as_deref().or(APP_NAME.get().copied()).unwrap_or_default());
+        h.title = title;
+    }
+}
 
 /// The window's frame for `title_bar`; `shell`: the app opens no window.
 pub(crate) fn apply(app: App<Host>, title_bar: TitleBar, shell: bool) -> App<Host> {
@@ -86,7 +104,9 @@ pub(crate) fn set_controls(c: WindowControls) {
     macos::set_buttons(controls());
 }
 
-/// A new JavaScript thread has said nothing yet: both, as its reconciler takes it.
+/// A new JavaScript thread has said nothing yet: both, as its reconciler takes it, which sends its
+/// word only when it is another. Nothing is told or drawn for it here, as nothing changes: the one
+/// before has ended, so both held already ([`controls`]) and were told with the busy frame.
 pub(crate) fn connected() {
     CLOSABLE.store(true, Ordering::Relaxed);
     MINIMIZABLE.store(true, Ordering::Relaxed);
@@ -94,7 +114,7 @@ pub(crate) fn connected() {
 
 /// What the person may do with the window now: what the app said, while it answers. Once its window
 /// is drawn busy, or its thread has ended, it could not take its word back: both then.
-fn controls() -> WindowControls {
+pub(crate) fn controls() -> WindowControls {
     let has_word = !crate::busy::shown();
     WindowControls {
         closable: CLOSABLE.load(Ordering::Relaxed) || !has_word,
@@ -195,7 +215,7 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     if !frameless() {
         return;
     }
-    let asked = ASKED.with(Cell::get).and_then(|id| h.tree.nodes.get(&id)).and_then(|n| n.props.window_controls);
+    let asked = ASKED.with(Cell::get).and_then(|id| h.tree().nodes.get(&id)?.props.window_controls);
     let Some(c) = asked else {
         ASKED.with(|a| a.set(None));
         return;

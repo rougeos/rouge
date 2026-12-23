@@ -103,7 +103,7 @@ The names, in one place:
 | `command(id, {title, input?})` | `command.ts` | A declaration. The id is lower case and dotted, at least two parts, each starting lower case and holding only letters and digits, camelCase inside a part (`file.newFolder`; D220, "Ids" below). The type checker refuses another spelling, and `command()` throws when the module loads, with the right spelling in its message; an empty title throws too. |
 | `input<T>()` | `command.ts` | Types a command's input; nothing at run time. |
 | `defineShortcuts(commands, table, alternates?)` | `shortcuts.ts` | The keymap. The table is a full record of the ids (the types require every command), the alternates, optional, a partial one. A command with an input must have `"none"` in both. It throws on a key given to a command with an input, on a duplicate or unknown id, a missing entry, a stroke it cannot read. |
-| `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. Also Quick Look (`ShowQuickLook`, Space), which an app with a list of files handles in the list's scope, and its dismissal (`CloseQuickLook`, Escape), which the `QuickLook` component handles itself. |
+| `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Back, Forward, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. Back and Forward are the mouse's buttons too ("The mouse's back and forward buttons"). Also Quick Look (`ShowQuickLook`, Space), which an app with a list of files handles in the list's scope, and its dismissal (`CloseQuickLook`, Escape), which the `QuickLook` component handles itself. |
 | `useCommandRegistry(keymap, menus?)` | `hooks.ts` | The window's registry, made once. |
 | `CommandWindow` | `commandWindow.tsx` | Puts the registry in context, sends it the window's keys while `isActive`, and publishes it to the core. |
 | `CommandScope` | `commandScope.tsx` | A scope; `isDisabled` takes it and what is under it out of play, `isModal` makes it the only part of the window that commands reach, `isFocusScope` makes it a panel that keys and the menu bar reach only while it is current ("Focus scopes"). |
@@ -263,7 +263,9 @@ How a key reaches the registry:
    `Mod+Shift+Z`, and `Mod+Y` outside macOS), Cut and Copy when there is a selection, Paste, and
    Bold, Italic, Underline in rich text. Every other Command or Control chord goes on. This is the
    macOS rule (a field's editor answers the keys it understands and the rest go to the menu bar),
-   and it is the renderer's own behaviour today; we did not change it.
+   and it is the renderer's own behaviour today; we did not change it. Outside macOS, Alt with an
+   arrow is one of the editing keys (it moves by a word), so `Alt+Left` goes Back only when no field
+   has the focus.
 2. An element with a `keys` prop (a list, a table, a sidebar) claims the keys it names, and **only
    the chords it names** (`Mod+a`, not `a` with any modifiers). Before T094, a focused list took
    its keys with every modifier, so Command-Up in a focused sidebar moved the sidebar's selection
@@ -297,6 +299,27 @@ Today nothing is lost by that: the renderer does nothing with a key no element t
 platform needs it (a key that should reach the system when the app does not use it), the backend
 can consume exactly the keys that match a published binding, from the `cm` document, without
 asking the app.
+
+## The mouse's back and forward buttons
+
+An app that handles the standard `Back` and `Forward` gets the mouse's two side buttons with them
+(T548): `useCommandHandler(Back, …, { isEnabled: canGoBack })` answers `Mod+[`, the menu item, a
+button of the app's and the mouse's back button. With `STANDARD_ALTERNATES` in the table, `Alt+Left`
+and `Alt+Right` run them too outside macOS.
+
+- The command runs as the button goes down, from outside, as for a key: the deepest scope in play
+  wins, and a dialog's scope keeps it from the window behind.
+- Where the pointer is in the window does not matter, nor does which element has the focus.
+- Nothing runs while another button's press is held (a drag), nor with a menu or a popover open.
+- They are not strokes: no entry of the shortcut table names them, and an app cannot give them to
+  another command. A window whose table has no `go.back` does nothing with them.
+- An app that declares a command of its own with the id `go.back` gets the button too. It should use
+  the standard one, and must once it spreads `STANDARD_COMMANDS`: an id is declared once.
+
+A sideways swipe on a touchpad is not one of them yet. On macOS the system's own swipe between pages,
+where the person has turned it on for three fingers, comes to an app as these buttons.
+
+Checked by `back-forward.*` in the behaviour suite, and on macOS (`packages/components/test/back_forward.py`).
 
 ## Inputs
 
@@ -347,7 +370,7 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   open (above).
 - **Windows and Linux.** `Mod` is Control; `Meta` never matches. Where `{ default, mac }` differs,
   the default applies (Redo is also `Ctrl+Y`, Settings has no key). The menus are drawn in the
-  window, under the title bar (T083's fallback).
+  window, under the title bar.
 - **Our desktop** follows the classic macOS guidelines (D63): `Mod` is Command, the macOS entries
   apply, and the shell's global menu bar (D80) draws the key window's menus. The desktop prototype
   does this now for Files: it makes Files' registry, gives it to the window, and draws
@@ -355,12 +378,12 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   menu row all come from `files/commands.ts`. The real shell will read the same `cm` document from
   the core instead of sharing a JavaScript object.
 
-## The global menu bar (D80) and the fallback (T083)
+## The global menu bar (D80), and a window without one
 
 The registry publishes a document to the core in the same batch as the commit that changed it
 (`native.publishCommands`, the `cm` operation). It holds the menus as drawn, with each item's
 state. That document is what the shell's menu bar will read (D80), and what a window without a
-global bar draws in the window (T083). The shell runs an item by its value; the request for that
+global bar draws in the window. The shell runs an item by its value; the request for that
 is the next step of D80 and is not built (the desktop prototype calls the registry directly).
 
 ## What the inspect interface reports

@@ -25,7 +25,7 @@ test("an app that runs without a window starts with none, with two pools, and co
   // The unit follows the app's name (T579): stopped as the name goes, started once it is owned.
   assert.match(unit, /^Type=dbus$/m);
   assert.match(unit, /^BusName=com\.rougeos\.Files$/m);
-  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "After", "PartOf", "Type", "BusName", "Slice", "ExecStart", "ExecStopPost", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
   const bus = f["dbus-1/services/com.rougeos.Files.service"];
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
@@ -137,6 +137,14 @@ test("a field that is none of the declaration's is refused, as a package refuses
   }
 });
 
+test("the links an app takes are in its desktop entry's MimeType, and in its Exec there is no place for one (T646)", () => {
+  const entry = (more) => serviceFiles({ id: "com.rougeos.Settings", name: "Settings", links: ["rouge-settings"], ...more }, { installed: "/a" })["applications/com.rougeos.Settings.desktop"];
+  assert.match(entry(), /^MimeType=x-scheme-handler\/rouge-settings;$/m);
+  assert.match(entry(), /^Exec=\/usr\/bin\/kit-react start --app \/a --bundle \/a\/dist\/app\.mjs$/m);
+  assert.match(entry({ opens: ["inode/directory"] }), /^MimeType=inode\/directory;x-scheme-handler\/rouge-settings;$/m);
+  assert.doesNotMatch(entry({ links: [] }), /MimeType/);
+});
+
 test("no app's unit has a start limit, and only a kept app's is started again, more and more slowly (T693)", () => {
   const sections = (decl) => Object.fromEntries(serviceFiles(decl, { installed: "/a" })[`systemd/user/app-${decl.id}.service`].split(/^\[/m).slice(1).map((s) => [s.slice(0, s.indexOf("]")), s]));
   const kept = sections({ id: "com.rougeos.Files", runsWithoutWindow: true });
@@ -146,6 +154,9 @@ test("no app's unit has a start limit, and only a kept app's is started again, m
     assert.match(unit.Unit, /^StartLimitIntervalSec=0$/m);
     assert.doesNotMatch(unit.Unit + unit.Service, /StartLimitBurst/);
   }
+  // And only a kept app's follows the graphical session (T574).
+  for (const line of ["After=graphical-session.target", "PartOf=graphical-session.target"]) assert.match(kept.Unit, new RegExp(`^${line}$`, "m"));
+  assert.doesNotMatch(other.Unit + other.Service, /graphical-session/);
   for (const line of ["Restart=on-failure", "RestartSec=1", "RestartSteps=5", "RestartMaxDelaySec=30s"]) assert.match(kept.Service, new RegExp(`^${line}$`, "m"));
   assert.doesNotMatch(other.Service, /^Restart/m);
 });

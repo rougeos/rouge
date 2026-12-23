@@ -401,7 +401,8 @@ quit does (T858; [proposals/work-under-way.md](proposals/work-under-way.md)). On
 app, set from what holds the work (a queue), not from a window:
 
 ```ts
-setUnfinishedWork({ summary: t.string`Copying 214 photos`, onQuitRequest: () => showQuitQuestion() });
+const mayStart = setUnfinishedWork({ summary: t.string`Copying 214 photos`, onQuitRequest: () => showQuitQuestion() });
+if (!mayStart) return; // the app is quitting: start nothing
 // The person chose to finish first: when the queue is empty, quit().
 // The person chose to stop: stop safely, then quit().
 setUnfinishedWork(undefined); // all done, and nobody asked to quit
@@ -411,6 +412,12 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
   answer is waited for. The app shows its question, or finishes, and calls `quit()` when it is ready.
   A second Quit calls it again: show the question that is open. With nothing set, a quit ends the app
   at once, as always.
+- **Announce each piece of work before you start it, and start it only on `true`** (T1055). `false`
+  says that the app is quitting, which `onClosing` has perhaps not told you yet: a quit was accepted
+  while nothing was set, or `quit()` or SIGTERM came first.
+  - The answer is there when the call returns. Call it for each new piece, the same `summary` too.
+  - A `false` keeps what was set before. A Quit that the person cancels was never accepted, so the
+    next call gives `true`.
 - **What asks:** the Quit command (`role("quit")`), a Mac's Quit, its Dock and its log out, and the
   close of the one window of an app that ends with its window, which then stays. On a Mac, a log out
   that is held stops, and the Mac says so.
@@ -442,6 +449,22 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
     has none, a few milliseconds after the press. If the app does nothing in `onClose`, or is stuck, the
     window stands as it was for half a second and then goes.
 
+## What the window is called
+
+A window has the app's name until its `<Window>` says another:
+
+```tsx
+<Window title={folder.name} onClose={onClose}>
+```
+
+- `title` is what the desktop shows where it lists windows, what a platform's own title bar shows, and
+  what a screen reader says as the person comes to the window. Give the name of what the window shows,
+  the same as in its `<WindowFrame title>`, which only draws it. It may change while the window is open.
+- `id` is the app's own name for the window, the same after a restart. An app with one window leaves it
+  out; it is for an app of several, which is being built (T820).
+- A `<Window>` is at the top of the app's tree, under components and contexts only. Inside a `<Column>` or
+  any other element it is refused: nothing of it is drawn, and a line in the log says why.
+
 ## The window's first size and its title bar
 
 An app states them in its declaration, beside its minimum size (T561;
@@ -453,8 +476,8 @@ An app states them in its declaration, beside its minimum size (T561;
 
 - **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
   that resumes the person's work keeps its window's last size in its database (D501), and that
-  size is the one to restore over this one; `size` is what a window opens at when nothing was
-  kept. Kit has no call yet for an app to open its window at a size it kept (T565).
+  size is the one to restore over this one (below); `size` is what a window opens at when nothing
+  was kept.
 - **A window that shows a document may open at the document's size** instead (below).
 - **Every way of starting reads them**: `kit-react start` and `dev`, the unit and the desktop entry
   the image ships, a start by the session's bus, and a window a kept app opens again. So they are
@@ -477,7 +500,7 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
 - **The last size given before the window is shown counts.** A later one does nothing, and in
   development a line in the log says so. So read the size before the pixels: the window waits
   150 ms at most for an app that says it `isLoading`, then opens at `kit.size` and stays so.
-- **The window stays within the screen and never goes under `kit.minSize`**, which wins. A size too
+- **The window stays within the screen and never goes under its smallest size** (below), which wins. A size too
   big is cut on each side on its own, as a page wants. With `isProportional: true` it keeps its
   shape, as a picture wants.
 - **Fit the document inside all the same.** The window may be larger than it (the minimum) or
@@ -485,8 +508,56 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
 - **An open window keeps its size** when its document is replaced, also by a `<Window>` with another
   `key` rendered in the same commit: that is the same window. One that closed and is rendered again
   is a new window, with its own first size.
-- Which size a window opens at, the first that is given: `--size`, `initialContentSize`, `size` in
-  the declaration, the framework's default.
+- Which size a window opens at, the first that is given: `--size`, `initialSize` (below),
+  `initialContentSize`, `size` in the declaration, the framework's default.
+
+### A window that opens at the size it kept
+
+A window the person resized opens at that size the next time (T565, D501). The app keeps the size in
+its database, as it keeps the rest of its working state:
+
+```tsx
+const { size, keep } = useWindowSize();
+
+<Window initialSize={size} onResizeEnd={keep} onClose={onClose}>
+```
+
+The template does it whole: `useWindowSize.ts` is the controller, with its table, and
+`appWindow.tsx` the window.
+
+- **`onResizeEnd` gives the size once, when the person lets go of the window's edge.** Only their own
+  sizes are told: not the first one, nor one that the framework or the desktop chose, nor a
+  maximized, tiled or full-screen window's. So keep what it gives, always.
+- **`initialSize` is the whole window's, as `kit.size` is**, and goes over `initialContentSize`. Leave
+  it out while nothing was kept: a picture nobody resized takes its size from the picture again.
+- **Give it before the window is shown**: read the row before the first render, as the template does,
+  or say `isLoading` meanwhile. A later value does nothing, so passing the row as it changes is fine.
+- **The window stays within the screen and never goes under its smallest size.** A size kept on a
+  larger display is cut for this opening only: the app is not told of the cut one.
+- **Keep one for each window**, by the key the window is restored by, not one for the app: a new
+  document does not open at the size another was dragged to.
+- An app that runs without a window gives it on each `<Window>` it renders.
+- Where the window goes on the screen is the desktop's to say, never the app's.
+- To lay out by the size as it changes, follow an element with `useViewSize`.
+
+### The smallest a window may be
+
+- **Most apps declare it once**: `kit.minSize`, `[width, height]` in points, for every window of the
+  app. With none, it is 420 by 400, or `kit.size` on a side where that is smaller.
+- **A window whose minimum depends on what it shows gives its own** (T439), which goes over it:
+
+  ```tsx
+  <Window minSize={isInspectorOpen ? WITH_INSPECTOR : ALONE} onClose={onClose}>
+  ```
+
+  `minSize` is `{ width, height }`, of the whole window, as `kit.minSize` is. Keep the values in
+  constants.
+- **It holds the person and the app**, on Linux and on macOS: a drag stops there, and no size the
+  app gives its window goes under it.
+- **It may change while the window is open.** A window smaller than its new minimum grows to it at
+  once. When the minimum goes down again, the window keeps its size.
+- **A window opens at its minimum** when that is larger than its first size.
+- There is no maximum: a window may always be maximized or tiled, and an app draws at those sizes.
 
 ## When the window is first shown
 
@@ -648,13 +719,14 @@ while it runs reaches that process instead of starting another (T486, D225; the 
 running starts, opens its window, and ends with its last window, as before. A piece of the desktop
 (`hasWindow: false`) and an app without an id own nothing.
 
-A launch is one of three things, and the app gets each as it comes with `onLaunch` from
+A launch is one of four things, and the app gets each as it comes with `onLaunch` from
 `@rouge-kit/react`, in a controller's effect like `onClosing`:
 
 ```ts
 type Launch =
   | { readonly kind: "activate" }                                  // show the app
-  | { readonly kind: "open"; readonly paths: readonly string[] }  // show these files or folders
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }  // show these files or folders
+  | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```
 
@@ -674,15 +746,18 @@ type Launch =
   windowless delivers its own), and there is no visible start without one.
 - **What is checked first**, by the framework before any of the app's code sees a call
   (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
-  refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
+  refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 256
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
-  escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
-  `NotText`, since the paths an app is given are text); each path, in order, is in the place the
+  escape, an escaped slash, a NUL or a raw blank refused); each path, in order, is in the place the
   app opens files and folders in, when it declares one (`kit.opensWithin`), and of a kind it opens
   (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
   refused, `Stalled`); an action is one the app exports, with its input. A refusal is answered to the caller as an error with its name
   (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
   kind.
+- **A path is a string, or a `Buffer`** when its name is not UTF-8, which Linux allows (T663).
+  `node:fs`, `@rouge-kit/fs` and `@rouge-kit/apps` take both, so an app that only opens the file passes it
+  on. Never make text of the `Buffer` to open it: the text names another file. To show it, or to look at
+  its ending, ask first: `typeof path === "string"`.
 - **Paths come as given**, decoded but not resolved: `/a/b/../c` is passed on as it is, and `..`,
   `.` and repeated slashes are the file system's to resolve when the app opens the path (a link on
   the way makes `/a/link/../x` another file than `/a/x`). Compare paths the app has opened, never
@@ -725,6 +800,17 @@ type Launch =
   desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
   `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
   launch; an app that opens nothing has neither.
+- **Links** (T646, [the design](proposals/settings-links.md)). `"links": ["rouge-settings"]` says that the
+  app is opened with links of that scheme. Settings declares it, for the links to its pages. No other app
+  and no other scheme is taken today: a web page can hold a link of any scheme, and which apps one may
+  open is not decided.
+  - A link comes alone, as `{ kind: "link", uri }`, at most 512 bytes of visible ASCII. Anything else is
+    refused with `com.rougeos.Launch.BadLink`, before any of the app's code runs. One that names no page an
+    app may open is ignored: the app does not hear of it and does not come forward.
+  - It is text that anybody may have written. Settings reads it with `readSettingsLink` of
+    `@rouge-kit/apps`, never shows it, and only goes to the page. No link carries a secret.
+  - The desktop entry lists the scheme as `x-scheme-handler/rouge-settings`. A link comes by the bus
+    alone: started by its Exec line, the app opens without one.
 - **Where the app opens them** may be declared beside it, by a word (T630,
   [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
   is in the person's Home (`$HOME/user`). A path outside, or one that a link leads out of it, is

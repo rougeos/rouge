@@ -11,13 +11,14 @@ import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
 
 const pkg = fileURLToPath(new URL("..", import.meta.url));
 mkdirSync(join(pkg, "node_modules"), { recursive: true });
 const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 await build({
-  stdin: { contents: `export * from "./src/index.ts"; export { readWith } from "./src/readPicture.ts";`, resolveDir: pkg, loader: "ts" },
+  stdin: { contents: `export * from "./src/index.ts"; export { decodedImage } from "@rouge-kit/react"; export { readPixelsWith, readWith } from "./src/readPicture.ts";`, resolveDir: pkg, loader: "ts" },
   outfile: join(dir, "pictures.mjs"),
   bundle: true,
   platform: "node",
@@ -26,18 +27,19 @@ await build({
   logLevel: "error",
 });
 
-const held = { count: 0, isFull: false };
+const held = { count: 0, made: 0, isFull: false };
 globalThis.__kitHost = {
   putPixels(width, height, rgba) {
     if (held.isFull) return "tooLarge";
     if (width * height * 4 !== rgba.length) return "corrupt";
     held.count++;
+    held.made++;
     let id = held.count;
     held.last = rgba;
     return { get id() { return id; }, release() { if (id) held.count--; id = 0; } };
   },
 };
-const { PICTURE_FORMATS, readPicture, readWith } = await import(pathToFileURL(join(dir, "pictures.mjs")).href);
+const { PICTURE_FORMATS, decodedImage, readPicture, readPixels, readPixelsWith, readWith } = await import(pathToFileURL(join(dir, "pictures.mjs")).href);
 
 const STAND_IN = join(pkg, "test", "standIn.mjs");
 const NAME = "a-private-name";
@@ -269,6 +271,18 @@ test("canceled from inside onFacts, as a window that is closed then does", async
   assert.ok(runs().every(({ pid }) => !isRunning(pid)));
 });
 
+test("canceled from inside onFacts when the picture had answered first: no picture is made", async (t) => {
+  const { file } = await scriptOf(t, { facts: [["exit", 1]], steps: [["wait", 300], line(), PIXELS] });
+  for (const read of [readWith, readPixelsWith]) {
+    const [showing, made] = [new AbortController(), held.made];
+    const told = [];
+    const onFacts = (facts) => { told.push(facts); showing.abort(); };
+    assert.deepEqual(await read(STAND_IN, ask(file, { signal: showing.signal, onFacts })), { kind: "canceled" });
+    assert.deepEqual(told, [TOLD]);
+    assert.equal(held.made, made, "nothing reached the native module");
+  }
+});
+
 test("a mistake in onFacts rejects the call, once both have gone", async (t) => {
   const { file, runs } = await scriptOf(t, { facts: [["line", ALONE]], steps: [WAIT] });
   await assert.rejects(readWith(STAND_IN, ask(file, { onFacts: () => { throw new Error("the caller's"); } })), /the caller's/);
@@ -287,6 +301,62 @@ test("a document that is replaced tells nothing to the next one", async (t) => {
   showing.abort();
   await Promise.all([replaced.answer, askFacts(next.file, { onFacts }).answer]);
   assert.deepEqual(sizes, [900]);
+});
+
+test("one decoding for a picture to show and pixels to keep, whose buffer goes to a worker", async (t) => {
+  const { file, runs } = await script(t, line({ kind: "pdf", original: { width: 60, height: 40, unit: "points" }, pages: 3 }), PIXELS);
+  const { pixels, ...facts } = await readPixelsWith(STAND_IN, ask(file));
+  assert.deepEqual(facts, { kind: "pixels", format: "pdf", original: { width: 60, height: 40, unit: "points" }, page: 1, pages: 3 });
+  assert.equal(held.count, 0, "no picture is made of them here");
+  const made = decodedImage(pixels);
+  assert.deepEqual([made.kind, made.image.width, made.image.height, held.count], ["decoded", 6, 4, 1]);
+  // The buffer is these pixels' alone, so all of it can go.
+  assert.deepEqual([pixels.width, pixels.height, pixels.rgba.byteOffset, pixels.rgba.buffer.byteLength], [6, 4, 0, 96]);
+  const kept = await new Promise((done, fail) => {
+    const worker = new Worker("require('node:worker_threads').parentPort.once('message', (m) => { require('node:worker_threads').parentPort.postMessage([m.rgba.length, m.rgba.every((b) => b === 7)]); })", { eval: true });
+    worker.once("message", (seen) => worker.terminate().then(() => done(seen)));
+    worker.once("error", fail);
+    worker.postMessage(pixels, [pixels.rgba.buffer]);
+  });
+  assert.deepEqual(kept, [96, true]);
+  assert.equal(pixels.rgba.length, 0, "given away, not copied");
+  assert.equal(runs().length, 1, "one decoding");
+  made.image.release();
+  assert.equal(held.count, 0);
+});
+
+test("two answers share no bytes", async (t) => {
+  const { file } = await script(t, line(), PIXELS);
+  const [a, b] = await Promise.all([readPixelsWith(STAND_IN, ask(file)), readPixelsWith(STAND_IN, ask(file))]);
+  a.pixels.rgba.fill(0);
+  assert.ok(b.pixels.rgba.every((byte) => byte === 7));
+});
+
+test("the pixels are refused, canceled and missing as the picture is", async (t) => {
+  const short = await script(t, line(), ["bytes", 95]);
+  const { result, said } = await logged(t, () => readPixelsWith(STAND_IN, ask(short.file)));
+  assert.deepEqual(result, { kind: "failed" });
+  assert.match(said, /before its last pixel/);
+  const damaged = await script(t, ["line", { protocol: 1, error: "damaged" }], ["exit", 1]);
+  assert.deepEqual(await readPixelsWith(STAND_IN, ask(damaged.file)), { kind: "damaged" });
+  const slow = await script(t, line(), ["bytes", 50], ["wait", 60_000]);
+  const showing = new AbortController();
+  const answer = readPixelsWith(STAND_IN, ask(slow.file, { signal: showing.signal }));
+  await until(() => slow.runs().length === 1);
+  showing.abort();
+  assert.deepEqual(await answer, { kind: "canceled" });
+  assert.ok(!isRunning(slow.runs()[0].pid));
+  assert.deepEqual(await readPixelsWith(undefined, ask(slow.file)), { kind: "unsupported" });
+  if (process.platform !== "linux") assert.deepEqual(await readPixels(ask(slow.file)), { kind: "unsupported" });
+  await assert.rejects(readPixelsWith(undefined, ask(slow.file, { page: 0 })), /^RangeError: pictures: /);
+});
+
+test("an app that is full still gets the pixels, and is told so by decodedImage", async (t) => {
+  const { file } = await script(t, line(), PIXELS);
+  held.isFull = true;
+  t.after(() => { held.isFull = false; });
+  const { kind, pixels } = await readPixelsWith(STAND_IN, ask(file));
+  assert.deepEqual([kind, pixels.rgba.length, decodedImage(pixels)], ["pixels", 96, { kind: "tooLarge" }]);
 });
 
 test("an app that holds too many pictures is told so, and not that the file is at fault", async (t) => {
@@ -413,7 +483,7 @@ test("a caller's mistake rejects, and starts nothing", async (t) => {
     "a closed file": { file: { fd: -1, close: async () => {} } },
   };
   for (const [what, more] of Object.entries(wrong)) {
-    await assert.rejects(readWith(STAND_IN, ask(file, more)), /^(TypeError|RangeError): readPicture: /, what);
+    await assert.rejects(readWith(STAND_IN, ask(file, more)), /^(TypeError|RangeError): pictures: /, what);
   }
   assert.equal(runs().length, 0);
 });

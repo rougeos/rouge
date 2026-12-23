@@ -14,6 +14,7 @@
 //! Held keys and the caret follow the keyboard, in the renderer, whatever is said here.
 
 use crate::Host;
+use crate::host::OWN_WINDOW;
 use rune::Tx;
 
 /// The display server says that the window became the active one, or stopped being it. A window
@@ -33,11 +34,14 @@ pub(crate) fn activated(h: &mut Host, active: bool, tx: &mut Tx) {
 /// The window gained or lost the keyboard.
 pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     #[cfg(feature = "overlay-surfaces")]
-    let to_popup = !focused && crate::popups::has_popups();
+    let to_popup = !focused && crate::popups::has_popups(h.slot);
     #[cfg(not(feature = "overlay-surfaces"))]
     let to_popup = false;
     if focused {
         h.window_in_use = true;
+        if h.slot != OWN_WINDOW {
+            crate::shell::note_used_surface(h.slot);
+        }
     } else if !to_popup {
         left(h);
     }
@@ -47,19 +51,20 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
         None => !focused,
     };
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::parent_focus(focused);
+    crate::popups::parent_focus(h.slot, focused);
     look(h, inactive, tx);
 }
 
 /// Where the display server says nothing: a popup of the window held the keyboard and lost it to
 /// neither another popup nor the window (popups.rs), so the window was left. (A shell piece's
-/// popup may hold the keyboard when the piece itself never did.)
+/// popup may hold the keyboard when the piece itself never did. A piece has no inactive look to take
+/// then: a bar would keep it, as it is never told that it has the keyboard.)
 #[cfg(feature = "overlay-surfaces")]
 pub(crate) fn left_from_popup(h: &mut Host) {
     h.window_in_use = false;
-    h.window_inactive = true;
+    h.window_inactive = !crate::shell::active();
     crate::overlay::window_left(h);
-    crate::trace_window("look", r#""inactive":true"#);
+    crate::trace_window("look", &format!(r#""inactive":{}"#, h.window_inactive));
 }
 
 /// A window was opened again (an app that runs without one): nothing has been said of it yet, and

@@ -397,6 +397,20 @@ is never larger than the surface tree's bounding box (Smithay intersects them), 
 shape or the frame reaches past what the client has on screen; the client's surface is hit at its
 true origin, the clamp being for our own sums.
 
+Version 3 (T858) adds the buttons drawn disabled, `set_disabled_controls`, for a window that has to
+stay while it shows work under way. It is a matter of drawing only, in a server frame too:
+
+- A press on a disabled close still sends `xdg_toplevel.close`, and the client does nothing with it.
+  If the compositor kept the press, a client that hangs behind a disabled close would never be asked,
+  so never found stuck by the framework, and its window could not be closed.
+- While the client does not answer pings, its buttons are drawn live.
+- So what a hostile client gets is a dimmed button on its own window. It could always ignore a close.
+- A window with a server frame has a shape object for this alone. If it goes on to draw its own title
+  bar with that object still there, it is a shaped window that declared nothing else: square corners,
+  no buttons of ours, no drag region, and our resize band around it, which a window with no shape
+  object does not get. A client that wants none of it destroys the object. The framework never comes
+  to that: a window of its keeps the title bar it was opened with.
+
 ### Fullscreen and maximize: the window's mode (T263, design)
 
 **The rule.** The compositor keeps each window's mode, and only the compositor changes it: `Normal`,

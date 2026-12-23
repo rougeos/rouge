@@ -59,6 +59,14 @@ Flathub is handled as before: its file holds its key, and a source that exists i
 
 **What this does not do.** The configuration is the account's own file. A program that runs as the person, outside a sandbox, can turn the checks off until the next sign-in.
 
+## What our apps see of the person's folder
+
+Every sandboxed app gets `~/user`, by an override for all apps in the image (`os/elements/rouge/flatpak-config.bst`; D26). An app of ours that needs none does not: its id is a line of `os/files/flatpak/no-folders.list`, and the image then carries an override of its own for it, which takes the folder away (T701). It keeps [its own six folders](apps.md#the-folders-of-an-installed-app) in `~/apps/<id>/` (T756), and reads the documents it is given.
+
+- Flatpak applies the system's override for one app after the one for all, and the person's own after both. So the person can still give the app a folder.
+- A file opened through the app's menu entry comes through the document portal: the app reads that file and sees nothing beside it. It may also **write** to it: Flatpak always asks for both when an entry forwards a file.
+- The list holds the TEST app. `com.rougeos.Preview` joins it with its first package.
+
 ## Publishing a version
 
 `os/tools/app-publish` does it, into folders on the machine it runs on. No workflow calls it.
@@ -72,7 +80,7 @@ app-publish clean STATE SERVED                                      # later: see
 ```
 
 1. **One at a time.** Each command holds a lock on the state, and fails if another has it. The lock is a file, so it only holds on one machine: publications from a workflow need that workflow's own (one concurrency group, never cancelled).
-2. **The state is checked first**: every object against its name, and the list and the commits against our keys. A damaged one, or one we did not sign, stops the publication.
+2. **The state is checked first**: every object against its name, and the list and the commits against our keys. A damaged one, or one we did not sign, stops the publication. So does a list that carries a key or another address (`gpg-keys`, `redirect-url`): Flatpak would take them into every account, in the place of the image's (D406). `upload` checks that too.
 3. **Signed twice.** Each app and extension is committed again on top of its last version, with the time of now, and signed with both keys. The newest commit of everything already published gets the signatures it lacks too: a new key must also cover an app that has not changed for months. Then come deltas, the list of contents, and pruning (the newest commit and the three before it stay). At the end the result is read as a machine that trusts only one of the keys would, once for each key.
 4. **Uploaded with the list last.** Objects, deltas and signatures first, then the list, and `summary.idx` last of all: it is the one file that turns clients to the new version. Until then they see the version before, whole.
 5. **Cleaned later.** `upload` deletes nothing, for the machines in the middle of a download. `clean` removes what the state no longer holds; run it once those downloads are over, for example just before the next publication.
@@ -95,13 +103,14 @@ A refused signature is quiet: `flatpak update` says there is nothing to do and e
 
 ## The tests
 
-DL1 to DL3, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/app-delivery-guest.py`). The image is not changed for them: the two empty folders are stood in for with bind mounts, and the keys are made in the machine.
+DL1 to DL4, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/app-delivery-guest.py`). The image is not changed for them: the two empty folders are stood in for with bind mounts, and the keys are made in the machine.
 
 | Test | What it shows |
 | --- | --- |
 | DL1 | sign-in adds the source, checked and with no key; the TEST app, the framework and the platform install from it; the app's window opens in the session |
-| DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, and a single signature |
+| DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, a single signature, and a list with a key or another address in it |
 | DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments, spread over its own measured run, never leaves it unchecked; the account holds no key but Flathub's |
+| DL4 | the TEST app does not see `~/user` and keeps its own six folders; an ordinary app has the same six and still reads and writes `~/user`; a file opened through the TEST app's entry is readable, its neighbour is not there |
 
 The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs.
 
@@ -113,7 +122,7 @@ Tried once by hand on the stock Platform 26.08 from Flathub (aarch64, 2026-12-23
 
 - its sources are the app's folder in our repository, at the framework's commit, instead of `create`;
 - its id is `com.rougeos.<Name>`, exactly three parts: Flatpak lets an app own the bus names under its id, and refuses an id of fewer than three parts, so no other app's id can be the beginning of ours (T661);
-- the framework's packaging command replaces `os/files/delivery/app-files.mjs`, a stand-in for it;
+- its line in `no-folders.list`, if it needs none of the person's folders;
 - any permission beyond a window and the graphics card is declared by the app and has to pass the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md)).
 
 ## Known

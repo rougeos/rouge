@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T15:58Z
+updated: 2026-12-23T18:03Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -176,3 +176,5 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - 2026-12-23T15:58Z Update Apps While You're Away now waits for the switch above it, as the apps coordinator answered: off, unreadable or not settled pauses every automatic app update.
   - Its switch then takes no press and keeps showing its own choice; changing the first never writes the second. It is marked as a proposal, since the update service has only the first switch so far.
   - Checked over the 24 combinations of state and value, in the page and in search. In iteration 6, still held for the owner's answer to iteration 5.
+- 2026-12-23T18:03Z For posting iteration 6: the board's tool may refuse it because main's canvas has one change the branch lacks (T858). That change belongs to a merge of main with new framework code, so it is not taken by itself.
+  - If T823's repair is not in by then, the iteration is posted with the tool's own option for this, which says so in the thread. The branch has the zoom's repair (T674).
