@@ -449,16 +449,18 @@ async fn subscribe(conn: &Connection) -> zbus::Result<Signals> {
     let owners = signal().sender(BUS)?.interface(BUS)?.member("NameOwnerChanged")?.arg0ns(PREFIX)?.build();
     let changes = signal().interface(PROPERTIES)?.member("PropertiesChanged")?.path(PATH)?.build();
     let seeks = signal().interface(PLAYER_INTERFACE)?.member("Seeked")?.path(PATH)?.build();
-    let mut signals: Signals = stream::empty().boxed();
-    for rule in [owners, changes, seeks] {
-        let next = MessageStream::for_match_rule(rule, conn, Some(MAX_WAITING));
+    let followed = |rule| MessageStream::for_match_rule(rule, conn, Some(MAX_WAITING));
+    let mut signals: Signals = followed(owners).await?.boxed();
+    for rule in [changes, seeks] {
         // Those followed already are taken meanwhile, since a full queue would hold back the bus's
         // answer; and passed over, since nothing is read yet that they could change.
         let passed_over = async {
             while signals.next().await.is_some() {}
             future::pending().await
         };
-        let next = future::or(next, passed_over).await?;
+        let next = future::or(followed(rule), passed_over).await?;
+        // All of them end with the bus. One that had ended before would be taken for its end: a race
+        // says that it is over when either is, and the other waits.
         signals = signals.race(next).boxed();
     }
     Ok(signals)

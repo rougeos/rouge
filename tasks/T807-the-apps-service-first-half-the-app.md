@@ -1,0 +1,77 @@
+---
+id: T807
+title: The apps service, first half: the App Store's real data (list, look, refresh)
+status: in-progress
+owner: OS agent
+area: os
+created: 2026-12-23
+updated: 2026-12-23T15:44Z
+---
+
+## Goal
+
+The App Store gets its real data from one small service of the base: what is installed, what an app is and would get before it is installed, and a fresh catalogue.
+
+It is the first half of the service that will also install, update and remove (T516's design: the store asks, the service decides, the desktop asks the person). It changes nothing for an app.
+
+Three calls, for the person's own programs only at first:
+- List: the apps installed in the account and in the image, with version, source and whether an update is there
+- Look: one app of the catalogue: name, maker, sizes, what it would get here and what would be refused (T782), and why it cannot be installed, if so
+- Refresh: the catalogue, about 20 s and 114 MB the first time
+
+Then, each its own step: install, update and remove (B); the store as a sandboxed Flatpak (C, T516); deleting an app's folder (T770) and the sign-in step for the image's own apps (T515).
+
+## Done when
+
+- [ ] A page for the App Store's authors with the calls, answers, errors and one example, sent to Apps before the code is done
+- [ ] List, Look and Refresh answer on the image, with a clear error when offline, for an unknown app and for a source that is down
+- [ ] Look says what an app would get and what is refused, with the same words as an installed app's permissions
+- [ ] The service knows a sandboxed caller by two signs and refuses it
+- [ ] An image test on x86_64, and both outside readings before it merges
+
+## Log
+
+- 2026-12-23T12:22Z started
+- 2026-12-23T12:22Z Branch base/apps-service made from main in its own worktree. Order: the caller's second sign in os/peer, then the page for the App Store's authors, then the service.
+- 2026-12-23T12:31Z The page for the App Store's authors is written and sent to the coordinator: List, Look, Refresh, their errors and an example that was run.
+  - Refresh answers step by step and goes on if the caller leaves.
+- 2026-12-23T12:31Z The caller's second sign is its mount list, not the file under its root: a hardened service may not read that file (measured in the build machine).
+  - The code and its tests are written; the first run waits for the shared build lock.
+- 2026-12-23T12:31Z Coordinator: the page for the App Store's authors read and passed to the apps coordinator. Its calls, fields and errors are settled from here. The second sign for a sandboxed caller is accepted in the agent's form, with an exact match, a bound and a test for each case
+- 2026-12-23T12:35Z Coordinator: List also gives the size of the runtimes that apps share, asked by Apps for the storage page (T813, T802); the page has it
+- 2026-12-23T12:35Z The page has one more field, shared_disk: what the runtimes in the account take together (asked by Apps for the storage page).
+  - A list of contents with a key in it is refused by app-publish: tried with real keys in the build machine, where main's tool uploads it.
+- 2026-12-23T12:46Z Two commits on the branch, not pushed: the caller check's second sign (45 unit tests pass on Linux) and app-publish's refusal of a key or another address in the list.
+  - The interface file is written and accepted by systemd's reader. The image tests of both have not run yet.
+- 2026-12-23T13:01Z The service answers its four calls against a signed source made in the test; 14 of 18 unit tests passed on the second run, the four others are being fixed.
+  - Found: Flatpak's library cannot be stopped while a source is silent (it tries six times, a minute each). So each call is now answered in a process of its own, which can be ended on time.
+  - Written, not run yet: the units, the element and the image test (F12), and a long app id beside F11.
+- 2026-12-23T13:20Z Committed on base/apps-service, not pushed yet: the service, its unit, its element and its image test (F12).
+  - Tried under the real units in the Linux build machine, with Flathub: List, Look and Refresh answer; 20 unit tests pass, also with no network as in the image's build.
+  - The unit sees Flatpak's folder and the list of open apps only, not the person's files or their session's sockets.
+  - Memory: 181 MB at most in a refresh, 1 MB at rest. The limit is 384 MB.
+  - Not run yet: the image tests.
+- 2026-12-23T13:27Z Partial run on the branch: 51342412563 (x86_64 image, accounts, lint).
+  - Each call's process now ends with everything it started (its whole process group), and with the service if that is killed. Tests: a process that starts another, and a refresh killed in the middle of a file; the old catalogue stays whole. Not in the partial run yet.
+  - Memory at rest, measured on aarch64 with glibc 2.43: 35 MB, in 17 pages of 2 MB, one for each thread's heap. With MALLOC_ARENA_MAX=1 in the unit: 1 MB. For the next performance review.
+  - Translations: the image's language is en_US.UTF-8 (/etc/locale.conf), so Flatpak fetches one language. F12 will check it on the image.
+- 2026-12-23T13:34Z From the coordinator's reading: a process that keeps the output of a call's process can no longer hold the call. Test added; 23 unit tests pass, also with no network.
+  - The image test's source with translations was tried in the Linux build machine: Look marks the translations as partial, and an install fetches only /en.
+- 2026-12-23T13:44Z Partial run 51342412563: red in the image's build, so no image test ran. One unit test of the service failed there: BuildStream sets LC_ALL to C, which is stronger than the LANG the test sets, so Flatpak counted every translation. The test is fixed and passes under the same settings in the build machine; the service is unchanged.
+  - Merged main (the picture helper) and pushed. Second partial run: 51347088433 (x86_64 image, accounts, lint).
+- 2026-12-23T14:45Z Partial run 51347088433: red on the App Store service's own image test only (F12 there, F14 now). Everything else in it passed, the long app id in F11 included.
+  - The fault was in the test's code: one check overwrote a value that a later one compares with, and the test stopped after 14 of 26 checks, all 14 passed.
+  - Before the next run the test's code was run in the Linux build machine. That found two more faults of the test: it started a program its small runtime does not have, and it expected another journal line when root is refused. All three are fixed; the service is unchanged.
+  - Root is refused as another account: the unit has a user namespace of its own, where every account but its person's is nobody.
+  - Merged main (the slow package server's fix, T824) and pushed. Full run: 51359637895.
+- 2026-12-23T15:19Z The shape of what an app gets and what is refused is written, with the three examples, and sent to the coordinator, the shared client's agent and the apps coordinator. The code comes next.
+  - Look needs no new network call for it.
+- 2026-12-23T15:36Z Found while giving Look and Access their permissions: a person's own unit with ProtectSystem= or ProtectHome= sees no file as root's.
+  - Its user namespace knows the person alone; every other account, root too, is "nobody". Flatpak's library takes the image's rules only from root's files, so every answer would have been rules-not-readable on the image.
+  - The question goes to a second unit, rouge-apps-rules, without those mounts. In their place it closes the person's files to itself with Landlock before it reads the question.
+  - Also waited over ten minutes for the short lock, five jobs in its queue.
+- 2026-12-23T15:44Z Interface closed for stage A, with permissions, the build each answer is about, and its branch.
+  - The reader for the apps has it (kit/t817-permissions, ad2c7b2fd) and lands first.
+  - First compile of the new code: 29 of 31 unit tests pass, the Landlock one among them. The two others were faults of the tests; fixed, second run waits in the short lock.
+  - Also fixed: with one app in two branches of a source, Look could show the name and version of the branch it does not offer.
+  - Waiting on the locks: the container with our Flatpak has been in the long queue for ten minutes. Nothing is pushed while run 51359637895 goes.

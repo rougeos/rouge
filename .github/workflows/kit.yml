@@ -150,11 +150,13 @@ jobs:
     # What the unit job's cargo needs, so that it runs offline (kit/tests/ci/cargo-offline.sh; T202):
     # for this run's jobs and a re-run the same day. Without it, the unit job fetches as before.
     - name: Hand cargo's sources to the unit job
-      if: ${{ hashFiles('kit/target/cargo-offline.tar.zst') != '' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: kit-cargo-${{ runner.arch }}
         path: kit/target/cargo-offline.tar.zst
+        # Not asked with hashFiles(): on 2026-12-23 it ran into GitHub's limit of 120 s in two runs
+        # and ended each, with everything built.
+        if-no-files-found: ignore
         retention-days: 1
         compression-level: 0
     - name: Keep the renderer build for later runs
@@ -548,6 +550,17 @@ jobs:
         kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-pictures' && '--rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
+    - name: File operations on btrfs and ext4, and an item's identity after a remount
+      # On the runner itself: mounting takes root, which the suites' container does not have. It uses
+      # the unit suite's test program, in that container's image.
+      if: ${{ !cancelled() && matrix.suite == 'unit-pictures' }}
+      timeout-minutes: 4
+      run: |
+        t=$(date +%s); code=0
+        kit/tests/ci/fs-volumes.sh >"$KIT_CI_LOGS/fs-volumes.log" 2>&1 || code=$?
+        cat "$KIT_CI_LOGS/fs-volumes.log"
+        printf 'fs-volumes\t%s\t%s\n' "$code" "$(( $(date +%s) - t ))" >>"$KIT_CI_LOGS/stages.tsv"
+        exit "$code"
     - name: Summary
       if: ${{ !cancelled() }}
       run: python3 kit/tests/ci/summary.py "$KIT_CI_LOGS" "${{ matrix.suite }} ($RUNNER_ARCH)"
@@ -883,6 +896,30 @@ jobs:
         fi
         { echo; echo "os.mac.first-content: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+    - name: The scale a component reads is its display's, and follows it (os.mac, T762)
+      # T762: the app of kit/packages/components/test/app/displayScale.tsx, with the native module
+      # and the workspace above; the display is switched to a mode of another scale under it, put
+      # back as the check ends. UNJUDGED (2): the display is at 1, or offers one scale only.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/display-scale-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry displayScale.tsx --css app.css --out dist/displayScale.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.display-scale: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/display_scale_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.display-scale: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.display-scale UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.display-scale: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
       # The tests of @rouge-kit/fs with the native module above and the workspace os.mac installed.
       # The names that are not UTF-8 are skipped: the Mac's file systems take none.

@@ -11,7 +11,8 @@
 //! `{"status":"Playing","title":"A","artist":["B"],"identity":"C","canGoNext":false}`;
 //! `{"refuse":"words"}` makes its methods fail with those words, `{"refuse":null}` undoes it, and
 //! `{"gone":"words"}` with an error that looks like the bus's for a player that has gone;
-//! `{"flood":N}` changes its title N times, a millisecond apart. Started with `--hold` (or after
+//! `{"flood":N}` changes its title N times, a millisecond apart, or with `"isPaced":false` as fast as
+//! the bus takes them. Started with `--hold` (or after
 //! `{"hold":true}`), it answers no read of its player's properties until `{"hold":false}`: a player
 //! that never answers, from its first moment. Started with `--errors WORDS`, it answers every call,
 //! reads included, with an error of those words, and takes no change. `quit`, or the end of the
@@ -466,6 +467,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
             if let Some(n) = change.get("flood").and_then(|n| n.as_u64()) {
+                let is_paced = change["isPaced"] != false;
                 for i in 0..n {
                     let props = {
                         let mut s = state.lock().unwrap();
@@ -473,7 +475,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         s.player_props()
                     };
                     emit(props, PLAYER).await?;
-                    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                    if is_paced {
+                        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                    }
                 }
                 say("fake-player: flooded");
                 continue;
