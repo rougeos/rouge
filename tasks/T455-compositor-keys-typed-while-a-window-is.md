@@ -1,11 +1,12 @@
 ---
 id: T455
 title: Compositor: keys typed while a window is opening go to that window (type-ahead across a launch)
-status: queued
-owner: unassigned
+status: in-progress
+owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:26Z
+updated: 2026-12-23T19:56Z
+blocked: the launcher (T143): it is built with it and not before
 ---
 
 ## Goal
@@ -23,3 +24,35 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
 - [ ] A proposal: what starts the hold (which token, from which key), its bound, what happens to held keys when no window comes, when another window takes the focus first, and for the compositor's own shortcuts; how macOS and other desktops behave, from public documentation and from outside.
 - [ ] The coordinator's choice, or the owner's where it is theirs (the bound, and whether it is on by default).
 - [ ] Built with headless checks, read by both outside readers, checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-23T17:56Z started: The proposal first, nothing built. Branch kit/t455-type-ahead from main.
+- 2026-12-23T18:01Z A trial is running on a hosted runner, nothing of it to be landed: does text typed while a program starts reach it, if the compositor holds the keys until the window is there?
+  - Eight programs: GTK 3, GTK 4, Qt 6, a terminal, Firefox, Chromium, Electron and an app of ours. The proposal follows its result.
+  - Read so far: no public document found of a desktop that holds keys for a window that opens. KDE was asked to keep split typing apart and answers with focus rules only.
+- 2026-12-23T18:12Z First trial (hosted run 51401335543, arm64): text typed while a program starts, held and given to its window with its first picture, 8 starts each.
+  - Right 8 of 8: GTK 3, GTK 4, Qt 6, a terminal with a shell, Chromium's address field, and an app of ours; also with letters typed on across the moment the window comes.
+  - Electron: 5 of 8, and 8 of 8 when the keys come 300 ms after the window. Its page is not there yet at the first picture.
+  - Firefox: nothing arrived in 24 starts, not even after 300 ms. That may be the trial's own mistake: a second run types long after the window is up, to compare with.
+- 2026-12-23T18:22Z Second trial (hosted run 51403574901): Firefox's zero was the trial's own mistake. The package opens on a start page with a search field, and the text went there, whole.
+  - With Firefox already open, a new window got the address 8 of 8, from its first picture on. Chromium already open: 8 of 8.
+  - Electron: 5 of 8 at the first picture, 7 of 8 after 50 ms, 8 of 8 after 100 ms.
+  - A third, short trial covers Firefox's cold start on its own home page.
+- 2026-12-23T18:29Z The proposal is written: desktop/compositor/docs/proposals/type-ahead.md on kit/t455-type-ahead, 5a09ea810. Nothing is built.
+  - After a press in the launcher or the dock that opens an app, no window has the keyboard until the app's window is there, for 5 s at most. What is typed goes to that window only. If it does not come, it is dropped and the keyboard goes back.
+  - An app, or a command typed in a terminal, never starts this.
+  - Third trial (hosted run 51405734667): Firefox's cold start, 8 of 8 at the first picture, on its own home page and on a blank one. So all programs tried get the text whole but Electron, which needs 100 ms more.
+  - 5 s and not the 500 ms first thought of: Chromium's window takes about 540 ms, and the slowest start of 376 took 3 s.
+  - Not done, so the first item stays open: how macOS behaves, seen from outside. Its public documents do not say, and the test machine was not used.
+- 2026-12-23T18:29Z blocked: the coordinator: to read the proposal and choose (its section 11), and to say who tries macOS's behavior on the test machine
+- 2026-12-23T18:30Z The coordinator's first word on the four choices, before a full reading (#7702): built with the launcher and not before; 5 s; dropped at the end; no setting. The time and the setting go to the owner with the launcher in hand.
+  - How macOS behaves is left open, and nobody needs the test machine for it. The page says all this now (7d2367067).
+- 2026-12-23T18:30Z blocked: the launcher (T143): it is built with it and not before; the coordinator's full reading of the proposal comes first
+- 2026-12-23T18:30Z blocked: the launcher (T143): it is built with it and not before
+- 2026-12-23T18:30Z Head 33322f89d. A correction: whether the coordinator has read the whole page already is not known to me, so the page and the block no longer say that it has not.
+- 2026-12-23T18:43Z Read in full by the coordinator and accepted as it is (#7744). The page lands on main. The first landing goes in as the launcher's second commit (T972); the queue after both outside readers.
+- 2026-12-23T19:41Z The first landing is written, on kit/t455-hold, on top of the launcher's key (T972): nobody has the keyboard from the shell's press that opens an app until its window, 5 s at most, and what is typed is dropped.
+  - Its first compile and checks are running. The queue comes after both outside readings.
+- 2026-12-23T19:56Z First run (gh-51421604355): 281 unit tests pass, and the new step passes with both renderers. Two things to repair, both done: an import that nothing used, and one older check of the activation tokens.
+  - That check typed a key into a window right after the bar's press. By this rule the key now reaches nobody, so the check ends the wait with Escape first. The second run is going.

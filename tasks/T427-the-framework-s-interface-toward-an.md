@@ -1,11 +1,11 @@
 ---
 id: T427
 title: The framework's interface toward an installed app: numbered, checked at start, and tested against an older bundle
-status: queued
-owner: unassigned
+status: in-progress
+owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:55Z
+updated: 2026-12-23T19:56Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ So until this is done, every framework release is its own branch and every app i
 
 ## Done when
 
-- [ ] The interface between a bundle and the shared part is written down as one list (the protocol's operations and events, the native functions, the launcher's arguments and environment, the fonts' names), with what counts as a compatible change.
-- [ ] Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
+- [x] The interface between a bundle and the shared part is written down as one list (the protocol's operations and events, the native functions, the launcher's arguments and environment, the fonts' names), with what counts as a compatible change.
+- [x] Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
 - [ ] A check in the workflow starts a bundle built at an earlier tagged commit against today's module and runs a small behaviour suite; it fails when a change breaks the older bundle without raising the number.
 - [ ] Checked by the coordinator and on main.
 
@@ -32,3 +32,41 @@ So until this is done, every framework release is its own branch and every app i
 
 - 2026-12-22T04:58Z assigned: unassigned
 - 2026-12-23T06:55Z The base system's coordinator makes this a condition of the first published app (2026-12-23, T656): until an app names the framework by its interface number, every change of the framework needs every app rebuilt, which is not the one shared copy the owner chose.
+- 2026-12-23T18:43Z assigned: t656-app-package
+- 2026-12-23T18:43Z started
+- 2026-12-23T18:47Z The proposal is written and pushed: kit/docs/proposals/interface-number.md (19888cb73, kit/t427-interface-number).
+  - It lists the interface, gives the rule of what is compatible, and says how a change fails by itself.
+  - Read from the code, nothing built or run but a count: in seven days 109 landings touched six of the interface's files, 10 took at least one name away.
+  - Waiting for the coordinator's answer before any code.
+- 2026-12-23T18:53Z The coordinator agrees to number and step, worked out by the tool. Order: the props listed through serde are tried first on a hosted job; then the list, its check and the bundle's first line; then the older bundle's run.
+  - New branch kit/t427-interface from kit/base-d2 (cb51f8ab5).
+  - Asked the base system's and the Flatpak coordinators whether an app's update brings the framework's step with it, and how long an old number is kept.
+- 2026-12-23T18:56Z Answer of the Flatpak coordinator, read in Flatpak's source and not run: an app's update brings the extension's update, in the same transaction and before the app.
+  - But an extension that fails does not stop the app, and no key changes that: the App Store has to stop the transaction itself. App and framework must come from one source.
+  - The trial of listing the props through serde is running on a hosted job (gh-51412584209).
+- 2026-12-23T19:02Z The trial of the props works (gh-51413360209, 0.15 s on a hosted job): serde itself names 17 structs with 277 fields and 27 enums with 120 words, and says which fields must be there.
+  - 15 types hide what they take, and the test names each one with the places it stands at. They get examples; a hidden type without examples fails.
+  - Two runs before it failed: a wrong folder in my command, and a fault in my walk.
+- 2026-12-23T19:18Z Part (a) is built and pushed (kit/t427-interface, 6b08bd8e0): the lists made from the code, the tool that works out the version, the bundle's first line and the launcher's check of it.
+  - Run: 10 faults put into the core on purpose, each seen (gh-51415901053): a prop, an operation, an event and a request field renamed; a hidden prop, a role, a format and a field of a hidden type added; a published word taken away.
+  - Run: 79 plain tests of the command-line package pass, and a refused start ends with status 1 and one line.
+  - Still running: the start failures in a real session (gh-51415917807).
+  - Not built: the older bundle's run.
+- 2026-12-23T19:20Z Run: the start failures in a real session, arm64 (gh-51415917807, at d8efdf6c9): all 15 pass, the three new ones too. A bundle of a later interface and one that names none end in 0.04 s, and nothing of them ran.
+  - Next: the older bundle's test app and its checks.
+- 2026-12-23T19:22Z Part (a) handed to the coordinator for the next joint tree.
+  - Measured for part (b): a small app's bundle is 318 KB as the build makes it, 790 KB not minified (React's reconciler alone is 454 KB of that).
+  - Asked: keep the minified file, the one a person would have installed.
+- 2026-12-23T19:25Z Part (b) written: the small app, its run on today's module and launcher, four copies spoiled on purpose, and the check that a kept bundle is only ever added.
+  - Its Node tests pass here (9 of 9). Next: the run in a real session, on a hosted runner.
+- 2026-12-23T19:42Z The older bundle's run passes in a real session, arm64, three times in a row (gh-51419972221): 15 of 15 each time, 28 s.
+  - All eleven steps work on the app as today's code builds it, and each of the four spoiled copies fails at its own step.
+  - Added since: a bundle of an earlier number must be refused, and the licenses kept come from the packager's own reading. That head runs now on x86_64.
+- 2026-12-23T19:51Z checked: The interface between a bundle and the shared part is written down as one list (the protocol's operations and events, the native functions, the launcher's arguments and environment, the fonts' names), with what counts as a compatible change.
+- 2026-12-23T19:51Z checked: Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
+- 2026-12-23T19:51Z Part (b) is ready to land: kit/t427-interface at a982b2d9c.
+  - On x86_64 at that head (gh-51421815273): the older bundle 16 of 16, the start failures 15 of 15, the command's own tests 80 of 80. On arm64 the older bundle passed three times in a row, one commit earlier.
+  - The third item stays open until the workflow itself has run the part. No bundle is kept yet: the first one is written by the first publication.
+- 2026-12-23T19:53Z A fault of mine, found by the check itself: the core's list as committed in 6b08bd8e0 lacked the push transition. It came from a run with a fault put in on purpose, and I had not run the test again on what I committed.
+  - Fixed on kit/t427-interface; the core's tests run on that head now. The coordinator is told, as both joint trees may hold the wrong file.
+- 2026-12-23T19:56Z The corrected head, 26c4dbef4: all the core's tests pass on it as committed (gh-51424135911), the list's 8 of 8.

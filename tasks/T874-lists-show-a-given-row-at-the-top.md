@@ -1,11 +1,11 @@
 ---
 id: T874
 title: Lists: show a given row at the top
-status: in-progress
+status: done
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:14Z
+updated: 2026-12-23T18:08Z
 ---
 
 ## Goal
@@ -53,3 +53,8 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
 - 2026-12-23T17:14Z checked: native.show puts a template list's row, by its key, at the list's top, right with rows of several heights and with a padding above them
 - 2026-12-23T17:14Z checked: The row stands clear of the list's scroll fade
 - 2026-12-23T17:14Z checked: A behaviour check covers it, and kit/docs/lists.md and kit/docs/changes.md say so
+- 2026-12-23T18:08Z done
+
+## Result
+
+On main in 0b828981e. native.show puts a given row at the top of a list.

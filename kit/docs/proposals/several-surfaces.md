@@ -1,7 +1,8 @@
 # Several surfaces, or windows, in one program (T808, T820)
 
-**Status: a design, 2026-12-23, approved by the kit coordinator. Step 1 (section 7) is being
-built.** The parts of the desktop run as one
+**Status: a design, 2026-12-23, approved by the kit coordinator. Steps 1 to 3 (section 7) are
+built; what a developer reads is in [shell-surfaces.md](../shell-surfaces.md), "Several surfaces".**
+Where it was built another way than proposed, "Built" says so. The parts of the desktop run as one
 program (D236), so one program must show several surfaces at once: the bar, the dock, the
 notifications, the overlays, the launcher. Files wants several windows in one program (T820). Both
 stand on the same ground, so the core and the protocol are designed once, here.
@@ -17,7 +18,7 @@ one fails, is in [desktop-program.md](desktop-program.md) (T809).
 - There is still one React tree and one tree in the core. It gets several **roots**: today a
   surface, later a window. Each root is drawn, focused and measured on its own.
 - A batch from the app is applied once. Only the roots it touches are drawn again.
-- Five parts in one program take 276 MB, against 826 MB as five programs (section 1).
+- Five parts in one program take 295 MB, against 828 MB as five programs (section 1).
 - Most of the backend already works with several roots, because it keeps its tables by node, and a
   node has one number in the whole program. About ten places keep one value for the program.
 - A window needs more than a surface does. Section 5 lists it, so that T820 adds and rewrites
@@ -25,40 +26,40 @@ one fails, is in [desktop-program.md](desktop-program.md) (T809).
 
 ## 1. What it costs in memory
 
-**One program with five surfaces takes 276 MB. Five programs with one each take 826 MB (M).** A
-further surface costs about 8 MB in the same program, and about 146 MB as a program of its own.
+**One program with five surfaces takes 295 MB. Five programs with one each take 828 MB (M).** A
+further surface costs about 6 MB in the same program, and about 139 MB as a program of its own.
 
 Five surfaces in the shape of the desktop's own: a bar, a dock, a notification, a sound overlay and
-a launcher with a field and nine rows. MB, the median of three runs:
+a launcher with a field and nine rows. As built (a2cc33a06), in MB, the median of three runs:
 
 | Surfaces | One program: shared out | its own | Programs of one surface each: shared out | their own |
 | --- | --- | --- | --- | --- |
-| 1 | 245 | 143 | 243 | 143 |
-| 2 | 246 | 144 | 384 | 275 |
-| 3 | 257 | 154 | 526 | 416 |
-| 5 | 276 | 170 | 826 | 692 |
+| 1 | 273 | 270 | 273 | 270 |
+| 2 | 271 | 268 | 407 | 278 |
+| 3 | 280 | 277 | 549 | 417 |
+| 5 | 295 | 291 | 828 | 694 |
 
 - "Shared out" is the proportional set size: a page that several programs use is divided among them.
-  "Its own" is what the program wrote itself (private dirty), which nothing else can share.
+  "Its own" is what no other program uses at that moment. For a program that runs alone it holds the
+  libraries too, about 130 MB, which the others share as soon as there are two.
 - **Threads**: 27 for one program with one surface, 28 with five; 136 for five programs.
-- **The compositor** pays by the surface, not by the program: 7 MB more of shared memory for five
-  surfaces in one program, 6 MB in five.
-- **Taking four of the five away again** gives back little: 4 MB when they are hidden, 7 MB when they
-  are closed, of the 31 MB they had added. What keeps the rest is not known. The compositor's share
-  comes back whole both ways.
+- **The compositor** pays by the surface, not by the program: 5 MB more of shared memory for five
+  surfaces, either way.
+- **Taking four of the five away again** gives 2 MB back to the system, of the 23 they had added. The
+  program keeps the rest for the next surface. The compositor's share comes back whole.
 
-How it was measured: the build machine (aarch64), 4 processors, sway at 1920 × 1080 and scale 1, the
-renderer drawing through software Vulkan, `main` at 512891b09 with a trial that opens an overlay for
-each surface. Each reading was taken only once a capture of the display showed every surface in its
-place and none of the others.
+How it was measured: a hosted runner (aarch64), 4 processors, sway at 1920 × 1080 and scale 1, the
+renderer drawing through software Vulkan. Each reading was taken only once a capture of the display
+showed every surface in its place and none of the others.
+
+The trial before the design, where each surface kept a copy of the whole tree, gave 276 MB against
+826 on another machine, and 8 MB for a further surface.
 
 What it does not say:
 
 - **The graphics card.** On a real one, the driver's memory and the card's are other numbers. That
   measurement is the base system's coordinator's, on the test PC (step 5).
 - **Large surfaces.** These are small. A surface's buffers grow with its size and the display's scale.
-- **The final design.** In the trial each surface keeps a copy of the whole tree. Section 4 shares
-  it, so a further surface should cost no more than here.
 
 ## 2. What an app writes
 
@@ -78,9 +79,10 @@ render(
   with a line.
 - **Order.** Surfaces of one level are stacked in the order they were first shown, as the display
   server does it. An app that needs one above another gives it a higher level.
-- **`display`** takes a display's name. Today any name gives the main display, with a line (R). (P)
-  A name that is there is used; one that is not gives the main display and one line; and a surface
-  whose display goes away is told `onClose`, as now.
+- **`display`** takes a display's name. A name that is there is used. One that is not gives the main
+  display and one line. A surface whose display goes away is told `onClose`. Built: that was in the
+  documents and never happened, as the renderer hides such a surface and says nothing; now it is
+  told, once. One that waits on the main display for the one it names goes to it when that one comes.
 - **What goes away:** the line that only the first surface is shown, and two limits of today: a new
   `name`, and a `keyboard` changed to or from `onPress`, take effect at the next start (R). Ruled:
   each replaces the surface right away. It is closed and made again in one commit, and its content
@@ -140,10 +142,12 @@ The third. All roots are drawn on one thread, so sharing needs no lock.
 - the surface itself: the overlay, its name, what was last asked of it, whether it was ever shown,
   the batches that wait for its first frame, the line about content that is too thick (`shell.rs`)
 - the display's scale (`display_scale.rs`)
-- the material's parts, size and ground (`material.rs`)
 - a frame asked for by a check, and the wait for it (`present.rs`)
 - the numbering of the pointer's inputs, for the drags' delay (`drags.rs`)
 - which root an inspect request means (`inspect.rs`, which knows surfaces by name already)
+
+Built: the material's parts, size and ground (`material.rs`) are a window's only, as its shape is.
+They are for T820 (section 5).
 
 What is kept by node (rectangles, offsets, pictures, lists, templates, drags) stays as it is.
 
@@ -151,10 +155,24 @@ What is kept by node (rectangles, offsets, pictures, lists, templates, drags) st
 while it is busy is to be proposed apart (agreed with T809).
 
 **A surface that is not shown** must cost next to nothing (T808's goal). (P) An unmounted one is
-hidden and kept under its name, as today. Closing it would give back 3 MB more for four of them (M),
-which alone is no reason to change what happens now. Step 2 measures how long each takes to be on
-the screen again; if a closed one is as quick, it is closed. Until then a name is not made up at run
-time, since each new one would leave a hidden surface behind.
+hidden and kept under its name, as today. In the trial, closing gave back 3 MB more for four of them
+(M), which alone is no reason to change what happens now. Step 2 measures how long each takes to be
+on the screen again; if a closed one is as quick, it is closed.
+
+Built: a closed one is as quick, so an unmounted surface is closed. From the change in the app to the
+first frame on the screen, in ms, the median of 20 (hosted runners, arm64, sway, no graphics card)
+(M). The columns are two runs, and the second's machine was about 15% faster (a panel's very first
+show took 51 and 44):
+
+| | Hidden, shown again | Closed, made again |
+| --- | --- | --- |
+| A panel, 320 points wide | 40 | 37 |
+| The same with 600 boxes in it | 70.5 | 46.5 |
+| A dock | 40 | 36 |
+
+So a name may be made up at run time. 40 surfaces that came and went, each under a name of its own,
+added 2 MB to the program, and 40 more after them added nothing (M; 248.3, 250.6 and 249.4 MB;
+`several.memory.come-and-go`, gh-51415877020).
 
 ## 5. What a window will need that a surface does not (T820)
 
@@ -169,7 +187,10 @@ None of it is in T808. All of it hangs from the root, so T808 leaves the place f
   and their release before the window goes (T668, T766), all for one window today (R).
 - **Activation**: which window has the keyboard, the menu bar's commands for that one (D220), and a
   launch that brings a certain one forward.
-- **Its overlays**: menus in surfaces of their own hang from one window today (`popups.rs`, R).
+- **Its material**: the parts, the size and the ground, one set for the program today (R).
+- **Its overlays**: menus in surfaces of their own hang from one window today (`popups.rs`, R). Built:
+  each shell surface has popups of its own, and a press on any surface of the program closes a menu
+  open out of another. The state is kept by surface, so a window needs only a name in it.
 - **Another way in the renderer**: `open_shared_window` gives a second window on the same state (R),
   where a surface is an overlay with its own. With the tree shared as above, both read one tree.
 
@@ -197,6 +218,19 @@ Under our compositor, in one process, each seen to fail on today's code first:
   one part makes another miss a frame; the bound is set from the first readings, in step 2, before
   any part moves in.
 
+Built, and what the first readings said (hosted runner, arm64, sway, the painter on the processor):
+
+- **What JavaScript and the view take of one part's update is small**: 1.0 ms at the most for the
+  launcher as it opens, 1.4 for a key in it, 6.1 for the lock screen. The check holds each under one
+  frame, 16 ms.
+- **The painting is not.** Without a graphics card, the launcher's first frame takes 641 ms to paint
+  and the lock screen's 153, and the bar waits as long: 655 and 162 ms between two of its frames,
+  where two programs give 18 and 25. So on a machine that paints with its processor the aim is not
+  met. With a graphics card it is to be read on the test PC, before a heavy part moves in (step 5).
+- **A surface that comes, goes or changes its size** makes sway ask every other one to draw again: one
+  frame each, with no view run and nothing changed in it. That is sway's: it sends each a new
+  configuration, though its size is the same. Under our compositor they draw no frame at all.
+
 An error in one part, and its return, are T809's checks.
 
 ## 7. The order (P)
@@ -214,5 +248,7 @@ T820 starts after step 3.
 
 ## Open
 
-- **Not known until built:** whether waking a root through the renderer's queue costs a frame on a
-  busy display. Step 2 measures it.
+- **What the heavy parts do to the bar with a graphics card** (section 6), and the memory there: step 5.
+
+Answered: waking a root through the renderer's queue costs no frame. A batch reaches a surface 0.1 ms
+after it is sent, and is drawn 1.5 ms later with another surface in motion, 1.6 with none (M).

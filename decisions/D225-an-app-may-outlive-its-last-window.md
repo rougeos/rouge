@@ -101,7 +101,18 @@ So, in place of an activation token alone:
 - Every app may hand its window's activation to another, for the person's last press only, once, and for 10 seconds at most.
 - A program that another app started because of the person's last press, a command typed in a terminal above all, counts as asked for by that press for 10 seconds: its first window comes forward with the keyboard. A later press ends that, and so does typing on.
 
-The 10 seconds and what ends them were the coordinator's proposal, which the owner's answer accepts. Both were built on 2026-12-23 (T511). That a window nobody asked for opens without the keyboard comes next, in the same task.
+The 10 seconds and what ends them were the coordinator's proposal, which the owner's answer accepts. Both were built on 2026-12-23 (T511).
+
+Point 4 itself was built the same day. A window that opens gets the keyboard in these cases only, which are the coordinator's design under the owner's rule:
+
+1. It comes with a good token.
+2. It is the first window of a program that was started because of the person's last press.
+3. It is a new window of the app that the last press went to, once, and not when that press was typing.
+4. It is a new window of the app that has the keyboard.
+5. Its app had the keyboard in a window that has just closed, as with a splash or a sign-in window: once, within 10 seconds, with nothing pressed since.
+6. Nothing has the keyboard.
+
+Any other opens under the window the person is in, and asks for attention. Until the desktop has a dock (T780) only the development strip shows that.
 
 ## Links
 

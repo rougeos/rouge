@@ -390,7 +390,7 @@ seconds either way; x86_64 gives the same order):
 | `prototype-windows`, `blur`, `inline-text`, `truncate-fade`, `edge-fade` | 8, 8, 4, 4, 2 | 3 |
 | `assistive`, `images`, `pictures`, `dialogs`, `spelling`, `patches` | 1 or 2 each | 3, except `patches` (2) |
 | `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
-| `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure) | about 12 on the remote machine (5 of them working starts left running) | 3 |
+| `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure; an app that fails around its first frame, T306) | about 12 on the remote machine (5 of them working starts left running); 15 on a hosted arm64 runner with T306's cases (6 of them one that must go on) | 4 |
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
 | `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
 | `field-caret` (where a field's caret is, told and asked, and a long text opened where it was; T791, added after the measure) | 10 | 3 |
@@ -567,8 +567,13 @@ UNJUDGED.
 `shell-menus` (T879: menus out of a bar of the shell that never takes the keyboard, each way one can
 end, from title to title, and the bar taken away and at another scale with one open; T535: the same
 menu read over the accessibility bus, and no work done for a reader when there is none, counted) took
-53 s on a hosted arm64 runner (gh-51408385395; 24 and 26 s before the reader's checks); it needs the
-compositor and is in shard 2.
+53 s on a hosted arm64 runner (gh-51408385395; 24 and 26 s before the reader's checks), before the cases
+of a second surface (T808); it needs the compositor and is in shard 2.
+
+`several-surfaces` (T808: two and five shell surfaces of one program, on sway and under our
+compositor) took 26 s on a hosted arm64 runner (gh-51405107778). It is in shard 2, for the
+compositor. `surface-gap` (T808: what the launcher and the lock screen do to the
+bar's animation in the same program) took 19 s there; it needs no compositor and is in shard 3.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
@@ -724,9 +729,9 @@ drives the app through the inspect interface and posts no input, so it is never 
 that needs real keys, the focus ring's, is Linux's only.
 
 `description` (T544) runs there too, the same script and app as the Linux part of that name: an element's
-name and description read from outside the app, there through the system's accessibility interface
-(`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the system does not let the
-check read other apps.
+name and description, and a window's name (T376), read from outside the app, there through the system's
+accessibility interface (`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the
+system does not let the check read other apps.
 
 Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename and the move that never replace another item and the open that takes only a regular
@@ -934,6 +939,9 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   uses the newest one from `main` or from its own branch, and makes a new one only when none
   exists, so it is rebuilt when the pin or the toolchain moves. Cargo still rebuilds whatever is
   stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
+  **A landing on `main` that moves the renderer's pin is followed at once by a kit run on `main`**
+  (`gh workflow run kit.yml --ref main`): until it has kept its build, every new branch and every
+  hosted job that compiles builds the renderer from nothing.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
   commit>-rust<toolchain>` (737 MB).
 - Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`
