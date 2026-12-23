@@ -361,6 +361,8 @@
     },
     "props::WindowName": {
       "id": "text or null",
+      "modal": "bool",
+      "parent": "text or null",
       "title": "text or null"
     },
     "shell::ShellSurface": {

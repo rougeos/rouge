@@ -514,7 +514,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
 
 /** A window of the app (window.tsx): at the top of the tree. */
 export interface WindowElementProps extends BaseProps {
-  window?: { id?: string; title?: HostText };
+  window?: { id?: string; title?: HostText; parent?: string; modal?: boolean };
 }
 
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,

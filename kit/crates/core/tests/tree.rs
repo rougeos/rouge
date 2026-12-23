@@ -397,6 +397,18 @@ fn a_window_says_what_it_is_called() {
 }
 
 #[test]
+fn a_window_says_what_it_belongs_to_and_no_log_has_the_handle() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"window",{"window":{"id":"dialog","parent":"wayland:Secret1","modal":true}}],["a",0,1,0],["c",2,"window",{"window":{"title":"Documents"}}],["a",0,2,0]]"#);
+    let dialog = t.window_name(1).unwrap();
+    assert_eq!((dialog.parent.as_deref(), dialog.modal), (Some("wayland:Secret1"), true));
+    let other = t.window_name(2).unwrap();
+    assert_eq!((other.parent.as_deref(), other.modal), (None, false));
+    let written = format!("{dialog:?} {:?}", t.nodes[&1].props);
+    assert!(written.contains("has_parent: true") && !written.contains("Secret1"), "{written}");
+}
+
+#[test]
 fn a_window_alone_is_no_content() {
     let mut t = Tree::default();
     assert!(!t.has_content());

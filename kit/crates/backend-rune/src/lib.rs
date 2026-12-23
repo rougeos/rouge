@@ -479,7 +479,8 @@ fn run_loop(w: WindowSpec) {
     // a surface of their own (popups.rs): their host hangs from the window, made on the thread that
     // holds the tree, and is told when the window closes.
     let app = app
-        .on_window(|_window: &rune::WindowHandle| {
+        .on_window(|window: &rune::WindowHandle| {
+            window::made(window);
             shape::window_opened();
             resized::window_opened();
             #[cfg(feature = "overlay-surfaces")]
@@ -488,7 +489,7 @@ fn run_loop(w: WindowSpec) {
                     popups::built_in_but_off();
                     return;
                 }
-                let win = _window.clone();
+                let win = window.clone();
                 if let Some(h) = HANDLE.get() {
                     h.update_if(move |_h, _tx| {
                         popups::bind(&win);
@@ -518,6 +519,10 @@ fn run_loop(w: WindowSpec) {
 }
 
 impl Backend for RuneBackend {
+    fn expect_answer(&self) {
+        busy::expect_answer();
+    }
+
     fn run(&'static self, window: WindowSpec) {
         run_loop(window)
     }

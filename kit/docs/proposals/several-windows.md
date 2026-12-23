@@ -328,7 +328,7 @@ Under our compositor and on macOS, each seen to fail on today's code first:
 
 ## 9. A dialog over another program's window (T1070)
 
-**Status: proposed.** Files shows the Open and Save dialogs of other apps (T935). Each is a window of Files
+**Status: accepted by the kit coordinator, 2026-12-23, and being built.** Files shows the Open and Save dialogs of other apps (T935). Each is a window of Files
 that belongs to the window of the app that asked: it stands over that window and, when it is modal, holds it.
 
 ```tsx
@@ -361,7 +361,8 @@ inside a window.
   ([foreign-dialogs.md](../../../desktop/compositor/docs/proposals/foreign-dialogs.md)).
 - **An app that is stuck lets go.** Once its code has not answered for 3 seconds, its modal windows hold nothing,
   until it answers. The portal's question whether the app is there counts as something to answer. The compositor
-  cannot see this by itself: the thread that draws still answers it.
+  cannot see this by itself: the thread that draws still answers it. What the keyboard does as the window is held again
+  is its rule 4.
 - **A launch never takes a dialog for the app's window.** "The window used last" (section 3) is never one that has
   a parent. With only such ones open, a launch finds the app as if it had no window.
 - **Escape is the content's**, as in any window: a panel open in it takes the first, and the dialog's own Cancel the

@@ -407,8 +407,9 @@ It needs to know nothing of the request, which carries no activation token (read
 - **Its JavaScript hangs in the worker,** the framework's default. The drawing thread still answers the
   ping, so the compositor sees nothing. The framework can: `Alive` comes in outside the app's code. If the
   app has not answered it for 3 seconds, the framework takes the modal mark off the dialog. It puts it
-  back with the answer, if the dialog still has the keyboard. That is 8 seconds at most, with a question
-  every 5. The protocol lets a shown window change its mark (`unset_modal`, read).
+  back with the answer; who has the keyboard then is rule 4 of the compositor's page
+  ([foreign-dialogs.md](../../../desktop/compositor/docs/proposals/foreign-dialogs.md)). That is 8 seconds
+  at most, with a question every 5. The protocol lets a shown window change its mark (`unset_modal`, read).
 
 **What the compositor does with the parent.** The dialog opens centered over it, is kept above it, and is
 raised, minimized and moved to another desktop with it. When it closes, the keyboard goes back to the
@@ -433,8 +434,8 @@ request for one window; other apps see to it themselves, as everywhere.
 
 | Part | Today |
 | --- | --- |
-| The renderer, in Files | reads the portal's form and sets the parent before the first frame (read in our fork, at the pin) |
-| The framework | an app cannot name a parent for a window, nor take the modal mark off a shown one: to add |
+| The renderer, in Files | reads the portal's form and sets the parent before the first frame (read in our fork, at the pin); for a window that is there already, by a patch of ours (T1070) |
+| The framework | `<Window parent isModal>`, and the mark taken off while the app is stuck ([several-windows.md](several-windows.md), section 9; T1070) |
 | The compositor | offers neither protocol, and does not look at a window's parent at all: to add, with the hold. Its library has both, at our pin (read). For `xdg-foreign` it remembers one dialog for each handle: with two on one window, the first keeps its parent when the handle goes. **To repair before the protocol is offered** (T664): remember them all, let go of them all, and hold the parent as long as one modal dialog of it is left |
 | Our own apps as the asking app | the renderer cannot get a handle of its window: to add. Until then their dialogs have no parent |
 

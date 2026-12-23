@@ -36,6 +36,12 @@ export interface WindowSize {
   readonly height: number;
 }
 
+/** Another program's window, as the desktop names it: what a request that comes from it says (`FileRequest.parent`,
+ *  @rouge-kit/apps). For `<Window parent>` alone: never shown, and never logged. */
+export interface WindowParent {
+  readonly handle: string;
+}
+
 export interface WindowProps {
   /** The app's own name for the window (`browser`, a document's key), the same after a restart. An app
    *  with one window needs none. */
@@ -44,6 +50,13 @@ export interface WindowProps {
    *  a screen reader. What it shows, as its title bar says it: a folder's or a document's name. Left
    *  out, the app's name. */
   readonly title?: Text;
+  /** The window that this one belongs to: it is shown over that one, and stays over it. For a dialog
+   *  that another app asked for. Left out, or where that window is gone or the desktop cannot do it,
+   *  the window is an ordinary one, and the app has nothing to do about it. */
+  readonly parent?: WindowParent;
+  /** Whether it holds the window it belongs to while it is open: that one takes no press and no key.
+   *  Default false; without a `parent` it holds nothing. */
+  readonly isModal?: boolean;
   /** Whether the person may close the window; default true. False for a window that has to stay
    *  while it is the one place to see work under way: its close control is disabled, a close by a
    *  key or a menu does nothing, and `onClose` is not called. The app says true again, or removes
@@ -103,7 +116,7 @@ export interface WindowProps {
 
 export const Window: FC<WindowProps> = props => {
   const {
-    id, title, isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, initialSize,
+    id, title, parent, isModal = false, isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, initialSize,
     minSize, onClose, onResizeEnd, children,
   } = props;
 
@@ -165,5 +178,7 @@ export const Window: FC<WindowProps> = props => {
   }, [initialContentSize?.width, initialContentSize?.height, initialContentSize?.isProportional]);
 
   if (!isOpen || !isShown) return null;
-  return <window window={id === undefined && title === undefined ? undefined : { id, title }}>{children}</window>;
+  const saysNothing = id === undefined && title === undefined && !parent;
+  const said = { id, title, parent: parent?.handle, modal: parent && isModal };
+  return <window window={saysNothing ? undefined : said}>{children}</window>;
 };

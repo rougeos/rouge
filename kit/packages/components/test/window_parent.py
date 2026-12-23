@@ -1,0 +1,374 @@
+"""A window that belongs to another program's window (T1070): `<Window parent isModal>`, for a dialog
+that another app asked for. Under our compositor, headless, which says of each window what it is a
+dialog of and what holds it (its control socket).
+
+The asking app is a small Wayland client in this file: windows of one color, each with a handle that it
+gives out (xdg-foreign). The dialog is the only window of an app that runs without one
+(test/app/windowParent.tsx). Its requests, in the order it sent them, are read from its own trace of the
+display's protocol.
+
+The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
+target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow,
+where a missing one is a FAIL. Linux:
+
+    python3 packages/components/test/window_parent.py     # after building test/app/windowParent.tsx
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import contextlib, json, os, shutil, socket, struct, sys, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from behaviour import check, failures  # noqa: E402
+from content_size import LateProxy, Session, said  # noqa: E402
+from kitapp import App  # noqa: E402
+from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from shape import OBJECT, REQUEST  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "windowParent.mjs")
+KIT_SECTION = {"id": "com.rougeos.test.WindowParent", "runsWithoutWindow": True, "size": [420, 260]}
+# Of the framework (crates/backend-rune/src/busy.rs) and of the fixture.
+LETS_GO_S, STUCK_S = 3.0, 6.0
+ALONE = "a window is shown on its own"
+NOBODY = "wayland:" + "Z" * 32
+
+
+class Asker:
+    """An app that asks: a client of the display with as many windows as it is told to make."""
+
+    def __init__(self, session):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.connect(os.path.join(session.rt, session.name))
+        self.lock = threading.Lock()
+        self.last_id, self.globals, self.kinds, self.handles, self.error = 1, {}, {}, {}, None
+        self.registry = self.new("registry")
+        self.send(1, 1, struct.pack("=I", self.registry))
+        threading.Thread(target=self.read, daemon=True).start()
+        wanted = {"wl_compositor": 4, "wl_shm": 1, "xdg_wm_base": 1, "zxdg_exporter_v2": 1}
+        if not wait_for(lambda: all(w in self.globals for w in wanted), 5, 0.02):
+            raise RuntimeError(f"the compositor offers no {sorted(set(wanted) - set(self.globals))}")
+        self.bound = {name: self.bind(name, version) for name, version in wanted.items()}
+
+    def new(self, kind):
+        self.last_id += 1
+        self.kinds[self.last_id] = kind
+        return self.last_id
+
+    def send(self, id, op, args=b"", fd=None):
+        whole = struct.pack("=II", id, (len(args) + 8) << 16 | op) + args
+        with self.lock:
+            if fd is None:
+                self.sock.sendall(whole)
+            else:
+                socket.send_fds(self.sock, [whole], [fd])
+
+    @staticmethod
+    def text(s):
+        raw = s.encode() + b"\0"
+        return struct.pack("=I", len(raw)) + raw + b"\0" * (-len(raw) % 4)
+
+    def bind(self, name, version):
+        id = self.new(name)
+        self.send(self.registry, 0, struct.pack("=I", self.globals[name]) + self.text(name) + struct.pack("=II", version, id))
+        return id
+
+    def read(self):
+        data = b""
+        while True:
+            try:
+                more = self.sock.recv(1 << 16)
+            except OSError:
+                return
+            if not more:
+                return
+            data += more
+            while len(data) >= 8:
+                id, word = struct.unpack_from("=II", data)
+                size = word >> 16
+                if len(data) < size:
+                    break
+                self.heard(id, word & 0xFFFF, data[8:size])
+                data = data[size:]
+
+    def heard(self, id, op, args):
+        kind = self.kinds.get(id)
+        if (id, op) == (1, 0):
+            self.error = args[12:].rstrip(b"\0").decode(errors="replace")
+        elif (kind, op) == ("registry", 0):
+            name, length = struct.unpack_from("=II", args)
+            self.globals[args[8:8 + length - 1].decode()] = name
+        elif (kind, op) == ("xdg_wm_base", 0):
+            self.send(id, 3, args[:4])  # pong
+        elif (kind, op) == ("xdg_surface", 0):
+            self.send(id, 4, args[:4])  # ack_configure
+            self.kinds[id] = "configured"
+        elif (kind, op) == ("configured", 0):
+            self.send(id, 4, args[:4])
+        elif (kind, op) == ("exported", 0):
+            length = struct.unpack_from("=I", args)[0]
+            self.handles[id] = "wayland:" + args[4:4 + length - 1].decode()
+
+    def window(self, title, size=(600, 400)):
+        """A window on the screen, and its handle."""
+        w, h = size
+        surface, xdg, toplevel = self.new("surface"), self.new("xdg_surface"), self.new("toplevel")
+        self.send(self.bound["wl_compositor"], 0, struct.pack("=I", surface))
+        self.send(self.bound["xdg_wm_base"], 2, struct.pack("=II", xdg, surface))
+        self.send(xdg, 1, struct.pack("=I", toplevel))
+        self.send(toplevel, 2, self.text(title))
+        self.send(toplevel, 3, self.text("com.rougeos.test.Asker"))
+        self.send(surface, 6)
+        if not wait_for(lambda: self.kinds[xdg] == "configured", 5, 0.02):
+            raise RuntimeError(f"the asking window is not configured: {self.error}")
+        fd = os.memfd_create("asker")
+        try:
+            os.write(fd, b"\x40\x80\x40\xff" * (w * h))
+            pool, buffer = self.new("pool"), self.new("buffer")
+            self.send(self.bound["wl_shm"], 0, struct.pack("=I", pool) + struct.pack("=i", w * h * 4), fd)
+        finally:
+            os.close(fd)
+        self.send(pool, 0, struct.pack("=IiiiiI", buffer, 0, w, h, w * 4, 1))
+        self.send(surface, 1, struct.pack("=Iii", buffer, 0, 0))
+        self.send(surface, 2, struct.pack("=iiii", 0, 0, w, h))
+        self.send(surface, 6)
+        exported = self.new("exported")
+        self.send(self.bound["zxdg_exporter_v2"], 1, struct.pack("=II", exported, surface))
+        handle = wait_for(lambda: self.handles.get(exported), 5, 0.02)
+        if not handle:
+            raise RuntimeError(f"the asking window has no handle: {self.error}")
+        return {"title": title, "handle": handle, "objects": (toplevel, xdg, surface)}
+
+    def close_window(self, window):
+        for id in window["objects"]:
+            self.send(id, 0)
+
+    def close(self):
+        # The thread that reads holds the socket open until it is told.
+        with contextlib.suppress(OSError):
+            self.sock.shutdown(socket.SHUT_RDWR)
+        self.sock.close()
+
+
+class WithoutImporter(LateProxy):
+    """The compositor's socket as on a desktop where no app can use a handle: the registry does not name
+    that part of the protocol."""
+
+    def __init__(self, path, target):
+        super().__init__(path, target, "nobody", 0)
+        self.hidden = 0
+
+    def passing(self, data, n, from_client):
+        if from_client:
+            return super().passing(data, n, True)
+        on = []
+        for id, op, args, whole in self.messages(data, n, False):
+            if (id, op) == (1, 1):
+                self.objects.pop((n, struct.unpack_from("=I", args)[0]), None)
+            if self.objects.get((n, id)) == "wl_registry" and op == 0 and b"zxdg_importer_v2\0" in args:
+                self.hidden += 1
+            else:
+                on.append(whole)
+        return b"".join(on)
+
+
+def windows(session):
+    return [w for w in ask(session.ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+
+
+def by_title(session, title):
+    return next((w for w in windows(session) if w["title"] == title), None)
+
+
+def stand(session, over):
+    """What the compositor says of the dialog and of the window that asked: the dialog is over it, it is
+    held by the dialog, both or neither."""
+    dialog, asker = next((w for w in windows(session) if w["app_id"] == KIT_SECTION["id"]), None), by_title(session, over)
+    return {"shown": dialog is not None, "over": bool(dialog and asker and dialog["dialog"]["parent"] == asker["id"]),
+            "held": bool(dialog and asker and asker["dialog"]["held_by"] == dialog["id"])}
+
+
+def becomes(session, over, want, timeout=5.0):
+    """Waits until it stands so; what it was at the end."""
+    want = dict(zip(("shown", "over", "held"), want))
+    wait_for(lambda: stand(session, over) == want, timeout, 0.05)
+    seen = stand(session, over)
+    return seen == want, seen
+
+
+def before_first_frame(log):
+    """What the app asked for its first window before that had a picture, of the three that count."""
+    asked, surface_of = [], {}
+    for line in open(log, errors="replace"):
+        m = REQUEST.search(line)
+        if not m:
+            continue
+        kind, id_, what, args = m.groups()
+        if kind == "xdg_wm_base" and what == "get_xdg_surface":
+            surface_of = dict(OBJECT.findall(args))
+        elif (kind, what) in (("zxdg_imported_v2", "set_parent_of"), ("xdg_dialog_v1", "set_modal")):
+            asked.append(what)
+        elif kind == "wl_surface" and what == "attach" and id_ == surface_of.get("wl_surface") and not args.lstrip().startswith(("nil", "null", "None")):
+            return asked
+    return None
+
+
+@contextlib.contextmanager
+def dialog(work, session, painter="cpu", n=0, **env):
+    a = App(bundle=BUNDLE, size=None, n=n, painter=painter, cwd=work,
+            env={"KIT_NEW_INSTANCE": "test", "WAYLAND_DEBUG": "client", **session.env, **env})
+    try:
+        a.wait_sockets(30)
+        yield a
+    finally:
+        a.stop()
+
+
+def lines(a):
+    return [l for l in said(a) if ALONE in l]
+
+
+def over_a_window(work, session, asker, painter):
+    """One dialog, from its first frame to its end."""
+    name = f"window-parent.{{}}.{painter}"
+    one, two = asker.window("one"), asker.window("two")
+    with dialog(work, session, painter, PARENT=one["handle"], PARENT_MODAL="1", PARENT_NEXT=two["handle"]) as a:
+        ok, seen = becomes(session, "one", (True, True, True), 30)
+        first = before_first_frame(a.err_path)
+        check(name.format("first-frame"), ok and first == ["set_parent_of", "set_modal"], {**seen, "asked_before_the_first_frame": first, **({} if ok else {"stderr": said(a)})})
+        a.action("wp-modal")
+        free = becomes(session, "one", (True, True, False))
+        a.action("wp-modal")
+        held = becomes(session, "one", (True, True, True))
+        check(name.format("modal-changes"), free[0] and held[0], {"not_modal": free[1], "modal": held[1]})
+        # The app does not come to the end of this press for a while; its drawing side goes on answering.
+        a.action("wp-stuck")
+        at = time.monotonic()
+        let_go = wait_for(lambda: not stand(session, "one")["held"], STUCK_S - 0.5, 0.05) and time.monotonic() - at
+        there = stand(session, "one")
+        back = wait_for(lambda: stand(session, "one")["held"], STUCK_S + 3, 0.05) and time.monotonic() - at
+        check(name.format("stuck"), bool(let_go) and LETS_GO_S - 0.3 <= let_go <= LETS_GO_S + 1 and there["over"] and bool(back) and back >= STUCK_S - 0.3,
+              {"let_go_after_s": let_go and round(let_go, 2), "then": there, "held_again_after_s": back and round(back, 2)})
+        a.action("wp-another")
+        moved, was = becomes(session, "two", (True, True, True)), stand(session, "one")
+        check(name.format("another-parent"), moved[0] and not was["over"] and not was["held"], {"the_next": moved[1], "the_first": was})
+        # Closed by its app, which goes on running; the next window belongs to nobody, and the one after to
+        # the first window again.
+        a.action("wp-alone")
+        alone = becomes(session, "two", (True, False, False))
+        free = stand(session, "one")
+        a.action("wp-again")
+        again = becomes(session, "one", (True, True, True))
+        a.action("wp-close")
+        closed = becomes(session, "one", (False, False, False))
+        time.sleep(0.3)
+        check(name.format("next-window"), alone[0] and not free["over"] and again[0] and closed[0] and a.p.poll() is None and not lines(a),
+              {"none": alone[1], "again": again[1], "closed": closed[1], "running": a.p.poll() is None, "log": lines(a)})
+    asker.close_window(one)
+    asker.close_window(two)
+
+
+def ends(work, session, asker):
+    """How a dialog lets go when an app is no longer there: its own, or the one that asked."""
+    one = asker.window("one")
+    with dialog(work, session, PARENT=one["handle"], PARENT_MODAL="1") as a:
+        held = becomes(session, "one", (True, True, True), 30)
+        a.p.kill()
+        gone = becomes(session, "one", (False, False, False))
+        check("window-parent.app-killed", held[0] and gone[0], {"before": held[1], "after": gone[1]})
+    with dialog(work, session, PARENT=one["handle"], PARENT_MODAL="1", PARENT_NEXT=NOBODY) as a:
+        held = becomes(session, "one", (True, True, True), 30)
+        a.action("wp-another")
+        left = becomes(session, "one", (True, False, False))
+        said_it = wait_for(lambda: lines(a), 3)
+        check("window-parent.another-that-is-gone", held[0] and left[0] and len(said_it or []) == 1, {"before": held[1], "after": left[1], "log": said_it})
+    with dialog(work, session, PARENT=one["handle"], PARENT_MODAL="1") as a:
+        held = becomes(session, "one", (True, True, True), 30)
+        asker.close_window(one)
+        wait_for(lambda: by_title(session, "one") is None, 5)
+        left = next((w["dialog"] for w in windows(session) if w["app_id"] == KIT_SECTION["id"]), None)
+        a.inspect.call("drawn", ids=["wp-page"])
+        check("window-parent.asker-closes", held[0] and left is not None and left["parent"] is None and a.p.poll() is None, {"before": held[1], "after": left})
+
+
+def on_its_own(work, session, asker):
+    """No window to belong to: an ordinary window, a line in the log, and never the handle in it."""
+    one = asker.window("one")
+    proxy = WithoutImporter(os.path.join(session.rt, "without-importer"), os.path.join(session.rt, session.name))
+    cases = {
+        "gone": (NOBODY, {}, "gone, or was refused"),
+        "x11": ("x11:1a2b3c4", {}, "X11 program's"),
+        "unreadable": ("elsewhere:Secret7", {}, "cannot be read"),
+        "no-protocol": (one["handle"], {"WAYLAND_DISPLAY": "without-importer"}, "has no way to"),
+        "none": (None, {}, None),
+    }
+    try:
+        for case, (handle, env, why) in cases.items():
+            with dialog(work, session, PARENT=handle, PARENT_MODAL="1", **env) as a:
+                ok, seen = becomes(session, "one", (True, False, False), 30)
+                log = wait_for(lambda: lines(a), 3 if why else 0.5) or []
+                secret = handle.split(":")[1] if handle else None
+                # The trace of the display's protocol has it, as the display is told it; ours has not.
+                told = [l for l in said(a) if secret and secret in l]
+                right = len(log) == 1 and why in log[0] if why else not log
+                check(f"window-parent.on-its-own.{case}", ok and right and not told, {**seen, "log": log, "handle_told": bool(told), **({"kept_from_the_app": proxy.hidden} if env else {})})
+    finally:
+        proxy.close()
+    asker.close_window(one)
+
+
+def two_at_once(work, session, asker):
+    """Two apps' dialogs over two windows: neither changes the other's."""
+    one, two = asker.window("one"), asker.window("two")
+
+    def pairs():
+        seen = {w["id"]: w for w in windows(session)}
+        return sorted((seen[w["dialog"]["parent"]]["title"], seen[w["dialog"]["parent"]]["dialog"]["held_by"] == w["id"])
+                      for w in seen.values() if w["app_id"] == KIT_SECTION["id"] and w["dialog"]["parent"] in seen)
+
+    with dialog(work, session, n=0, PARENT=one["handle"], PARENT_MODAL="1") as a, dialog(work, session, n=1, PARENT=two["handle"], PARENT_MODAL="1"):
+        both = wait_for(lambda: pairs() == [("one", True), ("two", True)], 30) and pairs()
+        a.action("wp-close")
+        left = wait_for(lambda: pairs() == [("two", True)], 5) and pairs()
+        free = by_title(session, "one")["dialog"]["held_by"] is None
+        check("window-parent.two-at-once", bool(both) and bool(left) and free, {"both": both or pairs(), "after_one_closed": left or pairs(), "the_first_is_free": free})
+
+
+def main():
+    if not os.path.exists(BUNDLE):
+        check("window-parent.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
+        return len(failures)
+    if not os.access(COMPOSITOR, os.X_OK):
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("window-parent.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
+        else:
+            print(f"UNJUDGED window-parent: SKIPPED, no compositor at {os.path.relpath(COMPOSITOR, KIT)} (KIT_COMPOSITOR)", flush=True)
+        return len(failures)
+    work = tempfile.mkdtemp(prefix="kit-window-parent-", dir="/tmp")
+    try:
+        with open(os.path.join(work, "package.json"), "w") as f:
+            json.dump({"name": "window-parent", "private": True, "kit": KIT_SECTION}, f)
+        session = Session(work, 1)
+        asker = None
+        try:
+            if not session.started():
+                check("window-parent.session", False, open(session.log_path, errors="replace").read()[-1500:])
+                return len(failures)
+            asker = Asker(session)
+            for painter in ("cpu", "gpu"):
+                over_a_window(work, session, asker, painter)
+            ends(work, session, asker)
+            on_its_own(work, session, asker)
+            two_at_once(work, session, asker)
+        finally:
+            if asker:
+                asker.close()
+            session.stop()
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    print(f"{len(failures)} failures", flush=True)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
