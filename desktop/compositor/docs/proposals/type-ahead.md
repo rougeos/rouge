@@ -1,6 +1,7 @@
 # Typing before the window is there
 
-A proposal for task T455. Nothing here is built.
+A proposal for task T455. Its first landing is built: the keyboard for nobody, and what is typed
+dropped (`src/opening.rs`). Keeping the keys for the window is not.
 
 Claims are marked **(M)** measured in section 7, **(D)** read in a public document in December 2026,
 **(R)** read in our source or the library's, **(E)** a judgement, not tried.
@@ -47,8 +48,9 @@ another program's window. An app that is open and in front gets its keys as toda
 after its request ends the token, as today.
 
 It starts when the token is made. The launcher asks for it in its handler of Return, before it closes.
-A key typed between the two goes to the launcher, and ends the press: nothing is held then. That gap is
-an app's answer to one key, under 10 ms on an idle machine
+A key typed between the token and the closing counts already as typed for the app, though the panel is
+still there. One typed between Return and the token goes to the launcher, and ends the press: nothing is
+held then. That gap is an app's answer to one key, under 10 ms on an idle machine
 ([held-input.md](../../../../kit/docs/proposals/held-input.md)), and a person's next key comes later
 **(E)**.
 
@@ -101,6 +103,28 @@ window behind and ends the token, as today.
 **The app's window comes in two steps** in some programs: a splash first, then the real window. The splash
 has the token, so it gets the keys, and they are lost there. Nothing tells the two apart for certain.
 
+### The rules, as built
+
+- **Who had the keyboard is noted once,** as the app is started: whether somebody had it, and which
+  window. Somebody had it, also once that window is gone, or if it went under the launcher or a menu.
+- **It is given back** to that window if it is on the screen, else to the next one. If nobody had it,
+  as after a press on the desktop, nobody gets it back; nor does closing the launcher give it to anyone.
+- **A window that nobody asked for** takes the keyboard meanwhile only if nobody had it. That the window
+  that had it is gone is no reason.
+- **It counts from the token.** Under a prompt of the system's a token starts nothing. A menu of the
+  launcher's own is the launcher.
+- **After a menu,** whatever it was of, nobody has the keyboard: neither a window nor the surface of the
+  shell that the menu hangs from.
+- **One press starts it once.** Another token for the same press starts nothing, however it ended, and
+  none does later than the 5 s after its press.
+- **A press of a button** acts on what the person saw under the pointer, and ends it then. The window that
+  had the keyboard gets it back only if the press gave it to nobody and was not on the desktop. It stays
+  where it stands, under its dialogs: a dialog of its own that opened meanwhile is over it, as always.
+- **An app that does not open:** the launcher may ask for its panel, to say so. It names the opening that
+  the app was started at, and asks only once the feed has said that the panel is closed. The feed and the
+  display's connection are two, and which is read first is not said. The panel comes with its next
+  picture, or a moment later without one. It does not come once something was typed.
+
 ## 5. The 5 s
 
 **5 s is proposed**, to be tuned. It is counted from the press.
@@ -131,8 +155,8 @@ then sees that nothing they type appears, and a click or Escape ends it.
 - **3 s** would have missed Firefox's very first start in the last run, with nothing in memory yet.
 - **10 s,** the token's own life, covers every start. But when an app fails to start, whatever is typed for 10 s would
   be gone.
-- A program that fails to start is not told apart from a slow one. The launcher may know sooner: it could then say so,
-  and the hold would end. Left for later.
+- A program that fails to start is not told apart from a slow one by its window. The launcher may know sooner, and has
+  its panel back to say so: that ends it (section 4).
 
 ## 6. What can go wrong
 
