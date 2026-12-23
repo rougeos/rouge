@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:38Z
+updated: 2026-12-23T03:40Z
 ---
 
 ## Goal
@@ -402,3 +402,11 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Not landed yet: the branch also changes the compositor (a window's popup is kept in the usable area, so a menu slides below the bar), and no compositor run has seen that. One last round: main merged, the fix pushed, a job on the build machine, then both workflows on that head.
   - The coordinator's rule for the round: landed behind its switch if Linux is green on both workflows; a macOS line unjudged for a new reason becomes its own task and does not hold it; a failure holds it.
   - The OS coordinator was told the workflow change and its time (one step of 34 to 40 s in the macOS job) and has no objection.
+- 2026-12-23T03:40Z The coordinator read hosted run 51232652458 (#3536).
+  - Both architectures green, 0 FAIL, and every os.surface line passes on arm64 with no KNOWN.
+  - On macOS, os.mac.window was UNJUDGED; my reading (the press hit the window's own minimize button) is confirmed.
+  - Merged origin/main (the blur's compositor half 3cc024bd, T584 step 2, T555) with no conflict. Pushed head c4c1ec81f with [skip ci]; it carries the macOS fix 5ab07a22e.
+  - Waiting from now on remote run 20261223-034036-aae9 on the merged tree:
+  - the compositor's unit cases and clippy;
+  - the headless check's shell, popup and desktop steps on both painters;
+  - the overlay-surfaces part at 2 and 4 CPUs.

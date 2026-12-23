@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:39Z
+updated: 2026-12-23T03:42Z
 ---
 
 ## Goal
@@ -114,3 +114,12 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - The agent's check-only job first showed it compiles against the fork with the backend (43 s, everything it wrote removed).
   - The unit case was taken out of the patch: the renderer's own suite is never compiled or run by us, so the proof is on our side (a deferred open answered at closing, a judging thread that panics or ends early answering Failed).
   - Next: the branch's pin moves to it, the kit side is pushed and checked on the build machine; the serving file at that head goes to both outside readers before it lands.
+- 2026-12-23T03:40Z The coordinator read the patch and pushed it to the fork: c1ac1d45 (pin-2026-12-23b), on b6b84cf9.
+  - The branch's pin is moved there (kit/Cargo.toml, kit/Cargo.lock), the patch out of proposed/ with its rows in the patches' README.
+  - The kit side is pushed, d925eca51 ([skip ci]): an open judged inline for 20 ms at most, then its reply deferred to a thread of its own; one at a time, a second slow one answered Busy, which kit-react start sends again every 100 ms within 12 s; closing answers a pending open Ending; a dropped reply answered Failed.
+  - Found and fixed: in a start by the bus whose first call is a slow open, a call taken meanwhile is now the start's first launch.
+  - 7 new checks (launches.serving.slow-open-activate, second-slow-open-busy, busy-sent-again, deferred-at-closing, deferred-panic, deferred-early; launches.from-bus.slow-first-open-then-activate), 2 hooks (KIT_TEST_SLOW_STAT_MS, KIT_TEST_DEFERRED_ENDS).
+  - Remote job 20261223-034027-e77d started.
+- 2026-12-23T03:42Z A fault in my first kit side, found by reading it before its job ended: a Busy answer let a judging go, counted among the stuck, so a launcher sending its open again every 100 ms would fill the cap of 4 with its own retries within half a second, and its open would then be refused Stalled.
+  - Changed (not pushed yet): while an open is judged off the serving thread, another open is answered Busy before any judging begins, so a retry costs no thread; the launcher sends again every 250 ms (4 a second, under the per-caller rate of 10).
+  - The cost, written in opens.md: while one open waits on a slow folder, another open waits too, even one on a disk that answers, for up to 10 s.

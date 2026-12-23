@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:34Z
+updated: 2026-12-23T03:42Z
 ---
 
 ## Goal
@@ -343,3 +343,13 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - material: 8 failures, all the check's own. drawn read the stats key seen, which the cut replaced by admitted. divided occludes asked for seen 0, which the cut's one-rectangle cover rule never gives a window behind another (a window's opaque region leaves its corners out). jump: the panel lay over the divided frame's opaque surface, so it showed the frame (white), and the frame count was read as a number from what is a frame log.
   - Merged origin/main (the compositor half, 3cc024bd) into the app half: 9e428c25a. Fixes in 97895deac: drawn reads admitted; divided checks the window behind costs no blur while hidden; jump has its own root with the panel beside opaque parts; changes.md entry under 2026-12-23. The app half changes no file under desktop/.
   - Job 20261223-033425-39e9 on 97895deac.
+- 2026-12-23T03:42Z App half job 20261223-033425-39e9 on 97895deac (the merge of main with the compositor half, pin-2026-12-23a):
+  - The compositor's materials step 114 passed, 0 failed, 0 panics; the backend's unit cases 24 passed.
+  - Behaviour parts material, shape and windows: exit 0. Material 29 of 29 at both scales, jump included (no stale pixel in 78 and 18 sampled pictures).
+  - clippy on backend-rune alone: exit 101, five findings, every one on lines main has as they are (scroll_record.rs, drags.rs, bus.rs, follow.rs, inspect.rs:182), from the remote's newer toolchain; the half's own lines have none. Kit's workflow runs no clippy.
+- 2026-12-23T03:42Z The coordinator, 2026-12-23: the app half is on its hosted run (kit/t530-material-app at 97895dea, both architectures and macOS), on the fork's pin-2026-12-23a.
+  - On the build machine, on that head: the compositor's materials step 114 of 114, the backend's unit cases 24 of 24, and the material part 29 of 29 at scales 1 and 2. Its first job had 8 failures, all in the check itself (a statistic the landed compositor no longer reports; a test layout with the panel over an opaque frame).
+  - What it changes for every app: on our compositor an app window's frame is translucent where the blur is offered, and opaque as today elsewhere.
+  - Two limits found: a window hidden exactly behind another keeps its blur's picture (2.9 MB at scale 1, 11.7 MB at scale 2), since a window's opaque region leaves its corners out (T608); an element marked as the window's material shows the blur only where nothing opaque of the window lies under it (in changes.md).
+  - Five lint findings on lines that are main's, under the build machine's newer toolchain; left for the next organization review.
+  - The question for the owner on apps that are not ours is on T609, reworded: our own apps are sandboxed too and keep the blur.
