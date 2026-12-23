@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:34Z
+updated: 2026-12-23T19:11Z
 parent: T625
 ---
 
@@ -88,3 +88,4 @@ Known before the design:
   - Missing, or of no known app: the same check. Not readable: "files on a disk that does not answer, and an app whose program is on one, keep no other from its app".
   - Past the bound: "an app of ours takes as many files as a request holds, and one more opens nothing". The words are in the package's README, "Several files".
   - Left: Files opening a selection with it, which is Files' own work.
+- 2026-12-23T19:11Z x86_64 read (run 51398035679, d6579deaa): the core's and the package's checks of several files pass there too, none skipped.

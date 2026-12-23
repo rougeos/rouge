@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:53Z
+updated: 2026-12-23T19:01Z
 ---
 
 ## Goal
@@ -19,8 +19,8 @@ A screen reader would announce every window of ours as "Demo".
 ## Done when
 
 - [ ] The root accessible node of a window carries the window's title (the app's name), on Linux and on macOS
-- [ ] A conformance check reads it in two apps
-- [ ] T170's pseudo-language check no longer skips the node
+- [x] A conformance check reads it in two apps
+- [x] T170's pseudo-language check no longer skips the node
 
 ## Log
 
@@ -31,3 +31,10 @@ A screen reader would announce every window of ours as "Demo".
   - Two apps declared under different names are started, and each window's name is read in the inspect tree and from outside: over AT-SPI on Linux, over the system's accessibility interface on macOS.
   - The Tasks app's pseudo-language check starts under the app's own declaration and reads the window too: its name must be Tasks. The job also runs it the old way, in the demo's folder, to see it fail.
   - Seen by reading, not part of this task: on Linux the object above the window, the application itself, is named after the program file, which is node for every app of ours. The name is given inside the renderer.
+- 2026-12-23T19:01Z Linux result (gh-51411906310, arm64, b6772521 as the job names it; branch head pushed at the start of the job).
+  - The window's name is the declared one in both apps, in the inspect tree and over AT-SPI: three runs of three. The Tasks checks: 118 pass, the pseudo-language check among them, which now reads the window.
+  - Run the old way, in the demo's folder, that check fails: it reads Demo where Tasks is expected. So Demo was the test helper's folder, not a default of the renderer's backend; no product code changes.
+  - Not seen yet: macOS. The same check runs in the macOS step that T544 adds.
+- 2026-12-23T19:01Z Correction to the entry above: the commit the job checked is 1ccb4efa0, the head of kit/t376-window-names.
+- 2026-12-23T19:01Z checked: A conformance check reads it in two apps
+- 2026-12-23T19:01Z checked: T170's pseudo-language check no longer skips the node

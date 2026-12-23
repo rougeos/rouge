@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:54Z
+updated: 2026-12-23T19:19Z
 ---
 
 ## Goal
@@ -43,3 +43,11 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
   - Ending the program when no panel comes: once, and not again until a panel has been shown since.
   - The panel comes back for an app that could not start only within T455's hold. A later failure waits for the next opening.
 - 2026-12-23T18:54Z checked: One page on how it is built: the part, the surface, the key and who hears it, where it stands with and without a dock, what is kept warm, and how the time from the key to the picture is measured. Read by the coordinator before code
+- 2026-12-23T19:03Z The first trial of the two ways gave no figure, by a fault of the trial's own driver: a piece of the shell is started with a cleared environment, so the variables the trial needs never reached the program. The compositor's part of it compiles and the program starts. Repaired, and running again (gh-51414032524).
+- 2026-12-23T19:19Z The trial's figures (gh-51414032524; a stand-in panel, headless, a hosted runner, 30 openings a round; from the key to the refresh that shows it). The panel that is always drawn is clearly better, so it is built:
+  - Opening, median: mounted at the key 63 to 64 ms (worst 69), always drawn 17 ms, the next refresh.
+  - The first opening: 158 to 726 ms against 17 ms.
+  - Two letters typed at once: lost 24 times of 24 against kept 24 of 24.
+  - The shell busy for 1.5 s: 1,463 ms against 17 ms.
+  - Always drawn, the panel is ready 369 to 434 ms after the program's start. A key before that is remembered.
+  - Not measured yet: a real screen, and the real panel with its icons.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:53Z
+updated: 2026-12-23T19:25Z
 ---
 
 ## Goal
@@ -41,3 +41,21 @@ So until this is done, every framework release is its own branch and every app i
 - 2026-12-23T18:53Z The coordinator agrees to number and step, worked out by the tool. Order: the props listed through serde are tried first on a hosted job; then the list, its check and the bundle's first line; then the older bundle's run.
   - New branch kit/t427-interface from kit/base-d2 (cb51f8ab5).
   - Asked the base system's and the Flatpak coordinators whether an app's update brings the framework's step with it, and how long an old number is kept.
+- 2026-12-23T18:56Z Answer of the Flatpak coordinator, read in Flatpak's source and not run: an app's update brings the extension's update, in the same transaction and before the app.
+  - But an extension that fails does not stop the app, and no key changes that: the App Store has to stop the transaction itself. App and framework must come from one source.
+  - The trial of listing the props through serde is running on a hosted job (gh-51412584209).
+- 2026-12-23T19:02Z The trial of the props works (gh-51413360209, 0.15 s on a hosted job): serde itself names 17 structs with 277 fields and 27 enums with 120 words, and says which fields must be there.
+  - 15 types hide what they take, and the test names each one with the places it stands at. They get examples; a hidden type without examples fails.
+  - Two runs before it failed: a wrong folder in my command, and a fault in my walk.
+- 2026-12-23T19:18Z Part (a) is built and pushed (kit/t427-interface, 6b08bd8e0): the lists made from the code, the tool that works out the version, the bundle's first line and the launcher's check of it.
+  - Run: 10 faults put into the core on purpose, each seen (gh-51415901053): a prop, an operation, an event and a request field renamed; a hidden prop, a role, a format and a field of a hidden type added; a published word taken away.
+  - Run: 79 plain tests of the command-line package pass, and a refused start ends with status 1 and one line.
+  - Still running: the start failures in a real session (gh-51415917807).
+  - Not built: the older bundle's run.
+- 2026-12-23T19:20Z Run: the start failures in a real session, arm64 (gh-51415917807, at d8efdf6c9): all 15 pass, the three new ones too. A bundle of a later interface and one that names none end in 0.04 s, and nothing of them ran.
+  - Next: the older bundle's test app and its checks.
+- 2026-12-23T19:22Z Part (a) handed to the coordinator for the next joint tree.
+  - Measured for part (b): a small app's bundle is 318 KB as the build makes it, 790 KB not minified (React's reconciler alone is 454 KB of that).
+  - Asked: keep the minified file, the one a person would have installed.
+- 2026-12-23T19:25Z Part (b) written: the small app, its run on today's module and launcher, four copies spoiled on purpose, and the check that a kept bundle is only ever added.
+  - Its Node tests pass here (9 of 9). Next: the run in a real session, on a hosted runner.

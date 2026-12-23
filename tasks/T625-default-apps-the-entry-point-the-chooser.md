@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:29Z
+updated: 2026-12-23T19:10Z
 ---
 
 ## Goal
@@ -251,3 +251,4 @@ Lean: 1
   - T646: with both outside readers, at 9b06f13fd.
   - The dialogs: T935 has the design page and the service's half. The framework's half is this agent's to build, once the page is accepted.
   - The portal's app chooser is not started: it waits for the coordinator's word.
+- 2026-12-23T19:10Z No work left here: the default apps are on main. The same agent is on T935 (dialogs for other apps), where the log goes on.

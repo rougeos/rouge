@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:54Z
+updated: 2026-12-23T19:30Z
 ---
 
 ## Goal
@@ -565,3 +565,19 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The 2 KNOWN are the submenu's focus, now seen on the bus: a reader goes on hearing the first menu's row, in a window and in a popup.
   - macOS, the two trials on the test VM: VoiceOver reads the popup's panel though it is never the key window. It announces the rows only when the app answers with the row as its focus; telling it that the focus moved is not enough. Written in section 18 of overlay-surfaces.md.
   - The work is on a new branch from the coordinator's base, kit/d-screen-readers, with its job running: remote: a hosted run's name says who and what for: add --task ID and --as NAME.
+- 2026-12-23T18:54Z Correction of the entry before: no job was running on kit/d-screen-readers then; the start had been refused. It runs now, on head 204f4f622: gh-51412266793.
+- 2026-12-23T19:00Z The readers' work is taken into the coordinator's tree D (kit/d-screen-readers, 204f4f622); its own job gh-51412266793 still runs.
+  - Next step, for tree E: a screen reader follows the arrows in a submenu. Branch kit/t535-submenu-focus, head a4b1f9702, job gh-51413308570, not verified yet.
+  - The submenu's row says itself that it has the reader's focus. In a window that is all.
+  - In a popup a renderer patch tells the reader that the focus is in the submenu's popup and not in its menu's: kit/patches/rune/proposed/popup-submenu-focus.patch, on ebdc7cf0.
+- 2026-12-23T19:12Z kit/d-screen-readers (204f4f622) is green on the new renderer pin: hosted job gh-51412266793, shell-menus 23 PASS, the parts beside it 107 PASS, 0 FAIL, 2 KNOWN (the submenu's focus), the core's tests 435, the backend's 44.
+- 2026-12-23T19:18Z A screen reader follows the arrows in a submenu, in a window and in a popup: into it, down in it, back to the first menu's row, and in again (hosted job gh-51413308570, a4b1f9702 on the pin with popup-submenu-focus.patch).
+  - shell-menus 23 PASS, assistive, overlay-surfaces and menus 109 PASS, 0 FAIL, no KNOWN left; the core's tests 437, the backend's 44. The same two checks failed in the jobs before the change.
+  - Added since, its job running (gh-51417127950): the pointer from title to title in an ordinary window's menu bar with the switch on, owed from T879.
+- 2026-12-23T19:29Z macOS, two more trials on the test VM with a panel of our own and VoiceOver, before the renderer's patch is written:
+  - The window's own view answering for the focus with the panel's row is enough: VoiceOver says each row. Nothing has to be set on the application.
+  - The panel must say nothing of itself. As it is, it is read as 'system dialog'; with an unknown subrole, 'has new, window'; as a group or a menu, the first row gets that word too; as no element at all, the rows are not read (twice).
+  - With the role unknown and no subrole it reads as a menu should: 'menu (3 items)', 'Alpha', 'Bravo', 'Closing menu', 'Trigger, button'.
+  - VoiceOver is off again on the VM; no setting was changed.
+- 2026-12-23T19:30Z The pointer from title to title in an ordinary window's menu bar works with the switch on (os.surface.slide), the check that was owed from T879. Hosted job gh-51417127950 on 47d827833: shell-menus 23 PASS, overlay-surfaces 59 PASS, 0 FAIL, 0 KNOWN. The branch is handed over for tree E.
+  - Next: the renderer's patch for macOS. Which run builds it is asked of the coordinator.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:49Z
+updated: 2026-12-23T18:58Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ Seen in a hosted check of T879: an output of 600 by 400 at scale 2, and the test
 
 ## Done when
 
-- [ ] It is known who gave the window that size and that place: the compositor's fitting or the app
-- [ ] After a change of scale every window that is not zoomed lies whole in the usable part of the screen, or as much of it as its smallest size allows with its title bar in reach; a check sees it and fails without the repair
+- [x] It is known who gave the window that size and that place: the compositor's fitting or the app
+- [x] After a change of scale every window that is not zoomed lies whole in the usable part of the screen, or as much of it as its smallest size allows with its title bar in reach; a check sees it and fails without the repair
 
 ## Log
 
@@ -40,3 +40,9 @@ Seen in a hosted check of T879: an output of 600 by 400 at scale 2, and the test
 - 2026-12-23T18:49Z The three width faults are seen, and the check passes as it is, 25 lines (gh-51410285851). So each of the repair's parts, nine faults in all, fails the check when it is taken out.
   - On the coordinator's new base (kit/base-d2, cb51f8ab5) as kit/d-fit-after-scale, 4edd972b0: two commits, the check and the repair, no conflict. A job compiles it and runs the unit tests, clippy and the nine steps it touches (gh-51410559862).
   - The full headless check is the coordinator's, once for the whole tree.
+- 2026-12-23T18:58Z checked: It is known who gave the window that size and that place: the compositor's fitting or the app
+- 2026-12-23T18:58Z checked: After a change of scale every window that is not zoomed lies whole in the usable part of the screen, or as much of it as its smallest size allows with its title bar in reach; a check sees it and fails without the repair
+- 2026-12-23T18:58Z Ready for the coordinator: kit/d-fit-after-scale at 4edd972b0, on kit/base-d2. Job gh-51410559862 passed on arm64: 278 unit tests, clippy, nine steps of the headless check on both renderers, 611 PASS and 0 FAIL.
+  - Not run on this base: the framework's own app (it was right on the earlier base, gh-51406280380), the whole headless check, and x86_64.
+  - The step scale_after takes 14 to 15 s now; its entry among the measured times says 12.
+  - Seen by reading only, and not changed: our renderer holds a window to its told room again at every configure without a size. So a window an app itself makes larger than that room would shrink when the keyboard leaves it, at any scale.

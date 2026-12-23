@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:48Z
+updated: 2026-12-23T19:03Z
 ---
 
 ## Goal
@@ -113,3 +113,8 @@ Not known: whether the frame itself is late on the screen, or only the report of
   - Press and hold fires after 0.51 s, in four rounds with the change and one without it: the same.
   - input-at-once passes in the parts' run, and no line of it failed in three more turns.
   - Two lines are not judged, focus-dismiss and shell-menus: they need our compositor. The joint tree C's run has it (51407557066).
+- 2026-12-23T19:03Z The joint tree C (3703f545c) passes on arm64 and macOS (51407557066); its x86_64 part still runs. I read the logs of the two behaviour jobs that hold my parts, 1,877 lines passed and none failed.
+  - input-at-once: six of six. Keys reach the app 8 ms sooner, clicks 24.
+  - With our compositor: shell-menus 14 and focus 10, all pass. My own job could not judge those two parts.
+  - Four lines are not judged, all of launches, for rights the runner does not give.
+  - What is left is the landing.

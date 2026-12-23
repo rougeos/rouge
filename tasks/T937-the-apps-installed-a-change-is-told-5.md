@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:49Z
+updated: 2026-12-23T19:33Z
 ---
 
 ## Goal
@@ -72,3 +72,7 @@ Either a change is lost when it comes at a certain moment, which a person would 
 - 2026-12-23T18:42Z The coordinator accepts that a newly installed app is named about a second late on a slow machine with 500 apps (message #7736). Nothing is changed in the helper.
   - The repaired check is in tree C; its lines are read when that run ends (51407557066).
 - 2026-12-23T18:49Z Tree B's run on x86_64 (51398035679, unit-pictures), without the repair, failed on the lines this task repairs and no other: the four of the folder that was never held, and `500-apps-and-one-more` at 1.10 s with 24 ms of a core, the slow kind of processor. The repair is in tree C.
+- 2026-12-23T19:33Z Tree C's full run is green, read line by line: run 51407557066 on 3703f545c.
+  - All 56 lines of the installed apps' check pass on arm64 and on x86_64, none failed or unjudged. The check held the folder it meant to on both.
+  - One more app among 500 was told after 471 ms on arm64 (1397 allowed) and 836 ms on x86_64 (1751 allowed).
+  - The check in that tree also holds the icons of T869, joined with this repair.

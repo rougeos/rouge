@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:54Z
+updated: 2026-12-23T19:06Z
 ---
 
 ## Goal
@@ -35,3 +35,12 @@ No app can set such a language yet: the intl package has none of the three today
   - The probe's table keeps its column at 600: the font is named once a line. Noto Sans CJK is Bold there, Regular at 400 and 500.
 - 2026-12-23T18:54Z checked: In the image-fonts part, the language is set to Japanese, then Traditional Chinese, then Korean, and each time the same Han characters are required to match that language's forms (the ones drawn beside kana, bopomofo, Hangul). It fails first on a build that does not pass the language on.
 - 2026-12-23T18:54Z checked: The probe's table keeps its weight 600 column for these languages (today the log line's length cuts it).
+- 2026-12-23T18:56Z With T251's font work on top (a trial in the job's own copy, gh-51411418289): the whole part passes, the three language lines too. The Korean line of the page is then drawn in our own Rouge System Korean.
+  - Which file the Han characters come from after the landing was not shown by that job: it looked at the files still mapped once the app was at rest, and the renderer lets go of them by then. A second job records each font file as it is opened.
+- 2026-12-23T19:03Z Which font file the Han characters come from, before T251's landing and after it: the image's `NotoSansCJK-Regular.ttc` (`NotoSansCJK-Bold.ttc` at 600).
+  - Shown with T251's work on top (gh-51412604026), each font file recorded as it was opened: in every language the app opens those two and our own files (Inter, Fira Code, `RougeSystemKorean.ttf`), and no other of the image's four fonts that have these characters.
+  - Our Korean file is opened only for the Hangul sign beside the Han characters. The Thai file will change nothing here.
+  - For T251's landing: T466 merges cleanly with its branch, and the prepared Thai files then go in with `git apply -3` (a plain `git apply` stops at the head text of `image_fonts.py`).
+  - Main is merged (b7f5ee7f6); the check runs once on x86_64 before I hand it over.
+- 2026-12-23T19:06Z x86_64 as well (gh-51413954775, at b7f5ee7f6): the whole part passes, 16 lines, and the three language lines fail on a build that does not pass the language on.
+  - Ready for the coordinator: kit/t466-han-forms at b7f5ee7f6, five files, all of them tests or the font probe.

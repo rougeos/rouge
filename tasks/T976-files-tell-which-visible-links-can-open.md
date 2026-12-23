@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:57Z
+updated: 2026-12-23T19:31Z
 parent: T943
 ---
 
@@ -28,3 +28,21 @@ Agree with Apps which layer can resolve a small set of displayed links asynchron
   - The look goes name by name without a following open, and opens nothing outside Home but the folders above it. So a link to a dead disk elsewhere touches no disk.
   - A mount that hangs holds one look, for 2 s at most for the caller; the other names on it answer unknown at once.
   - The core is begun meanwhile, on kit/base-d3.
+- 2026-12-23T19:07Z The interface is settled with Apps and the kit coordinator, as proposed: linkedFolders(directory, names, { within, signal }) in @rouge-kit/fs, at most 256 names a call.
+  - Written on kit/t976-linked-folders (a2b197505, from kit/base-d3): the core's look, the native binding, the package's function, README, change note and checks.
+  - The way is walked name by name with O_PATH, so no link is followed by the kernel and nothing outside Home is asked but the folders above it.
+  - The checks compare 400 made-up links with the kernel's own walk, in the temporary folder and the memory file system.
+  - A mount that hangs is checked twice: with /proc held by the check itself, and with a real one that fs-volumes.sh makes (a file system whose program never answers). The second needs the runner itself, as btrfs and ext4 do.
+  - A hosted job on x86_64 is started: types, the file checks, eight faults put in on purpose, the native module, the package's tests, and how long an answer takes.
+- 2026-12-23T19:19Z The first hosted job (gh-51414718623, x86_64, a2b197505) ended red, for two reasons.
+  - The file checks: 101 of 102 pass, on the container's overlay and on ext4, the disk that does not answer among them. The one that fails is the comparison with the kernel's walk. No answer differed from the kernel's: too few of its made-up links led to a folder (14 of 200), and it asks for more. The mix is changed.
+  - The native module did not build, and my job did not print why. The next one prints it.
+  - So the faults, the repeats and the package's tests have not run yet. A second job is started on the new head.
+- 2026-12-23T19:21Z The native module's error was found by the Apps coordinator's own trial: a call that the binding crate has a second of. Fixed at 11e5824d8.
+  - The second job was stopped, since it had the same fault. The third, gh-51417640317, runs on the fixed head and builds the module first.
+- 2026-12-23T19:31Z The job gh-51417640317 on x86_64, at 11e5824d8: all checks pass, and one of eight faults was not caught.
+  - Types, the native module, 102 file checks on the container's overlay and again on ext4, 20 repeats of the links' own checks, and the package's 66 tests, none skipped.
+  - Seven faults put in on purpose were caught. The eighth, looking into a folder outside Home on a way that comes back, was not. A check for it is added (e3786ad42), with a line in the README.
+  - Time for an answer, all in the system's memory: 1 link 0.16 ms, 24 links 0.98 ms, 256 links 9.74 ms (medians of 101).
+  - The Apps coordinator's joint trial with Files passed its 61 checks on arm64 at 11e5824d8.
+  - A short job on arm64 runs the file checks and that fault on the new head: gh-51419590315.

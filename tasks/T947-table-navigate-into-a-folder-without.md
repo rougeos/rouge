@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:49Z
+updated: 2026-12-23T19:16Z
 parent: T935
 ---
 
@@ -70,3 +70,5 @@ A Table with report.txt, a folder link to Projects and an unavailable file link 
   - Ready for the coordinator: kit/t947-open-action, d5a37a796.
 - 2026-12-23T18:49Z checked: Agree a supported pattern with Apps. Explain how selection, focus, activation and Select All behave. Reuse existing Table behavior if it already covers this.
 - 2026-12-23T18:49Z checked: Exercise mouse, keyboard and accessible activation. The user can enter Projects, but neither link is confirmed. A disabled file stays inert. Tell Apps T943 how to wire it.
+- 2026-12-23T19:16Z The x86_64 half of run 51404439871: the build, conformance and all four behavior shards are green, the new part among them.
+  - unit-pictures is red there on four checks of the installed apps' list. The base's own run without this change (51398035679) fails the same four, so they are not this work's. The coordinator is told.

@@ -1,11 +1,11 @@
 ---
 id: T338
 title: Presence: a leaving element slides when its parent lays out again during its fade
-status: queued
-owner: unassigned
+status: in-progress
+owner: t291-motion-round
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T04:58Z
+updated: 2026-12-23T19:32Z
 ---
 
 ## Goal
@@ -23,3 +23,13 @@ A leaving element stays where it was on screen while it fades, whatever its pare
 ## Log
 
 - 2026-12-22T04:58Z assigned: unassigned
+- 2026-12-23T19:12Z assigned: t291-motion-round
+- 2026-12-23T19:13Z started
+- 2026-12-23T19:19Z A check of where a leaving element is drawn, frame by frame, is written and pushed (kit/t338-leaving-place, c0f5a5dda; part leaving-place): nine small boxes in the middle of a wider one, each losing something that fades. It runs now on the desktop's joint tree as it is, where it should fail.
+  - From reading the renderer: what leaves stays a child of its box and is drawn at the box's start plus its last place in it, so it goes wherever the box goes. That is not what I had written in T760's log, which is about what is drawn over what.
+- 2026-12-23T19:24Z The coordinator's word on what the repair may change (2026-12-23T19:24Z): now playing as the owner saw it in T313 is not changed by a repair on the quiet.
+  - First a list of every place that moves, with figures; what the owner has judged keeps today's look, or stays out, until they have seen it.
+- 2026-12-23T19:32Z Reproduced on the desktop's joint tree (gh-51417216553), twice over: in all seven cases where a box is centered again, what leaves is drawn off its place in every frame of its fade, by exactly what its box moved.
+  - A row that loses its second word: 43 points to the side from the first frame. CrossFade with an instant resize, in a centered parent: 44 points. A box that moves twice: 43 one way, then 13 the other.
+  - So it does not slide, it jumps at once and fades there. The eye reads that as a slide.
+  - A repair is written as a proposed renderer patch (leaving-keeps-its-place, against ebdc7cf0). It is being compiled and checked, with a list of every place it moves in the designs we have checks for.

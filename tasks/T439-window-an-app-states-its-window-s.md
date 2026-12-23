@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T17:51Z
+updated: 2026-12-23T18:57Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ What is wanted: a minimum size (and, if it comes for free, a maximum) as a prop 
 
 ## Done when
 
-- [ ] A window prop states the minimum size; the window cannot be made smaller by the person or by the app on Linux and macOS, shown by a check on each.
+- [x] A window prop states the minimum size; the window cannot be made smaller by the person or by the app on Linux and macOS, shown by a check on each.
 - [x] The default minimum is written in the docs, and the canvas uses the prop instead of its launcher option.
 - [ ] Checked by the coordinator and on main; an entry in the notes for app authors.
 
@@ -36,3 +36,6 @@ What is wanted: a minimum size (and, if it comes for free, a maximum) as a prop 
 - 2026-12-23T17:51Z Ready for the joint tree: kit/t439-window-min at 0eb6b1e09. The trial on arm64 (gh-51396777465) passed, and the check fails without the mend.
   - Not run yet: macOS and x86_64.
 - 2026-12-23T17:51Z checked: The default minimum is written in the docs, and the canvas uses the prop instead of its launcher option.
+- 2026-12-23T18:57Z Read in tree C's run (51407557066): window.min-prop passes on Linux arm64 (9 checks) and on macOS (8, without .next, which is Linux's own), 0 failures.
+  - x86_64 was skipped in that run.
+- 2026-12-23T18:57Z checked: A window prop states the minimum size; the window cannot be made smaller by the person or by the app on Linux and macOS, shown by a check on each.

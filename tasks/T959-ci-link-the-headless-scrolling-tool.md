@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:32Z
+updated: 2026-12-23T19:33Z
 parent: T542
 ---
 
@@ -35,3 +35,8 @@ No change of the workflow file.
   - One line of those checks differs between the two runs, mac-list.drawn. It does not use the tool: it times a live window, and it moves as much between ordinary runs.
   - The change is on kit/t959-scroll-link, on top of T542's branch. Not run: x86_64, and the stage in the workflow itself.
 - 2026-12-23T18:32Z In the joint tree C (3703f545c). Kit run 51407557066 is the first of the workflow with the new link.
+- 2026-12-23T19:02Z Tree C's run (51407557066, arm64): the build job made scroll_trace with the new setting, and conformance passed with it, the scroll checks included (260 passes, no failure, one known).
+  - x86_64 is still building.
+- 2026-12-23T19:33Z x86_64 of the same run (51407557066): conformance passed with the new link, 259 passes, no failure, one known.
+  - One line was not judged there, canvas.switch, a timing of the canvas: the runner was 2.08 times slower than its reference. It passed on arm64 and does not use the scrolling tool.
+  - Nothing is left here for me: it is done once tree C is on main.

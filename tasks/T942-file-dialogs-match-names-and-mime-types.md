@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:08Z
+updated: 2026-12-23T19:11Z
 parent: T935
 ---
 
@@ -41,3 +41,4 @@ Kit already matches names and looks up MIME types for Open With. Apps T940 needs
   - Checks (gh-51400260314) passed, the package's tests three times over. The 4 faults on patterns (gh-51400278079) are caught, the one that was missed before among them; the other faults were caught on aa1ecccba (gh-51398623764).
   - Speed as in the entry above: within the target of 30 ms for 12,000 names with ordinary filters, over it (125 ms) with 256 filters of 8 patterns each.
   - Not checked: x86_64 and the tree merged with main.
+- 2026-12-23T19:11Z arm64 read in the joint tree (run 51407557066, 3703f545c): the filters' checks pass, in the core, in the package and in Files' own dialogs. x86_64 is still running.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:48Z
+updated: 2026-12-23T19:21Z
 ---
 
 ## Goal
@@ -154,3 +154,13 @@ It needs no second window at once (T820): the transfer window opens as the last 
 - 2026-12-23T18:48Z Step 3 is on a new branch from tree D's base: kit/d-disabled-controls at ee140d03f, one signed commit. Its difference is the one both readers saw, but for one comment that lists the test hooks.
   - The full run on the old branch (c9fa47edb): all arm64 parts and macOS pass, behaviour-2 with the new checks among them. One red line, in the test of the tool that reads GitHub's runs, not of this task; because of it x86_64 did not run.
   - A hosted job now compiles the new branch and runs its own parts: types, the compositor's step shapes on both painters, lifetime, shape, and the unproven repair on the GPU painter.
+- 2026-12-23T19:03Z Step 3 on tree D's base, hosted job gh-51410967772 at ee140d03f: it compiles; types and clippy clean; the compositor's step shapes passes on both painters, the six new checks with it; lifetime 91 pass, shape 61 pass, none fails.
+  - The unproven repair: the check still passes without it, six times with the GPU painter asked for too. So the check and its hook are out (0beed95aa); the frame it was about stays, and its comment says that nothing shows the case.
+  - The step shapes takes 12 and 13 s now, and the check's table says so.
+  - A second job compiles 0beed95aa and runs lifetime again. It also reads the plain test of the hooks' names, whose result the first job did not print.
+- 2026-12-23T19:15Z Step 3 is ready to land: kit/d-disabled-controls at 0beed95aa, two signed commits, for tree D.
+  - Hosted job gh-51414066184 at that commit, arm64: types, the test of the hooks' names (3 of 3), the compositor and the framework compile, lifetime 90 pass and none fails.
+  - The step shapes, shape and clippy passed one commit earlier; since then only test code, a comment and one number changed.
+  - Not seen since the outside readings: x86_64. Tree D's own run shows it.
+- 2026-12-23T19:21Z A correction: a workflow run cannot show step 3 on x86_64. Our compositor is built for arm64 only there, so its checks print UNJUDGED on x86_64.
+  - A hosted x86_64 job at 0beed95aa builds the compositor itself and runs the step shapes, lifetime and shape.

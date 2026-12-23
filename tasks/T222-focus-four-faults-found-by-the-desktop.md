@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T23:43Z
+updated: 2026-12-23T19:12Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The command system (T094) and every dialog depend on focus being right, so this 
 
 ## Done when
 
-- [ ] A field given the focus on mount takes it when it is mounted after the window's first frame, and at start in a session with no pointer; held by a behaviour check
+- [x] A field given the focus on mount takes it when it is mounted after the window's first frame, and at start in a session with no pointer; held by a behaviour check
 - [ ] Decided and held: whether a press on a button that is not a text field takes the keyboard from a focused field (macOS keeps it in the field)
 - [ ] A secure text field has its accessible name in the tree without a group around it
 - [ ] The Messages prototype's thread does not lay out again a few frames after another element takes the focus (or the cause named in the core)
@@ -28,3 +28,4 @@ The command system (T094) and every dialog depend on focus being right, so this 
 ## Log
 
 - 2026-12-18T23:43Z assigned: kit coordinator
+- 2026-12-23T19:12Z checked: A field given the focus on mount takes it when it is mounted after the window's first frame, and at start in a session with no pointer; held by a behaviour check

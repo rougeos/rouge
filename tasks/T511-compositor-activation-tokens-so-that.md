@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T18:43Z
+updated: 2026-12-23T19:33Z
 ---
 
 ## Goal
@@ -210,3 +210,6 @@ Lean: 1
 - 2026-12-23T18:43Z Landing 2 in the coordinator's joint tree (3703f545c): the full desktop run 51407565533 is green, 4,331 PASS, 0 FAIL, 0 UNJUDGED.
   - The activation step has its 152 lines on each renderer. All 70 steps ran on both renderers, so every older step passes under the rule with the last repairs in it.
   - The kit run 51407557066 is still going.
+- 2026-12-23T19:33Z The coordinator's joint tree (3703f545c), kit run 51407557066: green on arm64, x86_64 and macOS.
+  - Read there on arm64: session-start with the unasked window and the strip's mark on both renderers, shape, active-look, material, focus-dismiss, launch-token and desktop-program, 0 FAIL. The four UNJUDGED are the known ones of launches, where the runner refuses namespaces.
+  - Both full runs of the tree are green now; it is not on main yet.

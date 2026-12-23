@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:53Z
+updated: 2026-12-23T19:24Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t791-document-text: Components/Document/Document title and text (compare)
@@ -151,3 +151,9 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-23T18:53Z Tab on tree D's base: the hosted Linux job is green, gh-51409958495 (arm64, the renderer as pinned).
   - `document-tab`, `field-caret`, `text-foot` and the core tests pass at 26b2bcd46.
   - Not tried: x86_64, and the check on macOS. The head and the workflow step for it are with the coordinator.
+- 2026-12-23T19:24Z Tab on macOS, from the trial run 51412095684, and the change it asked for (e4428d95a on `kit/d-tab-trial`, still not for landing).
+  - On a Mac Tab types a tab, Shift-Tab goes back, and Escape, then Tab, leaves the text. Control-Tab does not reach the text.
+  - So the description there now says "Press Escape, then Tab, to leave the text." On Linux it still says Control-Tab. The macOS check judges that sentence and that way out, and no longer asks about Control-Tab.
+  - A correction: the check said "the system keeps Control-Tab". That was my guess at the reason. AppKit gives the key to a view that asks for it, and the renderer asks only with a feature for private Apple interfaces, which our build leaves off.
+  - Checked: types, style rules, and the check's verdicts against a stand-in. The new sentence has not run on a Mac.
+  - For the time after the owner's answer, from the same run's pictures: the field "Note text" draws below its box in two entries, and in dark the label of "New Note" is 0.84 pt off the middle in five.

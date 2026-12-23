@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:51Z
+updated: 2026-12-23T19:26Z
 ---
 
 ## Goal
@@ -120,3 +120,13 @@ What must hold: a script error in one surface leaves the others standing, a surf
 - 2026-12-23T18:51Z The merged head a2cc33a06 under our compositor (gh-51408649568, arm64): every part green but one new check, shell-menus.second.
   - Menus out of a second surface open, pick and close, and a press on either surface closes a menu open out of the other. What failed is a distance: out of a surface at the bottom of the screen the menu covered its title by 2 points instead of standing 2 off it. The gap goes to the display server as an offset where the title fills its surface, and an offset is not turned round when the menu is turned to open above. Such a menu now asks to open above from the start.
   - The work is one commit on tree D's base now, branch kit/d-surfaces, not pushed until the job on sway (gh-51408632911) is read.
+- 2026-12-23T18:55Z The merged head a2cc33a06 on sway is green (gh-51408632911, arm64): 423 PASS, 0 FAIL, 3 UNJUDGED that need our compositor; 276 of the core's tests and 45 of the backend's.
+  - Step 2 is pushed as one commit on tree D's base: kit/d-surfaces, 602255a1e. Its one hosted job runs: gh-51412303931 (compiled, the crates' tests, our compositor and the surfaces' parts).
+- 2026-12-23T19:12Z kit/d-surfaces (602255a1e, on base-d2) is green on arm64, gh-51412303931: 323 PASS, 0 FAIL, 0 UNJUDGED, under our compositor and sway, with the crates' tests. The menu above a dock stands 2 points off its title now.
+  - On tree D's newer base it is kit/d-surfaces-2, d65f13097, one commit on base-d3. New there: a menu's items are in the inspect tree under its title in the surface they opened from, and an action on one looks only in the surface it names (T535's readers with several surfaces); a frame asked of a program with no surface is answered at once.
+  - Its one hosted job runs: gh-51415877020.
+- 2026-12-23T19:26Z Step 2 is ready to merge: `kit/d-surfaces-2` at db2a35e17, on `kit/base-d3`.
+  - Job gh-51415877020 ran on d65f13097 (arm64, sway and our compositor): 199 PASS, 0 FAIL, 0 UNJUDGED in shell-menus, several-surfaces, overlay-surfaces, first-size and kept-size; the core's and the backend's tests passed.
+  - The commit after it changes one sentence of the design and was not run.
+  - Memory of 80 surfaces that came and went: 248.3 MB before, 250.6 after 40, 249.4 after 80, so a cost paid once and not a leak.
+  - Not run: x86_64 and macOS (the joint tree's full run). Still open: step 5, the memory and the bar's waits on a graphics card.

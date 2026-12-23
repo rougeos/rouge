@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:44Z
+updated: 2026-12-23T18:57Z
 ---
 
 ## Goal
@@ -78,3 +78,9 @@ A hook that gives the size in points and changes when the layout does, at most o
 - 2026-12-23T18:44Z On kit/d-first-frame at 797a9e7a8, two commits over kit/base-d (1e7f0da11): the held window's layout (T865) and the kept size (T565), without their patches, which are in the pin.
   - Where they meet, a loading window is laid out at the size the person left it: new case first-size.*.kept.
   - Types and the plain tests pass. A hosted trial runs (gh-51410083616).
+- 2026-12-23T18:57Z Hosted trial of kit/d-first-frame at 797a9e7a8 (gh-51410083616, arm64, the pin's own build): 0 failures in kept-size, first-size, view-size, content-size, first-content, min-prop, min-size, template and the protocol tests.
+  - Three breaks fail as expected:
+  - the next window takes the dragged size: kept-size.not-kept;
+  - a held window laid out without the kept size: first-size.told.kept and .made.kept;
+  - every size told: first-size.told for a document.
+  - Not run: macOS and x86_64. The head is with the coordinator for tree D.

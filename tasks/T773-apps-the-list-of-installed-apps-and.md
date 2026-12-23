@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:34Z
+updated: 2026-12-23T19:11Z
 ---
 
 ## Goal
@@ -70,3 +70,4 @@ T625's package (@rouge-kit/apps) already reads the entries to open a file, so th
   - startApp: "an app is started by its id, with no file, or comes forward when it runs". Under our compositor, launch-token.app (activated, in front after 10 ms) and launch-token.app-first (started, its window after 118 ms).
   - Left: the owner's word on who may read the list, and the launcher and Files using it.
 - 2026-12-23T18:34Z The icon's own checks in the same run, which the entry above left out: apps.the-images-icons-first, apps.whose-icon-an-app-has, apps.an-icon-that-comes-later and apps.an-icon-removed.
+- 2026-12-23T19:11Z x86_64 read (run 51398035679, d6579deaa): the list of installed apps and the start by id pass there too, none skipped.
