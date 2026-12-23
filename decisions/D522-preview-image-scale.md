@@ -3,7 +3,7 @@ id: D522
 title: Preview uses one screen point per image pixel at 100%
 status: decided
 date: 2026-12-23
-decided_by: Apps coordinator following the owner’s preference
+decided_by: orchestrator
 supersedes: []
 superseded_by: []
 refined_by: []
