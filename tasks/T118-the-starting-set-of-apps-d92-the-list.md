@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-23T06:16Z
+updated: 2026-12-23T06:19Z
 ---
 
 ## Goal
@@ -110,3 +110,6 @@ Lean: 1
 - 2026-12-23T06:16Z The owner, 2026-12-23 UTC, on which app follows Files
   - “Preview”
   - Starting Preview in T103. Files actions and thumbnails continue. The order after Preview remains open.
+- 2026-12-23T06:19Z The owner selected the first two apps. Files is available as a read-only browser on the development image. Preview work continues in T643 while the scope beyond viewing is open in T103.
+  - The remaining apps have tasks. The order after Preview is still open.
+- 2026-12-23T06:19Z Added the owner’s direction on architecture questions to the coordinator guide. Storage choices stay in the Tasks inbox while independent work continues.

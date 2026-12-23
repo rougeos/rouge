@@ -5,7 +5,8 @@ status: in-progress
 owner: t524-files-thumbnails
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T06:15Z
+updated: 2026-12-23T06:19Z
+blocked: Waiting on Kit T642 for a sample preview. T640 covers confined decoding and T636 covers storage.
 parent: T117
 ---
 
@@ -39,3 +40,15 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T06:15Z A replacement with the same name and kind reuses both the old entry and snapshot. No listener hears about the replacement.
   - Testing whether the existing watch event can invalidate that row without reading file metadata or changing the first listing. Kit T642 covers the table.
 - 2026-12-23T06:15Z Kit T642 requests a thumbnail in the existing icon slot and a way to limit work to visible rows. The OS decoder check is separate in T640.
+- 2026-12-23T06:17Z Both new regression checks failed on the original code. Replacement left the reader waiting, and an unnamed event kept the old image entry.
+  - Testing a bounded set of names that survives an interrupted refresh. No extra metadata calls.
+- 2026-12-23T06:18Z On macOS a native watcher reported earlier fixture creation events for both images. The Linux watcher reported just the replaced image.
+  - Split the live same-name replacement check from the controlled watch-event check. Both platforms can now verify that unrelated image rows keep their identity on a named change.
+- 2026-12-23T06:19Z The 19 folder-cache tests passed on macOS and Linux arm64, including replacement before a watch event is delivered, unnamed changes and interrupted refreshes. Files type checking and git diff --check passed.
+  - The shared name check lives in a pure module. No new file reads or metadata requests occur during listing.
+  - An in-place write that generates no delivered watch event can leave directory timestamps unchanged. The future decoder must revalidate the source before using its result.
+- 2026-12-23T06:19Z Signed local commit fa4264471 on kit/t524-files-thumbnails. No push or visual changes.
+  - Compared cache listings on Linux arm64 in memory, half image names. At 1,000 entries 240 paired runs took 0.387/0.667 ms before and 0.382/0.649 ms after at median/p95.
+  - At 20,000 entries medians stayed within 0.07 ms. Three 100-pair runs showed p95 up 1.0–1.6 ms. Reversing starting order for 300 pairs showed p95 down 0.43 ms. These are cache timings only.
+  - A thumbnail request must still check the active folder, current entry and source when it completes. No decoder or storage was added.
+- 2026-12-23T06:19Z blocked: Waiting on Kit T642 for a sample preview. T640 covers confined decoding and T636 covers storage.

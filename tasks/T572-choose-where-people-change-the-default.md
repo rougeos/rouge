@@ -1,11 +1,11 @@
 ---
 id: T572
 title: Choose where people change the default app for a file type
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T06:17Z
+updated: 2026-12-23T06:18Z
 parent: T117
 ---
 
@@ -65,3 +65,10 @@ Lean: 1
   - “We will need to make sure that settings can be deeplinked by apps that want to invite the user to change a default app.”
 - 2026-12-23T06:17Z Shared the owner’s answer with Kit, OS and the Settings design agent. T644 covers the Files actions, T645 the Settings page and T646 the invitation contract.
 - 2026-12-23T06:17Z checked: Record the owner’s preferred scope and share it with Kit and the Settings design round.
+- 2026-12-23T06:18Z done
+
+## Result
+
+D506 records the owner’s choice on main at b40d8a857. Settings gets shortcuts, a searchable list and direct links to an individual choice. Files can also change a default.
+
+Kit, OS and the Settings design agent received the requirements. T644, T645 and T646 track delivery.
