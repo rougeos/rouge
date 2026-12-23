@@ -98,7 +98,7 @@ An app installed as a Flatpak cannot take an id of ours (T527, D227). The list i
 - **What the person reads.** "com.rougeos.Notes is part of the system, and this is another copy of it, which was not started." A step at sign-in that removes the other copy is T515's, and is not built yet.
 - **If the list cannot be read,** every id counts as kept, so that only the image's apps start. It is read as strictly as the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md), "The files"), and a list with no name in it is a fault. `os/tools/flatpak-ceiling-lint reserved` checks it in each image.
 - **A developer.** `kit-react dev` is no Flatpak and does not change. A packaged build of one of our apps needs an id outside `com.rougeos`.
-- **A test** that installs an app of ours puts another list over the image's with a bind mount, as root (`os/tests/app-delivery-guest.py`). Test `F14` of `os/tests/accounts.py` checks the rule, with a stand-in for the image's installation.
+- **A test** that installs an app of ours puts another list over the image's with a bind mount, as root (`os/tests/app-delivery-guest.py`). Test `F17` of `os/tests/accounts.py` checks the rule, with a stand-in for the image's installation.
 
 What the compositor and our services may rely on, and what they may not, is in [service.md](service.md), "An app of ours, by its id".
 

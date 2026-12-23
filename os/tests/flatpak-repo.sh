@@ -92,7 +92,7 @@ flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNU
 sed -i 's/org\.rouge\.Test\.Platform\b/org.rouge.Test.Platform2/g' "$rt/metadata"
 flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
   "$dir/repo" "$rt" 1 >/dev/null
-# And under an id kept for the image's own apps (F14).
+# And under an id kept for the image's own apps (F17).
 sed -i 's/org\.rouge\.Test\.Platform2\b/com.rougeos.test.KeptPlatform/g' "$rt/metadata"
 flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
   "$dir/repo" "$rt" 1 >/dev/null
@@ -200,7 +200,7 @@ printf '[Application]\nname=org.freedesktop.portal.CeilOwn\nruntime=org.rouge.Te
 flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
 rm -rf "$d"
 ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\norg.mpris.MediaPlayer2.ceilmany.*=own\norg.rouge.Test.CeilWild.Name=own\n'
-# The ids kept for the image's own apps (F14; os/docs/apps.md, task T527):
+# The ids kept for the image's own apps (F17; os/docs/apps.md, task T527):
 # an app under one of them, with an extension of its own and one of the
 # platform's, which a test puts in an account or in the image's folder.
 d="$dir/kept"
@@ -226,7 +226,7 @@ for ext in com.rougeos.test.Kept.Plug org.rouge.Test.Platform.Plug; do
   flatpak build-export --runtime --files=files --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" 1 >/dev/null
   rm -rf "$d"
 done
-# D-Bus service files (F15): an app with one under each kind of name, those
+# D-Bus service files (F18): an app with one under each kind of name, those
 # it may own here and those it may not, and an app whose id is the name of a
 # service of the image's. Each service says which name started it.
 service_app() {

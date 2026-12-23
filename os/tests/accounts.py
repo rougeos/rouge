@@ -1674,7 +1674,7 @@ def judge_would_get(lo):
 
 
 def judge_kept(ke):
-    """F14's verdicts, by name, from what flatpak-guest.py kept() saw."""
+    """F17's verdicts, by name, from what flatpak-guest.py kept() saw."""
     kept, refused = "com.rougeos.test.Kept", "is refused: only the system's own apps can be used"
     stranger = "its name is one that is kept for the system's own apps, and it is not one of them"
     other_copy = f"{kept} is part of the system, and this is another copy of it, which was not started"
@@ -1740,7 +1740,7 @@ def judge_kept(ke):
 
 
 def judge_service_files(sf):
-    """F15's verdicts, by name, from what flatpak-guest.py service_files() saw."""
+    """F18's verdicts, by name, from what flatpak-guest.py service_files() saw."""
     names, granted, pac, obex = "org.rouge.Test.Names", "org.rouge.FgGranted", "org.gtk.GLib.PACRunner", "org.bluez.obex"
     own = [f"{names}", f"{names}.Under", "org.mpris.MediaPlayer2.FgNames"]
     calls = sf.get("calls") or {}
@@ -2108,10 +2108,10 @@ def part_fp():
            f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
            + json.dumps(ce, indent=1)[:9000])
 
-    # F14: the ids kept for the image's own apps (patch 0007).
+    # F17: the ids kept for the image's own apps (patch 0007).
     ke = r.get("kept", {})
     f14 = judge_kept(ke)
-    record("F14", "An id kept for the image's own apps is started and installed from the image's own installation only",
+    record("F17", "An id kept for the image's own apps is started and installed from the image's own installation only",
            "an app (from its source, or from a file), a platform and an extension under com.rougeos cannot be installed "
            "in an account, and leave nothing there. Three that came in under another list do not start: by the command, by Flatpak's library, by the "
            "Flatpak portal (asked by a copy that was running), or with a grant file; none is updated; and an app of "
@@ -2124,10 +2124,10 @@ def part_fp():
            "the image's app starts and no other starts or is installed",
            all(v is True for v in f14.values()), ", ".join(f"{k}: {v}" for k, v in f14.items()) + "\n" + json.dumps(ke, indent=1)[:9000])
 
-    # F15: the names of an app's D-Bus service files (patch 0007).
+    # F18: the names of an app's D-Bus service files (patch 0007).
     sf = r.get("service_files", {})
     f15 = judge_service_files(sf)
-    record("F15", "An app's D-Bus service files are exported for the names it may own here",
+    record("F18", "An app's D-Bus service files are exported for the names it may own here",
            "of five service files, the three for the app's id, a name under it and a player's name that the ceiling lets "
            "it own are exported, and a call to the first two starts the app; the image's own service answers its name as "
            "before, and no app is started for it, whether an app declares that name or has it for its id. A name that a "

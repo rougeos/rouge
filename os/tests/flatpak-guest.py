@@ -991,7 +991,7 @@ def would_get(user):
     return res
 
 
-# --- F14: the ids kept for the image's own apps (patch 0007; T527) -----------------
+# --- F17: the ids kept for the image's own apps (patch 0007; T527) -----------------
 
 KEPT = "com.rougeos.test.Kept"
 KEPT_PLATFORM = "com.rougeos.test.KeptPlatform"
@@ -1187,7 +1187,7 @@ def kept(user):
     return res
 
 
-# --- F15: the names an app's D-Bus service files may have (patch 0007; T527) -------
+# --- F18: the names an app's D-Bus service files may have (patch 0007; T527) -------
 
 def service_files(user):
     """An app's service files are exported for the names that it may own

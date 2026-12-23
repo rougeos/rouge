@@ -220,7 +220,7 @@ def setup(repo, tool):
     open(f"{WORK}/sources/{NAME}.source", "w").write(f"url={URL}\ntitle=Test source\n")
     sh(f"mount --bind {WORK}/trusted {KEYS} && mount --bind {WORK}/sources {SOURCES}", check=True)
     # The TEST app has an id of ours, which only the image's own copy may have
-    # (T527, F14): a list with another name stands in for the image's.
+    # (T527, F17): a list with another name stands in for the image's.
     sh(f"printf 'rouge-reserved-ids 1\\norg.rouge.DlNobody\\n' > {WORK}/reserved-ids && chmod 644 {WORK}/reserved-ids && "
        f"mount --bind {WORK}/reserved-ids {RESERVED}", check=True)
     sh(f"cp -a {repo} {WORK}/built", check=True)
