@@ -168,7 +168,8 @@ fn ask_size(w: &Window, size: Size<i32, Logical>, now: Size<i32, Logical>) {
         return;
     }
     crate::mode::crop_clear(w);
-    tl.with_pending_state(|s| s.size = Some(size));
+    let own = crate::app_scale::ask(tl, size);
+    tl.with_pending_state(|s| s.size = Some(own));
     d.fit = Some((size, None));
     d.placed_size = Some(size);
 }
@@ -406,6 +407,7 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
     // its subsurfaces and its popups.
     let drawn = c.draw_scale();
     for w in c.space.elements().chain(c.unmapped.iter()) {
+        let drawn = drawn * crate::app_scale::of_window(w);
         w.with_surfaces(|s, d| f(s, d, drawn));
     }
     for l in layer_map_for_output(&c.output).layers() {
@@ -416,6 +418,7 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
         crate::render::each_in_cursor_tree(s, |s, d| f(s, d, own));
     }
     if let Some(icon) = c.drag_icon.as_ref().filter(|i| i.alive()) {
+        let drawn = drawn * crate::app_scale::of(icon);
         crate::render::each_in_cursor_tree(icon, |s, d| f(s, d, drawn));
     }
 }
@@ -495,6 +498,7 @@ impl Comp {
         if let Some(w) = self.output.user_data().get::<WayCell>() {
             w.set(Way::Exact, Some(format!("the shrink way failed when drawing: {why}")));
         }
+        self.refresh_factors();
         each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
         self.backend.redraw_all();
     }
@@ -511,7 +515,7 @@ impl Comp {
     /// The scale a surface is drawn at: the cursor's (its surface and its
     /// subsurfaces), in the output's pass, at the output's scale; any other
     /// at `draw_scale` (in the shrink way, the whole number the picture is
-    /// composed at). 9 of the outside reading of T352. The surface's
+    /// composed at), times its app's factor (app_scale.rs). 9 of the outside reading of T352. The surface's
     /// parents are walked up to `CURSOR_NODES` (a deeper one is no cursor
     /// that is drawn: `render::cursor_surface_ok`).
     pub fn scale_for(&self, surface: &WlSurface) -> f64 {
@@ -527,7 +531,7 @@ impl Comp {
                 }
             }
         }
-        self.draw_scale()
+        self.draw_scale() * crate::app_scale::of(surface)
     }
 
     /// `tell_scale` for one surface, at its scale.
@@ -610,6 +614,7 @@ impl Comp {
         self.cursor_arrow = crate::cursor::arrow(whole(new));
         tracing::info!("the output's scale: {old} to {new}");
         // Every surface told its scale before any configure.
+        self.refresh_factors();
         each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
 
         // The shell's layer surfaces laid out on the new size (each told its
@@ -621,7 +626,8 @@ impl Comp {
         let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {
             if let Some(tl) = w.toplevel() {
-                tl.with_pending_state(|s| s.bounds = Some(bounds));
+                let own = crate::app_scale::ask_within(tl, bounds);
+                tl.with_pending_state(|s| s.bounds = Some(own));
             }
         }
         self.layers_changed_with(false);
@@ -681,6 +687,7 @@ impl Comp {
         if let Some(w) = self.output.user_data().get::<WayCell>() {
             w.set(way, None);
         }
+        self.refresh_factors();
         each_surface(self, |s, d, scale| self.tell_scale(s, d, scale));
         tracing::info!("the output's scale {} drawn the {} way", self.scale(), way.name());
         self.backend.redraw_all();

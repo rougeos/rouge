@@ -48,6 +48,7 @@ use smithay::{
 
 use smithay::reexports::pixman;
 
+use crate::app_scale::{AppSurface, Placed};
 use crate::blur::MaterialDraw;
 use crate::state::Comp;
 
@@ -67,9 +68,9 @@ smithay::backend::renderer::element::render_elements! {
     /// The cursor's arrow, the painter's pieces, frames' shadows and corners.
     Memory=MemoryRenderBufferRenderElement<R>,
     /// Clients' surfaces: windows, layers, popups, a cursor surface.
-    Surface=WaylandSurfaceRenderElement<R>,
+    Surface=AppSurface<R>,
     /// A framed window's surfaces, cut to its body (frames.rs).
-    Crop=CropRenderElement<WaylandSurfaceRenderElement<R>>,
+    Crop=CropRenderElement<AppSurface<R>>,
     /// A fullscreen window's black backdrop (mode.rs).
     Solid=SolidColorRenderElement,
     /// A framed window's parts, on the pixels its one rule gives them
@@ -79,7 +80,7 @@ smithay::backend::renderer::element::render_elements! {
     SnappedSolid=Snapped<SolidColorRenderElement>,
     /// A framed window's surfaces cut to its rounded rectangle on OpenGL
     /// ES (frames.rs, `Round`; T377).
-    Rounded=Rounded<CropRenderElement<WaylandSurfaceRenderElement<R>>>,
+    Rounded=Rounded<CropRenderElement<AppSurface<R>>>,
     /// A rounded window's dark layer, cut the same.
     RoundedLayer=Rounded<Snapped<MemoryRenderBufferRenderElement<R>>>,
     /// The shrink way's picture, composed at the next whole scale (scale.rs).
@@ -339,7 +340,7 @@ fn client_cursor<'a>(s: &SceneInput<'a>) -> Option<&'a WlSurface> {
 /// pass draws it and the pointer shows it (`client_cursor`).
 fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
     let mut whole = true;
-    let mut look = |_: &WlSurface, d: &SurfaceData| {
+    let mut look = |s: &WlSurface, d: &SurfaceData| {
         if !whole {
             return;
         }
@@ -347,6 +348,7 @@ fn whole_enlargements(s: &SceneInput<'_>, scale: f64, cursor: bool) -> bool {
         let Ok(st) = st.lock() else { return };
         let (Some(size), Some(view)) = (st.buffer_size(), st.view()) else { return };
         let bs = st.buffer_scale().max(1) as f64;
+        let scale = scale * crate::app_scale::of(s);
         let all = view.src.loc == Point::from((0.0, 0.0)) && view.src.size == size.to_f64();
         let (sw, sh) = (view.src.size.w * bs, view.src.size.h * bs);
         let (dw, dh) = (view.dst.w as f64 * scale, view.dst.h as f64 * scale);
@@ -1345,7 +1347,7 @@ where
                 out.extend(
                     render_elements_from_surface_tree(r, surface, loc, scale, 1.0, Kind::Cursor)
                         .into_iter()
-                        .map(OutElems::Surface),
+                        .map(|e| OutElems::Surface(e.into())),
                 );
             }
         }
@@ -1382,7 +1384,7 @@ where
     let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
-            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
+            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(e.into())));
             // A layer's material behind it (its popups' are not drawn yet).
             if s.material
                 && let Some(m) = crate::blur::MaterialElement::new(l.wl_surface(), crate::blur::parts_px(l.wl_surface(), loc, scale), None)
@@ -1430,7 +1432,7 @@ where
         // The client chooses its geometry and its surfaces' places: sums
         // with them are made on values brought into range (shape.rs).
         // A fullscreen window's smaller buffer is drawn centered (mode.rs).
-        let (geo, wbox) = (crate::shape::geometry(w), crate::shape::sane_rect(w.bbox()));
+        let (geo, wbox) = (crate::shape::geometry(w), crate::shape::bbox(w));
         let frame = s.frames.get(&crate::state::win_id(w));
         let origin = loc - geo.loc + frame.map(|f| f.offset).unwrap_or_default();
         let bbox = Rectangle::new(origin + wbox.loc, wbox.size);
@@ -1441,7 +1443,9 @@ where
         if !out_geo.overlaps(reach) {
             continue;
         }
-        let render_loc = (origin - out_geo.loc).to_physical_precise_round(scale);
+        // Its surfaces at its app's factor (app_scale.rs).
+        let corner = crate::shape::sane_rect(w.geometry()).loc;
+        let at = Placed::new(loc + frame.map(|f| f.offset).unwrap_or_default(), corner, out_geo.loc, scale, crate::app_scale::of_window(w));
         // A window with a material and no frame of ours is drawn the framed
         // way, with nothing of a frame, so that its material has its place.
         let bare = crate::frames::Frame::default();
@@ -1450,8 +1454,12 @@ where
             f => f,
         };
         match frame {
-            None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
+            None => out.extend(
+                w.render_elements::<WaylandSurfaceRenderElement<R>>(r, at.surfaces, Scale::from(at.scale), 1.0)
+                    .into_iter()
+                    .map(|e| OutElems::Surface(AppSurface::new(e, at.k))),
+            ),
+            Some(f) => window_framed(r, &mut out, w, f, &at, scale, s.material, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
         }
     }
     if front_full {
@@ -1493,8 +1501,7 @@ fn window_framed<R>(
     out: &mut Vec<OutElem<R>>,
     w: &Window,
     f: &crate::frames::Frame,
-    rel: Point<i32, Logical>,
-    origin: Point<i32, Logical>,
+    at: &Placed,
     scale: f64,
     material: bool,
     grabbed: bool,
@@ -1509,18 +1516,20 @@ fn window_framed<R>(
     // pixels; a popup at its distance from that origin by the window's one
     // rule (frames.rs, `edge`), so that it meets the window's parts where
     // they meet in points (6 of the outside reading of T352).
-    let render_loc: Point<i32, Physical> = rel.to_physical_precise_round(scale);
+    let (render_loc, own) = (at.surfaces, at.scale);
     for (popup, offset) in PopupManager::popups_for_surface(surface) {
-        let d = crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc
+        let d = crate::shape::sane_rect(w.geometry()).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc
             - crate::shape::sane_rect(popup.geometry()).loc;
-        let e = |v: i32| crate::frames::edge(v as i64, scale);
-        let at = Point::<i32, Physical>::from((render_loc.x.saturating_add(e(d.x)), render_loc.y.saturating_add(e(d.y))));
+        let e = |v: i32| crate::frames::edge(v as i64, own);
+        let place = Point::<i32, Physical>::from((render_loc.x.saturating_add(e(d.x)), render_loc.y.saturating_add(e(d.y))));
         out.extend(
-            render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
+            render_elements_from_surface_tree(r, popup.wl_surface(), place, own, 1.0, Kind::Unspecified)
+                .into_iter()
+                .map(|e| OutElems::Surface(AppSurface::new(e, at.k))),
         );
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs).
-        if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), crate::blur::parts_px(popup.wl_surface(), at, scale), None) {
+        if material && let Some(mut m) = crate::blur::MaterialElement::new(popup.wl_surface(), crate::blur::parts_px(popup.wl_surface(), place, own), None) {
             m.grabbed = grabbed;
             if focused {
                 m.rank = m.rank.min(1);
@@ -1529,13 +1538,14 @@ fn window_framed<R>(
         }
     }
     // Every part of the window on the pixels the one rule gives it, from
-    // its surfaces' origin (frames.rs, `snap`; T352).
-    let anchor = rel + origin;
-    let placed = |at: Rectangle<i32, Logical>| crate::frames::place(render_loc, anchor, at, scale);
+    // its surfaces' origin (frames.rs, `snap`; T352), or an app's drawn
+    // smaller from its geometry's corner (app_scale.rs).
+    let (anchor, anchor_px) = (at.anchor, at.anchor_px);
+    let placed = |at: Rectangle<i32, Logical>| crate::frames::place(anchor_px, anchor, at, scale);
     // The window's own material, behind its shadow (which is then not in
     // its backdrop), cut by its rounded outline; none when fullscreen (no
     // outline, and nothing of the desktop behind it to show).
-    let own = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
+    let behind = || -> Option<crate::blur::MaterialElement<R::TextureId>> {
         if !material || f.backdrop.is_some() {
             return None;
         }
@@ -1543,7 +1553,7 @@ fn window_framed<R>(
             let r = (radius as f64 * scale) as f32;
             crate::blur::PxPart::new(placed(rect), if bottom_only { [0.0, 0.0, r, r] } else { [r; 4] })
         });
-        let mut m = crate::blur::MaterialElement::new(surface, crate::blur::parts_px(surface, render_loc, scale), outline)?;
+        let mut m = crate::blur::MaterialElement::new(surface, crate::blur::parts_px(surface, render_loc, own), outline)?;
         m.grabbed = grabbed;
         if focused {
             m.rank = m.rank.min(1);
@@ -1581,8 +1591,11 @@ fn window_framed<R>(
         memory(r, out, std::slice::from_ref(s));
     }
     memory(r, out, &f.corners);
-    let tree = |r: &mut R| -> Vec<WaylandSurfaceRenderElement<R>> {
-        render_elements_from_surface_tree(r, surface, render_loc, scale, 1.0, Kind::Unspecified)
+    let tree = |r: &mut R| -> Vec<AppSurface<R>> {
+        render_elements_from_surface_tree(r, surface, render_loc, own, 1.0, Kind::Unspecified)
+            .into_iter()
+            .map(|e| AppSurface::new(e, at.k))
+            .collect()
     };
     // Cut to its rounded rectangle in a shader (OpenGL ES; T377): every
     // surface of its tree (subsurfaces too, not its popups) cut to the
@@ -1633,7 +1646,7 @@ fn window_framed<R>(
                 out.push(OutElems::Rounded(Rounded { inner: e, clip, was, hidden, outside_only: false, at }));
             }
         }
-        shadow_behind(r, out, own());
+        shadow_behind(r, out, behind());
         if let Some((at, buf)) = &f.backdrop {
             let geo = placed(*at);
             out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));
@@ -1662,7 +1675,7 @@ fn window_framed<R>(
             out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(OutElems::Crop));
         }
     }
-    shadow_behind(r, out, own());
+    shadow_behind(r, out, behind());
     if let Some((at, buf)) = &f.backdrop {
         let geo = placed(*at);
         out.push(OutElems::SnappedSolid(Snapped { inner: SolidColorRenderElement::from_buffer(buf, geo.loc, scale, 1.0, Kind::Unspecified), geo }));

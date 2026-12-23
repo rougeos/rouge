@@ -50,7 +50,7 @@ macro_rules! pass_through {
             &mut self,
             data: &mut Comp,
             handle: &mut PointerInnerHandle<'_, Comp>,
-            focus: Option<(WlSurface, Point<f64, Logical>)>,
+            focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
             event: &RelativeMotionEvent,
         ) {
             handle.relative_motion(data, focus, event);
@@ -154,7 +154,7 @@ impl PointerGrab<Comp> for MoveGrab {
         &mut self,
         data: &mut Comp,
         handle: &mut PointerInnerHandle<'_, Comp>,
-        _focus: Option<(WlSurface, Point<f64, Logical>)>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
@@ -309,7 +309,7 @@ impl PointerGrab<Comp> for ResizeGrab {
         &mut self,
         data: &mut Comp,
         handle: &mut PointerInnerHandle<'_, Comp>,
-        _focus: Option<(WlSurface, Point<f64, Logical>)>,
+        _focus: Option<(crate::app_scale::Under, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
@@ -384,11 +384,13 @@ impl PointerGrab<Comp> for ResizeGrab {
             let c = guard.current();
             (c.min_size, c.max_size)
         });
+        let (min, max) = crate::app_scale::limits(min, max, crate::app_scale::of(tl.wl_surface()));
         let clamp = |v: i32, lo: i32, hi: i32| v.max(lo.max(1)).min(if hi == 0 { i32::MAX } else { hi });
         self.last_size = (clamp(w, min.w, max.w), clamp(h, min.h, max.h)).into();
+        let own = crate::app_scale::ask(tl, self.last_size);
         tl.with_pending_state(|s| {
             s.states.set(xdg_toplevel::State::Resizing);
-            s.size = Some(self.last_size);
+            s.size = Some(own);
         });
         crate::mode::configure(tl, true);
     }
@@ -425,9 +427,10 @@ impl PointerGrab<Comp> for ResizeGrab {
             with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Idle);
             return;
         }
+        let own = crate::app_scale::ask(tl, self.last_size);
         tl.with_pending_state(|s| {
             s.states.unset(xdg_toplevel::State::Resizing);
-            s.size = Some(self.last_size);
+            s.size = Some(own);
         });
         let until = crate::mode::Awaited::from_sent(tl, crate::mode::configure(tl, true));
         let (edges, initial) = (self.edges, self.initial);

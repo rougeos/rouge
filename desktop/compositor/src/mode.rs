@@ -728,8 +728,8 @@ impl Comp {
             return;
         }
         let c = crop.size;
-        let geo = crate::shape::sane_rect(w.geometry());
-        let bbox = crate::shape::sane_rect(w.bbox());
+        let geo = crate::shape::own(w);
+        let bbox = crate::shape::bbox(w);
         let rel = Rectangle::new(bbox.loc - geo.loc, bbox.size);
         let room = Rectangle::new(
             (-SHADOW_ROOM, -SHADOW_ROOM).into(),
@@ -773,7 +773,7 @@ impl Comp {
             return Point::default();
         }
         let out = self.output_rect().size;
-        let g = crate::shape::sane_rect(w.geometry()).size;
+        let g = crate::shape::own(w).size;
         Point::from((((out.w as i64 - g.w as i64) / 2).max(0) as i32, ((out.h as i64 - g.h as i64) / 2).max(0) as i32))
     }
 
@@ -790,8 +790,8 @@ impl Comp {
             Mode::Maximized => self.zoomed_rect(w.toplevel()?),
             Mode::Normal => Rectangle::new(loc, crop?),
         };
-        let geo = crate::shape::sane_rect(w.geometry());
-        let bbox = crate::shape::sane_rect(w.bbox());
+        let geo = crate::shape::own(w);
+        let bbox = crate::shape::bbox(w);
         let origin = loc - geo.loc + self.mode_offset(w);
         let content = Rectangle::new(origin + bbox.loc, bbox.size);
         if to.contains_rect(content) {
@@ -932,9 +932,9 @@ impl Comp {
     fn mode_set_pending(&self, w: &Window, tl: &ToplevelSurface, size: Option<Size<i32, Logical>>) {
         let mode = mode_of(w);
         let size = match mode {
-            Mode::Normal => size,
-            Mode::Maximized => Some(self.zoomed_rect(tl).size),
-            Mode::Fullscreen { .. } => Some(self.output_rect().size),
+            Mode::Normal => size.map(|s| crate::app_scale::ask(tl, s)),
+            Mode::Maximized => Some(crate::app_scale::ask_filling(tl, self.zoomed_rect(tl).size)),
+            Mode::Fullscreen { .. } => Some(crate::app_scale::ask_filling(tl, self.output_rect().size)),
         };
         tl.with_pending_state(|s| {
             s.size = size;

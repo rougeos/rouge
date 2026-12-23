@@ -297,7 +297,19 @@ pub fn sane_rect(r: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
 /// size is the effective one (mode.rs: a window back from fullscreen or
 /// maximized is the saved size until its client follows).
 pub fn geometry(w: &Window) -> Rectangle<i32, Logical> {
-    crate::mode::effective(w, sane_rect(w.geometry()))
+    crate::mode::effective(w, own(w))
+}
+
+/// The geometry its client committed, in our points (an app drawn smaller
+/// has points of its own: app_scale.rs).
+pub fn own(w: &Window) -> Rectangle<i32, Logical> {
+    crate::app_scale::rect(sane_rect(w.geometry()), crate::app_scale::of_window(w))
+}
+
+/// The box of a window's surfaces, in our points, from the same origin as
+/// `own`'s.
+pub fn bbox(w: &Window) -> Rectangle<i32, Logical> {
+    crate::app_scale::rect_holding(sane_rect(w.bbox()), sane_rect(w.geometry()).loc, crate::app_scale::of_window(w))
 }
 
 /// A window's geometry size in points, as it is now.

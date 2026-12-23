@@ -347,7 +347,11 @@ impl Comp {
             let g = w.geometry().loc;
             // (A fullscreen window's smaller buffer is centered: mode.rs.)
             let off = self.mode_offset(w);
-            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 + off.x as f64, loc.y as f64 - g.y as f64 + off.y as f64));
+            // Its surfaces are looked through in its app's points
+            // (app_scale.rs): a point of ours from there, over its factor.
+            let k = crate::app_scale::of_window(w);
+            let render_loc = Point::<f64, Logical>::from((loc.x as f64 - g.x as f64 * k + off.x as f64, loc.y as f64 - g.y as f64 * k + off.y as f64));
+            let local = (pos - render_loc).downscale(k);
             // A window whose app is not answering: its content and popups
             // are no client's (D202), and its frame (bar, buttons, edges) is
             // hit before any of them (S6: a popup it left over the bar does
@@ -357,8 +361,8 @@ impl Comp {
                 return WinHit::Frame(w.clone(), part);
             }
             // A popup of the window is above everything of it.
-            if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
-                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
+            if let Some((s, p)) = w.surface_under(local, WindowSurfaceType::POPUP) {
+                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64().upscale(k) + render_loc) };
             }
             // The compositor's buttons are hit before the client's surface
             // at their place, whatever the client draws there.
@@ -375,9 +379,9 @@ impl Comp {
             // them (mode.rs: a too-large buffer is cropped).
             let clip = self.mode_clip(w);
             if clip.is_none_or(|c| inside(c, pos))
-                && let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::ALL)
+                && let Some((s, p)) = w.surface_under(local, WindowSurfaceType::ALL)
             {
-                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
+                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64().upscale(k) + render_loc) };
             }
             if let Some(part) = part {
                 return WinHit::Frame(w.clone(), part);

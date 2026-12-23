@@ -728,6 +728,9 @@ pub fn mask_refusal(
 ) -> Option<&'static str> {
     use smithay::backend::renderer::{BufferType, buffer_type};
     use smithay::reexports::wayland_server::protocol::wl_shm::Format;
+    if crate::app_scale::of(surface) != 1.0 {
+        return Some("its app is drawn smaller");
+    }
     let buffer = with_renderer_surface_state(surface, |s| {
         let buffer = s.buffer()?;
         if !matches!(buffer_type(buffer), Some(BufferType::Shm)) {

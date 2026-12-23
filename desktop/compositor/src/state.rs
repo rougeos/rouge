@@ -216,6 +216,9 @@ pub struct Comp {
     pub cursor_arrow: MemoryRenderBuffer,
     /// The last drag's icon (told the scale at a change while it lives).
     pub drag_icon: Option<WlSurface>,
+    /// Apps drawn smaller, by app id (app_scale.rs, a trial): none unless a
+    /// start option names one.
+    pub app_scales: Vec<(String, f64)>,
     /// The renderer's largest texture side (the shrink way's bound; set
     /// from the backend at the start, lowered by `test_max_texture`).
     pub max_texture: i32,
@@ -466,6 +469,7 @@ impl Comp {
             pictures: crate::recognize::Pictures::off(),
             cursor_arrow: crate::cursor::arrow(scale),
             drag_icon: None,
+            app_scales: Vec::new(),
             max_texture: crate::scale::SHRINK_MAX_SIDE as i32,
             shader_corners: false,
             backend,
@@ -925,8 +929,11 @@ impl Comp {
         if let Some(window) = self.window_for_surface(&root)
             && let Some(geo) = self.space.element_geometry(&window)
         {
+            // From the window's place, in its app's points (app_scale.rs).
             target = self.usable_rect();
-            target.loc = sub(target.loc, add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
+            target.loc = sub(target.loc, geo.loc);
+            target = crate::app_scale::own_area(target, crate::app_scale::of(&root));
+            target.loc = sub(target.loc, get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())));
         } else {
             let map = layer_map_for_output(&self.output);
             if let Some(l) = map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL)
@@ -970,7 +977,7 @@ impl Comp {
         }
         // And the client has the input now, not only a moment ago.
         let has = |f: Option<WlSurface>| f.and_then(|f| f.client()).is_some_and(|c| c.id() == client);
-        if !(holds_grab || has(keyboard.current_focus()) || has(pointer.current_focus())) {
+        if !(holds_grab || has(keyboard.current_focus()) || has(pointer.current_focus().map(|f| f.0))) {
             return Err("the client has neither the keyboard nor the pointer");
         }
         if keyboard.is_grabbed() && !(holds_grab || keyboard.has_grab(serial)) {
@@ -1010,7 +1017,7 @@ impl Comp {
             client.as_ref().is_none_or(|c| !self.client_stuck(c)),
             who(keyboard.current_focus()),
             keyboard.is_grabbed(),
-            who(pointer.current_focus()),
+            who(pointer.current_focus().map(|f| f.0)),
             pointer.is_grabbed(),
             window.map_or("none (not mapped, or a layer surface's)".to_string(), |w| format!(
                 "{} mapped {} mode {:?}",
@@ -1472,7 +1479,7 @@ impl Comp {
         // (mode.rs), and only if the press is delivered to it.
         let hit = if pressed && !grabbed { self.surface_under(pos).map(|(s, _)| s) } else { None };
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        let target = pointer.current_focus();
+        let target = pointer.current_focus().map(|f| f.0);
         if pressed {
             self.note_input(serial, target.as_ref());
         }
@@ -1606,14 +1613,14 @@ impl Comp {
         }
         let moved = std::mem::take(&mut self.pointer_moved);
         self.pointer_recheck = false;
-        if moved || self.surface_under(pointer.current_location()).map(|(s, _)| s) != pointer.current_focus() {
+        if moved || self.surface_under(pointer.current_location()).map(|(s, _)| s) != pointer.current_focus().map(|f| f.0) {
             self.refresh_pointer_focus();
         }
     }
 
     /// The pointer moved to `pos`.
     pub fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
-        let under = self.surface_under(pos);
+        let under = self.surface_under(pos).map(|(s, p)| (s.into(), p));
         let pointer = self.seat.get_pointer().unwrap();
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
@@ -1739,6 +1746,7 @@ pub const FIT_MARGIN: i32 = 8;
 fn fit_acked(w: &Window, tl: &ToplevelSurface, acked: PendingSize) {
     let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return };
     let Some((fit, before)) = d.borrow().fit else { return };
+    let fit = crate::app_scale::ask(tl, fit);
     let pending = tl.with_pending_state(|s| s.size);
     if pending != Some(fit) {
         d.borrow_mut().fit = None;
@@ -1794,6 +1802,9 @@ pub struct ClientState {
     /// The client has bound the painter's global, once in its life
     /// (painter.rs: a second bind is a protocol error).
     pub painter_bound: AtomicBool,
+    /// How much smaller than it draws itself the client is shown
+    /// (app_scale.rs).
+    pub factor: crate::app_scale::Factor,
 }
 
 impl ClientData for ClientState {
@@ -1921,7 +1932,8 @@ impl Comp {
         if let Some(size) = fit
             && let Some(tl) = window.toplevel()
         {
-            let before = tl.with_pending_state(|s| s.size.replace(size));
+            let own = crate::app_scale::ask(tl, size);
+            let before = tl.with_pending_state(|s| s.size.replace(own));
             if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
                 d.borrow_mut().fit = Some((size, before));
             }
@@ -2108,7 +2120,7 @@ impl Comp {
     pub fn refresh_pointer_focus(&mut self) {
         let pointer = self.seat.get_pointer().unwrap();
         let pos = pointer.current_location();
-        let under = self.surface_under(pos);
+        let under = self.surface_under(pos).map(|(s, p)| (s.into(), p));
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let time = smithay::backend::input::InputTime::now();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
@@ -2178,7 +2190,7 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
             states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
         if !sent {
-            let bounds = state.first_bounds(toplevel);
+            let bounds = crate::app_scale::ask_within(toplevel, state.first_bounds(toplevel));
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
             toplevel.send_configure();
         }
@@ -2285,7 +2297,7 @@ impl XdgShellHandler for Comp {
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output: the same
         // as at its first configure (`first_bounds`).
-        let bounds = self.first_bounds(&surface);
+        let bounds = crate::app_scale::ask_within(&surface, self.first_bounds(&surface));
         surface.with_pending_state(|s| {
             s.bounds = Some(bounds);
             s.decoration_mode = Some(DecorationMode::ClientSide);
@@ -2303,6 +2315,7 @@ impl XdgShellHandler for Comp {
 
     /// The focused window's app id goes to the shell's pieces (feed.rs).
     fn app_id_changed(&mut self, surface: ToplevelSurface) {
+        self.trial_app_scale(&surface);
         self.feed_changed(surface.wl_surface());
     }
 
@@ -2599,7 +2612,8 @@ impl FractionalScaleHandler for Comp {
 
 impl SeatHandler for Comp {
     type KeyboardFocus = WlSurface;
-    type PointerFocus = WlSurface;
+    /// Sent what happens in its app's points (app_scale.rs).
+    type PointerFocus = crate::app_scale::Under;
     type TouchFocus = WlSurface;
 
     fn seat_state(&mut self) -> &mut SeatState<Comp> {
@@ -2653,7 +2667,7 @@ impl WaylandDndGrabHandler for Comp {
     fn dnd_requested<S: Source>(&mut self, source: S, icon: Option<WlSurface>, seat: Seat<Self>, serial: Serial, type_: GrabType) {
         // The icon is told the scale, now and at a change (scale.rs).
         if let Some(i) = &icon {
-            self.tell_scale_tree(i, self.draw_scale());
+            self.tell_scale_tree(i, self.draw_scale() * crate::app_scale::of(i));
         }
         self.drag_icon = icon;
         match type_ {
