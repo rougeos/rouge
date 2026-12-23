@@ -80,6 +80,17 @@ where an app finds them by walking up from its own folder. So:
 - What the framework lacks is asked of it as a task in the `kit` area, not worked around in the
   app.
 
+**Where it keeps its files.** `appFolders()` of `@rouge-kit/system` gives the app its own `data`,
+`cache` and `temporary` folders ([its README](../packages/system/README.md#the-apps-own-folders)). An app
+never puts such a path together from its id, and goes on with memory alone where there is no cache.
+
+**What it starts.** Two kinds of program, and they get different folders:
+
+- **A tool for the app's own work** (`git`, a converter, a helper of its own) is part of that work: started
+  with Node's `child_process`, it inherits the app's folders.
+- **Another app** is never started that way: it would write its files into this app's folders. It is
+  opened through the framework or the service manager, which give it the session's own.
+
 ## Running it
 
 **On Linux** (the workflow's container, the remote machine, a build machine): `npm start` and
@@ -158,7 +169,8 @@ What the folder holds is in the proposal's
 
 **Not there yet for an installed app:**
 
-- A click on its icon while it is open does nothing: its window does not come to the front (T661).
+- A click on its icon while it is open reaches the open app, as an activate (T661). On the image this is
+  still to be tried, and the window coming to the front waits for T511.
 - It always starts with its window, even one that declares `runsWithoutWindow`.
 - It carries no version that a store can show: that comes with publishing.
 

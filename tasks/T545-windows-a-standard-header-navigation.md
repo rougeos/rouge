@@ -5,7 +5,8 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:23Z
+updated: 2026-12-23T11:31Z
+waiting: the owner
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: the looks, scrolled (compare); Header navigation: under the header (compare)
 ---
 
@@ -48,6 +49,15 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 - 2026-12-23T11:22Z agent, state: working on it: a button in the window's toolbar above the sidebar, and Messages with the same header
 - 2026-12-23T11:23Z owner: Also: make sure to use our standard springs that the other agent has been working on for animations.
 - 2026-12-23T11:23Z agent, state: seen
+- 2026-12-23T11:27Z agent, iteration 4: The window now has a button in its toolbar above the sidebar, and the same header is in Messages
+  - You had asked for the button before and I misread it as the settings panel. Sorry for the extra round.
+  - It opens on a new look, On the Toolbar's Line: the 16 pt title and Back are centered exactly on the line of the window's lights and the button. Back has no fill there, because a filled one would sit 2 pt from the card's top.
+  - Iteration 3's look is still there as Below It: with the button beside it, its title sits 12 pt under the toolbar's line. That is why I no longer propose it.
+  - App, at the top of the panel, switches between Settings and Messages and keeps your values. Messages has no Back, so those controls change nothing there. "The looks, scrolled" shows the five looks in both apps.
+  - Two new controls under Header: Toolbar's Line or Its Own Middle, and Back Filled or Back Plain.
+  - Springs: with the title in the page, the small title now comes and goes in the header on the standard Appear spring. A change of title uses our cross-fade, already a 0.25 s spring with no bounce here; it leaves in 0.25 s where the standard says 0.2 s. That belongs to the shared component, so I am passing it to the coordinator.
+  - Close the preview and open it again.
+  - your turn: should the title sit on the toolbar's line, or below it with more room? Then its size, and what is under the header.
 
 ## Done when
 
@@ -100,3 +110,17 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - "This is good. Thank you for all the controls. But before I can make decisions, I asked you to add a button in the toolbar, above the sidebar, so that I can see how this now header component aligns with toolbars."
   - "Also add an example of the Messages app since it will be using the same header."
   - I had read "controls in the toolbar to the left of the content" as the panel of settings; it meant a control in the window's own toolbar. Settled: the header is one component that Messages uses too.
+- 2026-12-23T11:24Z The owner, 2026-12-23 11:23Z, in their words: "Also: make sure to use our standard springs that the other agent has been working on for animations."
+  - That is the motion standard, T291 and D229 (kit/docs/motion.md).
+- 2026-12-23T11:27Z Iteration 4 posted (commit d97b1081e): a toolbar button above the sidebar, the same header in Messages, the header's motion on the standard springs.
+  - New proposed look: 16 pt title on the toolbar's line in a 40 pt header, Back with no fill. In the rendered tree the toolbar's button, Back and the title all center on y = 26.
+  - Messages prototype: one optional prop, headerLook. Without it, its four canvas entries render byte for byte as before, light and dark.
+  - Checked: tsc clean; the three entries rendered light and dark with no failure, and the pictures looked at, but for "under the header" in dark and the first two looks in dark.
+  - Not checked: anything in a live window (scrolling, the springs in motion, clicks, keys). No test suite was run.
+  - CrossFade is not on the motion standard yet: it leaves in 0.25 s, not 0.2 s, and its animated box has a bounce of 0.15 (the header does not use that box). Passed to the coordinator.
+- 2026-12-23T11:27Z The dark pictures the last entry left out ("under the header", and the first two looks) are now looked at too: nothing to fix.
+- 2026-12-23T11:28Z Correction: the off-screen picture of "the looks, scrolled" is cut at about 1,100 pt, so Heading and In the Page had not been looked at in light when iteration 4 was posted.
+  - Rendered on their own and looked at since: nothing to fix. From its code, the preview scrolls a tall entry, so all five looks can be reached there.
+- 2026-12-23T11:31Z The canvas fix for panning a zoomed page (T674) taken from main, commit 57ffd9f81, on the coordinator's word: four files of kit/apps/canvas/src, now the same as main's. Type check clean.
+  - No preview window was open to take it by hot reload; the next Open Preview starts with it.
+  - Before each iteration from now on: check whether main has a newer kit/apps/canvas/src, and take it the same way.

@@ -5,7 +5,7 @@ status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:16Z
+updated: 2026-12-23T12:26Z
 ---
 
 ## Goal
@@ -55,6 +55,7 @@ By reading: the check asks for a strip of the window and for the offset in turn.
 - 2026-12-23T10:30Z checked: Seen to fail with the hold made 0.4 s and 1.0 s, and to pass ten times pinned at 2 processors
 - 2026-12-23T10:30Z checked: The other timed checks of scroll_bar.py read for the same lean
 - 2026-12-23T11:16Z done
+- 2026-12-23T12:26Z No x86_64 run with the new check has finished since it landed: the last one that ran x86_64 (51318282845) still held the old check. The next ones to read are the joint runs in progress.
 
 ## Result
 

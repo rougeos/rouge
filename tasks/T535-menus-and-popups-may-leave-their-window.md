@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T10:58Z
+updated: 2026-12-23T11:23Z
 ---
 
 ## Goal
@@ -523,3 +523,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Confirmed: after the posted Command-W a press would have carried Command (20100000), and no longer after its release (20000000). With it let go, os.window.desktop and os.surface.desktop pass and the other app comes to the front. The red line was the check's fault, not the menu's.
   - Told the coordinator; the head is ready for the next joint run.
 - 2026-12-23T10:58Z On main: the second overlay of one commit opens in its popup (14317ef0b), and the macOS menus' check that no longer loses lines to a revealed desktop (4a651175). Full run on both architectures and macOS, every line read.
+- 2026-12-23T11:23Z The two macOS runs of today that stopped UNJUDGED at the press on the desktop (51305900998, 51311902604) were built from commits without 4a6511757, which is on main now. There the press on the desktop comes last, in an app of its own, so closing is judged before it. No further change is needed for that.
