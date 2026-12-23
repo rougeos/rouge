@@ -99,6 +99,13 @@ the panel uses this call.**
 gone. A signal that has already fired starts nothing. If the answer came just before the signal, the
 picture is the caller's: it looks at its signal before showing it, and releases what it does not show.
 
+**A helper that hangs.** Its limit of 10 s, from its start to the last byte taken, is kept by the
+helper itself; the kernel ends a decoder only by its processor time, so nothing outside ends one that
+sleeps. So the call has a limit of its own, **15 s**: the helper is killed and the answer is `failed`,
+or `canceled` if the signal had fired. The 5 s between are for a machine too busy to start the helper
+or to end it in time: a shorter margin would take the helper's own `outOfTime`, which says more, from
+the caller. At that limit the call does not wait for the helper's end, which may be what never comes.
+
 **How many at once** is the caller's to keep, for each process: one for each picture being looked at,
 which never waits, and two in the background for rows. The call holds no queue.
 
@@ -134,6 +141,7 @@ this step before it is installed that way.** A PDF there also waits for Poppler 
 | Each word, each field, each caller's mistake | A stand-in helper, in Node, on every platform |
 | A line too long, no JSON, another protocol, a size larger than asked, a byte too few, a byte too many, output that never ends, a status of 1 after good pixels: all `failed`, and no picture is left held | The stand-in |
 | Canceled before the start, in the line, in the pixels: `canceled`, and only once the child has gone | The stand-in, slow to end |
+| A helper that never answers, stops in the middle or never ends; a process it leaves behind that keeps the output open: given up at our limit, and no caller waits for good | The stand-in |
 | Two calls on one open file, in turn and at once, and one on a file already read to its end: the same picture | The real helper |
 | One panel, twenty quick changes: never two helpers that both go on, the last item shown, no file left open | The real helper |
 | A file changed during one decode, and during both | The stand-in |

@@ -219,6 +219,44 @@ for (const [when, steps] of Object.entries({
   });
 }
 
+for (const [when, steps] of Object.entries({
+  "never answers": [["wait", 60_000]],
+  "stops in its pixels": [line(), ["bytes", 50], ["wait", 60_000]],
+  "sends all and never ends": [line(), PIXELS, ["wait", 60_000]],
+})) {
+  test(`a helper that ${when} is given up: failed, and it is ended`, async (t) => {
+    const { file, runs } = await script(t, ...steps);
+    const from = performance.now();
+    const { result, said } = await logged(t, () => readWith(STAND_IN, ask(file), 1500));
+    const ms = performance.now() - from;
+    assert.deepEqual(result, { kind: "failed" });
+    assert.match(said, /had not ended after 1\.5 s/);
+    assert.ok(ms >= 1490, `not before its time (${ms} ms)`);
+    await until(() => !isRunning(runs()[0].pid));
+    assert.equal(held.count, 0);
+  });
+}
+
+test("a canceled call does not wait for good either, for a process that keeps the output open", async (t) => {
+  const { file, runs } = await script(t, ["leave"], ["wait", 60_000]);
+  const showing = new AbortController();
+  const answer = readWith(STAND_IN, ask(file, { signal: showing.signal }), 2000);
+  await until(() => runs().length === 2);
+  t.after(() => process.kill(runs()[1].pid, "SIGKILL"));
+  showing.abort();
+  assert.deepEqual(await answer, { kind: "canceled" });
+  assert.ok(!isRunning(runs()[0].pid));
+});
+
+test("an answer in time leaves no timer: the process can end", async (t) => {
+  const { file } = await script(t, line(), PIXELS);
+  const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
+  const before = timers();
+  const { image } = await readWith(STAND_IN, ask(file));
+  assert.equal(timers(), before);
+  image.release();
+});
+
 test("twenty quick changes: each is ended by the next, and the last is shown", async (t) => {
   const slow = await script(t, ["wait", 60_000]);
   const last = await script(t, line(), PIXELS);

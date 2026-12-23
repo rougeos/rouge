@@ -38,15 +38,22 @@ const MAX_LINE = 1024;
 const MAX_SIDE = 8192;
 const MAX_BYTES = 128 * 1024 * 1024;
 
+/** When a helper that has not ended is given up. It ends itself 10 s after its start at the latest,
+ *  the last byte taken included; the rest is for a machine too busy to start or to end it in time.
+ *  Only a fault of the helper's own comes this far. */
+const GIVEN_UP_MS = 15_000;
+
 /** Reads with the helper at `path`. `onFailed` is told why an answer is `failed`; the words never
- *  name the file, which nobody has told the helper or this. */
-export async function readPixels(path: string, request: PictureRequest, onFailed: (why: string) => void): Promise<PixelsResult> {
+ *  name the file, which nobody has told the helper or this. `givenUpMs` is for the tests. */
+export async function readPixels(
+  path: string, request: PictureRequest, onFailed: (why: string) => void, givenUpMs = GIVEN_UP_MS,
+): Promise<PixelsResult> {
   const asked = askedOf(request);
   const { signal } = request;
   if (signal.aborted) {
     return { kind: "canceled" };
   }
-  const answer = await run(path, request, asked);
+  const answer = await run(path, request, asked, givenUpMs);
   if (signal.aborted) {
     return { kind: "canceled" };
   }
@@ -61,8 +68,9 @@ export async function readPixels(path: string, request: PictureRequest, onFailed
   }
 }
 
-/** Starts the helper and reads its answer. Settles once it has gone, and its output with it. */
-function run(path: string, request: PictureRequest, asked: Asked): Promise<Answer> {
+/** Starts the helper and reads its answer. Settles once it has gone, and its output with it; or when
+ *  it is given up, so that no fault of the helper's leaves a caller waiting for good. */
+function run(path: string, request: PictureRequest, asked: Asked, givenUpMs: number): Promise<Answer> {
   const { file, signal, isBackground } = request;
   const args = [
     asked.isExact ? "--fill" : "--fit", `${asked.width}x${asked.height}`,
@@ -82,9 +90,16 @@ function run(path: string, request: PictureRequest, asked: Asked): Promise<Answe
       child.kill("SIGKILL");
     };
     const settle = (answer: Answer) => {
+      clearTimeout(limit);
       signal.removeEventListener("abort", end);
       resolve(answer);
     };
+    const limit = setTimeout(() => {
+      // Not waiting for its end, which may be what does not come.
+      end();
+      child.stdout.destroy();
+      settle({ kind: "broken", why: `it had not ended after ${givenUpMs / 1000} s` });
+    }, givenUpMs);
     const reader = answerReader(asked);
     signal.addEventListener("abort", end, { once: true });
     child.on("error", error => {
