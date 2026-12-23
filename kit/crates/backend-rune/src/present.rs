@@ -24,6 +24,10 @@ struct Waiting {
     batch: u64,
     /// The first frame drawn after the request was queued: the one that carries it.
     frame: Option<u64>,
+    /// What the window's frames came to since, for a request nothing answers (`unanswered`):
+    /// how many were drawn, and the others by what kept them from it.
+    drawn: u32,
+    undrawn: Vec<(String, u32)>,
     reply: mpsc::Sender<Value>,
 }
 
@@ -35,12 +39,37 @@ pub(crate) fn applied(seq: u64) {
     LAST_BATCH.store(seq, Ordering::Relaxed);
 }
 
-/// A frame was drawn (lib.rs's frame hook): it carries every request still without a frame.
-pub(crate) fn frame_drawn(seq: u64) {
+/// A frame ended (lib.rs's frame hook). A drawn one carries every request still without a frame.
+pub(crate) fn frame_ended(f: &rune::FrameEncoded) {
     let mut w = WAITING.lock().unwrap();
-    for r in w.iter_mut().filter(|r| r.frame.is_none()) {
-        r.frame = Some(seq);
+    for r in w.iter_mut() {
+        if f.outcome() == rune::FrameOutcome::Drawn {
+            r.frame.get_or_insert(f.seq());
+            r.drawn += 1;
+            continue;
+        }
+        let why = f.skipped().map_or_else(|| "unchanged".to_string(), |s| format!("skipped: {s:?}"));
+        match r.undrawn.iter_mut().find(|(w, _)| *w == why) {
+            Some((_, n)) => *n += 1,
+            None => r.undrawn.push((why, 1)),
+        }
     }
+}
+
+/// Why a request got no answer, as far as the window's frames tell: none came, they were not
+/// drawn, or one was drawn and the display system never confirmed it.
+fn unanswered(r: Option<Waiting>, timeout_s: f64) -> String {
+    let mut said = format!("no frame was shown within {timeout_s} s");
+    let Some(r) = r else { return said };
+    match r.frame {
+        Some(seq) => said += &format!("; frame {seq} was drawn for it and never confirmed ({} drawn since)", r.drawn),
+        None if r.undrawn.is_empty() => said += "; the window came to no frame at all",
+        None => said += "; no frame was drawn",
+    }
+    for (why, n) in &r.undrawn {
+        said += &format!("; {n} {why}");
+    }
+    said
 }
 
 fn answer(id: u64, outcome: rune::PresentedOutcome) {
@@ -66,15 +95,17 @@ pub(crate) fn request(timeout_s: f64) -> Result<Value, String> {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let (reply, rx) = mpsc::channel();
     h.update_if(move |_host: &mut crate::view::Host, tx: &mut rune::Tx| {
-        WAITING.lock().unwrap().push(Waiting { id, batch: LAST_BATCH.load(Ordering::Relaxed), frame: None, reply });
+        WAITING.lock().unwrap().push(Waiting { id, batch: LAST_BATCH.load(Ordering::Relaxed), frame: None, drawn: 0, undrawn: Vec::new(), reply });
         tx.after_presented(move |_h: &mut crate::view::Host, outcome, _tx: &mut rune::Tx| answer(id, outcome));
         // Drawn even with nothing changed: the renderer draws a frame that carries a request
         // to report its presentation.
         true
     });
     let got = rx.recv_timeout(Duration::from_secs_f64(timeout_s));
-    if got.is_err() {
-        WAITING.lock().unwrap().retain(|r| r.id != id);
-    }
-    got.map_err(|_| format!("no frame was shown within {timeout_s} s"))
+    got.map_err(|_| {
+        let mut w = WAITING.lock().unwrap();
+        let r = w.iter().position(|r| r.id == id).map(|i| w.remove(i));
+        drop(w);
+        unanswered(r, timeout_s)
+    })
 }
