@@ -1870,6 +1870,7 @@ impl CompositorHandler for Comp {
     }
 
     fn commit(&mut self, surface: &WlSurface) {
+        crate::damage::bound(surface);
         smithay::backend::renderer::utils::on_commit_buffer_handler::<Self>(surface);
         self.cursor_commit(surface);
         // (Sent only if it changed since the surface was last told.)

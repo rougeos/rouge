@@ -1181,9 +1181,11 @@ What a client can and cannot do today:
   nothing, and a frame with nothing to draw is paced at the output's rate. What is not bounded:
   the number of objects a client creates (surfaces, subsurfaces, buffers, popups) and the memory
   they hold; per-client quotas are a later stage. A window's subsurfaces cost linear work a frame
-  (T377, T563: 6,000 opaque ones stacked over a rounded corner draw within twice the time of the same in the
-  middle of the window). Each commit walks the windows' list and the popups' list,
-  so a client with thousands of windows makes every commit slower (not measured).
+  (T377, T563: 6,000 opaque ones stacked over a rounded corner draw within twice the time of the
+  same in the middle of the window; one wholly behind an opaque one of its window is left out of
+  the scene). Each commit walks the windows' list and the popups' list, so a client with
+  thousands of windows makes every commit slower (not measured).
+  - The lists a surface sends are bounded (`src/damage.rs`).
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused

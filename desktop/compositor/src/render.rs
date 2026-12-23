@@ -1782,14 +1782,25 @@ fn window_framed<R>(
             // already holds, and at most `HIDDEN_MAX` (past that, a surface
             // is cut where it is seen, as if nothing were in front of it:
             // its edge a little too opaque, never a wrong picture), so the
-            // work stays linear in the number of surfaces.
+            // work stays linear in the number of surfaces. One wholly behind
+            // an opaque rectangle of one in front (`whole`, as short) shows
+            // nothing, in the squares or out of them, and is left out: the
+            // library passes over it only out of the squares.
             let squares = clip.squares();
             let mut opaque: Vec<Rectangle<i32, Physical>> = Vec::new();
+            let mut whole: Vec<Rectangle<i32, Physical>> = Vec::new();
             for e in tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, cut)) {
+                let geo = e.geometry(Scale::from(scale));
+                if whole.iter().any(|w| w.contains_rect(geo)) {
+                    continue;
+                }
                 let hidden = opaque.clone();
-                let at = e.geometry(Scale::from(scale)).loc;
+                let at = geo.loc;
                 for o in e.opaque_regions(Scale::from(scale)) {
                     let o = Rectangle::new((o.loc.x.saturating_add(at.x), o.loc.y.saturating_add(at.y)).into(), o.size);
+                    if whole.len() < HIDDEN_MAX {
+                        whole.push(o);
+                    }
                     for part in squares.iter().filter_map(|s| s.intersection(o)) {
                         if opaque.len() < HIDDEN_MAX && !opaque.iter().any(|h| h.contains_rect(part)) {
                             opaque.push(part);

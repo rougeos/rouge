@@ -8,6 +8,7 @@ mod clients;
 mod control;
 mod corners;
 mod cursor;
+mod damage;
 mod decorations;
 mod display_props;
 mod feed;

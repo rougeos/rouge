@@ -6609,7 +6609,10 @@ def scale_follow(renderer, target, work):
                     faults.append(f"not moved by (7, 5) from {before}: at {(w['x'], w['y'])}")
                 q(ctl, {"cmd": "test_motion", "x": (PX[0] - 4) / scale, "y": (PX[1] - 4) / scale})
                 rows = stable(ctl)
-                box = content_box(rows, int((w["x"] + 100) * scale), int((w["y"] + 50) * scale)) if rows else None
+                if not rows:
+                    faults.append(f"{(w['x'], w['y'])}: no picture that stays the same within 8 s")
+                    continue
+                box = content_box(rows, int((w["x"] + 100) * scale), int((w["y"] + 50) * scale))
                 if not box:
                     faults.append(f"{(w['x'], w['y'])}: no content")
                     continue
@@ -9122,25 +9125,69 @@ def corners_review(renderer, target, work):
         finally:
             finish(comp, log, probes)
 
+    # A surface wholly behind an opaque one of its own window is left out of
+    # the scene (T563). It is still sent its frame callbacks, at the pace of
+    # any covered one (one a second), and is there in the next frame when what
+    # hid it goes. And what a client says of a surface that is not opaque
+    # changes nothing outside its own window: not beside it, nor in the
+    # corner past the curve.
+    comp, ctl, cenv, log = comp_at(1)
+    probes = []
+    try:
+        opened(ctl, cenv, "toplevel 420 320 aa5533", probes)
+        pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+        made = [pr("subsurfaces 1 0 0 12 12 22aa22"), pr("subsurfaces 1 0 0 40 40 aa2222")]
+        settled(ctl)
+        w = byid(ctl, i)
+        at = (w["x"] + 9, w["y"] + 9)
+        top = pixel(settled(ctl), *at)
+        slow = pr("child-frames 0 3200")
+        f0 = frames(ctl)
+        pr("child-hide 1")
+        wait_for(lambda: frames(ctl) > f0, 3)
+        under = pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], *at)
+        drew = frames(ctl) - f0
+        fast = pr("child-frames 0 1000")
+        n_slow, n_fast = int(slow.split()[1]), int(fast.split()[1])
+        check(made == ["ok 1", "ok 2"] and close(top, (0xaa, 0x22, 0x22)) and 2 <= n_slow <= 5 and close(under, (0x22, 0xaa, 0x22)) and drew == 1 and n_fast >= 10,
+              f"{renderer}: a surface behind an opaque one at a corner: {top} seen, {n_slow} callbacks in 3.2 s (one a second); the other gone, {under} after {drew} frame(s) (want 1), "
+              f"then {n_fast} callbacks in 1 s (T563 left out)")
+        pr("subsurfaces 1 0 0 40 40 60ffffff")
+        true = settled(ctl)
+        pr("child-claim 2 40 40 60ffffff")
+        false = settled(ctl)
+        w = byid(ctl, i)
+        x0, y0, x1, y1 = w["x"], w["y"], w["x"] + 300, w["y"] + 200
+        out = [(x, y) for y in range(len(true)) for x in range(len(true[0]) // 4)
+               if not (x0 <= x < x1 and y0 <= y < y1) or (x, y) == (x0, y0)]
+        off = [p for p in out if pixel(true, *p) != pixel(false, *p)]
+        inside = pixel(true, *at) != pixel(false, *at)
+        check(not off and inside, f"{renderer}: a surface that says it is opaque and is not: {len(off)} pixels outside its window changed (want 0) {off[:3]}, "
+                                  f"its own window's changed: {inside} (T563 false claim)")
+    finally:
+        finish(comp, log, probes)
+
     # A client's lever (the coordinator's reading): many opaque
     # subsurfaces stacked over one corner cost no more than the same
-    # stacked in the middle of the window. The two medians are taken in
-    # the same step, one after the other; on the remote build machine
-    # the middle one was 4.23 to 4.32 ms over three runs, and the corner
-    # one 17.34 before the bound and 5.50 after: the bound (twice, plus
-    # 1 ms) sits well between. Judged only when neither measure ran on
+    # stacked in the middle of the window, nor do larger ones that reach
+    # past it. The medians are taken in the same step, one after the
+    # other; on the remote build machine (OpenGL ES) the middle one was 4.23
+    # to 4.32 ms over three runs, and the corner one 17.34 before the bound
+    # and 5.50 after; on a hosted runner (pixman) 6.43 and 15.76 before a
+    # surface wholly behind an opaque one of its window was left out of
+    # the scene (T563). Judged only when no measure ran on
     # a loaded machine (fewer than one free core, or waiting for a
     # processor more than a tenth of the time); otherwise UNJUDGED,
     # which is not a pass. Not by `frame_verdict`: load on the first
     # measure would make the second look good.
     N = 6000
     times, load = {}, []
-    for where, (x, y) in (("in the middle", (146, 96)), ("over a corner", (0, 0))):
+    for where, x, y, side in (("in the middle", 146, 96, 8), ("over a corner", 0, 0, 8), ("past a corner", 0, 0, 40)):
         comp, ctl, cenv, log = comp_at(1)
         probes = []
         try:
             pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
-            made = pr(f"subsurfaces {N} {x} {y} 8 8")
+            made = pr(f"subsurfaces {N} {x} {y} {side} {side}")
             settled(ctl)
             ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
             a = cpu_sample(comp.pid)
@@ -9151,16 +9198,16 @@ def corners_review(renderer, target, work):
             times[where] = (made, ms[len(ms) // 2])
         finally:
             finish(comp, log, probes)
-    (mm, mid), (mc, cor) = times["in the middle"], times["over a corner"]
+    (mm, mid), (mc, cor), (mp, past) = (times[w] for w in ("in the middle", "over a corner", "past a corner"))
     seen = (f"{N} opaque 8x8 subsurfaces stacked in the middle of a window ({mm}): a frame drawn whole {mid:.2f} ms (median of 30); "
-            f"over its corner ({mc}): {cor:.2f} ms; free cores and time waited, middle then corner: "
+            f"over its corner ({mc}): {cor:.2f} ms; 40x40 ones over it and past it ({mp}): {past:.2f} ms; free cores and time waited, in that order: "
             + ", ".join(f"{free:.1f} and {100 * waited:.0f}%" for free, waited in load))
     print(f"MEASURE {renderer}: {seen} (T377 overlap bound)", flush=True)
-    check(mm == mc == f"ok {N}", f"{renderer}: {N} subsurfaces made each time: {mm}, {mc} (T377 overlap bound)")
+    check(mm == mc == mp == f"ok {N}", f"{renderer}: {N} subsurfaces made each time: {mm}, {mc}, {mp} (T377 overlap bound)")
     if any(free < 1.0 or waited > 0.1 for free, waited in load):
         print(f"UNJUDGED {renderer}: not judged, the machine is loaded: {seen} (T377 overlap bound)", flush=True)
     else:
-        check(cor <= 2 * mid + 1, f"{renderer}: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
+        check(max(cor, past) <= 2 * mid + 1, f"{renderer}: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
 
     # Damage: a radius flip, and a resize step.
     comp, ctl, cenv, log = comp_at(1)
@@ -12521,9 +12568,42 @@ def materials(renderer, target, work):
             time.sleep(0.2)
             now, s1 = window(), stats()
             off = sum(1 for a, b in zip(was, now) if not close(a, b, 1))
-            check(said == "ok" and drew and off == 0 and s1["blurs"] == s0["blurs"],
+            check(said.startswith("ok") and drew and off == 0 and s1["blurs"] == s0["blurs"],
                   f"{name}: 65 small separate damages over a material: {off} pixels of the window changed (want 0), {s1['blurs'] - s0['blurs']} blurs made (want 0), "
                   f"a frame drawn {bool(drew)} (pieces)")
+            pr.close()
+            probes.remove(pr)
+            # The lists a surface sends are bounded (damage.rs): 64 rectangles
+            # of damage are kept as they are, more become their box; also those
+            # of commits with no buffer, which add up. Judged by the pixels
+            # drawn again.
+            pr, wid = new(f"toplevel 420 420 {LIGHT}")
+            pr("frame 500")
+            time.sleep(0.3)
+
+            def again(cmd):
+                p0 = ask(ctl, {"cmd": "frames"})["frames"]
+                said = pr(cmd)
+                wait_for(lambda: frames(ctl) > p0["drawn"], 3)
+                time.sleep(0.2)
+                f = ask(ctl, {"cmd": "frames"})["frames"]
+                return said, f["damaged_px"] - p0["damaged_px"], f["drawn"] - p0["drawn"]
+            was = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            few, many, kept = again("damages 60 2 4"), again("damages 1000 2 4"), again("damages-kept 5 60 2 4")
+            same = was == png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            # 105 across: 60 in one row; 1,000 in 10 rows; 300 in 3. (60, not
+            # 64: the client's own frame has left one that waits.)
+            check(few[0].startswith("ok") and few[1] == 60 * 4 and many[1] >= 418 * 38 and kept[1] >= 418 * 10 and same,
+                  f"{name}: damage of one surface: 60 pieces draw {few[1]} pixels again (want 240), 1000 of them {many[1]} (want their box, 15884), "
+                  f"300 over five commits with no buffer {kept[1]} (want their box, 4180), the picture the same {same} (bounded)")
+            # And its opaque region: 64 rectangles are kept, one more and there
+            # is none (it only says what need not be drawn behind).
+            said = [pr("regions opaque 64 2 4 1")]
+            kept = byid(wid)["opaque"]
+            said.append(pr("regions opaque 65 2 4 1"))
+            check(all(s.startswith("ok") for s in said) and kept is not None and len(kept) == 64 and byid(wid)["opaque"] is None,
+                  f"{name}: an opaque region of 64 rectangles is kept ({None if kept is None else len(kept)}), one of 65 is none "
+                  f"({None if byid(wid)['opaque'] is None else len(byid(wid)['opaque'])}) (bounded, opaque)")
             pr.close()
             probes.remove(pr)
             # The same, with a material between the two that reads it for its

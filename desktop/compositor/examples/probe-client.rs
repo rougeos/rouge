@@ -56,6 +56,9 @@
 //!   toggle-maximize N                            N requests, maximize and unmaximize in turn, then the configures that came
 //!   geometry X Y W H                             set_window_geometry and commit; "ok" or "dead ..."
 //!   subsurface X Y W H / subsurface-size W H     a desynchronized child; its new size, its commit only
+//!   child-frames K MS / child-hide K             of `subsurfaces`, the K-th: frame callbacks asked one after
+//!   / child-claim K W H AARRGGBB                 the other for MS, "done N"; its picture taken away; drawn
+//!                                                again and said to be opaque, whatever its color is
 //!   retoplevel [mapped]                          a new xdg_toplevel on the same surface, mapped (mapped:
 //!                                                the old one destroyed while still shown)
 //!   (a color of eight hex digits, AARRGGBB with AA not 0: a translucent ARGB buffer; 01RRGGBB:
@@ -207,7 +210,11 @@
 //!                                                with the last button serial: "ok"
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
 //!                                                asking presentation feedback: "done D presented P ms T"
-//!   damages N SIDE STEP                          its picture again, with N separate damages of SIDE pixels
+//!   damages N SIDE STEP [FRAMES]                 its picture again, with N separate damages of SIDE pixels, one
+//!                                                every STEP; FRAMES times, each at the last one's callback: "ok ms T"
+//!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
+//!                                                separate rectangles of SIDE pixels, one every STEP: "ok ms T"
+//!   damages-kept COMMITS N SIDE STEP              COMMITS with N of them each and no buffer, then its picture
 //!   token last|release|enter|none|N              xdg-activation-v1: a token asked with the serial of the last
 //!                                                press, the last release or the last pointer enter, with none,
 //!                                                or with N, and the window's surface if there is one:
@@ -1084,6 +1091,52 @@ fn main() {
                     Err(e) => format!("dead {e}"),
                 }
             }
+            ["child-frames", k, ms] => {
+                // The K-th of `subsurfaces` asks a frame callback, and again
+                // each time one comes, for MS.
+                let wn = win.as_ref().unwrap();
+                let s = &wn.many[k.parse::<usize>().unwrap()].0;
+                let (d0, end) = (cx.state.done, Instant::now() + Duration::from_millis(ms.parse().unwrap()));
+                let mut asked = 0;
+                while Instant::now() < end {
+                    if cx.state.done - d0 == asked {
+                        s.frame(&cx.qh, ());
+                        s.commit();
+                        wn.surface.commit();
+                        asked += 1;
+                    }
+                    cx.dispatch_for(Duration::from_millis(5));
+                }
+                format!("done {}", cx.state.done - d0)
+            }
+            ["child-hide", k] => {
+                // The K-th of `subsurfaces` shows nothing from now on.
+                let wn = win.as_ref().unwrap();
+                let s = &wn.many[k.parse::<usize>().unwrap()].0;
+                s.attach(None, 0, 0);
+                s.commit();
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["child-claim", k, w, h, rgb] => {
+                // The K-th of `subsurfaces` drawn again, WxH in this color,
+                // and said to be opaque whatever the color is. (With a new
+                // buffer: the compositor reads the region when one comes.)
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let wn = win.as_ref().unwrap();
+                let s = &wn.many[k.parse::<usize>().unwrap()].0;
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(0, 0, w, h);
+                s.set_opaque_region(Some(&r));
+                let buf = cx.buffer(w, h, rgb);
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.commit();
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
             ["subsurface-size", w, h] => {
                 let (w, h): (i32, i32) = (w.parse().unwrap(), h.parse().unwrap());
                 let wn = win.as_ref().unwrap();
@@ -1499,7 +1552,7 @@ fn main() {
                 format!("presented {} discarded {}", cx.state.presented, cx.state.discarded)
             }
             ["frame", ms] => {
-                cx.dispatch_for(Duration::from_millis(50));
+                cx.told();
                 let wn = win.as_mut().unwrap();
                 let before = cx.state.done;
                 wn.surface.frame(&cx.qh, ());
@@ -1524,6 +1577,10 @@ fn main() {
                 let end = Instant::now() + Duration::from_millis(ms.parse().unwrap());
                 while cx.state.done == before && Instant::now() < end {
                     cx.dispatch_for(Duration::from_millis(20));
+                }
+                if cx.state.done == before {
+                    // Not drawn yet: the commit is with the compositor.
+                    cx.roundtrip();
                 }
                 format!("done {}", cx.state.done - before)
             }
@@ -1578,7 +1635,7 @@ fn main() {
                 "ok".into()
             }
             ["scale-told"] => {
-                cx.dispatch_for(Duration::from_millis(50));
+                cx.told();
                 format!("buffer {} fractional {}", cx.state.told_buffer, cx.state.told_fractional)
             }
             ["buffer-scale", n] => {
@@ -1611,22 +1668,78 @@ fn main() {
                     Err(e) => format!("dead ({e})"),
                 }
             }
-            ["damages", n, side, step] => {
+            ["damages", n, side, step, frames @ ..] => {
                 // The window's picture again, in a new buffer, with N
-                // separate damages of SIDE pixels, one every STEP.
+                // separate damages of SIDE pixels, one every STEP; FRAMES
+                // times, each when the last one's callback came.
                 let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
+                let frames: u32 = frames.first().map_or(1, |f| f.parse().unwrap());
                 let wn = win.as_ref().unwrap();
+                let bufs = [cx.buffer(wn.w, wn.h, wn.rgb), cx.buffer(wn.w, wn.h, wn.rgb)];
+                let across = (wn.w / step).max(1);
+                let start = Instant::now();
+                for f in 0..frames {
+                    let before = cx.state.done;
+                    wn.surface.attach(Some(&bufs[f as usize % 2]), 0, 0);
+                    for k in 0..n {
+                        wn.surface.damage_buffer(k % across * step, k / across * step, side, side);
+                    }
+                    wn.surface.frame(&cx.qh, ());
+                    wn.surface.commit();
+                    let end = Instant::now() + Duration::from_secs(5);
+                    while cx.state.done == before && Instant::now() < end {
+                        cx.dispatch_for(Duration::from_millis(2));
+                    }
+                }
+                format!("ok ms {}", start.elapsed().as_millis())
+            }
+            ["damages-kept", commits, n, side, step] => {
+                // COMMITS with N separate damages each and no new buffer,
+                // then one with the window's picture again.
+                let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
+                let commits: i32 = commits.parse().unwrap();
+                let wn = win.as_ref().unwrap();
+                let across = (wn.w / step).max(1);
+                for k in 0..n * commits {
+                    wn.surface.damage_buffer(k % across * step, k / across * step, side, side);
+                    if k % n == n - 1 {
+                        wn.surface.commit();
+                    }
+                }
                 let buf = cx.buffer(wn.w, wn.h, wn.rgb);
                 wn.surface.attach(Some(&buf), 0, 0);
-                let across = (wn.w / step).max(1);
-                for k in 0..n {
-                    wn.surface.damage_buffer(k % across * step, k / across * step, side, side);
-                }
                 wn.surface.commit();
                 match cx.queue.roundtrip(&mut cx.state) {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead ({e})"),
                 }
+            }
+            ["regions", "opaque", n, side, step, frames] => {
+                // FRAMES commits of its picture, each with an opaque region
+                // of N separate rectangles of SIDE.
+                let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
+                let wn = win.as_ref().unwrap();
+                let bufs = [cx.buffer(wn.w, wn.h, wn.rgb), cx.buffer(wn.w, wn.h, wn.rgb)];
+                let across = (wn.w / step).max(1);
+                let start = Instant::now();
+                for f in 0..frames.parse::<usize>().unwrap() {
+                    let before = cx.state.done;
+                    let region = cx.compositor.create_region(&cx.qh, ());
+                    for k in 0..n {
+                        region.add(k % across * step, k / across * step, side, side);
+                    }
+                    wn.surface.set_opaque_region(Some(&region));
+                    region.destroy();
+                    wn.surface.attach(Some(&bufs[f % 2]), 0, 0);
+                    wn.surface.damage_buffer(0, 0, 1, 1);
+                    wn.surface.frame(&cx.qh, ());
+                    wn.surface.commit();
+                    let end = Instant::now() + Duration::from_secs(20);
+                    while cx.state.done == before && Instant::now() < end {
+                        cx.dispatch_for(Duration::from_millis(2));
+                    }
+                }
+                format!("ok ms {}", start.elapsed().as_millis())
             }
             ["rescale", n] => {
                 // The window drawn at buffer scale N, the same size in
@@ -1718,7 +1831,7 @@ fn main() {
                 format!("size {w} {h}")
             }
             ["redraw"] => {
-                cx.dispatch_for(Duration::from_millis(50));
+                cx.told();
                 let wn = win.as_mut().unwrap();
                 cx.draw(wn);
                 wn.surface.commit();
@@ -2302,6 +2415,14 @@ impl Ctx {
                 guard.read().ok();
             }
         }
+    }
+
+    /// What the compositor has told by now, a new scale or size, is in: a
+    /// moment for what is on its way, then its answer to a request of ours,
+    /// which comes after all it sent before, however late that is.
+    fn told(&mut self) {
+        self.dispatch_for(Duration::from_millis(50));
+        self.roundtrip();
     }
 
     /// An ARGB8888 buffer of these pixels (premultiplied, as wl_shm holds
