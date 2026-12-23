@@ -66,15 +66,25 @@ const Shadow = tiwi.view`
 `;
 
 const Clip = tiwi.view`
+  relative
   w-full
   h-full
   rounded-window
   corner-continuous
   overflow-hidden
+`;
+
+// The inside line, over the app: the library's frame draws its hairline on its own fill, so the
+// line's color is mixed with the window's body, not with what is behind the window. Dark's line
+// has its width again: a ring's color alone under `dark:` is dropped.
+const Line = tiwi.view`
+  absolute
+  inset-0
+  rounded-window
+  corner-continuous
 
   ${{
     edge: {
-      today: "",
       border: `
         ring-[0.5px]
         ring-line-2
@@ -82,6 +92,7 @@ const Clip = tiwi.view`
       double: `
         ring-[0.5px]
         ring-white/90
+        dark:ring-[0.5px]
         dark:ring-line-2
       `,
     },
@@ -97,7 +108,10 @@ export const EdgeWindow: FC<EdgeWindowProps> = props => {
 
   return (
     <Shadow $cast={`${edge}-${isActive ? "active" : "inactive"}`}>
-      <Clip $edge={edge}>{children}</Clip>
+      <Clip>
+        {children}
+        {edge === "today" ? undefined : <Line $edge={edge} />}
+      </Clip>
     </Shadow>
   );
 };
