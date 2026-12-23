@@ -26,7 +26,7 @@
 use kit_core::backend::{Behavior, GlideLaunch, PlatformBehavior, ScrollPhysics};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::{App, FontSmoothing, PopupMenuRequest, Tx, WindowEvent};
+use rune::{App, FontSmoothing, KeyboardDispatch, PointerDispatch, PopupMenuRequest, Tx, WindowEvent};
 #[cfg(target_os = "macos")]
 use rune::{GesturePhase, WheelDelta};
 
@@ -34,8 +34,20 @@ use crate::scroll_record;
 
 use crate::view::Host;
 
+/// A key, committed text and a press or release go to the app when they arrive, not with the
+/// window's next frame. While anything moves (a spinner, a scroll bar fading) that frame is up to
+/// a refresh away and leaves without the app's answer, which then goes in the one after (T908;
+/// docs/threads.md, "Input at once"). Drawing keeps the display's pace. Not on macOS yet: it has
+/// not been measured there.
+pub(crate) const INPUT_AT_ONCE: (KeyboardDispatch, PointerDispatch) = if cfg!(target_os = "macos") {
+    (KeyboardDispatch::Batched, PointerDispatch::Batched)
+} else {
+    (KeyboardDispatch::Immediate, PointerDispatch::Immediate)
+};
+
 pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     app = scrolling(app, p.scroll_physics);
+    app = app.keyboard_dispatch(INPUT_AT_ONCE.0).pointer_dispatch(INPUT_AT_ONCE.1);
     // A discrete input waits for the app's answer to the input before it (busy.rs, the input hold).
     if crate::busy::hold_on() {
         rune::set_input_hold(crate::busy::hold_verdict);
@@ -49,18 +61,24 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     if scroll_record::enabled() {
         app = app.on_frame_presented(scroll_record::presented).on_visibility(scroll_record::visibility);
     }
-    // Frames recorded for checks (rows.rs, `KIT_WATCH_DRAWN`) and for scrolling; the window's
-    // shape and its material told to our compositor after each frame (shape.rs, material.rs).
-    if scroll_record::enabled() || crate::rows::watches_drawn() || crate::shape::active() {
-        app = app.on_frame_drawn(|rt: &rune::Runtime<crate::view::Host>| {
+    // After each frame: where the fields' carets are (caret.rs). Frames recorded for checks
+    // (rows.rs, `KIT_WATCH_DRAWN`) and for scrolling; the window's shape and its material told to
+    // our compositor (shape.rs, material.rs): on Linux every window's, as one in the compositor's
+    // own frame may have something to tell later (shape.rs, `SAID_OFF`). One hook: a second one
+    // would replace it.
+    let is_watched = cfg!(target_os = "linux") || scroll_record::enabled() || crate::rows::watches_drawn();
+    app = app.on_frame_drawn(move |rt: &rune::Runtime<crate::view::Host>| {
+        crate::caret::drawn(rt);
+        if is_watched {
             scroll_record::frame(rt);
             crate::rows::frame_drawn(rt);
             crate::shape::frame_drawn();
             crate::material::frame_drawn();
-        });
-    }
-    // Just before a frame is handed over: the window's shape as that frame draws it (shape.rs).
-    if crate::shape::active() {
+        }
+    });
+    // Just before a frame is handed over: the window's shape as that frame draws it (shape.rs), for
+    // every window on Linux, as above.
+    if cfg!(target_os = "linux") {
         app = app.on_frame_stage(|e: &rune::FrameStageEvent| {
             if e.stage() == rune::FrameStage::Present && e.boundary() == rune::StageBoundary::Begin {
                 crate::shape::frame_ready();

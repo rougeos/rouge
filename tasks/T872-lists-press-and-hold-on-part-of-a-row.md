@@ -1,11 +1,11 @@
 ---
 id: T872
 title: Lists: press and hold on part of a row
-status: in-progress
+status: done
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:50Z
+updated: 2026-12-23T18:49Z
 ---
 
 ## Goal
@@ -22,9 +22,9 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
 
 ## Done when
 
-- [ ] A press held 500 ms on a cell of a template list's row calls the cell's onLongPress and not its onPress; a shorter press calls onPress only
-- [ ] A press that becomes a scroll or leaves the cell calls neither
-- [ ] A behaviour check covers the three cases, and kit/docs/lists.md and kit/docs/changes.md say so
+- [x] A press held 500 ms on a cell of a template list's row calls the cell's onLongPress and not its onPress; a shorter press calls onPress only
+- [x] A press that becomes a scroll or leaves the cell calls neither
+- [x] A behaviour check covers the three cases, and kit/docs/lists.md and kit/docs/changes.md say so
 
 ## Log
 
@@ -50,3 +50,17 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
 - 2026-12-23T16:50Z Third hosted job (gh-51383636235, a trial, the renderer's change built in): all eight `long-press` checks passed, three times of three. The held press came 0.507 to 0.511 s after the press.
   - The renderer's change is on the fork's work branch `in-pin-e` (978875d4), not in the pin yet.
   - The branch is at 081be6562. It waits for the coordinator's joint run with the new pin; until the pin moves, `.held`, `.held-only` and `.panel` fail on it.
+- 2026-12-23T17:14Z Main's batch of 2026-12-23 is merged (9ab882239, not compiled yet). It goes into the coordinator's joint tree with the renderer's next version, whose run is the one to land on.
+- 2026-12-23T18:31Z On main in cedc0cd57, with the renderer's version that has the change (f17fb003).
+  - Tree B's run (51398035679, job behaviour-1 on arm64): all eight `long-press` checks passed. The held press came 0.506 to 0.508 s after the press; the press that scrolled or left the cell called neither.
+  - x86_64 of that run is still going, and `long-press` has not been judged there before. I read it when it ends.
+  - As before: only the mouse's hold on Linux is tried. A finger's hold and macOS are not.
+- 2026-12-23T18:31Z checked: A press held 500 ms on a cell of a template list's row calls the cell's onLongPress and not its onPress; a shorter press calls onPress only
+- 2026-12-23T18:31Z checked: A press that becomes a scroll or leaves the cell calls neither
+- 2026-12-23T18:31Z checked: A behaviour check covers the three cases, and kit/docs/lists.md and kit/docs/changes.md say so
+- 2026-12-23T18:31Z done
+- 2026-12-23T18:49Z x86_64 of tree B's run (51398035679, behaviour-1): all eight `long-press` checks passed there too, and T874's eight `list-top` checks.
+
+## Result
+
+On main (cedc0cd57 and the renderer's pin): a press held on part of a row is an event of its own, after half a second. 8 of 8 checks. A finger's hold and macOS were not tried. Read in run 51398035679 on arm64 and macOS.

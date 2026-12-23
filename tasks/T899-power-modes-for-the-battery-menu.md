@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:51Z
+updated: 2026-12-23T17:31Z
 parent: T197
 ---
 
@@ -32,3 +32,9 @@ The battery menu's power modes: a service of the image that sets the processor's
   - The person in front changes the mode and the kernel's file shows it. Another account, and a session put in the background, are refused. A sandboxed app has no system bus.
   - Holds are refused by the bus for everybody: nothing of ours uses them.
   - A platform profile that appears late (its driver is loaded by udev) starts the daemon again, and the mode is kept. Shown with another device in its place: no machine of ours has such a profile.
+- 2026-12-23T17:00Z OS coordinator: read whole and accepted (6bf8b8205). It lands after T896: the selective run first, then one full run.
+  - Still open: its cost at start-up, and a real processor, which I try on the lab PC once it is in the development image.
+- 2026-12-23T17:02Z The coordinator has read 6bf8b8205 and accepts it. The selective run of the branch goes (G7's group only).
+  - In a local commit, pushed with the next run: the test is G15 (G14 is T882's), and the page says what the daemon costs a start: about 80 ms, 100 ms with nothing in the caches, beside the machine area's 296 ms that a sign-in waits for anyway.
+- 2026-12-23T17:31Z The selective run 51388618222 is green: the power modes' test passes all its checks in the TEST image on x86_64, in 10 s, and so does the rest of G7's session. (That run still calls it G14.)
+  - Next, once T896 is on main: merge main, then the full run.

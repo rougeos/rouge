@@ -1,0 +1,22 @@
+[package]
+name = "kit-intl"
+version = "0.0.1"
+description = "Messages in the user's language, for Rust: MessageFormat 2, plural rules, numbers and catalogs; needs nothing of the renderer or the core (kit/docs/proposals/localization.md, D95, D217)"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# ICU4X (Unicode-3.0): the plural rules, the number symbols and the parents of a language. Their
+# data comes with them, from `icu_plurals_data`, `icu_decimal_data` and
+# `icu_locale_fallback_data`: nothing of Unicode's is in this repository.
+fixed_decimal = "0.7"
+icu_decimal = "2.4"
+icu_locale_core = "2.4"
+icu_locale_fallback = "2.4"
+icu_plurals = "2.4"
+# `sync` lets a program share its rules between threads.
+icu_provider = { version = "2.4", features = ["sync"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"

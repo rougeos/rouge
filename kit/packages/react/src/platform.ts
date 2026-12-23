@@ -27,7 +27,7 @@ export const runtimeName = isBun ? "bun" : "node";
  *  each `kind` its own shape: only the fields that kind has are set). */
 export interface AppsAnswer {
   readonly kind:
-    | "apps" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
+    | "apps" | "activated" | "started" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
     | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
   readonly fileKind?: string;
   readonly app?: { readonly id: string; readonly name: string };
@@ -40,9 +40,42 @@ export interface AppsAnswer {
   readonly isTimedOut?: boolean;
 }
 
-/** One request to open a file, to give it up: the app that may have it already, if any. */
+/** What the native module answers about a kind of file, or about all of them. */
+export interface KindsAnswer {
+  /** Then there are no kinds. */
+  readonly unavailable?: "sandboxed" | "timedOut";
+  readonly kinds: readonly KindAnswer[];
+}
+
+export interface KindAnswer {
+  readonly group: "file" | "web" | "mail";
+  readonly name?: string;
+  readonly extensions: readonly string[];
+  /** As for a file of the kind. */
+  readonly found: AppsAnswer;
+}
+
+/** What became of an app that was to be saved as a kind's default. */
+export interface SaveAnswer {
+  readonly kind: "saved" | "failed" | "unknownKind" | "appUnavailable" | "choicesUnreadable" | "sandboxed" | "timedOut";
+  /** Of the first two: the choices for other kinds changed meanwhile. */
+  readonly didOthersChange?: boolean;
+}
+
+/** One request to open files, or to start an app, to give it up: what became of each, in their order. */
 export interface NativeOpenRequest {
-  giveUp(): { readonly id: string; readonly name: string } | null | undefined;
+  giveUp(): AppsAnswer[];
+}
+
+/** Gives up the match it was passed to. */
+export interface NativeMatchCancel {
+  cancel(): void;
+}
+
+/** What a dialog knew of an item: its identity, or that nothing had its name, or neither. */
+export interface NativeShown {
+  readonly identity?: Uint8Array;
+  readonly isMissing?: boolean;
 }
 
 /** A file the native module opened: closed by `close`, or when the object is collected. */
@@ -57,6 +90,10 @@ export interface NativeOpenedFile {
 export interface NativeCopyControl {
   cancel(): void;
   progress(): { phase: "preparing" | "copying" | "finalizing"; completedBytes: number; totalBytes: number };
+}
+
+export interface NativeCancel {
+  cancel(): void;
 }
 
 /** Decoded pixels held in the native module until released or collected. */
@@ -75,6 +112,9 @@ export interface NativeHost {
   quit(): void;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
   closingDone?(): void;
+  /** An error that nothing caught took the app's whole tree down. Ends the process, saying `error`,
+   *  when no window of the app is on screen; else returns (absent from older modules). */
+  appFailed?(error: string, hasDrawn: boolean): void;
   /** Marks a descriptor close-on-exec; false when it is not open (absent from older modules). */
   closeOnExec?(fd: number): boolean;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
@@ -96,10 +136,50 @@ export interface NativeHost {
   painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
-  /** Opening a file in another app (`@rouge-kit/apps`; absent from older modules). */
-  OpenRequest?: new () => NativeOpenRequest;
-  openFile?(path: Uint8Array, appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer>;
-  appsForFile?(path: Uint8Array): Promise<AppsAnswer>;
+  /** Opening files in other apps (`@rouge-kit/apps`; absent from older modules). A request is made for as
+   *  many files as are then opened with it. One answer for each file, in their order. */
+  OpenRequest?: new (files: number) => NativeOpenRequest;
+  openFiles?(paths: Uint8Array[], appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  appsForFiles?(paths: Uint8Array[]): Promise<AppsAnswer[]>;
+  /** One kind, or none when the system has no such kind; null, every kind that an app opens. */
+  appsForKinds?(kind: string | null): Promise<KindsAnswer>;
+  /** Saves an installed app as the one that opens a kind: the person's choice. */
+  saveDefaultApp?(kind: string, appId: string): Promise<SaveAnswer>;
+  /** Opens Settings with a link to one of its pages. One answer; the request is made for one. */
+  openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */
+  startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  /** Matches `count` names, each ended by a zero byte, against a file dialog's filters, off this thread
+   *  (`@rouge-kit/apps`; absent from older modules). `floor(filters / 8) + 1` bytes for each name, the lowest
+   *  bit of a byte first: whether its kind is unknown, then whether it passes each filter. Null: given up. */
+  matchFilters?(
+    names: Uint8Array, count: number, filters: { kinds: string[]; patterns: string[] }[], cancel: NativeMatchCancel,
+  ): Promise<Uint8Array | null>;
+  MatchCancel?: new () => NativeMatchCancel;
+  /** Other apps' Open and Save dialogs (`@rouge-kit/apps`, serveFileRequests.ts; absent from older modules). Each
+   *  event is JSON. The number is to stop with; null when this process serves them already. */
+  serveFileRequests?(serves: readonly string[], onEvent: (event: string) => void): number | null;
+  stopFileRequests?(number: number): void;
+  /** Answers the event `request`: the request as JSON, or null when it ended meanwhile. */
+  takeFileRequest?(number: number, id: string): string | null;
+  /** Answers the event `alive`. Without the lists: the app's code could not say. */
+  listFileRequests?(number: number, question: number, ids?: readonly string[], areWaiting?: readonly boolean[]): void;
+  /** A text says what was wrong with the answer. */
+  settleFileRequest?(id: string, outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number): string | null;
+  releaseChoice?(id: string): void;
+  /** Looks at a choice again, off this thread, and holds it. `items` are places in `names`. */
+  pinChoice?(id: string, picked: {
+    readonly folder: Uint8Array;
+    readonly folderShown: NativeShown;
+    readonly names: readonly Uint8Array[];
+    readonly shown: readonly NativeShown[];
+    readonly areFolders: boolean;
+    readonly mayBeNew: boolean;
+  }): Promise<{
+    readonly kind: "pinned" | "changed" | "noAnswer" | "folderUnavailable" | "notAllowed" | "superseded";
+    readonly items?: readonly number[];
+    readonly attempt?: number;
+  }>;
   /** Renames an entry of an open directory only if its new name is free (`@rouge-kit/fs`; absent
    *  from older modules). `errno` is the system's own number, positive. */
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
@@ -131,6 +211,12 @@ export interface NativeHost {
     values: Int32Array;
     identities: Uint8Array;
   }>;
+  /** Where entries of an open directory lead, and whether that is a folder inside another one
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  linkedFolders?(directory: number, names: readonly Uint8Array[], within: number, cancel: NativeCancel): Promise<
+    ({ kind: "folder"; path: Uint8Array[] } | { kind: "other" | "missing" | "unknown" | "invalidName" })[]
+  >;
+  NativeCancel?: new () => NativeCancel;
   /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
    *  absent from older modules). */
   moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<

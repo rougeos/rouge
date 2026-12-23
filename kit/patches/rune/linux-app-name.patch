@@ -1,0 +1,36 @@
+diff --git a/crates/rune-a11y/src/linux/context.rs b/crates/rune-a11y/src/linux/context.rs
+index 2c8bea59..b4f09869 100644
+--- a/crates/rune-a11y/src/linux/context.rs
++++ b/crates/rune-a11y/src/linux/context.rs
+@@ -172,7 +172,18 @@ pub(crate) enum Message {
+ static APP_CONTEXT: OnceLock<Arc<RwLock<AppContext>>> = OnceLock::new();
+ static MESSAGES: OnceLock<WakeSender<Message>> = OnceLock::new();
+ 
++static APP_NAME: OnceLock<String> = OnceLock::new();
++
++/// The name assistive clients read for this application, in place of its program file's: for one
++/// whose program is a runtime shared with others. Call before the first window; the first call wins.
++pub fn set_app_name(name: impl Into<String>) {
++    APP_NAME.get_or_init(|| name.into());
++}
++
+ fn app_name() -> Option<String> {
++    if let Some(name) = APP_NAME.get() {
++        return Some(name.clone());
++    }
+     std::env::current_exe().ok().and_then(|path| {
+         path.file_name()
+             .map(|name| name.to_string_lossy().into_owned())
+diff --git a/crates/rune-a11y/src/linux/mod.rs b/crates/rune-a11y/src/linux/mod.rs
+index 6d291579..a2656726 100644
+--- a/crates/rune-a11y/src/linux/mod.rs
++++ b/crates/rune-a11y/src/linux/mod.rs
+@@ -31,4 +31,5 @@ mod shortcut_tests;
+ #[cfg(test)]
+ mod table_tests;
+ 
+-pub use adapter::{Adapter, PendingMessages};
+\ No newline at end of file
++pub use adapter::{Adapter, PendingMessages};
++pub use context::set_app_name;
+\ No newline at end of file

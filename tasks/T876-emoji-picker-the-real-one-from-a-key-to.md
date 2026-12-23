@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:45Z
+updated: 2026-12-23T17:36Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -103,3 +103,21 @@ Lean: 1
 - 2026-12-23T16:45Z Both outside readers have answered, and the desktop's coordinator has said what to take from each. The page is rewritten once.
   - The rule turns round: text input is offered only to apps known to take it (GTK 3, Qt 6, Firefox, Chromium, our own). Every other app gets a copy. A mistake then costs an emoji pasted by hand, never lost accents.
   - Two trials run now on hosted runners. One starts about 30 real programs and notes what is known of each as it connects (51385441844). The other looks at the order of an emoji and the keys typed after it, in an app that is slow or stands still (51385435260).
+- 2026-12-23T17:00Z Which toolkit an app is drawn with, tried with 33 real programs as they connect (run 51386869718): 31 connected, 30 were taken right.
+  - All 8 with GTK 4 were known, which is what protects their accents. The wrong one is a game engine on SDL with GTK 3 in it only for its title bar; SDL and libdecor now rule out.
+  - Electron is known by its GTK 3, so its typing is tried too (hosted run). Still waiting for the trial of the order of an emoji and the keys right after it.
+- 2026-12-23T17:02Z An emoji with keys typed right behind it, tried in GTK 3, Qt 6, Firefox and Chromium, with slow and stopped apps among them (run 51387224976): 192 tries, all in order.
+  - So the design holds no key back once the emoji is sent.
+- 2026-12-23T17:15Z The design page is rewritten from the two outside readings (f008d7ea3 on kit/t876-text-insert, desktop/compositor/docs/proposals/text-insert.md). Its last section lists each finding, whether it held and what was done.
+  - Text input is now offered only to apps drawn with a toolkit that was tried; every other app gets the emoji as a copy. The picker gets its keys from the compositor over its private protocol and never has the keyboard's focus.
+  - Electron was tried last (runs 51388618331 and 51390452674): it types as Chromium does, and an emoji with keys right behind it keeps its order there too, 240 tries of 240 with the others.
+  - The page is with the desktop's coordinator.
+- 2026-12-23T17:17Z The desktop's coordinator read the rewritten page and accepted it as the design to build, once the owner has answered T332 and this task.
+  - Three rulings are in it now (a8b820bed): the picker's keys come over the private protocol; a window or a notification closes the picker only over the caret's place or the whole window; every press of the key leaves a line in the log, also when nothing opens.
+  - For the design round with the owner: what the key says when it can't open.
+  - Next: a trial, thrown away after, of a surface that draws its field as focused without having the keyboard.
+- 2026-12-23T17:29Z Tried: a field in a surface of ours that never gets the keyboard, given its keys by a call (run 51392971598). It works with no change to the renderer.
+  - It is drawn as one with the keyboard, to the pixel, and its caret blinks once the framework tells the renderer that the surface never takes the keyboard. Letters, accents, arrows, selection, Return and Tab do what they should, and the app under it kept the keyboard and typed on.
+  - Found: keys sent before the panel is there are lost. A second short run looks for the moment from which none is.
+- 2026-12-23T17:36Z The first keys (run 51394771819): sent as the panel is asked to open, some are always lost; sent from its first picture on, none, 24 times of 24. So the compositor keeps them until the panel says it is shown.
+  - It is in the page (251f75c59). Nothing more is to be tried before the owner has answered here and on T332, but for what the page lists as tried with the part that rests on it.

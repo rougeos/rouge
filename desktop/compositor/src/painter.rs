@@ -982,7 +982,7 @@ impl Comp {
 /// pool.
 ///
 /// A pool the client made smaller under us faults (SIGBUS) on this thread.
-/// At our Smithay pin (82b88fd40dfe) `with_buffer_contents`
+/// At our Smithay pin (ffdc374943c7) `with_buffer_contents`
 /// (src/wayland/shm/mod.rs) calls `Pool::with_data`
 /// (src/wayland/shm/pool.rs, lines 103 to 134): it sets the thread-local
 /// `SIGBUS_GUARD` (line 42, a plain `Cell<(*const MemMap, bool)>`) to the

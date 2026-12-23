@@ -113,6 +113,22 @@ test("Files, a real app: the kinds it opens are in its entry", async () => {
   assert.doesNotMatch(entry, /DBusActivatable/);
 });
 
+test("a viewer's entry says that it only shows files, under its own id and a trial's, on both architectures (D239, T920)", async () => {
+  const kinds = ["image/png", "application/pdf"];
+  const [viewer, editor] = [true, undefined].map((opensReadOnly) => app((pkg) => { Object.assign(pkg.kit, { opens: kinds, opensReadOnly }); }));
+  for (const arch of ["x86_64", "aarch64"]) {
+    for (const id of [undefined, "org.example.SampleTrial"]) {
+      const [says, without] = await Promise.all([viewer, editor].map(async (dir) => {
+        const out = fresh("out");
+        await packageApp({ dir, out, framework: FRAMEWORK, arch, id });
+        return read(out, `export/share/applications/${id ?? "com.rougeos.Sample"}.desktop`);
+      }));
+      assert.match(says, /^Exec=start --files %F\nMimeType=image\/png;application\/pdf;\nX-Rouge-OpensReadOnly=true$/m);
+      assert.equal(says.replace("X-Rouge-OpensReadOnly=true\n", ""), without);
+    }
+  }
+});
+
 test("texts are escaped as each file writes them, and an app's translations are carried", async () => {
   const dir = app((pkg) => { pkg.kit.name = "Cut & <Paste>"; pkg.kit.summary = "A \\ and an &"; pkg.kit.description = "1 < 2 & 3."; });
   mkdirSync(join(dir, "locales"));
@@ -134,8 +150,11 @@ test("a declaration that cannot be packaged is refused, and nothing is written",
     [(p) => { p.kit.id = "com.rougeos.Sample.Devel"; }, /com\.rougeos\.Sample\.Devel: an id of ours has exactly three parts/],
     [(p) => { p.kit.id = "com.rougeos.test.Sample"; }, /an id of ours has exactly three parts/],
     [(p) => { p.kit.colour = "red"; }, /kit\.colour is not a field of the declaration/],
+    [(p) => { p.kit.opensReadonly = true; }, /kit\.opensReadonly is not a field of the declaration/],
+    [(p) => { p.kit.opensReadOnly = "true"; }, /kit\.opensReadOnly must be true or false/],
     [(p) => { p.kit.permissions = ["network"]; }, /no permission can be declared yet/],
     [(p) => { p.kit = { id: p.kit.id, name: "Sample", hasWindow: false }; }, /a piece of the desktop/],
+    [(p) => { Object.assign(p.kit, { id: "com.rougeos.Settings", links: ["rouge-settings"] }); }, /kit\.links: a link reaches an app that ships in the image/],
     [(p) => { delete p.kit.name; }, /kit\.name is missing/],
     [(p) => { p.kit.name = "Sample\nExec=sh"; }, /kit\.name holds a line break/],
     [(p) => { delete p.kit.summary; }, /kit\.summary is missing/],

@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:03Z
+updated: 2026-12-23T19:45Z
 waiting: the owner
 parent: T103
 preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
@@ -116,3 +116,4 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T14:03Z checked: Review a focused design with the owner using sample content.
 - 2026-12-23T14:03Z Reviewed both appearances, the point-first scale comparison, the small picture at minimum size and the PDF controls. All six entries resolve in Open Preview. The shared title adjustment is with Kit under T667.
   - The owner’s preferred scale agrees with the documented default. The separate viewer and clean-install checks remain outstanding.
+- 2026-12-23T19:45Z T997 found a comparisonGap used by the spacing sample. Keep the example separate, use the settled T667 title gap in the product, and preserve the 500 × 320 minimum in its manifest on T910 integration.

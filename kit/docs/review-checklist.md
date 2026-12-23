@@ -147,7 +147,7 @@ these.
 - Relative imports carry their `.ts` or `.tsx` extension.
 - Constants are `UPPER_SNAKE_CASE`.
 - An icon in app code is given its size; in a control, the control's size reaches it through `IconContext`.
-- A composite element (a row, a status line) has an `aria-label` that sums it up.
+- A composite element (a row, a status line) has an `aria-label` that sums it up. One with a title and more is named by the title, with the rest in `aria-description` ([component-style.md](component-style.md), "Names and descriptions").
 
 ## Where the documents disagree
 

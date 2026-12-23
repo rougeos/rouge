@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:37Z
+updated: 2026-12-23T23:07Z
 parent: T498
 ---
 
@@ -40,3 +40,7 @@ Start with what the current platform can measure. Never expose another accountâ€
   - A program is named by its place and its full Flatpak name. App data belongs to the app's id and is shown once, never per copy.
   - Retained can be known only when the program list is whole. With a partial list that data is unmatched, and retained is not known, not zero.
 - 2026-12-23T13:37Z Coordinator: from the apps coordinator's second pass (16 cases): the program that starts is named by its place and full Flatpak name, also when two branches are the same size.
+- 2026-12-23T21:01Z For large files, T1040 found two pairs of generated readings with matching display labels and sizes. Rebuilding a path from a label opened another directory.
+  - Please allow an eligible reading to refer back to the exact entry under Home. Files could verify the measured parent and child together. A changed parent with a hard link to the original file passed a child-only comparison. A scoped reference is another option. Keep the representation open.
+- 2026-12-23T23:07Z Settings T1097 reproduced a late program list labeling live app data as retained. A reinstall after enumeration gave the same delayed answer as staying removed. Removing a second branch left List and Access unchanged while the program estimate halved.
+  - Can T803 return a consistent reading or an invalidation marker shared by both program lists, starting copies, app bytes and cache savings? A known old list should be withheld. Calling its positive rows partial still labels them active.

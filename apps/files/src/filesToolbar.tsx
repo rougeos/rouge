@@ -1,10 +1,10 @@
 import type { FC } from "react";
-import { useCommand, useCommandHandler } from "@rouge-kit/commands";
+import { Back, Forward, useCommand, useCommandHandler } from "@rouge-kit/commands";
 import { IconButton, JoinedButtons, SearchField, Toolbar, ToolbarSpace, ToolbarTitle } from "@rouge-kit/components";
 import { chevronLeft, chevronRight } from "@rouge-kit/icons";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { Back, EnclosingFolder, Forward } from "./commands.ts";
+import { EnclosingFolder } from "./commands.ts";
 
 //
 // Props.

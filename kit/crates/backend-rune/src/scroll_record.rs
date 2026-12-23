@@ -216,9 +216,8 @@ fn resolve(rt: &Runtime<Host>, key: &str) -> Option<String> {
     if rt.scroll_offset_f64(key).is_some() {
         return Some(key.to_string());
     }
-    let mut keys: Vec<&str> = rt
-        .state
-        .tree
+    let tree = rt.state.tree();
+    let mut keys: Vec<&str> = tree
         .nodes
         .values()
         .map(|n| n.key.as_str())

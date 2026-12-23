@@ -57,6 +57,7 @@ SystemCallErrorNumber=EPERM
 UMask=0077
 LimitCORE=0
 MemoryMax=32M
+MemorySwapMax=0
 TasksMax=8
 
 [Install]

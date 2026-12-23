@@ -29,7 +29,7 @@ WINDOWS = "org.gnome.desktop.wm.preferences"
 YELLOW = (0xF0 / 255, 0xB1 / 255, 0.0)
 DEFAULTS = {
     APPEARANCE: {"color-scheme": 0, "accent-color": YELLOW, "contrast": 0, "reduced-motion": 0},
-    INTERFACE: {"enable-animations": True, "font-name": "Inter 9.75", "document-font-name": "Inter 9.75", "monospace-font-name": "Fira Code 9",
+    INTERFACE: {"enable-animations": True, "font-name": "Inter Variable 9.75", "document-font-name": "Inter Variable 9.75", "monospace-font-name": "Fira Code 9",
                 "text-scaling-factor": 1.0, "font-antialiasing": "grayscale", "font-hinting": "slight", "icon-theme": "Adwaita", "cursor-theme": "rouge"},
     WINDOWS: {"button-layout": "close,minimize,maximize:"},
 }
@@ -57,7 +57,7 @@ def check(what, passed, seen=""):
 class Bus:
     """A private session bus that starts the program, and the front end, as the session's would."""
 
-    def __init__(self, work, program, front_end):
+    def __init__(self, work, program, front_end, interfaces=(SETTINGS,), others={}):
         self.work, self.config = work, work / "home/config"
         self.folder, self.file = self.config / "desktop", self.config / "desktop/appearance.json"
         for folder in (self.config, work / "services", work / "portals", work / "run"):
@@ -66,17 +66,21 @@ class Bus:
         self.log = work / "log"
         # A shell between the bus and each program, for its log and its peak of memory.
         self.service(NAME, f"exec {program} --folder {self.folder}")
+        for name, command in others.items():
+            self.service(name, command)
         if front_end:
             self.service(FRONT, f"XDG_DESKTOP_PORTAL_DIR={work}/portals exec {front_end}")
-            (work / "portals/rouge.portal").write_text(f"[portal]\nDBusName={NAME}\nInterfaces={SETTINGS};\n")
-            (work / "portals/rouge-portals.conf").write_text(f"[preferred]\ndefault=none\n{SETTINGS}=rouge\n")
-        # The limits of a real session's bus: far above the daemon's own for a message's size.
+            (work / "portals/rouge.portal").write_text(f"[portal]\nDBusName={NAME}\nInterfaces={';'.join(interfaces)};\n")
+            (work / "portals/rouge-portals.conf").write_text("[preferred]\ndefault=none\n" + "".join(f"{interface}=rouge\n" for interface in interfaces))
+        # The limits of a real session's bus: far above the daemon's own for a message's size. Unlike
+        # one, it also carries an answer that nobody asked for.
         limits = "".join(re.findall(r"<limit .*?</limit>", Path("/usr/share/dbus-1/session.conf").read_text()))
         (work / "bus.conf").write_text(f"""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig><type>session</type><listen>unix:path={work}/run/bus</listen><auth>EXTERNAL</auth>
 <servicedir>{work}/services</servicedir><policy context="default"><allow send_destination="*" eavesdrop="true"/>
-<allow eavesdrop="true"/><allow own="*"/></policy>{limits}</busconfig>""")
+<allow eavesdrop="true"/><allow own="*"/>
+<allow send_requested_reply="false"/><allow receive_requested_reply="false"/></policy>{limits}</busconfig>""")
         # The front end asks the system bus for services too, and waits for them as it starts: it is
         # given this bus, which has none, and never the machine's.
         environment = {"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={work}/run/bus", "PATH": "/usr/bin:/bin", "HOME": str(work / "home"), "XDG_RUNTIME_DIR": str(work / "run"),
@@ -373,7 +377,7 @@ def asked(bus):
         "no arguments": lambda: bus.call(NAME, SETTINGS, "Read"),
         "three arguments": lambda: bus.call(NAME, SETTINGS, "Read", GLib.Variant("(sss)", ("a", "b", "c"))),
         "a method it does not have": lambda: bus.call(NAME, SETTINGS, "Write", GLib.Variant("(ssv)", (APPEARANCE, "color-scheme", GLib.Variant("u", 1)))),
-        "an interface it does not have": lambda: bus.call(NAME, "org.freedesktop.impl.portal.FileChooser", "OpenFile"),
+        "an interface it does not have": lambda: bus.call(NAME, "org.freedesktop.impl.portal.Print", "Print"),
         "an object it does not have": lambda: bus.call(NAME, SETTINGS, "ReadAll", GLib.Variant("(as)", ([],)), path="/elsewhere"),
         "a property set": lambda: bus.call(NAME, "org.freedesktop.DBus.Properties", "Set", GLib.Variant("(ssv)", (SETTINGS, "version", GLib.Variant("u", 9)))),
     }
@@ -385,12 +389,13 @@ def asked(bus):
 
 
 def flooded(bus):
-    """Four callers that never stop, two that send the longest lists and two the longest messages a
-    bus carries: another caller, and the file, are still served."""
+    """Callers that never stop, with small questions, the longest lists and messages a bus carries,
+    and lists just short enough to be kept: another caller, and the file, are still served."""
     bus.clear()
     until(lambda: bus.read_all() == DEFAULTS)
     stop, counts = threading.Event(), []
     small, list_, message = GLib.Variant("(as)", ([],)), GLib.Variant("(as)", ([LONGEST],)), GLib.Variant("(ss)", (LONGEST, LONGEST))
+    kept = GLib.Variant("(as)", (["a" * 255] * 2000,))
 
     def call_again(method, arguments):
         connection, count = bus.connect(), 0
@@ -400,7 +405,7 @@ def flooded(bus):
             count += 1
         counts.append(count)
 
-    threads = [threading.Thread(target=call_again, args=call) for call in [("ReadAll", small), ("ReadAll", small), ("ReadAll", list_), ("Read", message)] * 2]
+    threads = [threading.Thread(target=call_again, args=call) for call in [("ReadAll", small), ("ReadAll", small), ("ReadAll", list_), ("Read", message), ("ReadAll", kept)] * 2]
     for thread in threads:
         thread.start()
     times, end, heard = [], time.monotonic() + 4, Heard(bus)
@@ -418,12 +423,12 @@ def flooded(bus):
             thread.join()
     middle = statistics.median(times)
     peak, first = bus.status("VmHWM") / 1024, bus.status("VmRSS") / 1024
-    # The last message is given back after its answer was sent, and 128 MB take the kernel a moment.
+    # The last message is given back after its answer was sent.
     seconds = timed(lambda: until(lambda: bus.status("VmRSS") / 1024 < 30))
     resting = bus.status("VmRSS") / 1024
     check("flooded: another caller is answered", max(times) < 3 and middle < 0.1, f"{sum(counts)} calls beside {len(times)}; median {middle * 1000:.1f} ms, longest {max(times) * 1000:.0f} ms")
     check("flooded: a change of the file is signaled", seen == {(APPEARANCE, "color-scheme"): 1}, seen)
-    check("flooded: its memory stays under three such messages, and is given back", peak < 300 and resting < 30, f"peak {peak:.0f} MB; {first:.0f} MB at the last answer, {resting:.0f} MB after {seconds * 1000:.0f} ms")
+    check("flooded: its memory stays small, and is given back", peak < 64 and resting < 30, f"peak {peak:.0f} MB; {first:.0f} MB at the last answer, {resting:.0f} MB after {seconds * 1000:.0f} ms")
 
 
 def rests(bus):

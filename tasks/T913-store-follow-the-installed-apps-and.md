@@ -1,12 +1,11 @@
 ---
 id: T913
 title: Store — Follow the installed apps and their sources as a catalog changes
-status: in-progress
+status: done
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:47Z
-blocked: Awaiting shared Kit checks of 666197e05 on both Linux targets. Live service and catalog mount checks require T807 and the image.
+updated: 2026-12-23T18:50Z
 parent: T508
 ---
 
@@ -44,3 +43,25 @@ Exercise a source refresh with generated service replies. Keep the existing T508
 - 2026-12-23T16:45Z Two complete runs passed, 22 socket calls each. Look reported beta despite a stable source default, while the installed copy stayed on stable from another source. Both wrong-source replies reported changed. A second reload canceled a pending List. An Offline reply left the inventory stale until explicit recovery. No source changes or live service checks.
 - 2026-12-23T16:45Z blocked: Awaiting shared Kit checks of 666197e05 on both Linux targets. Live service and catalog mount checks require T807 and the image.
 - 2026-12-23T16:47Z Replayed the socket check on 666197e05. All 22 calls completed or were canceled as expected. Confirmed that a stale answer keeps the list visible without making access claims on the selected page.
+- 2026-12-23T17:08Z blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.
+- 2026-12-23T17:10Z blocked: Kit 51389935984 at 6aef276f4 stopped before Apps tests. The arm64 renderer build was missing material_filled. Notified Kit and requested new checks on both Linux targets.
+- 2026-12-23T17:16Z blocked: Kit corrected both renderer initializers and started 51391698860 on c52558028. Confirmed no Apps files changed. Check both Linux results by 18:21 UTC.
+- 2026-12-23T17:44Z blocked: Run 51391698860 on c52558028 passed Apps on arm64. Kit’s first-size check could not find the compositor. x86_64 was skipped. Kit has the failure and the request for the next run.
+- 2026-12-23T17:44Z All 12 Store checks passed on arm64, including ignoring a delayed older catalog reply after a newer List failed. T931 still needs the installed service.
+- 2026-12-23T17:45Z blocked: J5 51395703930 on e9e1406d4 moves the first-size check to the shard with a compositor. No Apps files changed. Waiting for both Linux targets by 18:40 UTC.
+- 2026-12-23T17:47Z blocked: Corrected scope from Kit. J5 51395703930 checks arm64 and macOS. Confirmed the same patch in K2 51398035679 at d6579deaa for x86_64. Checking both by 18:52 UTC.
+- 2026-12-23T18:04Z Verified baf8a3bba on main matches the reviewed Store patch including the controller tests. The signed-in image check remains in T931.
+- 2026-12-23T18:04Z blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
+- 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. Inventory changes invalidated previous access reports, even for the same source and build.
+  - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
+- 2026-12-23T18:32Z J5 run 51395703930 at e9e1406d4 did run both Linux targets. Read jobs 158804605974 and 158824952367. Each passed 282 Files and 12 Store checks. The Files missing-helper case skipped with its helper installed.
+  - The run failed. Four x86_64 system helper checks failed in the area of T937. Two macOS Kit picture cases timed out. Told Kit and kept K2 verification separate.
+- 2026-12-23T18:50Z Read x86_64 job 158838993452 and arm64 job 158816070024 from 51398035679. Each passed 386 Apps checks with two missing-helper cases skipped. Five separate Kit system checks failed on x86_64 and are tracked in T937.
+  - The entire apps tree matches main. Kit landed the changes before we received both results. Asked Kit to preserve the order in future joint runs.
+- 2026-12-23T18:50Z done
+
+## Result
+
+The Store inventory follows catalog and source changes on main at baf8a3bba. Installed checks with the T807 service remain in T931.
+
+Both Linux app suites passed. The timing item remains unchecked because verification finished after landing.

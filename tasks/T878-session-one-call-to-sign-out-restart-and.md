@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:51Z
+updated: 2026-12-23T17:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -87,3 +87,13 @@ A firmware update being written always holds a restart, whatever you choose here
   - Its limit is what the units allow today, 120 s for the person's programs and 10 s to close. Whether 90 s is acceptable is a question of its own, after the timeline.
 - 2026-12-23T16:51Z Direction from the coordinator: a restart follows the same rule as a sign-out. The limit goes into the person's service manager and user@.service, not into the account service, and the number is proposed from the new timeline.
   - Read meanwhile: nothing in the image sets that limit today, so systemd's 90 s and 120 s hold. The compositor has 10 s of its own, the test session's unit 20 s.
+- 2026-12-23T17:27Z The restart test passes on the image, now with the 150 MB (run 51386220567): nothing lost, folder closed 92.3 s after the request, login again after 109 s.
+  - The program that ignores the order to end wrote until 92.0 s, without a gap.
+  - The test's own timeline came out empty: awk rounded its zero by an hour. Repaired in the test, not pushed. So when each program was told to end is not known from this run.
+  - Now: a trial in a container of the stop limits I will propose, with today's limits as the control. Nothing in the image changes before the coordinator has read it.
+- 2026-12-23T17:41Z Proposal for the stop limits, tried in a container with the real login service. A draft only; nothing in the image has changed.
+  - Each program gets 5 s, as at a sign-out. A program in the login session itself gets 5 s too. All of a person's programs together get 30 s.
+  - With them, a program that ignores the order is gone after 5.0 to 5.2 s, and one that needs 3 s to save is not cut. The folder can be closed after 15.3 s even if the compositor also ignores the order.
+  - With today's limits the same trial takes 90.2 s, and 100.5 s with the compositor.
+  - A unit that states 70 s of its own is ended at 30.2 s.
+  - Waiting for the coordinator to read it.

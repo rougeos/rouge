@@ -1,11 +1,11 @@
 ---
 id: T874
 title: Lists: show a given row at the top
-status: in-progress
+status: done
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:14Z
+updated: 2026-12-23T18:08Z
 ---
 
 ## Goal
@@ -24,9 +24,9 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
 
 ## Done when
 
-- [ ] native.show puts a template list's row, by its key, at the list's top, right with rows of several heights and with a padding above them
-- [ ] The row stands clear of the list's scroll fade
-- [ ] A behaviour check covers it, and kit/docs/lists.md and kit/docs/changes.md say so
+- [x] native.show puts a template list's row, by its key, at the list's top, right with rows of several heights and with a padding above them
+- [x] The row stands clear of the list's scroll fade
+- [x] A behaviour check covers it, and kit/docs/lists.md and kit/docs/changes.md say so
 
 ## Log
 
@@ -47,3 +47,14 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
   - `list-top.first` had a wrong expectation of mine: in a list with no fade, the first row asked for at the top goes to the top, so the padding above it is scrolled past, as for any other row.
   - The other seven `list-top` checks passed. The check now holds that, and a new case holds the fading list's first row at 12 pt, where the list starts (7d4feb58a).
   - T874 gets a run of its own, since T872 now waits for a change in the renderer.
+- 2026-12-23T17:14Z The hosted run (51378933174, at 7d4feb58a) is green on arm64, macOS and x86_64.
+  - All eight `list-top` checks passed on both Linux architectures.
+  - Main's batch of 2026-12-23 is merged (1cbe4ef23, not compiled yet). It goes into the coordinator's joint tree without the new renderer, whose run is the one to land on.
+- 2026-12-23T17:14Z checked: native.show puts a template list's row, by its key, at the list's top, right with rows of several heights and with a padding above them
+- 2026-12-23T17:14Z checked: The row stands clear of the list's scroll fade
+- 2026-12-23T17:14Z checked: A behaviour check covers it, and kit/docs/lists.md and kit/docs/changes.md say so
+- 2026-12-23T18:08Z done
+
+## Result
+
+On main in 0b828981e. native.show puts a given row at the top of a list.

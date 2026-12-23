@@ -33,7 +33,9 @@ while KIT is None:
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App, find  # noqa: E402
-from behaviour import check, click, key, typed, wait_for, walk, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import click, key, typed, wait_for  # noqa: E402
+from reading import walk  # noqa: E402
 
 
 def start_args():

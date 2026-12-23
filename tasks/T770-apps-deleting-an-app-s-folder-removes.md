@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:19Z
+updated: 2026-12-23T21:33Z
 ---
 
 ## Goal
@@ -51,3 +51,5 @@ To settle in the design: which program does it (a small service of the account, 
   - A folder that is missing because of the service's own job is not a deletion by the person.
   - Data that was kept, and whose folder is then deleted by hand, leaves the list of kept apps and is written down as erased.
   - Also: deleting the folder runs the same code as Remove for the rest (the program, runtimes no other app needs, permissions, menu entry, default apps).
+- 2026-12-23T21:33Z In T1060 a second account branch of the same ID can share data while List and Access stay identical. Files still sees the current installation. A recipient checking only that installation would accept the original removal and data choice.
+  - Can the service guarantee one account branch per app ID at removal, or check the full set and refuse ambiguity before Remove and EraseData? Please include a branch arriving between confirmation and delivery. T803 counts app data once across versions.

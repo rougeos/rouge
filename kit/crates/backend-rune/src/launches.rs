@@ -117,6 +117,7 @@ fn kind(launch: &Launch) -> &'static str {
     match launch {
         Launch::Activate => "activate",
         Launch::Open { .. } => "open",
+        Launch::Link { .. } => "link",
         Launch::Action { .. } => "action",
     }
 }
@@ -125,7 +126,7 @@ fn kind(launch: &Launch) -> &'static str {
 fn name(event: &Event) -> String {
     match event {
         Event::Launch(l) => format!("launch:{}", kind(l)),
-        Event::WindowClosed => "windowclosed".into(),
+        Event::WindowClosed { .. } => "windowclosed".into(),
         Event::Closing { .. } => "closing".into(),
         _ => "other".into(),
     }
@@ -205,19 +206,29 @@ pub(crate) fn show(app: &rune::AppHandle<Host>) {
     }
 }
 
-/// Asks the compositor for a token for a program the app starts now, and answers with one
-/// `activationtoken` (kit-core's protocol.rs). From the shell surface the person pressed, whose
-/// last press or key the renderer names; none anywhere else for now: the renderer has no such
-/// call for an ordinary window.
+/// Answers with one `activationtoken` (kit-core's protocol.rs), by [`ask_token`].
 pub(crate) fn give_token(req: u64) {
-    let answer = move |token: Option<String>| {
-        let token = token.as_deref().and_then(kit_core::launch::token).map(str::to_string);
-        crate::emit(Event::ActivationToken { req, token });
-    };
-    match crate::shell::overlay() {
-        Some(o) => o.activation_token(answer),
-        None => answer(None),
+    ask_token(move |token| crate::emit(Event::ActivationToken { req, token }));
+}
+
+/// Asks the compositor for a token for a program the app starts now. From the shell surface the
+/// person last used, whose last press or key the renderer names; none anywhere else for now: the
+/// renderer has no such call for an ordinary window. The behaviour checks' build has it from
+/// `KIT_TEST_PRESS_TOKEN`, where there is no compositor. On the JavaScript thread.
+pub(crate) fn ask_token(answer: impl FnOnce(Option<String>) + Send + 'static) {
+    let answer = move |token: Option<String>| answer(token.as_deref().and_then(kit_core::launch::token).map(str::to_string));
+    #[cfg(feature = "test-hooks")]
+    if let Ok(token) = std::env::var("KIT_TEST_PRESS_TOKEN") {
+        return answer(Some(token));
     }
+    let Some(h) = crate::HANDLE.get().filter(|_| crate::shell::active()) else { return answer(None) };
+    h.app.update_if(move |h, _tx| {
+        match crate::shell::last_used(h) {
+            Some(o) => o.activation_token(answer),
+            None => answer(None),
+        }
+        false
+    });
 }
 
 /// The app's window, when open, comes forward (the renderer's request collapses with others).
@@ -240,7 +251,7 @@ mod tests {
         let panicked = std::thread::spawn(|| {
             let mut pending = waiting();
             pending.push(Event::Launch(Launch::Activate));
-            pending.push(Event::WindowClosed);
+            pending.push(Event::WindowClosed { hold: None });
             panic!("the launches in hand");
         });
         assert!(panicked.join().is_err() && PENDING.is_poisoned());

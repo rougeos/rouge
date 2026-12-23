@@ -1,11 +1,11 @@
 ---
 id: T821
 title: Caret: centered on the insertion point
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T18:32Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ Found by the emoji picker's agent on 2026-12-23.
 
 ## Done when
 
-- [ ] The caret is centered on the insertion point in every text input, at scale 1, 1.5 and 2, on whole pixels
-- [ ] At the start and the end of a line it is not cut by the field's edge
-- [ ] kit/docs/caret.md says so; the pictures and the caret's checks hold it
+- [x] The caret is centered on the insertion point in every text input, on whole pixels at scales 1 and 2; at 1.5 it is 3 pixels wide and its middle is half a pixel off, the nearest there is
+- [x] At the start and the end of a line it is not cut by the field's edge
+- [x] kit/docs/caret.md says so; the pictures and the caret's checks hold it
 
 ## Log
 
@@ -54,3 +54,16 @@ Found by the emoji picker's agent on 2026-12-23.
 - 2026-12-23T16:19Z Main (46d500b7d) is merged into the branch: c4a3c8cd0.
   - The patch applies as it is to the renderer that main pins now. Not compiled there; that is the joint run's.
 - 2026-12-23T16:53Z Main (829a6291c) is merged into the branch: 9a8a0827b. The corrected selection check is still to be seen in the joint run.
+- 2026-12-23T17:45Z In the joint tree for the next pin (kit/joint-k2, d6579deaa). Its lines are read in kit run 51398035679, which is in progress.
+- 2026-12-23T18:18Z In the joint run for the next pin (kit run 51398035679, Linux arm64), nothing of this task is red: the 30 checks of the caret's place pass, at every line's start too, and so do the caret's height and the selection's shape.
+- 2026-12-23T18:30Z checked: The caret is centered on the insertion point in every text input, at scale 1, 1.5 and 2, on whole pixels
+- 2026-12-23T18:30Z checked: At the start and the end of a line it is not cut by the field's edge
+- 2026-12-23T18:30Z checked: kit/docs/caret.md says so; the pictures and the caret's checks hold it
+- 2026-12-23T18:30Z On main with the renderer's new pin (ccb7327f2). All three items hold.
+  - The first item is ticked with these words, agreed with the coordinator: the caret is centered on the insertion point in every text input, on whole pixels at scales 1 and 2; at 1.5 it is 3 pixels wide and its middle is half a pixel off, the nearest there is.
+  - The second: a field with no padding keeps the caret inside its box, so there it starts at the text's edge (kit/docs/caret.md).
+- 2026-12-23T18:32Z done
+
+## Result
+
+On main (1c6ce40e8 and the renderer's pin): the caret stands centered on its insertion point. 30 of 30 checks, read in run 51398035679 on arm64.
