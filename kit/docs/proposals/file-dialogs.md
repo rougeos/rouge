@@ -2,8 +2,8 @@
 
 A design for the kit, apps and OS coordinators (T625, step 2; T659, T340, T341). Nothing is built, and
 nothing will be before the owner has chosen the place in section 2. "Read" means read in the source of the
-image's portal, xdg-desktop-portal 1.22.1. Nothing here has been tried yet: a trial of the real
-portal, with stand-ins for Files and for the service, is written and waits for the build machine.
+image's portal, xdg-desktop-portal 1.22.1. "Tried" means seen on 2026-12-23 with a real portal, 1.22.2,
+and stand-ins for Files and for the service (section 9). Nothing has been tried with Files or on the image.
 
 The owner has decided that Files draws the Open and Save dialogs, in its own process (D508, D509).
 This says who answers the portal, and what happens when Files crashes or hangs.
@@ -13,11 +13,12 @@ This says who answers the portal, and what happens when Files crashes or hangs.
 A sandboxed app asks the portal, the portal asks one program of the desktop's (its backend), and that
 program shows the dialog and answers.
 
-- **It waits for ever for a backend that does not answer** (read). A person may take an hour to choose.
+- **It waits for ever for a backend that does not answer** (read; tried for 20 seconds). A person may take
+  an hour to choose.
 - **A backend that ends is noticed.** The asking app is told that the request ended (response 2, not
-  the 1 of a person's cancel) (read).
+  the 1 of a person's cancel) (read, tried).
 - **An app that goes away or gives up** makes the portal call `Close` on the request, which the backend
-  must serve (read).
+  must serve (read, tried).
 - **It gives access itself.** The backend answers with `file:` addresses, and the portal opens each to
   the asking app alone. So a dialog that is not confirmed gives nothing.
 - **An answer to Open that leaves out `writable` gives write access** (read; the interface's own text
@@ -56,8 +57,8 @@ started it.
   - `Alive()`: gives the ids of the dialogs it holds. It is answered by the app's own code, not by the
     framework's bus thread, which goes on answering when the app hangs.
 - **The id is a number of the service's own**, never used twice, and not the portal's path for the
-  request. The asking app chooses the end of that path and can use it again, so a late answer to one
-  request could be taken for the next.
+  request. The asking app chooses the end of that path and can use it again (tried), so a late answer to
+  one request could be taken for the next.
 
 ## 4. Telling a hung Files from a slow person
 
@@ -82,6 +83,11 @@ request ends after 2 seconds and not 15. After a crash, the next request starts 
 **An answer that comes too late is dropped.** Once a request has ended, by the asking app, by the bound
 or by a crash, whatever Files says about it goes nowhere: the app gets no file it was not told of, and
 never two answers.
+
+**A dialog that nobody waits for is closed.** A slow Files can be sent `Close` before its dialog is up. In
+the trial it then opened that dialog, for nobody. So Files keeps a `Close` for an id it has not shown yet,
+and does not show it. And when `Alive` lists an id that the service does not wait for, it sends `Close`
+again.
 
 The numbers are a first guess, to be set by a measurement of Files under load.
 
@@ -204,10 +210,29 @@ Its contents (the wide list, Quick Look inside, what Escape does) are T664's and
 
 ## 9. Checks
 
-With the portal of the image and a real Files:
+**Tried on 2026-12-23,** on the build machine: the real portal, 1.22.2, and stand-ins for Files and the
+service, with the bounds of section 4 at a third (asked every second, ended after 5).
+
+| | The asking app got |
+| --- | --- |
+| Files answers the portal itself, and hangs | nothing for 20 s; response 2 once it was killed |
+| **With the service between:** a person takes three times the bound | the file |
+| Files starts slowly and lists the dialog 3 s after the request came | the file |
+| Files never lists the dialog within the bound | response 2 after 5.1 s |
+| One dialog of two closes, the other stays open for 12 s | both files |
+| A request given up, then confirmed late; the app's next request has the same path | nothing, on either |
+| Files crashes with two waiting | response 2 for both, at once; the next request starts Files and gets its file |
+| Files hangs with one waiting | response 2, 3.9 s after it hung; the next request, 2 after 2 s |
+| Files goes on and confirms the first late | nothing more; the request after that gets its file |
+| The service is killed | response 2, at once |
+
+Not tried: a sandboxed app and the access it gets, the check of who calls, and everything of the
+compositor's.
+
+**To be held by checks when it is built.** With the portal of the image and a real Files:
 - a hung Files with a request waiting, the request after it, and a confirmation that comes once Files
   goes on;
-- a cold start of Files, slow to list the dialog;
+- a cold start of Files, slow to list the dialog, and a `Close` that comes before the dialog is up;
 - a request given up just as the person confirms, and the app's next one under the same name;
 - one dialog that closes while a second stays open longer than the bound;
 - two callers when Files crashes, and the request after it;
