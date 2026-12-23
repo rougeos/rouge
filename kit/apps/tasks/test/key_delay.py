@@ -196,12 +196,21 @@ def clear_field(kb):
     time.sleep(0.4)
 
 
+def open_task(call, file):
+    """Shows the task in the details pane, through the inspect interface's `call`. The task list is a
+    virtual list (rows off its view are not in the tree): it is scrolled to the row first."""
+    row, y = f"tasks-list-{file}", 0
+    while not find(call("tree"), row) and y < 18000:
+        call("scroll", id="tasks-list-list", y=y)
+        time.sleep(0.15)
+        y += 300
+    call("act", id=row)
+
+
 def select(a, file):
     """Shows the task in the details pane, brings its answer field into view (below a long
     question it is under the window's edge) and puts the keyboard in it."""
-    x, y = centre(a, f"tasks-list-{file}")
-    pointer("move", int(x), int(y))
-    pointer("click")
+    open_task(a.inspect.call, file)
     for _ in range(100):
         if find(a.tree(), FIELD):
             break

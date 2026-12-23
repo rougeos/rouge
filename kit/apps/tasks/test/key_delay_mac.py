@@ -105,7 +105,7 @@ def value(a):
 
 
 def select(a, file):
-    a.click(f"tasks-list-{file}")
+    kd.open_task(a.call, file)
     for _ in range(100):
         if kd.find(a.tree(), kd.FIELD):
             break
