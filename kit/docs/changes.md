@@ -72,6 +72,14 @@ Each entry says what changed, and one of:
 
 - **Note. Only `kit-react build` says that an id is outside `com.rougeos`** (T883). A trial package no longer
   says it at each start.
+- **Note. Every installed app runs with two of the C library's memory pools** (T522;
+  [environment.md](environment.md), "The memory pools"). 34 to 42 MB less private memory an app on arm64
+  and 1 to 4 on x86_64, with starts and frames as before. The scripts that start an app set it, on the
+  image and in a Flatpak; nothing is declared.
+  - A program your app starts is no longer handed `MALLOC_ARENA_MAX`, whoever set it.
+  - An app that runs without a window no longer starts itself a second time, which cost about 14 ms.
+  - The desktop's own programs and the system helper have the limit too: 70 MB less on arm64, 2 on x86_64.
+  - `npx kit-react start` in a checkout does not set the limit, so an app reads heavier there.
 
 - **New. On macOS an app hears Control-Tab and Shift-Control-Tab** (T991), as on Linux: `Ctrl+Tab` in
   a table of shortcuts works there, for the next tab for example. The system kept them for itself.

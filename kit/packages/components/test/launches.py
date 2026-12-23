@@ -43,8 +43,7 @@ process of the session may make them. Checked:
   start it by: `--open` (the open), `--new-instance` beside a running process (an activate), and
   `kit-react dev` under the `.Devel` id (an activate), which finds data and cache folders of its
   own in a clean home, where the session has only the shared data folder (T894). A relative path from a folder that is not
-  the app's (`--app`) opens what it names from there, cold and to the running app, whether the
-  start begins again with the allocator's pools (MALLOC_ARENA_MAX unset) or not.
+  the app's (`--app`) opens what it names from there, cold and to the running app.
 - **exec** (T558): the app started by its desktop entry's Exec line, as a launcher that does not
   use the bus runs it: no path is an activate, one and two are one open each; a kind the app does
   not declare is refused, with no window, running or not; two paths to an app not running are its
@@ -909,57 +908,47 @@ def first_launches(work):
         s.stop()
     wait_for(lambda: owner_pid() is None, 10, 0.05)
     # A relative path, from a folder that is not the app's (`--app`), to an app that runs without
-    # a window: it starts itself again with the allocator's pools when MALLOC_ARENA_MAX is unset,
-    # in the app's folder, and opens what the person named from theirs; with it set, it does not.
+    # a window: it opens what the person named from theirs.
     # The app is `app` under the folder started from; under the app's own folder, `app` is another
-    # app (a decoy, another id), which a start again that took `--app app` as written would reach.
+    # app (a decoy, another id), which a start that read `--app app` from there would reach.
     decoy = ID + "Decoy"
-    for label, arenas in (("again", None), ("once", "4")):
-        top = os.path.join(work, "first-relative-" + label)
-        elsewhere = os.path.join(top, "elsewhere")
-        app = os.path.join(elsewhere, "app")
-        for d_, kit in ((app, KEPT), (os.path.join(app, "app"), {**KEPT, "id": decoy})):
-            os.makedirs(d_)
-            with open(os.path.join(d_, "package.json"), "w") as f:
-                json.dump({"name": "launches-relative", "private": True, "kit": kit}, f)
-        for f_ in ("f1", "f2"):
-            os.makedirs(os.path.join(elsewhere, f_))
-            os.makedirs(os.path.join(app, f_))
-        out = os.path.join(top, "launches.jsonl")
-        e = env(LAUNCHES_OUT=out, **PAINTER_ENV["cpu"])
-        e.pop("MALLOC_ARENA_MAX", None)
-        if arenas:
-            e["MALLOC_ARENA_MAX"] = arenas
-        cmd = [NODE, CLI, "start", "--app", "app", "--bundle", BUNDLE, "--size", "400x300"]
-        got = lambda: [json.loads(l)["launch"] for l in open(out) if '"launch"' in l] if os.path.exists(out) else []
-        p = subprocess.Popen(cmd + ["--open", "f1"], cwd=elsewhere, env=e, stdout=subprocess.DEVNULL, stderr=open(os.path.join(top, "app.err"), "w"))
+    top = os.path.join(work, "first-relative")
+    elsewhere = os.path.join(top, "elsewhere")
+    app = os.path.join(elsewhere, "app")
+    for d_, kit in ((app, KEPT), (os.path.join(app, "app"), {**KEPT, "id": decoy})):
+        os.makedirs(d_)
+        with open(os.path.join(d_, "package.json"), "w") as f:
+            json.dump({"name": "launches-relative", "private": True, "kit": kit}, f)
+    for f_ in ("f1", "f2"):
+        os.makedirs(os.path.join(elsewhere, f_))
+        os.makedirs(os.path.join(app, f_))
+    out = os.path.join(top, "launches.jsonl")
+    e = env(LAUNCHES_OUT=out, **PAINTER_ENV["cpu"])
+    cmd = [NODE, CLI, "start", "--app", "app", "--bundle", BUNDLE, "--size", "400x300"]
+    got = lambda: [json.loads(l)["launch"] for l in open(out) if '"launch"' in l] if os.path.exists(out) else []
+    p = subprocess.Popen(cmd + ["--open", "f1"], cwd=elsewhere, env=e, stdout=subprocess.DEVNULL, stderr=open(os.path.join(top, "app.err"), "w"))
+    try:
+        wait_for(lambda: got() or p.poll() is not None, 30, 0.02)
+        pid = owner_pid()
+        check("launches.first.relative.cold", got() == [{"kind": "open", "paths": [elsewhere + "/f1"]}] and pid == p.pid
+              and owner_pid(decoy) is None,
+              {"launches": got(), "pid": pid, "start_pid": p.pid, "decoy_owner": owner_pid(decoy),
+               "stderr": open(os.path.join(top, "app.err"), errors="replace").read()[-300:]})
+        r = subprocess.run(cmd + ["--files", "f2"], cwd=elsewhere, env=e, capture_output=True, text=True, timeout=20)
+        wait_for(lambda: len(got()) >= 2, 10, 0.02)
+        check("launches.first.relative.running", r.returncode == 0 and got()[1:] == [{"kind": "open", "paths": [elsewhere + "/f2"]}]
+              and owner_pid(decoy) is None,
+              {"status": r.returncode, "said": r.stderr[-300:], "launches": got()[1:], "decoy_owner": owner_pid(decoy)})
+    finally:
+        p.terminate()
         try:
-            wait_for(lambda: got() or p.poll() is not None, 30, 0.02)
-            pid = owner_pid()
-            try:
-                pools = next((v.split(b"=", 1)[1].decode() for v in open(f"/proc/{pid}/environ", "rb").read().split(b"\0") if v.startswith(b"MALLOC_ARENA_MAX=")), None)
-            except (OSError, TypeError):
-                pools = None
-            check(f"launches.first.relative.{label}.cold", got() == [{"kind": "open", "paths": [elsewhere + "/f1"]}] and pid == p.pid and pools == (arenas or "2")
-                  and owner_pid(decoy) is None,
-                  {"launches": got(), "pid": pid, "start_pid": p.pid, "pools": pools, "decoy_owner": owner_pid(decoy),
-                   "stderr": open(os.path.join(top, "app.err"), errors="replace").read()[-300:]})
-            r = subprocess.run(cmd + ["--files", "f2"], cwd=elsewhere, env=e, capture_output=True, text=True, timeout=20)
-            wait_for(lambda: len(got()) >= 2, 10, 0.02)
-            check(f"launches.first.relative.{label}.running", r.returncode == 0 and got()[1:] == [{"kind": "open", "paths": [elsewhere + "/f2"]}]
-                  and owner_pid(decoy) is None,
-                  {"status": r.returncode, "said": r.stderr[-300:], "launches": got()[1:], "decoy_owner": owner_pid(decoy)})
-        finally:
-            p.terminate()
-            try:
-                p.wait(5)
-            except subprocess.TimeoutExpired:
-                p.kill()
-        wait_for(lambda: owner_pid() is None and owner_pid(decoy) is None, 10, 0.05)
-        pause()
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+    wait_for(lambda: owner_pid() is None and owner_pid(decoy) is None, 10, 0.05)
+    pause()
     # `--app` through a link and `..`, relative and absolute: the app the system's folder holds
-    # (the link followed, then `..`), not the one the text names, with the second start and
-    # without it.
+    # (the link followed, then `..`), not the one the text names.
     top = os.path.join(work, "first-app-link")
     caller, actual = os.path.join(top, "caller"), os.path.join(top, "actual")
     os.makedirs(os.path.join(actual, "leaf"))
@@ -971,25 +960,21 @@ def first_launches(work):
         with open(os.path.join(d_, "package.json"), "w") as f:
             json.dump({"name": "launches-app-link", "private": True, "kit": kit}, f)
     for how, app_arg in (("relative", "link/../app"), ("absolute", caller + "/link/../app")):
-        for label, arenas in (("again", None), ("once", "4")):
-            e = env(LAUNCHES_OUT=os.path.join(top, f"{how}-{label}.jsonl"), **PAINTER_ENV["cpu"])
-            e.pop("MALLOC_ARENA_MAX", None)
-            if arenas:
-                e["MALLOC_ARENA_MAX"] = arenas
-            p = subprocess.Popen([NODE, CLI, "start", "--app", app_arg, "--bundle", BUNDLE, "--size", "400x300"], cwd=caller, env=e,
-                                 stdout=subprocess.DEVNULL, stderr=open(os.path.join(top, f"{how}-{label}.err"), "w"))
+        e = env(LAUNCHES_OUT=os.path.join(top, f"{how}.jsonl"), **PAINTER_ENV["cpu"])
+        p = subprocess.Popen([NODE, CLI, "start", "--app", app_arg, "--bundle", BUNDLE, "--size", "400x300"], cwd=caller, env=e,
+                             stdout=subprocess.DEVNULL, stderr=open(os.path.join(top, f"{how}.err"), "w"))
+        try:
+            owner = wait_for(lambda: owner_pid() or owner_pid(decoy) or (p.poll() is not None and -1), 30, 0.05)
+            check(f"launches.first.app-link.{how}", owner == p.pid and owner_pid(ID) == p.pid and owner_pid(decoy) is None,
+                  {"owner": owner, "pid": p.pid, "decoy_owner": owner_pid(decoy),
+                   "stderr": open(os.path.join(top, f"{how}.err"), errors="replace").read()[-300:]})
+        finally:
+            p.terminate()
             try:
-                owner = wait_for(lambda: owner_pid() or owner_pid(decoy) or (p.poll() is not None and -1), 30, 0.05)
-                check(f"launches.first.app-link.{how}.{label}", owner == p.pid and owner_pid(ID) == p.pid and owner_pid(decoy) is None,
-                      {"owner": owner, "pid": p.pid, "decoy_owner": owner_pid(decoy),
-                       "stderr": open(os.path.join(top, f"{how}-{label}.err"), errors="replace").read()[-300:]})
-            finally:
-                p.terminate()
-                try:
-                    p.wait(5)
-                except subprocess.TimeoutExpired:
-                    p.kill()
-            wait_for(lambda: owner_pid() is None and owner_pid(decoy) is None, 10, 0.05)
+                p.wait(5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+        wait_for(lambda: owner_pid() is None and owner_pid(decoy) is None, 10, 0.05)
     # Dev mode: the app's id with `.Devel`, one process too.
     d = os.path.join(work, "first-dev")
     os.makedirs(d)
