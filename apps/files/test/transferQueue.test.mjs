@@ -1,0 +1,401 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { TransferQueue } from "../src/transferQueue.ts";
+
+const binding = () => ({
+  sourceParent: Uint8Array.of(1),
+  item: Uint8Array.of(2),
+  destinationParent: Uint8Array.of(3),
+});
+
+// Each call has its own signal, progress callback and outcome. Hold the
+// promise through cancellation and keep the callback past settlement.
+function controlled() {
+  let now = 0;
+  const calls = [];
+  const queue = new TransferQueue((request, { binding, signal, onProgress }) => {
+    const { promise, resolve, reject } = Promise.withResolvers();
+    calls.push({
+      request,
+      binding,
+      signal,
+      progress(completedBytes, totalBytes, phase = "copying") {
+        onProgress({ phase, completedBytes, totalBytes });
+      },
+      finish(result) {
+        resolve(result);
+        return promise;
+      },
+      reject,
+    });
+    return promise;
+  }, () => now);
+  return {
+    queue,
+    calls,
+    advance(ms) { now += ms; },
+    start: (name, operation = "copy") => queue.enqueue({ operation, source: "From", destination: "To", name }, binding()),
+    row: id => queue.snapshot().transfers.find(row => row.id === id),
+  };
+}
+
+const copied = completedBytes => ({ kind: "copied", completedBytes, isShared: false });
+
+test("views share one operation, and closing all of them leaves two workers running and one waiting", async () => {
+  const { queue, calls, advance, start, row } = controlled();
+  const a = start("a");
+  const b = start("b");
+  const c = start("c");
+  assert.equal(calls.length, 2);
+  assert.equal(row(c).isQueued, true);
+  assert.equal(row(c).totalBytes, undefined);
+
+  let summary;
+  let separate;
+  const closeSummary = queue.subscribe(() => { summary = queue.snapshot(); });
+  const rejoin = queue.subscribe(() => { separate = row(a); });
+  calls[0].progress(0, 400);
+  calls[1].progress(0, 200);
+  advance(500);
+  calls[0].progress(100, 400);
+  calls[1].progress(25, 200);
+  assert.deepEqual(summary.transfers[0], separate);
+  assert.equal(separate.fraction, 0.25);
+  assert.equal(summary.bytesPerSecond, 250);
+  rejoin();
+  calls[0].progress(100, 500);
+  assert.equal(summary.transfers[0].fraction, 0.2);
+  assert.equal(separate.fraction, 0.25);
+  closeSummary();
+
+  advance(2_000);
+  assert.equal(queue.snapshot().bytesPerSecond, 0);
+  assert.ok(calls.every(call => !call.signal.aborted));
+  await calls[0].finish(copied(500));
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].request.id, c);
+  assert.equal(row(c).isQueued, false);
+  assert.deepEqual(queue.snapshot().transfers.map(item => item.id), [a, b, c]);
+  assert.equal(row(a).completedBytes, 500);
+  assert.equal(summary.transfers[0].completedBytes, 100);
+  await calls[1].finish(copied(200));
+  await calls[2].finish(copied(1));
+  assert.equal(queue.snapshot().transfers.reduce((sum, item) => sum + item.completedBytes, 0), 701);
+});
+
+test("cancel still applies after newer progress, holds the slot and permits late success", async () => {
+  const { queue, calls, start, row, advance } = controlled();
+  const id = start("a");
+  start("b");
+  const waiting = start("c");
+  const active = calls[0];
+  active.progress(0, 40);
+  const shown = row(id);
+  advance(500);
+  active.progress(40, 40);
+  active.progress(40, 40, "finalizing");
+  active.progress(41, 41);
+  assert.equal(row(id).phase, "finalizing");
+  queue.cancel(shown);
+  queue.cancel(shown);
+  queue.dismiss(shown);
+  assert.equal(active.signal.aborted, true);
+  assert.equal(row(id).isCanceling, true);
+  assert.equal(row(id).result, undefined);
+  assert.equal(row(waiting).isQueued, true);
+  assert.equal(calls.length, 2);
+  await active.finish(copied(40));
+  assert.equal(row(id).isCanceling, false);
+  assert.equal(row(id).phase, "completed");
+  assert.equal(row(id).completedBytes, 40);
+  assert.equal(calls.length, 3);
+  active.progress(80, 100);
+  queue.cancel(shown);
+  assert.equal(row(id).phase, "completed");
+  queue.dismiss(row(id));
+  active.progress(100, 100);
+  assert.equal(row(id), undefined);
+});
+
+test("cancel before start never runs, cancel mid-copy counts no unpublished bytes", async () => {
+  const { queue, calls, start, row } = controlled();
+  const running = start("a");
+  start("b");
+  const waiting = start("c");
+  const last = start("d");
+  queue.cancel(row(waiting));
+  assert.equal(row(waiting).phase, "canceled");
+  assert.equal(row(waiting).isQueued, false);
+  calls[0].progress(25, 100);
+  queue.cancel(row(running));
+  calls[0].progress(50, 100);
+  assert.equal(row(running).completedBytes, 25);
+  await calls[0].finish({ kind: "canceled" });
+  assert.equal(row(running).completedBytes, 0);
+  assert.equal(row(running).phase, "canceled");
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].request.id, last);
+  assert.equal(calls[1].signal.aborted, false);
+});
+
+test("Keep Both takes a new turn with a fresh attempt, even when the proposed name is taken too", async () => {
+  const { queue, calls, start, row, advance } = controlled();
+  const id = start("note");
+  start("b");
+  start("c");
+  const first = calls[0];
+  first.progress(0, 100);
+  advance(500);
+  first.progress(100, 100);
+  await first.finish({ kind: "exists", sizes: { incoming: 100, existing: 60 } });
+  const conflict = row(id);
+  assert.equal(conflict.phase, "conflict");
+  assert.deepEqual(conflict.result.sizes, { incoming: 100, existing: 60 });
+  assert.equal(conflict.completedBytes, 0);
+  assert.equal(calls.length, 3);
+  queue.keepBoth(conflict, "note 2");
+  queue.keepBoth(conflict, "note 3");
+  queue.cancel(conflict);
+  assert.equal(row(id).isQueued, true);
+  assert.equal(calls.length, 3);
+  await calls[1].finish(copied(1));
+  const next = calls[3];
+  assert.deepEqual(next.request, { ...first.request, targetName: "note 2", attempt: 2 });
+  assert.notEqual(next.signal, first.signal);
+  next.progress(0, 100);
+  first.progress(100, 100, "finalizing");
+  queue.cancel(conflict);
+  assert.equal(next.signal.aborted, false);
+  assert.equal(row(id).completedBytes, 0);
+  assert.equal(row(id).bytesPerSecond, undefined);
+  advance(500);
+  next.progress(50, 100);
+  assert.equal(queue.snapshot().bytesPerSecond, 100);
+  assert.equal(queue.snapshot().transfers.length, 3);
+  await next.finish({ kind: "exists" });
+  assert.equal(row(id).result.sizes, undefined);
+  queue.keepBoth(conflict, "stale choice");
+  assert.equal(calls.length, 4);
+  queue.cancel(row(id));
+  assert.equal(row(id).phase, "canceled");
+});
+
+test("a changed source needs an explicit retry and stale progress and actions cannot reach it", async () => {
+  const { queue, calls, start, row } = controlled();
+  const id = start("note");
+  const initial = row(id);
+  calls[0].progress(20, 20, "finalizing");
+  await calls[0].finish({ kind: "sourceChanged" });
+  const failed = row(id);
+  assert.equal(failed.phase, "failed");
+  assert.equal(failed.result.kind, "sourceChanged");
+  assert.equal(failed.completedBytes, 0);
+  assert.equal(calls.length, 1);
+  queue.retry(failed);
+  queue.retry(failed);
+  queue.dismiss(failed);
+  queue.cancel(initial);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].signal.aborted, false);
+  assert.equal(row(id).attempt, 2);
+  assert.equal(row(id).phase, "discovering");
+  calls[0].progress(90, 100);
+  assert.equal(row(id).completedBytes, 0);
+  await calls[1].finish(copied(23));
+  assert.equal(row(id).completedBytes, 23);
+  assert.equal(row(id).phase, "completed");
+});
+
+test("a move never starts a copy, and a shared copy and a rename have no speed", async () => {
+  const { start, row, calls, queue } = controlled();
+  const refused = start("a", "move");
+  const moved = start("b", "move");
+  assert.equal(row(moved).phase, "renaming");
+  calls[1].progress(5, 10);
+  assert.equal(row(moved).fraction, undefined);
+  await calls[0].finish({ kind: "otherVolume" });
+  assert.equal(row(refused).result.kind, "otherVolume");
+  assert.equal(row(refused).phase, "failed");
+  assert.equal(calls.length, 2);
+  await calls[1].finish({ kind: "moved" });
+  const shared = start("c");
+  await calls[2].finish({ kind: "copied", completedBytes: 0, isShared: true });
+  assert.equal(row(shared).result.isShared, true);
+  for (const id of [shared, moved]) {
+    assert.equal(row(id).phase, "completed");
+    assert.equal(row(id).totalBytes, undefined);
+    assert.equal(row(id).fraction, undefined);
+    assert.equal(row(id).bytesPerSecond, undefined);
+  }
+  assert.equal(queue.snapshot().bytesPerSecond, undefined);
+});
+
+test("noSpace identifies the side, a rejection invents no disk and both release their slots", async () => {
+  const { start, row, calls } = controlled();
+  const full = start("full");
+  const unknown = start("unknown");
+  start("next");
+  start("last");
+  calls[0].progress(20, 100);
+  await calls[0].finish({ kind: "noSpace", side: "to" });
+  assert.deepEqual(row(full).result, { kind: "noSpace", side: "to" });
+  assert.equal(row(full).completedBytes, 0);
+  calls[1].reject(new Error("Unavailable"));
+  await Promise.resolve();
+  assert.deepEqual(row(unknown).result, { kind: "failed" });
+  assert.equal(calls.length, 4);
+});
+
+test("synchronous refusals drain a long queue without recursing", async () => {
+  const gate = Promise.withResolvers();
+  let calls = 0;
+  const queue = new TransferQueue(() => {
+    if (++calls <= 2) {
+      return gate.promise;
+    }
+    throw new Error("Producer unavailable");
+  });
+  for (let i = 0; i < 3_000; i++) {
+    queue.enqueue({ operation: "copy", source: "From", destination: "To", name: String(i) }, binding());
+  }
+  assert.equal(calls, 2);
+  gate.resolve({ kind: "missing" });
+  await gate.promise;
+  assert.equal(calls, 3_000);
+  assert.equal(queue.snapshot().transfers.filter(row => row.phase === "failed").length, 3_000);
+});
+
+test("a throwing view cannot interrupt progress, silence another view or change a committed result", async () => {
+  const commit = Promise.withResolvers();
+  const queue = new TransferQueue((request, { onProgress }) => {
+    onProgress({ phase: "copying", completedBytes: 0, totalBytes: 24 });
+    onProgress({ phase: "finalizing", completedBytes: 24, totalBytes: 24 });
+    return commit.promise;
+  });
+  const phases = new Set();
+  queue.subscribe(() => { throw new Error("View failed"); });
+  queue.subscribe(() => phases.add(queue.snapshot().transfers[0].phase));
+  queue.enqueue({ operation: "copy", source: "From", destination: "To", name: "item" }, binding());
+  commit.resolve(copied(24));
+  await commit.promise;
+  assert.deepEqual([...phases], ["copying", "finalizing", "completed"]);
+  assert.deepEqual(queue.snapshot().transfers[0].result, copied(24));
+});
+
+test("Keep Both preserves the source key and the chosen destination through a retry", async () => {
+  const { queue, start, calls, row } = controlled();
+  const id = start("notes");
+  await calls[0].finish({ kind: "exists" });
+  queue.keepBoth(row(id), "notes 2");
+  await calls[1].finish({ kind: "sourceChanged" });
+  queue.retry(row(id));
+  assert.deepEqual(calls[2].request, { ...calls[0].request, targetName: "notes 2", attempt: 3 });
+  await calls[2].finish(copied(41));
+  assert.equal(row(id).phase, "completed");
+  assert.equal(row(id).completedBytes, 41);
+  assert.equal(queue.snapshot().transfers.length, 1);
+});
+
+test("identity bytes stay private and independent of the caller, worker and previous attempt", async () => {
+  const { queue, start, calls, row } = controlled();
+  start("first");
+  start("second");
+  const selected = { sourceParent: Buffer.of(1), item: Buffer.of(2), destinationParent: Buffer.of(3) };
+  const request = { operation: "copy", source: "From/\0ff", destination: "", name: "\\xFF" };
+  const id = queue.enqueue(request, selected);
+  request.name = "changed";
+  for (const bytes of Object.values(selected)) bytes.fill(9);
+  assert.equal(row(id).isQueued, true);
+  assert.equal("binding" in row(id), false);
+  await calls[0].finish(copied(1));
+  const first = calls[2];
+  assert.deepEqual(first.binding, binding());
+  assert.equal(first.request.source, "From/\0ff");
+  assert.equal(first.request.name, "\\xFF");
+  first.request.name = "changed";
+  first.binding.item.fill(8);
+  await first.finish({ kind: "exists" });
+  const conflict = row(id);
+  conflict.source = "another folder";
+  queue.keepBoth(conflict, "\0fe");
+  const next = calls[3];
+  assert.deepEqual(next.binding, binding());
+  assert.equal(next.request.name, "\\xFF");
+  assert.equal(next.request.targetName, "\0fe");
+  assert.equal(next.request.source, "From/\0ff");
+  next.binding.destinationParent.fill(7);
+  await next.finish({ kind: "failed", code: "EIO" });
+  queue.retry(row(id));
+  queue.keepBoth(conflict, "stale");
+  assert.deepEqual(calls[4].binding, binding());
+  assert.equal(calls[4].request.attempt, 3);
+  assert.equal(calls[4].request.targetName, "\0fe");
+  assert.equal(calls.length, 5);
+  await calls[4].finish(copied(8));
+  assert.equal("binding" in row(id), false);
+});
+
+test("a producer comparing the selected item and pinned parents refuses a replacement on retry", async () => {
+  for (const changed of ["sourceParent", "destinationParent", "item"]) {
+    const current = binding();
+    let starts = 0;
+    const queue = new TransferQueue(async (_, { binding: expected }) => {
+      if (!Buffer.from(current.sourceParent).equals(expected.sourceParent)
+        || !Buffer.from(current.destinationParent).equals(expected.destinationParent)) {
+        return { kind: "failed", code: "ESTALE" };
+      }
+      if (!Buffer.from(current.item).equals(expected.item)) return { kind: "otherItem" };
+      starts++;
+      return { kind: "exists" };
+    });
+    queue.enqueue({ operation: "copy", source: "", destination: "To", name: "note" }, current);
+    const shown = () => queue.snapshot().transfers[0];
+    await Promise.resolve();
+    const conflict = shown();
+    current[changed].fill(42);
+    queue.keepBoth(conflict, "note 2");
+    await Promise.resolve();
+    assert.deepEqual(shown().result, changed === "item" ? { kind: "otherItem" } : { kind: "failed", code: "ESTALE" });
+    queue.retry(shown());
+    queue.keepBoth(conflict, "stale");
+    await Promise.resolve();
+    assert.equal(shown().phase, "failed");
+    assert.equal(shown().completedBytes, 0);
+    assert.equal(starts, 1);
+  }
+});
+
+test("no missing or empty identity can start a transfer, even after a retry", () => {
+  const { queue, calls, row } = controlled();
+  const request = { operation: "move", source: "", destination: "To", name: "note" };
+  const incomplete = Object.keys(binding()).flatMap(key =>
+    [undefined, new Uint8Array()].map(value => ({ ...binding(), [key]: value })));
+  for (const selected of [undefined, ...incomplete]) {
+    const id = queue.enqueue(request, selected);
+    assert.equal(row(id).result.kind, "unsupported");
+    queue.retry(row(id));
+    assert.equal(row(id).result.kind, "unsupported");
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("invalid keys stop before dispatch, including either parent and the Keep Both name", async () => {
+  const { queue, calls, row, start } = controlled();
+  const request = { operation: "copy", source: "From", destination: "To", name: "note" };
+  for (const name of ["", ".", "..", "a/b", "x\0y", "bad\ud800", "\0ff00", "\0ff2f", "\0FF", "\x0061"]) {
+    const id = queue.enqueue({ ...request, name }, binding());
+    assert.deepEqual(row(id).result, { kind: "invalidName", name: "from" });
+  }
+  for (const path of ["/root", "a//b", "a/../b", "a/\0FF", "a/\ud800"]) {
+    const from = queue.enqueue({ ...request, source: path }, binding());
+    const to = queue.enqueue({ ...request, destination: path }, binding());
+    assert.deepEqual(row(from).result, { kind: "invalidName", name: "from" });
+    assert.deepEqual(row(to).result, { kind: "invalidName", name: "to" });
+  }
+  assert.equal(calls.length, 0);
+  const id = start("note");
+  await calls[0].finish({ kind: "exists" });
+  queue.keepBoth(row(id), "bad/path");
+  assert.deepEqual(row(id).result, { kind: "invalidName", name: "to" });
+  assert.equal(calls.length, 1);
+});

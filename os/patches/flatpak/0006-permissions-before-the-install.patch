@@ -1,0 +1,567 @@
+Subject: Tell what an app would get here before it is installed
+
+`flatpak info --show-permissions` tells what an installed app gets, after
+the overrides and the ceiling (0003). A store has to say it before the
+install. So:
+
+- `flatpak remote-info --show-permissions` prints, for a commit of a
+  remote, what `info` prints once it is installed. Both go through one
+  function, flatpak_context_load_for_metadata: the metadata, the
+  overrides, the ceiling with the app's grants. A commit with no metadata
+  read is an error, never an empty answer;
+- `--show-refused`, on both, prints in the same form what the app asks
+  for and does not get. An entry given in part is there as it was asked.
+  The environment and persistent folders are not permissions;
+- flatpak_get_permissions_here() gives both to a user of the library, from
+  metadata it already has. Local files are read, nothing else.
+
+It decides nothing: what a start gives is as before. Against Flatpak
+1.18.6, after 0005.
+
+diff --git a/app/flatpak-builtins-info.c b/app/flatpak-builtins-info.c
+index b05fd5d..3177957 100644
+--- a/app/flatpak-builtins-info.c
++++ b/app/flatpak-builtins-info.c
+@@ -45,6 +45,7 @@ static gboolean opt_show_metadata;
+ static gboolean opt_show_runtime;
+ static gboolean opt_show_sdk;
+ static gboolean opt_show_permissions;
++static gboolean opt_show_refused;
+ static gboolean opt_show_extensions;
+ static gboolean opt_show_location;
+ static char *opt_arch;
+@@ -64,6 +65,7 @@ static GOptionEntry options[] = {
+   { "show-runtime", 0, 0, G_OPTION_ARG_NONE, &opt_show_runtime, N_("Show runtime"), NULL },
+   { "show-sdk", 0, 0, G_OPTION_ARG_NONE, &opt_show_sdk, N_("Show sdk"), NULL },
+   { "show-permissions", 'M', 0, G_OPTION_ARG_NONE, &opt_show_permissions, N_("Show permissions"), NULL },
++  { "show-refused", 0, 0, G_OPTION_ARG_NONE, &opt_show_refused, N_("Show what is asked for and not given"), NULL },
+   { "file-access", 0, 0, G_OPTION_ARG_FILENAME, &opt_file_access, N_("Query file access"), N_("PATH") },
+   { "show-extensions", 'e', 0, G_OPTION_ARG_NONE, &opt_show_extensions, N_("Show extensions"), NULL },
+   { "show-location", 'l', 0, G_OPTION_ARG_NONE, &opt_show_location, N_("Show location"), NULL },
+@@ -166,7 +168,7 @@ flatpak_builtin_info (int argc, char **argv, GCancellable *cancellable, GError *
+   metakey = flatpak_deploy_get_metadata (deploy);
+ 
+   if (opt_show_ref || opt_show_origin || opt_show_commit || opt_show_size || opt_show_metadata || opt_show_permissions ||
+-      opt_file_access || opt_show_location || opt_show_runtime || opt_show_sdk)
++      opt_show_refused || opt_file_access || opt_show_location || opt_show_runtime || opt_show_sdk)
+     friendly = FALSE;
+ 
+   if (friendly)
+@@ -405,28 +407,20 @@ flatpak_builtin_info (int argc, char **argv, GCancellable *cancellable, GError *
+                                         | FLATPAK_ESCAPE_DO_NOT_QUOTE);
+         }
+ 
+-      if (opt_show_permissions || opt_file_access)
++      if (opt_show_permissions || opt_show_refused || opt_file_access)
+         {
+           g_autoptr(FlatpakContext) app_context = NULL;
+-          g_autoptr(GKeyFile) keyfile = NULL;
+-          g_autofree gchar *contents = NULL;
++          g_autoptr(FlatpakContext) refused = NULL;
+ 
+-          app_context = flatpak_context_load_for_deploy (deploy, error);
++          app_context = flatpak_context_load_for_deploy (deploy, &refused, error);
+           if (app_context == NULL)
+             return FALSE;
+ 
+-          if (opt_show_permissions)
+-            {
+-              keyfile = g_key_file_new ();
+-              flatpak_context_save_metadata (app_context, TRUE, keyfile);
+-              contents = g_key_file_to_data (keyfile, NULL, error);
+-              if (contents == NULL)
+-                return FALSE;
++          if (opt_show_permissions && !print_context_permissions (app_context, error))
++            return FALSE;
+ 
+-              flatpak_print_escaped_string (contents,
+-                                            FLATPAK_ESCAPE_ALLOW_NEWLINES
+-                                            | FLATPAK_ESCAPE_DO_NOT_QUOTE);
+-            }
++          if (opt_show_refused && !print_context_permissions (refused, error))
++            return FALSE;
+ 
+           if (opt_file_access)
+             {
+diff --git a/app/flatpak-builtins-remote-info.c b/app/flatpak-builtins-remote-info.c
+index a453770..d6bba5a 100644
+--- a/app/flatpak-builtins-remote-info.c
++++ b/app/flatpak-builtins-remote-info.c
+@@ -44,6 +44,8 @@ static gboolean opt_show_ref;
+ static gboolean opt_show_commit;
+ static gboolean opt_show_parent;
+ static gboolean opt_show_metadata;
++static gboolean opt_show_permissions;
++static gboolean opt_show_refused;
+ static gboolean opt_log;
+ static gboolean opt_show_runtime;
+ static gboolean opt_show_sdk;
+@@ -60,6 +62,8 @@ static GOptionEntry options[] = {
+   { "show-commit", 'c', 0, G_OPTION_ARG_NONE, &opt_show_commit, N_("Show commit"), NULL },
+   { "show-parent", 'p', 0, G_OPTION_ARG_NONE, &opt_show_parent, N_("Show parent"), NULL },
+   { "show-metadata", 'm', 0, G_OPTION_ARG_NONE, &opt_show_metadata, N_("Show metadata"), NULL },
++  { "show-permissions", 'M', 0, G_OPTION_ARG_NONE, &opt_show_permissions, N_("Show the permissions it would get here"), NULL },
++  { "show-refused", 0, 0, G_OPTION_ARG_NONE, &opt_show_refused, N_("Show what is asked for and not given"), NULL },
+   { "show-runtime", 0, 0, G_OPTION_ARG_NONE, &opt_show_runtime, N_("Show runtime"), NULL },
+   { "show-sdk", 0, 0, G_OPTION_ARG_NONE, &opt_show_sdk, N_("Show sdk"), NULL },
+   { "cached", 0, 0, G_OPTION_ARG_NONE, &opt_cached, N_("Use local caches even if they are stale"), NULL },
+@@ -172,7 +176,8 @@ flatpak_builtin_remote_info (int argc, char **argv, GCancellable *cancellable, G
+       eol_rebase = var_metadata_lookup_string (sparse_cache, FLATPAK_SPARSE_CACHE_KEY_ENDOFLIFE_REBASE, NULL);
+     }
+ 
+-  if (opt_show_ref || opt_show_commit || opt_show_parent || opt_show_metadata || opt_show_runtime || opt_show_sdk)
++  if (opt_show_ref || opt_show_commit || opt_show_parent || opt_show_metadata || opt_show_runtime || opt_show_sdk ||
++      opt_show_permissions || opt_show_refused)
+     friendly = FALSE;
+ 
+   if (friendly)
+@@ -440,6 +445,30 @@ flatpak_builtin_remote_info (int argc, char **argv, GCancellable *cancellable, G
+                 g_print ("\n");
+             }
+ 
++          if (opt_show_permissions || opt_show_refused)
++            {
++              g_autoptr(FlatpakContext) app_context = NULL;
++              g_autoptr(FlatpakContext) refused = NULL;
++              g_autofree char *app_id = NULL;
++
++              /* Never an empty answer for one that is not known */
++              if (xa_metadata == NULL)
++                return flatpak_fail (error, _("The permissions of %s are not known: no metadata for commit %s"),
++                                     flatpak_decomposed_get_ref (ref), c);
++
++              if (flatpak_decomposed_is_app (ref))
++                app_id = flatpak_decomposed_dup_id (ref);
++              app_context = flatpak_context_load_for_metadata (app_id, metakey, &refused, error);
++              if (app_context == NULL)
++                return FALSE;
++
++              if (opt_show_permissions && !print_context_permissions (app_context, error))
++                return FALSE;
++
++              if (opt_show_refused && !print_context_permissions (refused, error))
++                return FALSE;
++            }
++
+           g_free (c);
+           c = g_steal_pointer (&p);
+ 
+diff --git a/app/flatpak-builtins-utils.c b/app/flatpak-builtins-utils.c
+index d1d979c..bc9307f 100644
+--- a/app/flatpak-builtins-utils.c
++++ b/app/flatpak-builtins-utils.c
+@@ -1488,3 +1488,22 @@ setup_sideload_repositories (FlatpakTransaction *transaction,
+ 
+   return TRUE;
+ }
++
++/* In the form of the metadata's own groups. */
++gboolean
++print_context_permissions (FlatpakContext *context,
++                           GError        **error)
++{
++  g_autoptr(GKeyFile) keyfile = g_key_file_new ();
++  g_autofree char *contents = NULL;
++
++  flatpak_context_save_metadata (context, TRUE, keyfile);
++  contents = g_key_file_to_data (keyfile, NULL, error);
++  if (contents == NULL)
++    return FALSE;
++
++  flatpak_print_escaped_string (contents,
++                                FLATPAK_ESCAPE_ALLOW_NEWLINES
++                                | FLATPAK_ESCAPE_DO_NOT_QUOTE);
++  return TRUE;
++}
+diff --git a/app/flatpak-builtins-utils.h b/app/flatpak-builtins-utils.h
+index a56f1a3..d92c61e 100644
+--- a/app/flatpak-builtins-utils.h
++++ b/app/flatpak-builtins-utils.h
+@@ -180,6 +180,9 @@ int         cell_width (const char *text);
+ const char *cell_advance (const char *text,
+                           int         num);
+ 
++gboolean    print_context_permissions (FlatpakContext *context,
++                                       GError        **error);
++
+ void print_wrapped (int         columns,
+                     const char *text,
+                     ...) G_GNUC_PRINTF (2, 3);
+diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
+index 103c5d3..b6b5a67 100644
+--- a/common/flatpak-context-private.h
++++ b/common/flatpak-context-private.h
+@@ -171,8 +171,15 @@ void           flatpak_context_reset_permissions (FlatpakContext *context);
+ void           flatpak_context_reset_non_permissions (FlatpakContext *context);
+ void           flatpak_context_make_sandboxed (FlatpakContext *context);
+ 
+-FlatpakContext *flatpak_context_load_for_deploy (FlatpakDeploy *deploy,
+-                                                 GError       **error);
++FlatpakContext *flatpak_context_load_for_metadata (const char      *app_id,
++                                                   GKeyFile        *metakey,
++                                                   FlatpakContext **refused_out,
++                                                   GError         **error);
++FlatpakContext *flatpak_context_load_for_deploy (FlatpakDeploy   *deploy,
++                                                 FlatpakContext **refused_out,
++                                                 GError         **error);
++void           flatpak_context_subtract (FlatpakContext *asked,
++                                         FlatpakContext *got);
+ 
+ FlatpakExports *flatpak_context_get_exports (FlatpakContext *context,
+                                              const char     *app_id);
+diff --git a/common/flatpak-context.c b/common/flatpak-context.c
+index 62681c9..da86767 100644
+--- a/common/flatpak-context.c
++++ b/common/flatpak-context.c
+@@ -3483,6 +3483,85 @@ flatpak_context_adds_permissions (FlatpakContext *old,
+   return FALSE;
+ }
+ 
++static void
++subtract_permissions (GHashTable *asked, GHashTable *got)
++{
++  GHashTableIter iter;
++  gpointer key, value;
++
++  g_hash_table_iter_init (&iter, asked);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    {
++      FlatpakPermission *a = value;
++      FlatpakPermission *g = g_hash_table_lookup (got, key);
++
++      if (g != NULL && !a->allowed)
++        for (guint i = a->conditionals->len; i > 0; i--)
++          if (g_ptr_array_find_with_equal_func (g->conditionals, a->conditionals->pdata[i - 1],
++                                                g_str_equal, NULL))
++            g_ptr_array_remove_index (a->conditionals, i - 1);
++
++      if ((g != NULL && g->allowed) || (!a->allowed && a->conditionals->len == 0))
++        g_hash_table_iter_remove (&iter);
++    }
++}
++
++/* For the tables whose value is a number, more of it being more: a folder's
++ * mode, a bus name's policy. Zero takes away, so it asks for nothing. */
++static void
++subtract_levels (GHashTable *asked, GHashTable *got)
++{
++  GHashTableIter iter;
++  gpointer key, value;
++
++  g_hash_table_iter_init (&iter, asked);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    if (GPOINTER_TO_INT (value) <= GPOINTER_TO_INT (g_hash_table_lookup (got, key)))
++      g_hash_table_iter_remove (&iter);
++}
++
++/* Leaves in asked what is not in got. What is given in part stays as it was
++ * asked. Environment and persistent folders are no permissions: they go. */
++void
++flatpak_context_subtract (FlatpakContext *asked, FlatpakContext *got)
++{
++  GHashTableIter iter;
++  gpointer key, value;
++
++  subtract_permissions (asked->shares_permissions, got->shares_permissions);
++  subtract_permissions (asked->socket_permissions, got->socket_permissions);
++  subtract_permissions (asked->device_permissions, got->device_permissions);
++  subtract_permissions (asked->features_permissions, got->features_permissions);
++
++  subtract_levels (asked->filesystems, got->filesystems);
++  subtract_levels (asked->session_bus_policy, got->session_bus_policy);
++  subtract_levels (asked->system_bus_policy, got->system_bus_policy);
++  subtract_levels (asked->a11y_bus_policy, got->a11y_bus_policy);
++
++  g_hash_table_iter_init (&iter, asked->generic_policy);
++  while (g_hash_table_iter_next (&iter, &key, &value))
++    {
++      const char * const *given = g_hash_table_lookup (got->generic_policy, key);
++      g_autoptr(GPtrArray) left = g_ptr_array_new ();
++      GStrv values = value;
++
++      for (int i = 0; values[i] != NULL; i++)
++        if (values[i][0] != '!' && (given == NULL || !g_strv_contains (given, values[i])))
++          g_ptr_array_add (left, g_strdup (values[i]));
++      g_ptr_array_add (left, NULL);
++      g_hash_table_iter_replace (&iter, g_ptr_array_free (g_steal_pointer (&left), FALSE));
++    }
++
++  g_hash_table_iter_init (&iter, asked->enumerable_usb_devices);
++  while (g_hash_table_iter_next (&iter, &key, NULL))
++    if (g_hash_table_contains (got->enumerable_usb_devices, key))
++      g_hash_table_iter_remove (&iter);
++
++  g_hash_table_remove_all (asked->hidden_usb_devices);
++  g_hash_table_remove_all (asked->env_vars);
++  g_hash_table_remove_all (asked->persistent);
++}
++
+ char *
+ flatpak_context_devices_to_usb_list (GHashTable *devices,
+                                      gboolean    hidden)
+diff --git a/common/flatpak-dir-private.h b/common/flatpak-dir-private.h
+index daff203..9c24a0a 100644
+--- a/common/flatpak-dir-private.h
++++ b/common/flatpak-dir-private.h
+@@ -378,6 +378,8 @@ GKeyFile *      flatpak_load_override_keyfile   (const char  *app_id,
+ FlatpakContext *flatpak_load_override_file      (const char  *app_id,
+                                                  gboolean     user,
+                                                  GError     **error);
++FlatpakContext *flatpak_load_overrides          (const char  *app_id,
++                                                 GError     **error);
+ gboolean        flatpak_save_override_keyfile   (GKeyFile    *metakey,
+                                                  const char  *app_id,
+                                                  gboolean     user,
+diff --git a/common/flatpak-dir.c b/common/flatpak-dir.c
+index c67595e..e2b9ff8 100644
+--- a/common/flatpak-dir.c
++++ b/common/flatpak-dir.c
+@@ -3758,6 +3758,35 @@ flatpak_load_override_file (const char *app_id, gboolean user, GError **error)
+   return g_steal_pointer (&overrides);
+ }
+ 
++/* All that applies to an app, installed or not (for a runtime, NULL), in
++ * flatpak_deploy_get_overrides' order. */
++FlatpakContext *
++flatpak_load_overrides (const char *app_id, GError **error)
++{
++  g_autoptr(FlatpakContext) overrides = flatpak_context_new ();
++
++  for (int user = FALSE; user <= TRUE; user++)
++    {
++      g_autoptr(FlatpakContext) all = NULL;
++      g_autoptr(FlatpakContext) app = NULL;
++
++      all = flatpak_load_override_file (NULL, user, error);
++      if (all == NULL)
++        return NULL;
++      flatpak_context_merge (overrides, all);
++
++      if (app_id == NULL)
++        continue;
++
++      app = flatpak_load_override_file (app_id, user, error);
++      if (app == NULL)
++        return NULL;
++      flatpak_context_merge (overrides, app);
++    }
++
++  return g_steal_pointer (&overrides);
++}
++
+ gboolean
+ flatpak_save_override_keyfile (GKeyFile   *metakey,
+                                const char *app_id,
+diff --git a/common/flatpak-installation.c b/common/flatpak-installation.c
+index 9a4b70c..3a8c0ab 100644
+--- a/common/flatpak-installation.c
++++ b/common/flatpak-installation.c
+@@ -185,6 +185,52 @@ flatpak_installation_get_no_interaction (FlatpakInstallation *self)
+   return flatpak_dir_get_no_interaction (priv->dir_unlocked);
+ }
+ 
++/**
++ * flatpak_get_permissions_here:
++ * @app_id: (nullable): the id, from the app's ref; %NULL for a runtime
++ * @metadata: the metadata of the app, installed or not
++ * @out_permissions: (out) (transfer full) (optional): what it gets on this machine
++ * @out_refused: (out) (transfer full) (optional): what it asks for and does not get
++ * @error: return location for a #GError
++ *
++ * Works out what an app gets on this machine, from its metadata, the
++ * overrides and the ceiling, in the form of the metadata's own groups. Reads
++ * local files only.
++ *
++ * For an app with no grant, @out_permissions is what it gets before the
++ * person has answered anything: not what they are asked at its first start,
++ * nor what they may give it then. What they gave is in it once it is a grant.
++ *
++ * Returns: %TRUE on success, or %FALSE on error
++ */
++gboolean
++flatpak_get_permissions_here (const char *app_id,
++                              GKeyFile   *metadata,
++                              GKeyFile  **out_permissions,
++                              GKeyFile  **out_refused,
++                              GError    **error)
++{
++  g_autoptr(FlatpakContext) context = NULL;
++  g_autoptr(FlatpakContext) refused = NULL;
++
++  context = flatpak_context_load_for_metadata (app_id, metadata, &refused, error);
++  if (context == NULL)
++    return FALSE;
++
++  if (out_permissions != NULL)
++    {
++      *out_permissions = g_key_file_new ();
++      flatpak_context_save_metadata (context, TRUE, *out_permissions);
++    }
++  if (out_refused != NULL)
++    {
++      *out_refused = g_key_file_new ();
++      flatpak_context_save_metadata (refused, TRUE, *out_refused);
++    }
++
++  return TRUE;
++}
++
+ /**
+  * flatpak_get_default_arch:
+  *
+diff --git a/common/flatpak-installation.h b/common/flatpak-installation.h
+index 74a70a6..82d1490 100644
+--- a/common/flatpak-installation.h
++++ b/common/flatpak-installation.h
+@@ -171,6 +171,12 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakInstallation, g_object_unref)
+ 
+ FLATPAK_EXTERN const char  *flatpak_get_default_arch (void);
+ 
++FLATPAK_EXTERN gboolean     flatpak_get_permissions_here (const char *app_id,
++                                                          GKeyFile   *metadata,
++                                                          GKeyFile  **out_permissions,
++                                                          GKeyFile  **out_refused,
++                                                          GError    **error);
++
+ FLATPAK_EXTERN const char *const *flatpak_get_supported_arches (void);
+ 
+ FLATPAK_EXTERN GPtrArray *flatpak_get_system_installations (GCancellable *cancellable,
+diff --git a/common/flatpak-run.c b/common/flatpak-run.c
+index ea1b0c2..1dc3fb7 100644
+--- a/common/flatpak-run.c
++++ b/common/flatpak-run.c
+@@ -2963,37 +2963,63 @@ add_rest_args (FlatpakBwrap   *bwrap,
+   return TRUE;
+ }
+ 
++/* What an app gets on this machine, installed or not: what its metadata
++ * asks for, the overrides, then the ceiling with the app's grants. The id is
++ * the ref's: the metadata's name= is, in a person's own installation, the
++ * person's to edit. A runtime (app_id NULL) has no grants.
++ * In refused_out, what it asks for and does not get. */
+ FlatpakContext *
+-flatpak_context_load_for_deploy (FlatpakDeploy *deploy,
+-                                 GError       **error)
++flatpak_context_load_for_metadata (const char      *app_id,
++                                   GKeyFile        *metakey,
++                                   FlatpakContext **refused_out,
++                                   GError         **error)
+ {
+   g_autoptr(FlatpakContext) context = NULL;
++  g_autoptr(FlatpakContext) refused = NULL;
+   g_autoptr(FlatpakContext) overrides = NULL;
+   g_autoptr(FlatpakCeiling) ceiling = NULL;
+-  g_autoptr(GKeyFile) metakey = NULL;
+-  g_autofree char *app_id = NULL;
+ 
+-  metakey = flatpak_deploy_get_metadata (deploy);
+   context = flatpak_app_compute_permissions (metakey, NULL, error);
+   if (context == NULL)
+     return NULL;
+ 
+-  overrides = flatpak_deploy_get_overrides (deploy);
++  overrides = flatpak_load_overrides (app_id, error);
++  if (overrides == NULL)
++    return NULL;
+   flatpak_context_merge (context, overrides);
+ 
+-  /* The id from the deploy's ref: the metadata's name= is, in a person's own
+-   * installation, the person's to edit. A runtime has no grants. */
+-  if (flatpak_decomposed_is_app (flatpak_deploy_get_ref (deploy)))
+-    app_id = flatpak_decomposed_dup_id (flatpak_deploy_get_ref (deploy));
+   ceiling = flatpak_ceiling_load (app_id);
+   if (flatpak_ceiling_get_error (ceiling) != NULL)
+     g_printerr (_("Nothing is granted to %s: %s\n"), app_id ? app_id : "this runtime",
+                 flatpak_ceiling_get_error (ceiling));
+   flatpak_context_apply_ceiling (context, ceiling);
+ 
++  if (refused_out != NULL)
++    {
++      refused = flatpak_app_compute_permissions (metakey, NULL, error);
++      if (refused == NULL)
++        return NULL;
++      flatpak_context_subtract (refused, context);
++      *refused_out = g_steal_pointer (&refused);
++    }
++
+   return g_steal_pointer (&context);
+ }
+ 
++FlatpakContext *
++flatpak_context_load_for_deploy (FlatpakDeploy   *deploy,
++                                 FlatpakContext **refused_out,
++                                 GError         **error)
++{
++  g_autoptr(GKeyFile) metakey = flatpak_deploy_get_metadata (deploy);
++  g_autofree char *app_id = NULL;
++
++  if (flatpak_decomposed_is_app (flatpak_deploy_get_ref (deploy)))
++    app_id = flatpak_decomposed_dup_id (flatpak_deploy_get_ref (deploy));
++
++  return flatpak_context_load_for_metadata (app_id, metakey, refused_out, error);
++}
++
+ static char *
+ calculate_ld_cache_checksum (GBytes   *app_deploy_data,
+                              GBytes   *runtime_deploy_data,
+diff --git a/doc/flatpak-info.xml b/doc/flatpak-info.xml
+index 3383c28..245a749 100644
+--- a/doc/flatpak-info.xml
++++ b/doc/flatpak-info.xml
+@@ -179,6 +179,14 @@
+                 </para></listitem>
+             </varlistentry>
+ 
++            <varlistentry>
++                <term><option>--show-refused</option></term>
++
++                <listitem><para>
++                    Show what is asked for and not given, in the same form.
++                </para></listitem>
++            </varlistentry>
++
+             <varlistentry>
+                 <term><option>--file-access=PATH</option></term>
+ 
+diff --git a/doc/flatpak-remote-info.xml b/doc/flatpak-remote-info.xml
+index 394baca..09e0206 100644
+--- a/doc/flatpak-remote-info.xml
++++ b/doc/flatpak-remote-info.xml
+@@ -190,6 +190,25 @@
+                 </para></listitem>
+             </varlistentry>
+ 
++            <varlistentry>
++                <term><option>-M</option></term>
++                <term><option>--show-permissions</option></term>
++
++                <listitem><para>
++                    Show the permissions the app would get on this machine, as
++                    <command>flatpak info --show-permissions</command> shows
++                    them once it is installed.
++                </para></listitem>
++            </varlistentry>
++
++            <varlistentry>
++                <term><option>--show-refused</option></term>
++
++                <listitem><para>
++                    Show what is asked for and not given, in the same form.
++                </para></listitem>
++            </varlistentry>
++
+             <varlistentry>
+                 <term><option>-v</option></term>
+                 <term><option>--verbose</option></term>
+diff --git a/doc/reference/flatpak-sections.txt b/doc/reference/flatpak-sections.txt
+index 1589a70..cad003d 100644
+--- a/doc/reference/flatpak-sections.txt
++++ b/doc/reference/flatpak-sections.txt
+@@ -62,6 +62,7 @@ flatpak_installation_set_config_sync
+ flatpak_installation_update_appstream_full_sync
+ flatpak_installation_run_triggers
+ flatpak_get_default_arch
++flatpak_get_permissions_here
+ flatpak_get_supported_arches
+ flatpak_get_system_installations
+ FlatpakProgressCallback

@@ -95,6 +95,8 @@ export const useNavigation = controller(function useNavigation(
       }
       if (selected.length) {
         update({ selected: [] });
+      } else {
+        view.cancelRestore?.();
       }
       setSearch(value);
     },

@@ -136,6 +136,10 @@ These limit how fully a purpose can be written today; none changes the values.
 - `packages/style/test/resolve.test.mjs`, "the standard motion": every class resolves to its
   token's spring with no bounce, the tokens hold the values the owner chose, and the switch's
   values are unchanged.
+- `packages/components/test/motion-one-offs.test.mjs`: no curve and no duration of its own is left in
+  the framework's product code, the shell, the prototypes and the apps, but for the places it lists
+  one by one, each with its reason. A new one fails, and so does a listed one that is gone. It reads
+  sources: a motion computed frame by frame, or timed by a timer alone, it does not see.
 - `apps/canvas/test/motion-set.test.mjs`: the canvas's set A is the tokens, and the standard never
   passes its target.
 - `tests/conformance/run.py --only enter-delay`: an entrance's delay, read from every frame drawn.

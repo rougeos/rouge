@@ -5,11 +5,11 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:15Z
+updated: 2026-12-23T15:00Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T524
-preview: canvas kit/t642-table-pictures: Table: icon and picture size (compare); Lists: the selection follows the focus; Table: pictures in rows, their edge (compare)
+preview: canvas kit/t642-table-pictures: Table: pictures in rows; Lists: the selection follows the focus
 ---
 
 ## Goal
@@ -53,6 +53,14 @@ Lean: 3
 - 2026-12-23T12:15Z agent, iteration 2: The accent is now every list's and table's own look, not only Files': the selection is in the accent where the keyboard is, and gray elsewhere. Sidebars keep their gray.
   - To look at: "Lists: the selection follows the focus", with Messages' list and Files' table side by side. The last pair is live: click in one, then in the other.
   - Your turn: does that hold for every list? Still open from before: icons and pictures of 16, 18 or 20 pt, and the outline around the square or around the picture itself.
+- 2026-12-23T14:36Z owner: Let's keep 16 for now. But you seem to have a bug where the border is always drawn as a square and doesn't follow the image aspect ratio.
+- 2026-12-23T14:36Z agent, state: seen
+- 2026-12-23T14:36Z agent, state: 16 pt it is; making the outline follow the picture's shape
+- 2026-12-23T15:00Z agent, iteration 3: The border follows each picture's shape again: a wide one, a tall one and a strip each have their own outline.
+  - It was my fault: the size I had set to compare 16, 18 and 20 pt also made the border square. That comparison is gone, and icons and pictures stay at 16 pt.
+  - Every picture in a row now has this outline by itself.
+  - To look at: "Table: pictures in rows", in three row heights; and "Lists: the selection follows the focus", where you can click in one list and then in the other, or press Tab.
+  - Is the look right now, for the pictures and for the accent in every list and table that has the focus?
 
 ## Done when
 
@@ -160,3 +168,15 @@ Lean: 3
   - Two ring checks were about the gray look but named none: they name it now. One of them counts yellow pixels, so on an accent row it would have passed with no ring at all.
   - Two new cases check a list and a table that name no look. They have not run yet, nor has any behaviour check on this commit.
   - The Tasks app's own list names gray, so it stays gray.
+- 2026-12-23T14:36Z The owner, 2026-12-23, in the thread: "Let's keep 16 for now. But you seem to have a bug where the border is always drawn as a square and doesn't follow the image aspect ratio."
+  - So: icons and pictures stay at 16 pt, and the outline goes around the picture itself.
+  - On the accent as every list's look they said nothing against it, and nothing for it.
+- 2026-12-23T14:52Z On it again after the restart. The square outline the owner saw is a bug of mine, now understood.
+  - To compare 16, 18 and 20 pt I gave the picture a size of its own, which overrides the one the core fits to the picture's shape. Without it the outline follows each picture again; drawn and looked at.
+  - So the first entry's note and the two documents on main were right, and my correction of them on the branch was wrong. It goes, with the size comparison.
+- 2026-12-23T15:00Z preview: canvas kit/t642-table-pictures: Table: pictures in rows; Lists: the selection follows the focus
+- 2026-12-23T15:00Z The owner's two answers are in the branch (head 4b5636ca0).
+  - The owner, 14:36Z: "Let's keep 16 for now. But you seem to have a bug where the border is always drawn as a square and doesn't follow the image aspect ratio."
+  - The border follows the picture's shape; looked at off screen in light and dark, on gray and on the accent. Types clean, the package's plain tests pass.
+  - The comparisons and their settings are removed, and the documents say again what main says.
+  - Waiting for the owner's word that the look is right; then main is merged in and the checks run.
