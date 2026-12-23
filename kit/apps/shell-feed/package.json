@@ -1,0 +1,17 @@
+{
+  "name": "@rouge-kit/shell-feed",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "The compositor's feed to the desktop's one program, read once for the process and watched by its parts (kit/docs/shell-surfaces.md, \"The compositor's feed\")",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/react": "*"
+  }
+}
