@@ -41,7 +41,7 @@ use smithay::{
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
             AbsolutePositionEvent, Axis, Event, GestureBeginEvent, GestureEndEvent, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
-            PointerButtonEvent, PointerMotionEvent,
+            PointerButtonEvent, PointerMotionEvent, SwitchToggleEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::{ImportDma, gles::GlesRenderer, pixman::PixmanRenderer},
@@ -774,6 +774,7 @@ impl Comp {
                     frame_in_flight_dropped = in_ours || in_smithay,
                     "session paused: the screen and input are given back"
                 );
+                self.keep_awake_look();
             }
             SessionEvent::ActivateSession => {
                 tracing::info!("session active again");
@@ -828,6 +829,9 @@ impl Comp {
                 self.handle.remove(t);
             }
             self.schedule_redraw();
+            // The person came back to this console.
+            self.person_input();
+            self.keep_awake_look();
             return;
         }
         u.resume_tries = u.resume_tries.saturating_add(1);
@@ -844,6 +848,9 @@ impl Comp {
     }
 
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
+        if of_the_person(&event) {
+            self.person_input();
+        }
         match event {
             InputEvent::Keyboard { event } => {
                 // Several keyboards share the seat: a key goes on with its
@@ -912,6 +919,43 @@ impl Comp {
         }
     }
 
+}
+
+/// Whether an event is the person's doing (idle.rs), what we do nothing with
+/// included. No `_` here: a kind the library adds is decided on first. (The
+/// input library drops the kernel's repeats of a held key, and our own
+/// repeat of a system key comes from no device.)
+fn of_the_person(event: &InputEvent<LibinputInputBackend>) -> bool {
+    use InputEvent as E;
+    match event {
+        E::DeviceAdded { .. } | E::DeviceRemoved { .. } | E::Special(_) => false,
+        E::SwitchToggle { event } => crate::idle::switch_counts(event.switch(), event.state()),
+        E::Keyboard { .. }
+        | E::PointerMotion { .. }
+        | E::PointerMotionAbsolute { .. }
+        | E::PointerButton { .. }
+        | E::PointerAxis { .. }
+        | E::GestureSwipeBegin { .. }
+        | E::GestureSwipeUpdate { .. }
+        | E::GestureSwipeEnd { .. }
+        | E::GesturePinchBegin { .. }
+        | E::GesturePinchUpdate { .. }
+        | E::GesturePinchEnd { .. }
+        | E::GestureHoldBegin { .. }
+        | E::GestureHoldEnd { .. }
+        | E::TouchDown { .. }
+        | E::TouchMotion { .. }
+        | E::TouchUp { .. }
+        | E::TouchCancel { .. }
+        | E::TouchFrame { .. }
+        | E::TabletToolAxis { .. }
+        | E::TabletToolProximity { .. }
+        | E::TabletToolTip { .. }
+        | E::TabletToolButton { .. }
+        | E::TabletPadButton { .. }
+        | E::TabletPadRing { .. }
+        | E::TabletPadStrip { .. } => true,
+    }
 }
 
 impl Comp {

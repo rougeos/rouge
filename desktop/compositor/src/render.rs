@@ -2064,6 +2064,7 @@ impl Comp {
         for l in layer_map_for_output(&output).layers() {
             l.with_surfaces(&mut covered);
         }
+        self.keep_awake_look();
         self.space.refresh();
         self.popups.cleanup();
         layer_map_for_output(&output).cleanup();
