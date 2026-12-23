@@ -553,6 +553,10 @@ to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` i
 and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
 `desktop-look/<look>-<scale>.png`, to look at. It needs the compositor and is in shard 2.
 
+`dialog-height` and `checkbox-label` (T860, T870: dialogs in a window 360 points high, with real keys
+through every choice, and labels too long for their row) took 35 s and 2 s on a hosted arm64 runner
+(job gh-51377483246). They need no compositor and are in shard 4, the shortest.
+
 `lock-screen` (T310: the lock screen as the owner settled it: its one bar, the clock's roll frame by
 frame, the field's dots until the answer, and signing in and locking again in the canvas's live
 entry) took 35 s in behaviour-3 (arm64) of run 51369085283, its three test apps built with it. It
