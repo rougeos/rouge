@@ -228,7 +228,7 @@ test("Kit copies a byte name once and refuses a replacement behind Keep Both", n
   const [a, b] = await Promise.all([identifyEntries(source, [Buffer.of(255)]), identifyEntries(target, [])])
     .finally(() => Promise.all([source.close(), target.close()]));
   for (const proof of [a.directory, a.entries[0], b.directory]) {
-    if (proof.kind === "unavailable") return t.skip("volume cannot prove identity: " + proof.reason);
+    if (!process.env.CI && proof.kind === "unavailable") return t.skip("volume cannot prove identity: " + proof.reason);
     assert.equal(proof.kind, "identified");
   }
   const binding = { sourceParent: a.directory.identity, item: a.entries[0].identity, destinationParent: b.directory.identity };
@@ -239,7 +239,7 @@ test("Kit copies a byte name once and refuses a replacement behind Keep Both", n
   await cache.preload(copy.destination);
   queue.enqueue(copy, binding);
   const result = await until(() => row(queue).result);
-  if (result.kind === "unsupported") return t.skip("volume cannot copy without replacement");
+  if (!process.env.CI && result.kind === "unsupported") return t.skip("volume cannot copy without replacement");
   assert.equal(result.kind, "copied");
   assert.equal(await readFile(path(to), "utf8"), "first");
   await until(() => cache.get(copy.destination)?.entries.some(entry => entry.name === copy.name));
