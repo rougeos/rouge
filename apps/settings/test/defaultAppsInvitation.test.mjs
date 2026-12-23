@@ -455,9 +455,9 @@ test("only a current explicit choice can save, including a sole handler", async 
   assert.equal(s.current.save, undefined);
   assert.equal(s.current.saveState.result.kind, "saving");
   assert.equal(s.current.detail.defaultFrom, "onlyApp");
-  await act(async () => writes[0].resolve("saved"));
+  await act(async () => writes[0].resolve({ kind: "saved", didOthersChange: false }));
   assert.equal(s.current.detail, undefined);
-  assert.equal(s.current.saveState.result.kind, "saved");
+  assert.deepEqual(s.current.saveState.result, { kind: "saved", didOthersChange: false });
   await resolveList([{ ...only, defaultFrom: "person" }, web]);
   assert.equal(s.current.detail.defaultFrom, "person");
   assert.equal(lists.length, 3);
@@ -475,7 +475,7 @@ test("a browser save is one HTTPS call and a read that ends before it cannot con
   await resolveList([only, web]);
   assert.equal(s.current.save, undefined);
   assert.equal(s.current.detail.reason, "savedAppUnavailable");
-  await act(async () => writes[0].resolve("saved"));
+  await act(async () => writes[0].resolve({ kind: "saved", didOthersChange: false }));
   assert.equal(lists.length, 3);
   assert.equal(s.current.list.kind, "loading");
   const chosen = { ...web, defaultId: appChoice.id, defaultFrom: "person", reason: undefined };
@@ -483,6 +483,29 @@ test("a browser save is one HTTPS call and a read that ends before it cannot con
   assert.deepEqual(s.current.detail, chosen);
   assert.deepEqual(writes.map(({ fileKind, appId }) => [fileKind, appId]), [[browser, appChoice.id]]);
 });
+
+for (const kind of ["saved", "failed"]) {
+  test(`a ${kind} reply reports other changes and refreshes every kind without rewriting them`, async t => {
+    const s = await choices(t);
+    await s.select(pdf);
+    await s.press();
+    const result = { kind, didOthersChange: true };
+    await act(async () => writes[0].resolve(result));
+    assert.deepEqual(s.current.saveState, { fileKind: pdf, appId: appChoice.id, result });
+    assert.equal(s.current.list.kind, "loading");
+    assert.equal(lists.length, 2);
+    const document = kind === "saved" ? { ...only, defaultFrom: "person" } : only;
+    const changed = { ...web, defaultId: appChoice.id, defaultFrom: "person", reason: undefined };
+    await resolveList([document, changed]);
+    assert.deepEqual(s.current.detail, document);
+    assert.deepEqual(s.current.saveState.result, result);
+    await s.select(browser);
+    assert.deepEqual(s.current.detail, changed);
+    assert.equal(s.current.saveState, undefined);
+    assert.equal(reads.length, 0);
+    assert.deepEqual(writes.map(({ fileKind, appId }) => [fileKind, appId]), [[pdf, appChoice.id]]);
+  });
+}
 
 test("a late write refreshes the new selection without reviving its old visit or an older list", async t => {
   const s = await choices(t);
@@ -493,16 +516,17 @@ test("a late write refreshes the new selection without reviving its old visit or
   assert.equal(s.current.save, undefined);
   await s.refresh();
   const earlier = lists.at(-1);
-  await act(async () => writes[0].resolve("failed"));
+  await act(async () => writes[0].resolve({ kind: "failed", didOthersChange: true }));
   assert.equal(lists.length, 3);
-  await resolveList([web]);
+  const changed = { ...web, defaultId: appChoice.id, defaultFrom: "person", reason: undefined };
+  await resolveList([changed]);
   await act(async () => earlier.resolve({ kinds: [nativeRow(only)] }));
-  assert.deepEqual(s.current.detail, web);
+  assert.deepEqual(s.current.detail, changed);
   assert.equal(s.current.saveState, undefined);
   await s.press();
   await s.invite("application/x-pdf");
   assert.equal(reads.length, 1);
-  await act(async () => writes[1].resolve("saved"));
+  await act(async () => writes[1].resolve({ kind: "saved", didOthersChange: true }));
   await resolveList([web]);
   assert.equal(reads.length, 2);
   await act(async () => reads[0].resolve({ kind: "unknownKind" }));
@@ -513,7 +537,7 @@ test("a late write refreshes the new selection without reviving its old visit or
   await s.press();
   assert.equal(writes[2].fileKind, pdf);
   await s.select(undefined);
-  await act(async () => writes[2].resolve("timedOut"));
+  await act(async () => writes[2].resolve({ kind: "timedOut" }));
   await resolveList([web, only]);
   assert.equal(s.current.detail, undefined);
   assert.equal(s.current.saveState, undefined);
@@ -537,7 +561,7 @@ test("unsavable details and a writer that found unreadable preferences disable t
   await resolveList([only]);
   assert.equal(writes.length, 0);
   await s.press();
-  await act(async () => writes[0].resolve("choicesUnreadable"));
+  await act(async () => writes[0].resolve({ kind: "choicesUnreadable" }));
   await resolveList([only, web]);
   assert.equal(s.current.saveState.result.kind, "choicesUnreadable");
   assert.equal(s.current.save, undefined);
@@ -555,7 +579,7 @@ test("unsavable details and a writer that found unreadable preferences disable t
 for (const [answer, expected] of [
   ["appUnavailable", { kind: "appUnavailable" }],
   ["unknownKind", { kind: "unknownKind" }],
-  ["failed", { kind: "failed" }],
+  ["failed", { kind: "failed", didOthersChange: false }],
   ["sandboxed", { kind: "unavailable", reason: "sandboxed" }],
   ["timedOut", { kind: "unavailable", reason: "timedOut" }],
   [undefined, { kind: "unknown" }],
@@ -565,7 +589,7 @@ for (const [answer, expected] of [
     await s.select(browser);
     await s.press();
     await act(async () => {
-      if (answer) writes[0].resolve(answer);
+      if (answer) writes[0].resolve(answer === "failed" ? { kind: answer, didOthersChange: false } : { kind: answer });
       else writes[0].reject(new Error("private"));
     });
     assert.equal(lists.length, 2);
@@ -590,7 +614,7 @@ test("a removed handler cannot be chosen again from the refreshed list", async t
   await act(async () => old(editor.id));
   assert.equal(writes[0].appId, editor.id);
   assert.equal(s.current.detail.defaultId, appChoice.id);
-  await act(async () => writes[0].resolve("appUnavailable"));
+  await act(async () => writes[0].resolve({ kind: "appUnavailable" }));
   await resolveList([only]);
   assert.equal(s.current.saveState.result.kind, "appUnavailable");
   await act(async () => {
@@ -601,7 +625,7 @@ test("a removed handler cannot be chosen again from the refreshed list", async t
   await s.press();
   assert.equal(writes[1].appId, appChoice.id);
   await act(async () => render(null));
-  await act(async () => writes[1].resolve("saved"));
+  await act(async () => writes[1].resolve({ kind: "saved", didOthersChange: true }));
   assert.equal(lists.length, 2);
   assert.equal(writes.length, 2);
 });
