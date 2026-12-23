@@ -5,7 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:21Z
+updated: 2026-12-23T21:23Z
+blocked: Waiting for the joint Kit and Files workflow on both Linux architectures and coordinator landing.
 parent: T644
 ---
 
@@ -41,3 +42,10 @@ Use the public Kit T625 proposal. Start opening first and save the explicit pref
 - 2026-12-23T21:17Z blocked: Waiting for the joint Kit workflow with the writer on Linux arm64 and x86_64, then Apps coordinator landing.
 - 2026-12-23T21:20Z unblocked: Kit T1051 at 14601f8bc changed the writer reply from a string to a record. Update the controlled host, carry didOthersChange on success and failure, and repeat the tests before joining the workflow.
 - 2026-12-23T21:21Z Checking the new record replies in a separate copy on the signed Files branch. Preserving the T1054 work separately.
+- 2026-12-23T21:22Z The controller already preserves the whole Kit result. Updated only the controlled hosts and assertions in openItem.test.mjs for 14601f8bc. Saved and failed retain both values of didOthersChange in either reply order. Cancel leaves that result intact. The next lookup reads again.
+  - All 46 Open tests and 61 replay checks passed on isolated Linux arm64. Files types and structure on 37 sources passed. The one-file change is in build/t1050/t1051/review.patch. Native and cross-process checks remain with Kit.
+- 2026-12-23T21:22Z blocked: Waiting for Apps review of the test update before signing and joining the two-architecture workflow.
+- 2026-12-23T21:22Z started: Apps approved the test update. Checking the reviewed patch and signing on the local branch.
+- 2026-12-23T21:22Z Signed f87519ac4bd249305f0c6197b16d76402bb8ae38 on kit/t1050-files-default after 2b968e5b2. Verified the parent, SSH signature, tested source hashes, exact reviewed test patch and clean worktree. No push.
+- 2026-12-23T21:22Z blocked: Waiting for the joint Kit and Files workflow on both Linux architectures and coordinator landing.
+- 2026-12-23T21:23Z Reviewed the signed test follow-up at f87519ac4 against the 46 passing Open tests and 61 replays. Applying both changes to the joint tree at 18a04cf11 reproduced the two tested files. Sent both commits to Kit for verification with T1051.

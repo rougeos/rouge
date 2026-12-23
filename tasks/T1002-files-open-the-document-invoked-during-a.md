@@ -5,7 +5,7 @@ status: in-progress
 owner: t1002-files-invoke
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:17Z
+updated: 2026-12-23T21:26Z
 blocked: The design handoff is reviewed. Waiting for Kit T1001 and the T644 design review before connecting the row action. Installed and accessibility checks remain open.
 parent: T644
 ---
@@ -48,3 +48,4 @@ Use existing Files controllers in an isolated nonvisual trial. Do not open actua
   - The signed change 90c955b30 remains separate from the registered preview. Kit T1001 will supply the row eligibility and edit checks.
 - 2026-12-23T19:58Z blocked: The design handoff is reviewed. Waiting for Kit T1001 and the T644 design review before connecting the row action. Installed and accessibility checks remain open.
 - 2026-12-23T21:17Z The default choice in T1050 needs the explicit service at the root. T1054 combines the controllers in isolation. Keep the check against the new row on its first render, even while an old launch or write is pending.
+- 2026-12-23T21:26Z T1054 now includes this change on top of T1050 in ce0a8a43c. Use that version when connecting the chooser. Four cases used to lose an invocation after changing rows while an earlier request was pending. All four now pass.
