@@ -2,7 +2,8 @@
 import { getSystemErrorName } from "node:util";
 import type { AppsAnswer } from "@rouge-kit/react/platform";
 
-export interface InstalledApp {
+/** An app that a file is for: one it can be opened in, or the one that got it. */
+export interface TargetApp {
   /** Its desktop entry's file name without ".desktop". */
   readonly id: string;
   /** Its name in the session's language, cleaned and cut: safe to show. */
@@ -38,31 +39,31 @@ export type FileFailure =
 /** What became of a file. Only `delivered` handed the file over, and `noAnswer` may have. */
 export type OpenResult =
   /** The running app took the file, or the app was started with it. It may still decline it. */
-  | { readonly kind: "delivered"; readonly app: InstalledApp }
+  | { readonly kind: "delivered"; readonly app: TargetApp }
   /** Given up before it was handed over: no app has the file, or will. One that was being started
    *  for it may open all the same, without it. */
   | { readonly kind: "canceled" }
   /** Several apps could, and none is the default; or the default is gone, or the file's name gives it two
    *  kinds whose defaults differ. `apps` may then hold only one. */
-  | { readonly kind: "needsChoice"; readonly fileKind: string; readonly apps: readonly InstalledApp[]; readonly reason: ChoiceReason }
+  | { readonly kind: "needsChoice"; readonly fileKind: string; readonly apps: readonly TargetApp[]; readonly reason: ChoiceReason }
   /** No installed app declares this kind. */
   | { readonly kind: "noApp"; readonly fileKind: string; readonly reason: ChoiceReason }
   /** `openFileWith`, `openFilesWith`: that app is not installed any more, or is disabled. */
   | { readonly kind: "appMissing" }
   /** The app does not open this kind: it does not declare it, or says so itself. */
-  | { readonly kind: "kindNotOpened"; readonly app: InstalledApp; readonly fileKind: string }
+  | { readonly kind: "kindNotOpened"; readonly app: TargetApp; readonly fileKind: string }
   /** This app cannot be given this name: it is not text, or is too long. */
-  | { readonly kind: "nameNotCarried"; readonly app: InstalledApp }
+  | { readonly kind: "nameNotCarried"; readonly app: TargetApp }
   /** The app refused the request: it opens only what is in Home and the file is not (`notInHome`), or
    *  for another reason of its own. */
-  | { readonly kind: "refused"; readonly reason: "notInHome" | "byApp"; readonly app: InstalledApp }
+  | { readonly kind: "refused"; readonly reason: "notInHome" | "byApp"; readonly app: TargetApp }
   /** `openFiles`: more than `MAX_FILES`, and none of them was opened; or this file's app takes one at a
    *  time, and would have been started too often in one call. */
   | { readonly kind: "refused"; readonly reason: "tooMany" }
   /** The app was asked and gave no answer in time. It may have the file: never sent again. */
-  | { readonly kind: "noAnswer"; readonly app: InstalledApp }
+  | { readonly kind: "noAnswer"; readonly app: TargetApp }
   /** The app could not be started, or needs a terminal. */
-  | { readonly kind: "startFailed"; readonly app: InstalledApp }
+  | { readonly kind: "startFailed"; readonly app: TargetApp }
   | FileFailure;
 
 export type AppsResult =
@@ -70,7 +71,7 @@ export type AppsResult =
       readonly kind: "apps";
       readonly fileKind: string;
       /** The apps that declare the file's kind, by name. */
-      readonly apps: readonly InstalledApp[];
+      readonly apps: readonly TargetApp[];
       /** The default's id. None: opening asks. */
       readonly defaultId: string | undefined;
       /** None with no default. */
@@ -88,16 +89,16 @@ export type SelectionAppsResult =
       readonly files: readonly AppsResult[];
       /** The apps that every file has, by name. Empty: they have none in common. None: a file has no list
        *  of apps, being missing or not readable. */
-      readonly common: readonly InstalledApp[] | undefined;
+      readonly common: readonly TargetApp[] | undefined;
     }
   /** More than `MAX_FILES`. */
   | { readonly kind: "tooMany" };
 
 /** The apps that every one of `files` has, or none when one of them has no list. */
-export function commonApps(files: readonly AppsResult[]): readonly InstalledApp[] | undefined {
+export function commonApps(files: readonly AppsResult[]): readonly TargetApp[] | undefined {
   const lists = files.map((file) => (file.kind === "apps" ? file.apps : undefined));
   if (lists.includes(undefined)) return undefined;
-  const [first = [], ...others] = lists as (readonly InstalledApp[])[];
+  const [first = [], ...others] = lists as (readonly TargetApp[])[];
   const ids = others.map((apps) => new Set(apps.map((app) => app.id)));
   return first.filter((app) => ids.every((has) => has.has(app.id)));
 }

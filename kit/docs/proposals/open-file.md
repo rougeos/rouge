@@ -13,7 +13,7 @@ A new small package, `@rouge-kit/apps`. No call shows a window in this step.
 /** An absolute path. Text is passed as UTF-8, bytes exactly as they are. */
 export type FilePath = string | Uint8Array;
 
-export interface InstalledApp {
+export interface TargetApp {
   /** Its desktop entry's file name without ".desktop". */
   readonly id: string;
   /** Its name in the session's language, cleaned and cut: safe to show. */
@@ -43,7 +43,7 @@ export type AppsResult =
   | {
       readonly kind: "apps";
       readonly fileKind: string;
-      readonly apps: readonly InstalledApp[];
+      readonly apps: readonly TargetApp[];
       /** The default's id. None: opening asks. */
       readonly defaultId: string | undefined;
       /** None with no default. */
@@ -302,7 +302,7 @@ export type SelectionAppsResult =
       /** What `appsForFile` says of each, in the order of `paths`. */
       readonly files: readonly AppsResult[];
       /** The apps that every file has. Empty: they have none in common. None: a file gave no list of apps. */
-      readonly common: readonly InstalledApp[] | undefined;
+      readonly common: readonly TargetApp[] | undefined;
     }
   | { readonly kind: "tooMany" };
 

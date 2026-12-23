@@ -4,4 +4,4 @@ export { MAX_FILES, openFiles, openFilesWith, type OpenOptions } from "./openFil
 export { appsForFile } from "./appsForFile.ts";
 export { appsForFiles } from "./appsForFiles.ts";
 export type { FilePath } from "./filePath.ts";
-export type { AppsResult, ChoiceReason, DefaultFrom, FileFailure, InstalledApp, OpenResult, SelectionAppsResult } from "./results.ts";
+export type { AppsResult, ChoiceReason, DefaultFrom, FileFailure, OpenResult, SelectionAppsResult, TargetApp } from "./results.ts";
