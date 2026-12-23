@@ -25,6 +25,7 @@ shares no build with the renderer.
     terminals through logind. While a piece of the shell says `keys = system`, the system keys
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
+    While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
   - A pause of the session (a switch to another virtual terminal, a sleep) gives the screen and
     input back. A frame in flight is dropped with it. At the return (T443), the compositor takes
     input and the screen back and draws every buffer again. It writes one line saying so, which
@@ -473,6 +474,11 @@ shares no build with the renderer.
       feed which apps keep the screen on, and can stop one there (below, "Keeping the screen on").
       One piece has it, the first that asks: the menu bar, once it shows it (T868). While none has
       it, no app keeps the screen on.
+    - `launcher` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's
+      that is the launcher's panel, `com.example.Shell.launcher` say (letters, digits, `.`, `-` and
+      `_`, at most 128). It is kept off the screen and shown at the launcher's key (below, "The
+      launcher's panel"). One piece has it, the first that asks; another starts without, in one line
+      of the log.
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
@@ -1112,6 +1118,7 @@ shares no build with the renderer.
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
   | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`gradient` or `none`), its mean `color` (null with none), the kept picture's `size` in pixels, how many were made since the start (`makes`) and what the last took (`made_ms`) |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
+  | `{"cmd":"launcher"}` | the launcher's panel: whether there is a `surface`, it is `ready`, it is `open`, a key `waits` for it, and its process was `ended` for having none; and `shown_us`, the last 64 openings in microseconds, from the key's own time to the refresh that shows the panel (headless: the refresh a screen would show it at) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known), and `damaged_px`: the pixels damaged in the frames drawn since start (headless only; the sum of each frame's damage rectangles) |
 
@@ -1328,6 +1335,52 @@ What a client can and cannot do today:
     piece without `keys = system` has no `capsLock` and no key lines.
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
+- **The launcher's panel** (T972, `src/launcher.rs`; why it is so is in
+  `kit/docs/proposals/launcher.md`) is a layer surface of the shell that is always drawn. The
+  compositor keeps it off the screen, and shows it itself at Command-Space: it asks nobody, so the
+  panel is there at the next refresh and has the keyboard before the next key, also while the shell
+  is busy. A frame already handed to the screen when the key comes stays for that one refresh, without
+  the panel, or with it as it closes.
+  - It is the surface whose namespace a piece's file gives (`launcher`), made by that piece's process
+    that runs now. A client cannot ask for it, and another piece's surface of that name is an ordinary
+    one. The panel of a process that ends is let go with it, whatever still holds its connection.
+  - Kept off the screen, it is out of the output's layer map: not drawn, not under the pointer,
+    never given the keyboard, not counted as seen. It is still told its size, the scale and that it
+    is on the output, and it gets its frame callbacks, at most one a refresh and only for what it
+    commits. So it can draw what changed before the key is pressed. Presentation feedback is answered
+    `discarded`, and a popup is dismissed at once.
+  - It stands in the middle of the display, whatever edges it asks for and whatever the bar keeps, at
+    the size it asks for, or the display's where it asks for 0.
+  - It is ready when it has a buffer, asks for the keyboard exclusively and is on the top or the
+    overlay layer. The shell asks for no keyboard to have it taken away, and for it again when it is
+    ready for the next time.
+  - The key again, a press outside, the shell, the end of its process and another surface that takes
+    the keyboard exclusively (a system prompt) close it, and its popups with it. The press outside does
+    nothing else, as with a menu. The keyboard goes back to the window that had it. A mouse button held
+    on the panel then stays the panel's to its release.
+  - The key is the person's press: activation tokens made before it open nothing after it. It gives
+    no client a serial, and its release is not forwarded. An open menu closes first. While another
+    surface has the keyboard exclusively, it does nothing. With no such piece, or once it is left
+    stopped, it is any client's key again, in one line of the log.
+  - With no panel ready, the key waits, and the panel opens when it is ready. While a mouse button is
+    held it waits too, for the release of the last one: a drag, a first click and a press end where they
+    began, and the panel opens over what they did. Another key, a button, the way out or the key again
+    take it back, and after 10 s it opens nothing. A modifier or a system key (the volume) does not. If
+    no timer can be set, the key does not wait, and the log says so.
+  - If there is still no panel 2 s after the key (or the release), and 2 s after the first picture of
+    anything the process drew, the key is dropped and the process is ended. It starts again as after any
+    end. That happens once, and not again until a frame with a panel went to the screen: a launcher that
+    is broken for good must not take the bar away at every press. From then on the key writes one line in
+    the log. A process that has drawn nothing yet is starting, and is never ended for this. The check
+    shortens the 2 s, and the 10 s to five times that, with `ROUGE_COMPOSITOR_TEST_LAUNCHER_MS` (headless
+    and test input only).
+  - Its piece's state line on the feed carries `"launcher":"closed"` or `"launcher":"opened"`, from the
+    first line on: this compositor keeps the panel off the screen until the key. Under one that says
+    nothing, the piece makes no panel, which would be on the screen at once. A state is never dropped,
+    and the latest replaces one not yet sent: `"launcherOpenings":3`, how often the panel was on the
+    screen, tells of one that came and went between two lines. `{"launcher":"wanted"}`, a line of its
+    own, is for a key that found none ready: an event, in order with the key lines, and under the same
+    bound.
 - A client cannot take the keyboard, and with it the clipboard, by opening a window
   (`src/activation.rs`; `docs/activation.md`). Six new windows still get it:
   1. one with a good token (below);
@@ -2288,6 +2341,29 @@ absorbs the press, its release stays kept (the window never had the press), and 
 reaches the window, press and release (the second reading: a release goes where its press went). The releases sent when the
 session pauses and a keyboard unplugged are the screen backend's and not in the headless check;
 the record they share with the ordinary release is unit-tested (`state.rs`, `release_decision`).
+
+Then the launcher's panel (T972, `launcher`), with a test client as the piece that has it. The key
+before there is a panel is remembered, and a process that has drawn nothing is not ended. The panel
+is on the screen in the first picture after the key, with the letters typed at once, and the key held
+counts once. The key again, a press outside (which reaches no window; the next one does) and the
+shell close it, and the window has the keyboard. Kept off the screen, it gets one callback for one
+commit, at most 62 in a second when it commits at each, and no frame is drawn for it; a new size and
+scale reach it, and the next opening shows what it drew meanwhile. The key does nothing while another
+surface has the keyboard, closes an open menu, and ends an earlier token. A process that draws and
+has no panel is ended once, not at the next presses, and again once a panel was shown; the key that
+ended it opens nothing after, nor one pressed twice. The times from
+the key to the screen are printed (MEASURE).
+
+Its edges (`launcher_edges`): with a button held on a window the key waits, for longer than a panel is
+waited for, and the panel opens at the release, over the window that the release brought forward, whose
+press and release are its own; a button held on the panel as it closes stays the panel's. On a layer
+under the windows it is not ready, and open it closes as it goes there. A key given up is none. The
+feed's state line says whether it is open and how often it was. Kept, its feedback is `discarded`, a
+popup is dismissed, and it is told of no output as its size changes; closing takes a popup with no grab
+along. A picture taken away is
+answered with nothing, and it can come back. With no size of its own it has the display's. A process
+that ends while a child of it holds its connection: the panel is let go, and what that draws is no
+picture of the process that runs next, nor a panel that it makes the launcher's.
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed
