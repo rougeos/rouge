@@ -5,11 +5,11 @@ status: in-progress
 owner: apps-t496
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:29Z
-blocked: The local editing and restart checks passed. Waiting for the owner’s design feedback before visual verification.
+updated: 2026-12-23T15:56Z
+blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
 waiting: the owner
 parent: T118
-preview: canvas kit/t496-app: Local library
+preview: canvas kit/t496-app: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
 ---
 
 ## Goal
@@ -22,6 +22,9 @@ Start with durable notes in one local library. Preserve library identity so a se
   - Try selecting a note, editing it and creating one with New Note. The list follows your edits.
   - This preview uses six made-up notes in a temporary database. Your changes disappear when the preview closes.
   - your turn: Does this layout feel right for writing and switching notes, or what would you change?
+- 2026-12-23T14:44Z agent, iteration 2: Try hiding the list with the toolbar button, then open Long note. On a narrow window the list now uses 30% of the width and can be hidden entirely.
+  - Unsaved changes at minimum size shows a sample save failure. Retry uses the same draft. All three examples reset on close.
+  - The shared editor still leaves a gap below short notes. T791 covers that and the title style. How does the balance between the list and the writing area feel?
 
 ## Done when
 
@@ -52,3 +55,23 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T12:15Z blocked: The local editing and restart checks passed. Waiting for the owner’s design feedback before visual verification.
 - 2026-12-23T14:25Z The 860 × 550 sample leaves about 220 points of unused space under a 12-line text field. At 600 × 366, the same 228-point list takes 38% of the width. Try a writing surface that fills the available height, stronger title hierarchy, a compact library and a real long draft. Verify that errors stay reachable.
 - 2026-12-23T14:29Z The minimum drawing uses 600 × 390 in notes.canvas.tsx. The earlier height of 366 excluded part of the frame. The sidebar is 228 points at both sizes.
+- 2026-12-23T14:38Z unblocked
+- 2026-12-23T14:38Z Resuming design work from T854. The draft editor wastes space below the body and the narrow window gives much of its width to the list. Keep installation checks for after design approval.
+- 2026-12-23T14:39Z Reviewing the editor, compact list and save failures for T854. Staging offscreen drafts separately and preserving the database controller and current preview.
+- 2026-12-23T14:43Z The staged design draws eight examples in light and dark at 860 × 550 and 600 × 390. The list now takes 30% of the narrow window and can be hidden. Long notes reach the bottom of the pane.
+  - The sample database refuses one update so the app’s own draft and Retry replace the fixed error example. The production controller and schema are unchanged.
+  - The title and body are both editable. T791 still limits title size and the click area below short notes.
+- 2026-12-23T14:44Z Signed 8874f63db locally on kit/t496-app after Apps reviewed the draft. The compact warning and primary Retry button fit on one line. The preview loader remains separate.
+  - TypeScript and whitespace checks passed. Inspected 16 offscreen drawings across both themes and sizes. No owner window, interactive test, push or workflow. T791 still covers the large editable title and full height for short notes.
+- 2026-12-23T14:44Z preview: canvas kit/t496-app: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
+- 2026-12-23T14:44Z Reviewed the long note and regular draft at 860 × 550 and the compact failure at 600 × 390. The warning and Retry fit on one line. Posted the second iteration at 8874f63db. Keyboard behavior and a live retry are still to check.
+- 2026-12-23T14:44Z blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
+- 2026-12-23T14:53Z Reviewed the proposed DocumentTitle and DocumentText in T791. Keep the two fields under a single Page keyed by library and note. Test the save warning below the editable page in a narrow window. Focus the title only on creation. Arrow navigation in the list must keep its focus.
+- 2026-12-23T14:58Z T791 has a TypeScript candidate at 2a5cbb519. Trying it in isolation with the current Notes samples. Leave iteration 2 unchanged while the Kit design and live input checks are pending.
+- 2026-12-23T14:58Z Trying T791 at 2a5cbb519 under build on a copy of Notes 8874f63db. Keep the registered preview unchanged. Compare the blank writing area, long notes, empty library and save warning at both sizes and in both themes. No input or persistence checks during this round.
+- 2026-12-23T15:01Z Reviewed the 16 T791 trial drawings. The short note body now fills 445 points at 860 × 550 and 285 at 600 × 390. Both fields share a left edge. The empty library and Retry remain clear in both themes.
+  - Compact long text and the compact save warning cut through the last visible line. Sent Kit the examples for its separate scrolling and caret work. Native focus and persistence remain unverified.
+- 2026-12-23T15:01Z The isolated trial keys WindowContent by library and note. A successful New Note returns the new ID for one title focus request. Return in the title requests body focus. The title keeps spelling checks only.
+  - The SQLite schema, write path and Retry logic are unchanged. The registered preview stays at 8874f63db for review.
+- 2026-12-23T15:56Z Kit reported 27 successful headless Linux design checks with 8db80e46e on T791. Return from the title now opens the text at the start. A save warning can still hide the caret until the next key.
+  - Requested Tab insertion in the note body only if keyboard users can also leave the editor in either direction. Keep focus navigation in the title. The existing preview is unchanged.

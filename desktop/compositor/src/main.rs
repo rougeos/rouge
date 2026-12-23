@@ -8,6 +8,7 @@ mod clients;
 mod control;
 mod corners;
 mod cursor;
+mod damage;
 mod decorations;
 mod display_props;
 mod feed;
@@ -365,7 +366,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // goes through the same check as set_scale; what is kept is what is in
     // effect.
     state.max_texture = state.backend.max_texture();
-    state.shader_corners = state.backend.round_program();
+    state.backend.round_program();
     state.material_global.set_drawn(args.material);
     state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
     // The materials' fills follow it (fill.rs).
