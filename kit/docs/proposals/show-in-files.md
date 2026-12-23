@@ -24,7 +24,7 @@ const result = await showInFiles({ folder, name, was: { folder: folderIdentity, 
   that was replaced passes a check of the item alone (T1040). An item measured without them cannot be
   asked for.
 - Only for a press by the person. Only apps outside a sandbox may ask, as with `openFile`.
-- One request at a time. Another one meanwhile is refused and changes nothing.
+- One request at a time. Another one meanwhile is refused (`busy`) and changes nothing.
 
 Files answers it in one place, as it does for dialogs (`serveFileRequests`):
 
@@ -46,16 +46,20 @@ therefore leaves an open window as it was, and opens none
 | `kind` | When | What Files did | What Settings shows |
 | --- | --- | --- | --- |
 | `shown` | A frame with the item selected and in view was presented | The visit | Nothing |
-| `refused` | The folder leads out of Home, the caller is in a sandbox, another request is under way, or this Files does not know the request | Nothing | "Files can’t show this item here." |
+| `refused` | It carries a `reason`, below | Nothing | "Files can’t show this item here.", but for `busy` |
 | `changed` | The folder or the item is gone, or is another one now | Nothing | "This file is no longer at that location. Refresh Storage to see the latest files." |
 | `unconfirmed`, `noProof` | The file system cannot prove an item, or the folder could not be read | Nothing | "Files didn’t confirm whether it showed this item." |
 | `unconfirmed`, `noAnswer` | Files did not start or answer in time, quit, or no frame of that visit was presented (another visit came first) | Not known: it may still show it | The same. Settings never asks again by itself |
 
+- **The `reason` of a refusal:** `notInHome` (the folder leads out of Home), `notAllowed` (the caller is in a
+  sandbox), `busy` (another request is under way) or `notSupported` (this Files does not know the request).
+- **Nobody should meet `busy`:** Settings disables the button while a request is under way. If it comes all the
+  same, the sentence about the item would be wrong: Settings says nothing, and the first request goes on.
 - The words are proposed by the apps coordinator.
 - No answer, error or log line holds a path, a name or an identity.
 - `shown` does not promise that the person saw it. From an ordinary window Files may still open behind the
   caller, as with `openFile` today.
-- **Time** (proposed, not measured): 10 s for Files to start and 5 s for its answer. The caller waits 20 s
+- **Time** (limits to measure when it is built): 10 s for Files to start and 5 s for its answer. The caller waits 20 s
   at most. Then `turn.signal` is aborted, and a late `comeForward()` does nothing.
 
 ## Who proves what
@@ -102,7 +106,8 @@ Each on generated files, with Files not running and with a window open that has 
    Replaced between the match and the frame: never `shown` for the replacement, and its identity is not saved.
 4. For each refusal and each `changed`: the window's row in the database, selection, filter, history and place among the
    windows are as before. With Files not running, no window opened.
-5. A folder that is a link out of Home, a caller in a sandbox, and a second request meanwhile: `refused`.
+5. A folder that is a link out of Home, a caller in a sandbox, and a second request meanwhile: `refused`, each with its
+   reason, and the first request still gets its own answer.
 6. A file system without identities: `noProof`. Files stopped before its answer, and a handler that never answers:
    `noAnswer` in time, and a late `comeForward()` moves nothing. Another choice after the visit and before its
    frame: `noAnswer`, and the window does not come forward for the old visit.
