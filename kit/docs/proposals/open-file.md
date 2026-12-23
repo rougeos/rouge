@@ -363,6 +363,28 @@ export const MAX_FILES: number;
 4. **One outside reader reads the code before its run,** because a launch that carries more files changes what a
    program of ours accepts from others. The code begins once step 1 is on `main`.
 
+**What 256 files cost,** measured on 2026-12-23 at 338c60bec, on a hosted arm64 runner (job 51384777115). They are
+photographs of a few bytes, all for one running app of ours, with the system's own MIME database and 121 entries. In
+milliseconds: the median, and the most in parentheses.
+
+| | 4 processors | 2 processors |
+| --- | --- | --- |
+| `appsForFiles`, 1 file | 2.8 (4.5) | 2.6 (4.3) |
+| `appsForFiles`, 256 files | 74.5 (76.5) | 78.3 (80.0) |
+| `openFiles`, 1 file | 3.6 (4.6) | 3.6 (4.4) |
+| `openFiles`, 256 files | 144.2 (147.6) | 146.5 (151.6) |
+| `appsForFiles`, 1 file, cache emptied | 18.0 (31.9) | 18.3 (19.6) |
+| `appsForFiles`, 256 files, cache emptied | 91.4 (97.7) | 93.8 (98.7) |
+| `openFiles`, 256 files, cache emptied | 157.9 (174.9) | 158.2 (158.6) |
+
+- The first four rows are of 7 times each, the last three of 5. `openFiles` has the app's own judging in it.
+- **The bound stays:** 256 files take about a seventh of a second, against the 10 seconds that the look may take and
+  the 10 that the app's judging may.
+- **The emptied cache is so in part.** Each of those calls read at least 584 KB from the disk, and one file read as
+  much as 256 did. So the database came from the disk, and the photographs' own entries most likely did not. What 256
+  files cost on a disk that has to look for each of them is not measured.
+- Another runner gives other figures: compare these with each other only.
+
 Added at the apps coordinator's word, 2026-12-23: `appsForFiles`, which tells "no app in common" from a file that
 is missing or cannot be read, and the bound on all starts together.
 
