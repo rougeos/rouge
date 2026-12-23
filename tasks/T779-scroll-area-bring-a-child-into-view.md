@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:07Z
+updated: 2026-12-23T12:37Z
 ---
 
 ## Goal
@@ -31,3 +31,7 @@ Today a scroll area can be shown at its start or its end only from top to bottom
   - Read, not run: a plain focus by code does not bring its target into view; Tab does.
 - 2026-12-23T12:07Z Built on kit/t779-scroll-into-view (02a1337e4): start and end of a sideways area, native.reveal, native.focusFirst, their tests and docs, and the part scroll-into-view, which the workflow's macOS job runs too.
   - Nothing has run yet but the type check. One remote job is queued: the new check against main's code, then with the change.
+- 2026-12-23T12:37Z First remote job (20261223-120712-8acf): with the change the new check passes 3 runs of 3, 9 results each, and the core's tests, lists, menu-ring, commands, assistive and table-in-view pass. The focus check under our compositor was not judged (no compositor binary there).
+  - The job itself ended failed, both times by the job's script:
+  - pan-both was given no scroll tracer, so it is not judged yet; and on main's code the app stopped at the first missing call, so the two sideways ends were not measured there.
+  - A short second job does those two.

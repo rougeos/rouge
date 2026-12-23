@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:35Z
+updated: 2026-12-23T12:45Z
 waiting: the owner
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
@@ -152,3 +152,12 @@ A visual change: designed with the owner first.
   - How the inside line knows where to show: a new window state for styles, beside the one that says the blur is drawn. It is on when our compositor cuts the window's corners, and off when the window is maximized or full screen, on macOS and on other compositors.
 - 2026-12-23T12:35Z The real build is on a branch of its own, kit/t622-edge-real, cut from the design branch, so that the owner's preview of the design branch opens without a compile. The design branch stays as it is.
   - The light line is open again (T612, 12:28Z): black at 22%, or a gray at 60% that is less dark and less see-through. It is one color in one token here, and nothing lands before the owner has chosen.
+- 2026-12-23T12:41Z Part 1, the two lines on real windows, is written on a branch of its own, kit/t622-edge-real at 5e8eb8d7f. None of its Rust has been compiled yet.
+  - The dark line outside is in the two window shadow tokens. Light's color is one variable, still black at 22% until the owner chooses it.
+  - The light line inside replaces the black hairline in the drawn frame and in the compositor's title bar.
+  - An app's own window gets the inside line from the framework, over its content, only while our compositor frames it and it does not fill the screen. This replaces the planned style state: less code, and every app gets it.
+  - The compositor's own fallback shadow has the outside line too; a test keeps its color equal to the token's.
+  - Checks passed on the Mac: types, and the components' 74 Node tests. New checks for the lines, the zoomed window and a press through the line are written and have not run.
+  - The build machine refused the job: 14 GB free where a run needs 15. It is tried again as soon as there is room, for an hour.
+- 2026-12-23T12:45Z Part 1 is being compiled and checked by the workflows on kit/t622-edge-real at e1e61a4f8, started by the coordinator, who also agreed to the framework drawing the inside line.
+  - The job on the build machine is not started. The machine is kept for pictures at scale 1.5 and 1.75 if the runs give none.

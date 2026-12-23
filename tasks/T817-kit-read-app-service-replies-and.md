@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
+updated: 2026-12-23T12:44Z
 parent: T508
 ---
 
@@ -68,3 +68,19 @@ The current service contract allows 4096 UTF-8 request bytes before a zero termi
   - Refresh that ends as `unknown` may be asked for again by the person, since it joins the work that goes on. We still never send it again by ourselves.
   - Still open, for os-coordinator: how long Refresh can be silent between two steps (I planned 30 s), and about how large List can get (I planned a bound of 1 MiB).
   - Still open, for kit-coordinator: questions 1 (one shared file of types for the Store and Settings) and 2 (does this need a record beside D228).
+- 2026-12-23T12:39Z The OS coordinator read the design (#5813): right as it is, with these facts from the service's page.
+  - The service is io.rouge.Apps, one for each person, at rouge-apps/apps under the person's runtime folder.
+  - Refresh is a call with several answers. It sends a step at least every 10 s, so 30 s of silence means a fault. A second call joins the one that runs.
+  - List stays well under 100 KB for 200 apps, so 1 MiB is a good bound.
+  - Look may take 30 s. So a method's own time limit goes in its definition (35 s for Look), and a caller does not have to remember it.
+  - A full service closes the connection with no answer: that is our 'unknown, closed'. For a call that only reads, the caller may ask again.
+  - Fields left out come with a reason beside them, and new fields and reasons may come: the shared file's readers keep what they know, and show a reason they do not know as not known.
+  - One shared file of types for a service that two apps use: yes from the OS's side.
+  - Waiting for the kit coordinator's word on the design, on that shared file, and on whether D228 needs a record beside it. No code before that.
+- 2026-12-23T12:40Z The kit coordinator accepted the design (#5818), with one shared file of types for a service that two apps use, a reader beside it and a test against the service's interface file. The record is theirs (D237).
+  - Branch kit/t817-service-calls. First, on the Linux build machine: what Node's connect does when a service's queue is full ().
+- 2026-12-23T12:41Z Correction: no job started. The build machine refuses new ones, with 14 GB free where a job needs 15. The connect trial waits for that; the code is written meanwhile.
+- 2026-12-23T12:44Z Written on kit/t817-service-calls at 165785c3c: callService and followService, the apps service's types with their readers, a fake service for tests, the README's section and the entry in changes.md.
+  - On the Mac: the types check, and 17 tests of the calls and the readers pass.
+  - A further test holds the readers to the service's interface file (fields, fixed words, errors, parameters). It passes on the OS coordinator's copy, and each of 8 changes I made to that copy failed it. It is skipped until the file is in the repository with the service (T807).
+  - Blocked: the trial of Node's connect against a full queue, and the tests on Linux. The build machine has 14 GB free and starts no job under 15. The code tries a full queue again for up to a second, which is not proved until then.

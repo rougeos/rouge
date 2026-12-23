@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:34Z
+updated: 2026-12-23T12:39Z
 parent: T643
 ---
 
@@ -85,3 +85,4 @@ Please advise on requesting a size for a newly opened document and keeping the w
   - Cause, read in the code: our shape and material objects outlived their window. The guard for a window made at the same address asks is_alive, which is always true here: the window's objects belong to the renderer's own client library, not to ours.
   - Not from the first-size patch. In one kept trace the app also asked something of a surface already destroyed, through freed memory.
   - Fix: both objects go in the renderer's window-released hook, before the window does. A new check, content-size.released, reads that order from the app's requests. To be proved at 2 and 4 CPUs.
+- 2026-12-23T12:39Z The fix and its check are committed, not pushed yet: the job that proves them waits in the remote machine's queue, behind six others.

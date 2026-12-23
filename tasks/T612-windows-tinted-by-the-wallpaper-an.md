@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:30Z
+updated: 2026-12-23T12:39Z
 waiting: the owner
 preview: canvas kit/t612-wallpaper-tint: Window edge: light, today and the double line; Wallpaper tint: choose; Wallpaper tint: the tones
 ---
@@ -146,3 +146,6 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - The version: the outside line in light in #666666 at 60%, beside black at 22%. The inside line and dark are unchanged.
   - Read in pictures at scale 2: over a light window the gray is firmer; over the Night wallpaper it shows as a thin gray line where black at 22% vanishes.
   - What the tint asks of the framework and the compositor is written in the note, section 7 (56fdcec33). Nothing is built until the owner has chosen the line.
+- 2026-12-23T12:39Z The framework's and the compositor's pieces are tasks now: T815 and T816.
+  - The design note's section 7 is rewritten: the compositor paints the tinted fill, and no app is told the wallpaper's color (d66a04a71).
+  - The light line is still the owner's to choose: the gray, the black, or something between.

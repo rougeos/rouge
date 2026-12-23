@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:31Z
+updated: 2026-12-23T12:47Z
 parent: T723
 ---
 
@@ -35,3 +35,10 @@ Two items can have identical names. An occupied name, a changed original folder 
   - The record of another program, without our lines or with a path outside Home, is read and says what is missing.
   - Found while writing: a very long name that is not text would have been cut to nothing; it is cut where the room ends.
   - Types pass. It waits, as T794, for T726 on main and the build machine.
+- 2026-12-23T12:36Z Pushed: kit/t784-trash at 0f41e691a, over T794's branch. Types pass; the Rust is not compiled yet. One remote job covers both.
+- 2026-12-23T12:43Z The hosted run 51333901588 failed to compile on arm64 and macOS: two calls in the Node binding were ambiguous beside a method of the binding library. The core compiled on both; no test ran.
+  - Fixed and pushed at 4953d0877. The coordinator is asked for another run.
+- 2026-12-23T12:45Z The coordinator asked me to start the second hosted run: kit/t784-trash at b6118c59c, arm64 and macOS, with the checks on mounted btrfs and ext4.
+- 2026-12-23T12:47Z Files (T819) prepares Undo and Put Back on these calls. Answered: compare the parent and the item with the record before putting back; the path is relative to the folder that holds the Trash.
+  - The place of the Trash is the OS's to confirm (T783, queued).
+  - Noted for the README: an item that is already in the Trash must not be moved to it again; nothing refuses that.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:25Z
+updated: 2026-12-23T12:47Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -176,3 +176,6 @@ Lean: 1
   - The base's coordinator extends the limit on an app's processes to the new units before this lands.
 - 2026-12-23T12:25Z Waiting for the build machine: the job on 9562e83b6 is tenth in its line (two run at once).
   - Nothing of this head has been compiled yet. The next reader's prompt is written meanwhile, and is made again from the head that passes.
+- 2026-12-23T12:47Z Found, on the coordinator's rule about binaries left in a build slot: my mutation jobs left the last native module they built, with one fix taken out, in the slot (slot 2 from 10:42Z, slot 1 from 11:39Z, each until the next build there).
+  - The script now deletes it. The job in the queue was sent before that and will leave one more: told to the coordinator.
+- 2026-12-23T12:47Z Correction to the entry before: slot 1 held such a module from 10:05Z as well, until the next build there, and again from 11:39Z.
