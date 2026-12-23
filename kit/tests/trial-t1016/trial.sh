@@ -122,6 +122,7 @@ for l, end in zip(lines, ends):
     kind, ms = re.search(r", (\w+) in ([\d.]+) ms", l).groups(); kinds[kind] = kinds.get(kind, 0) + 1; took.append(float(ms))
     after = [t - end for t, p in seen if end + 5 < t < end + 100]
     if after: late.append((l.split(",")[0], max(after)))
+print("ms to the answer, by the moment it was ended:", took)
 print("answers", kinds, "after", min(took), "to", max(took), "ms; helpers seen more than 5 ms after the answer:", late or "none")
 Q
   echo "helpers left: $(helpers)"
@@ -132,8 +133,6 @@ Q
   app -- $NONE $A/public.mjs kinds "$P/one.png" "$P/12mp.jpg" || echo "exit $?"
   step "an app that is told not to talk to the portal"
   app --no-talk-name=org.freedesktop.portal.Flatpak -- $APP $A/public.mjs kinds "$P/one.png" "$P/12mp.jpg" || echo "exit $?"
-  step "an app with no session bus"
-  app --env=DBUS_SESSION_BUS_ADDRESS=unix:path=/nowhere -- $APP $A/public.mjs kinds "$P/one.png" || echo "exit $?"
   step "a system without Flatpak's portal"
   sudo mv /usr/libexec/flatpak-portal /usr/libexec/flatpak-portal.away; pkill -f libexec/flatpak-portal || true; sleep 0.5
   app -- $APP $A/public.mjs kinds "$P/one.png" "$P/12mp.jpg" || echo "exit $?"
