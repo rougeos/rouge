@@ -10,8 +10,8 @@ import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { documentSource } from "../src/documentSource.ts";
 
-// Exercise the real controller and decodedImage. Only the picture reader
-// and the host holding its generated pixels are stand-ins.
+// Control the reader and the host holding generated pixels. One case
+// uses Kit’s default reader where it cannot start a decoder.
 const app = fileURLToPath(new URL("..", import.meta.url));
 const root = join(app, "../../build");
 await mkdir(root, { recursive: true });
@@ -20,7 +20,7 @@ after(() => rm(dir, { recursive: true, force: true }));
 const bundle = join(dir, "document.mjs");
 await build({
   stdin: {
-    contents: 'export { useDocument } from "./src/useDocument.ts"; export { decodedImage } from "@rouge-kit/react";',
+    contents: 'export { useDocument } from "./src/useDocument.ts"; export { decodedImage } from "@rouge-kit/react"; export { PICTURE_FORMATS } from "@rouge-kit/pictures";',
     resolveDir: app,
   },
   outfile: bundle,
@@ -39,7 +39,7 @@ globalThis.__kitHost = {
     return held;
   },
 };
-const { useDocument, decodedImage } = await import(pathToFileURL(bundle).href);
+const { useDocument, decodedImage, PICTURE_FORMATS } = await import(pathToFileURL(bundle).href);
 
 async function until(ready) {
   for (let i = 0; i < 500; i++) {
@@ -56,7 +56,7 @@ function picture(page, pages = 12) {
   return { kind: "picture", image, format: pdf ? "pdf" : "jpeg", original, page, pages };
 }
 
-async function fixture(t) {
+async function fixture(t, useDefaultReader = false) {
   const files = [], calls = [], first = pixels.length;
   const name = join(dir, "sample");
   const second = join(dir, "other");
@@ -78,7 +78,7 @@ async function fixture(t) {
     let tree;
     const history = [];
     function Probe({ open, page, size }) {
-      history.push(useDocument(open, page, size, read));
+      history.push(useDocument(open, page, size, useDefaultReader ? undefined : read));
       return null;
     }
     const close = async () => {
@@ -115,7 +115,7 @@ test("load one requested page, retaining its result and dimensions only until th
   assert.equal(call.fit, "contain");
   assert.equal(call.page, 3);
   assert.deepEqual(call.size, { width: 420, height: 600 });
-  assert.deepEqual(call.formats, ["jpeg", "png", "webp", "avif", "gif", "jxl", "tiff", "bmp", "svg", "pdf"]);
+  assert.equal(call.formats, PICTURE_FORMATS);
   const page = picture(3);
   call.resolve(page);
   await until(() => view.current === page);
@@ -131,6 +131,58 @@ test("load one requested page, retaining its result and dimensions only until th
   calls[1].resolve({ kind: "noSuchPage", pages: 2 });
   await until(() => view.current.kind === "noSuchPage");
   assert.equal(view.current.pages, 2);
+});
+
+test("the default Kit reader returns unsupported without a decoder", {
+  skip: process.platform === "linux" ? "Linux can start the picture helper" : false,
+}, async t => {
+  const { view, calls, files } = await fixture(t, true);
+  await view.show(1);
+  await until(() => view.current.kind !== "loading");
+  assert.deepEqual(view.current, { kind: "unsupported" });
+  assert.equal(calls.length, 0);
+  assert.equal(files.length, 1);
+  assert.equal(files[0].fd, -1);
+});
+
+test("noRoom is distinct from a file error and a later page can still load", async t => {
+  const { view, calls, files } = await fixture(t);
+  await view.show(1);
+  await until(() => calls.length === 1);
+  const first = picture(1);
+  calls[0].resolve(first);
+  await until(() => view.current === first);
+  await view.show(2);
+  await until(() => calls.length === 2);
+  assert.equal(pixels.at(-1).releases, 1);
+  calls[1].resolve({ kind: "noRoom" });
+  await until(() => view.current.kind !== "loading");
+  assert.deepEqual(view.current, { kind: "noRoom" });
+  assert.equal(files[1].fd, -1);
+  await view.show(2);
+  assert.equal(files.length, 2);
+  await view.show(3);
+  await until(() => calls.length === 3);
+  assert.equal(calls[2].page, 3);
+  const third = picture(3);
+  calls[2].resolve(third);
+  await until(() => view.current === third);
+});
+
+test("canceled pages cannot replace the current unsupported result", async t => {
+  const { view, calls, files } = await fixture(t);
+  await view.show(1);
+  await until(() => calls.length === 1);
+  await view.show(2);
+  await until(() => calls.length === 2);
+  assert.equal(calls[0].signal.aborted, true);
+  assert.notEqual(files[0].fd, -1);
+  calls[1].resolve({ kind: "unsupported" });
+  await until(() => view.current.kind === "unsupported");
+  calls[0].resolve(picture(1));
+  await until(() => files[0].fd === -1 && pixels.at(-1).releases === 1);
+  assert.deepEqual(view.current, { kind: "unsupported" });
+  assert.equal(view.history.some(item => item.kind === "picture"), false);
 });
 
 test("a late success from the previous document never appears under the new name", async t => {
