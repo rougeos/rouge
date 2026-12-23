@@ -10,7 +10,7 @@ behind a slow one), a player that never answers (a read and a write, each bounde
 length and with control characters, a flood of changes held to ten lines a second, the cap, and the
 helper at rest: no line and no wakeup of any of its threads in 10 seconds.
 """
-import json, os, select, signal, subprocess, sys, tempfile, time
+import json, math, os, select, signal, subprocess, sys, tempfile, time
 
 target = sys.argv[1]
 HELPER = os.path.join(target, "kit-system")
@@ -291,15 +291,28 @@ try:
     report(v and v["title"] == "abc", "bidirectional-controls-go", json.dumps(v and v["title"]))
     out.drain()
 
-    # A flood of changes: at most ten lines a second, the last value winning.
+    # A flood of changes: at most ten lines a second, the last value winning. (The most allows the
+    # first line at once and the last held one after the flood's end; without the hold it would be
+    # a thousand.)
     t = time.monotonic()
     beta.tell({"flood": 1000}, said="fake-player: flooded")
     took = time.monotonic() - t
     lines = out.drain(0.5)
     titles = [value(l)["title"] for l in lines if value(l)]
-    most = int(took / 0.1) + 2
+    most = math.ceil((took + 0.1) / 0.1) + 1
     report(0 < len(titles) <= most and titles[-1] == "flood 999", "a-flood-is-held",
            f"1000 changes in {took:.1f} s, {len(titles)} lines (at most {most}), the last {titles[-1:] }")
+
+    # A change right after a line is held, and shows within the gap.
+    beta.tell({"title": "held"})
+    until_value(out, lambda v: v["title"] == "held")
+    t = time.monotonic()
+    beta.tell({"status": "Playing"})
+    v, _ = until_value(out, lambda v: v["state"] == "playing")
+    took = time.monotonic() - t
+    report(v and took <= 0.3, "a-held-change-shows-within-the-gap", f"{took * 1000:.0f} ms")
+    beta.tell({"status": "Paused"})
+    out.drain()
 
     # The cap: past 32 players a newcomer is not read; while one is not kept and none plays, the
     # value is unknown.
@@ -327,10 +340,16 @@ try:
     report(sum(woke.values()) == 0 and not lines_at_rest, "rest-0-wakeups",
            f"{sum(woke.values())} wakeups ({len(after)} threads){': ' + ', '.join(detail) if detail else ''}"
            + (f"; lines {lines_at_rest}" if lines_at_rest else ""))
-    with open(f"/proc/{helper.pid}/status") as f:
-        status = dict(l.split(":", 1) for l in f if ":" in l)
-    print(f"INFO player.helper-memory: resident {status['VmRSS'].strip()}, anonymous {status['RssAnon'].strip()}, "
-          f"threads {status['Threads'].strip()}", flush=True)
+    def memory(pid):
+        with open(f"/proc/{pid}/status") as f:
+            status = dict(l.split(":", 1) for l in f if ":" in l)
+        return f"resident {status['VmRSS'].strip()}, anonymous {status['RssAnon'].strip()}, threads {status['Threads'].strip()}"
+    print(f"INFO player.helper-memory: after the cases, {memory(helper.pid)}", flush=True)
+    fresh, fresh_out = start_helper()
+    fresh_out.json(); fresh_out.json()
+    time.sleep(1)
+    print(f"INFO player.helper-memory: a helper started with two players there, {memory(fresh.pid)}", flush=True)
+    fresh.stdin.close(); fresh.wait(2)
 
     # The input closed: the helper ends at once.
     t = time.monotonic()
