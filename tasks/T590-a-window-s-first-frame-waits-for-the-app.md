@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:00Z
+updated: 2026-12-23T05:02Z
 ---
 
 ## Goal
@@ -58,3 +58,7 @@ To design first, short: what 'has content' means for the framework (the first co
   - Also found: on the CPU painter every start shows a frame of nothing before the app's first content, 12 of 12.
   - The coordinator's ruling: gate a (draw, but hold the first present), with a design read first. It also holds every window's first present until the app's first commit, which removes the empty frame for all apps.
   - Not measured: a real GPU, macOS.
+- 2026-12-23T05:02Z Kit coordinator's ruling on the numbers (2026-12-23): gate a, not b nor a middle way.
+  - Every window holds its first present until the app's first commit (the frame of nothing, a fault, with its own failing-first check on both painters, and a bound for an app whose first commit never comes); a window with isLoading holds until it is false or 150 ms from its first commit.
+  - A short design of a in first-content.md first, read by the coordinator before any code; the renderer patch as a file under kit/patches/rune/proposed/; T584's items stay first.
+  - Reading the renderer at the pin for where its first frame is presented.

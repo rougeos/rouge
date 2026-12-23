@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:51Z
+updated: 2026-12-23T05:02Z
 ---
 
 ## Goal
@@ -174,3 +174,14 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - To fix in one more commit set: a panic in our own delivery under the gate drops the reply with the gate held and poisons it (a caller cannot cause it); whether a deferred reply keeps the app's name owned after the serving thread panicked; four places where the text says more than the code does; two checks to make stricter.
   - Accepted by the coordinator as a limit, to be written plainly: a session process with a mount that never answers can fill the four reads for as long as the mount hangs, and opens of files in that app from elsewhere are then refused until it answers; the app, its windows and its plain launch go on. A sandboxed caller never reaches this path.
   - No further review round: the coordinator reads the last diff itself, then one hosted run.
+- 2026-12-23T05:01Z Step 3, the last review's items 1 to 6 written: ccc3aed9e on kit/t584-serving-bounds [skip ci], the changes.md entry kept local on top.
+  - A reply taken out before the gate's guard (take_and_give), and the three locks taken poisoned or not (held), with a unit case of a deliver that panics.
+  - The serving thread's guard closes the connection, and after a panic shuts the gate and answers the pending open Ending: the reply's clone of the connection (one socket behind an Arc in the bus library) no longer keeps the name.
+  - A kept app's call after its quiet time is decided under the same lock: an ordinary launch.
+  - The texts: opens.md, bus.rs, stuck.rs as the code does; the second way to fill the count written as accepted.
+  - Checks: no-reply-under-lock UNJUDGED without the watch; kept-gone-early, kept-gone-after-a-call, late-call-kept, serving.panic-while-deferred.
+  - The hosted run 51248683862 failed quiet-end at 1999 ms against 2000: its not-less is now counted from the call's send.
+  - Remote job 20261223-050124-2501 validates it.
+- 2026-12-23T05:02Z Hosted run 51248683862 on 3342dd72 failed on one line (arm64; the rest skipped after it): launches.from-bus.quiet-end, 1,999 ms seen against a quiet time of 2,000 ms.
+  - The coordinator's reading: the app ended as it should; the line compares two clocks of different origins at the edge. The agent confirms by evidence (what the line measured in earlier green runs) before the line is changed, and no bound is loosened without its argument written beside it.
+  - It joins the commit set that answers the fresh review; the next run is the one to land on.
