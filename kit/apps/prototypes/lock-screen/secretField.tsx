@@ -62,14 +62,9 @@ const FieldRow = tiwi(Row)`
   items-center
 `;
 
-// As wide as the field, its content centered: the line's box never moves when its content comes or
-// goes, so a leaving note fades where it stood (T310; a row as wide as its content re-centered
-// as the note left, and the leaving note, drawn in its row, slid with it).
 const Message = tiwi(Row)`
-  w-full
   h-5
   items-center
-  justify-center
   gap-1.5
   text-white
 `;
