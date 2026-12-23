@@ -269,9 +269,10 @@ which is why the list cannot simply name the whole database.
 
 The database puts 37 text kinds below programs: scripts, but also JSON, notebooks and glTF models,
 through JavaScript. Leaving them off has an effect of its own. For a kind that no app declares, GIO
-climbs to its parents in the order the database keeps them, and 36 of the 37 meet
-`application/x-executable` before `text/plain` (read in a container of the image, T576). So with an
-editor that declares only `text/plain`, a script or a JSON file clicked in a sandboxed app is refused.
+climbs to its parents in the order the database keeps them, and meets `application/x-executable` before
+`text/plain` (by GIO's source and the database). So with an editor that declares only `text/plain`, a
+script or a JSON file clicked in a sandboxed app is refused: 36 of the 37 are, all but `text/x-vala`
+(read in a container of the image, T576).
 
 **The remedy: a MIME package of ours in the image** that names `text/plain` as a parent of those 37
 kinds, `/usr/share/mime/packages/com.rougeos.text.xml`.
@@ -290,7 +291,7 @@ can take programs, and 7 of the 37 still reach no editor.
 ### What stays uncovered
 
 A kind the list does not name can still be taken, in GIO's readers only, by an installed app that
-made it a subclass of its own kind, as long as no app declares it and the person has not chosen. The
+made it a subclass or an alias of its own kind (the alias read by T576, for pdf), as long as no app declares it and the person has not chosen. The
 app then gets that one file, inside its sandbox. It covers:
 - the 37 text kinds;
 - every ordinary kind: documents, pictures, archives, packages, keys;
@@ -304,7 +305,8 @@ install. It is later work, wanted first of all for the links: such an app receiv
 
 **A known limit, accepted** (the kit and OS coordinators, 2026-12-23). One installed package that
 declares its own kind as an alias of a program and of pdf makes pdf stop opening from sandboxed apps,
-even with a pdf app installed (read by T576): the list's line for the program then holds for pdf too.
+even with a pdf app installed (read by T576). The cause, by reading: both names now stand for the app's
+kind, so the list's line for the program holds for pdf too.
 - The app gets no file by it, and our own entry point is not affected.
 - The person's saved choice wins over it, and removing the app undoes it.
 - A shorter list does not help, since one listed kind is enough.

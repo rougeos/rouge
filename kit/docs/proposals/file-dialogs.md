@@ -49,25 +49,39 @@ started it.
 - **To the portal:** `org.freedesktop.impl.portal.desktop.rouge`, at `/org/freedesktop/portal/desktop`,
   started by the bus as a unit of the session. Its interfaces here: `FileChooser` and `AppChooser`
   (Open With).
-- **To Files:** an interface of ours on Files' own name, which the bus starts if it does not run. A
-  request starts Files with no ordinary window.
+- **To Files:** an interface of ours on Files' own name.
   - `Choose(id, what, options)`: shows one dialog, and answers when the person has chosen or cancelled.
+    It alone starts Files if it does not run, with no ordinary window.
   - `Close(id)`: takes that dialog away.
   - `Alive()`: gives the ids of the dialogs it holds. It is answered by the app's own code, not by the
     framework's bus thread, which goes on answering when the app hangs.
+- **The id is a number of the service's own**, never used twice, and not the portal's path for the
+  request. The asking app chooses the end of that path and can use it again, so a late answer to one
+  request could be taken for the next.
 
 ## 4. Telling a hung Files from a slow person
 
-No time limit is ever put on the choice. While at least one request waits, the service calls `Alive`:
+No time limit is ever put on the choice. While a request waits, the service asks `Alive` every 5
+seconds, one question at a time, and one rule holds:
 
-- one second after a request is sent, then every five seconds;
-- **an answer that has the request's id** means Files is well: the person may take any time;
-- **an answer without it** means the request was lost: it ends, response 2;
-- **no answer for 15 seconds** means Files hangs. Every waiting request ends, response 2, and `Close` is
-  sent for each, so that Files takes the dialogs away if it comes back.
+**A request lives as long as Files lists it. One that has not been listed for 15 seconds ends**, with
+response 2, and Files is sent `Close` for it.
 
-Files is not killed: other windows or a copy may be at work in it. Until it answers `Alive` again, a new
+- **A person who takes an hour** is listed all along.
+- **A hung Files** answers nothing, so nothing is listed. One that is paused when memory runs out is
+  the same.
+- **A request that Files lost** is not in its answers.
+- **An answer that crosses the listing** does no harm: a new dialog may be missing from the first
+  answers, and one just confirmed may be missing before its confirmation comes.
+- **A cold start:** the 15 seconds begin when Files holds its name. The start itself has 30 seconds, as
+  for any app.
+
+A hung Files is not killed: other windows or a copy may be at work in it. Until it answers again, a new
 request ends after 2 seconds and not 15. After a crash, the next request starts Files again.
+
+**An answer that comes too late is dropped.** Once a request has ended, by the asking app, by the bound
+or by a crash, whatever Files says about it goes nowhere: the app gets no file it was not told of, and
+never two answers.
 
 The numbers are a first guess, to be set by a measurement of Files under load.
 
@@ -77,9 +91,10 @@ The numbers are a first guess, to be set by a measurement of Files under load.
 | --- | --- | --- |
 | The person confirms | the files, response 0 | the dialog closes |
 | The person cancels or closes the dialog | nothing, response 1 | the dialog closes |
-| The asking app ends or gives up | | `Close`: the dialog goes away |
+| The asking app ends or gives up | nothing more, even if the person confirms at that moment | `Close`: the dialog goes away |
+| One dialog of two closes | its own answer; the other goes on | the other stays open |
 | Files crashes with two dialogs open | both get response 2 | the next request starts it |
-| Files hangs with a request waiting | response 2 after 15 s | the dialog goes away if it comes back |
+| Files hangs with a request waiting | response 2 after 15 s | the dialog stays on the screen until Files goes on or is quit |
 | The service ends | response 2, by the portal | it sees the name go, and closes its dialogs |
 
 ## 6. What is not trusted
@@ -95,20 +110,54 @@ The numbers are a first guess, to be set by a measurement of Files under load.
 - **What Files answers** is checked before it goes back: one file unless several were asked for, and only
   `file:` addresses. For Open With, only an app that the portal offered.
 
-## 7. What is needed beside it
+## 7. The dialog above the asking window (T664)
 
-- **The dialog above the asking window:** the portal passes a handle of that window (xdg-foreign). The
-  compositor does not offer that protocol today. Without it the dialog is a window of its own.
+The dialog is a window of Files', with the asking app's window as its parent. So its width is its own,
+and not that of the library's `Dialog`, which is drawn inside a window.
+
+**How the two are tied.** The asking app gets a handle of its window from the compositor
+(`xdg-foreign`, version 2) and gives it to the portal, which passes it on as `wayland:<handle>`. Files
+hands it to the compositor before the dialog is first shown.
+
+| Part | Today |
+| --- | --- |
+| The renderer, in Files | reads the portal's form and sets the parent before the first frame (read in our fork, at the pin) |
+| The framework | an app cannot name a parent for a window: to add |
+| The compositor | does not offer the protocol, and does not look at a window's parent at all: to add. Its library has the protocol (read) |
+| Our own apps as the asking app | the renderer cannot get a handle of its window: to add. Until then their dialogs have no parent |
+
+**What the compositor does with a parent** (proposed):
+- the dialog is kept above its parent, is raised and moved to another desktop with it, and opens
+  centered over it;
+- when it closes, the keyboard goes back to the parent, if the dialog had it;
+- **it never blocks the parent's window.** An app that wants that ignores its own input while it waits.
+  Otherwise a hung Files would lock the window of every app that had asked.
+
+**When the parent is missing.** No handle, a wrong one or one of an X11 window gives a dialog of its own,
+in the middle of the screen. A parent that goes away leaves the dialog open: an app may let its handle go
+early. Only the portal's `Close` ends a request, and it comes when the app ends.
+
+**Trust.** The handle is 32 random characters, so an app cannot name another's window by a guess. The
+dialog says which app asks, by the portal's word for it and not by the window.
+
+Its contents (the wide list, Quick Look inside, what Escape does) are T664's and Files'.
+
+## 8. What is needed beside it
+
 - **Base system (T341):** the service's element and unit, and `rouge-portals.conf`, which names it for
   these two interfaces.
 - **Our own apps** ask in the same way, through the portal, with a call of the framework's. Not sandboxed,
   they get plain paths. Its interface is a design of its own.
 - **Open With from our own `openFile`** goes to the same service ([open-file.md](open-file.md)).
 
-## 8. Checks
+## 9. Checks
 
 With the portal of the image and a real Files:
-- a hung Files with a request waiting, and the request after it;
+- a hung Files with a request waiting, the request after it, and a confirmation that comes once Files
+  goes on;
+- a cold start of Files, slow to list the dialog;
+- a request given up just as the person confirms, and the app's next one under the same name;
+- one dialog that closes while a second stays open longer than the bound;
 - two callers when Files crashes, and the request after it;
 - an hour's wait with a dialog that answers (the clock moved, not waited);
 - a caller that ends, and one that gives up;
@@ -117,7 +166,7 @@ With the portal of the image and a real Files:
 
 Both outside readers read this design and the code before anything merges.
 
-## 9. For the owner
+## 10. For the owner
 
 1. **The place** (section 2): the desktop's portal service (lean), a process for the dialogs only, or
    Files itself, a hang of which would then stop every app's dialogs.
