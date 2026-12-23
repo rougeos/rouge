@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn it_has_our_width_gap_icons_and_red() {
-        let line = || Some(Glyph { v: 24, o: "M4 12h16".into(), f: None });
+        let line = || Some(Glyph { v: 24, o: "M4 12h16".into(), f: None, faint: None });
         let delete = MenuEntry::Item(MenuItem { icon: line(), is_destructive: true, ..entry("delete") });
         let more = MenuEntry::Submenu { label: "More".into(), icon: line(), is_disabled: false, entries: vec![MenuEntry::Item(entry("copy"))] };
         let (m, _) = build(&below("edit", vec![delete, more]));
