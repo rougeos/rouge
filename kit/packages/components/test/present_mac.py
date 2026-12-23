@@ -71,12 +71,13 @@ WAYS = {"at-once": nothing, "at-rest": rest, "after-change": change, "after-idle
 
 
 def ask(a, before):
-    """The answers, the errors and the times of up to `TIMES` requests, `before` each."""
+    """The answers, the errors and the times of up to `TIMES` requests, `before` each. What comes
+    before may fail too: a window that never stops drawing is never idle."""
     said, errors, took, missed = collections.Counter(), [], [], 0
     for i in range(TIMES):
-        before(a, i)
-        t = time.time()
         try:
+            before(a, i)
+            t = time.time()
             r = a.inspect.present(timeout=WAIT_S)
             said["discarded" if r.get("discarded") else r.get("shown")] += 1
             took.append((time.time() - t) * 1000)
