@@ -10,6 +10,7 @@ import { ToolbarGroup } from "./toolbarGroup.tsx";
 import { SearchField } from "./searchField.tsx";
 import { Toolbar, ToolbarSpace, ToolbarTitle } from "./toolbar.tsx";
 import { Text } from "./text.tsx";
+import { WindowChromeContext } from "./window-context.ts";
 
 
 //
@@ -27,6 +28,13 @@ interface SampleToolbarProps {
 interface AfterProps {
   readonly title: string;
   readonly hasToolbar?: boolean;
+}
+
+interface ShadowCaseProps {
+  readonly isActive: boolean;
+  /** The window is made of the see-through material; otherwise it is opaque. */
+  readonly hasMaterial: boolean;
+  readonly testID: string;
 }
 
 //
@@ -201,6 +209,33 @@ const EdgeRow = tiwi.view`
   p-4
 `;
 
+// A drawn window's shadow (T490): each window alone on a flat gray plate that is wide enough for its
+// shadow and clips it, so that no plate has any of the next one's. The material is a style, as an
+// app gives it (WindowChromeContext), and the box made of it alone has no shadow: what a window of
+// that material has to look like inside.
+const SHADOW_MATERIAL = { fill: { l: "#ffffffcc", d: "#1e1e1ec2" }, bblur: 30, bsat: 2.4 };
+const SHADOW_WINDOW = { w: 220, h: 130 };
+
+const ShadowPlates = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  gap-4
+  p-4
+  w-[1300px]
+`;
+
+const ShadowPlate = tiwi.view`
+  p-[90px]
+  overflow-hidden
+  bg-[#808080]
+`;
+
+const MaterialAlone = tiwi.view`
+  rounded-window
+  corner-continuous
+`;
+
 //
 // Component.
 //
@@ -332,6 +367,32 @@ export const Corners = entry("Window corners", () => (
     </CornerPlate>
   </CornerPage>
 ), { group: "Components/Window frame", size: "content", background: "sunken" });
+
+const ShadowCase: FC<ShadowCaseProps> = props => {
+  const { isActive, hasMaterial, testID } = props;
+
+  return (
+    <ShadowPlate testID={`${testID}-plate`}>
+      <WindowChromeContext.Provider value={hasMaterial ? { material: SHADOW_MATERIAL } : {}}>
+        <WindowFrame title="Window" isActive={isActive} layout="unified" width={SHADOW_WINDOW.w} height={SHADOW_WINDOW.h} testID={testID} />
+      </WindowChromeContext.Provider>
+    </ShadowPlate>
+  );
+};
+
+// A drawn window's shadow is all round it, and never under it: seen through the window's material
+// it would darken it (T490). Read by test/window-shadow.mjs.
+export const ShadowOutside = entry("Window shadow: outside the window only", () => (
+  <ShadowPlates>
+    <ShadowCase isActive hasMaterial={false} testID="shadow-opaque-active" />
+    <ShadowCase isActive={false} hasMaterial={false} testID="shadow-opaque-inactive" />
+    <ShadowPlate>
+      <MaterialAlone style={{ ...SHADOW_MATERIAL, ...SHADOW_WINDOW }} testID="shadow-material-alone" />
+    </ShadowPlate>
+    <ShadowCase isActive hasMaterial testID="shadow-material-active" />
+    <ShadowCase isActive={false} hasMaterial testID="shadow-material-inactive" />
+  </ShadowPlates>
+), { group: "Components/Window frame", size: "content" });
 
 export const EdgeLines = entry("Window corners: edge lines", () => (
   <EdgeRow>
