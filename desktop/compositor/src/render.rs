@@ -58,8 +58,7 @@ const FRAME_THROTTLE: Duration = Duration::from_secs(1);
 #[derive(Clone, Copy)]
 struct LastFrame(Duration);
 
-/// The output's background where nothing is drawn (the desktop's own scene,
-/// a kit app on the background layer, is a later stage).
+/// What every pass is cleared to: seen with no wallpaper (wallpaper.rs).
 pub const BG: [f32; 4] = [0.16, 0.18, 0.23, 1.0];
 
 smithay::backend::renderer::element::render_elements! {
@@ -82,8 +81,9 @@ smithay::backend::renderer::element::render_elements! {
     Rounded=Rounded<CropRenderElement<WaylandSurfaceRenderElement<R>>>,
     /// A rounded window's dark layer, cut the same.
     RoundedLayer=Rounded<Snapped<MemoryRenderBufferRenderElement<R>>>,
-    /// The shrink way's picture, composed at the next whole scale (scale.rs).
-    Shrunk=ShrunkElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// A picture over the whole of a pass: the shrink way's, composed at the
+    /// next whole scale (scale.rs), or the wallpaper (wallpaper.rs).
+    Full=FullElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
     /// A surface's material: the blur of what is behind it (blur.rs).
     Material=crate::blur::MaterialElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
@@ -113,6 +113,8 @@ pub struct SceneInput<'a> {
     pub pieces: &'a [crate::painter::Ready],
     /// Framed windows' shadows and corners, by window id (frames.rs).
     pub frames: &'a crate::frames::Draws,
+    /// What is behind everything (wallpaper.rs).
+    pub wallpaper: &'a crate::wallpaper::Wallpaper,
     /// The desktop's rounded corners (corners.rs), and the points reserved
     /// at the output's top edge, where their area starts.
     pub corners: &'a crate::corners::DesktopCorners,
@@ -149,6 +151,7 @@ macro_rules! scene_input {
             mark: $c.cursor_mark.shown.map(|_| &$c.cursor_mark.buf),
             pieces: &$c.painter.ready,
             frames: &$c.frame_draws,
+            wallpaper: &$c.wallpaper,
             corners: &$c.desktop_corners,
             corners_top: $c.corners_top(),
             grip_tints: &$c.grip_tints,
@@ -402,6 +405,9 @@ pub struct ShrinkCache {
     /// that every compose is given them.
     pub blur_gles: crate::blur::Cache<GlesTexture>,
     pub blur_pixman: crate::blur::Cache<PixmanTexture>,
+    /// The wallpaper's (wallpaper.rs), the same way.
+    pub wall_gles: crate::wallpaper::Kept<GlesTexture>,
+    pub wall_pixman: crate::wallpaper::Kept<PixmanTexture>,
 }
 
 /// The filter each pass was last drawn with (sharp or not; None: not
@@ -436,6 +442,8 @@ impl Default for ShrinkCache {
             filters: Filters::default(),
             blur_gles: Default::default(),
             blur_pixman: Default::default(),
+            wall_gles: Default::default(),
+            wall_pixman: Default::default(),
         }
     }
 }
@@ -517,11 +525,32 @@ impl ShrinkCache {
 
     /// The element that shows the picture: the part the screen shows
     /// (`plan.shown`), on exactly the screen's pixels, opaque.
-    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, plan: &crate::scale::ShrinkPlan) -> ShrunkElement<T> {
-        let shown = Rectangle::from_size(plan.shown.into());
-        let damage = self.bag.snapshot();
+    fn element<T: Texture>(&self, context: ContextId<T>, tex: T, plan: &crate::scale::ShrinkPlan) -> FullElement<T> {
+        FullElement::new(self.id.clone(), context, tex, Rectangle::from_size(plan.shown.into()), plan.screen.into(), self.bag.snapshot())
+    }
+}
+
+/// An opaque picture of ours over the whole of a pass: the shrink way's on
+/// the screen (B1 of the outside review), or the wallpaper (wallpaper.rs).
+/// The part of the picture to show, drawn onto exactly the pass's pixels
+/// (`screen`), whatever the output's size in points rounds to (Smithay's
+/// space rounds it up; an element sized in whole points would land a
+/// pixel or more past the screen, or short of it). The picture's pixel x
+/// is at x × screen / shown on the screen: for the shrink way its scale
+/// over the whole number, exactly; for the wallpaper x itself. Its damage
+/// is the picture's, so mapped, a pixel wider each way (the filter reads
+/// the pixels beside an edge).
+pub struct FullElement<T: Texture> {
+    inner: TextureRenderElement<T>,
+    screen: Size<i32, Physical>,
+    shown: Rectangle<f64, BufferCoords>,
+    damage: DamageSnapshot<i32, BufferCoords>,
+}
+
+impl<T: Texture> FullElement<T> {
+    pub fn new(id: Id, context: ContextId<T>, tex: T, shown: Rectangle<f64, BufferCoords>, screen: Size<i32, Physical>, damage: DamageSnapshot<i32, BufferCoords>) -> Self {
         let inner = TextureRenderElement::from_texture_with_damage(
-            self.id.clone(),
+            id,
             context,
             (0.0, 0.0),
             tex,
@@ -534,26 +563,11 @@ impl ShrinkCache {
             damage.clone(),
             Kind::Unspecified,
         );
-        ShrunkElement { inner, screen: plan.screen.into(), shown, damage }
+        FullElement { inner, screen, shown, damage }
     }
 }
 
-/// The shrink way's picture on the screen (B1 of the outside review): the
-/// part of the picture the screen shows, drawn onto exactly the screen's
-/// pixels, whatever the output's size in points rounds to (Smithay's
-/// space rounds it up; an element sized in whole points would land a
-/// pixel or more past the screen, or short of it). The picture's pixel x
-/// is at x × screen / shown on the screen: its scale over the whole
-/// number, exactly. Its damage is the picture's, so mapped, a pixel wider
-/// each way (the filter reads the pixels beside an edge).
-pub struct ShrunkElement<T: Texture> {
-    inner: TextureRenderElement<T>,
-    screen: Size<i32, Physical>,
-    shown: Rectangle<f64, BufferCoords>,
-    damage: DamageSnapshot<i32, BufferCoords>,
-}
-
-impl<T: Texture> Element for ShrunkElement<T> {
+impl<T: Texture> Element for FullElement<T> {
     fn id(&self) -> &Id {
         self.inner.id()
     }
@@ -594,7 +608,7 @@ impl<T: Texture> Element for ShrunkElement<T> {
     }
 }
 
-impl<R, T> RenderElement<R> for ShrunkElement<T>
+impl<R, T> RenderElement<R> for FullElement<T>
 where
     R: Renderer<TextureId = T>,
     T: Texture,
@@ -1119,6 +1133,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
             cache.clear();
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
+                elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
                 crate::blur::prepass_gles(r, &mut elems, s.scale, px, &mut cache.blur_gles);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
@@ -1134,7 +1149,9 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
         }
         let mut tex = cache.gles.clone().ok_or("no picture")?;
         let mut inner = content(r, s, s.scale);
-        crate::blur::prepass_gles(r, &mut inner, s.scale, (inner_size.w, inner_size.h).into(), &mut cache.blur_gles);
+        let px = (inner_size.w, inner_size.h).into();
+        inner.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::blur::prepass_gles(r, &mut inner, s.scale, px, &mut cache.blur_gles);
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut target = r.bind(&mut tex).map_err(|e| format!("{e:?}"))?;
@@ -1149,7 +1166,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
-            elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
+            elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_gles(r, s, cache, e, screen),
@@ -1166,6 +1183,7 @@ fn fallback_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut ShrinkCac
     let mut c = fallback(r, s, cache, why, screen);
     if let Some(px) = pass_px(s) {
         let outer = s.output.current_scale().fractional_scale();
+        c.elems.extend(cache.wall_gles.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_gles(r, &mut c.elems, outer, px, &mut cache.blur_gles);
         // The prepass sets its own filters: the pass's again.
         outer_filter(r, s, cache, outer, true, false);
@@ -1178,6 +1196,7 @@ fn fallback_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: &mut Shrin
     let mut c = fallback(r, s, cache, why, screen);
     if let Some(px) = pass_px(s) {
         let outer = s.output.current_scale().fractional_scale();
+        c.elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
         crate::blur::prepass_pixman(r, &mut c.elems, outer, px, &mut cache.blur_pixman);
         outer_filter(r, s, cache, outer, true, false);
     }
@@ -1200,6 +1219,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
             cache.clear();
             let mut elems = scene(r, s);
             if let Some(px) = pass_px(s) {
+                elems.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
                 crate::blur::prepass_pixman(r, &mut elems, s.scale, px, &mut cache.blur_pixman);
             }
             let whole = outer_filter(r, s, cache, s.scale, true, screen);
@@ -1236,7 +1256,9 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         //   into while it lives.
         let image = || unsafe { pixman::Image::from_raw_mut(format, w, h, bits, w * 4, false) }.map_err(|_| "pixman: no image".to_string());
         let mut inner = content(r, s, s.scale);
-        crate::blur::prepass_pixman(r, &mut inner, s.scale, (w as i32, h as i32).into(), &mut cache.blur_pixman);
+        let px = (w as i32, h as i32).into();
+        inner.extend(cache.wall_pixman.element(r, s.wallpaper, px).map(OutElems::Full));
+        crate::blur::prepass_pixman(r, &mut inner, s.scale, px, &mut cache.blur_pixman);
         inner_filter(r, s, cache);
         let (damage, states) = {
             let mut img = image()?;
@@ -1252,7 +1274,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
-            elems.push(OutElems::Shrunk(cache.element(r.context_id(), tex, &plan)));
+            elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None, whole }
         }
         Err(e) => fallback_pixman(r, s, cache, e, screen),
@@ -1353,7 +1375,8 @@ where
     out
 }
 
-/// Everything but the pointer, front to back, at a scale.
+/// Everything but the pointer and the wallpaper, front to back, at a scale
+/// (the wallpaper is over a pass's pixels, so each compose puts it last).
 fn content<R>(r: &mut R, s: &SceneInput<'_>, scale: f64) -> Vec<OutElem<R>>
 where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,

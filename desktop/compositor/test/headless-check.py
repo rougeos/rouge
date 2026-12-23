@@ -210,7 +210,7 @@ def run(renderer, target, work):
     log = open(os.path.join(rt, "compositor.log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
-         "--renderer", renderer, "--socket", "wayland-check", "--control"],
+         "--renderer", renderer, "--socket", "wayland-check", "--control", "--wallpaper", "none"],
         env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, "wayland-check.control")
     client = None
@@ -389,14 +389,17 @@ class Probe:
             self.p.wait()
 
 
-def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None):
+def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None, plain=True):
+    """A compositor for a step; `plain`: with no wallpaper, so that what is
+    behind windows is one color (BG) that a step can compare with."""
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
     log = open(os.path.join(rt, name + ".log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
-         "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",))],
+         "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",)),
+         *(("--wallpaper", "none") if plain else ())],
         env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
     wait_for(lambda: os.path.exists(ctl))
@@ -622,7 +625,7 @@ def bad_options(target):
         before = [l[:120] for l in r.stdout.splitlines() if "control socket" not in l]
         check("must be inside" in r.stdout and not before and not os.listdir(rt),
               f"the refusal comes first: nothing of the renderer, the seat or the socket before it ({len(before)} other line(s): {before[:3]}) (security 11)")
-    for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"]):
+    for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"], ["--wallpaper", "photo"]):
         r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", *opts],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
         check(r.returncode == 2, f"{' '.join(opts)} is refused: exit {r.returncode} (security 18)")
@@ -10401,6 +10404,201 @@ def corner_coverage(rect, radius, corners, x, y):
     return min(max(0.5 - d, 0.0), 1.0)
 
 
+def wallpaper(renderer, target, work):
+    """T810: the wallpaper, drawn by the compositor with no program. At 1, at
+    1.75 and at 1.75 the shrink way, on both renderers:
+    - with nothing asked, every pixel looked at is the gradient's own formula
+      (kit's three colors to the bottom right, mixed in sRGB), its color is
+      the mean of the picture in light, and one picture was made of the pass's
+      size;
+    - at rest nothing is drawn, and windows that come, move and go make no
+      other picture: what they leave is the gradient again;
+    - the background program of an older image, its layer over the whole
+      display, covers it and leaves it whole when it goes;
+    - a window over the whole display hides it, and so does the black of one
+      that has not followed yet; it is back after;
+    - another scale the exact way keeps the picture, the shrink way makes one
+      of its own size, and coming back one of the display's;
+    - `--wallpaper none` is the plain color, with no picture and no color."""
+    rt = os.path.join(work, renderer + "-wallpaper")
+    os.mkdir(rt, 0o700)
+    probe = os.path.join(target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    COLORS = ((0x3d, 0x4a, 0x5c), (0x5b, 0x4a, 0x6b), (0x8a, 0x6a, 0x52))
+    WIN, OLD = (0x33, 0x55, 0xaa), (0x20, 0x20, 0x20)
+    CTRL, LOGO = 29, 125
+    W, H = SIZE
+
+    def want(x, y):
+        t = (x + 0.5) / W + (y + 0.5) / H
+        i = 0 if t < 1 else 1
+        return tuple(a + (b - a) * (t - i) for a, b in zip(COLORS[i], COLORS[i + 1]))
+
+    def comp_with(n, *args):
+        sock = os.path.join(rt, f"probe{n}.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(4)
+        comp, ctl, cenv, log = start(renderer, target, rt, f"wayland-wall{n}", env, ("--shell", f"{probe} --connect {sock}", *args), plain=False)
+        sh = ShellProbe(listener)
+        listener.close()
+        return comp, ctl, cenv, log, sh
+
+    def rows(ctl):
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def wall(ctl):
+        return ask(ctl, {"cmd": "wallpaper"}).get("wallpaper") or {}
+
+    def park(ctl, scale=1):
+        """The pointer, which a picture has in it, to where `off` does not look."""
+        ask(ctl, {"cmd": "test_motion", "x": (W - 60) / scale, "y": 40 / scale})
+
+    def off(ctl, skip=None):
+        """The largest difference from the gradient over the display, a pixel
+        in 7 each way and its edges, leaving out the parked pointer and the
+        rectangle `skip`."""
+        got, worst = rows(ctl), (0, None)
+        for y in [*range(0, H, 7), H - 1]:
+            for x in [*range(0, W, 7), W - 1]:
+                if (x >= W - 64 and 36 <= y < 100) or (skip and skip[0] <= x < skip[2] and skip[1] <= y < skip[3]):
+                    continue
+                e = max(abs(a - b) for a, b in zip(pixel(got, x, y), want(x, y)))
+                worst = max(worst, (round(e, 2), (x, y)), key=lambda v: v[0])
+        return worst
+
+    # The program it replaces, while it is in the tree: the same colors.
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "apps", "shell-background", "src", "main.tsx")).read()
+    kits = [tuple(bytes.fromhex(m[1])) if (m := re.search(rf"\b{k}-\[#([0-9a-f]{{6}})\]", src)) else None for k in ("from", "via", "to")]
+    check(kits == list(COLORS) and "bg-linear-to-br" in src, f"{renderer}: the gradient's colors are those of kit's background program: {kits} (T810)")
+
+    linear = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    encoded = lambda v: v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+    seen = [want(x, y) for y in range(0, H, 5) for x in range(0, W, 5)]
+    mean = tuple(round(encoded(sum(linear(c[k] / 255) for c in seen) / len(seen)) * 255) for k in range(3))
+
+    for n, (scale, way) in enumerate(((1, None), (1.75, None), (1.75, "shrink"))):
+        name = f"{renderer} at {scale}{' (shrink)' if way else ''}"
+        # The shrink way smooths a larger picture down: half a level more.
+        near = 1.6 if way else 1.1
+        comp, ctl, cenv, log, sh = comp_with(n, *(("--scale", str(scale)) if scale != 1 else ()), *(("--scale-way", way) if way else ()))
+        pr = None
+        try:
+            wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1)
+            park(ctl, scale)
+            time.sleep(0.3)  # a picture is the last frame drawn
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near, f"{name}: with nothing asked, the display shows the gradient: largest difference {e} (T810)")
+            color = tuple(bytes.fromhex((w.get("color") or "#000000")[1:]))
+            check(w.get("shows") == "gradient" and close(color, mean, 1), f"{name}: its color is the picture's mean in light, {mean}: {w} (T810)")
+            size = w.get("size") or [0, 0]
+            large = size == [W, H] if not way else size[0] > W and size[1] > H
+            check(w.get("makes") == 1 and large, f"{name}: one picture, of the pass's size: {size}, {w.get('makes')} (T810)")
+            print(f"MEASURE {name}: the wallpaper's picture made in {w.get('made_ms', 0):.1f} ms (T810)", flush=True)
+            time.sleep(0.3)
+            f0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+            time.sleep(0.5)
+            f1 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+            check(f1 == f0, f"{name}: at rest nothing is drawn: {f1 - f0} frames in half a second (T810)")
+
+            # A window that comes, moves and goes.
+            pr = Probe(target, cenv)
+            pr(f"toplevel 240 160 {'%02x%02x%02x' % WIN}")
+            win = wait_for(lambda: window(ctl))
+            mid = lambda v: (round((v["x"] + 120) * scale), round((v["y"] + 80) * scale))
+            box = lambda v: tuple(round(k * scale) for k in (v["x"] - 60, v["y"] - 60, v["x"] + v["width"] + 60, v["y"] + v["height"] + 60))
+            over = wait_for(lambda: close(pixel(rows(ctl), *mid(win)), WIN))
+            e = off(ctl, box(win))
+            check(over and e[0] <= near, f"{name}: a window is over it, the rest is the gradient: {pixel(rows(ctl), *mid(win))}, {e} (T810)")
+            # The desktop's own move: Ctrl+Logo and a drag anywhere in it.
+            keys = lambda state, *codes: [ask(ctl, {"cmd": "test_key", "code": c, "state": state}) for c in codes]
+            keys("press", CTRL, LOGO)
+            ask(ctl, {"cmd": "test_drag", "x": win["x"] + 120, "y": win["y"] + 80, "to_x": win["x"] + 220, "to_y": win["y"] + 150})
+            keys("release", LOGO, CTRL)
+            park(ctl, scale)
+            time.sleep(0.3)
+            now = window(ctl)
+            e = off(ctl, box(now))
+            check((now["x"], now["y"]) != (win["x"], win["y"]) and e[0] <= near,
+                  f"{name}: where a window was, the gradient is back: from {win['x'], win['y']} to {now['x'], now['y']}, {e} (T810)")
+            # The move above took the window out of what it may ask for
+            # (mode.rs, `take_out`): a press in it gives that back.
+            for state in ("press", "release"):
+                ask(ctl, {"cmd": "test_button", "x": now["x"] + 120, "y": now["y"] + 80, "state": state})
+            park(ctl, scale)
+            whole = lambda: [pixel(rows(ctl), x, y) for x, y in ((3, 3), (W // 2, 3), (W - 4, H - 4), (W // 2, H // 2))]
+            pr("fullscreen on")
+            time.sleep(0.2)
+            got = whole()
+            check(all(close(p, (0, 0, 0)) for p in got[:3]) and close(got[3], WIN),
+                  f"{name}: a full-screen window that has not followed yet is on its black, not on the gradient: {got} (T810)")
+            pr("frame 500")
+            full = wait_for(lambda: all(close(p, WIN) for p in whole()))
+            check(full, f"{name}: a window over the whole display hides it: {whole()} (T810)")
+            pr("fullscreen off")
+            pr("frame 500")
+            wait_for(lambda: window(ctl)["width"] == now["width"])
+            time.sleep(0.3)
+            e = off(ctl, box(window(ctl)))
+            check(e[0] <= near, f"{name}: out of full screen, the gradient is back: {e} (T810)")
+            pr.close()
+            pr = None
+            wait_for(lambda: window(ctl) is None)
+            time.sleep(0.2)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near and w.get("makes") == 1, f"{name}: the window gone, the gradient is whole, and still the one picture: {e}, {w.get('makes')} (T810)")
+
+            # An older image's background program, over ours.
+            sh(f"layer bg background 0 0 {'%02x%02x%02x' % OLD} anchor=tblr")
+            time.sleep(0.3)
+            got = rows(ctl)
+            # The shrink way smooths the last column and row with what is past
+            # them, and so does pixman a buffer drawn larger (this layer's at 1.75).
+            i = 2 if scale != 1 else 0
+            pts = [pixel(got, x, y) for x, y in ((i, i), (W - 1 - i, i), (W // 2, H // 2), (i, H - 1 - i), (W - 1 - i, H - 1 - i))]
+            check(all(close(p, OLD) for p in pts), f"{name}: a background layer covers it whole: {pts} (T810)")
+            sh("layer-destroy bg")
+            time.sleep(0.3)
+            e = off(ctl)
+            check(e[0] <= near, f"{name}: the background layer gone, ours shows: {e} (T810)")
+            if scale != 1:
+                continue
+            # A picture for each size of pass, and none for an exact scale.
+            ask(ctl, {"cmd": "set_scale", "scale": 2})
+            park(ctl, 2)
+            time.sleep(0.3)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near and w.get("makes") == 1, f"{name}: another scale the exact way keeps its picture: {e}, {w.get('makes')} (T810)")
+            ask(ctl, {"cmd": "set_scale", "scale": 1.75, "way": "shrink"})
+            park(ctl, 1.75)
+            time.sleep(0.4)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= 1.6 and w.get("makes") == 2 and w["size"][0] > W, f"{name}: the shrink way makes one of its own size: {e}, {w} (T810)")
+            ask(ctl, {"cmd": "set_scale", "scale": 1, "way": "exact"})
+            park(ctl)
+            time.sleep(0.4)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near and w.get("makes") == 3 and w["size"] == [W, H], f"{name}: back at 1, one of the display's size: {e}, {w} (T810)")
+        finally:
+            if pr:
+                pr.close()
+            sh.close()
+            stop(comp, log)
+
+    comp, ctl, cenv, log, sh = comp_with(9, "--wallpaper", "none")
+    try:
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1)
+        park(ctl)
+        time.sleep(0.3)
+        got, w = rows(ctl), wall(ctl)
+        pts = [pixel(got, x, y) for x, y in ((0, 0), (W - 1, 0), (W // 2, H // 2), (W - 1, H - 1))]
+        check(all(close(p, BG) for p in pts) and w.get("shows") == "none" and w.get("color") is None and w.get("makes") == 0,
+              f"{renderer}: --wallpaper none is the plain color, with no picture: {pts}, {w} (T810)")
+    finally:
+        sh.close()
+        stop(comp, log)
+
+
 def desktop_corners(renderer, target, work):
     """T431: the desktop's rounded corners. Black outside a rounded
     rectangle, the output less what is reserved at its top edge, with the
@@ -13229,6 +13427,8 @@ STEP_SECONDS = {
     "holds": (6, 6),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
+    # T810: 18.8 s pixman, 19.1 s gles on run 51344104038.
+    "wallpaper": (19, 19),
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
@@ -13353,7 +13553,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:
