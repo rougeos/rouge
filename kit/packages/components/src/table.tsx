@@ -106,6 +106,7 @@ import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
+import { FocusReturnContext } from "./usePressable.ts";
 import { useInWindowCard } from "./window-context.ts";
 import { t, type Text } from "@rouge-kit/intl";
 
@@ -283,6 +284,13 @@ export interface TableProps<T> {
   readonly look?: SelectionLook;
   /** Shown when there are no rows. */
   readonly emptyText?: Text;
+  /** Shown in the place of `emptyText` when there are no rows, for a table that can say more than a
+   *  text: what went wrong and a button that tries again, or that clears a search. It is centered
+   *  under the header, which stays with its columns' widths. Tab goes from the table to its
+   *  controls, and their keys are theirs: while it is shown the table claims none, so `onKeyDown`
+   *  hears none. When a button in it has the focus and goes or is disabled (a second try begins,
+   *  rows arrive), the table takes the focus, so that the arrows work at once. */
+  readonly emptyContent?: ReactNode;
   /** Its own edge, for a table set in a page rather than filling its area: the surface inside a
    *  0.5 pt line-1 hairline with 10 pt corners, which clip the header's press. Off by default: the
    *  table fills its area edge to edge (a window's content card), the area's edge its own. */
@@ -759,7 +767,7 @@ const CellNumber = tiwi.text`
 export function Table<T>(props: TableProps<T>) {
   const {
     label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
-    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`,
+    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`, emptyContent,
     isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
@@ -815,6 +823,13 @@ export function Table<T>(props: TableProps<T>) {
     }
     s.onKey(e);
   };
+  const hasEmptyContent = rows.length === 0 && emptyContent != null && emptyContent !== false;
+  const takeFocus = useCallback(() => {
+    if (s.wrapRef.current) {
+      native.focus(s.wrapRef.current);
+    }
+  }, []);
+
   // The row to show: given to the list when it is built (`initialScroll`, before its first frame),
   // and sent with the commit that changes it afterwards (a layout effect's op travels in the same
   // batch), so no frame shows the list elsewhere first.
@@ -1099,8 +1114,9 @@ export function Table<T>(props: TableProps<T>) {
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
-      // While a cell is edited its field has the keys: a letter typed there selects no row.
-      keys={editing ? undefined : SELECTABLE_KEYS}
+      // While a cell is edited its field has the keys: a letter typed there selects no row. And over
+      // an empty table's own content, the table would take the keys of the controls in it, Space among them.
+      keys={editing || hasEmptyContent ? undefined : SELECTABLE_KEYS}
       onKeyDown={onKey}
       onFocus={() => s.setFocused(true)}
       onBlur={() => s.setFocused(false)}
@@ -1178,7 +1194,11 @@ export function Table<T>(props: TableProps<T>) {
         })}
       </Header>
       <Body ref={s.bodyRef} measure role="none">
-        {rows.length === 0 ? (
+        {hasEmptyContent ? (
+          <FocusReturnContext.Provider value={takeFocus}>
+            <EmptyLayout role="none">{emptyContent}</EmptyLayout>
+          </FocusReturnContext.Provider>
+        ) : rows.length === 0 ? (
           <EmptyLayout role="none"><Empty testID={`${testID}-empty`}>{emptyText}</Empty></EmptyLayout>
         ) : (
           <Scroller
