@@ -15,6 +15,12 @@ compositor's control socket (`material`: what it draws):
 - the window resized: the rectangle told follows, and sampled frames of the material's new part
   show no stale pixels (each the same as at rest).
 
+What the chrome shows (over a window of two flat colors, red at the start and blue at the end, in
+light and in dark): the color behind each of its ends, which nothing of ours may lie over (the
+backend's own background under the frame hid the blur from every app until this was judged: the
+tint was over that background, not over the blur, and every other check here passed); the same
+after small repaints on it (a button of the bar pressed and let go); and so for a panel of material.
+
 What is opaque (the window opens with alpha on our compositor, and says what is opaque itself):
 - translucent, the whole window the material: the compositor holds no opaque region for it;
 - the opaque form (the blur off): the whole window less its corners;
@@ -51,7 +57,8 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
 from painter import COMPOSITOR, ask, png_rows, wait_for  # noqa: E402
-from shape import BUNDLE, APP_SIZE, open_app, start, stop  # noqa: E402
+from shape import BUNDLE, APP_SIZE, OUTPUT, open_app, start, stop  # noqa: E402
+from kitapp import find  # noqa: E402
 
 
 def alpha(fill):
@@ -317,6 +324,101 @@ def run_jump(scale, work):
         stop(comp, log, log_path, f"compositor-material-jump-{scale}.log")
 
 
+def run_behind(scale, work):
+    """The chrome shows what is behind the window: red under its start, blue under its end. With
+    the design's tint and saturation (D226) the two channels differ by about 40 to 50 in light and
+    50 in dark; a tint over anything of ours differs by none."""
+    name = f"kit-material-behind-{scale}"
+    comp, log, log_path, rt, ctl = start(scale, work, name)
+    tag = f"material.behind.scale-{scale}"
+    apps = []
+
+    def pixels(points):
+        """The pixels at `points` (the output's points), all of one picture: of their box only
+        (the control's `rect`), so that a wait looks often."""
+        at = [(round(x * scale), round(y * scale)) for x, y in points]
+        left, top = min(x for x, _ in at), min(y for _, y in at)
+        size = [max(x for x, _ in at) - left + 1, max(y for _, y in at) - top + 1]
+        rows = png_rows(ask(ctl, {"cmd": "picture", "rect": [left, top, *size]})["png"])
+        return [tuple(rows[y - top][(x - left) * 4:(x - left) * 4 + 3]) for x, y in at]
+
+    def shows(ends):
+        """The pixel at each end is of the color behind it."""
+        start_px, end_px = ends
+        return start_px[0] - start_px[2] >= 20 and end_px[2] - end_px[0] >= 20
+    try:
+        w = int(APP_SIZE.split("x")[0])
+        behind = open_app(90 + scale, rt, name, {"APP_WINDOW_LAYOUT": "colors"}, size=f"{OUTPUT[0]}x{OUTPUT[1]}")
+        apps.append(behind)
+        a = open_app(100 + scale, rt, name)
+        apps.append(a)
+        ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+        ws = window(ctl)
+        back, front = (ws + [{}, {}])[:2]
+        x0, y0 = front.get("x", 0), front.get("y", 0)
+        middle = back.get("x", 0) + back.get("width", 0) / 2
+        # Each end is far enough from the line between the colors for the blur to hold one only.
+        check(f"{tag}.placed", len(ws) == 2 and x0 + 130 <= middle <= x0 + w - 130, {"windows": ws})
+
+        def ends():
+            return pixels([(x0 + 30, y0 + 3), (x0 + w - 30, y0 + 3)])
+        for look in ("light", "dark"):
+            a.inspect.call("appearance", dark=look == "dark")
+            a.inspect.idle(3)
+            dark = look == "dark"
+
+            def shown():
+                e = ends()
+                return e if shows(e) and (max(e[0]) < 128) == dark else None
+            got = wait_for(shown, 5, 0.05)
+            e = got or ends()
+            check(f"{tag}.{look}", got is not None, {"over_red": e[0], "over_blue": e[1], "material": state(a)[0]})
+
+        # Small repaints: the bar's button pressed and let go, which draws that part of the chrome
+        # again. Its pixels are then what they were: nothing left from the frames before.
+        x, y, bw, bh = find(a.tree(), "win-new")["bounds"]
+        box = [(x0 + x + i, y0 + y + j) for i in range(-4, int(bw) + 4, 2) for j in range(-4, int(bh) + 4, 2)]
+
+        def worst():
+            """The largest difference of a channel from what the part was."""
+            return max(abs(c[k] - r[k]) for c, r in zip(pixels(box), before) for k in range(3))
+        before, pressed = pixels(box), 0
+        press = {"cmd": "test_button", "x": x0 + x + bw / 2, "y": y0 + y + bh / 2}
+        for _ in range(4):
+            ask(ctl, {**press, "state": "press"})
+            pressed += wait_for(lambda: worst() > 4, 2, 0.05) is not None
+            ask(ctl, {**press, "state": "release"})
+            ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
+            a.inspect.idle(3)
+        back_to = wait_for(lambda: worst() <= 4, 3, 0.05) is not None
+        check(f"{tag}.repainted", pressed == 4 and back_to, {"pressed": pressed, "worst": worst()})
+
+        # A panel of material in a window that is opaque beside it (JumpPanel, 200 by 120 at
+        # (40, 195)): the panel shows the red behind it, the parts beside it do not.
+        a.stop()
+        apps.remove(a)
+        p = open_app(110 + scale, rt, name, {"APP_WINDOW_LAYOUT": "jump"})
+        apps.append(p)
+        ws = window(ctl)
+        x0, y0 = ws[-1]["x"], ws[-1]["y"]
+
+        def panel():
+            return pixels([(x0 + 100, y0 + 255), (x0 + 20, y0 + 255), (x0 + 340, y0 + 255)])
+
+        def panel_shown():
+            c = panel()
+            return c if c[0][0] - c[0][2] >= 20 and close(c[1], c[2]) and abs(c[1][0] - c[1][2]) <= 4 else None
+        got = wait_for(panel_shown, 5, 0.05)
+        c = got or panel()
+        check(f"{tag}.panel", len(ws) == 2 and got is not None, {"panel": c[0], "beside": c[1:]})
+    except Exception as e:  # noqa: BLE001
+        check(f"{tag}.ran", False, repr(e))
+    finally:
+        for a in apps:
+            a.stop()
+        stop(comp, log, log_path, f"compositor-material-behind-{scale}.log")
+
+
 def run_elsewhere():
     """The session's compositor, which has no material protocol: nothing asked, opaque."""
     a = None
@@ -352,6 +454,7 @@ def main():
             run(scale, work)
             run_divided(scale, work)
             run_jump(scale, work)
+            run_behind(scale, work)
         run_elsewhere()
     finally:
         shutil.rmtree(work, ignore_errors=True)

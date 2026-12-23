@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A window's chrome now does show the blur of what is behind it, on our compositor**
+  (T530). Since `translucent:` landed, the framework's own window background lay under the frame,
+  so the tint was over that background and the chrome was one flat color. The framework leaves its
+  background out while a window is translucent.
+  - Nothing to change in an app whose window is `WindowFrame`.
+  - An app that marks only a part of its window with `isWindowMaterial` paints the rest of the
+    window itself, all of it: there is no background of ours behind it then.
+
 - **Note. An open on a slow disk no longer holds the app's other launches** (T584, step 3;
   [proposals/opens.md](proposals/opens.md), "A running app"). An open whose paths are not read
   within 20 ms is answered later, when they are (within 10 s as before), and the app takes other

@@ -17,6 +17,11 @@
 //! which a thread of ours reads (`kit-material`): the compositor's answer can change while the
 //! window draws nothing (its blur turned off or on), and the view is then run again at once.
 //!
+//! Nothing of ours lies under the material: while the window is translucent and has some, the
+//! background the backend paints behind every window's content is left out ([`is_ground_left_out`],
+//! view.rs). Under the material's tint it would hide the blur. So an app that marks only a part of
+//! its window paints the rest itself, all of it: what is not material is declared opaque (below).
+//!
 //! What is opaque. Such a window opens with alpha (window.rs), so that its material's tint is
 //! translucent over the blur; it still tells the compositor what is opaque, on its surface, with
 //! the same commit as the rectangles, so that the compositor need not draw what is behind it:
@@ -64,6 +69,13 @@ pub(crate) fn element(e: El, n: &Node, id: NodeId) -> El {
     }
     let live = PARTS.with(|m| m.borrow_mut().entry(id).or_insert_with(|| Live::new([0.0; 4])).clone());
     e.drawn_rect_into(&live)
+}
+
+/// Whether the window's own background is left out of the frame being built: it is translucent,
+/// and a part of it is its material. A part marked in this very frame counts from the next one,
+/// which its rectangle, new to the compositor, asks for (`frame_drawn`).
+pub(crate) fn is_ground_left_out(translucent: bool) -> bool {
+    translucent && PARTS.with(|m| !m.borrow().is_empty())
 }
 
 /// After the window's tree is built: forget the nodes that left it.

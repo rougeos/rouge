@@ -725,7 +725,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // display does not decide (shell.rs).
         crate::shell::root(h)
     } else {
-        col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)))
+        let root = col().key("kit-root").w_full().h_full().min_h(0.0);
+        // Not under a translucent material: it would hide the compositor's blur (material.rs).
+        if crate::material::is_ground_left_out(env.translucent) { root } else { root.fill(color(theme::window_background(env.dark))) }
     }
     .motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and

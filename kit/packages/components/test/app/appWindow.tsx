@@ -77,6 +77,23 @@ const JumpRest = tiwi.view`
   bg-surface-1
 `;
 
+// The window behind the others in the material check (material.py, APP_WINDOW_LAYOUT=colors): two
+// halves of a flat color each, so that what a material in front of it must show is known.
+const ColorsRoot = tiwi(Row)`
+  w-full
+  h-full
+`;
+
+const ColorsStart = tiwi.view`
+  flex-1
+  bg-[#c02040]
+`;
+
+const ColorsEnd = tiwi.view`
+  flex-1
+  bg-[#2040c0]
+`;
+
 const Readout = tiwi.text`
   text-xs
   text-secondary
@@ -87,7 +104,8 @@ const Readout = tiwi.text`
 //
 
 // A check's choice (material.py): the divided layout, whose frame is not the window's material;
-// `jump`, the window with a panel of material that jumps (JumpRoot).
+// `jump`, the window with a panel of material that jumps (JumpRoot); `colors`, the window behind
+// (ColorsRoot).
 const MODE = process.env.APP_WINDOW_LAYOUT ?? "unified";
 const LAYOUT = MODE === "divided" ? "divided" : "unified";
 
@@ -95,6 +113,15 @@ const AppWindow: FC = () => {
   const [size, setSize] = useState<ControlSize>("large");
   const [presses, setPresses] = useState(0);
   const [search, setSearch] = useState("");
+
+  if (MODE === "colors") {
+    return (
+      <ColorsRoot>
+        <ColorsStart />
+        <ColorsEnd />
+      </ColorsRoot>
+    );
+  }
 
   if (MODE === "jump") {
     const isLeft = presses % 2 === 0;

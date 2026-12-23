@@ -89,9 +89,9 @@ def stop(comp, log, log_path, saved_as):
     shutil.copy(log_path, os.path.join(saved, saved_as))
 
 
-def open_app(n, rt, display, extra_env=None):
+def open_app(n, rt, display, extra_env=None, size=APP_SIZE):
     env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, **(extra_env or {}))
-    a = App(bundle=BUNDLE, size=APP_SIZE, n=n, painter="cpu", env=env, cwd=KIT, args=("--title-bar", "hidden"))
+    a = App(bundle=BUNDLE, size=size, n=n, painter="cpu", env=env, cwd=KIT, args=("--title-bar", "hidden"))
     a.wait_first_frame(30)
     a.wait_sockets()
     return a
