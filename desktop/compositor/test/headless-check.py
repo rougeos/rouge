@@ -11429,8 +11429,9 @@ def window_align(renderer, target, work):
     Alt passing, the window never moved toward a line nor further than the
     pointer, the pointer's lead kept after the hold, two holds in a row
     never leaving the press point more than a hold outside the frame, the
-    settings taking effect on the next drag, and a resize by each edge and
-    by one corner. The rule draws nothing: it runs on one renderer."""
+    settings taking effect on the next drag, a resize by each edge and by
+    one corner, and the screen's side at scale 2. The rule draws nothing: it
+    runs on one renderer."""
     if renderer != "pixman":
         return
     rt = os.path.join(work, renderer + "-align")
@@ -11721,6 +11722,23 @@ def window_align(renderer, target, work):
             check(ok_hold(nx) and ok_hold(ny) and seq[-1][2] == 390 + 70 and seq[-1][3] == 278 + 70,
                   f"{name}: resize by the bottom-right corner: its right edge held {nx} at B's left, its bottom edge {ny} at D's top (want {HOLD} each), "
                   f"ended at {seq[-1][2]},{seq[-1][3]} (want 460,348: under the pointer)")
+        for pr in list(probes):
+            pr.close()
+            probes.remove(pr)
+        wait_for(lambda: not windows(), 5)
+
+        # At scale 2 the rule is in points: the screen's side, on an output
+        # of 400 by 300 points.
+        s = ask(ctl, {"cmd": "set_scale", "scale": 2})
+        U = (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or [0, 0, 0, 0]
+        right = U[0] + U[2]
+        pa, A = new(140, 60, "3355aa")
+        place(A, right - 180, 60)
+        seq = drag("at scale 2", A, [(1, 0)] * 70)
+        n = held(seq, 0, right - 140)
+        check(s.get("ok") and right == SIZE[0] // 2 and ok_hold(n) and abs(seq[-1][2] - (right - 136)) <= 1,
+              f"{name}: at scale 2 (usable right edge {right} points): held for {n} at the screen's side (want {HOLD}), ended at {seq[-1][2]} (want {right - 136})")
+        ask(ctl, {"cmd": "set_scale", "scale": 1})
     finally:
         for pr in probes:
             pr.close()

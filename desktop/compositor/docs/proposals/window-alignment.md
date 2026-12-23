@@ -10,7 +10,10 @@ So this is not a pull toward an edge from a distance, and not tiling. While a wi
 when one of its edges comes into line with something, the window holds there for a little of the
 pointer's further travel, then lets go.
 
-**Status: proposal, 2026-12-22.** Nothing is built. Section 8 holds the owner's questions.
+**Status: decided and built, 2026-12-23.** The owner answered the four questions of section 8
+("as macOS does, as measured"), with resizing in the same change, not as a second step. The cases
+the study left open were settled with the kit coordinator (section 9, coordinator-reviewed). The
+rule is in `src/align.rs`; the README's "Moving and resizing a window" says how it behaves.
 
 **Clean room.** Everything here comes from public documentation, articles, and behavior observed
 from outside: a window's frame read through the public window list while synthetic pointer input
@@ -34,7 +37,7 @@ Each claim is marked:
 - The proposal is to take that rule almost as it is, as one pure function in the move grab, with
   three settings that can be changed on a running session: the hold (32 points), the speed that
   passes (250 points a second), and the gap between two windows that meet (0 points).
-- Resizing by an edge gets the same hold as a second step, after T448.
+- Resizing by an edge or a corner gets the same hold, in the same change (the owner's answer).
 
 ## 2. What macOS does
 
@@ -212,13 +215,13 @@ There is one output today. The rule takes a list of areas, so a second output ad
 area and output edges, and other windows anywhere count. The inner edge where two outputs join
 holds too: a window straddling two screens is rarely what a person wants **(U)**.
 
-### 4.6 Resizing by an edge (second step)
+### 4.6 Resizing by an edge
 
 The same hold for the edge being dragged, against the same lines (meeting, sharing when touching,
 the usable area and the output). One difference, as on macOS **(M)**: when it lets go, the edge
 comes back under the pointer at once. An edge being resized has to stay under the pointer, or the
-resize cursor would point at nothing. This waits for T448, which changes the resize hit test in the
-same files.
+resize cursor would point at nothing. The owner asked for it in the same change as moving
+(section 8); section 9 has the details settled for it.
 
 ## 5. Values
 
@@ -234,7 +237,7 @@ Changed on a running session through the control socket, as the scrolling's valu
 
 - `{"cmd":"alignment"}`: the three values and their defaults.
 - `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":0}`: any of them set now, the others
-  kept; `"hold":"default"` alone for the defaults; `hold` 0 turns it off; out-of-range values
+  kept; `"default":true` alone for the defaults; `hold` 0 turns it off; out-of-range values
   (`hold` 0 to 200, `pass_speed` 0 to 5000 where 0 means never by speed, `gap` 0 to 4) are refused.
   A drag in progress takes the new values at its next motion.
 
@@ -250,47 +253,56 @@ A new module, `src/align.rs`, holding the rule as pure functions over rectangles
 state:
 
 ```rust
-pub struct Settings { pub hold: f64, pub pass_speed: f64, pub gap: i32 }
-pub struct Scene<'a> { pub others: &'a [Rect], pub areas: &'a [Rect] } // others bottom to top
-pub struct Hold { x: Axis, y: Axis, recent: Recent }                   // per drag
-pub fn aligned(want: Rect, now: Rect, scene: &Scene, s: &Settings,
-               state: &mut Hold, time_ms: u32, pass_key: bool) -> Point
+pub struct Align { pub hold: f64, pub pass_speed: f64, pub gap: i32 }      // the settings
+pub struct Scene { pub others: Vec<(Rect, bool)>, pub outputs: Vec<(Rect, Rect)> }
+                   // others bottom to top, each with whether it gives lines; (output, usable)
+pub struct Hold { /* per axis: the line held, the travel absorbed, the slip; the recent motions */ }
+pub fn aligned(want: Point, now: Rect, scene: &Scene, s: &Align, st: &mut Hold,
+               pointer: Point, time_ms: u32, offset: Point, pass_key: bool) -> Point
+pub fn aligned_edges(edges: u32, want: Point, now: Rect, scene: &Scene, s: &Align,
+                     st: &mut Hold, pointer: Point, time_ms: u32, pass_key: bool) -> Point
 ```
 
-`want` is the frame where the pointer's travel would put the window, and `now` where it is. The
-result is the frame's new place.
+For a move, `want` is the frame's place where the pointer's travel would put it, `now` the frame as
+it is, and `offset` the press point less the frame's place; the result is the frame's new place.
+For a resize, `want` holds the moving edges' coordinates and the result the edges to ask for.
 
 In `MoveGrab::motion` (`src/grabs.rs`), after the first-motion threshold and the take-out, the place
-computed from `initial + delta` goes through `aligned` before `mode_reach`. The grab gathers the
-scene once a motion: the other windows' frames in stacking order, `usable_rect` and `output_rect`.
-It reads Alt from the keyboard's modifiers and the time from the motion event. `MoveGrab` gains a
-`Hold`. The frame and content places differ by the bar for our frames; the conversion stays in the
-grab. The settings live on the compositor's state beside `scroll_feel`.
+computed from `initial + delta` goes through `aligned` before `mode_reach`. `ResizeGrab::motion`
+passes its moving edges through `aligned_edges`, judged on the frame at the size last asked, before
+the client's min and max. Each grab gathers the scene once a motion: the other mapped windows'
+frames in stacking order (a maximized or fullscreen one covers but gives no lines), `usable_rect`
+and `output_rect`. It reads Alt from the keyboard's modifiers and the time from the motion event.
+Each grab keeps a `Hold`. The settings live on the compositor's state (`align`) beside `grips`.
 
-Unit tests in `align.rs`, each seen to fail first:
+Unit tests in `align.rs` (23):
 
-- a window 3 points from a line stays 3 points from it (no pull);
-- meeting stops at the line less `gap`, holds for `hold` points, then lets go;
-- after letting go, the window moves on from the line and the slip equals the hold;
-- travel back during a hold un-absorbs, and leaves the line backward with no jump;
-- speed above `pass_speed` at the line: no hold; speed rising above it during a hold: lets go;
-- Alt held: no hold;
-- meeting with no overlap on the other axis: no hold;
-- sharing holds when touching (0 and 1 point apart), not at 2 or 5 apart, not overlapping;
-- a covered window, and a partly covered edge, do not hold;
-- the usable area's and the output's edges hold, from inside and from outside;
-- a corner holds on both axes, each letting go on its own;
-- one step across two lines holds at the first; the second holds after;
-- a drag that starts on a line does not hold;
-- the slip never carries the press point out of the frame;
-- `hold` 0 changes nothing.
+- a window 3 points from a line stays 3 points from it (no pull), and a step that would cross is
+  cut at the line;
+- meeting stops at the line less `gap` on each of the four edges, holds for `hold` points, then
+  lets go with no catching up;
+- no hold without overlap on the other axis; sharing only when touching;
+- a covered edge does not count; the usable area's and the output's edges hold; an edge where two
+  outputs join does not;
+- a fast drag and the key pass; speed rising during a hold lets go where it is; a pointer that
+  stops on the line and starts again slowly holds; one large jump after a pause reads as slow;
+- travel back lets go at once and nothing is owed; a drag that starts on a line does not hold;
+- a corner holds on both axes, each on its own; one step across two lines holds at the first;
+- the slip never leaves the press point more than a hold outside the frame; `hold` 0 changes
+  nothing; the speed's measure; the control socket's values;
+- a resized edge holds, then comes back under the pointer; each edge and a corner; a resized edge
+  travelling back stays on the line until the pointer is back.
 
-The headless check: a new part of the compositor's check (README, "Check"). Two test clients'
-windows are placed side by side. The left one is dragged by its bar in 1-point steps
-(`test_button` and `test_motion`, which gains a `time_us` as `test_scroll` has, so a step has an
-exact speed), and `windows` is read after each step. It checks the hold at the line, the letting go
-after `hold` points, the pointer ahead by the slip, a fast drag passing, and `set_alignment` with
-`hold` 0 turning it off.
+The headless check's step `window_align` (README, "Check") drives the bar and the frame's edges
+with `test_button` and `test_motion`, each with its own `time_us`, so a step's speed is exact on any
+machine; each press is confirmed by the first motion it moves. It reads `windows` (and, for a
+resize, the size the client was asked) after each step. Its lines: the hold's length within a point
+at each of the four meeting edges and at the screen's side; no hold without overlap; same-side
+edges only when touching; a covered edge not counted; a fast drag and Alt passing; the window never
+moved toward a line nor further than the pointer; the pointer's lead kept after the hold; two holds
+in a row never leaving the press point more than `hold` outside the frame; each setting changed on
+the running session taking effect at the next drag; a resize by each edge and by one corner; and one
+case at scale 2.
 
 ## 7. What it costs
 
@@ -313,6 +325,58 @@ after `hold` points, the pointer ahead by the slip, a fast drag passing, and `se
    does without a key. Pick: (a).
 4. **Resizing by an edge too?** (a) yes, the same hold, as a second step after T448; (b) moving
    only. Pick: (a).
+
+**The owner's answer**, 2026-12-23: "a a a a: as macOS does, as measured", and for the fourth: "Not
+as a second step, right for the get go." So: a hold of 32 points; no catch-up after it; macOS's set
+of lines; resizing in the same change.
+
+## 9. Settled while building (coordinator-reviewed)
+
+The study left these open. They were proposed while building and accepted by the kit coordinator
+on 2026-12-23. Where one changes section 4, this section wins.
+
+1. **Travel back during a move's hold** lets go at once and nothing is owed: the window follows the
+   pointer back from the line, and what had been absorbed joins the slip, as after any letting go.
+   Coming back to the line is an arrival, and holds again.
+2. **Both axes**: each has its own line, absorbed travel and slip, and holds and lets go on its own.
+   The speed is the pointer's speed in the plane; Alt applies to both axes. A corner is two holds.
+3. **Several outputs**: each output's usable area and edges are lines, but an output's edge is not
+   a line along the span where another output joins it (this replaces 4.5's guess). An inner
+   usable-area edge (a bar on one output) still counts. There is one output today, so this is
+   unit-tested only.
+4. **Scale**: everything is in logical points (the hold, the gap, the speed, the places), so scale 2
+   and fractional scales change nothing. The check runs one case at scale 2.
+5. **Touchpad**: the same rule on the pointer's travel after acceleration, with the speed from the
+   events' own times. Nothing is specific to a touchpad.
+6. **Maximized and fullscreen windows** are never lines (their edges are the area's anyway), but they
+   still cover what is behind them. A maximized window taken out by a drag holds from its first
+   motion. There is no tiling yet.
+7. **A resize and the client's constraints**: the hold works on the size the compositor asks, never
+   on the size the client commits, so a client's lag or size increments do not feed back into the
+   rule. A client with size increments (a terminal) lands near the line, not on it; this is
+   accepted. Where min or max size stops the edge, there is nothing to hold. Released while held,
+   the last asked size stays, so the edge stays on the line. Left and top edges are judged at the
+   moving edge, the opposite one fixed.
+8. **The slip's bound** (a correction to 4.3, item 4): the press point may leave the frame by at
+   most `hold` points on each axis. "Inside the frame" would have cut an upward hold to the press
+   point's height on the bar (about 14 points). So one hold always holds in full, and holds in a
+   row cannot carry the window away from the pointer.
+9. **Speed**: the distance from the oldest pointer sample in the last 50 ms (or the previous sample
+   when none is that recent) to the current one, over their time apart, at least 1 ms, in points a
+   second. A sample more than 100 ms old is not used: the speed is then 0. So a pause followed by
+   one large jump reads as slow: the jump holds at the line, and if it is larger than the hold, it
+   lets go in the same motion, with no catch-up. A pointer that stops on the line and starts again
+   slowly holds.
+10. **A resized edge travelling back during its hold** lowers what was absorbed, and stays on the
+    line until the pointer is back at it, then follows it. It has no slip (it must come back under
+    the pointer), so the edge never jumps forward while the pointer goes back.
+11. **Unchanged** from section 4: a drag that starts on a line does not hold; the 4-point threshold
+    of a move comes first; `gap` applies between windows only, never at an area's edge; a covered
+    edge is judged on a 1-point strip inside the other window along the span; the other windows are
+    every mapped toplevel but the dragged one, of any client.
+12. **The key that passes** is Alt, in Option's place. The compositor binds nothing to Alt alone
+    (its chords are Ctrl+Logo and Ctrl+Alt+F1 to F12), so a drag with Alt held collides with none.
+    Alt still reaches the focused app as a key, as Option does on macOS.
 
 ## Sources
 
