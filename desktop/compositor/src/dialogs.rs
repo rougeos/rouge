@@ -12,9 +12,10 @@
 //!
 //! 1. **The keyboard** (activation.rs, `opens_in_front`). A new window takes it
 //!    from a window that it is a dialog of, never from one that only has the
-//!    same parent; and once another app's dialog has it, no press of before asks
-//!    for a window (`focus_window`). So an app's own window never takes it by
-//!    itself from another app's dialog.
+//!    same parent; and once another app's dialog has taken it, no earlier press
+//!    asks for a window (`takes_keyboard`). So an app's own window never takes it
+//!    by itself from another app's dialog. A dialog that is given it back, after a
+//!    menu or the launcher, does not take it: that ends no press.
 //! 2. **The order** (`Order`). A window's dialogs are above it, and one that
 //!    comes forward brings the whole group. Of the dialogs of one window, those
 //!    that a handle put there are above those of the app itself.
@@ -27,7 +28,8 @@
 //! 4. **The beginning of a hold** (`hold_begins`), whatever began it: the
 //!    dialog's app is asked whether it is there, the dialog is put whole on the
 //!    screen, the window's popups close, and the dialog gets the keyboard if the
-//!    window has it, unless the person types there.
+//!    window has it, unless the person types there. While an app opens, nobody
+//!    gets it: the dialog does once it is given back to its window (opening.rs).
 //! 5. **The size to go by** (`frame_meant`): a dialog is placed over the frame
 //!    that its window was last asked to have.
 //! 6. **A group is what stands together.** Where a window of another group is
@@ -447,7 +449,8 @@ impl Comp {
     /// **The one place where a hold begins** (rule 4), if this dialog, on the
     /// screen, holds its window. `takes`: it gets the keyboard, right after this
     /// (`takes_keyboard`); so a menu of the window gives it to the dialog, and
-    /// else to its window, where the person types.
+    /// else to its window, where the person types, or to nobody while an app
+    /// opens.
     ///
     /// The window's popups close, with the grab of a menu. Everything else the
     /// person began there ends as it began: a button's grab by its release,
@@ -459,7 +462,18 @@ impl Comp {
         self.put_inside(dialog);
         let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(&root)).and_then(|g| Some((g.serial, g.popup.clone()?)));
         if let Some((serial, grab)) = menu {
-            self.end_menus_to(serial, grab, if takes { surface_of(dialog) } else { Some(&root) });
+            let to = if takes {
+                surface_of(dialog)
+            } else if self.is_opening() {
+                // (No check reaches this: the press or the key that starts an app
+                // closes the menu of a window, and one that a window asks for
+                // while an app opens is refused its grab, as its serials went with
+                // the keyboard.)
+                None
+            } else {
+                Some(&root)
+            };
+            self.end_menus_to(serial, grab, to);
             self.menu_presses_end(&held);
         }
         let popups: Vec<_> = PopupManager::popups_for_surface(&root).map(|(p, _)| p).collect();
@@ -476,6 +490,14 @@ impl Comp {
         }
         if how == InFront::Follows {
             self.activation.presses.followed_by_one();
+        }
+        // Here and not in `focus_window`: that one gives the keyboard back too,
+        // after a menu or the launcher, and what the person pressed there counts.
+        let front = self.front_of(w);
+        if self.is_of_another_app(&front)
+            && let Some(client) = client_id(&front)
+        {
+            self.activation.presses.led_to(&client);
         }
         self.focus_window(w);
     }

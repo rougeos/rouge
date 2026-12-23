@@ -808,8 +808,8 @@ const showFolder = (path: string) => {
 };
 ```
 
-Call it for what the person just did. While they are in another app it takes nothing from it: the window asks
-for attention. Which window comes forward for a launch is what `onLaunch` answers ("Launches", below).
+Call it for what the person just did. While they are in your app it works whether they pressed something or
+not. While they are in another app it takes nothing from it: the window asks for attention. Which window comes forward for a launch is what `onLaunch` answers ("Launches", below).
 
 The check is `several-windows` in the behaviour suite (`packages/components/test/several_windows.py`).
 

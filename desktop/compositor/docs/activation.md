@@ -51,7 +51,8 @@ The same answer, a token of the same form, which opens nothing. The client is to
 protocol says so too **(R)**.
 
 Such a token is remembered all the same, for 60 s and for as long as the client that asked is connected. A window
-activated with it is marked as asking for attention, and nothing else happens. One made for a press is remembered
+activated with it is marked as asking for attention, and nothing else happens, but for a window whose own app has the
+keyboard (below). One made for a press is remembered
 for its 60 s even when its client is gone: a launcher may have closed before what it started uses it. A press
 that is over, or has already brought a window forward, counts as none here.
 
@@ -101,7 +102,8 @@ It is not put on top without the keyboard, for two reasons:
 - It would cover what the person is typing.
 - A click meant for what was there would reach the new window. The first click goes to the app (D213).
 
-An open window that asks to come forward without a good token stays where it is and is marked.
+An open window that asks to come forward without a good token stays where it is and is marked, unless another window
+of its own app has the keyboard ("Who takes the keyboard without a token", below).
 
 **A window is marked only when nothing is left that could still say the person asked for it.** Several things may:
 its own program started for the press, and each token used for it, whose maker may not be judged yet. Any one that
@@ -127,6 +129,7 @@ owner's design round, with the dock (T780).
 | --- | --- |
 | Any, when nothing has the keyboard (the first window, after a press on the desktop) | yes |
 | A new window or dialog of the client that has the keyboard | yes, as before |
+| An open window of the client that has the keyboard, which asks to come forward with a token that opens nothing (T820) | yes: raised, with the keyboard, or its dialog when one holds it. It uses no press. Not while an app opens, a menu or a held button has the input, or for a dialog of another app's window: marked then, and nothing is kept for later |
 | The first window of a program that the person's last press started, with no token | yes |
 | A new window of the app that press went to, the press still good and not typing (a control in a window behind, or in the bar) | yes, and it uses the press |
 | A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s of the last that went (a splash screen, then the app's window) | yes: one, however many went. One that opens while a menu or a held button has the input opens as any does then, on top without the keyboard, and another may still follow |
@@ -134,7 +137,7 @@ owner's design round, with the dock (T780).
 | A dialog whose parent is another app's window (the file dialog, T625, T664), and the parent has the keyboard | yes, unless the person is typing there. Then it opens above its parent, with the mark |
 | The same, and another dialog of the parent has the keyboard | no. It opens above its parent and under that dialog, with the mark |
 | The same, and the keyboard is elsewhere, also in a window of the dialog's own app | no. It opens above its parent, with the mark |
-| Any other window, and such a dialog has the keyboard | no, unless it is a dialog of that dialog. No press from before the dialog had the keyboard counts, for a token neither |
+| Any other window, and such a dialog has the keyboard | no, unless it is a dialog of that dialog. No press from before the dialog took the keyboard counts, for a token neither. One that the person makes later does, also once the dialog has been given the keyboard back (after a menu, or the launcher) |
 | A popup | as today: only by its grab, with a press of its own |
 | Any, while a layer surface holds the keyboard | no, as today |
 | Any, while the screen is locked | never |
@@ -376,10 +379,13 @@ Smithay's `xdg_activation`, at our pin **(R)**:
 
 ## Type-ahead (T455)
 
-Keys typed between a launch and its window go to the old window today, and here they also end the token. So
-someone who presses Return in the launcher and types at once keeps typing in the old window. T455 would hold
-those keys for the new window. A key that is held has gone nowhere, so it would not end the token. The proposal, not
-built: [proposals/type-ahead.md](proposals/type-ahead.md).
+Someone who presses Return in the launcher types on at once, and the app's window is not there yet. So from a
+token of the shell's, for a press on one of its own surfaces, no window has the keyboard until the one that
+the token brings forward, for 5 s at most (`src/opening.rs`). The window behind is drawn as not active.
+
+What is typed meanwhile is dropped. It has gone nowhere, so it does not end the token. Escape, or any press that
+counts, gives the keyboard back. A window that nobody asked for takes it only if nobody had it. Holding those
+keys for the new window is the second landing ([type-ahead.md](proposals/type-ahead.md)).
 
 ## The checks
 

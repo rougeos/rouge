@@ -27,6 +27,7 @@ mod launcher;
 mod mode;
 mod grabs;
 mod painter;
+mod opening;
 mod pieces;
 mod recognize;
 mod render;
@@ -422,6 +423,11 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LAUNCHER_MS").ok().and_then(|v| v.parse().ok()) {
             state.launcher.patience = std::time::Duration::from_millis(ms);
             state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
+        }
+        // How long an app's window is waited for (opening.rs, OPENING), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_OPENING_MS").ok().and_then(|v| v.parse().ok()) {
+            state.opening.life = std::time::Duration::from_millis(ms);
+            state.launcher.picture = std::time::Duration::from_millis(ms / 5);
         }
         // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {

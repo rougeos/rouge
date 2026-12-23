@@ -22,7 +22,7 @@ compositor's half: what it offers, and what it does with a dialog and the window
 The code follows these, each in one place, and names them by their numbers (`src/dialogs.rs`).
 
 1. **The keyboard.** A new window takes it from a window that it is a dialog of. It does not take it from one that only
-   has the same parent. Once another app's dialog has the keyboard, no press from before brings a window forward.
+   has the same parent. Once another app's dialog has taken the keyboard, no earlier press brings a window forward.
 2. **The order.** A window's dialogs are above it. Of the dialogs of one window, those that a handle put there are above
    those of the app itself.
 3. **The parent, and the handle that put a window there,** come and go together. A parent is on the screen; one that is
@@ -112,8 +112,8 @@ answers again. All of these are one step (rule 4). **It ends** when the dialog c
 parent, when its app ends, or when its app does not answer for 3 seconds.
 
 **The dialog's app is asked whether it is there as the hold begins, and at each press on the held window.** Where dialogs
-hold one another, each of their apps is asked. Otherwise a dialog that hangs would be found out only by a press on the
-dialog itself.
+hold one another, each of their apps is asked. An app is asked at most once a second, as before. Otherwise a dialog that
+hangs would be found out only by a press on the dialog itself.
 
 **When the app answers again** the window is held again, and the dialog gets the keyboard if the window has it, but for
 the exception that comes next.
@@ -149,10 +149,10 @@ itself keeps it: from the dialog as it appears, from a press on the held window,
 - The dialog would be left without the window it was opened for.
 - Nobody is stuck by it: the dialog can be closed, and if its app does not answer, the hold ends and the button works.
 
+It is decided at the press. If the dialog closes before the button is let go, the window stays open.
+
 The compositor has no shortcut of its own for closing a window. The app's shortcut goes to the dialog, which has the
 keyboard, and closes that.
-
-This is decided at the press. If the dialog closes before the button is let go, the window stays open.
 
 **Quitting the app is another matter.** The menu bar's Quit and the dock's are never held. If the app then asks "Save
 changes?", that is a second dialog of the same window. It is under the one of the other program (rule 2). A press on it
@@ -231,7 +231,8 @@ program.
 
 **From the dialog the keyboard goes to no window by itself but a dialog of that dialog.** The press that led to the
 dialog has done its work: the app that asked cannot use it once more, with a token or without. A press on one of its
-windows, on the bar or in the dock brings that window forward, as always.
+windows, on the bar or in the dock brings that window forward, as always. So does one in the launcher or in a menu,
+although the keyboard is given back to the dialog as those close: that ends no press.
 
 **The token.** The portal's file request has none: its public description, version 4, lists no such option **(R)**. So
 the dialog of an app that asks through the portal always goes by the rule above. If Files is given a token by another
@@ -303,8 +304,8 @@ its own window at a click, the browsers the file dialog of a page.
 
 ## 9. The checks
 
-The step `dialogs` of `test/headless-check.py`. The place is checked with both painters, the rest once. Each check is to
-be seen to fail with its cause put in: done for the first version, under way for what the outside readings changed.
+The step `dialogs` of `test/headless-check.py`. The place is checked with both painters, the rest once. 88 causes were put
+in one at a time, and each made the step fail.
 
 1. **The place:** at every edge, over a window half off the screen, too large, a second one, over a fullscreen window
    that stays above the bar; moving along, and coming back at the move's end. At 1 and at 1.5.
@@ -341,23 +342,45 @@ frames in it (pixman, 800 by 600, a build machine).
 
 | The 1,000 | A motion over the window | A motion over the desktop | A press and its release on the window | The same from behind another window | All of them close |
 | --- | --- | --- | --- | --- | --- |
-| windows of their own | 3.9 | 5.7 | 0.5 | 4 | 520 |
-| its dialogs, not modal | 3.4 | 5.6 | 8.3 | 16 | 541 |
-| its modal dialogs | 5.9 | 5.8 | 6.2 | 14 | 555 |
-| modal, 32 above one another | 5.9 | 5.7 | 0.9 | 4 | 552 |
+| windows of their own | 3.4 | 6.0 | 0.5 | 5 | 551 |
+| its dialogs, not modal | 3.5 | 5.5 | 9.0 | 16 | 538 |
+| its modal dialogs | 5.9 | 6.0 | 5.5 | 14 | 566 |
+| modal, 32 above one another | 5.8 | 5.8 | 0.7 | 5 | 547 |
 
 - **The hold adds nothing that shows.** A motion over a held window costs what one over the desktop does, with
   windows that are no dialogs too.
 - **The cost is the search for what is under the pointer** (measured in T1039). It was there before: it asks each window
   from the top, in full, whether the pointer is on it. With many hundreds of windows the search for each one's place
   adds to that. A press on a window under 1,000 dialogs pays for it too; one on the frontmost window does not.
-- Bringing the window forward with its dialogs is 0.2 ms of a press when they are in order already.
+
+**One request of the app, with the same 1,000** (20 to 400 in a row, in ms each; the last is one, with a frame in it):
+
+| | Windows of their own | Its dialogs, not modal | Its modal dialogs | Modal, 32 above one another |
+| --- | --- | --- | --- | --- |
+| One of them gets a parent, or none | 0.03 | 0.02 | 0.03 | 0.03 |
+| One is marked as modal, or not | 0.01 | 0.01 | 0.01 | 0.01 |
+| The window itself gets a parent above it | 0.1 | 2.3 | 2.5 | 0.4 |
+| The window is zoomed, or put back | 0.2 | 0.2 | 5.2 | 0.4 |
+| One more is shown | 2.0 | 1.9 | 2.2 | 2.1 |
+| One closes | 1.8 | 1.8 | 2.1 | 1.8 |
+| The window is hidden | 9.5 | 9.9 | 15.7 | 8.5 |
+
+- To show or close a window costs the same whether it is a dialog or not.
+- Three requests of the window itself cost more with this many dialogs, because each of those is moved: a parent above
+  it, a zoom, and its end. By the code the cost goes by their number; with a few it was not measured.
 
 ## 10. Open
 
-Both are the owner's, and go with the dialogs' design round (T659), when there is a real one to look at.
+These two are the owner's, and go with the dialogs' design round (T659), when there is a real one to look at.
 
 | | Lean |
 | --- | --- |
 | Whether a held window is dimmed. Apple's guidelines dim it **(R)** | not in the first version |
 | What the menu bar shows while a file dialog has the keyboard. As built it goes by the keyboard, so it names Files and not the app that asked | the app that asked |
+
+**A limit on the dialogs over one window** is left out for now (the kit coordinator, 2026-12-23). The three requests that
+section 9 shows above 1 ms need hundreds of dialogs over one window.
+
+- Another program's: only one outside a sandbox can put them there. If the importer is ever offered to apps in a sandbox,
+  a limit of 64 of them over one window comes with it.
+- The app's own, also of an app in a sandbox: they are not counted and not refused. This is the case that was measured.

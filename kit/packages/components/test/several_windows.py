@@ -62,8 +62,9 @@ Which window comes forward (ours; `a` and `b`, with another app's window in fron
 - `.launch.slow`: answered after a while with one that opens then: nothing moves before that.
   `.launch.too-slow`: after half a second the window used last comes forward, and what the handler opens
   after that comes in front too.
-- `.bring.pressed`: after a press in `b`, `bringForward` brings `a`. `.bring.elsewhere`: while the person is
-  in the other app it takes nothing from it: `a` asks for attention.
+- `.bring.pressed`: after a press in `b`, `bringForward` brings `a`. `.bring.again`: and then `b`, with no
+  press since. `.bring.elsewhere`: while the person is in the other app it takes nothing from it: `b` asks
+  for attention.
 
 An app that ends with its last window (`plain`):
 
@@ -753,6 +754,9 @@ def comes_forward(work, side):
         s.click("b", "press-b")
         wait_for(lambda: is_at("b"), 3, 0.02)
         judge_front("bring.pressed", "a", s.cmd("bring", id="a").get("isOpen"), True)
+        judge_front("bring.again", "b", s.cmd("bring", id="b").get("isOpen"), True)
+        s.cmd("bring", id="a")
+        wait_for(lambda: is_at("a"), 3, 0.02)
         ready = away()
         judge_front("bring.elsewhere", "other", ready and s.cmd("bring", id="b").get("isOpen") and not s.cmd("bring", id="gone").get("isOpen"), True, attention=["b"])
     finally:
