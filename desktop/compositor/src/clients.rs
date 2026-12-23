@@ -62,6 +62,7 @@ use smithay::wayland::{dmabuf::get_dmabuf, shm::with_buffer_contents};
 
 use crate::{
     awake,
+    launched::Process,
     sandbox::App,
     state::{ClientState, Comp},
 };
@@ -396,14 +397,11 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
             Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::Interrupted) => continue,
             Err(e) => return Err(e),
         };
-        let mut process = None;
+        let pid = pid_of(&stream);
         let key = match app {
             Some(app) => Key::of_app(app),
-            None => match pid_of(&stream) {
-                Ok(pid) => {
-                    process = Some(pid);
-                    state.peers.process(pid)
-                }
+            None => match pid {
+                Ok(pid) => state.peers.process(pid),
                 Err(e) => {
                     tracing::warn!("client: whose it is cannot be read ({e}): closed");
                     continue;
@@ -411,8 +409,12 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
             },
         };
         let Some(peer) = state.peers.one_more(key) else { continue };
-        let app_by_unit = process.and_then(|pid| awake::app_by_unit(&stream, pid, &state.awake.places));
-        let data = ClientState { peer: Some(peer), app: app.cloned(), app_by_unit, ..ClientState::default() };
+        let pid = pid.ok();
+        let app_by_unit = pid.filter(|_| app.is_none()).and_then(|pid| awake::app_by_unit(&stream, pid, &state.awake.places));
+        // The process itself, in a sandbox or not: who started it is outside.
+        let process = pid.map(Process::connected_now);
+        let asked = process.and_then(|p| state.started_for(p));
+        let data = ClientState { peer: Some(peer), app: app.cloned(), app_by_unit, process, asked, ..ClientState::default() };
         if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {
             tracing::warn!("client: {e}");
         }

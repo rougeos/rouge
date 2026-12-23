@@ -163,7 +163,7 @@ New names under `com.rougeos.Launch`, answered to the caller as the step 2 refus
   not begun.
 - `Busy` (T584): the open came while another open's paths are still being judged off the serving
   thread. Nothing of it was read or taken; our launcher sends it again every 250 ms, within its
-  12 s.
+  22 s.
 
 ## Where the check runs, and what has run before it
 
@@ -177,7 +177,8 @@ coordinator, 2026-12-22). A folder on a disk that has spun down, or on a network
 and not dead, answers its first `stat` after seconds, and the person gets the folder. The bound is
 for the mount that never answers: refused then, `Stalled`. 10 s is well under the bus's default
 call timeout (25 s), so the caller gets the app's answer and not the bus's; a second start that
-hands an open over waits 12 s for it.
+hands an open over waits 22 s for it: those 10, then the 10 that the app's code may take to load
+(below), and room.
 
 The serving thread waits for the verdict at most `JUDGE_INLINE`, 20 ms (T584): a `stat` from a
 disk that is awake answers well inside it. Past it, the call's reply is deferred (the bus
@@ -193,7 +194,7 @@ however long it is stuck. An open of no URI is an activate, and begins none. The
 cost: while one open waits on a slow folder, another waits too, even one on a disk that answers,
 for up to 10 s. A written limit (the kit coordinator, 2026-12-23): a caller that keeps sending
 opens of a folder that answers in a few seconds (slow, not dead) can hold the one slot most of the
-time, so that other callers' opens are answered `Busy` until our launcher's 12 s run out. The
+time, so that other callers' opens are answered `Busy` until our launcher's 22 s run out. The
 per-caller rate does not stop it, since one open at a time is enough. It takes a process of the
 same person, which can do worse to them elsewhere; no fairness rule is built. At `closing`, the gate shuts and a pending open is answered `Ending` before
 the name goes. A reply that the thread holding it drops unsent (a panic, an early return) is
@@ -302,6 +303,40 @@ after the name was owned over 100 starts by the bus at 2 CPUs, 0.62 ms over 100 
 over 50 at 2 CPUs with the machine loaded. Through the 20 ms polling of a unit's start it was
 26.6 ms over 50. The bound, `FIRST_CALL_WITHIN` in `crates/backend-rune/src/bus.rs`, is 250 ms:
 about ten times the worst figure.
+
+#### When its launches are answered
+
+Once the app's code has loaded, and not as they are taken (T714). They are taken before any of that
+code runs, so a caller was told that all was well when the code then failed, and nothing opened.
+
+- The code loads: answered as taken. It fails: `com.rougeos.Launch.DidNotStart`, with the app's id,
+  and the start ends with status 1. The process dies: the bus ends the call.
+  - A part of the app may have run before its code failed, and been handed the launch.
+    `DidNotStart` says that the start failed, not that nothing was done; nobody sends again by itself.
+- It still loads 10 s after the first launch that waits (`LOADED_WITHIN`): answered as taken, which
+  it was. An app that hangs is the desktop's to show.
+- The process is told to end meanwhile (a stop signal: the end of the session, an update): a launch
+  the app was not handed yet is taken back and answered `Ending`, so the caller sends it again to the
+  next process and it is acted on once. One the app was handed is answered as taken. So is every one
+  when the person closes or quits the app: sent again, it would open what they just closed.
+- The process has no thread to serve its name with: it does not start, and those that wait are told
+  `DidNotStart`.
+- The first of these to happen decides, for every launch that waits, and nothing after it changes
+  that (`Gate::settle`, `bus.rs`).
+- An answer is sent within 50 ms of the last thing the process does on the bus, or lost. The bus then
+  tells the caller `NoReply`, as when the process dies: that is "not known", never "it did not reach
+  the app".
+- What waits is bounded by the rate every launch passes, 50 a second from all callers: some 550
+  answers of under 100 bytes.
+
+The price is an answer that comes later by the time the code takes to load. The window does not wait
+for it. Measured in the workflow's container, medians of 12 starts, against the same build answering
+at once:
+
+| | Files | A small app |
+| --- | --- | --- |
+| The call's answer, from the call | 55 ms, was 22 | 46 ms, was 22 |
+| The first frame, from the start | 64 ms, was 65 | 34 ms, was 34 |
 
 #### Its limits
 
