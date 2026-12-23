@@ -900,8 +900,8 @@ def closes_on_ours(ours, mapped, ctl, work):
                 break
             ask(ctl, {"cmd": "close", "id": w["id"]})
             wait_for(lambda: not mapped(), 5, 0.02)
-            # Past the memory given back after a close (closing.rs, RELEASE_AFTER), which a window
-            # opened before it holds off: that is where memory written after it was freed showed.
+            # Past what a close still does: the app empties the window's tree, and the memory is
+            # given back (closing.rs, RELEASE_AFTER).
             time.sleep(OURS_CLOSED_S)
             if not s.alive():
                 ok = False

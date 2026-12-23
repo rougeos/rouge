@@ -1908,7 +1908,7 @@ window there is for the next one made.
   the first frame of Files after 68 ms where it took 125, of a small app after 35 where it took 97
   (an opaque window: 32). With the software GPU counted as a real one for the test, the painter's
   last frame and the GPU's first were the same to the pixel, nine times of nine.
-- **Needs, before it goes in the pin**: the backend's fix of T668, which releases a window's shape
+- **Needs**: the backend's fix of T668 (on `main` since 2026-12-23), which releases a window's shape
   and material objects before the window is destroyed. Without a fix, 14 of 24 processes of an app
   that runs without a window died as their see-through window was closed on the painter: the
   backend sent a request to the closed window's freed surface.
