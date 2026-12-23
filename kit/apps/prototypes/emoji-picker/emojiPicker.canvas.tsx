@@ -212,13 +212,13 @@ export const Alone = entry("Emoji picker", () => {
       <Inserted>{last === "" ? "Return or a press inserts; the line says what was inserted." : `Inserted: ${last}`}</Inserted>
     </Stage>
   );
-}, { group: GROUP, size: [420, 500], db: FIXTURE, keywords: ["emoji", "character viewer"] });
+}, { group: GROUP, size: [420, 530], db: FIXTURE, keywords: ["emoji", "character viewer"] });
 
 export const Searching = entry("Emoji picker: a search, \"heart\"", () => <Picker query="heart" />,
-  { group: GROUP, size: [420, 500], db: FIXTURE, keywords: ["emoji"] });
+  { group: GROUP, size: [420, 530], db: FIXTURE, keywords: ["emoji"] });
 
 export const NothingFound = entry("Emoji picker: nothing found", () => <Picker query="zebra crossing" />,
-  { group: GROUP, size: [420, 500], db: FIXTURE, keywords: ["emoji"] });
+  { group: GROUP, size: [420, 530], db: FIXTURE, keywords: ["emoji"] });
 
 export const AtTheCaret = entry("Emoji picker: at the caret in a message field", () => {
   const [place, setPlace] = useState<"top" | "bottom">("top");
@@ -256,15 +256,15 @@ export const Fonts = entry("Emoji picker: the Mac's emoji and ours, side by side
       {hasTrialFont() || drawing() === "standIn" ? <Picker isTrialFont /> : <Inserted>Close this window and open the preview again: it was started without the font.</Inserted>}
     </Labeled>
   </Side>
-), { group: GROUP, size: [780, 520], padding: 24, db: FIXTURE, keywords: ["emoji", "noto"] });
+), { group: GROUP, size: [780, 545], padding: 24, db: FIXTURE, keywords: ["emoji", "noto"] });
 
 export const Tones = entry("Emoji picker: skin tones (compare)", () => (
   <Compare label="Skin tones" options={TONE_CHOICES} render={(toneChoice) => <Picker key={toneChoice} toneChoice={toneChoice} isShowingTones={isSnapshot()} />} />
-), { group: GROUP, size: [1140, 520], padding: 24, db: `${FIXTURE}\n  INSERT INTO emoji_settings (id, default_tone) VALUES (1, 3);\n  INSERT INTO emoji_tones (text, tone) VALUES ('👋', 5);`, keywords: ["emoji"] });
+), { group: GROUP, size: [1140, 545], padding: 24, db: `${FIXTURE}\n  INSERT INTO emoji_settings (id, default_tone) VALUES (1, 3);\n  INSERT INTO emoji_tones (text, tone) VALUES ('👋', 5);`, keywords: ["emoji"] });
 
 export const Categories = entry("Emoji picker: where the categories sit (compare)", () => (
   <Compare label="Categories" options={PLACES} render={(place) => <Picker categoryPlace={place} />} />
-), { group: GROUP, size: [780, 520], db: FIXTURE, keywords: ["emoji"] });
+), { group: GROUP, size: [780, 545], db: FIXTURE, keywords: ["emoji"] });
 
 export const AfterInsert = entry("Emoji picker: after an insert (compare)", () => (
   <Compare label="After an insert" options={AFTER} render={(after) => (
@@ -301,4 +301,4 @@ export const Full = entry("Emoji picker: every emoji, made-up names", () => {
       </Stage>
     </Fakes>
   );
-}, { group: GROUP, size: [460, 540], keywords: ["emoji"] });
+}, { group: GROUP, size: [460, 570], keywords: ["emoji"] });

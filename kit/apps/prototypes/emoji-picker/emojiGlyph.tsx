@@ -22,11 +22,12 @@ interface EmojiGlyphProps {
 // Style.
 //
 
-// The grid's size: every emoji of the picker is drawn at one.
+// The grid's size and its solid color (emojiGrid.tsx): every emoji of the picker is drawn alike.
 const Glyph = tiwi.text`
   text-center
   text-[28px]
   leading-[34px]
+  text-primary-solid
 
   ${{
     drawing: {

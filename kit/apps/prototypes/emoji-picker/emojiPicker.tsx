@@ -16,7 +16,7 @@ import { CATEGORIES, standIn, withTone, type Drawing, type Emoji, type Tone } fr
 import { buildIndex, search } from "./search.ts";
 import { COLUMNS, cellKey, gridOf, move, selectionIn, type CellKey, type Move, type Section, type SectionId } from "./rows.ts";
 import { EmojiSearchField } from "./emojiSearchField.tsx";
-import { CELL, EmojiGrid, HEADER } from "./emojiGrid.tsx";
+import { CELL, EmojiGrid } from "./emojiGrid.tsx";
 import { EmojiCategoryBar } from "./emojiCategoryBar.tsx";
 import { EmojiFooter, TONE_SAMPLE, type OpenTones } from "./emojiFooter.tsx";
 import { useEmojiPicker } from "./useEmojiPicker.ts";
@@ -34,7 +34,7 @@ export type ToneChoice = "default" | "emoji" | "both";
 //
 
 /** How far under the list's top a category's header lands, its text clear of the fade there. */
-const FADE_CLEARANCE = 20;
+const FADE_CLEARANCE = 8;
 
 /** The rows a page key moves. */
 const PAGE_ROWS = 6;
@@ -77,7 +77,7 @@ interface EmojiPickerProps {
 // Its width: the grid's eight cells, 8 points either side, and its hairline border.
 const Surface = tiwi(Column)`
   w-[337px]
-  h-[412px]
+  h-[437px]
   rounded-xl
   corner-continuous
   bg-surface-1
@@ -176,8 +176,7 @@ export const EmojiPicker: FC<EmojiPickerProps> = props => {
     toShow.current = undefined;
     if (typeof place === "object" && "header" in place) {
       // A list can center a row or bring it into view, not put it at its top: from the heights.
-      const above = grid.records.slice(0, grid.records.findIndex((r) => r.key === place.header));
-      const y = above.reduce((sum, r) => sum + (r.isHeader ? HEADER : CELL), 0);
+      const y = grid.records.findIndex((r) => r.key === place.header) * CELL;
       native.scrollTo(list.current, 0, Math.max(0, y - FADE_CLEARANCE));
     } else {
       native.show(list.current, place);

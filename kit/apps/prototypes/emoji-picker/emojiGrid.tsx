@@ -21,11 +21,10 @@ type Column = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 // Constants.
 //
 
-/** A cell's side (h-10), which every box of the picker has. */
+/** A cell's side (h-10), which every box of the picker has, and the height of every row of the
+ *  list, a section's header included: the list counts a row it has not built yet at one height,
+ *  so a header of another put a pressed category off by the difference for each header above. */
 export const CELL = 40;
-
-/** A section header's height (h-7). */
-export const HEADER = 28;
 
 const CELLS = Array.from({ length: COLUMNS }, (_, i) => i as Column);
 
@@ -75,7 +74,7 @@ const RowFrame = tiwi.view`
 
 const Header = tiwi(Row)`
   items-end
-  h-7
+  h-10
   px-1
   pb-1
 `;
@@ -105,11 +104,13 @@ const Cell = tiwi(Row)`
   }}
 `;
 
-// The font tried is given in the code font's role (emojiPicker.canvas.tsx).
+// An emoji takes its text's opacity, 90% in the text colors: a solid color draws it whole. The
+// font tried is given in the code font's role (emojiPicker.canvas.tsx).
 const Glyph = tiwi.text`
   text-center
   text-[28px]
   leading-[34px]
+  text-primary-solid
 
   ${{
     drawing: {

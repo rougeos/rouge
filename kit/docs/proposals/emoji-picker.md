@@ -21,7 +21,7 @@ draws text, and the font draws the emoji.
   of whatever text field has the keyboard. It is not a control inside each app.
 - **How it opens.** Control-Command-Space (on our keyboards Ctrl+Super+Space), as on the Mac,
   and an Edit menu item, Emoji & Symbols. The compositor owns the key.
-- **What it looks like.** A panel of 337 by 412 points under the caret's line: search at the
+- **What it looks like.** A panel of 337 by 437 points under the caret's line: search at the
   top, a grid of 8 emoji a row, the selected emoji's name at the foot, the categories at the
   very bottom.
 - **Search.** The search field has the keyboard as soon as the panel opens. Each keystroke
@@ -157,7 +157,7 @@ The prototype shows each choice. Its entries' titles are in section 7.
 
 ### 2.1 Layout and size
 
-- **A panel of 337 by 412 points**, with rounded corners and the menu's shadow, in the menu's
+- **A panel of 337 by 437 points**, with rounded corners and the menu's shadow, in the menu's
   material. It is a transient panel, like a menu, not a window: it has no title bar.
 - **From the top:** the search field; the grid; a foot line with the selected emoji, its name
   and a default-tone button; the category bar.
@@ -175,7 +175,11 @@ The prototype shows each choice. Its entries' titles are in section 7.
 - **The foot line names the selection.** This is how a person learns what an emoji is called,
   and the word to search for next time. A screen reader gets the same name from the cell.
 - **Section headers** ("Frequently Used", "Smileys and Feelings") in the grid's own scroll, not
-  fixed. Search results have no header.
+  fixed, each as high as a row of emoji. Search results have no header.
+  - Why as high: a template list counts the rows it has not built yet at one height. With lower
+    headers, a pressed category landed 12 points off for each header above it.
+- **Emoji are drawn fully opaque.** An emoji takes its text's opacity, which is 90% in the
+  system's text color; the picker gives it a solid color.
 - **The grid fades toward its top only**, as it scrolls (the library's `scroll-fade`); at the
   bottom its rows are cut by the foot's line. The owner, 2026-12-23: "Should scrollfade the
   list.", then: "Let's have the scrollfade only at the top." A selection moved by the arrows stops
@@ -358,8 +362,9 @@ kinds).
 - Why a template list:
   - it scrolls on its own thread whatever the app's JavaScript is doing;
   - a new search replaces its records at once;
-  - only the rows near the view are built, from one template, while drawing. The other emoji are
-    plain data (a character and a name), so 486 rows cost little more than 40.
+  - only the rows near the view are built, from one template, while drawing: 12 to 18 of the 486
+    rows at the full count, read in the running canvas. The other emoji are plain data (a
+    character and a name).
 - What it costs: a row cannot hold a component of its own, so a cell's look comes from fields of
   its record.
 
@@ -631,5 +636,6 @@ Under Prototypes/Emoji picker:
 **A row shown at a list's top.**
 - Smallest example: `native.show(list, { top: "h:food" })` putting that record at the list's
   start, clear of its fade (today a row can only be centered, or brought into view).
-- Blocks: nothing. The prototype adds up its rows' heights and scrolls to the sum, which every
-  list with sections would have to repeat.
+- Blocks: nothing. The prototype works the offset out from its rows' heights, which every list with
+  sections would have to repeat, and which is right only when every row has the list's one height
+  (section 2.1).
