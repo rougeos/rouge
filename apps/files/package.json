@@ -11,6 +11,7 @@
     "hasWindow": true,
     "runsWithoutWindow": true,
     "opens": ["inode/directory"],
+    "opensWithin": "home",
     "size": [
       980,
       600

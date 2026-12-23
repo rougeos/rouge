@@ -60,10 +60,12 @@ The desktop entry, user unit and manual start all read those defaults.
 - Files declares `inode/directory`. For example, ask it to show a folder
   with `/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --open "$HOME/user/Work"`.
   It opens one readable folder in Home, reusing the window if visible.
-  A request for the current folder preserves the selection. Files ignores
-  multiple paths, links, paths containing `..` and folders outside Home.
-  Kit can raise the window before Files declines a request. Kit refuses
-  regular files before delivery.
+  A request for the current folder preserves the selection.
+  With `opensWithin` set to `home`, Kit refuses a folder outside Home or
+  a link that leads outside before raising or opening a window. The caller
+  gets `com.rougeos.Launch.NotInHome` without a path. Kit also refuses
+  regular files before delivery. Files still checks the location and
+  readability itself and declines multiple paths, links and `..` steps.
 - Closing the window retires only its key. The process keeps the watched
   listing cache alive. Session end preserves any open window’s state.
 
