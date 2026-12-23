@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:48Z
+updated: 2026-12-23T09:34Z
 ---
 
 ## Goal
@@ -86,3 +86,15 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - Failed: a file in the app's data folder and one in its runtime folder. The checks' stand-in Home was under /tmp, which the program takes for the app's own /tmp, as it should. The refusals in those two folders are therefore not shown either.
   - The setup is corrected and 4 checks added (c62fe700b); a third run is in the line.
   - Also failed: a test of T660's, on main, that counts wakeups at rest (13 in 2 s, at most 6 allowed; 1 in its first run). The cause is being measured in the same run.
+- 2026-12-23T09:21Z Step 1's checks pass (run of c62fe700b, x86_64): 95 of 95 of the program's and the helper's asking, the unit tests (13 and 38), the player's checks, the licence list.
+  - Now shown: a file is given from each of the app's three folders, and refused through a link, from above it, or with the folder replaced by a link; the three give again after.
+  - Not shown: aarch64; a real sandboxed player, the base's decoder and the unit's limits, which need the image; a file on another mount, or one cut short while read (by reading only).
+  - Next: the code to both outside readers, through the coordinator. Head 4 lines of the design note later, no code changed.
+- 2026-12-23T09:34Z Step 1's code (895bff6d3) read whole by the coordinator and by both outside readers.
+  - Who a player is, and the folders: no way out found. One of the two readers declined that part.
+  - Found by both: an answer does not say which song it is of, so a picture could be kept under the wrong song. To be fixed before it lands, with a check seen failing first.
+  - Eight smaller fixes and three better tests go in the same round; what is not changed is in the message to the agent, with why.
+  - Next: one round of fixes, one remote job, the changed parts read again, then a kit run.
+- 2026-12-23T09:34Z Step 1's code was read by the coordinator and both outside readers at 895bff6d3; one of the two declined the part on security. No way out of the folders found, nobody taken for another.
+  - One round of ten fixes asked for. The first matters most: the answer does not say which song it is of, so a picture could be shown and kept under another song.
+  - Fixes 2, 3, 4 and 8 touch what is on main and come first, in commits of their own.

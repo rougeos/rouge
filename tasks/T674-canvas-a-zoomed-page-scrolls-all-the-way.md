@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:13Z
+updated: 2026-12-23T09:18Z
 ---
 
 ## Goal
@@ -52,3 +52,4 @@ With a page zoomed in, every edge of it can be scrolled into view, by trackpad a
 - 2026-12-23T09:13Z The owner's canvas is built from main and open, 2026-12-23.
   - Not looked at yet on the Mac: its displays are asleep, and the canvas draws nothing while they are. The fix is proved on Linux, with real clicks, wheel and two-finger swipes.
   - Left: a look on the Mac with a real pinch, by the coordinator or the owner.
+- 2026-12-23T09:18Z Run 51285102852 is green on every job after the one failed job was run again, 2026-12-23. That job's one failure was the scroll bar's timing check (T698), not this change.

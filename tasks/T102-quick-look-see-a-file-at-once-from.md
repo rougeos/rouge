@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T09:12Z
+updated: 2026-12-23T09:16Z
 ---
 
 ## Goal
@@ -159,3 +159,9 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - Pushed: fe73340d3. The four parts wait for a slot: 20261223-084622-178f.
 - 2026-12-23T09:12Z Files T650 can be waiting for a folder refresh when the person steps to a different picture. Open High noon.jpg and rename another file alongside it during that open. Dismiss Quick Look before the refresh reaches Files.
   - Could the panel pass its existing AbortSignal into item.open so Files can stop waiting? A file that still arrives belongs to the panel to close as today. Files is testing a bounded retry with the current interface.
+- 2026-12-23T09:16Z The four red parts: two green, two fixed, a second remote job is running
+  - quick-look, assistive and first-frame pass on x86_64 at fe73340d3.
+  - blur: a fault of the test session, not a runner stall as logged before. The input tool's own keyboard kept the focus after the quick-look part. The session's blur now removes it too.
+  - snapshots: a sample file name tipped the centering check by 0.9 pt. The sample is renamed, the check is unchanged.
+  - An item's open is now given a signal that fires when it is no longer shown, with two tests.
+  - main is merged. Type check clean, 161 Node tests pass. The two fixes are not yet shown by a run: job 20261223-091611-cb91 at 880076193.
