@@ -45,6 +45,9 @@ in T287. A reviewer walks [review-checklist.md](review-checklist.md), which poin
 | | State shared by the parts of one window (a hook of its own, used by more than one component, that calls the controllers; the Tasks window's `useTasks` in `tasks-state.ts`) |
 | | Every word, written localized (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)) |
 
+A file is opened in another app through [`@rouge-kit/apps`](../packages/apps/README.md), in a
+controller: never by starting a program or by a call on the bus of the app's own.
+
 A rename of a person's file goes through `renameWithoutReplacing` of
 [`@rouge-kit/fs`](../packages/fs/README.md), and a move to another folder through its
 `moveWithoutReplacing`, never `node:fs`'s `rename`, which replaces what already has the new name
