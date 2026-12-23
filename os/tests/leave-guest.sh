@@ -57,7 +57,7 @@ after)
     echo "stopped $(journalctl -b -1 -o short-unix --no-pager -u rouge-accounts.service | awk '/Stopped |Failed with result/{t=$1} END{print t}')"
     echo "timeouts $(journalctl -b -1 -o cat --no-pager -u rouge-accounts.service | grep -c 'timed out')"
     # Seconds after the request, for whoever reads the evidence.
-    t0=$(journalctl -b -1 -o cat --no-pager -t lv1 | awk '/^asked/{t=$2} END{print t / 1000}')
+    t0=$(journalctl -b -1 -o cat --no-pager -t lv1 | awk '/^asked/{t=$2} END{printf "%.3f", t / 1000}')
     since() { awk -v z="$t0" '{t = $1; $1 = ""; if (t > 1e17) t /= 1e9; else if (t > 1e11) t /= 1e3; if (t >= z - 1) printf "%8.3f%s\n", t - z, $0}'; }
     echo "== timeline, in seconds after the request"
     { sed 's/$/ stubborn: told to end/' $f/stubborn.told | head -5
