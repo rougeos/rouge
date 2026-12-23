@@ -2,16 +2,20 @@
 // pictures written to QL_DIR at the start, each opened after its own delay: the first and the last two
 // after QL_LATE ms (1.5 s), the others after 0.1 s. The readouts: the row selected, what the panel asked for, how many
 // files are open, how often Space ran the command, and how often a held Space came again. The keys
-// arrive as an app's do: Space at the list's scope, Escape at the panel. QL_FROM=table shows the
+// arrive as an app's do: Space at the list's scope, Escape at the panel. The machine has no picture
+// helper: a file's text is the color of its picture, and the panel's own hook reads it by that, so
+// that the opens, the closes and the late files are the real ones. QL_FROM=table shows the
 // files in a table, QL_START names the row selected at the start.
-import { writeFileSync } from "node:fs";
+import { readSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { useEffect, useState, type FC } from "react";
 import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
-import { addKeyListener, decodedImage, render } from "@rouge-kit/react";
+import type { readPicture } from "@rouge-kit/pictures";
+import { addKeyListener, decodedImage, fake, Fakes, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { List, QuickLook, Table, type QuickLookItem, type TableColumn } from "../../src/index.ts";
+import { usePictureReadBy, useQuickLookPicture } from "../../src/useQuickLookPicture.ts";
 
 //
 // Constants.
@@ -28,22 +32,30 @@ const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
 });
 const handles = { open: 0, listeners: new Set<() => void>() };
 
-const square = (color: string) => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="${color}"/></svg>`);
-
-const thumbnail = () => {
-  const made = decodedImage({ width: 16, height: 16, rgba: new Uint8Array(16 * 16 * 4).map((_, i) => [48, 160, 64, 255][i % 4]!) });
+/** A square of one color, given as `#rrggbb`. */
+const square = (color: string, side: number) => {
+  const rgba = [...Buffer.from(color.slice(1), "hex"), 255];
+  const made = decodedImage({ width: side, height: side, rgba: new Uint8Array(side * side * 4).map((_, i) => rgba[i % 4]!) });
   if (made.kind !== "decoded") throw new Error(`refused: ${made.kind}`);
   return made.image;
 };
 
+/** In the picture helper's place. */
+const readColor: typeof readPicture = async ({ file }) => {
+  const text = Buffer.alloc(7);
+  readSync(file.fd, text, 0, text.length, 0);
+  return { kind: "picture", image: square(String(text), 200), format: "png", original: { width: 200, height: 200, unit: "pixels" }, page: 1, pages: 1 };
+};
+const FAKES = [fake(useQuickLookPicture, item => usePictureReadBy(item, readColor))];
+
 const ITEMS: readonly QuickLookItem[] = Array.from({ length: 20 }, (_, i) => {
-  const path = join(DIR, `${i}.svg`);
-  writeFileSync(path, square(COLORS[i % 2]!));
+  const path = join(DIR, `${i}.png`);
+  writeFileSync(path, COLORS[i % 2]!);
   return {
     id: `f${i}`,
-    name: `Picture ${i}.svg`,
-    kind: "image/svg+xml",
-    thumbnail: thumbnail(),
+    name: `Picture ${i}.png`,
+    kind: "image/png",
+    thumbnail: square("#30a040", 16),
     open: async () => {
       await new Promise(done => setTimeout(done, i === 0 || i >= 18 ? LATE_MS : 100));
       const file = await open(path, "r");
@@ -164,9 +176,11 @@ const App: FC = () => {
   return (
     <CommandWindow registry={registry}>
       <Page>
-        <CommandScope name="files" className="grow">
-          <Files />
-        </CommandScope>
+        <Fakes fakes={FAKES}>
+          <CommandScope name="files" className="grow">
+            <Files />
+          </CommandScope>
+        </Fakes>
       </Page>
     </CommandWindow>
   );

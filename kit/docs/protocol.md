@@ -124,6 +124,14 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   `enter_delay` (`enter-delay-40`; seconds on the wire) holds the entrance that long after the
   element is added, on the backend's clock: it is laid out at once and not drawn while it waits.
   Without an `enter` it means nothing, and under reduced motion it stays.
+- **From and to a size.** `scale-N`, N any whole number from 50 to 110 (`enter-scale-95`,
+  `exit-scale-104`; `style={{ exit: "scale-104" }}`): the element comes from, or leaves to, N percent of
+  its size about its center, and fades. `zoom-N` (`enter-zoom-95`) comes in the same way but whole,
+  with no fade, for a screen that something over it uncovers; leaving, it fades, as every element
+  that leaves does. With a `blur_fade` the element blurs on the same curve, and the renderer draws
+  it once and moves that drawing. A frosted panel anywhere inside (`backdrop-blur-*`) turns that
+  off: the element is then drawn again at every size, which on a whole screen costs several times
+  as much (T310), so nothing in it should be frosted while it moves.
 - **Rolls, and how removed children leave.** `roll-up` and `roll-down` (`enter-roll-up`,
   `exit-roll-up`, `enter-roll-down`, `exit-roll-down`) are a counter's roll: the element comes in
   from one side by its own height and leaves through the other by its own height, a line apart,
@@ -351,9 +359,27 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
   the compositor's own; nothing of what is behind comes back to the app.
   - The rectangles go with the frame that draws the elements there, from the window's first. An
     element that moves on a curve is the exception: it is told as drawn, one frame late.
+  - A known limit, left as it is (T815): while such an element moves beside an opaque one, a line one
+    pixel wide at its edge can let up to a third of what is behind the window through. Between two
+    pixels both edges are smoothed, and the two together do not cover the whole pixel. At rest, on
+    whole pixels, there is none. A window's whole frame has nothing beside it, so `WindowFrame` never
+    shows it.
   - The background the backend paints behind every window's content is painted beside the marked
     elements only while the window is translucent: under them it would hide the blur.
-- **Elsewhere, for now:** nothing is asked, and `translucent:` never applies.
+  - **The compositor paints the marked elements' background** (T815; version 2 of its protocol):
+    the backend tells it the background the element resolves to, in the translucent form and in the
+    opaque one, and leaves it unpainted. The compositor puts it over the blur, tinted by the
+    wallpaper's color (D238). No app is told that color, nor when it changes.
+    - So a picture an app makes of its own window (`snapshot`) does not have that background in it.
+      A check that judges the chrome's color reads the compositor's picture of the screen.
+    - What the element resolves to is unchanged: `node` gives its `fill` as ever.
+    - The element paints its background itself, untinted, where the compositor could not paint the
+      same: when it is not one plain color (a gradient, an opacity, another color under the pointer
+      or pressed), when it has an entrance, an exit or a curve of its own, when it lies between
+      whole points, when two marked elements have two backgrounds, and in each frame in which it
+      moves on a curve that it follows.
+- **Elsewhere, for now:** nothing is asked, `translucent:` never applies, and the element paints its
+  background.
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
 window spec's `title_bar` and the element builders `.moves_window()` and

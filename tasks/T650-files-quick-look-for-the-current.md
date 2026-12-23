@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:22Z
+updated: 2026-12-23T16:44Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -233,3 +233,5 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T16:11Z Read Kit T102’s three lab runs on a scale 1 display. The panel appeared in 13–15 ms at the median. A 24 MP photo took 91 ms and a progressive photo about 240 ms.
   - On arrow steps near the bottom of the window, 21 of 60 pictures took over 100 ms. Checking where Files adds time before the request. The trial used the Kit harness, so the installed Files check stays open.
 - 2026-12-23T16:22Z T906 measured 1,800 changes through the Linux Files controller. The slowest picture request started 2.108 ms after selection. Changing one of 20 visible rows took about 0.045 ms extra at the median for 12,000 entries. Kit T389 has the measurements for its separate frame investigation. OS T907 tracks progressive JPEG decoding.
+- 2026-12-23T16:30Z Checked the arm64 log of 51375569159. Files passed 275 tests with the no-helper case skipped. The Kit Quick Look test expected no more reads after closing but observed one. The next joint run includes the T102 correction verified in isolation. No x86_64 result in this run.
+- 2026-12-23T16:44Z Kit measured the scrolling case separately. Each step requiring the list to scroll cost an extra 22 ms before the frame was reported shown. The selection reached the reader quickly. Whether presentation itself or only its report was late remains open. The owner review and installed checks remain separate.
