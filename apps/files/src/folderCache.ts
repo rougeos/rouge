@@ -3,14 +3,17 @@ import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
-  moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type DirectoryIdentities, type FileFacts,
-  type identifyEntries, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
+  identifyEntries, moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type DirectoryIdentities, type FileFacts,
+  type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
 import { folderIndex } from "./folderRows.ts";
 import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
 import type { WindowState } from "./windowState.ts";
+
+import { transferProducer } from "./transferProducer.ts";
+import { TransferQueue, type TransferRequest } from "./transferQueue.ts";
 
 export interface FolderEntry {
   readonly label?: string;
@@ -75,6 +78,14 @@ export class FolderCache {
   private readonly folders = new Map<string, Folder>();
   private reads = 0;
   private closed = false;
+
+  // Do not create a listing or revive a watcher just for a transfer.
+  readonly transfers = new TransferQueue(process.platform === "linux"
+    ? transferProducer(path => {
+      if (this.closed) throw staleEntry();
+      return this.openDirectory(path);
+    }, this.refreshEdit.bind(this))
+    : async () => ({ kind: "unsupported" }));
 
   constructor(
     home: string, renameEntry = renameWithoutReplacing, openFile = openRegularFile, moveEntry = moveWithoutReplacing,
@@ -174,6 +185,75 @@ export class FolderCache {
       return entry?.kind === "identified" ? entry.identity : undefined;
     });
     return { parent: result.directory.identity, items };
+  }
+
+  // The caller cancels this preparation when its selection or visit changes.
+  // After enqueue, the job belongs to the queue and outlives both views.
+  async startTransfer(
+    operation: TransferRequest["operation"],
+    source: { readonly path: string; readonly listing: FolderSnapshot; readonly entry: FolderEntry },
+    destination: { readonly path: string; readonly listing: FolderSnapshot },
+    signal: AbortSignal,
+  ): Promise<{ kind: "queued"; id: string } | { kind: "staleListing" | "canceled" | "unsupported" }
+    | { kind: "failed"; code: string }> {
+    if (signal.aborted) return { kind: "canceled" };
+    if (process.platform !== "linux") return { kind: "unsupported" };
+
+    const { path, listing, entry } = source;
+    const { path: target, listing: shown } = destination;
+    const name = entry.name;
+    const origin = this.folders.get(path);
+    const arrival = this.folders.get(target);
+    const sourceStamp = origin?.stamp;
+    const targetStamp = arrival?.stamp;
+    const stale = { kind: "staleListing" } as const;
+    if (!origin || !arrival || !sourceStamp || !targetStamp) return stale;
+    const current = () => this.folders.get(path) === origin && !origin.isStale && origin.snapshot === listing
+      && origin.stamp === sourceStamp && this.folders.get(target) === arrival && !arrival.isStale
+      && arrival.snapshot === shown && arrival.stamp === targetStamp;
+    if (!current() || folderIndex(listing).get(name) !== entry) return stale;
+
+    let from: FileHandle | undefined;
+    let to: FileHandle | undefined;
+    try {
+      from = await this.pinFolder(path).catch(missingFolder);
+      if (!from) return stale;
+      to = path === target ? from : await this.pinFolder(target).catch(missingFolder);
+      if (!to) return stale;
+      if (signal.aborted) return { kind: "canceled" };
+      const selected = identifyEntries(from, [entryBytes(name)]);
+      const [originProof, targetProof] = await Promise.all([
+        selected, from === to ? selected : identifyEntries(to, []),
+      ]);
+      const [item] = originProof.entries;
+      // A delayed watch can still show the old listing. Reopen both paths,
+      // including their ancestors, after the identity reads finish.
+      const checked = this.currentStamp(path, from);
+      const [seenSource, seenTarget] = await Promise.all([
+        checked, from === to ? checked : this.currentStamp(target, to),
+      ]);
+      if (signal.aborted) return { kind: "canceled" };
+      if (!current() || seenSource !== sourceStamp || seenTarget !== targetStamp
+        || item?.kind === "missing") return stale;
+      if (originProof.directory.kind === "failed") return originProof.directory;
+      if (targetProof.directory.kind === "failed") return targetProof.directory;
+      if (item?.kind === "failed") return item;
+      if (originProof.directory.kind !== "identified" || !originProof.directory.identity.length
+        || targetProof.directory.kind !== "identified" || !targetProof.directory.identity.length
+        || item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
+
+      const id = this.transfers.enqueue({ operation, source: path, destination: target, name }, {
+        sourceParent: originProof.directory.identity,
+        destinationParent: targetProof.directory.identity,
+        item: item.identity,
+      });
+      return id === undefined ? { kind: "canceled" } : { kind: "queued", id };
+    } catch (error) {
+      if (signal.aborted) return { kind: "canceled" };
+      return { kind: "failed", code: (error as NodeJS.ErrnoException).code ?? "EIO" };
+    } finally {
+      await Promise.allSettled([from?.close(), from === to ? undefined : to?.close()]);
+    }
   }
 
   createFolder(path: string, name: string): Promise<void> {

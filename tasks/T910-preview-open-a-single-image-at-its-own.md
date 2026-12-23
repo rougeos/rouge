@@ -1,11 +1,11 @@
 ---
 id: T910
 title: Preview — Open a single image at its own size in a real window
-status: queued
-owner: Preview window agent
+status: in-progress
+owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:19Z
+updated: 2026-12-23T16:48Z
 parent: T643
 ---
 
@@ -21,3 +21,39 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 
 - [ ] Exercise opening a small, ordinary and oversized image at both display scales. Record the first frame size, the content size and the behavior if dimensions arrive late.
 - [ ] Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
+
+## Log
+
+- 2026-12-23T16:20Z started: Reviewing the published T668 sizing contract against T849 for one image. Keep PDF, second-document behavior, registration and the existing sample separate.
+- 2026-12-23T16:21Z Filed Kit T912. Preview receives original dimensions with decoded pixels, which can take longer than T668’s 150 ms limit. Continue with a fast result and verify that a late result leaves a shown window alone. T865 tracks the measured viewport.
+- 2026-12-23T16:21Z Confirmed T668 on 46d500b7d. Window accepts the original image size in points and isProportional. Kit owns the frame, minimum, room and 150 ms limit. T865 useViewSize is on the separate fcc9e3bc7 candidate.
+  - The public picture reader supplies upright dimensions only with the decoded picture. Reported the need for an earlier read-only facts call to Apps, as T668 section 6 anticipated. Trying a private generated first-result path with the real viewer.
+- 2026-12-23T16:24Z Typechecked a private T849 viewer trial with the T668 window and T865 view-size candidate. In a generated host, the real Kit reconciler sent the same proportional 320 × 200, 864 × 540 and 6000 × 4000 point requests at scales 1 and 2.
+  - A simulated layout at 155 ms interrupted an outstanding decode and started another. Holding that initial request through layout corrected the duplicate. Four resize notices produced one settled request. A close during decoding released the delayed picture and file.
+  - The actual first frame, screen bounds and the image helper were not measured. T668 ignores a late size. A public facts-only read remains needed for early dimensions. No live launch or registration.
+- 2026-12-23T16:25Z blocked: Waiting for Kit T912 early upright dimensions, T865 viewport support with T668, and Apps review of the generated trial. The two platform checks and installed handoff remain open.
+- 2026-12-23T16:25Z Reviewed the scratch change against T849. The simulated host confirms the first size request and keeps an outstanding read alive on a late layout. The native frame sizes are still predictions. Keep this as a one-image trial until T912 can supply early dimensions and T865 supplies the measured viewport.
+- 2026-12-23T16:25Z blocked: Waiting on T912 for early image dimensions and the combined T865 and T668 build. Real first-frame checks on both architectures and the installed read-only handoff T844 remain open.
+- 2026-12-23T16:32Z Kit assigned T912. First investigate an early size from the same read. If that path is unavailable, measure a separate facts request against the first-window budget.
+- 2026-12-23T16:33Z unblocked
+- 2026-12-23T16:33Z Kit proposes an optional onFacts callback before the same picture request finishes. Try that in the single-image trial. Keep the first decode alive across the first layout and ignore stale facts.
+- 2026-12-23T16:33Z Read T912’s optional onFacts proposal. T668 records a new content size while loading and keeps the original 150 ms timer. A later size cannot change an already sized window.
+  - Trying the same generated host with cached and delayed callbacks. Keep the first decode alive through facts and layout and treat those dimensions as a sizing hint only.
+- 2026-12-23T16:36Z The isolated T912 callback declaration and generated host passed the scoped typecheck and one-read trial at both scales. Facts while loading, synchronous cache hits and a fallback before facts did not restart the reader. Superseded and closed requests discarded late data.
+  - At 2× a generated 6000 × 4000 image supplied 1620 × 1080 for a simulated 2304 × 1536 drawing area. A hypothetical correct opening hint used one read at target detail. Comparing a settled refinement before recommending either.
+- 2026-12-23T16:39Z Repeated with T912 f90a98a79 and Kit’s own stand-in. One app request started one dimensions helper and one picture helper. A width of 60 arrived while loading. An intentionally different final width of 80 took precedence in the outgoing batch as clarified in 5498b114d. Closed requests kept no file or pixels.
+  - Compared one sufficient generated opening hint with a separate later refinement. At 2× the first 1620 × 1080 raster has 49.4% of the pixels for a 2304 × 1536 area. Keeping it while replacing cost 20.17 MiB raw combined versus 13.5 MiB with the correct opening target. Full rasters, sufficient detail and shrinking needed no additional request.
+  - Both private typechecks and generated probes passed. The 150 ms behavior comes from Kit source. Real frames, installs, memory pressure and both architecture checks remain open.
+- 2026-12-23T16:39Z blocked: Awaiting Apps review and the combined Kit T865, T668 and T912 build for real first-frame and scale checks on both architectures. Installed read-only handoff and decoder remain separate.
+- 2026-12-23T16:42Z Asked Kit about getting the fitted content size before starting the decoder. One full-size read in the generated 2× example needs 13.5 MiB of raw pixels. Keeping the first image during a second read would raise that to 20.17 MiB.
+- 2026-12-23T16:43Z unblocked
+- 2026-12-23T16:43Z Kit confirmed that the second T865 change can deliver a measured viewport during loading when the view first mounts alongside the initial content size. Checking the request order with the current pictures interface, including failures or late dimensions.
+- 2026-12-23T16:44Z T912 at 5498b114d exports no facts-only request. Its callback does not distinguish the second helper from an already decoded picture. T865’s fitted view must mount with the size for the first time, after facts.
+  - Rehearsing cancellation with two independent signals so the old read must settle before a new one starts. Keeping the existing one-read trials separate.
+- 2026-12-23T16:46Z Prepared the direct probe requested by OS for generated 4:3 JPEGs with a known 1600 × 1200 target. Each file has one first pair and twelve alternating pairs, including second-request start, checked pixels, failed cancellations and successful first picture exits before facts. Sent to Apps and Kit for review.
+- 2026-12-23T16:46Z Reviewed the timing probe and compared its reader with Kit 5498b114d. Sent both to OS for the generated images on the lab PC. Compare a known fit with canceling at the dimensions and requesting the measured fit. No Flatpak or frame timing in this check.
+- 2026-12-23T16:47Z Verified the direct x86_64 results on the lab image fef56bfad. Each generated JPEG had 12 alternating pairs at 1600 × 1200 after a separate first pair. All 48 initial cancellations succeeded before the first picture completed.
+  - The second request began in 6.4 to 9.9 ms at the median. Canceling first added 4.7 to 9.1 ms by paired medians. Checked pixels arrived at 68.1 and 125.5 ms for ordinary and progressive 12 MP images, and 134.2 and 350.8 ms at 48 MP.
+  - No layout, presentation, Flatpak startup or arm64 measurement. The 48 MP progressive file needs a stable loading state beyond the 150 ms budget.
+- 2026-12-23T16:48Z Generated host on 5498b114d published the first measurement target and initialContentSize in the same batch. The fitted request waited for both the earlier cancellation and the measured viewport in either order. Simulated 2× peak was 13.5 MiB registered RGBA. Full small and immediate full pictures kept one request.
+  - Kit’s stand-in also reproduced a redundant read. When the facts helper returns no data and the first completed picture supplies the hint, an abort in that callback discards its pixels. An identical measured box then repeats the same decode. The callback cannot tell which helper answered. No matching case was seen on the lab machine.
