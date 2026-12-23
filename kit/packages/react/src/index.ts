@@ -1,4 +1,4 @@
-export { render, native, request, stats, notifyOnNextCommit, HostNode, addKeyListener, instantly, recordInputs } from "./reconciler.ts";
+export { render, native, request, stats, notifyOnNextCommit, HostNode, addKeyListener, passKey, instantly, recordInputs } from "./reconciler.ts";
 export type { InputTiming } from "./reconciler.ts";
 export type { KeyPress } from "./reconciler.ts";
 export { VirtualList } from "./virtualList.tsx";

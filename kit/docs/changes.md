@@ -39,6 +39,12 @@ Each entry says what changed, and one of:
     not 60 s (the entries of T584 and T579 below say 60 s).
   - Nothing in an app changes. The unit is written by `kit-react`, so an app's own copy of an older
     one (`StartLimitBurst`) is to be written again.
+- **New. `isFloatingPanel` on a view: a panel beside the work** (T102). A press on it does not reach what is
+  under it, and leaves the keyboard focus where it is. Without it, a press on a control that takes
+  no focus (`isFocusable={false}`) still takes the focus from the list or field that had it.
+  `QuickLook` has it already.
+  - A field in it still takes the focus. It does not place the view, draw it above others, handle
+    Escape or close it, and it is not modal.
 
 - **New. A List that is a window's sidebar: `isInSidebar`** (T691; `packages/components/src/list.tsx`).
   For a sidebar of conversations or mailboxes, drawn with `List` rather than `Sidebar`:
@@ -131,6 +137,47 @@ Each entry says what changed, and one of:
   `bytes` array share them. When one that had rendered more than once was removed, the other lost
   them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
   another panel with the same one, or a row's after the panel closed and the row changed size.
+
+- **Note. The arrows start from the row the app selected** (T102). In a list or a table with
+  `selected`, Up and Down went to the last and the first row until a row had been pressed, and went
+  on from the row pressed last when the app had moved the selection since (a "next" button, Quick
+  Look's own). They now go on from the app's row, and so does a Shift extension.
+
+- **Note. A key event says whether the key is repeating** (T102). `repeat` is on the window's keys
+  and on `onKeyDown`, and a stroke's `doesRepeat: false` now counts.
+  - No shortcut changes: a held key or chord acts at each repetition, as before (`Mod+Z` goes on
+    undoing). A command that should act once a press says so in the shortcut table:
+    `{ key: "Space", modifiers: [], doesRepeat: false }`, as Quick Look does.
+  - **Act** for a table with its own `"file.quickLook": "Space"`: take
+    `STANDARD_SHORTCUTS["file.quickLook"]` instead, or a held Space shows and dismisses the panel
+    at each repetition.
+
+- **New. `QuickLook`: a file shown over the window it is chosen in** (T102;
+  [proposals/quick-look.md](proposals/quick-look.md)). Render it while shown, with the item, and
+  `onStep`, `onOpen` and `onClose`; the app keeps the selection, and the list keeps the keys.
+  - The app gives an open file, not a path (`open`), and a small picture it already holds
+    (`thumbnail`, a `DecodedImage`, or `undefined` for the kind's icon). The panel closes the file,
+    also when it comes too late.
+  - The open file is `OpenFile` of `@rouge-kit/fs`, which `openRegularFile` gives. `open` is given a
+    signal that fires when the item is no longer shown, for an open that waits.
+  - Two standard commands: `ShowQuickLook` (Space), which the app handles in its list's scope, and
+    `CloseQuickLook` (Escape), which the panel handles. Both go in the app's shortcut table.
+  - A canvas entry gives its own pictures with `fake(useQuickLookPicture, …)`, as pixels and the size
+    of the file they stand for (`{ pixels, originalSize }`), and wraps the screen in `<Preview>` so
+    that the panel lies over the screen and not over the canvas.
+  - Its look is plain until its design round is done (T650). It draws pictures only, in a fixed
+    place and size, inside its window. The file is decoded in the app's own process for now.
+  - **Act: not on a person's own files yet.** A file that the person did not make is not to be
+    decoded in an app's process. Until the base system's confined decoder (T675) is behind it, use
+    the panel on samples and on pictures the app made itself.
+
+- **New. Space reaches the window's commands from a focused table or list** (T102). Until now it
+  was dropped: a command bound to Space did nothing while a list had the focus. While a name is
+  being typed (type-select), Space is a part of the name, so "my report" finds that file; a second
+  after the last letter, or after an arrow or a press on a row, it is the window's again.
+  - **Note** for a table with an `onKeyDown` of its own: it now sees Space too, before the table does.
+  - `passKey(e)` of `@rouge-kit/react` is the call behind it, for an app's own element that takes a
+    key only at times.
 
 - **Act. Every Sidebar has the scroll fade, and its `scrollFade` prop is gone** (T539;
   `packages/components/src/sidebar.tsx`). The rows fade out toward the list's top and bottom

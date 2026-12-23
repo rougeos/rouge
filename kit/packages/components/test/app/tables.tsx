@@ -1,8 +1,8 @@
 // The list and the table under test (test/behaviour.py, table_checks): each with a readout of its
 // selection and sort, driven with real pointer and keyboard input and read through the inspect
 // interface.
-import { useMemo, useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { useEffect, useMemo, useState, type FC } from "react";
+import { addKeyListener, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { fileText, folder } from "@rouge-kit/icons";
 import { List, Table, type ListItem, type TableColumn, type TableSort } from "../../src/index.ts";
@@ -132,6 +132,13 @@ const App: FC = () => {
   const [sort, setSort] = useState<TableSort | null>({ column: "name", direction: "ascending" });
   const [longSel, setLongSel] = useState<string[]>([]);
   const [lsel, setLsel] = useState<string[]>([]);
+  // Every Space that reaches the window: what its commands would hear.
+  const [spaces, setSpaces] = useState(0);
+  useEffect(() => addKeyListener((e) => {
+    if (e.key === " ") {
+      setSpaces((n) => n + 1);
+    }
+  }), []);
   const sorted = useMemo(() => {
     if (!sort) return base;
     const k = (r: Row) => (sort.column === "size" ? r.size : Number(r.id.slice(1)));
@@ -159,6 +166,7 @@ const App: FC = () => {
           <Out id="out-sort" v={sort ? `${sort.column}:${sort.direction}` : ""} />
           <Out id="out-long" v={longSel.length > 3 ? `${longSel.length} rows` : longSel.join(",")} />
           <Out id="out-lsel" v={lsel.join(",")} />
+          <Out id="out-space" v={spaces} />
         </Side>
       </Line>
       <Line>
