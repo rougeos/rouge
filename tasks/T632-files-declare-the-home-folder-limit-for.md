@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:10Z
-blocked: The declaration and regression are staged for Apps review. Exercising the updated launch fixture needs Kit T630 and a Linux files-home run.
+updated: 2026-12-23T10:47Z
+blocked: Submitted signed a532a16f6 to Kit for joint checks with T630 at d698c97a8. The three Files paths match the reviewed change. Waiting for the caller refusals and the valid open on both Linux architectures.
 parent: T594
 ---
 
@@ -48,3 +48,9 @@ A person using Show in Files outside Home should get feedback from the requestin
 - 2026-12-23T09:43Z The staged Files change 64af90112 merges cleanly with Kit T630 at b89de8a9f. The result adds only the three reviewed Files paths. The patch also applies cleanly on main with T635. Kit now accepts opensWithin in the packaging declaration.
   - Use the updated Kit branch for the joint run. The original branch includes an older Kit version and cannot be merged into main directly.
 - 2026-12-23T10:10Z Preflighted the Files declaration against the latest Kit T630 at d698c97a8. The merge is clean and preserves exactly the reviewed Files diff in three paths. Kit has queued the CLI check. T706 and T707 use a separate joint run.
+- 2026-12-23T10:45Z unblocked
+- 2026-12-23T10:45Z Kit has accepted d698c97a8 for the joint run. The merge in the dedicated checkout preserves the original three Files paths and patch ID.
+- 2026-12-23T10:45Z Signed a532a16f69b3eb17209da63c306c2dca111d8112 with parents 64af90112e and d698c97a8. Exactly the original three Files paths and patch ID relative to Kit. Typecheck, declaration environment, Python parsing and whitespace passed. 40 macOS checks passed with ten Linux skips. Sent the local head to Apps for the joint run.
+- 2026-12-23T10:45Z blocked: Awaiting joint T630 Linux files-home checks on both architectures, including the live session bus refusal.
+- 2026-12-23T10:45Z blocked: Submitted signed a532a16f6 to Kit for joint checks with T630 at d698c97a8. The three Files paths match the reviewed change. Waiting for the caller refusals and the valid open on both Linux architectures.
+- 2026-12-23T10:47Z Verified that Kit joint run 51313029983 on b70730b6f includes a532a16f6 and has the same Files tree. Kit lands T630 first. Check back at 11:32 UTC if no result.
