@@ -74,6 +74,8 @@ shares no build with the renderer.
 
     - The mark is the file's name, never its folder or the app's name. A browser that also maps GTK
       is the browser.
+    - GTK 3 does not count beside `libdecor*` or `libSDL*`: libdecor maps it to draw a title bar for a
+      program that draws its own content (SDL's do). That program is unknown.
     - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
       on a thread of its own. The window waits for it 100 ms at most; later than that, the client is
       unknown for as long as it lives.
