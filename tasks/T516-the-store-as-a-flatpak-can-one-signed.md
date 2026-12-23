@@ -5,7 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T14:14Z
+updated: 2026-12-23T15:54Z
 ---
 
 ## Goal
@@ -77,3 +77,5 @@ The part that only reads (what is installed, what an app would get) is being bui
   - An install or update is a job of the service: it goes on when the store's window closes, and can be cancelled until the last short step.
   - List names the installed build and each build that is open, so a screen can say that the new version waits for the next start.
   - The service knows our store by what the kernel says is mounted as its code and runtime, not by what a file says. Because an update removes the old build's signature from the account at once, the service keeps a record of the builds it has checked.
+- 2026-12-23T15:54Z Coordinator: nobody works on this task itself now, its parts have tasks of their own. The first half of the service (T807) is being read whole, by the coordinator and by both outside harnesses. Installing and updating comes after it lands.
+  - The rules for a repeated or lost request are settled in the page: an install names the exact build the person saw, and the same request made twice is the same job.

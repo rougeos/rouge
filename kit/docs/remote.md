@@ -1,4 +1,77 @@
-# The framework's builds and checks on the remote build machine
+# An agent's own jobs: on a hosted runner or on the remote build machine
+
+One command, `kit/tests/tools/remote`, runs an agent's command on either of two places, with the
+same words to start, list, read and stop it.
+
+## Which place
+
+| The job | Where | Why |
+| --- | --- | --- |
+| Repeats of a check, a fault put in on purpose, a small build (a helper, a crate, the compositor) | a hosted runner, `--hosted` | many at once, no line |
+| A check of the framework as a kit run built it | a hosted runner, `--hosted` | the built modules are fetched |
+| Figures from pinned processors, or compared with each other (`taskset`, `tests/bench`, an A/B) | the build machine | always the same processors; hosted runners differ from each other |
+| A build that needs the warm folders: the framework's Rust changed again and again | the build machine | about half a minute warm, 3 minutes on a hosted runner (183 s measured) |
+| Anything that may not be public (below) | the build machine | a hosted run is public |
+| The full check a branch lands on | a `kit` run ([ci.md](ci.md)) | neither place's result is a check |
+
+Without `--hosted` a job goes to the build machine, because its command may hold what must not be
+published. The tool says at the start which place it took and why.
+
+**A hosted job is public**: its command, its output and its files, from the moment it runs. Never in
+one: a secret, a personal detail, a path of someone's machine, and nothing of a security fault that
+is not fixed yet. The tool refuses a command that holds a home folder's path, a private key or a
+token, packed ones included. That catches slips only: what a command prints is yours to know.
+
+## On a hosted runner
+
+Push the branch first (`[skip ci]`); it must hold `.github/workflows/kit-job.yml`, so merge `main`
+once if it does not.
+
+```sh
+id=$(kit/tests/tools/remote start --hosted kit/t061-menu-keys -- 'npm ci && npm test')
+kit/tests/tools/remote wait "$id"      # the output once it has ended; exits with the command's status
+kit/tests/tools/remote status "$id"    # queued, running, passed, failed, stopped, unknown
+kit/tests/tools/remote log "$id"       # the output again, from the copy in build/hosted-jobs/
+kit/tests/tools/remote stop "$id"
+kit/tests/tools/remote run --hosted kit/t061-menu-keys -- '...'   # start and wait in one
+```
+
+- Give the command as one quoted string, with no `bash -c` in front: several words are refused, on
+  both places. (Until 2026-12-23 they were joined without their quotes: `bash -c "$(cat job.sh)"` ran
+  only the script's first word through `bash -c`, and a lone `set` printed the container's variables
+  in a public log.)
+- The command runs as on the build machine: from `kit/`, as the user `ci`, in the same container,
+  with the workspace's packages installed. The runner has 4 processors, and the command 45 minutes.
+- **The built modules.** The job takes the native module, the system helper, `vinput`,
+  `scroll_trace` and, when it is still kept, our compositor from a kit run whose sources are all the
+  same: a run of the branch, of `main`, or one of the hundred newest of other branches. The start
+  says which run, or that none fits. When it found one, leave `crates/node-host/build-addon.sh` out
+  of the command; `KIT_BUILT` is `yes` inside the job then.
+- **A command that compiles the framework** also gets the renderer's compiled build. The tool sees
+  it when the command names that build (`build-addon`, `cargo ... -p kit-...`); `--rust` asks for it.
+- Files written in `$KIT_JOB_FILES` come back in `build/hosted-jobs/ID/files`, up to 500 MB. GitHub
+  keeps them 7 days. On the build machine the folder exists too, and stays there.
+- `--x86_64` takes an x86_64 runner. Built modules for it exist only where a kit run had
+  its x86_64 jobs. `--task` and `--as` say what for and who, in the run's name;
+  without them the tool reads the task in the branch's name and its owner on the board.
+- The checkout holds one commit. For another: `git fetch -q --depth 1 origin BRANCH` in the command.
+- The output can be read once the run has ended, not before. `wait` asks GitHub once every two
+  minutes and ends after 90.
+- Exit status: as below, with 1 for a run that ended before its command did, 3 when GitHub does not
+  answer a start or a stop, and 4 when a run has not ended. A start whose answer was lost is never
+  given again: `list` shows whether the run exists.
+
+Measured on 2026-12-23, three jobs started together (runs 51370442503, 51370442715, 51370442742):
+the answers were in hand 2 min 7 s after the command was typed. Each spent 34 to 37 s preparing; the
+commands took 10 s (five repeats of a package's tests), 5 s (a fault in TypeScript, caught) and 32 s
+(the system helper compiled from nothing). Later ones the same day: a behaviour part with the
+built modules 40 s, and the native module compiled again after a change in Rust 183 s.
+
+Why it exists: over the two days before, 1,329 jobs ran on the build machine. Since midnight of the
+second they had waited 10 minutes at the median, and one in ten more than 37, to run for 3. Of all
+of them 12% named pinned processors or a bench, and 54% compiled no native module.
+
+# The remote build machine
 
 The owner has provided a second machine for remote builds (T078). It runs kit's builds and
 targeted checks in the same Fedora 44 container as the workflow (`kit/tests/ci/`, `kit/docs/ci.md`),
@@ -41,6 +114,7 @@ kit/tests/tools/remote log "$id"       # the whole output so far
 kit/tests/tools/remote list            # the newest runs (a waiting one with its place), the free disk,
                                        # kit's own use and the remote session's windows
 kit/tests/tools/remote stop "$id"
+kit/tests/tools/remote records 2       # one line a run of the last 2 days: times, exit, what it compiled
 ```
 
 - `run` and `suite` start a run and follow it: the output comes in pieces, every couple of
@@ -127,16 +201,14 @@ again in under a minute. The compositor's own `target` there is bounded the same
 
 ## When to use it, and when the workflow
 
-- Use it for the quick loop: build what you changed, run the one suite or the one check your
-  change touches, on Linux, without queueing for the laptop's build machine. A warm build of our
-  own crates takes about half a minute there.
+- First read "Which place" above: most short jobs go to a hosted runner.
+- Use the machine for the loop on the framework's Rust: build what you changed and run the one check
+  your change touches. A warm build of our own crates takes about half a minute there.
 - Use the workflow (`kit/docs/ci.md`) for the full check before landing, for x86_64, and for
   anything the coordinator will read: a branch lands on a workflow run, not on a remote run.
 - The first compile of a branch, and its ordinary checks, go to a workflow run that the agent
   starts itself, once per head (`gh workflow run kit.yml --ref <branch>`, `kit/tests/tools/ci
-  macos|x86|all`); nothing is pushed to the branch while that run goes. The machine is for what
-  the workflow does badly: many repeats of one check, a check pinned to 2 or 4 processors, and
-  faults put in on purpose. (On 2026-12-23 sixteen jobs stood in line there, six of them first
+  macos|x86|all`); nothing is pushed to the branch while that run goes. (On 2026-12-23 sixteen jobs stood in line there, six of them first
   compiles that a free runner would have done at once.)
 - Never wait on the machine. If it cannot be reached (exit 3), if it says its disk is short, or
   if your run is queued behind others for long, push and use the workflow instead, and say so in
