@@ -13,17 +13,19 @@ index 0a3ae0e1..98988055 100644
  #[doc(hidden)] pub mod image_pages;
 diff --git a/crates/rune-host/src/platform/graphics_card.rs b/crates/rune-host/src/platform/graphics_card.rs
 new file mode 100644
-index 00000000..eedf91ba
+index 00000000..6b3615ec
 --- /dev/null
 +++ b/crates/rune-host/src/platform/graphics_card.rs
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,97 @@
 +//! Linux: whether this machine has a graphics card at all, told from the device files and never
 +//! from a driver.
 +//!
 +//! Asking Vulkan loads every installed driver, Mesa's software one and LLVM with it, and keeps them
 +//! for the life of the process: about 30 MB for an app that then draws on the CPU, because all there
 +//! was to find was that software driver (`GpuJob::SoftwareDeferred`). On a machine with no card that
-+//! answer is known before anything is loaded.
++//! answer is known before anything is loaded. Two places ask, and both read this first: the warm-up at
++//! the app's start (`render::warm::start_for`) and a CPU window's own start of its GPU
++//! (`window::linux::handover`).
 +//!
 +//! Only a plain no counts. A card is a render node in `/dev/dri`, or a device file of a driver that
 +//! has none. The one render node that says nothing is virtio-gpu's: a virtual machine has it with
@@ -112,6 +114,22 @@ index 00000000..eedf91ba
 +        }
 +    }
 +}
+diff --git a/crates/rune-host/src/render/warm.rs b/crates/rune-host/src/render/warm.rs
+index ecc513f1..cddf6d88 100644
+--- a/crates/rune-host/src/render/warm.rs
++++ b/crates/rune-host/src/render/warm.rs
+@@ -512,6 +512,11 @@ fn make_owned(
+         // (WARP / llvmpipe) are never warmed speculatively, and preserve `NoHardwareAdapter` +
+         // `running_hardware_only` slot metadata for Linux handover classification.
+         let hardware_only = matches!(resolved, crate::CpuFirst::Auto | crate::CpuFirst::Gpu);
++        // No card on this machine: looking for one would load every driver, for nothing.
++        #[cfg(target_os = "linux")]
++        if hardware_only && crate::gpu::pick::env_policy() == crate::gpu::fallback::Policy::Automatic && !crate::platform::graphics_card::may_be_here() {
++            return;
++        }
+         WarmSlot::start_warm_outcome(&SLOT, LINGER, hardware_only, move || {
+             make_owned(rune_gpu::Features::empty(), None, hardware_only)
+         });
 diff --git a/crates/rune-host/src/window/linux/handover.rs b/crates/rune-host/src/window/linux/handover.rs
 index 2dec8174..a4594eb1 100644
 --- a/crates/rune-host/src/window/linux/handover.rs
