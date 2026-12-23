@@ -48,6 +48,9 @@ const TABLE: &[(&str, Rule)] = &[
     ("zxdg_decoration_manager_v1", All),
     ("org_kde_kwin_server_decoration_manager", All),
     ("rouge_window_shape_manager_v1", All),
+    // How its own popup leaves the screen (T769; leaving.rs). An app in a
+    // sandbox is not offered it until the owner says so: its popups go at once.
+    ("rouge_popup_exit_manager_v1", NotApps),
     // An app in a sandbox makes no sandbox: the protocol's own rule.
     ("wp_security_context_manager_v1", NotApps),
     // The owner, T764, D241: while the app is seen, with its name in the menu
