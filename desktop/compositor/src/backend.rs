@@ -336,17 +336,19 @@ impl Comp {
         let age = h.age;
         let injected = h.fail_renders > 0;
         h.fail_renders = h.fail_renders.saturating_sub(1);
-        let mut failed = None;
+        let (mut failed, mut spared) = (None, None);
         let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
             HeadlessGfx::Gles { renderer, fb } => {
                 let mut c = compose_gles(renderer, &input, &mut h.shrink, true);
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 let age = if c.whole { 0 } else { age };
-                let mut target = renderer.bind(fb).map_err(|e| e.to_string());
-                target.as_mut().map_err(|e| e.clone()).and_then(|target| {
-                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
-                }).map(|(d, st)| (d, crate::render::merged(st, inner)))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                    h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
             HeadlessGfx::Pixman { renderer, fb } => {
                 // SAFETY: `c` lives only in this arm: its elements go to this
@@ -357,10 +359,12 @@ impl Comp {
                 failed = c.failed.take();
                 let inner = c.inner.take();
                 let age = if c.whole { 0 } else { age };
-                let mut target = renderer.bind(fb).map_err(|e| e.to_string());
-                target.as_mut().map_err(|e| e.clone()).and_then(|target| {
-                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
-                }).map(|(d, st)| (d, crate::render::merged(st, inner)))
+                let res;
+                (res, spared) = crate::render::draw_sparing(&mut c.elems, |elems| {
+                    let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                    h.damage.render_output(renderer, &mut target, age, elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
+                });
+                res.map(|(d, st)| (d, crate::render::merged(st, inner)))
             }
         } };
         // A failed pass leaves the buffer as it was: the next is drawn whole.
@@ -373,6 +377,9 @@ impl Comp {
         }
         let result = result.map(|(d, st)| (d.is_some(), st));
         let seq = h.seq;
+        if let Some(why) = spared {
+            self.frame_spared(&why);
+        }
         if let Some(why) = failed {
             self.shrink_failed(why);
             // The next frame, at the exact scale; a failed frame's own retry
@@ -400,7 +407,7 @@ impl Comp {
 
     /// The check's timing (test input only, headless): `n` frames of the
     /// whole scene drawn in full, each waited for; their times in ms.
-    pub fn bench_frames(&mut self, n: usize, reblur: bool) -> Result<Vec<f64>, String> {
+    pub fn bench_frames(&mut self, n: usize, reblur: bool, watched: bool) -> Result<Vec<f64>, String> {
         let output = self.output.clone();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
@@ -425,9 +432,19 @@ impl Comp {
                     HeadlessGfx::Gles { renderer, fb } => {
                         let mut c = compose_gles(renderer, &input, &mut h.shrink, false);
                         failed = c.failed.take();
-                        let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                        let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
-                        renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))?;
+                        // The same pass, on the elements as they are or watched.
+                        macro_rules! pass {
+                            ($elems:expr) => {{
+                                let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                                let res = tracker.render_output(renderer, &mut target, 0, $elems, BG).map_err(|e| format!("{e:?}"))?;
+                                renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))
+                            }};
+                        }
+                        if watched {
+                            crate::render::draw_sparing(&mut c.elems, |elems| pass!(elems)).0?
+                        } else {
+                            (|| -> Result<(), String> { pass!(&c.elems) })()?
+                        }
                     }
                     HeadlessGfx::Pixman { renderer, fb } => {
                         // SAFETY: `c` lives only in this arm: its elements go
@@ -435,9 +452,19 @@ impl Comp {
                         // and it is dropped before `h.shrink` is used again.
                         let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink, false) };
                         failed = c.failed.take();
-                        let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                        let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
-                        res.sync.wait().map_err(|e| format!("{e:?}"))?;
+                        // The same pass, on the elements as they are or watched.
+                        macro_rules! pass {
+                            ($elems:expr) => {{
+                                let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                                let res = tracker.render_output(renderer, &mut target, 0, $elems, BG).map_err(|e| format!("{e:?}"))?;
+                                res.sync.wait().map_err(|e| format!("{e:?}"))
+                            }};
+                        }
+                        if watched {
+                            crate::render::draw_sparing(&mut c.elems, |elems| pass!(elems)).0?
+                        } else {
+                            (|| -> Result<(), String> { pass!(&c.elems) })()?
+                        }
                     }
                 }
                 // The shrink way's picture could not be made: no more tries.

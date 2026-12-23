@@ -1091,7 +1091,7 @@ fn main() {
             }
             ["pool-cut"] => {
                 // The last buffer's pool file cut to nothing after the buffer was attached and
-                // read (T530): the compositor's next read of it faults. Not committed.
+                // read (T530, T588): the compositor's next read of it faults. Not committed.
                 let file = LAST_POOL.lock().unwrap().take();
                 match file {
                     Some(f) => {
