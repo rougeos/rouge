@@ -68,7 +68,7 @@ interface Drawn {
 //
 
 // How long a place's roll lasts, for what comes while it rolls: the spring's response.
-const ROLL_MS = 350;
+const ROLL_MS = 300;
 
 // How long a queued digit waits for the roll before it (queue): long enough for that roll's digit
 // to be seen, which then leaves from where it is (a proposal, T283).
@@ -124,7 +124,7 @@ export interface AnimatedNumberProps {
 
 const Layout = tiwi(Row)`
   shrink-0
-  spring-settle
+  motion-resize
   blur-trail-3
 
   ${{
@@ -169,7 +169,7 @@ const Layout = tiwi(Row)`
 
 const Digit = tiwi.text`
   shrink-0
-  spring-settle
+  motion-resize
   blur-trail-3
 
   ${{
