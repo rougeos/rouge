@@ -206,7 +206,8 @@ export class LiveDb {
     });
   }
 
-  /** The one write path. `tables` are those the statement changes. */
+  /** The one write path. `tables` are those the statement changes. What it throws outside a
+   *  transaction, and the one error that comes after the write was saved: see `transaction`. */
   run(sql: string, params: Param[], tables: string[]) {
     const r = this.raw.run(sql, params);
     if (r.changes > 0) {
@@ -226,9 +227,13 @@ export class LiveDb {
 
   /** Runs `fn` in one write transaction, published once after its commit. A failure before or
    *  at the commit rolls back, publishes nothing and throws; after the commit, `fn`'s value is
-   *  returned whatever the queries do when they re-run. A transaction inside another is a
-   *  savepoint of it: if it throws, its own writes are undone and the error goes on to the
-   *  outer one, which may catch it and commit the rest. */
+   *  returned whatever the queries do when they re-run and the readers when they are told. A
+   *  transaction inside another is a savepoint of it: if it throws, its own writes are undone
+   *  and the error goes on to the outer one, which may catch it and commit the rest.
+   *
+   *  One error comes after the write was saved: the one that ends writes that go round without
+   *  end, as an effect that writes each time its component is drawn (React's "Maximum update
+   *  depth exceeded", or the stack's overflow). Correct the effect; do not write again. */
   transaction<T>(fn: () => T): T {
     if (this.depth > 0) {
       return this.savepoint(fn);
@@ -392,7 +397,9 @@ export class LiveDb {
       this.written.set(t, this.revision);
     }
     const notify = new Set<Entry>();
-    // One read transaction: a commit by another process cannot land between two queries.
+    // One read transaction: a commit by another process cannot land between two queries. It is not
+    // guarded, so if it could not begin or end, a saved write would throw: with a rollback journal
+    // another connection's lock does that, but every database the framework opens is in WAL.
     this.raw.exec("BEGIN");
     try {
       // Read first: a commit by another process after it moves it again, and is published then.
