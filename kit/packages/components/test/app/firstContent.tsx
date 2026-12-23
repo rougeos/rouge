@@ -14,10 +14,12 @@
 // window is opened when its content is there, as the gate would (the measurement of T590).
 // FIRST_CONTENT_BLOCK_MS: the JavaScript thread is kept busy that long before the first render, as a
 // start that hangs or starts cold is: the window's first commit comes that late.
+// FIRST_CONTENT_PICTURE: "1" renders an off-screen picture before the window's first render, while
+// its window is held, and notes how long it took (`picture`): off-screen pictures are never held.
 // FIRST_CONTENT_OUT: a JSON line for each render's state change and each launch, with `at`.
 import { appendFileSync } from "node:fs";
 import { useEffect, useState, type FC } from "react";
-import { onLaunch, render, Window } from "@rouge-kit/react";
+import { onLaunch, render, renderPicture, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -30,6 +32,7 @@ const AGAIN_MS = Number(process.env.FIRST_CONTENT_AGAIN_MS ?? 0);
 const SHOWN_AT_CONTENT = process.env.FIRST_CONTENT_SHOWN_AT_CONTENT === "1";
 const OUT = process.env.FIRST_CONTENT_OUT ?? "";
 const BLOCK_MS = Number(process.env.FIRST_CONTENT_BLOCK_MS ?? 0);
+const PICTURE = process.env.FIRST_CONTENT_PICTURE === "1";
 const ROWS = Array.from({ length: 40 }, (_, i) => `Row ${i + 1}`);
 
 const note = (line: object) => {
@@ -121,4 +124,12 @@ if (BLOCK_MS > 0) {
   }
 }
 
-render(<App />);
+if (PICTURE) {
+  const started = Date.now();
+  renderPicture(<Page><Row>Picture</Row></Page>, { width: 120, height: 40, scale: 1 }).then(
+    (p) => note({ event: "picture", ms: Date.now() - started, width: p.width }),
+    (e: unknown) => note({ event: "picture", ms: Date.now() - started, error: String(e) }),
+  ).finally(() => render(<App />));
+} else {
+  render(<App />);
+}

@@ -290,6 +290,11 @@ in `kit/patches/rune/README.md`, as the other patches' are.
   backend releases the hold, unless the app's `<Window>` says it is loading. (As built: content,
   not a `<Window>`, since most of our test apps and some apps render no `<Window>`; an app whose
   first render is nothing stays held until it renders something.)
+  - **Content** is any node in the tree once the batch is applied: one that draws nothing (an
+    empty view) counts (ruled by the kit coordinator).
+  - So an app that mounts an empty root and fills it a frame later gets a blank first frame by
+    this rule. What covers that case is the review checklist's line on the loading state, not the
+    mechanism.
   - The reconciler sends `loading` on the batch when it changes. The claim is made in a layout
     effect, before the commit's batch is flushed, so the batch that carries the window's first
     content also carries its loading state.

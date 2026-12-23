@@ -24,6 +24,10 @@ painters, for an app that runs without a window and for one that does not:
   1 s the journal says the window is still held, naming the app (the default at hold 1's edge, until
   the owner answers: docs/proposals/first-content.md). FAIL on main, where a frame of nothing is
   presented at once.
+- `first-content.offscreen-not-held.*`: an off-screen picture (`renderPicture`) asked before the
+  window's first render, while the window is held, comes back in well under the 1 s edge
+  (`PICTURE_WITHIN_MS`), and the window's first drawn frame then holds content. Off-screen paths
+  never see the hold.
 - `first-content.launch-during-hold.*`, `first-content.quit-during-hold.*`: an Activate sent while
   the window is held (the app's JavaScript busy for its first 1.5 s) is answered before any frame
   is presented and reaches the app once it runs; a quit sent then ends the process with no frame
@@ -54,6 +58,9 @@ BOUND_MS = 150
 # (docs/proposals/first-content.md).
 STILL_HELD = "its window is still held: no first commit"
 BLOCK_MS = 3000
+# An off-screen picture of a small tree, asked while the window is held: its own thread and
+# runtime, a first one included (fonts, the CPU painter made).
+PICTURE_WITHIN_MS = 500
 HELD_BLOCK_MS = 1500
 BOUND_FROM_MS, BOUND_TO_MS = 100, 400
 SLOW_READ_MS = 2000
@@ -223,6 +230,16 @@ def main():
                 ms = round((time.monotonic() - t) * 1000)
                 check(f"first-content.quit-during-hold.{name}", bool(owned) and code == 0 and bool(ended) and r.presented() == [],
                       {"answer": [code, said[-160:]], "quit_to_end_ms": ms, "presented_ms": [round(t) for t in r.presented()[:2]]})
+            finally:
+                r.stop()
+            # An off-screen picture while the window is held.
+            r = Run(work, f"picture-{kind}-{painter}", {**kit, "id": kit["id"] + "Picture"}, painter, {"FIRST_CONTENT_PICTURE": "1"})
+            try:
+                pic = wait_for(lambda: r.events("picture"), 10, 0.02)
+                wait_for(lambda: any(k["held"] != "none" for k in r.keys()) or r.a.p.poll() is not None, 10, 0.02)
+                p, k = (pic or [{}])[0], r.keys()
+                check(f"first-content.offscreen-not-held.{name}", bool(pic) and "error" not in p and p.get("ms", 10**6) < PICTURE_WITHIN_MS
+                      and bool(k) and k[0]["held"] != "none", {"picture": p, "frames": k[:3]})
             finally:
                 r.stop()
     return len(failures)
