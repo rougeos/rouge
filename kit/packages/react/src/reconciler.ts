@@ -911,6 +911,47 @@ export function addNavigateListener(hear: (to: NavigateTo) => void, surface?: Su
   };
 }
 
+/** What a window tells of itself. */
+export interface WindowSignal {
+  /** Its first frame with content is on the screen, or it has the keyboard, or has it no more. */
+  readonly kind: "shown" | "focus" | "blur";
+  /** Since when, in milliseconds on the wall clock (`Date.now()`). */
+  readonly ms: number;
+  /** The display said so. Without it `ms` is when the event was made, a little after the frame. */
+  readonly isConfirmed: boolean;
+}
+interface WindowSignalListener {
+  readonly hear: (signal: WindowSignal) => void;
+  readonly surface: Surface;
+}
+const windowSignalListeners = new Set<WindowSignalListener>();
+/** What each open window told last, by its element, for a listener that comes later. */
+const windowSignals = new Map<number, { shown?: WindowSignal; focus?: WindowSignal }>();
+
+/** Listen to what the window of `surface` (`SurfaceContext`) tells of itself; returns the function that
+ *  stops listening. One that comes late hears at once how things are. T949 gives apps a form of it. */
+export function addWindowSignalListener(hear: (signal: WindowSignal) => void, surface: Surface): () => void {
+  const listener = { hear, surface };
+  windowSignalListeners.add(listener);
+  for (const [root, { shown, focus }] of windowSignals) {
+    if (surfaceOf(root) !== surface) continue;
+    if (shown) hear(shown);
+    if (focus?.kind === "focus") hear(focus);
+  }
+  return () => {
+    windowSignalListeners.delete(listener);
+  };
+}
+
+function hearWindowSignal(root: number, signal: WindowSignal) {
+  const surface = surfaceOf(root);
+  if (!surface) return;
+  for (const gone of [...windowSignals.keys()].filter((id) => !surfaceOf(id))) windowSignals.delete(gone);
+  const said = windowSignals.get(root) ?? {};
+  windowSignals.set(root, signal.kind === "shown" ? { ...said, shown: signal } : { ...said, focus: signal });
+  for (const l of [...windowSignalListeners]) if (l.surface === surface) l.hear(signal);
+}
+
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
 // protocol.md, "Merged events"): a drag's moves (`track` with phase `move`; the press, the
 // release and a cancel are never merged), the pointer over a node (`pointer`) and a scroll
@@ -997,6 +1038,8 @@ function handle(m: any, traced = false) {
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
+  if (m.t === "windowshown") return hearWindowSignal(m.root, { kind: "shown", ms: m.ms, isConfirmed: m.shown === "display" });
+  if (m.t === "windowfocus") return hearWindowSignal(m.root, { kind: m.on ? "focus" : "blur", ms: m.ms, isConfirmed: true });
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:

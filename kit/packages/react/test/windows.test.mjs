@@ -216,6 +216,37 @@ test("keys, the mouse's buttons, the scale and a resize reach the window they ar
   assert.deepEqual(heard, ["a y", "b y", "c y", "app y"]);
 });
 
+test("what a window tells of itself reaches the listeners in it, and one that comes late", async () => {
+  const kit = await load();
+  const heard = [];
+  let hearLate = {};
+  const Content = ({ id }) => {
+    const surface = useContext(kit.SurfaceContext);
+    useEffect(() => kit.addWindowSignalListener(({ kind, ms, isConfirmed }) => heard.push([id, kind, ms, isConfirmed]), surface), [surface]);
+    hearLate[id] = () => {
+      const late = [];
+      kit.addWindowSignalListener(({ kind, ms }) => late.push([kind, ms]), surface)();
+      return late;
+    };
+    return null;
+  };
+  const { App, set } = appOf(kit, [], (id) => h(Content, { id }));
+  await show(kit, h(App));
+  send({ t: "windowshown", root: rootOf("a"), ms: 10.5, shown: "display" });
+  send({ t: "windowshown", root: rootOf("b"), ms: 20, shown: "sent" });
+  send({ t: "windowfocus", root: rootOf("b"), on: true, ms: 21 });
+  assert.deepEqual(heard.splice(0), [["a", "shown", 10.5, true], ["b", "shown", 20, false], ["b", "focus", 21, true]]);
+  assert.deepEqual([hearLate.a(), hearLate.b(), hearLate.c()], [[["shown", 10.5]], [["shown", 20], ["focus", 21]], []]);
+  send({ t: "windowfocus", root: rootOf("b"), on: false, ms: 30 });
+  assert.deepEqual([heard.splice(0), hearLate.b()], [[["b", "blur", 30, true]], [["shown", 20]]]);
+  // Of a window that is gone: no one's. One that opens after it has heard nothing yet.
+  const gone = rootOf("b");
+  await set(["a", "c"]);
+  send({ t: "windowfocus", root: gone, on: true, ms: 40 });
+  await set(["a", "b", "c"]);
+  assert.deepEqual([heard, hearLate.b()], [[], []]);
+});
+
 test("Close Window is asked of the window it is in", async () => {
   const kit = await load();
   const closes = {};

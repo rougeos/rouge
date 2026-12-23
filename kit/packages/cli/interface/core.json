@@ -168,9 +168,15 @@
       {"hold":"asked","t":"windowclosed"},
       {"hold":"over","t":"windowclosed"}
     ],
+    "windowfocus": [
+      {"ms":1765.5,"on":true,"root":7,"t":"windowfocus"}
+    ],
     "windowresized": [
       {"height":480.5,"t":"windowresized","width":640.5},
       {"height":480.5,"root":7,"t":"windowresized","width":640.5}
+    ],
+    "windowshown": [
+      {"ms":1765.5,"root":7,"shown":"display","t":"windowshown"}
     ],
     "zoom": [
       {"id":7,"phase":"begin","scale":1.5,"t":"zoom","wheel":true,"x":1.5,"y":2.5},

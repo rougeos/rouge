@@ -668,6 +668,17 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         root: Option<NodeId>,
     },
+    /// The first frame with the content of a window's node is on the screen: once for each node, also
+    /// for one that takes over a window that is open. `ms`: since when, on the wall clock. `shown`:
+    /// `display` when the display said so, `sent` when it says nothing and `ms` is the time of this
+    /// event. A window's loading state is content.
+    #[serde(rename = "windowshown")]
+    WindowShown { root: NodeId, ms: f64, shown: &'static str },
+    /// The window of a node has the keyboard (`on`), or has it no more; a menu of the window's own that
+    /// takes it changes nothing. `ms`: since when, on the wall clock. A node hears nothing until its
+    /// window has the keyboard, and at once when it takes over a window that has it.
+    #[serde(rename = "windowfocus")]
+    WindowFocus { root: NodeId, on: bool, ms: f64 },
     /// The laid-out size of a node with the `follows_size` prop, in points: after its first layout,
     /// then when it changes. A move is no change, nor is hiding it.
     #[serde(rename = "size")]
