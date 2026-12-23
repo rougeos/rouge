@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use kit_core::NodeId;
+use kit_core::props::ScrollOffset;
 use kit_core::protocol::{Batch, Event, Kind};
 use kit_core::style::Env;
 use kit_core::tree::{Effect, Tree};
@@ -283,8 +284,11 @@ impl Host {
                 kit_core::props::ScrollPlace::End if self.is_sideways(id) => tx.scroll_to_x(key, f32::MAX),
                 kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
                 kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
-                kit_core::props::ScrollPlace::Offset(x) if self.is_sideways(id) => tx.scroll_to_with(key, x, 0.0, Spring::NONE),
-                kit_core::props::ScrollPlace::Offset(y) => tx.scroll_to_with(self.scroller(key, id), 0.0, y, Spring::NONE),
+                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(x)) if self.is_sideways(id) => tx.scroll_to_x(key, x),
+                kit_core::props::ScrollPlace::Offset(ScrollOffset::Along(y)) => tx.scroll_to_y(self.scroller(key, id), y),
+                // By the call that leaves out a way the area does not scroll: `scroll_to_x` and
+                // `scroll_to_y` move the nearest area around it that does.
+                kit_core::props::ScrollPlace::Offset(ScrollOffset::Both { x, y }) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
                 kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
                 // The smallest move, at once (the renderer's reveal is not animated).
                 kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),

@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A scroll view opens where the person left it, both ways** (T549). Keep what `onScroll` tells
+  and give it back: `<scroll onScroll={keep} initialScroll={place && { offset: place }}>`.
+  - It is there from the first frame, on a page that Back builds again and in a window that opens.
+  - `place` is `{ x, y }`, for an area that scrolls down, sideways or both. A number still goes along
+    the way the area scrolls. `native.show` takes both.
+  - It is read when the scroll view is built. Build it with its content: over a page still loading,
+    the place is past the end and is lost. Past the end of content that got shorter, it is the end.
+  - Save it when the scrolling rests or the page is left, not in every frame.
+  - A list goes back to a row and not to a number: `{ top: key, inset }`.
+
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
   survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".

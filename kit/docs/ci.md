@@ -516,6 +516,7 @@ every other check's starts of one app are processes of their own; `launches` uns
 takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
 
 `list-top` (T874: a list shown with one row first in view) is in shard 1.
+`scroll-place` (T549: scroll views that open where they were left) is in shard 1 too.
 
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
 the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
