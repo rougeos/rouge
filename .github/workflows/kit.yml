@@ -765,7 +765,10 @@ jobs:
       run: |
         mkdir -p "$KIT_CI_LOGS"
         t=$(date +%s); code=0
-        CARGO_BUILD_JOBS=3 kit/crates/node-host/build-addon.sh >"$KIT_CI_LOGS/macos.log" 2>&1 || code=$?
+        # With the backend's overlay-surfaces feature (T535), its switch off but for os.mac's
+        # popup lines: the popup path judged on a hosted run, with no second build.
+        CARGO_BUILD_JOBS=3 KIT_ADDON_FEATURES=kit-backend-rune/overlay-surfaces \
+          kit/crates/node-host/build-addon.sh >"$KIT_CI_LOGS/macos.log" 2>&1 || code=$?
         s=$(( $(date +%s) - t ))
         tail -40 "$KIT_CI_LOGS/macos.log"
         if grep -q '^ *Compiling rune v' "$KIT_CI_LOGS/macos.log"; then r="the renderer's main crate was compiled"; else r="the renderer was carried from an earlier run"; fi
@@ -784,7 +787,8 @@ jobs:
       # check says UNJUDGED with the reason, which is not a pass.
       run: |
         t=$(date +%s); code=0
-        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
+        # With the module's features (overlay-surfaces, above): the backend compiled once.
+        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --features overlay-surfaces --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
         b=$(( $(date +%s) - t ))
         if [ "$code" != 0 ]; then
           tail -30 "$KIT_CI_LOGS/mac-flick-build.log"

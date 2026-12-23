@@ -33,7 +33,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use kit_core::NodeId;
 use kit_core::overlay::{Align, Overlay, Side};
@@ -647,7 +647,6 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
     let _ = host.schedule_retry_wake(tx);
     let mut changed = false;
     let mut reheld = Vec::new();
-    let mut broke = false;
     let keyboard_left = notes.iter().any(|n| matches!(n, PopupNotification::KeyboardFocusChanged { focused: false, .. }));
     let left = ST.with(|s| {
         let s = &mut *s.borrow_mut();
@@ -692,7 +691,6 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                     if reason != PopupDismissReason::Programmatic {
                         emit(Event::Dismiss { id: node });
                         changed = true;
-                        broke = true;
                     }
                 }
                 PopupNotification::KeyboardFocusChanged { id: popup, focused } => {
@@ -731,41 +729,9 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         h.window_inactive = true;
         changed = true;
     }
-    // A popup closed by something other than us (a press outside it, its grab ended) while
-    // the popup held the keyboard: the press was on this window, which takes the keyboard back
-    // at once, or on another, which leaves this one without it and with no focus event to say
-    // so (it was already told focused=false, for its popup). Looked at again shortly after.
-    if broke && !WINDOW_FOCUSED.get() {
-        look_again();
-    }
     // What the popups' own layouts, and anchors laid out in them, reported meanwhile.
     follow();
     changed
-}
-
-/// How long after a popup closed by something other than us the window is looked at again: past the focus event
-/// that a press on the window itself brings with it.
-const LOOK_AGAIN_MS: u64 = 120;
-
-/// `poll`'s look at the window after a popup closed by something other than us: neither the window nor a popup of
-/// ours holds the keyboard, so another window took it. The window is left (what a press
-/// outside closes, closed: T560) and drawn inactive.
-fn look_again() {
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_millis(LOOK_AGAIN_MS));
-        let Some(app) = crate::HANDLE.get() else { return };
-        app.update_if(|h: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            if WINDOW_FOCUSED.get() || has_popups() || h.window_inactive {
-                return false;
-            }
-            if tracing() {
-                eprintln!("kit: overlay-window-left after-grab wall={:.1}", crate::now_ms());
-            }
-            crate::overlay::window_left(h);
-            h.window_inactive = true;
-            true
-        });
-    });
 }
 
 #[cfg(test)]
@@ -798,12 +764,13 @@ mod tests {
 /// window's own popup host (another window's or another app's never count). While one is, the
 /// keyboard leaving the window may only have gone to it, so view.rs does not close the window's
 /// overlays for it (T560's close on focus loss). When the window truly loses the keyboard (another
-/// app's window clicked, a change of workspace): a press on another window ends the popup's grab
-/// first, and its Dismissed closes the overlay (`poll`); otherwise the popup host is told
-/// (`parent_focus`) and closes its popups that do not hold the keyboard, and one that holds it
-/// and loses it to another window makes `poll` close what a press outside would close (overlay.rs
-/// `window_left`). Checked by `os.surface.focus-away` (test/overlay_surfaces.py) for the press;
-/// our compositor keeps the keyboard on a popup while its grab lasts, so the last case is not.
+/// app's window clicked, a change of workspace): a press outside a popup with a grab closes the
+/// menu and reaches no window (D63), the keyboard going back to this window, which stays active;
+/// a second press on the other window then takes the keyboard from this one, with no popup open,
+/// and view.rs closes what a press outside closes and draws it inactive. A popup that holds the
+/// keyboard and loses it to another window (a change of workspace) makes `poll` do the same
+/// (overlay.rs `window_left`). Checked by `os.surface.focus-away` and `os.surface.reactivated`
+/// (test/overlay_surfaces.py).
 pub(crate) fn has_popups() -> bool {
     enabled() && ST.with(|s| s.try_borrow().is_ok_and(|s| s.host.as_ref().is_some_and(|h| h.has_live_popups())))
 }

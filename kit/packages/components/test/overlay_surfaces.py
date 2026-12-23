@@ -17,7 +17,12 @@ What it reports, for each path:
 - `os.<path>.escape`: Escape closes it;
 - `os.<path>.outside`: a press on a button of the window closes it, and the button is not pressed;
 - `os.<path>.desktop`: a press on the desktop outside the window closes it;
-- `os.<path>.focus-away`: a press on another app's window while it is open closes it;
+- `os.<path>.focus-away`: a press on another app's window while it is open closes it. In the
+  window, that window gets the press and the keyboard and ours is drawn inactive. In a popup
+  (KNOWN until T583 lands, FIXED then): `os.surface.focus-away-consumed`, the press reaches no
+  window and ours keeps the keyboard and its active look (D63), and
+  `os.surface.focus-away-second`, a second press gives the other window the keyboard, and ours
+  is drawn inactive; `os.surface.right-click`, no right-click had to be made again;
   `os.<path>.reactivated`: its window, inactive then, pressed again: it is drawn active;
 - `os.<path>.longer`: rows added while it is open: it grows to show them;
 - `os.<path>.submenu`: the context menu's submenu, at the window's right edge, leaves the window
@@ -251,6 +256,16 @@ def learn(a, menu, rows, offsets, prefix):
         b = (find(t, f"{menu}-{v}") or {}).get("bounds")
         if m and b:
             offsets[f"{prefix}-{v}"] = (b[0] + b[2] / 2 - m[0], b[1] + b[3] / 2 - m[1])
+
+
+def known_or_check(name, ok, seen, known):
+    """A line that waits on a fix elsewhere (`known`: the task and what differs): failing, it
+    prints KNOWN, counted apart, neither a pass nor a failure; passing, it prints FIXED as well,
+    so that its mark is removed (as tests/conformance/verdicts.py)."""
+    if ok:
+        print(f"FIXED {name}: passes; remove its known mark ({known})", flush=True)
+        return check(name, ok, seen)
+    print(f"KNOWN {name}: {known} {json.dumps(seen, ensure_ascii=False, default=str)[:400]}", flush=True)
 
 
 # Right-clicks made, and those made again because the first opened nothing (T583: after Escape
@@ -531,9 +546,13 @@ def run(work, surfaces, offsets):
         # The window's focus came back to it, if the press took it away.
         close_menu(a, ctl)
 
-        # Another app's window clicked while the menu is open: the menu closes (T560 in the
-        # window; on the popup path, the popup's grab). The keyboard moved by the display server
-        # alone cannot be checked here: our compositor keeps it on a popup while its grab lasts.
+        # Another app's window pressed while the menu is open.
+        # - In the window (T560): the press reaches that window, which takes the keyboard; the
+        #   menu closes and ours is drawn inactive.
+        # - In a popup with a grab (D63, as a classic menu): the press closes the menu and reaches
+        #   no window; the keyboard goes back to ours, which stays active. A second press on the
+        #   other window then gives it the press and the keyboard, and ours is drawn inactive.
+        # Then ours pressed where it has no control: it is drawn active again.
         # Wide and low: the display server centres it over ours, and it shows past ours on both sides.
         other = App(bundle=BUNDLE, size="900x100", n=1, painter=PAINTER, cwd=KIT,
                     env={"XDG_RUNTIME_DIR": runtime_of(ctl), "WAYLAND_DISPLAY": os.path.basename(ctl)[:-len(".control")]})
@@ -542,56 +561,65 @@ def run(work, surfaces, offsets):
             ow = wait_for(lambda: next((x for x in ask(ctl, {"cmd": "windows"}).get("windows", []) if x.get("mapped") and x["id"] != w["id"]), None), 10)
             ask(ctl, {"cmd": "test_focus", "id": w["id"]})
             settle(a)
-            # A point of the other window outside ours.
+            # The other app's Behind button, where ours does not lie: its presses are counted.
             spot = None
-            if ow:
-                for px, py in ((ow["x"] + 12, ow["y"] + 12), (ow["x"] + ow["width"] - 12, ow["y"] + ow["height"] - 12),
-                               (ow["x"] + 12, ow["y"] + ow["height"] - 12), (ow["x"] + ow["width"] - 12, ow["y"] + 12)):
-                    if not (w["x"] <= px <= w["x"] + w["width"] and w["y"] <= py <= w["y"] + w["height"]):
-                        spot = (px, py)
-                        break
+            ob = (find(other.tree(), "behind") or {}).get("bounds")
+            if ow and ob:
+                px, py = ow["x"] + ob[0] + ob[2] / 2, ow["y"] + ob[1] + ob[3] / 2
+                if not (w["x"] <= px <= w["x"] + w["width"] and w["y"] <= py <= w["y"] + w["height"]):
+                    spot = (px, py)
+            focused = lambda wid: any(x["id"] == wid and x.get("focused") for x in ask(ctl, {"cmd": "windows"}).get("windows", []))
+            looks = lambda: a.inspect.call("window").get("inactive")
             if not spot:
-                print(f"UNJUDGED os.{path}.focus-away: no point of the other window outside this one ({ow})", flush=True)
+                print(f"UNJUDGED os.{path}.focus-away: the other window's button lies under this one ({ow}, {ob})", flush=True)
             else:
+                p0 = readout(other, "out-presses")
                 open_menu(a, ctl, w)
                 opened = is_open(a)
                 click(ctl, *spot)
                 wait_for(lambda: not is_open(a), 3)
                 settle(a)
-                check(f"os.{path}.focus-away", opened and not is_open(a), {"opened": opened, "at": spot, "open": is_open(a)})
-                # The display server gives the other app's window the keyboard for that press;
-                # when it did not (T583: a popup's keyboard grab ends only at the next input), the
-                # press is made again, and said.
-                theirs = lambda: any(x["id"] == ow["id"] and x.get("focused") for x in ask(ctl, {"cmd": "windows"}).get("windows", []))
-                if not wait_for(theirs, 1):
-                    print(f"KNOWN os.{path}.focus-away: the press on another app's window that closed the menu did not "
-                          f"give that window the keyboard, and was made again (T583)", flush=True)
+                if surfaces:
+                    time.sleep(0.3)
+                    first = {"opened": opened, "open": is_open(a), "other's presses": [p0, readout(other, "out-presses")],
+                             "other has the keyboard": focused(ow["id"]), "ours has it": focused(w["id"]), "ours inactive": looks()}
+                    check(f"os.{path}.focus-away", opened and not first["open"], first)
+                    # The press consumed, the keyboard back on ours: the compositor's (T583).
+                    known_or_check(f"os.{path}.focus-away-consumed", first["other's presses"][1] == p0
+                                   and not first["other has the keyboard"] and first["ours has it"] and first["ours inactive"] is False, first,
+                                   "T583: the press that closes a menu should reach no window and leave the keyboard on the menu's own")
                     click(ctl, *spot)
-                    wait_for(theirs, 2)
-                # Its window, now truly inactive (the other app's has the keyboard), clicked: it is
-                # drawn active again (a focus event draws when the look changes).
-                was = wait_for(lambda: a.inspect.call("window").get("inactive") is True, 3)
-                # A press on ours where the other does not lie: between the select and the menu's
+                    moved = wait_for(lambda: focused(ow["id"]) and looks() is True, 3)
+                    settle(a)
+                    known_or_check(f"os.{path}.focus-away-second", bool(moved),
+                                   {"other has the keyboard": focused(ow["id"]), "ours has it": focused(w["id"]), "ours inactive": looks()},
+                                   "T583: the second press should give the other window the keyboard, and ours its inactive look")
+                else:
+                    gone = wait_for(lambda: focused(ow["id"]) and looks() is True, 3)
+                    check(f"os.{path}.focus-away", opened and not is_open(a) and bool(gone),
+                          {"opened": opened, "open": is_open(a), "other has the keyboard": focused(ow["id"]), "ours inactive": looks()})
+                # Ours pressed where the other does not lie: between the select and the menu's
                 # button, at the bottom, where there is no control.
+                was = looks() is True
                 mine = (w["x"] + w["width"] / 2, w["y"] + w["height"] - 12)
                 if ow["x"] <= mine[0] <= ow["x"] + ow["width"] and ow["y"] <= mine[1] <= ow["y"] + ow["height"]:
                     print(f"UNJUDGED os.{path}.reactivated: the other window lies over {mine} ({ow})", flush=True)
                 else:
-                    active = lambda: a.inspect.call("window").get("inactive") is False
+                    active = lambda: looks() is False
                     click(ctl, *mine)
                     now = wait_for(active, 3)
                     again = False
-                    if not now and bool(was):
+                    if not now and was:
                         # Made again, and said: the display server gave the window no keyboard for
-                        # the first press after a popup's grab ended on another app's (T583).
+                        # the first press after a popup's grab ended (T583).
                         again = True
                         print(f"KNOWN os.{path}.reactivated: the first press on the window after another app's "
-                              f"took the keyboard from its menu gave it no focus, and was made again (T583)", flush=True)
+                              f"took the keyboard gave it no focus, and was made again (T583)", flush=True)
                         click(ctl, *mine)
                         now = wait_for(active, 3)
                     settle(a)
-                    check(f"os.{path}.reactivated", bool(was) and bool(now),
-                          {"inactive before": bool(was), "active after": bool(now), "again": again, "at": mine,
+                    check(f"os.{path}.reactivated", was and bool(now),
+                          {"inactive before": was, "active after": bool(now), "again": again, "at": mine,
                            "log": [l[4:90] for l in lines(a, "kit: overlay-window")[-6:]]})
         finally:
             other.stop()
@@ -717,9 +745,11 @@ def run(work, surfaces, offsets):
         w = resize(a, ctl, size0) or w
         open_menu(a, ctl, w)
 
-        if RIGHT["again"]:
-            print(f"KNOWN os.{path}.right-click: the first right-click after a menu closed opened nothing "
-                  f"{RIGHT['again']} of {RIGHT['made']} times, and was made again (T583)", flush=True)
+        if surfaces and RIGHT["made"]:
+            known_or_check(f"os.{path}.right-click", RIGHT["again"] == 0, dict(RIGHT),
+                           "T583: the first right-click after a menu closed opened nothing, and was made again")
+        elif RIGHT["again"]:
+            check(f"os.{path}.right-click", False, dict(RIGHT, why="a right-click made again in the window"))
         RIGHT.update(made=0, again=0)
 
         # The window closed with the menu open: the app ends, cleanly.

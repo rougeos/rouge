@@ -152,11 +152,43 @@ zero-size stub at the point used as the anchor; `modal` to `modal_tx` (focus tra
 background, Escape and, with `outside`, an outside press send `dismiss`);
 `restore` to `focus_return(anchor)`; `passive` to `inert`; `context` to `on_secondary_press`.
 
+## In a surface of its own (T535, behind a switch)
+
+An anchored overlay (a menu, a select's list, a context menu, a submenu) can be drawn in a
+surface of its own and leave its window, as on macOS: an xdg popup on Wayland, a child panel on
+macOS. The design is [proposals/overlay-surfaces.md](proposals/overlay-surfaces.md). Nothing
+changes for a component or an app.
+
+- It is built with the backend's `overlay-surfaces` feature and turned on at run time with
+  `KIT_OVERLAY_SURFACES=1`. Without them, every overlay is drawn in its window, as above.
+- Dialogs and their scrim stay in the window. The default waits for the list in the design's
+  section 16, and for T583 (below).
+
+Its price, from the press to the menu's first frame, against the same menu drawn in the window
+(medians, our compositor, remote run 20261223-003630-0c11):
+
+- CPU painter: 32.0 against 23.8 ms. The press reaches the view in the same time (19.7 against
+  20.3 ms). The gap is after the view: the surface's creation, its configure round trip and a
+  new surface's first paint, about 8 ms.
+- Software GPU (lavapipe): 52.9 against 26.3 ms. After the view, the same price, larger: 12.8
+  against 4.8 ms. Before the view, about 18 ms more that was not found. It was not the window's
+  frames (each under 1 ms in that span) and not the window taking the keyboard back (with the
+  window refocused first it stays). No one uses lavapipe; the figure that decides is a real
+  GPU's.
+
+Its limits today:
+
+- Our compositor until T583 lands: the press that closes a menu reaches the window under it,
+  and the keyboard does not go back to the menu's window at once. The check's lines for it
+  print KNOWN, naming T583.
+- Another compositor: a popup dismissed because another app took over can leave the window
+  drawn active until its next keyboard event. The window's look follows the keyboard's enter
+  and leave, which the renderer reports, and not the toplevel's activated state, which it does
+  not (a task of its own, after T535).
+
 ## Not built yet
 
-- Another window for menus that leave the window. Rune has native popup menus and a popup
-  surface on Wayland; the core has no primitive for an overlay in its own window. Until one
-  exists, a menu near the window's edge flips or shifts inside the window.
+- An overlay in a surface of its own by default (above).
 - Highlight tracking in the core (`highlight: "pointer+keys"` on a menu or listbox, with the
   `highlighted` state set without a round trip). Today React tracks it.
 - `over` as a side of its own (placing a descendant of the popup over the anchor, read from the
