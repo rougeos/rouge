@@ -5,7 +5,8 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:50Z
+updated: 2026-12-23T09:53Z
+blocked: the laptop trial: the opening time on a real graphics card
 ---
 
 ## Goal
@@ -33,9 +34,9 @@ Lean: 1
 ## Done when
 
 - [x] A short design, read by the coordinator: what the first presentation waits for, its bound, what an app can and need not say, the cases of a close and of a second launch during the wait
-- [ ] A check that fails on main: the first frame presented of a started app holds its first content, on both painters and on macOS; a slow app's window is shown at the bound
+- [x] A check that fails on main: the first frame presented of a started app holds its first content, on both painters and on macOS; a slow app's window is shown at the bound
 - [ ] The time from start to the first frame with content is no later than main's second frame, measured
-- [ ] changes.md says it; the apps coordinator is told
+- [x] changes.md says it; the apps coordinator is told
 
 ## Log
 
@@ -179,3 +180,12 @@ Lean: 1
 - 2026-12-23T08:42Z The full run 51280405072 is read by the coordinator: 0 failed on arm64, x86_64 and macOS.
   - main has moved under seven of its files, so the landing waits for one run of the joint tree (kit/joint-train-1223 at 352755f82): main, T590, T539 with T649, T674 with T656 and the shared picture's fix, and T689.
 - 2026-12-23T08:50Z The build machine's job on the merged head (20261223-084201-5b4c) was stopped before it ran, at the coordinator's word: the joint tree's hosted run holds that merge.
+- 2026-12-23T09:39Z checked: A check that fails on main: the first frame presented of a started app holds its first content, on both painters and on macOS; a slow app's window is shown at the bound
+- 2026-12-23T09:39Z checked: changes.md says it; the apps coordinator is told
+- 2026-12-23T09:39Z Landed on main at 366af2e78 (run 51289442285 on the joint tree, every job green on arm64, x86_64 and macOS, read job by job).
+  - The renderer's pin is 0a1cf38f, tag pin-2026-12-23c; the fork's branch moved forward to it.
+  - With the hold, the first frame comes 2 to 4 ms after the content is ready on the CPU painter and 16 to 17 ms on the GPU painter, which was a software one there.
+  - Left: the same figure on a real graphics card, at the laptop trial. Item 3 stays open for it.
+- 2026-12-23T09:39Z blocked: the laptop trial: the opening time on a real graphics card
+- 2026-12-23T09:53Z The apps side measured Files on main with this (T703, 2eda27a39): in 24 of 24 cold starts the first frame shown already holds the folder's list with the right rows; before, 1 of 36.
+  - A second window of the same process: 24 of 24 as well. Measured without a graphics card, on arm64; the time on real hardware is the laptop trial's.

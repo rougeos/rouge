@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T09:18Z
+updated: 2026-12-23T09:44Z
 ---
 
 ## Goal
@@ -518,3 +518,7 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - On the build machine the check fails without it and passes three times with it, 46 lines each. It lands with the next joint run, which compiles it on macOS as well.
 - 2026-12-23T09:18Z 7aa89bf9e on kit/t535-mac-desktop: the check's helper lets Command go after a posted chord, a posted press carries no modifiers, and the line of Command-W records what a press would have carried. The helper type-checks (the coordinator's word for that one file); it has not run.
   - Its one macOS run starts when T624's run 51294537311 has ended.
+- 2026-12-23T09:35Z The one macOS run of kit/t535-mac-desktop (7aa89bf9e) is started: 51299339747. It should show what a press carried after Command-W, and whether os.window.desktop passes with Command let go.
+- 2026-12-23T09:44Z macOS job of run 51299339747 (7aa89bf9e): 24 PASS, 0 FAIL, 0 UNJUDGED in os.mac, 1 KNOWN (T621).
+  - Confirmed: after the posted Command-W a press would have carried Command (20100000), and no longer after its release (20000000). With it let go, os.window.desktop and os.surface.desktop pass and the other app comes to the front. The red line was the check's fault, not the menu's.
+  - Told the coordinator; the head is ready for the next joint run.
