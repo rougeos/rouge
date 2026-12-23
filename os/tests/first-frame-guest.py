@@ -127,8 +127,9 @@ def main(user, n, tar=None):
         for s in sides:
             res[s] = {"commit": open(f"{WORK}/{s}/usr/lib/rouge/kit/source-commit").read().strip()[:12],
                       "uncounted": f.start(s), "first-commit": [], "first-frame": [], "on": []}
-        for _ in range(n):
-            for s in sides:
+        for i in range(n):
+            # Each side goes first every other turn.
+            for s in sides if i % 2 == 0 else sides[::-1]:
                 # A start whose figure could not be read is made again, once.
                 r = f.start(s)
                 if r[1] is None:
