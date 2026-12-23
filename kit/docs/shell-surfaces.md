@@ -154,12 +154,13 @@ A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in 
   by Left and Right, as in a window.
 - **It goes with its surface**: when the surface is removed, made again or closed by the display
   server with a menu open, the menu closes first and the keyboard goes back to the window.
+- **A screen reader reads it** (T535): its items, the row the arrows are on, and it can press one. In the
+  inspect tree its items are under the title they opened from, in the surface's points, and `act`
+  presses one by its id.
 - **With no window active** (after a press on the desktop), a menu opened and closed leaves it so.
 
 Limits of this first version:
 
-- A screen reader does not read such a menu yet: its items are in no accessibility or inspect tree
-  (T535, the next step).
 - Its material is opaque, in the material's own tone: the compositor's blur does not cover popups
   yet (T530).
 - A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.

@@ -29,10 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A screen reader follows the arrows in a menu** (T535). A `Menu`, a `MenuBar`, a `ContextMenu`
+  and a `Select` tell it which row is highlighted, in every window. Nothing to change in an app.
+  - A list of your own whose rows take no focus does the same with `aria-activedescendant`, on the
+    element that has the focus: the `testID` of the active row.
+
 - **New. A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
   `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
   bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
-  is written differently from a window. A screen reader does not read such a menu yet.
+  is written differently from a window.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").

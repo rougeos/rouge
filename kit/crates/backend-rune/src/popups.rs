@@ -35,8 +35,8 @@
 //! frame is out on either path (`kit: overlay-first-frame path=surface|window`) and where each
 //! popup was placed (`kit: overlay-placed`).
 //!
-//! Not in the spike: the material request, accessibility (a popup's nodes are not in the
-//! window's tree; P2).
+//! A popup's elements are in the inspect tree, under the element it opened from (`held`), and the
+//! renderer tells a screen reader of them on Linux (T535). Not here yet: the material request (T530).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
