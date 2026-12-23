@@ -186,13 +186,32 @@ started for a press in another app's window, then the same command again while i
 **Open: Chromium's second start.** Someone who presses the browser's icon while it is open would get the new
 window behind, with the mark.
 
-A way out, not built and not decided:
+**The shape of an answer** (the kit coordinator's; for the second landing, if the figures ask for it). What
+counts is the launch the shell made, not the client's word:
 
-- The shell names the app when it asks for the token (`set_app_id`, part of the protocol).
-- The first window with that app id that opens after the press then counts as asked for, while the token is
-  still good. It may belong to a client that was already connected, as Chromium's does.
-- An app id is a claim, so another program could take that one place. It would have to do so within those
-  seconds, before the person's next press. Only a name given by one of the shell's own clients counts.
+- A piece of the shell names the app X it starts when it asks for the token (`set_app_id`, part of the
+  protocol). Only a name given by one of the shell's own clients counts.
+- While that token is good and not spent, the first new window of app id X may spend it. Then it is gone.
+
+**How is a client that only claims X's id told apart?**
+
+- **A sandboxed client:** by the id its sandbox gave, once the compositor knows it (T609). The app id the
+  client sets is not looked at, so an app sandboxed as Y never takes X's place.
+- **A client with no sandbox:** it cannot be told apart for certain. Our launches put each app in a unit named
+  after its id, which the compositor could read from the client's process. That stops a mistake, not an attack:
+  a program of the same person can start a unit of any name.
+- **Proposed, to narrow it:** the rule holds only for a client that already had a window of app id X when the
+  press came. That is Chromium's case. A fresh start hands its token in, in all four toolkits, and needs no
+  such rule. To take X's place, a program would have to show itself as X beforehand.
+
+**What is lost if it is not told apart?** One window, once, for one press on X's icon:
+
+- The other program's window opens in front with the keyboard, where the person expects X's. It could look like
+  X and ask for a password. X's own window then opens behind, with the mark.
+- It must open its window after the press and before X's, which took 0.1 s in Chromium's case. No client is told
+  of another's press. A program with no sandbox can see X's second start among the processes; a sandboxed one
+  cannot.
+- It ends with the person's next press, and never happens while they type.
 
 **An app started from a terminal** opens under the terminal, with the mark, and the keyboard stays in the
 terminal. A shell does not make tokens, and the compositor cannot tell a program the person just started from
