@@ -9,8 +9,8 @@
 //! asked. No whole answer is `none`.
 //!
 //! After `changed` the player's own word is the next request, and nearly always comes at once. For
-//! one whose signals and answers never say the same, it would never come: with no word in a
-//! second, the player is read whole and asked once more, by what it said then. A second `changed`
+//! one that goes on to another song and never says so, it would never come: with no word in a
+//! second, the player is read again and asked once more, by what it said then. A second `changed`
 //! is final until the player itself says another song.
 //!
 //! When it is asked (kit/docs/proposals/now-playing-artwork.md, "When a picture is asked for"):
@@ -143,6 +143,8 @@ pub struct Asker {
     read_at: Option<Instant>,
     /// It was read whole for that, and has said no other song since: no second time.
     is_read: bool,
+    /// That read has not ended.
+    is_reading: bool,
     kept: VecDeque<(Key, Arc<Picture>)>,
     count: u64,
     for_song: u32,
@@ -158,6 +160,7 @@ impl Asker {
         let (song, address) = shown.unzip();
         if song.as_ref().map(|s| s.player) != self.song.as_ref().map(|s| s.player) {
             self.is_read = false;
+            self.is_reading = false;
         }
         if song != self.song {
             self.song = song;
@@ -197,9 +200,16 @@ impl Asker {
         self.is_read = false;
     }
 
-    /// The player was read whole for `Step::Read`. What it said is given to `want` after this.
-    pub fn was_read(&mut self, now: Instant) {
-        if self.is_read && self.running.is_none() && self.address.is_some() {
+    /// Whether the player of this unique name is being read for `Step::Read`.
+    pub fn is_reading(&self, owner: &str) -> bool {
+        self.is_reading && self.song.as_ref().is_some_and(|s| s.owner == owner)
+    }
+
+    /// The read for `Step::Read` ended. What the player said, if it answered, is given to `want`
+    /// after this.
+    pub fn was_read(&mut self, is_answered: bool, now: Instant) {
+        self.is_reading = false;
+        if is_answered && self.is_read && self.running.is_none() && self.address.is_some() {
             self.due = Some((now, 0));
         }
     }
@@ -219,6 +229,7 @@ impl Asker {
             }
             self.read_at = None;
             self.is_read = true;
+            self.is_reading = true;
             return Step::Read(song.owner.clone());
         }
         let (Some(key), Some((due, asked))) = (key, self.due) else { return Step::Wait(None) };
@@ -474,7 +485,9 @@ mod tests {
             assert_eq!(a.next(t), start(1, 1, 1));
             a.ended(Answer::Changed, t);
             assert_eq!((a.next(t + S), a.next(t + S)), (Step::Read(":1.1".into()), IDLE));
-            a.was_read(t + S);
+            assert!(a.is_reading(":1.1") && !a.is_reading(":1.2"));
+            a.was_read(true, t + S);
+            assert!(!a.is_reading(":1.1"));
             a.want(Some(read), t + S);
             (a, t + S)
         };
@@ -513,9 +526,25 @@ mod tests {
         a.want(Some((song(1, 2), file(2))), t + S);
         assert_eq!(a.next(t + S), start(1, 2, 2));
         a.ended(picture("2"), t + S);
-        a.was_read(t + S);
+        a.was_read(true, t + S);
         a.want(Some((song(1, 2), file(2))), t + S);
         assert_eq!((pixels(&a).as_deref(), a.next(t + 60 * S)), (Some("2"), IDLE));
+        // The player goes while it is being read for that: the read is nothing to the next one.
+        let (mut a, t) = (Asker::default(), Instant::now());
+        a.want(Some((song(1, 1), file(1))), t);
+        assert_eq!(a.next(t), start(1, 1, 1));
+        a.ended(Answer::Changed, t);
+        assert_eq!(a.next(t + S), Step::Read(":1.1".into()));
+        a.want(Some((song(2, 2), file(2))), t + S);
+        assert!(!a.is_reading(":1.1") && !a.is_reading(":1.2"));
+        // It did not answer: nothing is asked by what it said before.
+        let (mut a, t) = (Asker::default(), Instant::now());
+        a.want(Some((song(1, 1), file(1))), t);
+        assert_eq!(a.next(t), start(1, 1, 1));
+        a.ended(Answer::Changed, t);
+        assert_eq!(a.next(t + S), Step::Read(":1.1".into()));
+        a.was_read(false, t + S);
+        assert_eq!(a.next(t + 60 * S), IDLE);
     }
 
     #[test]

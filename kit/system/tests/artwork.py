@@ -22,8 +22,8 @@ ending with it; a player that never answers; and that nothing is printed.
 
 Then `kit-system player` with that program behind its socket, a run a connection as the service
 manager starts them: a player that says one song and answers with another, or goes on between the
-two, whose picture is never shown or kept with the first; one whose word never matches its answers,
-read whole and asked once more; nothing asked while the artwork is not watched; the song's picture
+two, whose picture is never shown or kept with the first; one that is another song at each read,
+read again and asked once more; nothing asked while the artwork is not watched; the song's picture
 after the song's own line, with its number; a file its player writes late; a newer song canceling
 the run of the last; a song with none; the limits on starts under a player that changes its address
 or its song all the time; answers that are not whole; no socket at all; and the helper at rest.
@@ -337,7 +337,8 @@ def write(path, data=b"ok A"):
 
 
 def only_of_its_song(player):
-    """The helper asks for one song, and the player says another by the time the program reads it."""
+    """The helper asks for one song, and the player says another by the time the program reads it:
+    after one read, the helper's own."""
     a, b = inside(b"ok A"), inside(b"ok B")
     player.tell({"title": "Before", "status": "Playing", "artUrl": None})
     helper = Helper()
@@ -356,7 +357,7 @@ def only_of_its_song(player):
     # A player that has gone on to B and never says so: nothing with the song it did say. It is read
     # whole a second later, and B's own picture comes with B.
     n = len(service.starts)
-    player.tell({"title": "Lies", "track": 900, "artUrl": a, "atRead": {"title": "Other", "track": 901, "artUrl": b}})
+    player.tell({"title": "Lies", "track": 900, "artUrl": a, "atRead": {"afterReads": 1, "title": "Other", "track": 901, "artUrl": b}})
     seen = pictures("Lies", 0.8)
     is_still = helper.current["title"] == "Lies"
     is_b = helper.shows("Other", "B", 3)
@@ -369,12 +370,12 @@ def only_of_its_song(player):
     helper.until(lambda: False, 2)
     # A player that answers with B once, and is on its song all the while.
     n = len(service.starts)
-    player.tell({"title": "Once", "track": 905, "artUrl": inside(b"ok O"), "atRead": {"title": "Not it", "track": 906, "artUrl": b, "isOnce": True}})
+    player.tell({"title": "Once", "track": 905, "artUrl": inside(b"ok O"), "atRead": {"afterReads": 1, "title": "Not it", "track": 906, "artUrl": b, "isOnce": True}})
     is_ = helper.shows("Once", "O", 3)
     report(is_ and len(service.starts) - n == 2, "bound.answers-another-once", f"{helper.took * 1000:.0f} ms, {len(service.starts) - n} runs")
     # A player that has gone on to B, its word of it 0.4 s behind.
     n = len(service.starts)
-    player.tell({"title": "A", "track": 910, "artUrl": a, "atRead": {"title": "B", "track": 911, "artUrl": b, "announceAfter": 400}})
+    player.tell({"title": "A", "track": 910, "artUrl": a, "atRead": {"afterReads": 1, "title": "B", "track": 911, "artUrl": b, "announceAfter": 400}})
     seen = pictures("A", 0.3)
     is_b = helper.shows("B", "B")
     report(seen == set() and is_b, "bound.goes-on", f"with A: {sorted(seen)}; then B's own: {is_b}, {len(service.starts) - n} runs")
@@ -383,12 +384,12 @@ def only_of_its_song(player):
     player.tell({"title": "A", "track": 910, "artUrl": a})
     seen = pictures("A", 1.5)
     report(seen == {"A"} and len(service.starts) - n == 1, "bound.nothing-wrong-kept", f"with A again: {sorted(seen)}, {len(service.starts) - n} run")
-    # A player whose word on the bus leaves its track's id out, which its answers have.
+    # A player whose word on the bus leaves its track's id out, which its answers have: they count.
     n = len(service.starts)
     player.tell({"signalTrack": False, "title": "Short", "track": 920, "artUrl": inside(b"ok S")})
     is_ = helper.shows("Short", "S", 3)
     helper.until(lambda: False, 1.5)
-    report(is_ and helper.picture() == "S" and len(service.starts) - n == 2, "bound.says-less-than-it-answers",
+    report(is_ and helper.picture() == "S" and len(service.starts) - n == 1, "bound.says-less-than-it-answers",
            f"{helper.took * 1000:.0f} ms, {len(service.starts) - n} runs")
     # It says the same again, for a pause and a start: nothing is taken away, and nothing started.
     n, k, number = len(service.starts), len(helper.lines), helper.current["track"]
@@ -399,11 +400,11 @@ def only_of_its_song(player):
     pictures_said = [value for source, value in helper.lines[k:] if source == "player.artwork"]
     report(numbers == {number} and not pictures_said and helper.picture() == "S" and len(service.starts) == n, "bound.says-the-same-again",
            f"{len(helper.lines) - k} lines, {len(pictures_said)} of the artwork, {len(service.starts) - n} runs")
-    # Its next song has the same time to say so as the first had.
+    # And its next song.
     n = len(service.starts)
     player.tell({"title": "Short 2", "track": 921, "artUrl": inside(b"ok T")})
     is_ = helper.shows("Short 2", "T", 3)
-    report(is_ and len(service.starts) - n == 2, "bound.says-less-the-next-song", f"{helper.took * 1000:.0f} ms, {len(service.starts) - n} runs")
+    report(is_ and len(service.starts) - n == 1, "bound.says-less-the-next-song", f"{helper.took * 1000:.0f} ms, {len(service.starts) - n} runs")
     # A player that is another song each time it is asked: read whole once, asked twice, and left.
     n, k = len(service.starts), len(helper.lines)
     player.tell({"signalTrack": True, "title": "Never", "track": 930, "artUrl": a, "newAtEachRead": True})
