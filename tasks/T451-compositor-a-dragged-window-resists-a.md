@@ -5,9 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:09Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T04:38Z
 ---
 
 ## Goal
@@ -55,6 +53,10 @@ You can answer with four letters, for example: a a a a.
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T04:35Z option 1: a a a a: as macOS does, as measured; For 4: Not as a second step, right for the get go.
+
 ## Done when
 
 - [x] A written study: what macOS does, measured or cited, and what two or three other systems do; what we take and what we leave.
@@ -92,3 +94,11 @@ Lean: 1
   - Not verified: reversing during a hold, corners, two displays, scale 2, a real trackpad.
   - The test machine's folder of this work is removed.
 - 2026-12-22T08:09Z asked: A dragged window's resistance where it lines up: the study is done, and macOS was measured. Four choices before it is built. What macOS does, measured: it holds the window for 33 to 34 pt of pointer travel when an edge meets another window's edge or the screen's side. It never pulls a window toward an edge. Holding Option, or dragging fast, passes freely. (1) How much resistance? (a) 32 pt, about macOS's; my pick. (b) 16 pt, lighter. (c) 48 pt, firmer. (2) After it lets go? (a) The window moves on from where it held and the pointer stays ahead of it, as macOS does; my pick. (b) The window jumps back under the pointer at once. (3) What does it line up with? (a) Edges that face each other, same-side edges of windows that already touch, the menu bar and dock's area, and the screen's edges, as macOS; my pick. (b) Also same-side edges of windows that are far apart. (c) The screen's edges only. (4) When resizing by an edge too? (a) Yes, as a second step; my pick. (b) Moving only. All three numbers (the hold, the speed that passes, the gap left between windows) can be changed on a running session, so you can tune them on the laptop afterwards. You can answer with four letters, for example: a a a a. (1: a a a a: as macOS does, as measured; 2: My own four letters, in a note)
+- 2026-12-23T04:35Z answered: option 1 (a a a a: as macOS does, as measured); For 4: Not as a second step, right for the get go.
+- 2026-12-23T04:36Z started
+- 2026-12-23T04:36Z The owner answered, 2026-12-23T04:35Z: option 1, "a a a a: as macOS does, as measured", with the note "For 4: Not as a second step, right for the get go."
+  - So: a hold of about 32 pt; the window moves on from where it held and the pointer stays ahead; facing edges, same-side edges of windows that touch, the usable area and the screen's edges; and resizing by an edge in the same landing as moving.
+  - Stage 2 given to the study's agent, on kit/t451-window-align: the rule for move and for resize, three settings changeable on a running session, checks in the headless check with their measured time. The cases the study left open (reversing during a hold, two outputs, scale 2, tiled windows) are designed in the proposal first and read by the coordinator.
+- 2026-12-23T04:38Z Stage 2 started, on the owner's answer (a a a a, resizing in the same landing). Branch merged with main.
+  - The key in Option's place is Alt; the compositor's own bindings are Ctrl+Logo and Ctrl+Alt+F1..F12, so it collides with none. Told the coordinator.
+  - My choices for the cases the study left open sent to the coordinator; building the main path meanwhile.

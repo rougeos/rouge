@@ -337,6 +337,9 @@ pub struct Comp {
     pub painter: crate::painter::Painter,
     /// rouge_window_shape_v1's global (shape.rs).
     pub shape_global: crate::shape::ShapeGlobal,
+    /// rouge_material_v1's global (material.rs), and whether materials are
+    /// drawn.
+    pub material_global: crate::material::MaterialGlobal,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     /// The desktop's rounded corners (corners.rs): off until set.
@@ -396,6 +399,7 @@ impl Comp {
         // The painter's protocol: the shell's processes only (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
+        let material_global = crate::material::MaterialGlobal::new(&dh, true);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -500,6 +504,7 @@ impl Comp {
             failure: None,
             painter,
             shape_global,
+            material_global,
             frame_draws: Default::default(),
             desktop_corners: Default::default(),
             feed: Default::default(),
@@ -894,8 +899,12 @@ impl Comp {
         (out.w, out.h.saturating_sub(bar).max(1)).into()
     }
 
-    /// The output in the popup's parent's coordinates. The popup's offsets
-    /// are the client's numbers: the sums saturate rather than overflow.
+    /// Where a popup is kept, in its parent's coordinates: a window's within
+    /// the usable area (the output less the reserving pieces, as windows are
+    /// placed), so that a menu slides or flips off the bar and the dock rather
+    /// than under them, as a menu does on macOS; a layer surface's (the bar's
+    /// own menus) within the whole output. The popup's offsets are the
+    /// client's numbers: the sums saturate rather than overflow.
     pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
         fn sub(a: Point<i32, Logical>, b: Point<i32, Logical>) -> Point<i32, Logical> {
             (a.x.saturating_sub(b.x), a.y.saturating_sub(b.y)).into()
@@ -904,11 +913,11 @@ impl Comp {
             (popup.x.saturating_add(root.x), popup.y.saturating_add(root.y)).into()
         }
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
-        let out = self.output_rect();
-        let mut target = out;
+        let mut target = self.output_rect();
         if let Some(window) = self.window_for_surface(&root)
             && let Some(geo) = self.space.element_geometry(&window)
         {
+            target = self.usable_rect();
             target.loc = sub(target.loc, add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
         } else {
             let map = layer_map_for_output(&self.output);

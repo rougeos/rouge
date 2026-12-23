@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:25Z
+updated: 2026-12-23T04:28Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
 
 ## Done when
 
-- [ ] A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
+- [x] A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
 - [ ] The owner has seen a real window whose chrome shows the wallpaper through, and said whether it is right
-- [ ] Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask
+- [x] Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask
 
 ## Log
 
@@ -331,3 +331,39 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-23T03:25Z App half: the renderer pin moved to pin-2026-12-23a (b6b84cf9, the coordinator's commit of host-opaque-region on the fork; its diff from 03710ffd matches the proposed patch line for line).
   - c02bc5d92 on kit/t530-material-app, on top of the merge 59798acae, pushed with [skip ci]. Cargo.toml and the lock name the new revision; the patch file leaves proposed/ with its row updated.
   - Remote job 20261223-032526-a195 (release only, CARGO_INCREMENTAL=0, kit's target, outputs removed at the end): the compositor's materials step, the backend's unit cases and clippy, and the behaviour parts material, shape and windows against our compositor.
+- 2026-12-23T03:32Z The coordinator, 2026-12-23: the compositor's half landed on main as 3cc024bd (one signed commit, 17 files, 5,228 lines added), from 68a09c3f on hosted compositor run 51236897046 read by the coordinator.
+  - The run: four compositor parts and the touchpad green, 2,679 passes, 0 failed, 0 panics, no failed stage; the materials step 0 failed on both painters, 33 s each.
+  - The worst case the check records, on a hosted runner: 32 thin full-width materials each blurred every frame take a whole frame of 36 ms on the CPU painter and 168 ms on OpenGL ES over software GL. No real-GPU figure yet.
+  - Both outside readers read the cut before it landed; the six fixes from their reading are in it. What is left is T608.
+  - Next: the framework's half (the window prop and the style variant), on the renderer fork's new pin, which holds the opaque-region patch the coordinator read and pushed.
+- 2026-12-23T03:32Z checked: A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
+- 2026-12-23T03:32Z checked: Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask
+- 2026-12-23T03:34Z App half, job 20261223-032526-a195 (c02bc5d92, pin-2026-12-23a): built; the compositor's materials step 114 passed, 0 failed; backend unit cases 24 passed.
+  - clippy exit 101, all five findings in kit-core files the half does not touch (paragraph.rs, picture.rs, style/values.rs, template.rs), under the remote's newer toolchain; the job now lints backend-rune alone (--no-deps).
+  - material: 8 failures, all the check's own. drawn read the stats key seen, which the cut replaced by admitted. divided occludes asked for seen 0, which the cut's one-rectangle cover rule never gives a window behind another (a window's opaque region leaves its corners out). jump: the panel lay over the divided frame's opaque surface, so it showed the frame (white), and the frame count was read as a number from what is a frame log.
+  - Merged origin/main (the compositor half, 3cc024bd) into the app half: 9e428c25a. Fixes in 97895deac: drawn reads admitted; divided checks the window behind costs no blur while hidden; jump has its own root with the panel beside opaque parts; changes.md entry under 2026-12-23. The app half changes no file under desktop/.
+  - Job 20261223-033425-39e9 on 97895deac.
+- 2026-12-23T03:42Z App half job 20261223-033425-39e9 on 97895deac (the merge of main with the compositor half, pin-2026-12-23a):
+  - The compositor's materials step 114 passed, 0 failed, 0 panics; the backend's unit cases 24 passed.
+  - Behaviour parts material, shape and windows: exit 0. Material 29 of 29 at both scales, jump included (no stale pixel in 78 and 18 sampled pictures).
+  - clippy on backend-rune alone: exit 101, five findings, every one on lines main has as they are (scroll_record.rs, drags.rs, bus.rs, follow.rs, inspect.rs:182), from the remote's newer toolchain; the half's own lines have none. Kit's workflow runs no clippy.
+- 2026-12-23T03:42Z The coordinator, 2026-12-23: the app half is on its hosted run (kit/t530-material-app at 97895dea, both architectures and macOS), on the fork's pin-2026-12-23a.
+  - On the build machine, on that head: the compositor's materials step 114 of 114, the backend's unit cases 24 of 24, and the material part 29 of 29 at scales 1 and 2. Its first job had 8 failures, all in the check itself (a statistic the landed compositor no longer reports; a test layout with the panel over an opaque frame).
+  - What it changes for every app: on our compositor an app window's frame is translucent where the blur is offered, and opaque as today elsewhere.
+  - Two limits found: a window hidden exactly behind another keeps its blur's picture (2.9 MB at scale 1, 11.7 MB at scale 2), since a window's opaque region leaves its corners out (T608); an element marked as the window's material shows the blur only where nothing opaque of the window lies under it (in changes.md).
+  - Five lint findings on lines that are main's, under the build machine's newer toolchain; left for the next organization review.
+  - The question for the owner on apps that are not ours is on T609, reworded: our own apps are sandboxed too and keep the blur.
+- 2026-12-23T04:09Z App half, kit run 51240118790 on 97895deac failed (read by the coordinator), two faults of the branch's:
+  - windowFrame.tsx's unified variant held two utilities on one line; now one a line, as the file's other variants.
+  - tasks.title-bar-window-reported compares the whole window report, which now carries material (null on the session's compositor). It belongs in the report: the Tasks check expects material null, and backend.md's description of the report names it. No other check compares a whole window report.
+  - b90cb0d3f, pushed with [skip ci]. Job 20261223-040945-6770: npm test for the workspace, the Tasks check, and the material part.
+- 2026-12-23T04:27Z App half job 20261223-040945-6770 on b90cb0d3f: the Tasks check 118 passed, 0 failed (title-bar-window-reported among them); the material part 29 of 29.
+  - npm test failed on one Files test, 'Linux byte names retain selection...'. It fails on main as well, on the remote machine (job 20261223-041404-1d25 at 6318c8ab): the slot's folder is a Mac-backed virtiofs mount, where the two undecodable names collapse into one (EEXIST at mkdir). Not the branch's: it touches nothing under apps/.
+- 2026-12-23T04:27Z The app half's run 51240118790 on 97895dea failed on two faults of the branch, read by the coordinator: the window frame's unified variant held two utilities on one line (the component-structure test), and the Tasks check compares the whole window report, which gained a material field.
+  - Fixed at b90cb0d3: one utility a line; the field kept in the report and the check's expected report and the backend's docs updated; no other check compares a whole report.
+  - On the build machine: the Tasks check 118 passed, the material part 29 of 29.
+  - One Files test fails there, on main as well: the slot's shared mount does not keep file names that are not valid UTF-8. Not the branch's; noted in the remote machine's docs.
+  - The full hosted run started again on b90cb0d3 (Linux on both architectures and macOS).
+- 2026-12-23T04:28Z The coordinator started the app half's full hosted run (ci all) on b90cb0d3f; nothing is pushed while it runs.
+  - The changes.md entry is in its final wording, as lists, dated 2026-12-23: a local commit, 9b99e0ad1, not pushed.
+  - It adds that the window is told when the compositor turns its blur off, and that the inspect report's window gains material.

@@ -5,7 +5,51 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+
+## Building with a proposed patch
+
+A proposed patch is checked before it is carried: kit is built against the fork at its pin with
+the patch applied, on the remote build machine (`docs/remote.md`), with nothing changed in
+`Cargo.toml`. The lines below go in a `remote run BRANCH -- '...'` command, which runs from
+`kit/`. They were first used for T444's held input and written down in T535.
+
+```sh
+set -e
+R=$PWD/../build/rune-proposed
+PIN=pin-2026-12-22m   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+[ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
+git -C $R fetch -q --depth 1 origin tag $PIN
+git -C $R checkout -q -f $PIN
+git -C $R clean -fdq
+git -C $R apply $PWD/patches/rune/proposed/NAME.patch
+C=$PWD/../build/rune-proposed.toml
+{ echo '[patch."https://github.com/rougeos/rune"]'
+  for c in rune rune-core rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
+           rune-present rune-render-core rune-render-fx rune-text rune-transfer; do
+    echo "$c = { path = \"$R/crates/$c\" }"; done; } > $C
+CARGO_BUILD_JOBS=6 cargo build -q --release -p kit-node-host --config $C > ../build/rune-proposed.log 2>&1 \
+  || { grep -E "^error" -A 14 ../build/rune-proposed.log | head -120; exit 1; }
+mkdir -p target/addon && cp target/release/libkit_node_host.so target/addon/kit_node_host.node.new \
+  && mv -f target/addon/kit_node_host.node.new target/addon/kit_node_host.node
+```
+
+What to know:
+
+- The list names every crate of the fork that kit depends on directly (each `rune…` line of a
+  `Cargo.toml` under `kit/` with the fork's `git`). Leave one out and cargo builds two copies of
+  the shared types and fails on mismatched types. The fork's other crates follow from these by
+  their own paths. Check the list against kit's `Cargo.toml` files at your pin.
+- Check out the tag the pin names, fetched at depth 1, then `checkout -f` and `clean -fdq`, so
+  that a patch an earlier run applied in the same slot is gone. Find the tag with `git tag
+  --points-at <rev>` in a clone of the fork.
+- A run may get either slot, and a clone in one slot is not seen from the other: the `[ -d … ] ||`
+  guard clones once in each.
+- The config file goes to that one build with `--config FILE`. Never write it into
+  `kit/.cargo/config.toml`: a later plain build in that slot would still use the patched fork.
+- The tests load the native module from `target/addon`: copy it there after the build.
+- A feature of ours that is off by default and needs the patch is named on the same build:
+  `--features kit-backend-rune/NAME`.
 
 ## Moving to a newer upstream
 

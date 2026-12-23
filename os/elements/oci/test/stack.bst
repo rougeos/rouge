@@ -34,6 +34,10 @@ depends:
 # The skeleton of a service (task T213, os/docs/service.md): in the
 # TEST/dev image only; never in a product image (os/files/product-absent).
 - services/example/example.bst
+# Hardware-agnostic speaker protection service (T316, T324 stage C1a):
+# TEST/dev image only until reviewed and binary size is weighed
+# (os/files/product-absent).
+- services/audio-dsp/audio-dsp.bst
 # The framework's native module and fonts (task T257, stage 1), built
 # without the renderer's spell checking (the owner's open licence question):
 # TEST/dev image only, never in a product image (the lint job checks).

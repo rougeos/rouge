@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+//! `rouge-audio-dsp` CLI & Speaker Protection Service Entrypoint (Stage C1a).
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use rouge_audio_dsp::profiles::{load_profiles, match_profile, read_system_machine_ids};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode { Run, CheckProfile, Help }
+
+fn parse_args() -> Result<(Mode, Option<PathBuf>), String> {
+    let (mut mode, mut dir) = (Mode::Run, None);
+    let mut args = std::env::args_os().skip(1);
+    while let Some(raw) = args.next() {
+        match raw.to_str().ok_or("invalid non-UTF-8 argument")? {
+            "-h" | "--help" => return Ok((Mode::Help, None)),
+            "--check-profile" => mode = Mode::CheckProfile,
+            "--profiles-dir" => {
+                let p = args.next().ok_or("--profiles-dir requires a path")?;
+                let s = p.to_str().ok_or("invalid non-UTF-8 path for --profiles-dir")?;
+                if s.is_empty() { return Err("--profiles-dir path must not be empty".into()); }
+                dir = Some(PathBuf::from(s));
+            }
+            other => return Err(format!("unknown option '{other}'")),
+        }
+    }
+    Ok((mode, dir))
+}
+
+fn main() -> ExitCode {
+    let (mode, profiles_dir) = match parse_args() {
+        Ok(c) => c,
+        Err(e) => { eprintln!("rouge-audio-dsp: {e}"); return ExitCode::from(2); }
+    };
+    if mode == Mode::Help {
+        println!("Usage: rouge-audio-dsp [--profiles-dir PATH] [--check-profile] [-h|--help]");
+        return ExitCode::SUCCESS;
+    }
+    let profiles = match load_profiles(profiles_dir.as_deref()) {
+        Ok(p) => p,
+        Err(e) => { eprintln!("rouge-audio-dsp: {e}"); return ExitCode::FAILURE; }
+    };
+    // I7: Exit 0 ONLY when machine identity was successfully read and no profile matches.
+    let machine_ids = match read_system_machine_ids() {
+        Ok(ids) => ids,
+        Err(e) => { eprintln!("rouge-audio-dsp: {e}"); return ExitCode::FAILURE; }
+    };
+    let matched = match match_profile(&profiles, &machine_ids) {
+        Ok(m) => m,
+        Err(e) => { eprintln!("rouge-audio-dsp: {e}"); return ExitCode::FAILURE; }
+    };
+    if mode == Mode::CheckProfile {
+        match matched {
+            Some(p) => println!("matched={} guard={}", p.id, p.kernel_guard.kind_str()),
+            None => println!("none"),
+        }
+        return ExitCode::SUCCESS;
+    }
+    let Some(profile) = matched else {
+        eprintln!("rouge-audio-dsp: no matching speaker protection profile for this machine; exiting");
+        return ExitCode::SUCCESS;
+    };
+
+    #[cfg(all(target_os = "linux", target_env = "gnu", target_endian = "little", target_pointer_width = "64", any(target_arch = "x86_64", target_arch = "aarch64")))]
+    {
+        match rouge_audio_dsp::alsa::linux::run_alsa_volume_lock_service(profile) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => { eprintln!("rouge-audio-dsp: {e}"); ExitCode::FAILURE }
+        }
+    }
+    #[cfg(not(all(target_os = "linux", target_env = "gnu", target_endian = "little", target_pointer_width = "64", any(target_arch = "x86_64", target_arch = "aarch64"))))]
+    {
+        eprintln!("rouge-audio-dsp: profile {} requires Linux x86_64/aarch64 glibc backend", profile.id);
+        ExitCode::FAILURE
+    }
+}

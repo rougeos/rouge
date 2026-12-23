@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:19Z
+updated: 2026-12-23T04:44Z
 ---
 
 ## Goal
@@ -392,3 +392,44 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T02:55Z The coordinator, 2026-12-23: a fourth hosted run is started on 53d30d3e (main merged, with the popup keyboard fix): the build-guard test accepts the checks' added feature; the two known marks and the second presses are gone, the part passing in 30 s at 2 and at 4 processors on the build machine by the agent.
   - macOS: the popup's line was unjudged because the helper found no window of ours under the trigger's point, after 26 presses at that same point had worked; our window lost the keyboard about then. The run before could not say why, so the helper now prints every window on screen when that happens. The macOS step took 33.7 s of the job's 7 m 13 s (the install 5 s, the bundle under 1 s, the check about 28 s).
 - 2026-12-23T03:19Z Hosted run 51232652458 on 53d30d3eb is in progress (started 02:55Z). The coordinator reads it; I wait for its word and do not push.
+- 2026-12-23T03:30Z Hosted run 51232652458, macOS job: the new evidence shows our window minimized.
+  - It was off screen with its frame unchanged, the app alive and frontmost, and key lost 0.93 s after the outside step's press.
+  - Cause: the check opens the window without its title bar, so macOS's three buttons lie over the content's top left, and the press on the test app's first button (behind, centered about 44,23 under a 44-point bar) hit the minimize button.
+  - Fix 5ab07a22e (local, not pushed while the run goes on): the check's points avoid the buttons' rects, read from the inspect window report. The outside line records the point and the rects.
+- 2026-12-23T03:38Z The coordinator, 2026-12-23: hosted run 51232652458 on 53d30d3eb read: both architectures green, 0 FAIL, no failed stage; every popup line passes on Linux with no known mark left.
+  - Measured there, on software rendering: a menu in a surface of its own shows its first frame 37 ms after the press (20 ms for a menu in the window), and 388 kB more memory while open.
+  - On macOS one line is unjudged, and the agent found why: the check pressed the window's own minimize button. Its fix is written and no run has seen it.
+  - Not landed yet: the branch also changes the compositor (a window's popup is kept in the usable area, so a menu slides below the bar), and no compositor run has seen that. One last round: main merged, the fix pushed, a job on the build machine, then both workflows on that head.
+  - The coordinator's rule for the round: landed behind its switch if Linux is green on both workflows; a macOS line unjudged for a new reason becomes its own task and does not hold it; a failure holds it.
+  - The OS coordinator was told the workflow change and its time (one step of 34 to 40 s in the macOS job) and has no objection.
+- 2026-12-23T03:40Z The coordinator read hosted run 51232652458 (#3536).
+  - Both architectures green, 0 FAIL, and every os.surface line passes on arm64 with no KNOWN.
+  - On macOS, os.mac.window was UNJUDGED; my reading (the press hit the window's own minimize button) is confirmed.
+  - Merged origin/main (the blur's compositor half 3cc024bd, T584 step 2, T555) with no conflict. Pushed head c4c1ec81f with [skip ci]; it carries the macOS fix 5ab07a22e.
+  - Waiting from now on remote run 20261223-034036-aae9 on the merged tree:
+  - the compositor's unit cases and clippy;
+  - the headless check's shell, popup and desktop steps on both painters;
+  - the overlay-surfaces part at 2 and 4 CPUs.
+- 2026-12-23T03:48Z Remote run 20261223-034036-aae9 on c4c1ec81f (merged main) passed:
+  - compositor unit cases 133 of 133, and clippy -D warnings clean;
+  - headless check (shell, popup_grabs, popup_keyboard, focus_after_menu, desktop_press, desktop_corners) 0 failed on pixman and gles, the T535 line passing on both;
+  - the overlay-surfaces part 44 PASS at 2 CPUs (29.6 s) and at 4 CPUs (29.4 s);
+  - packages/cli 41 of 41.
+  - Reported the head to the coordinator, who starts the kit and desktop workflows on it.
+- 2026-12-23T03:52Z The coordinator started both workflows on c4c1ec81f: kit (both architectures and macOS) and desktop. I wait for its word and push nothing meanwhile.
+- 2026-12-23T04:04Z Kit run 51241241935, macOS job: the new guard confirmed the cause with numbers and stopped before pressing.
+  - 'behind' spans x 12 to 70.6, and the window's buttons span x 16 to 70 and y 15 to 31; behind's center (41.3, 24) is on the minimize button.
+  - Opens 20 of 20, escape, inside, keys, hover and press pass.
+  - Proposed to the coordinator: move Behind after Longer and Wider in the test app's top row. One line; its own task or after the landing, as ruled.
+- 2026-12-23T04:05Z The coordinator, 2026-12-23: compositor run 51241245785 on the merged head c4c1ec81 read: parts 1 to 4 with 642, 538, 766 and 735 passes, the touchpad 30, no failure, no panic, no failed stage; the new line (a window's popup that would reach over the bar slides below it) passes on both painters.
+  - The kit run's macOS job, as the agent read it: the menu's own lines pass; os.mac.window is not judged, the guard having refused a press that would land on the window's buttons. That is the line said not to hold the landing; its fix (the pressed control moved clear of the buttons) opens the next step's branch.
+  - The kit run's Linux jobs are still going; the landing waits for them.
+- 2026-12-23T04:31Z Kit run 51241241935 on c4c1ec81 read by the coordinator, every job and its lines: Linux green on both architectures, 0 FAIL, no failed stage.
+  - The popup lines pass on Linux under our compositor (os.surface.bound, opens 5 of 5, reactivated); behaviour-2 on x86_64 prints its 34 expected unjudged lines.
+  - macOS: the in-window lines pass (opens 20 of 20, escape, keys, hover, press); the popup half is NOT judged there: os.mac.window prints unjudged, 'no point of behind clear of the window's buttons', a fault of the check. So on macOS the menus in a surface of their own are still shown by no hosted run.
+  - Not landed yet: main changed the compositor since the branch's base (T588), three files in common. It merges cleanly, but no run has seen the merged compositor; the agent merges main and a desktop run on the merged head comes first.
+- 2026-12-23T04:31Z Merged origin/main (223c6852b, T588's compositor changes) with no conflict and pushed head 47356ccd0 with [skip ci], per the coordinator (#3602). The coordinator starts the desktop run on it; kit/t535-built-in waits for the landed commit.
+- 2026-12-23T04:44Z Landed on main as 5e019449, behind its switch (off): menus in a surface of their own, the compositor sliding a popup below the bar, the overlay-surfaces part and the macOS step.
+  - Read by the coordinator before landing: kit run 51241241935 (Linux green on both architectures) and desktop run 51247780337 on the merge with main (green: four compositor parts, 2,682 passes, 0 failed, one frame-time line unjudged on a loaded runner).
+  - Not shown by any hosted run: the popup half on macOS (the check's own fault). It is the first item of the next branch, kit/t535-built-in.
+  - The OS and apps coordinators are told.
