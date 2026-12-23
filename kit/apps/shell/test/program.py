@@ -13,12 +13,15 @@ part), under the headless session's compositor (sway), a tiled window under the 
   it, and the window under it does not move; it is whole again once it no longer throws;
 - an error in a timer: one line, and the process and the bar go on.
 
-As it ships (dist/app.mjs), under our compositor, started by it, with a window maximized under the
-bar and one that floats:
+Under our compositor, started by it, with a window maximized under the bar and one that floats:
 
-- killed, it is started again and the bar is back; neither window moved or changed size meanwhile
-  (read every 10 ms). The time from the kill to the bar on screen is in the line; its bound is
-  wide, as a shared runner's time proves little: under a second is held on the test PC.
+- as it ships (dist/app.mjs), killed: it is started again and the bar is back; neither window moved
+  or changed size meanwhile
+  (read with each picture, every few tens of ms). The time from the kill to the bar on screen is
+  in the line; its bound is wide, as a shared runner's time proves little: under a second is
+  held on the test PC;
+- the test build, its JavaScript thread ended: the process ends by itself, with status 1, and the
+  same follows.
 
 Our compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one that half prints UNJUDGED, except on arm64 in the
@@ -91,8 +94,8 @@ def with_faults():
         end = time.time() + 2.5
         while time.time() < end:
             ys.append(window_rect(w.p.pid)["y"])
-            children = bar.tree()["children"]
-            if [c.get("label") for c in children] == ["menu-bar"] and not children[0].get("children"):
+            tree = bar.tree()
+            if [c.get("label") for c in tree["children"]] == ["menu-bar"] and find(tree, "menu-bar-system") is None:
                 empty += 1
             time.sleep(0.05)
         say()
@@ -115,17 +118,19 @@ def with_faults():
         shutil.rmtree(work, ignore_errors=True)
 
 
-def killed_on_ours():
+def back_on_ours(ends, bundle):
+    """The program ended under our compositor: `killed`, or by its `thread` ending."""
     work = tempfile.mkdtemp(prefix="kit-shell-", dir="/tmp")
     name = "desktop"
-    env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1", KIT_SYSTEM_HELPER="/nonexistent")
+    state = os.path.join(work, "state.json")
+    env = dict(os.environ, XDG_RUNTIME_DIR=work, ROUGE_COMPOSITOR_TEST_INPUT="1", KIT_SYSTEM_HELPER="/nonexistent", FAULTS_STATE=state)
     env.setdefault("KIT_ADDON", os.path.join(KIT, "target", "addon", "kit_node_host.node"))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
     log_path = os.path.join(work, "compositor.log")
     log = open(log_path, "w")
     comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", "1200x800", "--scale", "1", "--renderer", "pixman", "--socket", name, "--control",
-                             "--no-shell-folders", "--shell-reserving", f"{NODE} {CLI} start --app {SHELL} --bundle {BUNDLE}"],
+                             "--no-shell-folders", "--shell-reserving", f"{NODE} {CLI} start --app {SHELL} --bundle {bundle}"],
                             cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(work, name + ".control")
     ours = {"XDG_RUNTIME_DIR": work, "WAYLAND_DISPLAY": name}
@@ -133,13 +138,14 @@ def killed_on_ours():
     opened = []
     try:
         if not wait_for(lambda: os.path.exists(ctl), 15):
-            check("program.ours.start", False, {"log": text()[-1500:]})
+            check(f"program.ours.start.{ends}", False, {"log": text()[-1500:]})
             return
         started = lambda: [int(p) for p in re.findall(r"started \(pid (\d+)\)", text())]
 
         def is_bar_drawn():
             """Black between the bar's mark and its middle, which the desktop behind it is not."""
-            return near(pixel(png_rows(ask(ctl, {"cmd": "picture"})["png"]), 200, HEIGHT // 2)[:3], (0, 0, 0), 8)
+            row = HEIGHT // 2
+            return near(pixel(png_rows(ask(ctl, {"cmd": "picture"})["png"], row + 1), 200, row), (0, 0, 0), 8)
 
         def places():
             return {x["id"]: [x["x"], x["y"], x["width"], x["height"], x["maximized"]] for x in ask(ctl, {"cmd": "windows"})["windows"] if x["mapped"]}
@@ -159,29 +165,34 @@ def killed_on_ours():
         time.sleep(0.5)
         before = places()
         if not (shown and before[id][4] and before[id][1] >= HEIGHT and len(before) == 2):
-            check("program.ours.start", False, {"bar_drawn": shown, "windows": before, "log": text()[-1500:]})
+            check(f"program.ours.start.{ends}", False, {"bar_drawn": shown, "windows": before, "log": text()[-1500:]})
             return
 
-        pid = started()[-1]
         t0 = time.monotonic()
-        os.kill(pid, signal.SIGKILL)
-        seen, gone, back_ms = [], False, None
-        while time.monotonic() - t0 < BACK_S:
+        if ends == "killed":
+            os.kill(started()[-1], signal.SIGKILL)
+        else:
+            with open(state, "w") as f:
+                f.write('{"exit": 1}')
+        seen, gone_ms, back_ms, reads = [], None, None, 0
+        while back_ms is None and time.monotonic() - t0 < BACK_S:
             now = places()
             if now != before and now not in seen:
                 seen.append(now)
-            if len(started()) > 1:
-                drawn = is_bar_drawn()
-                if drawn:
-                    back_ms = round((time.monotonic() - t0) * 1000)
-                    break
-            else:
-                gone = gone or not is_bar_drawn()
+            drawn, at = is_bar_drawn(), round((time.monotonic() - t0) * 1000)
+            reads += 1
+            if gone_ms is None and not drawn:
+                gone_ms = at
+            elif gone_ms is not None and drawn:
+                back_ms = at
             time.sleep(0.01)
         time.sleep(0.5)
         after = places()
-        check("program.killed-is-back-and-no-window-moved", back_ms is not None and gone and not seen and after == before,
-              {"back_ms": back_ms, "seen_gone": gone, "windows": before, "seen_elsewhere": seen[:3], "after": after if after != before else "the same"})
+        # The compositor's line for the end: the status, and the last thing the program said.
+        why = next((l[l.index("ended ("):] for l in text().splitlines() if "ended (" in l), "")
+        says = ["signal: 9"] if ends == "killed" else ["exit status: 1", "the app's JavaScript thread has stopped"]
+        check(f"program.back-and-no-window-moved.{ends}", back_ms is not None and len(started()) == 2 and all(s in why for s in says) and not seen and after == before,
+              {"why": why[:200], "gone_ms": gone_ms, "back_ms": back_ms, "reads": reads, "starts": len(started()), "windows": before, "seen_elsewhere": seen[:3], "after": after if after != before else "the same"})
     finally:
         for w in opened:
             w.stop()
@@ -193,7 +204,7 @@ def killed_on_ours():
         log.close()
         saved = os.path.join(KIT, "tests", "results", "desktop-program")
         os.makedirs(saved, exist_ok=True)
-        shutil.copy(log_path, os.path.join(saved, "compositor.log"))
+        shutil.copy(log_path, os.path.join(saved, f"compositor-{ends}.log"))
         shutil.rmtree(work, ignore_errors=True)
 
 
@@ -204,7 +215,8 @@ def main():
             return len(failures)
     with_faults()
     if os.access(COMPOSITOR, os.X_OK):
-        killed_on_ours()
+        back_on_ours("killed", BUNDLE)
+        back_on_ours("thread", FAULTS)
     elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
         check("program.ours.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
     else:

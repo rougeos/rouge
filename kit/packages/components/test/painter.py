@@ -89,8 +89,9 @@ def ask(path, req, timeout=10):
         return answer
 
 
-def png_rows(data):
-    """The compositor's own PNGs: 8-bit RGBA, not interlaced; rows of bytes."""
+def png_rows(data, count=None):
+    """The compositor's own PNGs: 8-bit RGBA, not interlaced; rows of bytes. All of them, or the
+    first `count`: a whole picture takes a good part of a second here."""
     pos, idat, w, h = 8, b"", 0, 0
     while pos < len(data):
         n, kind = struct.unpack(">I4s", data[pos:pos + 8])
@@ -102,7 +103,7 @@ def png_rows(data):
         pos += 12 + n
     raw = zlib.decompress(idat)
     stride, rows, prev = w * 4, [], bytearray(w * 4)
-    for y in range(h):
+    for y in range(h if count is None else min(h, count)):
         f, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
         for i in range(stride):
             a = line[i - 4] if i >= 4 else 0

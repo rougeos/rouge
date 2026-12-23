@@ -4,6 +4,8 @@
 //   {"bar": true}      something in the menu bar's part throws as it draws, for as long
 //   {"second": true}   the same in the second part
 //   {"timer": N}       a new N: an error is thrown from a timer
+//   {"exit": N}        a new N: the program's thread ends, with `process.exit`
+// What the file says as the program starts is not new: started again, it does not end again.
 import { readFileSync } from "node:fs";
 import { useSyncExternalStore, type FC } from "react";
 import { Part, render } from "@rouge-kit/react";
@@ -39,12 +41,16 @@ function read(): Readonly<Record<string, unknown>> {
   }
 }
 
+state = read();
+
 setInterval(() => {
   const next = read();
   if (JSON.stringify(next) === JSON.stringify(state)) return;
   const isNewTimer = next.timer !== state.timer;
+  const isNewExit = next.exit !== state.exit;
   state = next;
   listeners.forEach(listener => listener());
+  if (isNewExit) process.exit(0);
   if (isNewTimer) setTimeout(() => { throw new Error("a timer's error, on purpose"); }, 0);
 }, 50);
 
