@@ -110,10 +110,8 @@ impl StyleTable {
                 named.entry(d.number).or_insert(d);
                 continue;
             }
-            let id = id.to_string();
-            if !self.undefined.contains(&id) {
+            if self.undefined.insert(id.to_string()) {
                 eprintln!("kit: a list's record names the icon {id}, which is not defined: its row shows none");
-                self.undefined.insert(id);
             }
             *field = Value::Null;
         }
