@@ -690,14 +690,19 @@ not run:
   starts with its window. Files ships in the image, not as a Flatpak (D203); its package is a
   test of the step.
 - **A second start while the app is open.** Each start is a sandbox of its own. The second finds
-  the app's name taken, cannot read the process that holds it, and is expected to be refused, so a
-  click on an open app's icon does nothing. This is the framework's to fix before the first real
-  app; the base system's test will run it.
+  the app's name taken, cannot read the process that holds it, and is refused, so a click on an
+  open app's icon does nothing. **This one was run**, in the test image on 2026-12-23: the second
+  start ends with 1 and one line ("held on the session bus by a process that could not be read"),
+  no second window opens, and the open one does not come to the front. It is the framework's to fix
+  before the first real app (T661).
 
 **Seen with the image's own Flatpak (1.18.6, aarch64), by the base system's agent on 2026-12-23:**
 `flatpak build-export` takes the folder the command writes for an app made by `create`. Its icon
 check reads an SVG with no PNG beside it, and refuses one that is not square, so the step refuses
-that too. That the app starts from its package is not shown by this.
+that too. The same package, signed with a test key and installed, starts from its desktop entry's
+command and opens its window in the test image's session. Two things there were not the final ones:
+the framework in the extension was older than the app's bundle, and the platform was a stand-in
+made of the machine's own libraries, not the stock one.
 
 **Missing for a store: the source's catalogue.** `flatpak build-update-repo` reads an app's name,
 description and icon from `files/share/app-info` (a compressed catalogue entry, and PNG icons at 64

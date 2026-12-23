@@ -154,7 +154,7 @@ What the folder holds is in the proposal's
 
 **Not there yet for an installed app:**
 
-- A click on its icon while it is open is expected to do nothing (T661).
+- A click on its icon while it is open does nothing: its window does not come to the front (T661).
 - It always starts with its window, even one that declares `runsWithoutWindow`.
 - It carries no version that a store can show: that comes with publishing.
 
