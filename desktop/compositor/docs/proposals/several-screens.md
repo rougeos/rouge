@@ -1,6 +1,6 @@
 # Several screens
 
-Design for task T985. Nothing here is built. It is the base that T121 (screens do not flash) and
+Design for task T985, accepted by the coordinator on 2026-12-23. Nothing here is built. It is the base that T121 (screens do not flash) and
 T122 (layouts remembered for each monitor) stand on.
 
 The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much as possible like
@@ -96,6 +96,9 @@ names one. The way out of full screen and its quiet time count for the screen wh
   the same size in points on both, so a little soft on the smaller part, until it is moved across.
 - **When it changes screen** it is told, in this order: the new scale, the new room, then one
   configure. Its last picture stays until the new one comes, as at a change of scale today.
+- **A screenshot of the window** is at its own screen's scale: the picture it drew, not the resized
+  one. A screenshot of an area over both screens is at the larger of the two scales, so that no part
+  loses detail. One of everything is a picture for each screen, at its own.
 - **Its frame's pieces** follow the window's scale. Two sets while it spans can come later.
 - **Menus and popups** open and are kept whole on the screen where the press was.
 - **The room and the fitting** (T299, T956) are those of its own screen. A drag asks for no new size:
@@ -133,6 +136,20 @@ What we do about each (E, to be tried before anything is built on it):
    refresh of the new screen at most. Off is done the same way.
 2. Every running screen's scene is handed over, and only while none of them has a flip in flight.
    That costs a running screen one refresh at most, and only on a card short of bandwidth.
+
+**If the call never comes back** (a driver that hangs):
+
+- The compositor never waits for that thread: no lock is shared with it, and nobody joins it. The
+  running screens go on. The connectors are read on that thread too, since reading them can wait for
+  the same lock in the kernel (K).
+- After 10 seconds (E) the new screen is given up: a line in the log with its connector and the time.
+  Apps never heard of it, as it is announced only once lit. No other screen is lit or switched off
+  while the call hangs.
+- If the call does come back later, the connectors are read again, and a screen still there is taken
+  as a new one.
+- **What this cannot cure:** a thread stuck in the kernel cannot be ended. Coming back from another
+  session, or from sleep, sets the running screen's mode too, and may then hang as well. So may the
+  compositor's own end.
 
 The kernel may still hold another screen's flip during a mode change, on some drivers. That is
 Q166's measurement, and what cannot be avoided goes on T121's list.
@@ -173,7 +190,7 @@ them to the next screen that comes.
 and the monitor becomes the main one. Whether the machine then stays awake is question 3.
 
 The owner's D172 asks for the principles of window placement to be agreed before they are built. So
-the return in this section waits for question 2. The first half does not: without it a window would
+the return in this section waits for question 2 (section 10). The first half does not: without it a window would
 be lost.
 
 ## 7. The lock screen on all of them
@@ -211,16 +228,17 @@ Each lands alone. Steps 1 to 3 give a person nothing to choose.
 | --- | --- | --- |
 | 1 | The state of a screen in one struct, `self.output` gone, every function told which screen. One screen, as today. | All of today's checks, unchanged. The same frames and times in `bench_frames`. |
 | 2 | Two or more headless screens that come and go, by a test command: sections 3, 5 and the first half of 6. | A window that animates on the first screen misses no refresh while others come, go and draw slowly. The pointer crosses. No window is lost in a random run of events. |
-| 3 | The real ones: the kernel's notices, the thread that lights a screen, monitors' names. | First, how long the call waits. Then the kernel's virtual card, whose screens can be plugged and unplugged by a file (D, [6]), but which has no real wait and no limit of bandwidth (E). Then the test machine. |
-| 4 | Windows over two scales: section 4. | Pictures of both screens at 1 and 2, and at 1.25 and 2. The count of scales told during a slow drag. |
-| 5 | The return, the lid. After the owner's answers. | Goes and comes back twice, on another connector, with windows moved meanwhile. |
+| 3 | The real ones: the kernel's notices, the thread that lights a screen, monitors' names. | First, how long the call waits. A call made to hang: the first screen goes on, the new one is given up. Then the kernel's virtual card, whose screens can be plugged and unplugged by a file (D, [6]), but which has no real wait and no limit of bandwidth (E). Then the test machine. |
+| 4 | Windows over two scales: section 4. | Pictures of both screens at 1 and 2, and at 1.25 and 2. The count of scales told during a slow drag. A screenshot's size. |
+| 5 | The return, the lid. After the answers of section 10. | Goes and comes back twice, on another connector, with windows moved meanwhile. |
 | 6 | The person's part: arrangement and main screen in Settings, a scale kept for each monitor, the bar on every screen. | With the Settings and shell tasks. |
 
 The lock on all screens lands with the lock itself. Step 1 leaves the place for it: a screen's scene
 is chosen in one function.
 
-Step 1 is large and dull, and it touches files that others work in. It is best done in one go, right
-after a tree has landed.
+Step 1 is large and dull, and it touches files that others work in. It is done in one go right after
+tree E has landed, at an hour the coordinator gives, with the other compositor branches held. Until
+then nothing of it is written.
 
 **On real hardware** the test machine has one screen (D171's record). A second needs a monitor or a
 dummy plug. The kernel can also be told that a connector is in use, which may be enough to measure
@@ -228,8 +246,12 @@ the wait of section 5 on HDMI (E).
 
 ## 10. Questions for the owner
 
+**All three are held** (the coordinator, 2026-12-23). Questions 1 and 2 are asked when step 2 works and
+there is something to see. Question 3 is about sleep, which is the base system's: its coordinator is
+asked first. None of them blocks steps 1 to 4.
+
 1. **Is the menu bar on every screen, or only on the main one?** My pick: on every screen, in step 6.
-   On macOS it is, as it comes (K). Until then only on the main one. The dock stays on one screen.
+   On macOS it is, unless changed (K). Until then only on the main one. The dock stays on one screen.
 2. **When a monitor is unplugged, its windows move to the screen that is left. When it is back, do
    they return by themselves?** My pick: yes, each to its old place, but not one that you have moved
    meanwhile. This is a first principle of D172.
