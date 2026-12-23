@@ -5,8 +5,8 @@ status: in-progress
 owner: Files apps agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:38Z
-blocked: Waiting for Apps review of the unsigned controller and tests. Linux x86_64 and joint landing remain open. T771 retains the actual installed check.
+updated: 2026-12-23T18:43Z
+blocked: Awaiting the joint run and coordinator landing. T771 retains the installed launch check.
 parent: T771
 ---
 
@@ -32,3 +32,7 @@ Keep T771’s design, icons on the screen, real launches, retained data, removal
 - 2026-12-23T18:38Z checked: Use one visible row per listed canonical ID. Distinguish missing, empty, changing and unavailable lists. Cover aliases, identical labels, rename, disappearance, late responses and a built-in app.
 - 2026-12-23T18:38Z checked: Exercise activation, start, refusal, missing app, cancellation, failure and unknown delivery with a controlled host. An uncertain launch must never repeat by itself. A stale action must never start another item.
 - 2026-12-23T18:38Z blocked: Waiting for Apps review of the unsigned controller and tests. Linux x86_64 and joint landing remain open. T771 retains the actual installed check.
+- 2026-12-23T18:39Z Signed d1327390e9148502168c81c1ff92ea6dc55cc9dc on af661f053. Verified the two-file commit against the reviewed patch byte for byte and confirmed its SHA-256. The worktree is clean. No push or workflow started.
+- 2026-12-23T18:39Z blocked: Awaiting the joint run and coordinator landing. T771 retains the installed launch check.
+- 2026-12-23T18:39Z Reviewed the controller and tested cases against the shared Kit source and startApp. Verified the signed patch at d1327390e. Asked Kit to include it after the current run. A disappearing app retires its outstanding reply even when the same ID returns before the next render.
+- 2026-12-23T18:43Z Confirmed a matching patch in kit/base-d at 1e7f0da11. This tree is still being assembled.

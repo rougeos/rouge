@@ -5,8 +5,8 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:13Z
-blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.
+updated: 2026-12-23T18:40Z
+blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 parent: T903
 ---
 
@@ -51,3 +51,5 @@ Kit T514 isolates a reader error from a saved write. Verify Files’ own subscri
 - 2026-12-23T18:08Z Verified 19740e5df is signed, sits on ccbe1f4d7 and matches the approved three-file change. Sent it to Kit for the shared run after T514.
 - 2026-12-23T18:08Z blocked: Waiting for joint native checks with Kit T514 on both Linux architectures.
 - 2026-12-23T18:13Z blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.
+- 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
+- 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.

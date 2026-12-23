@@ -5,8 +5,8 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:34Z
-blocked: Waiting on joint checks and Kit’s integration of common alternate keys. Live mouse behavior in Files remains unverified.
+updated: 2026-12-23T18:43Z
+blocked: Waiting for the shared alternate shortcuts and Kit checks on both Linux targets.
 parent: T117
 ---
 
@@ -30,3 +30,5 @@ Adopt the shared commands from T548 in the existing Files browser. Keep the same
 - 2026-12-23T18:34Z Signed primary only as a27d7f1c2f4928e3784891e404c6a357ff36e8c7 on 3703f545c. The committed diff matches the reviewed patch byte for byte. The alternate is held separately until its dependency lands.
 - 2026-12-23T18:34Z Checked the reviewed patch and signature of a27d7f1c2. The toolbar uses the shared command objects. Sent to Kit for inclusion after T548. The separate Alt arrow bindings need Kit 931768323.
 - 2026-12-23T18:34Z blocked: Waiting on joint checks and Kit’s integration of common alternate keys. Live mouse behavior in Files remains unverified.
+- 2026-12-23T18:43Z Verified that Kit included the reviewed patch at 887430210 in kit/base-d. Kit plans to add the alternate arrows once the shared commands pass their checks.
+- 2026-12-23T18:43Z blocked: Waiting for the shared alternate shortcuts and Kit checks on both Linux targets.

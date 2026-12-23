@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:21Z
-blocked: The change is on kit/joint-c1. Waiting for native checks on both Linux targets.
+updated: 2026-12-23T18:40Z
+blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 parent: T797
 ---
 
@@ -38,3 +38,5 @@ Compare reusing stable rows with sharing a single read for one update. Keep the 
 - 2026-12-23T18:13Z blocked: Waiting for Kit to confirm the shared run and for native checks on both Linux targets.
 - 2026-12-23T18:21Z Compared bec22272c with d2f1246fc on kit/joint-c1. The patch matches. Waiting for the combined run.
 - 2026-12-23T18:21Z blocked: The change is on kit/joint-c1. Waiting for native checks on both Linux targets.
+- 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
+- 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:33Z
-blocked: Waiting for Kit verification on both Linux targets.
+updated: 2026-12-23T18:40Z
+blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 parent: T659
 ---
 
@@ -44,3 +44,5 @@ Preserve the public Open selection rules and the no-check trial. Leave the real 
 - 2026-12-23T18:30Z blocked: Waiting for Kit verification on both Linux targets.
 - 2026-12-23T18:31Z The caller can now distinguish a checked request for Replace from an invalid, interrupted or stale decision. Verified the signature, parent ea6b8ffc4 and reviewed four-file patch in 765bb517a. Sent to Kit for joint verification. T966 rehearses the handoff separately.
 - 2026-12-23T18:33Z The reviewed patch matches 3703f545c on Kit’s joint branch. The new observer is optional and carries no permission. The trial registration remains separate.
+- 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
+- 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.

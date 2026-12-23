@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps measurement agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:25Z
+updated: 2026-12-23T18:43Z
 blocked: Waiting for Kit and OS on the interval check and controlled T853 workloads. The generated check cannot verify a signed-in image.
 parent: T506
 ---
@@ -36,3 +36,4 @@ Only report counts, differences and timing. Keep app identities and private info
 - 2026-12-23T18:25Z Reviewed the controller comparison and Kit’s clock. Each unit is timed at the read. A notification can skip unchanged polls. Memory counts anonymous, kernel and shared memory.
   - Asked OS and Kit how to bound a steady workload on the T853 image. Keep ambiguous intervals inconclusive. The 103 portable checks use generated inputs only.
 - 2026-12-23T18:25Z blocked: Waiting for Kit and OS on the interval check and controlled T853 workloads. The generated check cannot verify a signed-in image.
+- 2026-12-23T18:43Z Kit confirmed the memory fields and proposed a second clock during T853. Asked OS to capture usage_usec for the two units every 100 ms with a monotonic timestamp. Bound the possible CPU rates by readings on either side of each endpoint, accounting for multiple cores and restarted units.

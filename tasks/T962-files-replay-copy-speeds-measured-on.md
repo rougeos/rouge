@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:33Z
-blocked: Waiting for Kit to include the regression test after T955 and check both Linux targets.
+updated: 2026-12-23T18:40Z
+blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 parent: T911
 ---
 
@@ -37,3 +37,5 @@ Check the rates someone would see while copying, including the first update, two
 - 2026-12-23T18:22Z The queue and meter agreed for all 403 observations. The revised traces first showed speed after 1.1 to 1.2 seconds and correctly showed zero during the injected pause. Sent the measurements to Kit. Compared the signed one-file test in 34780bb3e with the reviewed change and sent it for the joint run.
 - 2026-12-23T18:22Z blocked: Waiting for Kit to include the regression test after T955 and check both Linux targets.
 - 2026-12-23T18:33Z Verified the replay patch in Kit’s joint branch at 265994482. The original reviewed change is 34780bb3e.
+- 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
+- 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.

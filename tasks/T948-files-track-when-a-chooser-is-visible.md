@@ -5,8 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:58Z
-blocked: The nonvisual timing replay is complete. Live per-window checks need Kit T949 and T664, with the Save destination reviewed in T659.
+updated: 2026-12-23T18:42Z
 parent: T659
 ---
 
@@ -33,3 +32,7 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 - 2026-12-23T17:54Z checked: Check 499 and 500 ms with a controlled clock. Refuse a held key, a press begun too early and repeat input across refocus. Check the default button, double press and assistive action without delaying Escape or Cancel.
 - 2026-12-23T17:54Z blocked: The nonvisual timing replay is complete. Live per-window checks need Kit T949 and T664, with the Save destination reviewed in T659.
 - 2026-12-23T17:58Z Kit accepted the portal proposal in T935. Shared the replay results and requested input timing details in T949. Kit starts with a stand-in while Files checks Save destinations.
+- 2026-12-23T18:40Z Kit reports that the portal can cut off a long comparison after ten seconds and a final question. The T966 trial reports false as soon as confirmation starts. Rehearse a slow choice while the dialog and Cancel are still available, and set the waiting flag according to the actual dialog lifetime.
+- 2026-12-23T18:40Z unblocked
+- 2026-12-23T18:40Z Replaying slow Open and Save through the reviewed T966 inputs. Comparing early handoff against waiting until the dialog closes, with a separate request still active.
+- 2026-12-23T18:42Z The checked bridge reported false during both slow confirmations. With a prior waiting report and an Alive at confirmation, the modeled portal asked again at ten seconds and ended both at twelve. The 14.9 second replies arrived too late. Keeping the visible dialogs waiting delivered both. The synthetic progress model uses proposed 30 second total and 5 second idle limits. The original Kit revision has a flat 5 second pin limit.

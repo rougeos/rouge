@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:13Z
-blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.
+updated: 2026-12-23T18:40Z
+blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 parent: T659
 ---
 
@@ -63,3 +63,5 @@ Use the shared chooser work in T935 and T936. Keep display filtering separate fr
   - Files supplies a cancellation signal and discards the batch on a new listing, visit or close. The same batch covers every filter in the request. T954 will rerun the chooser with this matcher.
 - 2026-12-23T18:08Z blocked: Waiting for the combined Kit and Files run with T942 on both Linux architectures.
 - 2026-12-23T18:13Z blocked: Kit included the reviewed change in kit/joint-c1. Waiting for the run ID and checks on both Linux targets.
+- 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
+- 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
