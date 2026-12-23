@@ -17,6 +17,7 @@ mod globals;
 mod grips;
 mod grips_show;
 mod idle;
+mod launched;
 mod mode;
 mod grabs;
 mod painter;

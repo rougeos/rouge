@@ -5,6 +5,7 @@ import { constants, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { identifyEntries } from "../src/index.ts";
 
 const made = [];
 after(() => made.forEach((path) => rmSync(path, { recursive: true, force: true })));
@@ -23,6 +24,20 @@ export async function folder(t, parent = tmpdir()) {
     // Hexadecimal: a name need not be text.
     names: () => readdirSync(path, { encoding: "buffer" }).map((n) => n.toString("hex")).sort(),
   };
+}
+
+/** Where a new folder's items have an identity: the temporary folder, or in a container, whose own
+ *  file system gives none, the memory file system. */
+export async function provingPlace() {
+  for (const path of [tmpdir(), "/dev/shm"]) {
+    const handle = await open(path).catch(() => undefined);
+    const own = handle && (await identifyEntries(handle, [])).directory;
+    await handle?.close();
+    if (own?.kind === "identified") {
+      return path;
+    }
+  }
+  return undefined;
 }
 
 export const hex = (...names) => names.map((n) => Buffer.from(n).toString("hex")).sort();

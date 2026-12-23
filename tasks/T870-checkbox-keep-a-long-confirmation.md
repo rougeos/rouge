@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:10Z
+updated: 2026-12-23T16:34Z
 parent: T497
 ---
 
@@ -28,3 +28,11 @@ In the 760 × 560 Onboarding recovery example, a large Checkbox in a 412-point c
 - 2026-12-23T15:00Z Switch wraps too, asked by the coordinator (#6518): ae3a22573. The track stays on the first line. Type and structure checks pass; nothing of it has run yet.
 - 2026-12-23T15:10Z Old against new over every canvas picture of the components, the Tasks app, the prototypes and the examples, light and dark (batch 20261223-145657-c504, before Switch): 720 of 724 the same, byte for byte.
   - The other four are one entry, Control sizes, and differ in one faint pixel each, by 1 to 13 of 255: the end of a one-line Checkbox label. Probably ink that the old label's clipping cut off; the next batch prints that pixel.
+- 2026-12-23T15:50Z Read the second job (20261223-151034-70e6): long labels wrap at each size in a real window, in light and dark, with the box on the first line. In an earlier entry I wrote that pictures were the same "byte for byte": the comparison is pixel for pixel. The new check stopped at its first question and is repaired; it runs again with T860's.
+- 2026-12-23T15:51Z On 41b640796: the check runs in T860's hosted job gh-51373952771, with the change and without it. Waiting for it.
+- 2026-12-23T16:05Z Proved in the hosted job gh-51373952771, on 41b640796, arm64.
+  - With the change, three times over: every check of the labels passes, a click on the last line and Space included.
+  - On main's components the five long labels of the checkbox and the switch fail, as they must (their rows stay one line high). The radio's pass there too: it wrapped before.
+  - One-line labels: the row's height and the mark's place are the same on both, at the three sizes.
+- 2026-12-23T16:08Z Pictures, hosted job gh-51373990802: a one-line label is drawn as before in every picture of the canvas, but for one pixel at its end in "Control sizes" (1 to 13 steps of 255), probably ink that the old clipping cut. Waits for T860's job, then the one hosted run for both.
+- 2026-12-23T16:34Z In the hosted job gh-51380003157 the label's check passes three times over again. The one hosted run for this and T860 is started on 8113aa737, with main merged in.

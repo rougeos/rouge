@@ -1,11 +1,11 @@
 ---
 id: T920
 title: Packaging — Carry the read-only viewer declaration into desktop entries
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:47Z
+updated: 2026-12-23T16:53Z
 parent: T625
 ---
 
@@ -23,3 +23,7 @@ T844 covers the installed grants. This task covers writing the declaration that 
 
 - [ ] A viewer with opens and opensReadOnly set to true produces X-Rouge-OpensReadOnly=true through package and service-files. Check the shipped and trial IDs, accepted kinds and file arguments.
 - [ ] Keep existing editors unchanged. Check invalid declarations against the documented contract, update the app guide and tell Apps and OS which commit to try with T103 and T844.
+
+## Log
+
+- 2026-12-23T16:53Z started

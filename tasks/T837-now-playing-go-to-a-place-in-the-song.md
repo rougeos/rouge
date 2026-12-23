@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:17Z
+updated: 2026-12-23T16:51Z
 ---
 
 ## Goal
@@ -38,3 +38,12 @@ It goes on top of T719, which changes the same files.
 - 2026-12-23T15:05Z The hosted run on the branch's head is green: every arm64 job, and the ten checks of going to a place in the song.
   - The repeats and the ten faults are on the build machine: four rounds of the player's checks passed, the faults are running.
 - 2026-12-23T15:17Z Waits for T825's new reader, whose code it stands on. Its hosted run was green; the repeats passed four times. The faults are done again on the new head.
+- 2026-12-23T16:10Z Merged with T825's rewritten reader and pushed at d0e33b29f. A place that the player took has it read again through the new table of reads.
+  - Its first compile, its checks and its four breaks on purpose are in one hosted job (gh-51377906639).
+- 2026-12-23T16:26Z First compile on the rewritten reader (hosted job gh-51377906639): 56 unit tests, and the player's 89 checks twice, pass.
+  - Three of the four breaks on purpose are caught. The fourth, a place that is not read back, was not: a read still due from the seek before found it by chance. The check waits for quiet first now; run again with T825's next head.
+- 2026-12-23T16:34Z The fourth break was still not caught (hosted job gh-51381461731), and the reason I gave above was not the whole one.
+  - The stand-in player said its state after every call, a place included, and that alone had it read again. A real player says at most that it has moved. The stand-in does the same now; all four breaks run again.
+- 2026-12-23T16:51Z All four breaks on purpose are caught by the check named for each, now that the stand-in player is as quiet as a real one (hosted job gh-51383318787 on 4d93d0538, arm64): a place in any song, a place not read back, a place past the end, every place asked for.
+  - The unit tests and the player's 89 checks pass there, twice.
+  - Left: T825's last change merged in, one full hosted run on that head, the coordinator's reading; then the bar's own progress bar (T555), after the owner's word on its design.

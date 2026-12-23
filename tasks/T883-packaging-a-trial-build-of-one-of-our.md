@@ -1,11 +1,11 @@
 ---
 id: T883
 title: Packaging: a trial build of one of our apps under another id
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:35Z
+updated: 2026-12-23T16:54Z
 ---
 
 ## Goal
@@ -36,3 +36,8 @@ From the base's rule on ids (T527, accepted on 2026-12-23): on Rouge, an app und
   - It shows in the desktop entry, the store's text and the window's own name, and only with --id.
   - All 55 tests pass on the Mac, and the command was run on Files.
   - Files spells out its own data folder; the coordinator tells the apps' side.
+- 2026-12-23T16:54Z done
+
+## Result
+
+On main with 829a6291c. Read by the coordinator: kit run 51380399829 (arm64 and macOS), desktop run 51382890128; the landed tree is the tested one.

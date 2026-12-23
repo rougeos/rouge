@@ -95,7 +95,12 @@ pub fn identify_entries<N: AsRef<OsStr>>(directory: BorrowedFd<'_>, names: impl 
         volume.as_ref().map_err(again)?.identify(&name)
     });
     let entries = entries.collect();
-    Identities { directory: volume.map(|v| v.directory), entries }
+    Identities { directory: volume.map(|v| v.opened), entries }
+}
+
+/// Identifies the item that is open as `file`, whatever its name leads to by now.
+pub fn identify_open(file: BorrowedFd<'_>) -> Result<Identity, IdentityError> {
+    sys::Volume::of(file.as_raw_fd()).map(|v| v.opened)
 }
 
 /// The same reason again, for the next entry.
@@ -169,14 +174,14 @@ mod sys {
     }
 
     pub struct Volume {
-        pub directory: Identity,
+        pub opened: Identity,
         fd: libc::c_int,
         uuid: [u8; 16],
         mount: libc::c_int,
     }
 
     impl Volume {
-        /// The volume the directory `fd` is on, through the mount it was opened by.
+        /// The volume the open item `fd` is on, through the mount it was opened by.
         pub fn of(fd: libc::c_int) -> Result<Volume, IdentityError> {
             let file_system = super::super::sys::file_system(fd).map_err(IdentityError::Other)?;
             if !PROVING.contains(&file_system) {
@@ -184,7 +189,7 @@ mod sys {
             }
             let uuid = uuid(fd, file_system)?;
             let (handle, mount) = handle(fd, c"", libc::AT_EMPTY_PATH).map_err(classify)?;
-            Ok(Volume { directory: identity(&uuid, &handle), fd, uuid, mount })
+            Ok(Volume { opened: identity(&uuid, &handle), fd, uuid, mount })
         }
 
         pub fn identify(&self, name: &CStr) -> Result<Identity, IdentityError> {
@@ -254,26 +259,26 @@ mod sys {
     const KIND: u8 = 2;
 
     pub struct Volume {
-        pub directory: Identity,
+        pub opened: Identity,
         fd: libc::c_int,
         uuid: [u8; 16],
         device: u32,
     }
 
     impl Volume {
-        /// The volume the directory `fd` is on.
+        /// The volume the open item `fd` is on.
         pub fn of(fd: libc::c_int) -> Result<Volume, IdentityError> {
             if !is_apfs(fd).map_err(IdentityError::Other)? {
                 return Err(IdentityError::Unavailable(Unavailable::FileSystem));
             }
             // A volume's attribute is asked for together with `ATTR_VOL_INFO` (getattrlist(2)).
-            let uuid: [u8; 16] = attributes(fd, c".", 0, libc::ATTR_VOL_INFO | libc::ATTR_VOL_UUID).map_err(classify)?;
-            let (device, number) = item(fd, c".").map_err(classify)?;
-            Ok(Volume { directory: identity(&uuid, number), fd, uuid, device })
+            let uuid: [u8; 16] = attributes(fd, None, 0, libc::ATTR_VOL_INFO | libc::ATTR_VOL_UUID).map_err(classify)?;
+            let (device, number) = item(fd, None).map_err(classify)?;
+            Ok(Volume { opened: identity(&uuid, number), fd, uuid, device })
         }
 
         pub fn identify(&self, name: &CStr) -> Result<Identity, IdentityError> {
-            let (device, number) = item(self.fd, name).map_err(classify)?;
+            let (device, number) = item(self.fd, Some(name)).map_err(classify)?;
             if device != self.device {
                 return Err(IdentityError::Unavailable(Unavailable::OtherMount));
             }
@@ -296,9 +301,9 @@ mod sys {
         Ok(name.iter().map(|&c| c as u8).take_while(|&c| c != 0).eq(*b"apfs"))
     }
 
-    /// The device and the number of what `path` leads to, a link at its end not followed.
-    fn item(directory: libc::c_int, path: &CStr) -> io::Result<(u32, u64)> {
-        let both: [u8; 12] = attributes(directory, path, libc::ATTR_CMN_DEVID | libc::ATTR_CMN_FILEID, 0)?;
+    /// The device and the number of what `attributes` is about.
+    fn item(fd: libc::c_int, name: Option<&CStr>) -> io::Result<(u32, u64)> {
+        let both: [u8; 12] = attributes(fd, name, libc::ATTR_CMN_DEVID | libc::ATTR_CMN_FILEID, 0)?;
         let (device, number) = both.split_at(4);
         Ok((u32::from_ne_bytes(device.try_into().expect("4 bytes")), u64::from_ne_bytes(number.try_into().expect("8 bytes"))))
     }
@@ -310,8 +315,9 @@ mod sys {
         bytes: [u8; N],
     }
 
-    /// Attributes of what `path` leads to: `N` bytes, in the order of getattrlist(2).
-    fn attributes<const N: usize>(directory: libc::c_int, path: &CStr, common: libc::attrgroup_t, volume: libc::attrgroup_t) -> io::Result<[u8; N]> {
+    /// Attributes of the open item `fd`, or of its entry `name`, a link not followed: `N` bytes, in
+    /// the order of getattrlist(2).
+    fn attributes<const N: usize>(fd: libc::c_int, name: Option<&CStr>, common: libc::attrgroup_t, volume: libc::attrgroup_t) -> io::Result<[u8; N]> {
         let mut list = libc::attrlist {
             bitmapcount: libc::ATTR_BIT_MAP_COUNT,
             reserved: 0,
@@ -322,17 +328,14 @@ mod sys {
             forkattr: 0,
         };
         let mut answer = Answer { len: 0, bytes: [0; N] };
-        // SAFETY: the path is NUL-terminated; it and the list live through the call, which writes at
+        let (list, bytes, size) = ((&raw mut list).cast(), (&raw mut answer).cast(), size_of::<Answer<N>>());
+        // SAFETY: the name is NUL-terminated; it and the list live through the call, which writes at
         // most the size given to the answer.
         let r = unsafe {
-            libc::getattrlistat(
-                directory,
-                path.as_ptr(),
-                (&raw mut list).cast(),
-                (&raw mut answer).cast(),
-                size_of::<Answer<N>>(),
-                libc::c_ulong::from(libc::FSOPT_NOFOLLOW),
-            )
+            match name {
+                Some(name) => libc::getattrlistat(fd, name.as_ptr(), list, bytes, size, libc::c_ulong::from(libc::FSOPT_NOFOLLOW)),
+                None => libc::fgetattrlist(fd, list, bytes, size, 0),
+            }
         };
         if r != 0 {
             return Err(io::Error::last_os_error());
@@ -348,7 +351,7 @@ mod sys {
     use std::ffi::CStr;
 
     pub struct Volume {
-        pub directory: Identity,
+        pub opened: Identity,
     }
 
     impl Volume {
@@ -430,6 +433,22 @@ mod tests {
             // The folder itself, as itself and as an entry.
             let as_itself = identify_entries(d.as_fd(), [""; 0]).directory.unwrap();
             assert_eq!(known(&s, b"d"), as_itself);
+        }
+    }
+
+    #[test]
+    fn an_open_item_is_identified_whatever_has_its_name() {
+        for v in volumes() {
+            let s = Scratch::within(&v, "open");
+            s.write(b"a", "one");
+            let a = known(&s, b"a");
+            let file = File::open(s.path(b"a")).unwrap();
+            assert_eq!(identify_open(file.as_fd()).unwrap(), a);
+            s.write(b"b", "two");
+            fs::rename(s.path(b"b"), s.path(b"a")).unwrap();
+            assert_eq!(identify_open(file.as_fd()).unwrap(), a, "its name is another's, and it has none");
+            assert_ne!(known(&s, b"a"), a);
+            assert_eq!(identify_open(s.dir().as_fd()).unwrap(), identify_entries(s.dir().as_fd(), [""; 0]).directory.unwrap());
         }
     }
 

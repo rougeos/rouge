@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:31Z
+updated: 2026-12-23T15:41Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page GTK apps at our size
@@ -105,3 +105,5 @@ Lean: 1
   - The scale itself needs no change: it is applied below the call that both of T755's senders use.
   - The two branches conflict in README.md, state.rs and headless-check.py (tried in memory).
 - 2026-12-23T14:31Z Read by the coordinator: desktop run 51354148838 on f79bc5280, 3,235 lines, 0 failed. It waits for the owner's answer alone.
+- 2026-12-23T15:41Z Settled by reading for the merge with T755: the window height that GTK 3's scroll factor uses is still in the app's own points on this branch (only shape.rs turns it into ours), so nothing has to be converted there.
+  - T755 is not on main yet. The branch conflicts with main in the compositor's README and three places of the code and check. That merge is done after the owner's answer, so that it is done once.
