@@ -33,7 +33,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   logLevel: "error",
 });
-const { LiveDb, setDb, useLiveQuery, openSqliteSync } = await import(pathToFileURL(join(dir, "live.mjs")).href);
+const { LiveDb, setDb, tellReaders, useLiveQuery, openSqliteSync } = await import(pathToFileURL(join(dir, "live.mjs")).href);
 
 const ITEMS = "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE other (id INTEGER PRIMARY KEY);";
 const count = (db, table = "items") => db.raw.get(`SELECT count(*) AS n FROM ${table}`).n;
@@ -196,6 +196,24 @@ test("a reader that throws when told of a commit: the write stands, its caller g
   assert.equal(value, "outer");
   assert.equal(lines.filter((l) => l.includes("late reader broke")).length, 1);
   assert.equal(count(db), 2);
+});
+
+test("tellReaders: an app's own readers are told as a query's are (T514)", () => {
+  const told = [];
+  const lines = reported(() => tellReaders(new Set([
+    () => told.push("before"),
+    () => { throw new Error("reader broke"); },
+    () => { throw "no error object"; },
+    () => told.push("after"),
+  ])));
+  assert.deepEqual(told, ["before", "after"]);
+  assert.equal(lines.length, 2, "each exception once");
+  assert.match(lines[0], /reader broke/);
+  assert.match(lines[1], /no error object/);
+
+  // What ends a round without end reaches the caller, and is not reported as well.
+  const overflow = () => overflow();
+  assert.deepEqual(reported(() => assert.throws(() => tellReaders([overflow]), /^RangeError: Maximum call stack size exceeded/)), []);
 });
 
 // Two mistakes in an app make a round of writes that only an exception ends: a component that writes
