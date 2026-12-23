@@ -612,10 +612,10 @@ impl Comp {
         // maximized and fullscreen windows fitted to it (one configure each,
         // bounds included).
         layer_map_for_output(&self.output).arrange();
-        let bounds = self.usable_rect().size;
         let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {
             if let Some(tl) = w.toplevel() {
+                let bounds = self.room_told(tl);
                 tl.with_pending_state(|s| s.bounds = Some(bounds));
             }
         }

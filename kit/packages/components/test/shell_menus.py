@@ -253,7 +253,8 @@ def main():
         check("shell-menus.hidden", all(r["place"] and r["gone"] and r["closed"] and r["keyboard"] and r["again"] and r["then"] and r["picked"] == ["file-one"] for r in rounds),
               rounds)
 
-        started, errors = said("shell-menus: started"), [ln for ln in said("rror") if re.search(r"protocol error|panicked|wl_display", ln)]
+        # The compositor says each start of the bar's process, and starts one again that ends.
+        started, errors = said("` started (pid "), [ln for ln in said("rror") if re.search(r"protocol error|panicked|wl_display", ln)]
         check("shell-menus.alive", len(started) == 1 and not errors and comp.poll() is None, {"started": len(started), "errors": errors[-4:]})
     finally:
         if window:

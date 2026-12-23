@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:44Z
+updated: 2026-12-23T16:18Z
 ---
 
 ## Goal
@@ -145,3 +145,31 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - The renderer's crates have a new digest, 05419290, vendored fresh and compared. The digests of kit/system and the compositor were computed again for real and stand.
   - In the local VM, with the pin's desktop laid over the image: N1, G7, G8, G9, G10 and G12 pass. G8's corrected check read Files' refusal of /usr, exit code 2. G11 fails as expected: that image is older than the picture helper.
   - That run took no first-frame figure. Two trace lines had cut into each other in the journal, which ended the comparison, and G8 passed without it because the figure is only recorded. The reading passes over a cut line now, with unit tests; the group runs once more in the VM to see it measure.
+- 2026-12-23T15:48Z Each mac-vm run's slot holder watches a file of its own now, as the coordinator asked, on the branch and not pushed.
+  - A harness test starts a second run right after a first and expects the first's holder to end. It fails on the old single name and passes now; all 47 harness tests pass.
+- 2026-12-23T16:03Z The first-frame comparison measures in the VM now, and its first figure is not good: the pin's median is 466 ms against main's 209, 2.23 times, over five starts each. Every start of the pin was slower than all of main's.
+  - It is not settled. The pin's starts ranged from 257 to 1,074 ms on a loaded Mac, and its own cold start just before took 239 ms. The earlier trial gave 1.05 times.
+  - The same group runs once more with 20 starts a side, and the sides now take turns at going first. G7, G8, G9, G10 and G12 passed again.
+- 2026-12-23T16:08Z OS coordinator: the pin goes to a full hosted run now, at Kit's a870cf48c, without waiting for Kit's next commit.
+  - On the owner's loaded Mac, Files' first frame came out at 466 ms against 209 for main's (five starts a side, limit 1.10 times). It may be the load. The hosted run measures it on a quiet machine.
+  - Kit names its next commit at about 17:45Z if its run is green. If not by 19:00Z, this pin lands and Kit's work is the one after it.
+- 2026-12-23T16:10Z The full run of the next pin is on: 51377918332, on 2fde57690, pushed once with no job words. It has main merged in and a870cf48 in the eight refs. My measurement on the Mac is out of the queue.
+  - G8 compares Files' first frame with main's over two minutes of starts now, five a side at least and forty at most. It reports each side's values, median and worst, the median of each traced step, and the processor time of a start. Over 1.10 times is written as a finding and does not fail the check.
+  - Files' script, from main's 96c357391 to the pin's a870cf48, by the bundler's own list: 335 to 382 thousand bytes.
+  - Files itself: 24.6 thousand bytes more, of which folderCache.ts 10.3, the new transfer queue 3.4 and windowState.ts 2.6.
+  - The component library: 9.2 more, with Quick Look, the table and the editable cell.
+  - The React renderer: 6.3 more, of which reconciler.ts 4.5.
+  - The file package: 5.0 more, with copying, moving and renaming without replacing.
+- 2026-12-23T16:17Z The full run 51377918332 was lost to a check of ours, found by the coordinator. The licence step of kit/system.bst expected one package of our own, and since the pin kit-system links the library half of kit-artwork.
+  - It expects the two by name now, so a third still fails (2202f1837). The new full run is 51379389958, again with no job words.
+  - The licence steps of all three crate elements were run for real against the pin, without a compile, and pass:
+  - kit-system: 58 crates compiled of 81 vendored, and our two packages.
+  - The renderer: 118 compiled of 274 vendored.
+  - The compositor: 143 vendored, 143 in its lock file.
+  - My VM trial had not gone through these steps. The steps of the five elements that build JavaScript are next.
+- 2026-12-23T16:17Z OS coordinator: Kit's renderer pin is on main at 46d500b7d. The commit with the rest of the day's desktop work comes by 17:45Z, or Kit says that it will not.
+  - Kit knows of nothing between main's pin and this one that adds work before Files' first frame. One change in it takes work away: 177 to 135 ms with 12,000 files, on a runner. So the quiet run's figure decides whether something is wrong.
+- 2026-12-23T16:18Z The other elements at this pin were checked for the same kind of count, by running their own steps on the pinned sources.
+  - Launcher, painter, play set, Files and the delivery test app: every build and install step passes, with only the npm packages the image's build has.
+  - The renderer's and the compositor's licence steps pass, and so do the renderer's four word lists. The module and kit-system link only libraries the extension's list has.
+  - Not checked this way: the compiles themselves, and the framework extension's own steps, since those need the image's Node. The full run does both.

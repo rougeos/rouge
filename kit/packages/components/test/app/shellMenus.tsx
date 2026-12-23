@@ -1,8 +1,8 @@
 // Menus out of a bar of the shell (test/shell_menus.py; T879): a top bar 28 points tall that never
 // takes the keyboard, with a menu bar of two titles and a menu of its own. Each row picked is said
-// on standard error ("shell-menus: picked=VALUE"), and the start once ("shell-menus: started"). The
-// file SHELL_TEST_STATE, read again every 100 ms, takes the bar away (`{"isShown": false}`), with
-// whatever menu is open in it, and brings it back.
+// on standard error ("shell-menus: picked=VALUE"). The file SHELL_TEST_STATE, read again every
+// 100 ms, takes the bar away (`{"isShown": false}`), with whatever menu is open in it, and brings
+// it back.
 import { useEffect, useState, type FC } from "react";
 import { render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -103,5 +103,4 @@ const App: FC = () => {
   ) : null;
 };
 
-say("started");
 render(<App />);
