@@ -57,6 +57,11 @@ def prepare(names, work):
         folder, entry, css, _ = APPS[name]
         subprocess.run([NODE, CLI, "build", "--entry", entry, "--css", css, "--out", bundle_of(name)], cwd=folder, check=True,
                        stdout=subprocess.DEVNULL, timeout=120)
+    # The kernel counts a mapped file as the process's own until it is on the disk: a module built or
+    # copied just before would add its 32 MB to the first readings (T486).
+    module = os.open(os.environ.get("KIT_ADDON") or os.path.join(KIT, "target", "addon", "kit_node_host.node"), os.O_RDONLY)
+    os.fsync(module)
+    os.close(module)
     env = {name: {} for name in names}
     if "tasks" in names:
         folder = os.path.join(work, "tasks")
@@ -86,21 +91,24 @@ def prepare(names, work):
 
 def memory(pid):
     """In kB: the process's private memory, the part in the pools of threads other than the first, how
-    many mappings those have, and what of the process is in huge pages."""
-    private = pools = count = huge = 0
-    in_pool = False
+    many mappings those have, what of the process is in huge pages, and what of our module it counts as
+    the process's own (about 1.3 MB; far more, and it was not on the disk yet)."""
+    private = pools = count = huge = module = 0
+    in_pool = in_module = False
     for line in open(f"/proc/{pid}/smaps"):
         m = re.match(r"([0-9a-f]+)-[0-9a-f]+ (\S+) \S+ \S+ (\d+)\s*(.*)", line)
         if m:
+            in_module = m[4].endswith("kit_node_host.node")
             in_pool = int(m[1], 16) % POOL_BYTES == 0 and m[2] == "rw-p" and m[3] == "0" and not m[4]
             count += in_pool
         elif line.startswith("Private_Dirty:"):
             kb = int(line.split()[1])
             private += kb
             pools += kb if in_pool else 0
+            module += kb if in_module else 0
         elif line.startswith("AnonHugePages:"):
             huge += int(line.split()[1])
-    return {"private": private, "pools": pools, "count": count, "huge": huge}
+    return {"private": private, "pools": pools, "count": count, "huge": huge, "module": module}
 
 
 def start(name, arm, env, args):
