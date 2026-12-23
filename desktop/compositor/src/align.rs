@@ -19,6 +19,9 @@
 //! - **The hold** lasts `hold` points of the pointer's travel past the line.
 //!   It lets go when that is used up, when the pointer's speed is over
 //!   `pass_speed`, or when the key in Option's place (Alt) is held.
+//! - **Only arriving at a line holds.** A pointer that arrives slowly and
+//!   stops on it is held when it goes on; a window that a fast drag leaves
+//!   exactly on a line is where the person put it, and goes on freely.
 //! - **After letting go**, a moved window goes on from the line at the
 //!   pointer's pace and does not catch up: the pointer keeps its lead (the
 //!   slip), as on macOS. Travel back during a hold lets go at once, and what
@@ -860,6 +863,18 @@ mod tests {
             let xs = d.run_x(&sc, 60, 1.0);
             assert_eq!((xs[31 - past], xs[32 - past]), (400, 401), "{past} past: {xs:?}");
         }
+    }
+
+    #[test]
+    fn a_fast_drag_that_stops_on_a_line_goes_on_freely() {
+        let sc = scene(&[r(700, 120, 300, 260)]);
+        let mut d = Drag::new(340, 150);
+        for _ in 0..60 {
+            d.step(&sc, 1.0, 0.0, 1);
+        }
+        assert_eq!((d.frame.loc.x, d.st.is_held(0)), (400, false));
+        d.step(&sc, 0.0, 0.0, 300);
+        assert_eq!(d.run_x(&sc, 40, 1.0), (401..=440).collect::<Vec<_>>());
     }
 
     #[test]
