@@ -115,18 +115,25 @@ impl Backend {
         }
     }
 
-    /// Whether windows' corners are cut in a shader: OpenGL ES, with its
-    /// program compiled (render.rs, `round_program`); never pixman.
-    pub fn round_program(&mut self) -> bool {
+    /// Compile what windows' corners are cut with (render.rs,
+    /// `round_program`): OpenGL ES only; pixman needs none. Not when the
+    /// check asks to go without (headless,
+    /// `ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM=1`).
+    pub fn round_program(&mut self) {
         match self {
-            Backend::Headless(h) => match &mut h.gfx {
-                HeadlessGfx::Gles { renderer, .. } => crate::render::round_program(renderer),
-                HeadlessGfx::Pixman { .. } => false,
-            },
-            Backend::Udev(u) => match &mut u.renderer {
-                ScreenRenderer::Gles(r) => crate::render::round_program(r),
-                ScreenRenderer::Pixman(_) => false,
-            },
+            Backend::Headless(h) => {
+                let without = std::env::var("ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM").as_deref() == Ok("1");
+                match &mut h.gfx {
+                    HeadlessGfx::Gles { .. } if without => tracing::info!("no rounding program (test): windows' corners are cut on the processor"),
+                    HeadlessGfx::Gles { renderer, .. } => crate::render::round_program(renderer),
+                    HeadlessGfx::Pixman { .. } => {}
+                }
+            }
+            Backend::Udev(u) => {
+                if let ScreenRenderer::Gles(r) = &mut u.renderer {
+                    crate::render::round_program(r);
+                }
+            }
         }
     }
 

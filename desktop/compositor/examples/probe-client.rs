@@ -1023,13 +1023,15 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["subsurfaces", n, x, y, w, h] => {
-                // `n` opaque children stacked at one place, one buffer
-                // shared, applied with the parent's commit (synchronized).
+            ["subsurfaces", n, x, y, w, h, rgb @ ..] => {
+                // `n` children stacked at one place, one buffer shared,
+                // applied with the parent's commit (synchronized): opaque
+                // gray, or the color given (AARRGGBB: translucent).
+                let rgb = rgb.first().map_or(0x777777, |v| u32::from_str_radix(v, 16).unwrap());
                 let n: usize = n.parse().unwrap();
                 let (x, y, w, h): (i32, i32, i32, i32) = (x.parse().unwrap(), y.parse().unwrap(), w.parse().unwrap(), h.parse().unwrap());
                 let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
-                let buf = cx.buffer(w, h, 0x777777);
+                let buf = cx.buffer(w, h, rgb);
                 let wn = win.as_mut().unwrap();
                 for _ in 0..n {
                     let s = cx.compositor.create_surface(&cx.qh, ());
