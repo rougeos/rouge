@@ -48,9 +48,9 @@ branch when its run is green.
 
 ## What the jobs run
 
-On `main`, eighteen jobs per run: on each architecture the build and six test jobs (unit and
-pictures in one, conformance, four behaviour shards), on arm64 the behaviour check and our
-compositor's build (below, "Our compositor"), and two macOS jobs (below). On a `kit/` branch, ten:
+On `main`, nineteen jobs per run: on each architecture the build, six test jobs (unit and
+pictures in one, conformance, four behaviour shards) and our compositor's build (below, "Our
+compositor"), on arm64 the behaviour check, and two macOS jobs (below). On a `kit/` branch, ten:
 the arm64 ones, the compositor's build and a few seconds of `plan`, plus the macOS job and the
 x86_64 ones when the branch needs them or asks for them (below, "What runs where"). And, only in a run whose set-up has no prepared image yet, a
 `box image` job per architecture (below). All but the behaviour check and the macOS job run in a
