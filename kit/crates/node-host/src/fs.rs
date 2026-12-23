@@ -517,7 +517,9 @@ pub fn read_trash_record(trash: i32, name: Uint8Array) -> AsyncTask<ReadTrashRec
 /// What a running copy shares with the thread that shows it. Made before the copy and given to it,
 /// for one copy only; one that is dropped, as when its app ends, cancels it.
 #[napi]
-pub struct NativeCopyControl(Arc<CopyControl>);
+pub struct NativeCopyControl {
+    control: Arc<CopyControl>,
+}
 
 /// Where a copy is: `phase` is `preparing`, `copying` or `finalizing`.
 #[napi(object)]
@@ -533,19 +535,19 @@ impl NativeCopyControl {
     #[napi(constructor)]
     #[allow(clippy::new_without_default)]
     pub fn new() -> NativeCopyControl {
-        NativeCopyControl(Arc::new(CopyControl::new()))
+        NativeCopyControl { control: Arc::new(CopyControl::new()) }
     }
 
     /// JavaScript thread: asks the copy to stop; its promise tells how it ended.
     #[napi]
     pub fn cancel(&self) {
-        self.0.cancel();
+        self.control.cancel();
     }
 
     /// JavaScript thread: reads three numbers, and waits for nothing.
     #[napi]
     pub fn progress(&self) -> CopyProgress {
-        let (phase, completed, total) = self.0.progress();
+        let (phase, completed, total) = self.control.progress();
         let phase = match phase {
             CopyPhase::Preparing => "preparing",
             CopyPhase::Copying => "copying",
@@ -558,7 +560,7 @@ impl NativeCopyControl {
 
 impl Drop for NativeCopyControl {
     fn drop(&mut self) {
-        self.0.cancel();
+        self.control.cancel();
     }
 }
 
@@ -624,7 +626,7 @@ pub fn copy_without_replacing<'a>(
 ) -> Result<Object<'a>> {
     let (deferred, promise) = env.create_deferred::<CopyAnswer, _>()?;
     let (source, destination) = (duplicate(from_directory), duplicate(to_directory));
-    let (from, to, control) = (from.to_vec(), to.to_vec(), control.0.clone());
+    let (from, to, control) = (from.to_vec(), to.to_vec(), control.control.clone());
     std::thread::Builder::new()
         .name("kit-copy".into())
         .spawn(move || {
