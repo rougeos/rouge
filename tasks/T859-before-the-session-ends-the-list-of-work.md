@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:18Z
+updated: 2026-12-23T14:58Z
 ---
 
 ## Goal
@@ -26,4 +26,15 @@ Who does what:
 - [ ] In the image, a line taken by an app of the image is read by the desktop with the right app, and is gone when the app ends or crashes
 - [ ] Sign-out, restart and shutdown go on whatever is in the list, once the person has chosen
 - [ ] What a sandboxed app may add is ruled on: today it reaches the list only through the desktop portal's request
-- [ ] The way is written in spec 34 and in the guide for apps
+- [x] The way is written in spec 34 and in the guide for apps
+
+## Log
+
+- 2026-12-23T14:49Z checked: The way is written in spec 34 and in the guide for apps
+- 2026-12-23T14:49Z OS coordinator: the way is written in spec 34 (section 5) and in the guide for apps.
+  - The image test of the first item goes with the next group of image tests.
+  - What a sandboxed app may ask is the owner's, once the portal's backend exists (T341).
+- 2026-12-23T14:58Z OS coordinator: the framework's half is read and agreed (T858).
+  - Tried from an app's own unit on the lab machine: the line is taken with no password and is gone when the unit stops.
+  - A line of another account, or a full block, can still hold a restart. So the desktop gets one call of the base's own: T878.
+  - The text is readable by every program. The guide now says: no names in it.

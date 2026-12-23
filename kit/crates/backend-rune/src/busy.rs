@@ -16,7 +16,7 @@
 //!   app past the limit (a ping the app answers tells when it has reached them), and the whole
 //!   window is drawn with a dimmed layer and a loader over it, which takes every pointer event,
 //!   until the app answers. A worker that has ended (`app_gone`) leaves the window busy for good,
-//!   and says so in the log.
+//!   and says so in the log; with no window open, the process ends ([`end_without_app`]).
 //!
 //! The watchdog is a thread that polls every 20 ms, but only while there is something to watch:
 //! a script running on the interface thread, or events the app has not answered. Otherwise it is
@@ -90,7 +90,8 @@ fn end() {
 // being delivered in order, means it has handled all of them. Events that have waited past the
 // limit draw the window busy until the app answers. An app that is idle gets no pings.
 
-/// Events sent to the app (not counting pings, `presented`, `error` and `closed`).
+/// Events sent to the app (not counting pings, `presented`, `error`, `closed`, `closing` and
+/// `displayscale`, which nobody waits on).
 static SENT: AtomicU64 = AtomicU64::new(0);
 /// The count of the last event an input made (`input_made`), and the batches the app had
 /// submitted when it answered it: what a held input waits for.
@@ -110,7 +111,7 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 /// An event was handed to the app's sink.
 pub fn sent(e: &kit_core::protocol::Event) -> bool {
     use kit_core::protocol::Event;
-    if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. }) {
+    if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. } | Event::DisplayScale { .. }) {
         return false;
     }
     let n = SENT.fetch_add(1, Ordering::AcqRel) + 1;
@@ -392,19 +393,38 @@ pub fn closing() {
     CLOSING.store(true, Ordering::Release);
 }
 
-/// The app's JavaScript thread has ended while the window is open (node-host's cleanup hook on
-/// the worker's environment): said in the log, and the window is drawn busy from now on.
+/// The app's JavaScript thread has ended (node-host's cleanup hook on the worker's environment):
+/// said in the log, and the window is drawn busy from now on. With no window open (a piece of the
+/// desktop, an app kept without its window) the process ends instead.
 pub fn app_gone(why: &str) {
     if CLOSING.load(Ordering::Acquire) || GONE.swap(true, Ordering::AcqRel) {
         return;
     }
+    let gone = json!({"event": "app-gone", "why": why, "at": now_ms()});
+    if !crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) {
+        eprintln!("{gone}");
+        end_without_app();
+    }
     eprintln!("kit: the app's JavaScript thread has stopped ({why}); the window is busy and takes no input");
-    eprintln!("{}", json!({"event": "app-gone", "why": why, "at": now_ms()}));
+    eprintln!("{gone}");
     {
         let mut l = LOG.lock().unwrap();
         l.since.get_or_insert(now_ms());
     }
     show();
+}
+
+/// The app's thread has ended and no window is open for a person to see it by and to close: the
+/// process ends, so that what started it starts it again (our compositor a piece of the desktop,
+/// its unit an app kept without its window). A piece that stayed drew its last frame for ever and
+/// answered nothing (T809). With status 1: 0 is an app that asked to end, and 69 asks not to be
+/// started again. The line comes last, as the compositor keeps a process's last line. `_exit`, for
+/// the reason [`crate::shell::unavailable`] gives.
+pub(crate) fn end_without_app() -> ! {
+    eprintln!("kit: the app's JavaScript thread has stopped and no window is open: the process ends with status 1");
+    // SAFETY: `_exit` takes any status and does not return; nothing is torn down under the
+    // threads still running.
+    unsafe { libc::_exit(1) }
 }
 
 fn show() {

@@ -1869,26 +1869,26 @@ def shell(renderer, target, work):
         k2 = o3("keys")
         check(k2.split()[1] == str(int(k1.split()[1]) + 1), f"{renderer}: the window gets the keys again: {k1}->{k2} (T241)")
 
-        # A killed shell process is started again, three times in a minute;
-        # the fourth death is final. The rest of the desktop goes on. Its
-        # bar's space is held while it is away: a window maximized in the
-        # gap still goes below where the bar was, and nothing moves when
-        # the bar comes back; when the process is left stopped, the space
-        # is released.
+        # A killed shell process is started again each time, after a wait
+        # twice as long (T809; the longest and the return to the first are
+        # the unit test's). The rest of the desktop goes on. Its bar's space
+        # is held while it is away: a window maximized in the gap still goes
+        # below where the bar was, and nothing moves when the bar comes back;
+        # when the process is left stopped (it exits 69), the space is
+        # released.
         r = sh("layer menu-bar top 0 30 cc0000 anchor=tlr exclusive=30")
         o2("frame 500")
         check(win(mx["id"])["y"] == 30, f"{renderer}: the maximized window moves below a new bar: {win(mx['id'])} (T241)")
         o5 = None
-        for n in range(1, 5):
+        for n in range(1, 6):
             pid = int(sh("pid").split()[1])
             os.kill(pid, signal.SIGKILL)
             sh.close()
-            try:
-                sh = ShellProbe(listener, timeout=3 if n == 4 else 10)
-                back = True
-            except OSError:
-                sh, back = None, False
-            check(back == (n < 4), f"{renderer}: shell process killed ({n} in a minute): started again {back} (T241)")
+            t0 = time.monotonic()
+            sh = ShellProbe(listener)
+            away = round((time.monotonic() - t0) * 1000)
+            least = 100 * 2 ** (n - 1)
+            check(least - 20 <= away <= least + 900, f"{renderer}: shell process killed ({n} in a row): started again after {away} ms, {least} asked (T809)")
             check(ask(ctl, {"cmd": "frames"}).get("ok"), f"{renderer}: the compositor answers after shell death {n} (T241)")
             # The top window (one covered by another gets no frame callbacks).
             top = o5 or o3
@@ -1903,11 +1903,12 @@ def shell(renderer, target, work):
                 o5("frame 500")
                 g2 = win(g["id"])
                 check((g2["y"], g2["height"]) == (30, SIZE[1] - 30), f"{renderer}: nothing moves when the bar comes back: {g2} (T241)")
-            if 1 < n < 4:
+            if n > 1:
                 o2("frame 500")
                 check(win(mx["id"])["y"] == 30, f"{renderer}: the bar's space is held after shell death {n}: {win(mx['id'])} (T241)")
-            if sh is not None:
-                check(sh("has zwlr_layer_shell_v1") == "yes", f"{renderer}: the restarted shell process is offered layer-shell (T241)")
+            check(sh("has zwlr_layer_shell_v1") == "yes", f"{renderer}: the restarted shell process is offered layer-shell (T241)")
+        sh("exit 69 enough")
+        wait_for(lambda: win(mx["id"])["y"] == 0, 3)
         o2("frame 500")
         final = win(mx["id"])
         check((final["y"], final["height"]) == (0, SIZE[1]), f"{renderer}: when the process is left stopped, the bar's space is released: {final} (T241)")
@@ -2524,9 +2525,12 @@ def pieces_review(renderer, target, work):
             g.s.close()
         return ours_alive()
 
+    # Tried again at 0.1, 0.3, 0.7 and 1.5 s, then at 3.1 s (T809).
     alive, text = faulty("watch", "watched", after_watch)
-    check(sum("could not watch" in l for l in text) == 4 and any("left stopped" in l for l in text) and alive == [],
-          f"{renderer}: B8: a child whose watch cannot be set up is killed, reaped and counted: {sum('could not watch' in l for l in text)} failed starts, alive {alive}")
+    tries = [l for l in text if "could not watch" in l]
+    waits = [int(m.group(1)) for m in (re.search(r"starting it again in (\d+) ms", l) for l in tries) if m]
+    check(waits[:5] == [100, 200, 400, 800, 1600] and len(waits) == len(tries) <= 6 and alive == [],
+          f"{renderer}: B8: a child whose watch cannot be set up is killed, reaped and counted, one line a try: waits {waits} ms in {len(tries)} lines, alive {alive}")
 
     def after_timer():
         g = accept_all(1, 10)
@@ -2569,8 +2573,10 @@ def pieces_review(renderer, target, work):
     finally:
         stop(comp, log)
     text = lines_of("wayland-lastline")
-    stopped = [l for l in text if "left stopped" in l]
-    check(len(stopped) == 1 and "first-run-line" not in stopped[0], f"{renderer}: B10: a failed start does not report the previous run's line: {stopped}")
+    first = [l for l in text if "ended (exit status: 1)" in l]
+    failed = [l for l in text if "did not start" in l]
+    check(len(first) == 1 and "first-run-line" in first[0] and len(failed) >= 2 and not any("first-run-line" in l for l in failed),
+          f"{renderer}: B10: a failed start does not report the previous run's line: {first}, {failed}")
     listener.close()
 
 
@@ -2831,7 +2837,7 @@ def painter(renderer, target, work):
             stop(comp, log)
 
     # --- A pool made empty under the piece: refused, and nothing kept, over
-    # many tries (24 painters, each started up to four times).
+    # many tries (24 painters, each started again and again).
     name = "wayland-v-truncate"
     comp, ctl, cenv, log = comp_with(name, *[f"--set t --mode truncate --wait {150 * i}" for i in range(24)])
     try:
@@ -2842,7 +2848,7 @@ def painter(renderer, target, work):
             with open(f"/proc/{comp.pid}/status") as f:
                 return int(next(l for l in f if l.startswith("VmRSS:")).split()[1]) // 1024
         r0 = rss()
-        wait_for(lambda: len(lines(name, "left stopped")) >= 24, 40, 0.5)
+        wait_for(lambda: len(lines(name, "starting it again in")) >= 96 and len(lines(name, "protocol error")) >= 50, 40, 0.5)
         errs = lines(name, "protocol error")
         grew = rss() - r0
         check(r.get("ok") and len(errs) >= 50 and all("bad_pool" in l for l in errs) and grew < 24
