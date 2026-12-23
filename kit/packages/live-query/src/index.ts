@@ -362,20 +362,9 @@ export class LiveDb {
     return notify;
   }
 
-  /** Calls the readers of `entries`. One that throws is reported, and the rest are still told: the
-   *  writer gets its transaction's value, or its own error, whatever its readers do. */
   private tell(entries: Iterable<Entry>) {
     for (const e of entries) {
-      for (const l of e.listeners) {
-        try {
-          l();
-        } catch (error) {
-          if (isEndless(error)) {
-            throw error;
-          }
-          console.error("[live-query] a reader threw when told of a write:", error);
-        }
-      }
+      tellReaders(e.listeners);
     }
   }
 
@@ -519,6 +508,23 @@ function followCommits(wal: string, check: () => void): () => void {
     clearTimeout(timer);
     stopWatch?.();
   };
+}
+
+/** Tells `readers` of a change, as `LiveDb` tells those of a query: each is called, and one that throws is
+ *  written to standard error once and does not reach the caller, whose change stands whatever its readers
+ *  do. For an app that keeps readers of its own, of a change that no query shows. One error does go to the
+ *  caller, and the readers after it are not told: the one that ends a round without end (`transaction`). */
+export function tellReaders(readers: Iterable<() => void>) {
+  for (const reader of readers) {
+    try {
+      reader();
+    } catch (error) {
+      if (isEndless(error)) {
+        throw error;
+      }
+      console.error("[live-query] a reader threw when told of a change:", error);
+    }
+  }
 }
 
 /** Whether an exception ends a round of writes that has no other end: a component that writes each time
