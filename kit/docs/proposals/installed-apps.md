@@ -1,6 +1,10 @@
 # The installed apps, and starting one by its id
 
-**Status: approved by the framework's coordinator on 2026-12-23, being built** (T773). For the launcher
+**State: built** (T773, 2026-12-23). How it works now is in
+[packages/apps/README.md](../../packages/apps/README.md) (`startApp`) and
+[system/README.md](../../system/README.md), "`apps`" (the list).
+
+Approved by the framework's coordinator on 2026-12-23. For the launcher
 (T204), the dock (T780), the apps folder in Files (T771) and Task Manager (T506). It adds to
 [app-names.md](app-names.md) (T613) and to the note on icons (T869), whose reader it uses, and to
 [open-file.md](open-file.md) (T625), whose way of reaching an app it uses.

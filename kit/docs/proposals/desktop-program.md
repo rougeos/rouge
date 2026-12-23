@@ -1,6 +1,9 @@
 # The desktop's one program (T809)
 
-A design; what is built is named under "The order". The owner decided on 2026-12-23 that the
+**State: partly built** (T809, D236). The program runs with the menu bar as its first part
+(`apps/shell`); the other parts and steps are under "The order".
+
+The owner decided on 2026-12-23 that the
 desktop's parts run as one program
 ([D236](../../../decisions/D236-the-desktops-parts-are-one-program.md)): the menu bar, the dock, the
 notifications, the overlays and the launcher. This page says how a part is written and started, what
