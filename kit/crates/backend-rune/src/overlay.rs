@@ -27,11 +27,16 @@ pub(crate) fn layer() -> El {
     el().key("kit-overlays").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).overlay_target(LAYER)
 }
 
+/// NEVER LANDS: the fault `KIT_BREAK` names, to see each check fail.
+fn fault(name: &str) -> bool {
+    std::env::var("KIT_BREAK").is_ok_and(|v| v == name)
+}
+
 /// The window's layer, for the batch `o` was last told of.
 pub(crate) fn window_layer(o: &Opened) -> El {
     o.is_drawn.set(true);
     // Over whatever exit the closed menu has of its own; one that was already leaving goes on.
-    if o.closes_at_once { layer().child_exit_motion(Anim::INSTANT) } else { layer() }
+    if o.closes_at_once || fault("no-exit") { layer().child_exit_motion(Anim::INSTANT) } else { layer() }
 }
 
 /// The window's overlays, by when they opened.
@@ -66,7 +71,7 @@ impl Opened {
         // Back to the start with nothing open, long before the numbers run out.
         self.last = if self.order.is_empty() && self.last > i16::MAX / 2 { 1 } else { self.last.saturating_add(1) };
         self.order.insert(id, self.last);
-        self.closes_at_once |= matches!(p.role, Some(Role::Menu | Role::ListBox));
+        self.closes_at_once |= !fault("no-replace") && matches!(p.role, Some(Role::Menu | Role::ListBox));
     }
 
     /// The batch removed a node, the first of `gone`, with every node in it. A submenu goes with
@@ -74,14 +79,14 @@ impl Opened {
     pub(crate) fn deleted(&mut self, gone: &[NodeId]) {
         let is_overlay = gone.first().is_some_and(|id| self.order.contains_key(id));
         for id in gone {
-            self.closes_at_once |= self.order.remove(id).is_some() && !is_overlay;
+            self.closes_at_once |= self.order.remove(id).is_some() && !is_overlay && !fault("no-page");
         }
     }
 
     /// Where overlay `id` is drawn among the others; 0 (under them) for one made an overlay after
     /// it was created.
     pub(crate) fn place(&self, id: NodeId) -> i16 {
-        self.order.get(&id).copied().unwrap_or(0)
+        if fault("no-order") { 0 } else { self.order.get(&id).copied().unwrap_or(0) }
     }
 }
 

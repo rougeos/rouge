@@ -1,6 +1,7 @@
 // A button that opens a menu of actions below it (menuList.tsx has how every menu behaves).
 import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC, type ReactNode } from "react";
+import { LeftBehind } from "./leftBehind.tsx";
 import { MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
@@ -71,6 +72,7 @@ export const Menu: FC<MenuProps> = props => {
           onClose={() => setIsOpen(false)}
         />
       ) : undefined}
+      <LeftBehind isOpen={isOpen} />
     </>
   );
 };

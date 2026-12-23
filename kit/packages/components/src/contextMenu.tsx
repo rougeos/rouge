@@ -1,6 +1,7 @@
 // A menu that opens at the pointer on a secondary press (menuList.tsx has how every menu behaves).
 import { tiwi } from "@rouge-kit/style";
 import { useState, type FC, type ReactNode } from "react";
+import { LeftBehind } from "./leftBehind.tsx";
 import { MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
@@ -67,6 +68,7 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
           onClose={() => setAt(undefined)}
         />
       ) : undefined}
+      <LeftBehind isOpen={!!at} />
     </Region>
   );
 };
