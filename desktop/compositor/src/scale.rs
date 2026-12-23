@@ -35,14 +35,20 @@
 //!   it was in (a maximized or fullscreen window's: its saved place). At
 //!   each change it is fitted from its home, not from what the last change
 //!   left: each side on its own keeps the home's length if that fits the
-//!   place area, else the area's less `FIT_MARGIN` at each end (a new
-//!   window's rule, T299), and the compositor asks the window for that size
-//!   when it is not the one it has (one configure, with the bounds). Its
-//!   place: the cascade's, from the home's size, if nobody moved it (its
-//!   step is kept while it does not fit, so it goes back to it); else the
-//!   home's place at the same proportion of the room around it; kept in
-//!   reach. So a window fitted at 1.5 is back at its place and size at 1,
-//!   and one of which only a side fits gets that side back. A window is
+//!   place area, else the area's less `FIT_MARGIN` at each end, but never
+//!   less than the smallest size its client said it takes (a new window's
+//!   rule, T299, T956), and the compositor asks the window for that size
+//!   when it is not the one it has (one configure, with the bounds, which
+//!   are then never less than that size). Its place: the cascade's, from
+//!   the home's size, if nobody moved it (its step is kept while it does
+//!   not fit, so it goes back to it); else the home's place at the same
+//!   proportion of the room around it; and then whole inside the area, its
+//!   bar included, or from the area's start on a side too long for it, so
+//!   that its title bar is in reach (T956). A window the person had hung
+//!   over an edge is brought inside too, and is back over it when it is
+//!   back home: at the area it was in, its home's place is not touched. So
+//!   a window fitted at 1.5 is back at its place and size at 1, and one of
+//!   which only a side fits gets that side back. A window is
 //!   taken out of a mode the same way, from its home. The home goes when
 //!   the person moves or resizes the window (where they put it is its place
 //!   from then), when it is unmapped, and when its client takes a size of
@@ -154,6 +160,16 @@ fn home_of(w: &Window, now: Rectangle<i32, Logical>, area: Rectangle<i32, Logica
         Some(h) if d.fit.is_some() || followed(now.size, h.asked, h.was) => h,
         _ => fresh,
     }
+}
+
+/// `at` moved as little as it takes for a window of `size`, with a bar of
+/// `bar` points above it, to lie whole in `area`; on a side too long for it,
+/// from the area's start, so that what is past the area is the far end and
+/// never the title bar.
+fn whole_inside(at: Point<i32, Logical>, size: Size<i32, Logical>, bar: i32, area: Rectangle<i32, Logical>) -> Point<i32, Logical> {
+    let along = |p: i32, start: i32, end: i32, s: i32| p.min(end.saturating_sub(s)).max(start);
+    let (x, y, right, bottom) = (area.loc.x, area.loc.y, area.loc.x + area.size.w, area.loc.y + area.size.h);
+    (along(at.x, x, right, size.w), along(at.y, y + bar, bottom, size.h)).into()
 }
 
 /// The window asked to take `size` (it has `now`), unless it has it and
@@ -622,10 +638,7 @@ impl Comp {
         layer_map_for_output(&self.output).arrange();
         let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {
-            if let Some(tl) = w.toplevel() {
-                let bounds = self.room_told(tl);
-                tl.with_pending_state(|s| s.bounds = Some(bounds));
-            }
+            self.tell_room(w, Size::default());
         }
         self.layers_changed_with(false);
 
@@ -643,14 +656,15 @@ impl Comp {
             let Some(loc) = self.space.element_location(&w) else { continue };
             let now = crate::shape::geometry(&w).size;
             let home = home_of(&w, Rectangle::new(loc, now), before);
-            let size = self.fit_size(home.rect.size, Comp::bar_of(&w)).unwrap_or(home.rect.size);
-            let want = if untouched { self.place_home(&w, home.rect.size) } else { self.keep_proportion(home.rect.loc, home.rect.size, home.area, size) };
+            let size = self.fit_size(&w, home.rect.size).unwrap_or(home.rect.size);
+            let want = if untouched { self.place_home(&w, home.rect.size) } else { self.keep_proportion(&w, &home, size) };
             let at = self.mode_reach_sized(&w, want, size);
             if at != loc {
                 self.space.relocate_element(&w, at);
             }
             ask_size(&w, size, now);
             with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));
+            self.tell_room(&w, size);
         }
         // The configures of what changed (bounds): sent once.
         for w in &windows {
@@ -729,7 +743,7 @@ impl Comp {
                 continue;
             }
             let home = home_of(&w, Rectangle::new(loc, now), before);
-            let size = self.fit_size(home.rect.size, bar).unwrap_or(home.rect.size);
+            let size = self.fit_size(&w, home.rect.size).unwrap_or(home.rect.size);
             let want = self.place_home(&w, home.rect.size);
             let at = self.mode_reach_sized(&w, want, size);
             tracing::info!(
@@ -762,18 +776,23 @@ impl Comp {
     /// at its proportion of the room; None without one.
     pub(crate) fn home_restore(&self, w: &Window) -> Option<Rectangle<i32, Logical>> {
         let h = with_home(w, |h| *h).flatten()?;
-        let size = self.fit_size(h.rect.size, Comp::bar_of(w)).unwrap_or(h.rect.size);
-        let at = self.keep_proportion(h.rect.loc, h.rect.size, h.area, size);
+        let size = self.fit_size(w, h.rect.size).unwrap_or(h.rect.size);
+        let at = self.keep_proportion(w, &h, size);
         with_home(w, |slot| *slot = Some(Home { asked: size, was: size, ..h }));
+        self.tell_room(w, size);
         Some(Rectangle::new(at, size))
     }
 
     /// A moved window's place when the usable area's size in points
-    /// changes: at the same fraction (0 to 1) of the room around it, its
-    /// size `s0` in `before` and `s1` now; a window that overhung an edge
-    /// keeps its offset (`mode_reach` keeps it in reach).
-    fn keep_proportion(&self, loc: Point<i32, Logical>, s0: Size<i32, Logical>, before: Rectangle<i32, Logical>, s1: Size<i32, Logical>) -> Point<i32, Logical> {
-        let now = self.usable_rect();
+    /// changes: its home's, at the same fraction (0 to 1) of the room around
+    /// it, its size `s1` now; then whole inside the area (`whole_inside`).
+    /// Its home's own place when the area is the home's again, even over an
+    /// edge: the person put it there.
+    fn keep_proportion(&self, w: &Window, home: &Home, s1: Size<i32, Logical>) -> Point<i32, Logical> {
+        let (loc, s0, before, now) = (home.rect.loc, home.rect.size, home.area, self.usable_rect());
+        if now == before && s1 == s0 {
+            return loc;
+        }
         let along = |p: i32, o0: i32, l0: i32, o1: i32, l1: i32, s0: i32, s1: i32| -> i32 {
             let (room0, room1, off) = (l0 as i64 - s0 as i64, l1 as i64 - s1 as i64, p as i64 - o0 as i64);
             let at = if room0 <= 0 || room1 <= 0 || off < 0 || off > room0 {
@@ -783,10 +802,11 @@ impl Comp {
             };
             at.clamp(i32::MIN as i64, i32::MAX as i64) as i32
         };
-        Point::from((
+        let at = Point::from((
             along(loc.x, before.loc.x, before.size.w, now.loc.x, now.size.w, s0.w, s1.w),
             along(loc.y, before.loc.y, before.size.h, now.loc.y, now.size.h, s0.h, s1.h),
-        ))
+        ));
+        whole_inside(at, s1, Comp::bar_of(w), self.place_area())
     }
 }
 
@@ -811,6 +831,26 @@ mod tests {
         assert_eq!(default_for(&panel(1920, 1080, (531, 299), false)).0, 1.0);
         // A 14-inch 3024x1964 panel (254): 2.
         assert_eq!(default_for(&panel(3024, 1964, (302, 196), true)).0, 2.0);
+    }
+
+    #[test]
+    fn whole_inside_or_from_the_start() {
+        // The room under the shell's bar on a 640x400 screen, for a window
+        // with a bar of its own (T956).
+        let area = Rectangle::new((0, 28).into(), (640, 372).into());
+        let at = |x: i32, y: i32, w: i32, h: i32| {
+            let p = whole_inside((x, y).into(), (w, h).into(), 28, area);
+            (p.x, p.y)
+        };
+        // Inside: not moved. Over an edge: as little as it takes.
+        assert_eq!(at(100, 80, 300, 200), (100, 80));
+        assert_eq!(at(500, 300, 300, 200), (340, 200));
+        assert_eq!(at(-50, 0, 300, 200), (0, 56));
+        // As long as the room, or longer: from its start.
+        assert_eq!(at(500, 300, 640, 344), (0, 56));
+        assert_eq!(at(500, 300, 900, 400), (0, 56));
+        // The largest numbers there are.
+        assert_eq!(at(i32::MAX, i32::MIN, i32::MAX, i32::MAX), (0, 56));
     }
 
     #[test]

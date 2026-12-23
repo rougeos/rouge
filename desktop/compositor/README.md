@@ -260,16 +260,21 @@ shares no build with the renderer.
     the output's far edges); the output drawn again in full. A client's last buffer is shown at
     its own scale until it draws a new one, so nothing goes blank. The cascade keeps each window
     inside the usable area while it fits, at a fresh start too.
-  - **Windows after a change** (T361). A window's *home* is the place and size it had before a
+  - **Windows after a change** (T361, T956). A window's *home* is the place and size it had before a
     change first fitted it, with the usable area it was in; a maximized or fullscreen window's
     home is its saved place, not the output. At each change a window is fitted from its home, not
     from what the last change left: each side keeps the home's length if that fits the place
-    area, else it is the area's less 8 points at each end (a new window's rule, T299), and the
+    area, else it is the area's less 8 points at each end, but never less than the smallest size
+    its client said it takes (a new window's rule, T299, T956), and the
     compositor asks the window for that size when it is not the one it has (in the change's one
-    configure, with the bounds). It is placed where a fresh start would place a window of the
+    configure, with the bounds, which are then never less than that size: told less, an app that
+    keeps within its bounds would shrink at the next configure that asks for no size). It is placed where a fresh start would place a window of the
     home's size if nobody has moved or resized it since it was placed (its step in the cascade is
     kept while it does not fit, so that it goes back to it); else at the home's place, at the same
-    fraction of the room around it (a window that overhung an edge keeps its offset). So a window
+    fraction of the room around it. Then it lies whole in the usable area, its bar included, or,
+    on a side whose smallest length is longer than the area, starts at the area's start, so that its
+    title bar is in reach (T956); a window the person had hung over an edge is brought inside too,
+    and is back over it when the area it was in is back. So a window
     fitted at 1.5 is back at its place and size at 1, and of a window of which only one side
     fits, that side is back. A window taken out of a mode goes to its home fitted the same way.
     The home goes when the person moves or resizes the window (where they put it is its place from
@@ -533,7 +538,7 @@ shares no build with the renderer.
   first size does not fit is never held back: it is shown at once at the area's top left (8 points
   in where its fitted size leaves room) and sent one configure for the fitted size, each side on
   its own (a side that fits is kept; one that does not is the area's less 8 points at each end, the
-  bar counted); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
+  bar counted, but never less than the smallest size the client said it takes, T956); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
   until the client acknowledges a configure carrying it, so a configure sent or held back meanwhile
   carries it too; later configures do not repeat it (T299). When the area is shorter than a bar and a point, the output is used
   instead. Its first configure tells it that area's size less 8 points at each end as its bounds, less
@@ -2366,7 +2371,11 @@ resized by its client while fitted keeps that size and is not put back; 900x700 
 width and fits its height, fits at 1.5, is as it was at 1.25 again, and is home at 1; a maximized
 or fullscreen window taken out at 1.5 is fitted and is home at 1, and one taken out at 1 is home;
 a reserving piece added at 1.5 and gone leaves the home, and one that stays gives the window its
-size back in the room left. Then
+size back in the room left. Then where a window lies at 2 under a bar of the shell (T956), after the
+change, once its client has chosen its size again (a configure that asks for none) and back at 1:
+one whose smallest height is more than the room, not moved and moved, and one whose smallest width
+is; one as wide as the room, and one a little narrower; one the person hung over a corner; one taken out of maximized, with a size of
+its own and without; one opened at 2. Then
 `scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 
