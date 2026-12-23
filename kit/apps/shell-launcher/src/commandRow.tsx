@@ -32,8 +32,9 @@ interface CommandRowProps {
 //
 
 const Name = tiwi.text`
-  shrink-0
+  min-w-0
   text-sm
+  truncate
 `;
 
 const Place = tiwi.text`

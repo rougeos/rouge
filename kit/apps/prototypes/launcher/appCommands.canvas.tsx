@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
 import {
-  CloseWindow, currentPlatform, matches, Minimize, parseStroke, useCommandRegistry, Zoom,
+  CloseWindow, currentPlatform, matches, Minimize, parseStroke, Paste, useCommandRegistry, Zoom,
   type Command, type CommandRegistry, type ResolvedMenuItem,
 } from "@rouge-kit/commands";
 import { Column, Row, SegmentedControl } from "@rouge-kit/components";
@@ -19,7 +19,9 @@ import { ShortcutsPanel } from "../../shell-launcher/src/shortcutsPanel.tsx";
 import { useAppCommands, type AppCommand, type AppCommandsController } from "../../shell-launcher/src/useAppCommands.ts";
 import { useLauncherApps, type LauncherApp } from "../../shell-launcher/src/useLauncherApps.ts";
 import { Desktop } from "../desktop/desktop.tsx";
-import { BringAllToFront, FILES_KEYMAP, FILES_MENUS, FilesHelp, NewWindow, ShowPathBar, ShowStatusBar } from "../files/commands.ts";
+import {
+  AsColumns, AsGallery, AsIcons, BringAllToFront, FILES_KEYMAP, FILES_MENUS, FilesHelp, NewWindow, ShowPathBar, ShowStatusBar,
+} from "../files/commands.ts";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 
@@ -44,8 +46,8 @@ const DISABLED: { value: Disabled; label: string }[] = [{ value: "leftOut", labe
 const NOTES = [
   "The shortcuts: Command-? opens and closes the list, in this window too. All of Files' shortcuts are there under the titles of its menus, then the desktop's own. Type to find one, Up and Down to go to it, Return to run it. A command that cannot run now is dimmed.",
   "The launcher: on the Mac Command-Space is the Mac's own, so the switch above opens it here. Type “do” or “new”: the apps come first, then at most four commands of Files, with their place in its menus.",
-  "What is picked runs in the Files window behind. Try Documents, New Folder, or Select All.",
-  "What is fake: the apps, the disk, and what New Window, Close, Minimize, Zoom, the two bars and Files Help do. They only show under the screen that they ran.",
+  "What is picked runs in the Files window behind. Try Documents, New Folder, or Downloads. Press a file first, and Open and Select All can run too.",
+  "What is fake: the apps, the disk, and what New Window, Close, Paste, the other views, Minimize, Zoom, the two bars and Files Help do. They only show here that they ran.",
 ];
 
 const app = (name: string): LauncherApp => ({ id: `org.example.${name.replace(/\W/g, "")}`, name, icon: undefined });
@@ -149,7 +151,8 @@ function useStandIns(registry: CommandRegistry) {
   useEffect(() => {
     const on = (command: Command, run: () => void, isChecked?: boolean) => registry.register(registry.root, command, run, { isEnabled: true, isChecked });
     const all = [
-      ...[NewWindow, CloseWindow, Minimize, Zoom, BringAllToFront, FilesHelp].map(command => on(command, () => {})),
+      ...[NewWindow, CloseWindow, Paste, Minimize, Zoom, BringAllToFront, FilesHelp].map(command => on(command, () => {})),
+      ...[AsIcons, AsColumns, AsGallery].map(command => on(command, () => {}, false)),
       on(ShowPathBar, () => setBars(b => ({ ...b, path: !b.path })), bars.path),
       on(ShowStatusBar, () => setBars(b => ({ ...b, status: !b.status })), bars.status),
     ];

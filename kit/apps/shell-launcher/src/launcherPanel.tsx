@@ -120,17 +120,15 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
   const isTyped = text.trim() !== "";
   const apps = held ?? installed ?? NO_APPS;
   const foldedApps = useMemo(() => foldNames(apps), [apps]);
-  const foldedCommands = useMemo(
-    () => foldNames(commands.filter(command => shouldShowDisabled || !command.isDisabled).sort((a, b) => Number(a.isDisabled) - Number(b.isDisabled))),
-    [commands, shouldShowDisabled],
-  );
+  const foldedCommands = useMemo(() => foldNames(commands.filter(command => !command.isDisabled)), [commands]);
+  const foldedDisabled = useMemo(() => foldNames(commands.filter(command => shouldShowDisabled && command.isDisabled)), [commands, shouldShowDisabled]);
   const [foundApps, foundCommands] = useMemo(() => {
     if (!isTyped) {
       return [apps, []];
     }
-    const some = rankNames(foldedCommands, text, MOST_COMMANDS);
+    const some = [...rankNames(foldedCommands, text, MOST_COMMANDS), ...rankNames(foldedDisabled, text, MOST_COMMANDS)].slice(0, MOST_COMMANDS);
     return [rankNames(foldedApps, text, Math.min(MOST_APPS, MOST_RESULTS - some.length)), some];
-  }, [apps, foldedApps, foldedCommands, isTyped, text]);
+  }, [apps, foldedApps, foldedCommands, foldedDisabled, isTyped, text]);
   const list = useMemo<readonly Result[]>(
     () => [...foundApps.map(app => ({ id: app.id, app })), ...foundCommands.filter(command => !command.isDisabled).map(command => ({ id: `command-${command.id}`, command }))],
     [foundApps, foundCommands],
