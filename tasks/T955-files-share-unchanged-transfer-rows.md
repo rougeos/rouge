@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:13Z
-blocked: Waiting for Kit to confirm the shared run and for native checks on both Linux targets.
+updated: 2026-12-23T18:21Z
+blocked: The change is on kit/joint-c1. Waiting for native checks on both Linux targets.
 parent: T797
 ---
 
@@ -36,3 +36,5 @@ Compare reusing stable rows with sharing a single read for one update. Keep the 
 - 2026-12-23T18:12Z Signed bec22272c6496046f8767abf3d3350f225e0b70a on kit/t955-files-transfer-rows. Compared the three-file diff with the approved patch before and after the commit. No push or workflow. Joint Linux checks still required.
 - 2026-12-23T18:13Z Reviewed the queue, result identity and rate calculations. Checked the replay and focused logs, verified the signature and compared bec22272c to the approved change. Sent it to Kit for joint checks. The 49 ms worst case was a simulated burst of immediately resolved promises.
 - 2026-12-23T18:13Z blocked: Waiting for Kit to confirm the shared run and for native checks on both Linux targets.
+- 2026-12-23T18:21Z Compared bec22272c with d2f1246fc on kit/joint-c1. The patch matches. Waiting for the combined run.
+- 2026-12-23T18:21Z blocked: The change is on kit/joint-c1. Waiting for native checks on both Linux targets.

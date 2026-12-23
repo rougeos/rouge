@@ -106,6 +106,7 @@ These are candidate first versions. Quick Look in Files comes before the standal
 - Settings storage (T802) shows what uses space by app, file and user, with OS accounting in T803. T813 calculates the account breakdown and ranks apps and files. T831 checks which categories have complete readings and distinguishes an account installation from the copy in the system image. Keep shared runtimes and unmatched usage separate. Coordinate the Storage pane with Kit T372.
 - Settings (T498) connects battery and power status to the layout Kit is designing in T372. T793 covers a subscription race when the pane reopens. T852 adds the automatic app updates setting from the OS service. It includes the Store itself.
 - Onboarding (T497) derives the next question from saved answers and explicit skips. Show the entire first run, starting with Welcome and accessibility. Try the lock screen’s Sand background in gold. T864 asks about the handoff between system setup and personal choices with OS T863 and Kit.
+  - Try restarting the personal setup in T964. Derive what remains after a partial answer, a deliberate skip, going back or a settings change. Use generated accounts and leave the first sign-in boundary open.
 
 Use Mail and Calendar to exercise one account across two apps. Follow with Messages and Photos. The browser, local video, passwords, screen capture and the developer terminal depend on their platform capabilities. Revisit their order as those become available. This is a proposal for the owner, and the board numbers do not set priorities.
 
