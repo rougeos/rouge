@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:32Z
+updated: 2026-12-23T12:05Z
 parent: T643
 ---
 
@@ -76,3 +76,6 @@ Please advise on requesting a size for a newly opened document and keeping the w
   - Two things said earlier were wrong and are corrected: the fault comes with a bounded hold, not with the early release tried; and after the fourth round the last change of a layout may never be reported.
   - Not tried: a release with no window at all; the new patch on macOS.
   - The head (4b73a7892, only comments since the run) and the patch are with the coordinator, for the fork, the pin and the hosted run.
+- 2026-12-23T12:05Z The hosted run 51322072653 stopped at the case one-after-another on the GPU: the app had drawn its first window and was gone within the 4 s in which it closes and opens three more. Not a start race: its socket had been listening for seconds.
+  - The check now says how an app ended and goes on with the next case.
+  - A remote job repeats that case at 4 and at 2 processors, with a size and without one, to find what ends the app.

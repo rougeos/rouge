@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:30Z
+updated: 2026-12-23T12:01Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -160,3 +160,11 @@ Lean: 1
   - The proof of 8988c0ef7 still waits for room on the build machine.
 - 2026-12-23T11:30Z The change for an app's own folders is in this round, on the coordinator's word (#5181): 47c5fcae3, with a unit test and an end-to-end one. One remote job runs on that head: 20261223-112452-cc88.
   - The OS coordinator read on the image what a private /tmp does to a program started from Files: a sandboxed app starts with no permission at all. No app of the image gets a private /tmp until opened apps are started through the user manager, which open-file.md names as the next step.
+- 2026-12-23T11:55Z The head for the second reader is sent to the coordinator: df2106785, main merged.
+  - Run on arm64: the core's tests and all 18 package tests pass (20261223-114048-af9e). At 47c5fcae3 each fix in the native module, and the change for an app's own folders, was taken out alone: only its own check failed each time (20261223-112452-cc88).
+  - In the merge the opener took main's rule for starting a unit again (T693): less and less often, not every 200 ms.
+  - Not run: x86_64, the kit workflow, a real user manager, a real Flatpak, Files' own unit as the caller. Formatting is unchecked.
+  - Next: main's T630 is merged while the reader reads.
+- 2026-12-23T12:01Z main merged into the branch: the check of who holds an app's name now follows main's rule for sandboxed copies (T661).
+  - Then the coordinator's four points: `notInHome` is a reason of its own; T661's NotACopy stays 'refused by the app', held by a check; the README says that 39 of 449 real entries have no place for a file; an entry whose shell would run the file's name (`sh -c %f`) is left out.
+  - Next: one remote job, with the count of the shell forms over the real entries.

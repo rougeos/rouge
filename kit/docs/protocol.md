@@ -112,6 +112,9 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
   curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
   element without an `enter` appears whole, one without an `exit` is gone at once.
+  `enter_delay` (`enter-delay-40`; seconds on the wire) holds the entrance that long after the
+  element is added, on the backend's clock: it is laid out at once and not drawn while it waits.
+  Without an `enter` it means nothing, and under reduced motion it stays.
 - **Rolls, and how removed children leave.** `roll-up` and `roll-down` (`enter-roll-up`,
   `exit-roll-up`, `enter-roll-down`, `exit-roll-down`) are a counter's roll: the element comes in
   from one side by its own height and leaves through the other by its own height, a line apart,

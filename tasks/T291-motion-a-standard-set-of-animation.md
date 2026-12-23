@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T11:37Z
+updated: 2026-12-23T12:04Z
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
 
@@ -263,3 +263,15 @@ Lean: 1
   - A fault found on the way is fixed in it: a scroll area appeared and left in 0.3 s whatever its class said. The new check line fails without the fix.
   - Checked: types, 95 JavaScript tests, pictures at rest. Its Rust has not been compiled yet; the hosted run is the first.
   - The three entries that compared today's motion with the standard are removed, as today's is now the standard.
+- 2026-12-23T12:04Z The joint run (51322932182) was red in two places from the adoption; both are fixed at 9ccee338e on kit/t291-adopt, pushed, not judged yet: the build machine's run waits for a slot, 4th in the line at 12:04Z.
+  - motion.rs, the ease-in test: it compared a hand-given ease-in with the default exit, which is a spring now. It names its own curve.
+  - The animated number: its row and digits have a spring of their own, which I had moved from spring-settle (0.35 s, bounce 0.15) to Resize (0.3 s, none). The leaving digit was then gone after 104 to 107 ms of a 274 to 290 ms roll, 36 to 39% where the check asks 40. Its spring and its 350 ms are back; the check is untouched.
+  - The number's box: the coordinator allows Resize for it alone (12:02Z). It stays with the digits on the old spring: the leaving digits play the row's spring and an element has one, so a split needs one more element around every number. By calculation the split would gain 0.07 pt of overshoot on a 12 pt change, and box and digits would differ by up to 0.5 pt.
+  - In the same run, passed: conformance, with the scroll area's own curve (0.4 s for 0.4 asked), behaviour-1 and behaviour-3. behaviour-2 was still going at 12:03Z.
+- 2026-12-23T12:04Z What read the old default entrance and exit, or a default spring, without naming it (searched in kit, apps and desktop on this branch; branches not merged are not seen).
+  - Changed, and the owner's yes covers it: the now-playing item in the bar (0.25 s in, 0.2 s out; was 0.15 and 0.12).
+  - Changed, never judged by the owner on its own: the popup and the blur-fade entries in the canvas, the demo's toasts, pages and chips, the web demo's popover, and test fixtures.
+  - On Resize by name, the owner's '4. Resize: yes.': CrossFade's box, the bar item's title width.
+  - Settled on their own and not touched, each on a motion it names: the switch (0.25 s, overshoot), the lock screen's leaving (a 0.7 s spring), the notification column's edge and content (0.45 s until T203 lands), the now-playing panel, the notch's content (0.2 s), the shell bar's pill, CrossFade's fade.
+  - No motion at all, so nothing to change: the lock screen's avatars, notification banners and rows, dialogs, menus, popovers, tooltips.
+  - A drag's return: every drag in the repository names its own spring, so none reads the default.

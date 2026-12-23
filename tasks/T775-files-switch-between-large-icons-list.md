@@ -5,8 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:07Z
+updated: 2026-12-23T12:15Z
+waiting: the owner
 parent: T117
+preview: canvas kit/t775-files-views: Folder Views
 ---
 
 ## Goal
@@ -16,6 +18,12 @@ The owner, 2026-12-23
 “For the files app: let’s build multiple different views. I’m thinking big icons, list, and columns. But unlike macOS, we won’t allow free layout in icon mode.”
 
 Use the same folder, selection and search across three views. Large icons follow the current sort in a grid that reflows with the window. Keep the existing list. Try adjacent columns for browsing nested folders. Start with a single interactive design round using generated files.
+
+## Thread
+
+- 2026-12-23T12:11Z agent, iteration 1: Use the three buttons beside Search to switch between Large Icons, List and Columns. Try it with Coast at dusk selected, then search for jpg and switch again. Narrow the window to see the icons reflow in sorted order.
+  - In Columns, click Projects › Atlas › Maps. The selection uses the accent color only in the focused pane. Do the icon size and spacing feel right, and can you follow the path through the columns?
+  - All files are generated. The grid shortens long names at the end. Dragging a rectangle to select and moving between columns with Left and Right are still to come. Live keyboard, pointer and resizing checks are pending.
 
 ## Done when
 
@@ -39,3 +47,13 @@ Use the same folder, selection and search across three views. Large icons follow
   - The live switch and keyboard are unverified. Moving focus between columns with arrows awaits T779. The design is with Apps for review.
 - 2026-12-23T12:07Z Reviewed offscreen light and dark samples at 1× and 2×. The draft uses 96 pt icons. Narrow, ordinary and wide samples fit three, five and seven tiles across. The same picture is selected in Icons, List and Columns. The search example keeps two matches and the nested sample shows Home, Projects and Atlas together.
   - The design keeps view switching separate from shared navigation, selection and search. Interactive keyboard and pointer behavior still need review. T779 covers focus across columns.
+- 2026-12-23T12:09Z The coordinator reviewed both scales. The exact interactive entry also drew independently with identical light and dark images to the 1× grid preset.
+  - Kit has since adjusted the horizontal label padding in the draft. Waiting for its candidate or confirmation of the design version before posting this round.
+- 2026-12-23T12:11Z Kit confirmed the signed T777 grid at 385b19004. T775 now uses its updated 4 pt side spacing and the focus-aware accent in all three views. The list keeps 16 pt thumbnails, with the T642 outline.
+  - The focused nested sample shows Atlas in accent and Projects in gray. Unfocused drawings show gray for both. The focused presets used Kit’s preview state. The interactive entry has no forced focus.
+  - Both scales and appearances drew, and the focused Files typecheck passed. Live input and resizing remain unverified.
+- 2026-12-23T12:11Z preview: canvas kit/t775-files-views: Folder Views
+- 2026-12-23T12:11Z Registered Folder Views on kit/t775-files-views and reread the preview target and iteration 1. The main canvas source, updated module loader and matching host were checked immediately before registration. The owner can try all three views in one sample. No window was opened.
+- 2026-12-23T12:15Z The Apps-only design is preserved in signed local 0b666cabbd3310ebe4c1f37b40ec4c308d885415. No push. The interactive worktree still has its separate Kit changes.
+  - On a fresh copy, apply the diff of 385b19004 from its parent for just kit/packages/components/src/{fitCount.tsx,iconGrid.tsx,index.ts,selectable.ts,selection.ts}. Apply the diff of 235667e48 from its parent for kit/apps/canvas/dev/addon-prebuilt. Both overlays checked against this worktree.
+  - The source under kit/apps/canvas/src matched main before the iteration. Compare with main again before each new one.

@@ -5,9 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T04:39Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T12:00Z
 preview: page App icons: round 5
 ---
 
@@ -55,6 +53,17 @@ What I see in the family together: Terminal and Agents are both graphite and sit
 2. Mostly: I say which icons to change in a note
 3. Agents needs another round; the other nine as recommended
 4. Another round on several: I say which in a note
+
+## Answer
+
+- 2026-12-23T11:44Z option 4: Another round on several: I say which in a note; Calendar: I like C. Let's just have the days be slightly more contrasted so that they're more visible at small size. Maybe a little closer to the pink used in the icon top bar. Messages: I prefer the single bubble, but it's not centered. Please review icons before given them to me. Photos: White sky, solid sun is good. Let's think if some other icons could work well with white background. Make suggestions. Notes: The lines are now in the right place. But Ochre and Deep amber are too contrasted. We need this and calendar to be somewhat aligned in terms of style. Music: I kind of like White, red note. Let's go with that for now, might change my mind later. We could also have a red version and a green version depending on whether the user connects Spotify or Apple music (and start black) as a sort of fun little easter egg. Video: The centered larger option is the best so far, but something still looks off. Maybe the TV shape? Get reviews from other agents and go back to the drawing board. Passwords: Let's go with your recommended (B fixed). Store: Asterisk is a little too big. A is my favorite, but let's try a flat asterisk, like if it was printed on the bag. Terminal: A rounded is good for now. Might switch for something more colorful down the line. Agent: let's go with the recommended robot visor for now. Let's see how it fits with the full set before I can provide more feedback. Browser: Let's explore a few other versions, it's a little too generic. Browser name will probably be Cosmos.
+
+## Thread
+
+- 2026-12-23T11:48Z agent: Round 6 is under way, on your notes from this morning.
+  - You are right about Messages: the bubble was 22 units (of 1024) too far right. I had left a stray offset in the drawing and called it centered without measuring it. That is my mistake.
+  - Every icon now goes through a centering measurement (its box and its mass), the overlap check, and a look at 256, 64, 32 and 16 on light and dark before it reaches you.
+  - Next: Calendar and Notes tuned as one pair, white-tile suggestions, the three Music notes, new Video shapes after outside reviews, a flat smaller asterisk on the Store bag, and other versions of Browser.
 
 ## Done when
 
@@ -215,3 +224,13 @@ What I see in the family together: Terminal and Agents are both graphite and sit
   - Agents started over: a study of what reads as 'AI' by family of form, with what each candidate must stay clear of, and eight candidates (three by an outside drawing agent).
   - Not checked: the page in Safari; the icons drawn by our own renderer.
 - 2026-12-23T04:39Z asked: App icons, round 5: your remarks on round 4, each answered by two or three candidates. Press Open Preview. Which do we keep? The recommended one of each is marked on the page, and the last section shows the fourteen together at 64, 32 and 16: (1) Calendar: C with today as a red raised day (C with no day emphasized is beside it). (2) Messages: the current front bubble, alone. (3) Photos: a white tile, a pale sky, green hills, a solid sun. (4) Notes: B with the band and lines in deep amber, lines moved up. Contrast of the lines at 64 went from 1.3 to 3.0. (5) Music: a red of our own (white tiles with a red or graphite note are beside it). (6) Videos: B, the screen, with a larger play symbol centered by its mass. (7) Passwords: B, the key. (8) Store: A with the menu's asterisk raised on the bag. (9) Terminal: A's size with the current icon's rounded shapes. (10) Agents, started over: a robot's helmet with one visor slot, on graphite. Second choice: a four-point star cut in a disc. Six more are on the page. The overlap glitch you saw was one fault in how the top highlight was drawn; it is fixed in every icon and a script now checks for it. What I see in the family together: Terminal and Agents are both graphite and sit side by side, told apart by outline only. And Mail, Calendar and Music are three warm tiles in a row of fourteen. (1: The recommended fourteen as shown; 2: Mostly: I say which icons to change in a note; 3: Agents needs another round; the other nine as recommended; 4: Another round on several: I say which in a note)
+- 2026-12-23T11:44Z answered: option 4 (Another round on several: I say which in a note); Calendar: I like C. Let's just have the days be slightly more contrasted so that they're more visible at small size. Maybe a little closer to the pink used in the icon top bar. Messages: I prefer the single bubble, but it's not centered. Please review icons before given them to me. Photos: White sky, solid sun is good. Let's think if some other icons could work well with white background. Make suggestions. Notes: The lines are now in the right place. But Ochre and Deep amber are too contrasted. We need this and calendar to be somewhat aligned in terms of style. Music: I kind of like White, red note. Let's go with that for now, might change my mind later. We could also have a red version and a green version depending on whether the user connects Spotify or Apple music (and start black) as a sort of fun little easter egg. Video: The centered larger option is the best so far, but something still looks off. Maybe the TV shape? Get reviews from other agents and go back to the drawing board. Passwords: Let's go with your recommended (B fixed). Store: Asterisk is a little too big. A is my favorite, but let's try a flat asterisk, like if it was printed on the bag. Terminal: A rounded is good for now. Might switch for something more colorful down the line. Agent: let's go with the recommended robot visor for now. Let's see how it fits with the full set before I can provide more feedback. Browser: Let's explore a few other versions, it's a little too generic. Browser name will probably be Cosmos.
+- 2026-12-23T11:48Z Round 6 started, on the owner's answer to round 5 and the coordinator's brief.
+  - Kept as they are: Photos (white tile, solid sun), Passwords (the key), Terminal (rounded), Agents (the visor).
+  - Messages was off center: the script moved it 22 units right by a leftover literal while its comment said 'centered on 512'; neither I nor the coordinator had measured it. A centering check over every icon is being written.
+- 2026-12-23T12:00Z Both outside harnesses looked at round 5's Videos icon (the picture and one question, nothing of the project; started from an empty folder, now deleted). They agree with each other:
+  - What looks off is the stand: a thick neck on a wide foot is a desktop monitor, not a television, and at 32 and 16 neck, foot and screen melt into one lump.
+  - The screen is too tall for a television (1.5 to 1, not 16 to 9), and the whole sits top-heavy; one of them measured the play triangle as too high on the screen, which was my correction in round 5 and is taken back.
+  - Both would drop the television: 'my videos' reads today as stacked clips or a frame of film with a play triangle.
+  - Being drawn from that: a stack of clips, two clips, a film frame, a player with its bar, and a wide television on two feet.
+  - Renders waited about ten minutes on the shared slot for short jobs, held by another area's tests; mine now go in one turn.

@@ -1,11 +1,11 @@
 ---
 id: T723
 title: Files — Should moving a file to Trash remove it from ordinary app access?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:07Z
+updated: 2026-12-23T12:10Z
 parent: T721
 ---
 
@@ -34,8 +34,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record the owner’s expectation for access to discarded items and their original locations. Confirm the first scope for moving and restoring files.
-- [ ] Update the Files plan and coordinate the required storage and move operations with OS and Kit.
+- [x] Record the owner’s expectation for access to discarded items and their original locations. Confirm the first scope for moving and restoring files.
+- [x] Update the Files plan and coordinate the required storage and move operations with OS and Kit.
 
 ## Log
 
@@ -49,3 +49,10 @@ Lean: 1
 - 2026-12-23T12:00Z answered: option 1 (Keep Trash private from sandboxed apps with general Home access)
 - 2026-12-23T12:07Z The owner, 2026-12-23 — “Keep Trash private from sandboxed apps with general Home access”.
   - Sent the Home storage and sandbox work to OS in T783 and the reversible operation to Kit in T784. Q179 remains separate.
+- 2026-12-23T12:10Z checked: Record the owner’s expectation for access to discarded items and their original locations. Confirm the first scope for moving and restoring files.
+- 2026-12-23T12:10Z checked: Update the Files plan and coordinate the required storage and move operations with OS and Kit.
+- 2026-12-23T12:10Z done
+
+## Result
+
+D516 landed in c0cf39cd7. OS T783 and Kit T784 cover the Home storage and move operations. Permanent deletion and the portal remain separate.

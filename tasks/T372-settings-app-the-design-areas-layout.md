@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:34Z
+updated: 2026-12-23T12:09Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -136,3 +136,13 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - The open preview has it. The hot reload blanked the window for just under two minutes; the coordinator brought it back without closing it.
   - Type check clean. Zooming was not tried by hand. No screen of Settings changed.
   - From now on, before each iteration: check main for a newer canvas and take it the same way, then search the window's log for 'uncaught'.
+- 2026-12-23T12:02Z From the coordinator (T498, the battery's live hook): the Battery screen gets canvas entries for what is missing: no battery, no history yet, no health figure, state unknown, service not reachable. Storage the same way. The layout of the round does not change.
+- 2026-12-23T12:09Z What the battery and the disk cannot say is drawn: seven canvas entries over a copy of the battery hook's shape (T498). 548e71c3 on the branch [skip ci].
+  - No battery: nothing about a battery on the page, and the room is Power & Storage.
+  - No history yet: the live level, and one line in the graph's place.
+  - No health figure: its rows are left out; capacity and charge cycles each stand alone.
+  - Not known yet, and cannot be read: said in words, no reading; the preferences stay.
+  - Storage: a part with no figure is left out and counted in Everything Else; no disk answer, no bar.
+  - Search does not offer a row that is not shown.
+  - Checked: type check clean; 26 entries rendered, 0 failed; the 19 of the owner's round are the same pictures, byte for byte, light and dark. The new ones are not in the task's preview.
+  - Not in the design yet: what the last sleep used, from the owner's answer on T607.
