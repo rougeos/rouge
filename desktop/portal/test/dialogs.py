@@ -457,7 +457,7 @@ def looks(desk):
     answer("an empty name", [(0, b"", 1, folder.stat().st_dev, folder.stat().st_ino)])
     answer("a new name where a file was asked for", [(0, b"new.txt", 0, 0, 0)])
     answer("a new name that is there by now", [(0, b"one.txt", 0, 0, 0)], "SaveFile")
-    if subprocess.run(["stat", "-f", "-c", "%T", folder], capture_output=True, text=True).stdout.strip() in ("btrfs", "ext2/ext3", "xfs", "tmpfs"):
+    if has_lasting_numbers(folder):
         answer("a file said to have no lasting number, where files have one", [(0, b"one.txt", 2, 0, 0)])
     answer("one good file and one that is gone", [one, (0, b"gone", *two[2:])], options=several)
     (folder / "one.txt").rename(folder / "was one.txt")
@@ -909,6 +909,11 @@ def through(desk):
     check("the next front end is served", seen[0] == DONE and seen[1]["uris"] == desk.uri("three.txt"), seen)
 
 
+def has_lasting_numbers(folder):
+    """Whether a file's number is its own for as long as it is there: by the name of its file system."""
+    return subprocess.run(["stat", "-f", "-c", "%T", folder], capture_output=True, text=True).stdout.strip() in ("btrfs", "ext2/ext3", "xfs", "tmpfs")
+
+
 def framework(desk):
     """The real half of Files, in the framework, with no display and with the person's part said in
     each request's title (kit/packages/apps/test/files.mjs)."""
@@ -936,8 +941,8 @@ def framework(desk):
     check("one more", desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("one.txt"), "writable": True}, (asked.result, asked.seconds))
     shown(asked)
     asked = asks(names("new.txt"), "SaveFile")
-    check("a save under a new name", desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("new.txt")}, asked.result)
-    shown(asked)
+    dialog = shown(asked)
+    check("a save under a new name", desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("new.txt")}, (asked.result, [line for line in lines() if line.get("id") == dialog]))
     asked = asks(names("one.txt"), "SaveFile")
     check("a save over a file", desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("one.txt")}, asked.result)
     shown(asked)
@@ -972,7 +977,9 @@ def framework(desk):
     (desk.folder / "another").write_text("another")
     (desk.folder / "another").rename(desk.folder / "three.txt")
     os.kill(program, signal.SIGCONT)
-    check("a file replaced after Files has compared it: an error", desk.ended(asked) == ENDED and bool(is_pinned), (is_pinned, asked.result))
+    # Where nothing tells one file from another, the new one is given: that is agreed.
+    outcome = ENDED if has_lasting_numbers(desk.folder) else DONE
+    check(f"a file replaced after Files has compared it: {'an error' if outcome == ENDED else 'not seen on this file system'}", desk.ended(asked) == outcome and bool(is_pinned), (is_pinned, asked.result))
 
     beside = asks("wait")
     other = shown(beside)
