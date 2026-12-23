@@ -6,6 +6,7 @@
 // FIRST_SIZE_DOCUMENT: the document's own size (`864x540`), given to the window
 //   (`initialContentSize`, smaller in proportion where the screen has no room). None: the window
 //   opens at the app's first size.
+// FIRST_SIZE_KEPT: the size the person left the window at (`800x500`), given back as `initialSize`.
 // FIRST_SIZE_KNOWN_MS: the document's size is known only that long after the first render, as when it
 //   is read from the file (default 0). The box is there from then on.
 // FIRST_SIZE_MAKE_MS: how long a picture takes to make (default 20).
@@ -22,6 +23,8 @@ import { tiwi } from "@rouge-kit/style";
 
 const [WIDTH, HEIGHT] = (process.env.FIRST_SIZE_DOCUMENT ?? "").split("x").map(Number);
 const DOCUMENT: ContentSize | undefined = WIDTH && HEIGHT ? { width: WIDTH, height: HEIGHT, isProportional: true } : undefined;
+const [KEPT_WIDTH, KEPT_HEIGHT] = (process.env.FIRST_SIZE_KEPT ?? "").split("x").map(Number);
+const KEPT = KEPT_WIDTH && KEPT_HEIGHT ? { width: KEPT_WIDTH, height: KEPT_HEIGHT } : undefined;
 const KNOWN_MS = Number(process.env.FIRST_SIZE_KNOWN_MS ?? 0);
 const MAKE_MS = Number(process.env.FIRST_SIZE_MAKE_MS ?? 20);
 const OUT = process.env.FIRST_SIZE_OUT ?? "";
@@ -81,7 +84,7 @@ const Viewer: FC = () => {
   }, [size, scale]);
 
   return (
-    <Window initialContentSize={isKnown ? DOCUMENT : undefined} isLoading={!picture} onClose={() => process.exit(0)}>
+    <Window initialSize={KEPT} initialContentSize={isKnown ? DOCUMENT : undefined} isLoading={!picture} onClose={() => process.exit(0)}>
       <WindowFrame title="Document" isAppWindow layout="unified" toolbar={<Row />}>
         <WindowContent isAlone>
           {isKnown && (
