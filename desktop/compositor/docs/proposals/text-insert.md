@@ -2,9 +2,9 @@
 
 Security design, for review before anything is built. Nothing here is built.
 
-The desktop's coordinator accepted it as the design to try, and the OS coordinator has no objection to building it once
-the owner has answered on the protocol for apps (both 2026-12-23). Two outside readers then read it, and it was rewritten
-from what they found: section 12 is the list.
+Two outside readers read a first version, and it was rewritten from what they found: section 12 is the list. The
+desktop's coordinator then accepted it as the design to build, once the owner has answered on T876 and on the protocol
+for apps (T332). The OS coordinator has no objection to that (all 2026-12-23).
 
 A key opens the emoji picker over any app, and the chosen emoji lands in the text field in use (D147). For that, the
 compositor does something new: it puts text into an app that the person did not type there. This page says who may cause
@@ -26,7 +26,7 @@ that never lands: section 10 has what was seen, and what was not tried.
 - **Only the compositor inserts.** The picker asks; the compositor checks and does it. No app has a request for it.
 - **Only an emoji can be inserted**, one from a fixed list the compositor holds. Never other text, a space or a new line.
 - **Only into the window that had the keyboard when the picker opened.** If the keyboard would go elsewhere, or another
-  window comes to lie over that one, the picker closes and nothing is inserted anywhere.
+  window covers the place written to, the picker closes and nothing is inserted anywhere.
 - **Not promised: the same field within that window.** The protocol does not name fields (section 5).
 - **Only apps known to take it are offered the protocol**: those drawn with GTK 3, Qt 6, Firefox, Chromium or our own
   framework. Any other app gets the emoji on the clipboard. Offering it blindly breaks accents in some apps for as long
@@ -210,8 +210,16 @@ the screen by the compositor, the app's text input gets `leave`, the app is told
 is at rest. An insert is sent just before that, and the keys that are the app's (section 6) just after `leave`, in the
 same turn. So giving the emoji is no state of its own, and nothing can come between.
 
-**An app that is busy as the key is pressed** may not answer within the 100 ms. Then nothing opens, and the person presses
-the key again. An app that answers takes 12 ms at most (section 10).
+**An app that is busy as the key is pressed** may not answer within the 100 ms. Then nothing opens, in the first version,
+and the person presses the key again. An app that is not busy took 12 ms at most (section 10). What the key should say
+when it can't open is for the design round of section 7.
+
+**The caret's place** is the one the app gave at the opening, the same that placed the panel. For an app that gave none,
+only a cover over the whole window closes the picker.
+
+**Each press of the key leaves one line in the log**, with its time: that a session opened, or why none did (no window, no
+field that takes it, no answer in time, a held button, no picker). A field that refuses is written as no field, so that the
+log tells nobody where a password was asked for.
 
 **What closes it, in every state but the first.** A row is as true in the 100 ms of asking as while the panel is up.
 
@@ -220,7 +228,8 @@ the key again. An app that answers takes 12 ms at most (section 10).
 | The opening key is pressed again | Closes, by the compositor alone |
 | A press outside the picker | Closes, and consumes the press, as for a menu |
 | The window closes, is hidden or the app ends | Closes. Nothing is inserted, and the next window gets no emoji |
-| Another window, or a piece of the shell, comes to lie over any part of it | Closes: the emoji would go where the person can't see it |
+| Another window, or a piece of the shell, comes to lie over the caret's place, or over the whole window | Closes: the emoji would go where the person can't see it |
+| A notification or an overlay shows up elsewhere over the window | The picker stays open |
 | Another app opens a window beside it | The window opens without the keyboard. The picker stays |
 | The launcher, the overview or a change of workspace, by a key or not | Closes first, and then that happens |
 | An app uses an activation token | It gets no focus. Tokens from before the opening are void |
@@ -311,8 +320,9 @@ choice goes to the clipboard.
 - An app that asked for text input but has no field active is the other case: the key does nothing.
 
 The copy form has no drawing yet. It needs a short round with the owner before it is built. One more question belongs in
-that round: in an app that takes text but has no field active, the key does nothing, which may read as broken. Should it
-say something there?
+that round: **what does the key say when it can't open here?** Today's answer is nothing, and a silent key reads as
+broken. It is the same question in two cases: an app that takes text but has no field active, and an app that is too busy
+to answer in time (section 5).
 
 ## 8. Who could misuse it
 
@@ -347,7 +357,7 @@ commits is one that starts again at zero.
 | An app whose window lies under the panel | That the pointer left its window, as for any panel of the desktop | Why |
 | The picker, and so the desktop's program | One rectangle, the mode, the keys typed for it. The program knows the app in front from elsewhere: the bar shows it | The field's kind or its text |
 | A program of the person, in no sandbox | The file of recents | |
-| Who reads the log or the control socket | That a session opened, how it ended, and which check failed | An emoji, a search, a caret's place, a field's kind |
+| Who reads the log or the control socket | That the key was pressed and when, whether a session opened or why not, how it ended, and which check failed | An emoji, a search, a caret's place, a field's kind |
 
 - **The text around the caret**, if an app sends it, is dropped by the compositor as it arrives. It is not stored, logged
   or handed on. If an input method needs it later (T332), that is a decision of its own.
@@ -468,6 +478,7 @@ not looked up.
 
 - Each row of section 5's tables, the closing ones both while the field is asked and while the panel is up. Each check of
   section 4.
+- A notification that slides in beside the caret's place, which leaves the picker open, and one over it, which closes it.
 - A picker that sends a word, two emoji, an old session, a key that was not the choice, and nothing at all; one that never
   shows its panel; one that hangs.
 - Keys right after the choice, in an app that is slow. Keys while the field is asked, and then no field: none arrives.
@@ -517,7 +528,7 @@ Both read the page on 2026-12-23. "Holds" means that the finding was right.
 | What happens to the keys in each outcome was not said | yes | A table of states, one way out (5) and one rule for the keys (6) |
 | No deadline for the panel's first frame | yes | `shown` within 1 s (5) |
 | The rules for closing did not cover the 100 ms before the opening, or no window in use | yes | They do; with no window the key opens nothing (5) |
-| Another window or the launcher could cover the window written to | yes | Each closes the picker (5) |
+| Another window or the launcher could cover the window written to | yes | Each closes the picker, a window once it covers the caret's place or the whole window (5) |
 | The picker and the launcher are one client, which can't have the keyboard twice | yes | The picker's keys come by the private protocol, so it never has it (2) |
 | A modifier let go after the close could stay down in the app | yes | The app is told every change while no picker is open (6) |
 | A key held at the opening goes on repeating in the app | yes | Released for the app at the opening (6) |
