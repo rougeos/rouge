@@ -1361,8 +1361,6 @@ What a client can and cannot do today:
     steps, the longest waiting first) and the bytes of all of them (`KEPT_MAX`: past it, the ones
     behind stay in steps). A fill under an opaque window has no pictures. No bound leaves a fill
     out.
-  - How many rectangles of damage an element is given has no bound of ours or of the library's: a
-    client can make it long, for every element there is. A fill's own work is in proportion to it.
   - One output: the cache, the blur's health and what the clients are told belong to the one
     output this compositor draws (its first stage). A second output needs a rule for who owns
     all three.

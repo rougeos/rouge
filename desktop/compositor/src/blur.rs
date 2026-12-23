@@ -343,18 +343,24 @@ fn corners(parts: &[PxPart], outline: Option<&PxPart>, inside: &[Rect]) -> Optio
 }
 
 /// The union of `rects`, disjoint, whatever they are: a row between each two of their tops and
-/// bottoms. Of a material's sixteen parts, at most 31 rows of 16.
+/// bottoms. Of a material's sixteen parts, at most 31 rows of 16. One sweep down them: a row looks
+/// only at those it crosses.
 pub(crate) fn rows(rects: &[Rect]) -> Vec<Rect> {
-    let mut ys: Vec<i32> = rects.iter().flat_map(|r| [r.loc.y, r.loc.y.saturating_add(r.size.h)]).collect();
+    let bottom = |r: &Rect| r.loc.y.saturating_add(r.size.h);
+    let mut by_top: Vec<&Rect> = rects.iter().filter(|r| !r.is_empty()).collect();
+    by_top.sort_unstable_by_key(|r| r.loc.y);
+    let mut ys: Vec<i32> = by_top.iter().flat_map(|r| [r.loc.y, bottom(r)]).collect();
     ys.sort_unstable();
     ys.dedup();
+    let mut coming = by_top.into_iter().peekable();
+    let mut crossed: Vec<&Rect> = Vec::new();
     let mut out = Vec::new();
     for (y0, y1) in ys.iter().zip(ys.iter().skip(1)) {
-        let mut spans: Vec<(i32, i32)> = rects
-            .iter()
-            .filter(|r| r.size.w > 0 && r.loc.y <= *y0 && r.loc.y.saturating_add(r.size.h) >= *y1)
-            .map(|r| (r.loc.x, r.loc.x.saturating_add(r.size.w)))
-            .collect();
+        crossed.retain(|r| bottom(r) > *y0);
+        while let Some(r) = coming.next_if(|r| r.loc.y <= *y0) {
+            crossed.push(r);
+        }
+        let mut spans: Vec<(i32, i32)> = crossed.iter().map(|r| (r.loc.x, r.loc.x.saturating_add(r.size.w))).collect();
         spans.sort_unstable();
         let mut joined: Vec<(i32, i32)> = Vec::new();
         for (x0, x1) in spans {
@@ -2426,10 +2432,20 @@ mod tests {
     /// Many rectangles that do not meet stay as they are; two that do become their union.
     #[test]
     fn each_pixel_once() {
+        use std::io::Write as _;
         let at = |x: i32, y: i32, w: i32, h: i32| Rect::new((x, y).into(), (w, h).into());
         // Sides that touch do not meet.
         let grid: Vec<Rect> = (0..10_000).map(|i| at(i % 100 * 3, i / 100 * 3, 3, 3)).collect();
+        let t = Instant::now();
         assert_eq!(once(grid.clone()), grid);
+        let kept = t.elapsed();
+        // The same with one more over them all: the union is their box, a row for each of theirs.
+        let mut over = grid;
+        over.push(at(0, 0, 300, 300));
+        let t = Instant::now();
+        assert_eq!(once(over).len(), 100);
+        // (Not through `println!`, which a passing test keeps to itself.)
+        let _ = writeln!(std::io::stderr(), "NOTE 10,000 rectangles that do not meet: {kept:?}; with one over them all: {:?}", t.elapsed());
         let two = vec![at(0, 0, 10, 10), at(5, 5, 10, 10)];
         let union = once(two);
         assert_eq!(union.iter().map(|r| r.size.w * r.size.h).sum::<i32>(), 175);
