@@ -83,6 +83,7 @@ T1018 follows the next Kit changes through the existing screens. Check scrolling
    - T1012 connects the Settings controller to the two public Kit readers in T999. Share a pending list read and withhold old results until the current list is available.
    - In T1043 save the app the person explicitly chose in Settings through Kit T625. Refresh the choices when the write ends. Keep a late reply from replacing a newer selection and never repeat an uncertain write automatically.
    - T1044 tries Set Default and Open in Files with the same proposed writer. Track the result of saving separately from the result of launching the viewer. Keep Open Once free of preference writes.
+   - In T1050 accept the chosen viewer and an explicit preference in the same Files controller action. A separate call from the view saved twice on a double press in T1044. Start Open first and keep each answer independent.
    - T921 opens a selection of documents in one call to Kit T850. Keep the order and each file’s result. If a viewer takes only part of the selection, never resend a document automatically.
    - T1002 checks opening one row as the selection changes. Keep the invoked file until the controller can open that exact row once. Drop an unsubmitted request if the file, folder or selection changes. Once sent, follow T925. Kit T1001 covers the shared Table action during rename.
    - T925 keeps an explicit Open request alive while the viewer starts, even when the person browses elsewhere. Discard outdated chooser results and keep explicit cancellation available.
