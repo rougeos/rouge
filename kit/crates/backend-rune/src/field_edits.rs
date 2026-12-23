@@ -1,6 +1,6 @@
 //! The edits a text field does itself (Undo, Cut, Copy, Paste, Select All), asked of it from outside:
-//! Edit > Copy in a menu does what the key does in the field with the focus (docs/commands.md,
-//! "Roles"; T1094).
+//! Edit > Copy in a menu does what the key does in the field with the focus (docs/commands.md, "The
+//! field with the focus"; T1094).
 //!
 //! The app is told which field that is and what it can do now (`edits`), and names both to have an
 //! edit done (the `ed` operation). A menu takes the focus while it is open, so the field it opened
@@ -27,6 +27,15 @@ pub(crate) struct FieldEdits {
     focused: Option<NodeId>,
     /// The field the edits go to, and which of [`EDITS`] it can do, as the app was last told.
     told: Cell<Option<(NodeId, [bool; 6])>>,
+    /// A field edited while a menu had the focus: it shows its caret as it has the focus again, as
+    /// it does after a key.
+    shows_caret: Option<NodeId>,
+}
+
+impl FieldEdits {
+    pub(crate) fn shows_caret(&self, id: NodeId) -> bool {
+        self.shows_caret == Some(id)
+    }
 }
 
 /// Whether an element is a menu that takes the focus from the field it opens over. One in a surface
@@ -76,6 +85,7 @@ impl Host {
     pub(crate) fn focus_moved(&mut self, tx: &Tx) {
         let focused = tx.focused().and_then(|key| self.tree().find_key(key));
         self.field_edits.focused = focused;
+        self.field_edits.shows_caret.take_if(|id| focused == Some(*id));
     }
 
     /// The key of the field that menu `id` opened over; None for a submenu, whose menu is still open.
@@ -88,6 +98,7 @@ impl Host {
 
     /// Does an edit in a field, as the edit's key does there.
     pub(crate) fn edit_field(&mut self, id: NodeId, edit: FieldEdit, tx: &mut Tx) {
+        self.field_edits.shows_caret = (self.field_edits.focused != Some(id)).then_some(id);
         let Some(e) = self.editors.get_mut(&id) else { return };
         let (key, shift) = match edit {
             // Read off this thread: it goes in once it is there.

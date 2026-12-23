@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Undo, Redo, Cut, Copy, Paste and Select All in a menu work in the text field with the focus**
+  (T1094; [commands.md](commands.md), "The field with the focus"). `role("copy")` in the menu bar, in a
+  button's menu or in a context menu does what the key does there, and is enabled only when the field can
+  do it.
+  - Nothing to do for a menu made of the standard commands. An app that worked around it (a handler for
+    Copy or Paste that acts on its field) can drop that handler.
+  - The app's own Copy, of a list or a table, runs as before when no field has the focus.
+  - A press on what opens a menu no longer takes the focus from a field.
+  - Corrected in the page: the Copy key in a field with nothing selected does nothing. It never went on
+    to the window's Copy.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of

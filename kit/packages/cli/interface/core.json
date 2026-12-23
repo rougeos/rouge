@@ -4,15 +4,15 @@
     {"animate":true,"answers":4,"content_size":{"height":480.0,"is_proportional":true,"width":640.0},"controls":{"closable":true,"minimizable":false},"first_size":{"height":600.0,"width":800.0},"input":{"committing":3.0,"handled":2.0,"n":3,"received":1.0,"sent":4.0},"loading":true,"min_size":{"height":240.0,"width":320.0},"notify":true,"ops":[["b"]],"seq":12,"tells_late_size":true,"trace":{"render":1.5}},
     {"content_size":null,"first_size":null,"min_size":null,"ops":[]},
     {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{}],["c",13,"image",{}]]},
-    {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["rv",4],["ff",1,7],["fp",1,8],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}]]}
+    {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["ed",5,"undo"],["ed",5,"redo"],["ed",5,"cut"],["ed",5,"copy"],["ed",5,"paste"],["ed",5,"selectAll"],["rv",4],["ff",1,7],["fp",1,8],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}]]}
   ],
   "counts": {
-    "events": 42,
+    "events": 43,
     "examples": 110,
     "fields": 282,
     "kinds": 13,
     "listen": 20,
-    "operations": 19,
+    "operations": 20,
     "requests": 18,
     "words": 120
   },
@@ -59,6 +59,10 @@
       {"canceled":false,"id":7,"input":9,"phase":"down","placed":[1.5,2.5],"room":[30.5,40.5],"t":"drag"},
       {"canceled":false,"id":7,"input":9,"phase":"move","placed":[1.5,2.5],"room":[30.5,40.5],"t":"drag"},
       {"canceled":false,"id":7,"input":9,"phase":"up","placed":[1.5,2.5],"room":[30.5,40.5],"t":"drag"}
+    ],
+    "edits": [
+      {"can":["undo","redo","cut","copy","paste","selectAll"],"id":7,"root":1,"t":"edits"},
+      {"t":"edits"}
     ],
     "error": [
       {"message":"bad batch","t":"error"}
@@ -559,7 +563,7 @@
     "track": 8192,
     "zoom": 256
   },
-  "operations": ["a","b","c","cm","d","f","ff","fp","gl","it","rd","rv","s","sh","st","sv","t","u","v"],
+  "operations": ["a","b","c","cm","d","ed","f","ff","fp","gl","it","rd","rv","s","sh","st","sv","t","u","v"],
   "props": "props::Props",
   "requests": [
     {"op":"stats"},

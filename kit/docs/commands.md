@@ -253,6 +253,32 @@ owner: "Yes let's throw in dev"):
 A command with no handler at all is not enabled, and its item is drawn **disabled, never hidden**
 (D63), roles included.
 
+## The field with the focus
+
+Undo, Redo, Cut, Copy, Paste and Select All are a text field's own. While a field has the focus they
+are the field's, from a menu as from their keys (T1094). An app registers nothing for it.
+
+- **From the menu bar**, as from a key, the field goes before every handler of the app. So Edit > Copy
+  copies what is selected in the field, also where the window or a panel has a Copy of its own.
+- **From a menu inside the interface** (`CommandMenu`, `CommandContextMenu`), the walk up from the
+  menu's scope comes to the field just before the window's own scope. A list's context menu copies the
+  list's rows; a menu in a toolbar edits the field.
+- **Enabled** when the field can do it: Undo and Redo with a step to take back or to do again, Cut and
+  Copy with something selected and never in a secure field, Select All with some text, Paste always,
+  whatever the clipboard holds. When the field cannot, the item is disabled: the app's own handler does
+  not run in its place.
+- **The focus.** A menu has it while it is open, and the field the menu opened over keeps its edits.
+  The field has the focus again when the menu closes, with its caret and its selection, unless the
+  command moved the focus; after an edit it scrolls to its caret, as after a key. A press on what opens
+  a menu does not take the focus from the field.
+- **Not from a button.** `CommandButton`, `CommandIconButton` and `useCommand` run the app's handlers
+  only: a press on a button takes the focus, so the field has it no more.
+- **How.** The core tells which field has the focus and what it can do when either changes (`edits`),
+  and does an edit when asked (`ed`; [protocol.md](protocol.md)). An app that needs this without the
+  commands reads `addFieldListener` of `@rouge-kit/react`.
+
+Checked by `edit-menu.*` (`packages/components/test/edit_menu.py`), on Linux and on macOS.
+
 ## Keys
 
 How a key reaches the registry:
@@ -260,12 +286,12 @@ How a key reaches the registry:
 1. The renderer gives the key to the focused element first. A focused text field keeps what
    editing needs: printable characters, the editing keys (arrows, Home, End, Backspace, Delete,
    Return, Tab), and the edit chords it implements: Select All, Undo and Redo (`Mod+Z`,
-   `Mod+Shift+Z`, and `Mod+Y` outside macOS), Cut and Copy when there is a selection, Paste, and
-   Bold, Italic, Underline in rich text. Every other Command or Control chord goes on. This is the
-   macOS rule (a field's editor answers the keys it understands and the rest go to the menu bar),
-   and it is the renderer's own behaviour today; we did not change it. Outside macOS, Alt with an
-   arrow is one of the editing keys (it moves by a word), so `Alt+Left` goes Back only when no field
-   has the focus.
+   `Mod+Shift+Z`, and `Mod+Y` outside macOS), Cut, Copy and Paste, and Bold, Italic, Underline in rich
+   text. It keeps these also when it can do nothing with them (Copy with nothing selected). Every other
+   Command or Control chord goes on. This is the macOS rule (a field's editor answers the keys it
+   understands and the rest go to the menu bar), and it is the renderer's own behaviour today; we did
+   not change it. Outside macOS, Alt with an arrow is one of the editing keys (it moves by a word), so
+   `Alt+Left` goes Back only when no field has the focus.
 2. An element with a `keys` prop (a list, a table, a sidebar) claims the keys it names, and **only
    the chords it names** (`Mod+a`, not `a` with any modifiers). Before T094, a focused list took
    its keys with every modifier, so Command-Up in a focused sidebar moved the sidebar's selection
@@ -289,9 +315,9 @@ Control key and is distinct.
 
 **What still reaches commands while a field has focus:** every Command or Control chord the
 field does not keep (step 1). So in the search field, `Mod+[` goes Back and `Mod+Shift+N` makes a
-new folder; `Mod+C` with text selected copies the text, and with nothing selected goes to the window's
-Copy. Plain keys, Shift and Option with a letter, and the editing keys never reach commands from
-a field. The check `files.commands-chord-from-field` proves the `Mod+[` case.
+new folder; `Mod+C` with text selected copies the text, and with nothing selected does nothing.
+Plain keys, Shift and Option with a letter, and the editing keys never reach commands from a field.
+The check `files.commands-chord-from-field` proves the `Mod+[` case.
 
 **Consumption.** A key reaches the app's JavaScript on its own thread, after the renderer has
 already decided what to do with it, so the registry cannot tell the renderer "not consumed, go on".
@@ -354,13 +380,13 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   has one (`go.place:downloads`); a submenu's is `menu:<title>`. Checks name rows by it.
 - **Roles.** `role("copy")` is the platform's item for an edit or window action (Undo, Redo, Cut,
   Copy, Paste, Select All, Settings, Hide, Quit, Close, Minimize, Zoom). It runs its standard
-  command where something handles it. Where nothing does, the role stands in: it is drawn disabled
-  in our menus (D63), and its key still reaches a focused field, which handles the edit chords
-  itself (step 1). Quit and Close Window do what the platform does (T858): `role("quit")` asks the
-  app to quit and `role("close")` closes its window, from a menu, and by their keys where the window's
-  menu bar has the role. So an app that should have no Quit leaves the role out, and has no key for it.
-  In the canvas they stay disabled: the window there is the canvas's. A disabled handler still claims a role. A role cannot yet ask the focused field
-  to copy from a menu click: that needs an `edit` request in the protocol ("Left out").
+  command where something handles it: the text field with the focus for the six edits (above), or a
+  handler of the app's. Where nothing does, it is drawn disabled (D63). A disabled handler still claims
+  a role.
+- **Quit and Close Window** do what the platform does (T858): `role("quit")` asks the app to quit and
+  `role("close")` closes its window, from a menu, and by their keys where the window's menu bar has the
+  role. So an app that should have no Quit leaves the role out, and has no key for it. In the canvas
+  they stay disabled: the window there is the canvas's.
 
 ## The platforms
 
@@ -448,8 +474,9 @@ runtime exists, with the TSX package calling it, rather than to write them twice
   arrives as the US physical character; without it, it arrives as typed. It needs the physical key
   code in the event.
 - **Sequences** (`Mod+K Mod+S`): shown, not bound. It needs a pending-stroke state in the registry.
-- **Roles that run the field's own action from a menu click** (Copy in the menu while a field has
-  focus): an `edit` request to the core.
+- **Copy of text selected outside a field** (`select-text`) from a menu: its key copies it,
+  the menu's Copy does not know of it. The core would tell of that selection as it does of a field.
+- **A text field's own context menu** on Linux: an app puts a `CommandContextMenu` around the field.
 - **An app registry** for commands with no window (above), and the **multi-window** routing of
   keys and the menu bar between registries.
 - **The agent interface** to an app's commands (listing and running them from outside): the

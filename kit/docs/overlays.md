@@ -55,7 +55,8 @@ frame that draws it draws it in place.
   around it. What is below cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
   outside it. A dialog answers `dismiss` as its Cancel button.
 - `restore`: when it closes, focus goes back to the anchor (or, for a modal one, to the node
-  that had it when it opened).
+  that had it when it opened); a menu that opened over a text
+  field gives it back to the field, whatever its anchor.
 - `passive`: the pointer and the keyboard pass through it (a tooltip).
 
 The overlays are drawn in the order they were added, above the content.

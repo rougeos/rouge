@@ -321,7 +321,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if p.autofocus {
                 e = e.autofocus()
             }
-            e
+            e.reveal_caret_on_focus(h.field_edits.shows_caret(id))
         }
     };
     e = e.key(n.key.clone());
