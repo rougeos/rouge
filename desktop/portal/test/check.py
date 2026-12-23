@@ -57,7 +57,7 @@ def check(what, passed, seen=""):
 class Bus:
     """A private session bus that starts the program, and the front end, as the session's would."""
 
-    def __init__(self, work, program, front_end):
+    def __init__(self, work, program, front_end, interfaces=(SETTINGS,), others={}):
         self.work, self.config = work, work / "home/config"
         self.folder, self.file = self.config / "desktop", self.config / "desktop/appearance.json"
         for folder in (self.config, work / "services", work / "portals", work / "run"):
@@ -66,10 +66,12 @@ class Bus:
         self.log = work / "log"
         # A shell between the bus and each program, for its log and its peak of memory.
         self.service(NAME, f"exec {program} --folder {self.folder}")
+        for name, command in others.items():
+            self.service(name, command)
         if front_end:
             self.service(FRONT, f"XDG_DESKTOP_PORTAL_DIR={work}/portals exec {front_end}")
-            (work / "portals/rouge.portal").write_text(f"[portal]\nDBusName={NAME}\nInterfaces={SETTINGS};\n")
-            (work / "portals/rouge-portals.conf").write_text(f"[preferred]\ndefault=none\n{SETTINGS}=rouge\n")
+            (work / "portals/rouge.portal").write_text(f"[portal]\nDBusName={NAME}\nInterfaces={';'.join(interfaces)};\n")
+            (work / "portals/rouge-portals.conf").write_text("[preferred]\ndefault=none\n" + "".join(f"{interface}=rouge\n" for interface in interfaces))
         # The limits of a real session's bus: far above the daemon's own for a message's size.
         limits = "".join(re.findall(r"<limit .*?</limit>", Path("/usr/share/dbus-1/session.conf").read_text()))
         (work / "bus.conf").write_text(f"""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
@@ -373,7 +375,7 @@ def asked(bus):
         "no arguments": lambda: bus.call(NAME, SETTINGS, "Read"),
         "three arguments": lambda: bus.call(NAME, SETTINGS, "Read", GLib.Variant("(sss)", ("a", "b", "c"))),
         "a method it does not have": lambda: bus.call(NAME, SETTINGS, "Write", GLib.Variant("(ssv)", (APPEARANCE, "color-scheme", GLib.Variant("u", 1)))),
-        "an interface it does not have": lambda: bus.call(NAME, "org.freedesktop.impl.portal.FileChooser", "OpenFile"),
+        "an interface it does not have": lambda: bus.call(NAME, "org.freedesktop.impl.portal.Print", "Print"),
         "an object it does not have": lambda: bus.call(NAME, SETTINGS, "ReadAll", GLib.Variant("(as)", ([],)), path="/elsewhere"),
         "a property set": lambda: bus.call(NAME, "org.freedesktop.DBus.Properties", "Set", GLib.Variant("(ssv)", (SETTINGS, "version", GLib.Variant("u", 9)))),
     }

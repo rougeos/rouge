@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn an_address_means_one_path() {
-        assert_eq!(uri(Path::new(OsStr::from_bytes(b"/a/\xff\n:&=é"))), "file:///a/%FF%0A%3A%26%3D%C3%A9");
+        assert_eq!(uri(Path::new(OsStr::from_bytes(b"/a/\xff\n:&=\xc3\xa9"))), "file:///a/%FF%0A%3A%26%3D%C3%A9");
     }
 
     #[test]

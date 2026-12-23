@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use zbus::message::{Flags, Type};
 use zbus::names::OwnedUniqueName;
-use zbus::zvariant::{DynamicType, OwnedObjectPath, Value};
+use zbus::zvariant::{DynamicType, Value};
 use zbus::{Connection, Message};
 
 use self::look::{Answer, Choice, Found, Place, Places, Progress};
@@ -488,7 +488,8 @@ impl Dialogs {
         if self.files.owner == owner {
             return Ok(());
         }
-        let gone = std::mem::replace(&mut self.files, Files { owner, is_starting: self.files.is_starting, ..Files::default() });
+        let is_starting = self.files.is_starting;
+        let gone = std::mem::replace(&mut self.files, Files { owner, is_starting, ..Files::default() });
         self.calls.retain(|_, (call, _)| *call != Call::Alive);
         let Some(gone) = gone.owner else { return Ok(()) };
         let mut failed = Vec::new();
