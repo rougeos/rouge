@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T06:39Z
+updated: 2026-12-23T06:43Z
 blocked: Waiting for Kit T642 to show pictures in rows and OS T640 to decode real images. T636 settled storage.
 parent: T117
 ---
@@ -73,3 +73,4 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T06:37Z blocked: Kit T642 is needed to show a sample image in a row. Real thumbnails still depend on T640 and the owner’s storage choice in T636.
 - 2026-12-23T06:39Z T636 settled thumbnail storage inside Files’ own app directory. Use the app’s cache area for rebuildable results. The OS question about temporary directories is separate in T657.
 - 2026-12-23T06:39Z blocked: Waiting for Kit T642 to show pictures in rows and OS T640 to decode real images. T636 settled storage.
+- 2026-12-23T06:43Z OS agrees the cache belongs in Files’ private cache folder, separate from saved data. Use the runtime’s temporary directory for scratch work. OS has taken T657 to check the per-app behavior.
