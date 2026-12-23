@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:29Z
+updated: 2026-12-23T14:24Z
 ---
 
 ## Goal
@@ -68,3 +68,17 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
   - T683's line "nothing else is logged" met the event loop's warning about a source taken out in the same turn as its event came. The library's source says that event is dropped, which is what is wanted; the line is in green runs' logs too. The check names it now.
   - The step takes 15.7 s and 17.9 s, in its table.
   - Kit run 51341678403 stopped in the build job, on the runner's own fault: the module was built and uploaded, then `hashFiles` on one file did not finish in 120 s. No test ran. Started again on f68c6a7d0: desktop 51344104038, kit 51344109960.
+- 2026-12-23T13:41Z Desktop run 51344104038 on f68c6a7d0: green, 2,980 PASS, no FAIL, 183 unit tests, the lint. The step `wallpaper` passes on both renderers, 18.8 s and 19.1 s.
+  - In line on the build machine: the step seen to fail on six breaks made on purpose (across only, the color averaged on the curve, a picture every frame, one picture for every size, over everything, a wallpaper nobody asked for). One of them the step cannot see: the plain mean is within 1 level of the mean in light for this gradient, so that one is judged by the unit test.
+  - t061-frost told that the branch can be merged into T816's.
+- 2026-12-23T14:00Z Kit run 51344109960 on f68c6a7d0, read whole: green on arm64, 3,898 PASS, no FAIL, four UNJUDGED (user namespaces, refused on the runner). `menubar.no-display` passes five times of five, so what the image's Node test will read of the menu bar is what it reads of the background today.
+  - The four pictures of the desktop, looked at one by one: the wallpaper is right in all four, with nothing over it but the bar and the window's shadow. At scale 2 the window's corners are square. That is not the wallpaper's: the pictures were drawn by the software renderer, which cannot round a window whose buffer goes through a viewport, as our apps' does at 2 (written in the compositor's README). A machine with a GPU cuts them in a shader at any scale.
+  - So the pictures are drawn with OpenGL ES from 7ba7cbb69 on, and the window's four corners are judged: tried on the pictures of this run, the rule passes scale 1 and refuses scale 2.
+  - main is merged in (T764, T511). Runs on 7ba7cbb69: desktop 51350190792, kit 51350196614.
+- 2026-12-23T14:11Z Desktop run 51350190792 on 7ba7cbb69 (main merged in), read whole: green, 3,130 PASS, no FAIL, 205 unit tests and the lint; `wallpaper` passes with both renderers beside T764's and T511's steps.
+  - The square corners of the earlier pictures are T563's, which already ends them on the software renderer (3083b277c, not on main yet); no task made. T563 merges into this branch without a conflict as of now.
+  - Still to come: the kit run 51350196614 with the four pictures, and the six breaks on the build machine.
+- 2026-12-23T14:24Z Kit run 51350196614 on 7ba7cbb69, read whole: green on arm64, 4,008 PASS, no FAIL, the same four UNJUDGED (user namespaces).
+  - Its four pictures of the desktop, drawn with OpenGL ES, looked at one by one, light and dark at scale 1 and 2: the gradient whole behind everything, the bar over it, the window's four corners round, its shadow and its see-through edge taking the wallpaper's colors. They are in the run's artifact kit-logs-behaviour-2-ARM64, folder desktop-look.
+  - The branch's head is now 9a3ad4e01: main merged in again (T683's repair) and the check's allowance for that warning gone. Not run by itself, as the coordinator asked.
+  - Left before it lands: the six breaks seen to fail (next but one on the build machine), and the coordinator's look at the pictures.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:21Z
+updated: 2026-12-23T14:11Z
 waiting: the owner
 preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
@@ -36,7 +36,7 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
 - [ ] Menus, submenus, dropdowns and selects open at once and leave with the standard exit, drawn inside the window and as their own surface (T535)
 - [ ] A press, a key or a second right-click during the exit acts as if the menu were gone; assistive tools no longer see it
 - [ ] A menu replaced by another one (menu bar, submenu) goes at once
-- [ ] Reduce Motion: no exit
+- [ ] Reduce Motion: the standard's short fade in place, with no change of size
 - [ ] Checks that fail without it, a run read, changes.md, landed
 
 ## Log
@@ -78,3 +78,23 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
   - The design takes a second rule for the overlay layer: overlays are drawn in the order they were opened, the leaving ones too. A few lines of Rust, with the first rule, and a check of its own (menu-exit.under).
   - A context menu stays where it was drawn while it leaves. All five things to look at are now looked at.
   - The owner's preview does not show this fault: nothing in it opens over a leaving menu.
+- 2026-12-23T13:36Z The layer's two rules and the exits are written, on kit/t760-layer (fa10db321, pushed, no hosted run yet), from main with the adoption in it. A first run is on the build machine.
+  - Overlays take a number as they open, and the leaving ones keep theirs: each is drawn over the ones that opened before it.
+  - In a batch that opens a menu or a select's list, what it closes goes at once.
+  - The menus' panel leaves with the standard exit; the popover appears and leaves with it.
+  - A check with the real pointer and keyboard, menu-exit, for every line of the task but the owner's two cases, whose answer it does not presume: it holds what we recommend, and changes with the answer.
+  - The owner's preview stays on its own branch, kit/t760-round, with no Rust, so opening it needs no build.
+- 2026-12-23T13:36Z The build machine has 13 jobs before mine, so the first run is a hosted one instead, started by hand on fa10db321 (arm64). It also tells which existing checks meet a menu that is still fading.
+- 2026-12-23T13:37Z The pages are written, in local commits on kit/t760-layer (head 35146c508): overlays.md (Leaving), motion.md, overlay-surfaces.md section 9 (a popup closes at once; why), components.md and an entry in changes.md. They are pushed after run 51345539468 has been read, so that the run stays on the head it checks.
+- 2026-12-23T14:10Z The first run on Linux and macOS (51345539468, fa10db321): it compiles, and the new part passes whole, with the real pointer and keyboard.
+  - A closed menu is at half strength after 76 ms and at 5% after 173 ms. It is out of the tree 3 to 15 ms after the input was sent.
+  - A press sent at once reached the button behind while the menu was still drawn at full strength. A letter typed at once after Escape went to the field.
+  - Two menus are never drawn together along a menu bar. An overlay that leaves is drawn under the one that opens.
+  - With reduced motion it fades in place, at its size.
+  - Failed: checks that hold the old rule (menus, select, context menu and menu bar close with nothing in between), and one real finding, below.
+  - Found: in the canvas, a page with an open menu that gave way to another left its menu fading over the new page. An ordinary element plays its exit only when what it is in stays; the renderer sees an overlay as the layer's child, and the layer always stays.
+  - Mended with a third rule in the layer: an overlay removed with the element it is in goes at once. A submenu goes with its menu, an overlay itself, so both still fade.
+  - Found: first-frame.popover could not fail. It pressed Escape on a popover that a preview does not make modal, so nothing closed. It is gone; menu-exit.popover checks a real one.
+  - The second run is started on the new head.
+- 2026-12-23T14:11Z A branch that never lands, kit/t760-break, puts a fault in for each rule, chosen by a variable, so that one build shows whether menu-exit sees it: no exit, no cut when a menu replaces another, no cut with the page, no drawing order, a clear layer left for half a second, a tint left for good. It is queued on the build machine (job 20261223-141139-e7bb). I do not wait on it.
+  - menu-exit.settled was too weak: both of its pictures came after a close, so something left behind for good would have been in both. Its first picture is now from before any menu has opened (5118ab5fa, not in run 51352333441).

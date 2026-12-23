@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:18Z
+updated: 2026-12-23T13:54Z
 ---
 
 ## Goal
@@ -48,3 +48,7 @@ The framework gives one operation: the lasting identity of an open folder, or of
   - Cost on ext4 on the runner: 12,000 names in 19 ms, 100 names in 0.2 ms.
 - 2026-12-23T13:18Z The OS coordinator tried both calls on the real image (main's of today, kernel 7.4.0) as an ordinary account: the handle and btrfs's own call answer on the home folder, outside a sandbox and inside a Flatpak app. Both disks are btrfs in every image, the Mac variant included.
   - /tmp and the runtime folder are tmpfs, which answers the general call. A stick or a network share stays unavailable, as designed.
+- 2026-12-23T13:54Z Hosted run 51341823495 at 6105c48f8 (kit/t784-trash) is read on arm64 and macOS; its x86_64 half is still running.
+  - On btrfs and on ext4: 66 of 66 checks each, and an item keeps its identity when the volume is mounted again. exFAT and FAT answer unavailable, as meant.
+  - The package's tests: 49 of 49 on Linux; on macOS 46 pass and 3 are skipped (Linux only).
+  - btrfs is asked for its UUID by its own call now, which repairs what the run before this one found. 12,000 names take about 25 ms there.

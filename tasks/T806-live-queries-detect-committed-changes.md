@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:49Z
+updated: 2026-12-23T14:29Z
 parent: T497
 ---
 
@@ -40,3 +40,6 @@ T497 observed an external SQLite commit with data_version advancing from 2 to 3.
 - 2026-12-23T12:48Z checked: Agree how to recover missed events while a reader is subscribed. Keep idle cost bounded and stop monitoring after the last reader leaves.
 - 2026-12-23T12:48Z The coordinator agrees to item 2 as built: no regular check while all is well, five short checks in 4 s after each write to the log, nothing without a reader, and one check a second only when the system refuses the watch, said once in the app's log. The limit is accepted: a commit that becomes readable more than 4 s after its last write shows with the next one. Its run is the joint one 1223s, with macOS.
 - 2026-12-23T12:49Z Under load on Linux, live.test.mjs passed 100 of 100 too.
+- 2026-12-23T14:29Z Joint run 1223s (51336207434), which has this change, is green on arm64 and macOS. On x86_64 its unit tests, the part not checked before, pass too.
+  - One x86_64 line failed, decoded-pixels.many.gone. It is not from this change: that test's app uses no live query, and the board has it as a check that fails by chance, handled elsewhere.
+  - Not on main yet. The later joint runs carry it as well. Still not tried: an app with a window.

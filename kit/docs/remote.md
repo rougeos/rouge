@@ -132,6 +132,12 @@ again in under a minute. The compositor's own `target` there is bounded the same
   own crates takes about half a minute there.
 - Use the workflow (`kit/docs/ci.md`) for the full check before landing, for x86_64, and for
   anything the coordinator will read: a branch lands on a workflow run, not on a remote run.
+- The first compile of a branch, and its ordinary checks, go to a workflow run that the agent
+  starts itself, once per head (`gh workflow run kit.yml --ref <branch>`, `kit/tests/tools/ci
+  macos|x86|all`); nothing is pushed to the branch while that run goes. The machine is for what
+  the workflow does badly: many repeats of one check, a check pinned to 2 or 4 processors, and
+  faults put in on purpose. (On 2026-12-23 sixteen jobs stood in line there, six of them first
+  compiles that a free runner would have done at once.)
 - Never wait on the machine. If it cannot be reached (exit 3), if it says its disk is short, or
   if your run is queued behind others for long, push and use the workflow instead, and say so in
   your task's log.

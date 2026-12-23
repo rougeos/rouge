@@ -202,9 +202,11 @@ Placed on 2026-12-21, in this order after what is already in work:
   - rows of a table and Quick Look draw decoded pixels (T642, T102);
   - one call to the base's confined decoder for every app (T681, on T675 of area `os`). Files' thumbnails, Quick Look and Preview wait for it;
   - the artwork of what is playing (T677), local files first, web addresses second. The owner on 2026-12-23: "It's not acceptable to have no artwork support."
+  - then what plays is said right from the start (T719), the bar shows the app behind a player (T825), and a press on the progress line moves the song (T837). The owner on 2026-12-23: "Why can't I click the progress bar to adavance the song?"
 - The account's Documents and Downloads for an app (T660): small, and Files waits for it.
 - Previews without a compile on the development Mac (T673): it held the owner's design rounds for over 20 minutes on 2026-12-23, so it goes before new design rounds are added.
 - A second start of an installed app reaches the one that is open (T661): needed before the first app is installed from the store. Design first, since it says who may speak for an app; both outside readers.
+- **Our own portal backend (T340), moved up on 2026-12-23:** Open and Save in sandboxed apps (D521), light and dark, notifications and opening a link in another app all wait for it. First the Settings interface alone, so that the image's side (T341) and the outside readings are done early; then the file chooser, once Files' dialog (T659) and the parent window (T664) are ready.
 - Open and Save dialogs above another app's window (T664), with the dialogs themselves (T625, step 2): the design is being written; the compositor's half follows T511, whose focus rules it uses.
 - A window's first size from the document it opens (T668): Preview asks for it; the interface first.
 - A title and subtitle a pixel or two further apart (T667), Quick Look's motion from the selected row (T665): small, each after the owner's word on its look.
@@ -238,6 +240,13 @@ Placed on 2026-12-21, in this order after what is already in work:
 - The first arrow key in a list whose selection the app has set (T763): a fault of the product, small.
 - GTK apps at three quarters of their size (T761; D235): the trial in the compositor first; then knowing which apps are GTK, with T755; then the raised font (T482).
 - Small faults found on the way: a reading of the system's values cleared by an older helper (T793), the steps in a window's shadow at fractional scales (T795), a window that turns see-through and stays opaque in the compositor (T796).
+- One refused picture stops the painted frames of every window (T867): a fault on `main`, most likely at a slow first sign-in, so it goes before the dark windows (T812).
+- A dialog whose buttons leave a low window (T860), and names of files cut in the middle so that their end stays (T861): faults the apps side met in Files. Then faint text measured, with a before and after for the owner (T862).
+- A window that stays while work is under way, and a question before the app quits (T858, on the owner's answer to T799): Files' transfers need it. The question before signing out is shared with the base system (T859).
+- An app keeps the screen on while its window is seen, and the menu bar says which (T868; D241): the compositor's half after T810, the sign after T809, as a design round.
+- A view's size as a value an app can follow (T865), for Preview. After T779, by the same agent.
+- Several files opened in one call (T850), after the first step of T625 lands.
+- Found by measuring, each to an idle agent: a font of 38 MB read for the first Korean line and not drawn (T857), a frame that macOS sometimes does not give (T843), and the parts of a window that did not change but are drawn again in every frame (half the processor's time in the lock screen's move, T310), which is a change in the renderer.
 - The session is told when nobody uses the machine (T764): the automatic brightness (T601) waits for it, and the automatic lock and sleep will. After the sandbox work (T609), whose table says who is offered what.
 - The test input tool drops a press now and then (T596): small, to an idle agent, reproduction first; it is what made one hosted check flaky on 2026-12-22, and a flaky check costs every landing a second run.
 - A panel's camera housing and the kernel's own capture indicator (T606): after the menu bar's first version runs on the laptop; the compositor reads the standard properties and a machine without them is unchanged; how the bar sits with the housing is a design round with the owner.
