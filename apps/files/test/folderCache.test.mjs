@@ -646,6 +646,33 @@ test("a Kit success publishes the refreshed listing before returning, without a 
   await eventually(() => cache.get("new/nested")?.entries[0]?.name === "new.txt");
 });
 
+test("a transfer catches a replacement before any directory watch fires", linux, async t => {
+  const { root, cache } = await fixture(t);
+  disableWatches(t);
+  await writeFile(join(root, "note"), "first");
+  await writeFile(join(root, "new"), "second");
+  await cache.preload("");
+  const listing = cache.get("");
+  const entry = listing.entries.find(item => item.name === "note");
+  const previous = globalThis.__kitHost;
+  t.after(() => { globalThis.__kitHost = previous; });
+  let reads = 0;
+  globalThis.__kitHost = {
+    async identifyEntries() {
+      reads++;
+      await delay(20);
+      await rename(join(root, "new"), join(root, "note"));
+      return { kinds: [0, 0], values: [1, 1], identities: Buffer.of(7, 8) };
+    },
+  };
+  const view = { path: "", listing };
+  const result = await cache.startTransfer("copy", { ...view, entry }, view, new AbortController().signal);
+  assert.equal(reads, 1);
+  assert.equal(cache.get(""), listing);
+  assert.deepEqual(result, { kind: "staleListing" });
+  assert.deepEqual(cache.transfers.snapshot().transfers, []);
+});
+
 test("a move hands Kit both listed folders and the exact key, preserving every refusal", linux, async t => {
   let result;
   const move = t.mock.fn(async (from, to) => {

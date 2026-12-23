@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { fstatSync, statSync } from "node:fs";
-import { mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +9,7 @@ import { identifyEntries } from "@rouge-kit/fs";
 import { addonPath } from "@rouge-kit/react/addon";
 import { transferProducer } from "../src/transferProducer.ts";
 import { FolderCache } from "../src/folderCache.ts";
+import { folderRows } from "../src/folderRows.ts";
 import { TransferQueue } from "../src/transferQueue.ts";
 
 const request = { operation: "copy", source: "Work", destination: "Archive", name: "note" };
@@ -286,6 +287,124 @@ test("closing the cache stops new pins but keeps a late success", linux, async t
   assert.equal(cache.get(request.destination), undefined);
 });
 
+async function displayed(cache, key) {
+  await Promise.all([cache.preload(request.source), cache.preload(request.destination)]);
+  const listing = cache.get(request.source);
+  const entry = folderRows(listing, "ascending", "").byName.get(key);
+  assert.ok(entry);
+  return {
+    source: { path: request.source, listing, entry },
+    target: { path: request.destination, listing: cache.get(request.destination) },
+  };
+}
+
+for (const operation of ["copy", "move"]) {
+  test("a displayed byte name starts one " + operation + " with the original item", linux, async t => {
+    const { home, from, binding, calls, host } = await controlled(t);
+    await link(join(from, request.name), Buffer.concat([Buffer.from(from + "/"), Buffer.of(255)]));
+    await writeFile(join(from, "\\xFF"), "literal");
+    const cache = new FolderCache(home);
+    t.after(() => cache.close());
+    const { source, target } = await displayed(cache, "\0ff");
+    const names = [];
+    const identify = host.identifyEntries;
+    host.identifyEntries = (fd, bytes) => {
+      if (bytes.length) names.push([...bytes]);
+      return identify(fd, bytes);
+    };
+    const lifetime = new AbortController();
+    const result = await cache.startTransfer(operation, source, target, lifetime.signal);
+    lifetime.abort();
+    assert.deepEqual(result, { kind: "queued", id: row(cache.transfers).id });
+    const call = await until(() => calls[0]);
+    assert.deepEqual(names, [[255]]);
+    assert.deepEqual([...call.name], [255]);
+    assert.deepEqual([...call.targetName], [255]);
+    assert.deepEqual(Buffer.from(call.item), binding.item);
+    assert.equal(Boolean(call.control), operation === "copy");
+    call.finish({ kind: "exists" });
+    await until(() => row(cache.transfers).result);
+    assert.equal(calls.length, 1);
+    assert.equal(cache.transfers.snapshot().transfers.length, 1);
+  });
+}
+
+test("a stale listing or a row outside the displayed snapshot never starts a job", linux, async t => {
+  const { home, calls, host } = await controlled(t);
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
+  const { source, target } = await displayed(cache, request.name);
+  const { signal } = new AbortController();
+  const stale = { kind: "staleListing" };
+  host.identifyEntries = assert.fail;
+  assert.deepEqual(await cache.startTransfer("copy", { ...source, entry: { ...source.entry } }, target, signal), stale);
+  assert.deepEqual(await cache.startTransfer("move", { ...source, listing: target.listing }, target, signal), stale);
+  assert.deepEqual(await cache.startTransfer("copy", source, { ...target, listing: source.listing }, signal), stale);
+  assert.deepEqual(cache.transfers.snapshot().transfers, []);
+  assert.deepEqual(calls, []);
+});
+
+for (const change of ["item", "source", "destination", "selection", "closed"]) {
+  test("a change of " + change + " during identity capture starts no job", linux, async t => {
+    const { home, from, to, calls, host } = await controlled(t);
+    const cache = new FolderCache(home);
+    t.after(() => cache.close());
+    const { source, target } = await displayed(cache, request.name);
+    const lifetime = new AbortController();
+    const gate = Promise.withResolvers();
+    const identify = host.identifyEntries;
+    let reads = 0;
+    host.identifyEntries = async (fd, bytes) => {
+      const answer = identify(fd, bytes);
+      reads++;
+      await gate.promise;
+      return answer;
+    };
+    const pending = cache.startTransfer("move", source, target, lifetime.signal);
+    await until(() => reads === 2);
+    if (change === "selection") lifetime.abort();
+    else if (change === "closed") cache.close();
+    else if (change === "item") {
+      await writeFile(join(home, "new"), "replacement");
+      await rename(join(home, "new"), join(from, request.name));
+    } else {
+      const path = change === "source" ? from : to;
+      await rename(path, path + "-old");
+      await mkdir(path);
+    }
+    gate.resolve();
+    assert.deepEqual(await pending, { kind: change === "selection" ? "canceled" : "staleListing" });
+    assert.deepEqual(cache.transfers.snapshot().transfers, []);
+    assert.deepEqual(calls, []);
+  });
+}
+
+test("an unavailable identity, missing item or failed read cannot start a job", linux, async t => {
+  const { home, calls, host } = await controlled(t);
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
+  const { source, target } = await displayed(cache, request.name);
+  const identify = host.identifyEntries;
+  const { signal } = new AbortController();
+  for (const [proof, kind, expected] of [
+    ["source", 3, "unsupported"], ["destination", 3, "unsupported"], ["item", 4, "unsupported"],
+    ["item", 1, "staleListing"], ["item", 5, "failed"],
+  ]) {
+    host.identifyEntries = (fd, bytes) => {
+      const answer = identify(fd, bytes);
+      if ((proof === "destination") === !bytes.length) {
+        const index = proof === "item" ? 1 : 0;
+        answer.kinds[index] = kind;
+        answer.values[index] = 5;
+      }
+      return answer;
+    };
+    assert.equal((await cache.startTransfer("copy", source, target, signal)).kind, expected);
+  }
+  assert.deepEqual(cache.transfers.snapshot().transfers, []);
+  assert.deepEqual(calls, []);
+});
+
 let native = linux;
 if (!linux.skip && !process.env.CI) {
   try {
@@ -322,8 +441,9 @@ test("Kit copies a byte name once and refuses a replacement behind Keep Both", n
   t.after(() => cache.close());
   const queue = cache.transfers;
   const copy = { ...request, name: "\0ff" };
-  await cache.preload(copy.destination);
-  queue.enqueue(copy, binding);
+  const { source, target } = await displayed(cache, copy.name);
+  const started = await cache.startTransfer("copy", source, target, new AbortController().signal);
+  assert.equal(started.kind, "queued");
   const result = await until(() => row(queue).result);
   if (!process.env.CI && result.kind === "unsupported") return t.skip("volume cannot copy without replacement");
   assert.equal(result.kind, "copied");
@@ -351,7 +471,9 @@ test("Kit moves a byte name on Keep Both and refuses a replaced selection", nati
   const cache = new FolderCache(home);
   t.after(() => cache.close());
   const queue = cache.transfers;
-  queue.enqueue({ ...move, name: "\0ff" }, binding);
+  const { source, target } = await displayed(cache, "\0ff");
+  const started = await cache.startTransfer("move", source, target, new AbortController().signal);
+  assert.equal(started.kind, "queued");
   const conflict = await until(() => row(queue).result);
   if (!process.env.CI && conflict.kind === "unsupported") return t.skip("volume cannot move without replacement");
   assert.equal(conflict.kind, "exists");
