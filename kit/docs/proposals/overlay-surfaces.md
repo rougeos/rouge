@@ -170,7 +170,10 @@ a shortening are read from it and sent as `placed`. Nothing else is needed from 
   frame is already blurred. The compositor draws its one fixed material; the tint stays our
   pixels. Its `state(drawn)` event says whether blur is drawn; when it is 0, the menu draws the
   opaque form. The backend needs the popup's `wl_surface` for this (P4).
-- **Until T530 lands,** a menu in its own surface draws the opaque form. That is a visible change
+- **Not built (found on 2026-12-23):** the menu does not draw the opaque form. About 5% of what lies
+  under it shows through, light and dark, measured in pictures of a bar's menu over a window
+  (hosted job gh-51395560442).
+- **Until T530 lands,** a menu in its own surface is to draw the opaque form. That is a visible change
   from today's menus, which blur their window's content. An owner's call (section 14).
 - **macOS.** Blur behind a panel needs the system's own material view under our drawing, whose
   look is Apple's, not D226's numbers exactly. Until decided, the opaque form there too.
@@ -417,7 +420,7 @@ submenu, from one title to the next, and the bar hidden with its menu open.
 
 ## 18. Screen readers (T535, P2): the design
 
-Proposed; nothing of it is built. What it says of the renderer was read in its code, at the version
+Accepted by the coordinator on 2026-12-23, steps 1 and 2 first; nothing of it is built yet. What it says of the renderer was read in its code, at the version
 that holds `popup-of-layer`. macOS is the part known least.
 
 **What is missing.** A popup has a runtime of its own, and with it a tree of its nodes. Nothing hands
@@ -433,6 +436,8 @@ accessibility adapter made without one, as every shell surface of ours does. A p
   deadline for a late update joins the popup host's own.
 - What a screen reader asks for (press this row, focus that one) runs on the popup's runtime with the
   window's state lent to it (P1), so a row pressed that way does what a click does.
+- A popup that closes while a reader's press is on its way answers that it is gone. The press is not
+  run, on it or on anything else.
 - It is told that it has the focus while the popup has the keyboard. Without that a reader hears no
   move from row to row.
 - When no reader is there it costs a check a frame, as a window's does.
@@ -463,8 +468,9 @@ shadow margin. The renderer knows both. For a shell surface it is the same again
 - The menu is gone from the bus when it closes, and when its window or its bar goes with it open.
 - The same from a menu of the bar, whose surface never has the keyboard.
 - The inspect tree holds each item once, at the place where the pointer finds it.
-- An open costs no more than before with no reader there (`os.surface.opens`).
+- A press sent to a menu that closes first is answered as gone, and the app hears nothing.
+- With no reader there, an open does no more work than before: trees built and updates sent are
+  counted, and both are none. Time on a shared runner says nothing here.
 
-**Open:**
-
-- Whether the switch may become the default on Linux before macOS is done. The coordinator's.
+**The switch.** It may become the default on Linux before macOS reads menus (the coordinator,
+2026-12-23). The blur and the laptop's frame time (above) still hold it.
