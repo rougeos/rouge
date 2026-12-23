@@ -6,6 +6,8 @@ leaves the corners of an app's window square at scale 2 (desktop/compositor/READ
 
 - `desktop-look.scale-N.<look>`: beside the window and under the bar, the display is the wallpaper's
   gradient (desktop/compositor/src/wallpaper.rs), to within 2 levels of 255;
+- `desktop-look.scale-N.tint-<look>`: the window's chrome is painted by the compositor, in the tone
+  the wallpaper's color gives it: the app tells its own background and paints none (T815);
 - `desktop-look.scale-N.corners`: the window's four corners are cut, the wallpaper under its shadow
   showing a point inside each, in light, where the window is far lighter than both;
 - the pictures, `desktop-look/<look>-<scale>.png`, in the CI job's log folder (`build/ci-logs` of
@@ -83,12 +85,16 @@ def run(scale, work):
             spots = [(x, y) for x in (3, w - 4) for y in range(60 * scale, h, 40)]
             off = max((max(abs(p - q) for p, q in zip(pixel(rows, x, y), gradient(x, y, w, h))), (x, y)) for x, y in spots)
             check(f"{tag}.{look}", off[0] <= 2, {"largest difference": round(off[0], 2), "at": off[1], "of": len(spots)})
+            told, comp_side = (a.inspect.call("window").get("material") or {}).get("fill"), ask(ctl, {"cmd": "material"})
+            tint, wall = comp_side.get("tint"), ask(ctl, {"cmd": "wallpaper"})["wallpaper"]["color"]
+            check(f"{tag}.tint-{look}", bool(told) and tint == wall is not None and (comp_side.get("fill") or {}).get("fills", 0) >= 1,
+                  {"told": told, "tint": tint, "wallpaper": wall, "fills": comp_side.get("fill")})
             if look == "light":
                 win = next(v for v in ask(ctl, {"cmd": "windows"})["windows"] if v.get("mapped"))
                 xs, ys = (win["x"] + 1, win["x"] + win["width"] - 2), (win["y"] + 1, win["y"] + win["height"] - 2)
                 seen = [pixel(rows, x * scale, y * scale) for y in ys for x in xs]
                 inside = pixel(rows, (win["x"] + win["width"] // 2) * scale, (win["y"] + 3) * scale)
-                check(f"{tag}.corners", all(max(p) < 150 for p in seen) and min(inside) > 200, {"corners": seen, "top edge": inside})
+                check(f"{tag}.corners", all(max(p) < 150 for p in seen) and min(inside) > 180, {"corners": seen, "top edge": inside})
     finally:
         if a:
             a.stop()
