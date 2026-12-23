@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:07Z
+updated: 2026-12-23T17:16Z
 blocked: Kit assigned both Files changes to the second shared run after T850. The first run at 17:06 UTC excludes them. Waiting for the combined revision and Linux checks.
 parent: T644
 ---
@@ -47,3 +47,4 @@ T850 owns grouping by app. T685 covers how Preview displays more than one docume
 - 2026-12-23T16:59Z blocked: Awaiting the joint Linux checks and landing with Kit T850. Native window and chooser review remains in T644.
 - 2026-12-23T17:04Z Kit accepted 61ec022bd for the next shared run after T850. The delayed viewer cases in T925 cover staying in the original folder, changing selection and browsing elsewhere while an Open is pending.
 - 2026-12-23T17:07Z blocked: Kit assigned both Files changes to the second shared run after T850. The first run at 17:06 UTC excludes them. Waiting for the combined revision and Linux checks.
+- 2026-12-23T17:16Z Verified the two Files changes on Kit T625 at 4347faa88 against the signed originals. The 31 controlled open cases also pass on the combined branch. Both native checks and the installed handoff are still separate.

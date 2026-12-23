@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:07Z
+updated: 2026-12-23T17:16Z
 blocked: Kit assigned both Files changes to the second shared run after T850. The first run at 17:06 UTC excludes them. Waiting for the combined revision and Linux checks.
 parent: T644
 ---
@@ -40,3 +40,4 @@ Exercise the T713 and T921 controllers without launching a real viewer or changi
 - 2026-12-23T17:04Z blocked: Waiting for joint Linux checks with Kit T850 before landing. Native interaction remains with T644.
 - 2026-12-23T17:04Z Reviewed the three files and confirmed 9416bde09 matches the approved change. Sent to Kit to follow T921 in the shared run. Kit confirmed it hands off a path. A replacement at that path is a separate issue for both teams.
 - 2026-12-23T17:07Z blocked: Kit assigned both Files changes to the second shared run after T850. The first run at 17:06 UTC excludes them. Waiting for the combined revision and Linux checks.
+- 2026-12-23T17:16Z Verified the two Files changes on Kit T625 at 4347faa88 against the signed originals. The 31 controlled open cases also pass on the combined branch. Both native checks and the installed handoff are still separate.

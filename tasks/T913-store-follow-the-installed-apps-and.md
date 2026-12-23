@@ -5,8 +5,8 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:08Z
-blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.
+updated: 2026-12-23T17:16Z
+blocked: Kit corrected both renderer initializers and started 51391698860 on c52558028. Confirmed no Apps files changed. Check both Linux results by 18:21 UTC.
 parent: T508
 ---
 
@@ -45,3 +45,5 @@ Exercise a source refresh with generated service replies. Keep the existing T508
 - 2026-12-23T16:45Z blocked: Awaiting shared Kit checks of 666197e05 on both Linux targets. Live service and catalog mount checks require T807 and the image.
 - 2026-12-23T16:47Z Replayed the socket check on 666197e05. All 22 calls completed or were canceled as expected. Confirmed that a stale answer keeps the list visible without making access claims on the selected page.
 - 2026-12-23T17:08Z blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.
+- 2026-12-23T17:10Z blocked: Kit 51389935984 at 6aef276f4 stopped before Apps tests. The arm64 renderer build was missing material_filled. Notified Kit and requested new checks on both Linux targets.
+- 2026-12-23T17:16Z blocked: Kit corrected both renderer initializers and started 51391698860 on c52558028. Confirmed no Apps files changed. Check both Linux results by 18:21 UTC.

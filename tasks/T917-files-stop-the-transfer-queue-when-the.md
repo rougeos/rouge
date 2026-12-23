@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:08Z
-blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.
+updated: 2026-12-23T17:16Z
+blocked: Kit corrected both renderer initializers and started 51391698860 on c52558028. Confirmed no Apps files changed. Check both Linux results by 18:21 UTC.
 parent: T856
 ---
 
@@ -35,3 +35,5 @@ Use generated requests. Leave the visual handoff and the Quit question with T856
 - 2026-12-23T16:42Z blocked: Awaiting shared Kit checks on both Linux targets for 9559b3df2 before landing. Desktop sign-out remains with T859.
 - 2026-12-23T16:42Z Reviewed the actual session finish order and the two failing variants. Verified the signed two-file commit 9559b3df2 and sent it to Kit for the next shared Linux checks. The focused run passed 111 tests with 17 platform skips.
 - 2026-12-23T17:08Z blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.
+- 2026-12-23T17:10Z blocked: Kit 51389935984 at 6aef276f4 stopped before Apps tests. The arm64 renderer build was missing material_filled. Notified Kit and requested new checks on both Linux targets.
+- 2026-12-23T17:16Z blocked: Kit corrected both renderer initializers and started 51391698860 on c52558028. Confirmed no Apps files changed. Check both Linux results by 18:21 UTC.
