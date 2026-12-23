@@ -52,6 +52,15 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
     the same one throughout, with the new content. `handover.none`: it answers with none, and the
     window goes. `handover.ignored`: it does not answer, and the window goes within a second, the app
     told once.
+- **line** (T858): while that work lasts the app has one line in the login service's list, here a
+  stand-in's (login_stand_in.py): of the kind `shutdown`, `block-weak`, with its id and its summary.
+  - `text`: a new summary takes its line before the old one goes, and three in a row end with the
+    last, no two lines asked for within a second.
+  - `over`: the work over, the line is gone and the app goes on. `killed`: the app killed, it is gone.
+    `gone`: so it is once the app's thread has ended, its window still open.
+  - `refused`: a service that gives none is asked again with the next summary, the log says so once,
+    and a Quit still asks the app.
+  - `sandboxed`: an app in a sandbox asks for none.
 - **windowless**: started with `--windowless`, it has no window until it renders one.
 - **refused**: `--windowless` for an app that does not declare it, and the interface thread for
   one that does: the start ends with status 1 and one line saying why.
@@ -102,6 +111,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
+from login_stand_in import Login  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shape import outlived  # noqa: E402
@@ -869,6 +879,86 @@ def work_on_sway(work):
             s.stop()
 
 
+def line_on_sway(work):
+    """T858: `line`, above."""
+    def said(s, summary):
+        line_call(s.sock, {"cmd": "work", "summary": summary})
+
+    def a_line(summary):
+        return ["shutdown", PLAIN["id"], summary, "block-weak"]
+
+    def started(name, login, env=None):
+        return Started(work, "sway-line-" + name, PLAIN, env={"DBUS_SYSTEM_BUS_ADDRESS": login.address, **(env or {})})
+
+    login = Login(work, "login")
+    try:
+        s = started("kept", login)
+        try:
+            quiet = list(login.calls)
+            said(s, "Copying 214 photos")
+            taken = bool(wait_for(lambda: login.lines() == [a_line("Copying 214 photos")], 5, 0.02))
+            check("lifetime.sway.line", quiet == [] and taken, {"before": quiet, "lines": login.lines()})
+            for n in (213, 212, 211):
+                said(s, f"Copying {n} photos")
+            last = bool(wait_for(lambda: login.lines() == [a_line("Copying 211 photos")], 8, 0.02))
+            calls = list(login.calls)
+            apart = [round(b["at"] - a["at"], 2) for a, b in zip(calls, calls[1:])]
+            # A little under a second: each is timed as it reaches the service, not as it leaves the app.
+            check("lifetime.sway.line.text", last and len(calls) > 1 and all(c["open"] == 1 for c in calls[1:]) and min(apart, default=0) >= 0.8,
+                  {"lines": login.lines(), "asked": [c["args"][2] for c in calls], "apart_s": apart, "open_as_asked": [c["open"] for c in calls]})
+            s.cmd("done")
+            over = bool(wait_for(lambda: login.lines() == [], 5, 0.02))
+            check("lifetime.sway.line.over", over and s.alive(), {"lines": login.lines(), "alive": s.alive()})
+            said(s, "Copying 3 photos")
+            again = bool(wait_for(lambda: login.lines() == [a_line("Copying 3 photos")], 5, 0.02))
+            os.kill(s.pid, signal.SIGKILL)
+            check("lifetime.sway.line.killed", again and bool(wait_for(lambda: login.lines() == [], 5, 0.02)), {"again": again, "lines": login.lines()})
+        finally:
+            s.stop()
+        s = started("gone", login)
+        try:
+            said(s, "Copying 214 photos")
+            taken = bool(wait_for(lambda: len(login.lines()) == 1, 5, 0.02))
+            s.cmd("throw")
+            gone = bool(wait_for(lambda: login.lines() == [], 5, 0.02))
+            check("lifetime.sway.line.gone", taken and gone and s.alive(), {"taken": taken, "lines": login.lines(), "alive": s.alive()})
+        finally:
+            s.stop()
+        root = os.path.join(work, "sandbox-root")
+        os.mkdir(root)
+        with open(os.path.join(root, ".flatpak-info"), "w") as f:
+            f.write(f"[Application]\nname={PLAIN['id']}\n")
+        s = started("sandboxed", login, {"KIT_TEST_ROOT": root})
+        try:
+            before = len(login.calls)
+            said(s, "Copying 214 photos")
+            s.cmd("askquit")
+            asked = bool(wait_for(lambda: count(s, "quit-request") == 1, 5, 0.02))
+            time.sleep(0.5)
+            check("lifetime.sway.line.sandboxed", asked and len(login.calls) == before, {"asked": asked, "calls": len(login.calls) - before})
+        finally:
+            s.stop()
+    finally:
+        login.stop()
+    login = Login(work, "login-refuses", refuses=True)
+    try:
+        s = started("refused", login)
+        try:
+            for n, summary in enumerate(("Copying 214 photos", "Copying 213 photos"), 1):
+                said(s, summary)
+                wait_for(lambda: len(login.calls) == n, 5, 0.02)
+            s.cmd("askquit")
+            asked = bool(wait_for(lambda: count(s, "quit-request") == 1, 5, 0.02))
+            log = lambda: [l.strip() for l in open(s.a.err_path, errors="replace") if "login service" in l]
+            lines = wait_for(log, 5, 0.02) or []
+            check("lifetime.sway.line.refused", len(login.calls) == 2 and asked and s.alive() and len(lines) == 1 and "not allowed here" in lines[0],
+                  {"calls": len(login.calls), "asked": asked, "alive": s.alive(), "log": lines})
+        finally:
+            s.stop()
+    finally:
+        login.stop()
+
+
 def settled_kb(s):
     """The kept process's private memory with no window, after two forced collections (the app's
     `memory` command) and the allocator's release (RELEASE_WAIT_S), once steady; with the
@@ -1192,6 +1282,7 @@ def main():
         gone_on_sway(work)
         stays_on_sway(work)
         work_on_sway(work)
+        line_on_sway(work)
         windowless_on_sway(work)
         declared_on_sway(work)
         early_close(work, "sway", {}, lambda e: sway_windows(e.pid), lambda e, w: sway_close(e.pid))

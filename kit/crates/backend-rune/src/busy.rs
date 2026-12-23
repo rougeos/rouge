@@ -419,6 +419,7 @@ pub fn app_gone(why: &str) {
     if CLOSING.load(Ordering::Acquire) || GONE.swap(true, Ordering::AcqRel) {
         return;
     }
+    crate::unfinished::set(None);
     let gone = json!({"event": "app-gone", "why": why, "at": now_ms()});
     if !crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) {
         eprintln!("{gone}");

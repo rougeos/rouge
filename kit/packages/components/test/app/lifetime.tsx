@@ -7,7 +7,8 @@
 //                    from the line to that frame
 //   {"cmd":"close"}  removes it
 //   {"cmd":"quit"}   ends the app, by its own call (`quit()`)
-//   {"cmd":"work"}   it has work under way from now on (`setUnfinishedWork`); {"cmd":"done"}: none
+//   {"cmd":"work"}   it has work under way from now on (`setUnfinishedWork`, with the `summary` given);
+//                    {"cmd":"done"}: none
 //   {"cmd":"askquit"} and {"cmd":"closewindow"}: what its Quit and Close Window commands do
 //   {"cmd":"throw"}  throws an error nothing catches, which ends the app's thread (T809)
 //   {"cmd":"stay"}   the window may not be closed or minimized (`isClosable`, `isMinimizable`;
@@ -232,7 +233,7 @@ if (SOCK) {
       buf += d;
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
-      const { cmd } = JSON.parse(buf.slice(0, nl));
+      const { cmd, summary } = JSON.parse(buf.slice(0, nl));
       const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
       if (cmd === "open") {
         const asked = Date.now();
@@ -246,7 +247,7 @@ if (SOCK) {
         answer({});
         quit();
       } else if (cmd === "work") {
-        setUnfinishedWork({ summary: "Copying 214 photos", onQuitRequest: () => note({ event: "quit-request" }) });
+        setUnfinishedWork({ summary: summary ?? "Copying 214 photos", onQuitRequest: () => note({ event: "quit-request" }) });
         answer({});
       } else if (cmd === "done") {
         setUnfinishedWork(undefined);
