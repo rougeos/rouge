@@ -1,8 +1,8 @@
-// What the person may do with the window (T858; src/reconciler.ts, controlsNow): `isClosable` and
-// `isMinimizable` go in the batch of the commit that says them, once a change, and both are true
-// again when the `<Window>` goes. And the close that is held while the app has work under way
-// (windowClosedByPerson, syncWindow), and that work itself (src/unfinishedWork.ts). The reconciler is compiled with esbuild and runs against a fake
-// native host (`globalThis.__kitHost`): no window, no native module, as in early-close.test.mjs.
+// What the person may do with the window (T858; src/reconciler.ts, wireWindow): `isClosable` and
+// `isMinimizable` go with the window's element, in the commit that says them, once a change. And the
+// close that is held while the app has work under way (windowClosedByPerson), and that work itself
+// (src/unfinishedWork.ts). The reconciler is compiled with esbuild and runs against a fake native host
+// (`globalThis.__kitHost`): no window, no native module, as in early-close.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -50,12 +50,17 @@ const turns = async (n = 20) => {
   for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
 };
 
-// Renders, and gives the batches it made, each as [has operations, its controls].
+/** What a batch says the person may do with the window, as its element has it, where it says any. */
+const saidOf = (batch) => batch.ops.flatMap(([op, , a, b]) => {
+  const said = op === "c" && a === "window" ? b.window : op === "u" ? a.window : undefined;
+  return said ? [said] : [];
+});
+// Renders, and gives the batches it made, each as [how many operations, what it says].
 const shown = async (element) => {
   batches.length = 0;
   render(element);
   await turns();
-  return batches.map((b) => [b.ops.length > 0, b.controls]);
+  return batches.map((b) => [b.ops.length, ...saidOf(b)]);
 };
 const window = (props, id = "a") => h(StrictMode, null, h(Window, { onClose() {}, ...props }, h("view", { id })));
 
@@ -80,21 +85,21 @@ test("a window is an element at the top, that says what it is called", async () 
 });
 
 test("the window's first commit says it, with its content", async () => {
-  assert.deepEqual(await shown(window({ isClosable: false })), [[true, { closable: false, minimizable: true }]]);
+  // The window and its content made, and each put in its place.
+  assert.deepEqual(await shown(window({ isClosable: false })), [[4, { closable: false }]]);
 });
 
 test("the same again says nothing", async () => {
-  assert.deepEqual(await shown(window({ isClosable: false }, "b")), [[true, undefined]]);
+  assert.deepEqual(await shown(window({ isClosable: false }, "b")), [[1]]);
 });
 
 test("a change goes alone when nothing else changed", async () => {
-  assert.deepEqual(await shown(window({ isClosable: false, isMinimizable: false }, "b")), [[false, { closable: false, minimizable: false }]]);
+  assert.deepEqual(await shown(window({ isClosable: false, isMinimizable: false }, "b")), [[1, { closable: false, minimizable: false }]]);
 });
 
 test("a window that goes takes its word with it, and one with no word is both", async () => {
-  const gone = await shown(null);
-  assert.deepEqual(gone.map((b) => b[1]).filter(Boolean), [{ closable: true, minimizable: true }]);
-  assert.deepEqual((await shown(window({}))).map((b) => b[1]).filter(Boolean), []);
+  await shown(null);
+  assert.deepEqual((await shown(window({}))).map((b) => b[1]), [{}]);
 });
 
 // An app with one window, whose close is answered by `answer`: the props of the next `<Window>`,
@@ -119,8 +124,9 @@ const heldClose = async (answer) => {
 test("a held close answered with another <Window>: the window goes on with its content, in one batch", async () => {
   assert.deepEqual(await heldClose({ isClosable: false }), ["browser"]);
   assert.equal(batches.length, 1);
-  assert.deepEqual(batches[0].controls, { closable: false, minimizable: true });
-  assert.deepEqual(requests, [{ op: "window", open: true }]);
+  assert.deepEqual(saidOf(batches[0]), [{ closable: false }]);
+  assert.ok(batches[0].ops.some(([op, parent]) => op === "d" && parent === 0), "the other's element goes in the same batch");
+  assert.deepEqual(requests, [], "the batch is the answer");
 });
 
 test("answered as it was over: the new <Window> is not told of a close that was not its own", async () => {

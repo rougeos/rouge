@@ -112,8 +112,8 @@
       {"id":7,"t":"longpress"}
     ],
     "navigate": [
-      {"t":"navigate","to":"back"},
-      {"root":7,"t":"navigate","to":"forward"}
+      {"root":7,"t":"navigate","to":"back"},
+      {"t":"navigate","to":"forward"}
     ],
     "ping": [
       {"seq":3,"t":"ping"}
