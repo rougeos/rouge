@@ -31,6 +31,7 @@
     "@rouge-kit/canvas": "*",
     "@rouge-kit/commands": "*",
     "@rouge-kit/components": "*",
+    "@rouge-kit/fs": "*",
     "@rouge-kit/icons": "*",
     "@rouge-kit/intl": "*",
     "@rouge-kit/live-query": "*",
