@@ -165,23 +165,32 @@ Whoever got the press.
 
 ## Other toolkits
 
-From their public documentation and trackers. **None of it was run against our compositor.** Whether each one
-really hands the token in is the first thing to measure, with the four toolkits `test/toolkits` has.
+**Measured** under our compositor with `test/toolkits/activation.py` (Fedora 44's packages, aarch64). Each was
+started for a press in another app's window, then the same command again while it was open.
 
-| Toolkit | What it does |
-| --- | --- |
-| GTK 4 | Handles the startup id by itself, on Wayland too ([docs](https://docs.gtk.org/gtk4/method.Window.set_startup_id.html)) |
-| Qt 6 | Has `requestActivate`. By [KWin's tracker](https://invent.kde.org/plasma/kwin/-/work_items/186) it does not ask when a window is first shown, so an app started with a token may never hand it in |
-| Firefox | Uses the token it was started with, and one handed to a running Firefox ([162](https://bugzilla.mozilla.org/show_bug.cgi?id=2090734)). With none of its windows focused it asks with no serial, which gives a mark here |
-| Chromium | By the same KWin page, asks for a token for its own new window and does not use it. The second row of the table covers it |
-| Electron | On Wayland by default since [38.2](https://electronjs.org/blog/tech-talk-wayland). Uses the token it was started with ([change](https://ayakael.net/mirrors/electron/commit/c9c8f5b3a3038d3ed8bbe8e4533396df64ee1231)) |
+| Toolkit | Started with a token | A second start, handed to the open app | Started without one |
+| --- | --- | --- | --- |
+| GTK 4.22.5 | uses it | uses it | asks for its own, naming an input event, and uses that |
+| Qt 6.11.3 (Widgets) | uses it | (has none of its own) | asks for its own with no event, and uses that |
+| Firefox 162 | uses it | uses it | asks for its own, and uses that |
+| Chromium 159 (`--app`) | uses it | **does not:** the open process asks for its own | asks for its own, and uses that |
 
-**If a toolkit does not hand its token in,** an app the person pressed in the dock would open without the
-keyboard. A way out, to be built only if the measurement shows the need:
+- Each that uses the token does so before its window's first buffer. The window opens in front at once, never
+  behind for a moment.
+- A token an app asks for itself, for a press that went elsewhere, opens nothing. Its window gets the mark.
+- From the start to the window: 69 to 720 ms.
+- Electron was not run. It is on Wayland by default since [38.2](https://electronjs.org/blog/tech-talk-wayland)
+  and uses the token it was started with
+  ([change](https://ayakael.net/mirrors/electron/commit/c9c8f5b3a3038d3ed8bbe8e4533396df64ee1231)).
+
+**Open: Chromium's second start.** Someone who presses the browser's icon while it is open would get the new
+window behind, with the mark.
+
+A way out, not built and not decided:
 
 - The shell names the app when it asks for the token (`set_app_id`, part of the protocol).
-- The first window of a client that connected after that press, with that app id, then counts as asked for,
-  while the token is still good.
+- The first window with that app id that opens after the press then counts as asked for, while the token is
+  still good. It may belong to a client that was already connected, as Chromium's does.
 - An app id is a claim, so another program could take that one place. It would have to do so within those
   seconds, before the person's next press. Only a name given by one of the shell's own clients counts.
 
