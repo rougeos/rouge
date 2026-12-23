@@ -4,9 +4,11 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
   moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type FileFacts, type MoveResult, type OpenFile, type OpenResult,
+  type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
-import { byteNames, isNameKey, isTextName, nameBytes } from "./byteNames.ts";
+import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
+import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
 
 export interface FolderEntry {
   readonly label?: string;
@@ -24,6 +26,11 @@ const statFile = promisify(fstat);
 
 function sameFile(a: FileFacts, b: FileFacts) {
   return a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+}
+
+function missingFolder(error: NodeJS.ErrnoException) {
+  if (error.code !== "ENOENT" && error.code !== "ENOTDIR" && error.code !== "ELOOP") throw error;
+  return undefined;
 }
 
 function staleEntry() {
@@ -177,6 +184,103 @@ export class FolderCache {
       await this.refreshEdit(path, key, destination, key);
     }
     return result;
+  }
+
+  // Pin the listed directory before asking Kit about this one item. A
+  // changed listing must not transfer a selection to its replacement.
+  async moveToTrash(trash: HomeTrash, path: string, listing: FolderSnapshot, name: string): Promise<
+    Exclude<TrashResult, { kind: "trashed" }> | { kind: "trashed"; undo: TrashItem }
+  > {
+    const original = originalPath(trash, path, name);
+    if (!original) return { kind: "invalidName" };
+    const folder = this.folders.get(path);
+    const stamp = folder?.stamp;
+    if (!folder || !stamp || folder.snapshot !== listing || folder.isStale
+      || !listing.entries.some(row => row.name === name)) throw staleEntry();
+
+    const parent = await this.pinFolder(path);
+    try {
+      const bytes = entryBytes(name);
+      const { directory, entries: [item] } = await trash.fs.identifyEntries(parent, [bytes]);
+      if (directory.kind === "failed") return directory;
+      if (item?.kind === "failed" || item?.kind === "missing" || item?.kind === "invalidName") return item;
+      if (directory.kind !== "identified" || !directory.identity.length
+        || item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
+
+      if (await this.currentStamp(path, parent) !== stamp || this.folders.get(path) !== folder
+        || folder.isStale || folder.snapshot !== listing) throw staleEntry();
+
+      const result = await trash.fs.moveToTrash(
+        { directory: parent, name: bytes }, trash.directory, { path: original, deletedAt: new Date() },
+      );
+      if (result.kind !== "trashed") return result;
+      const key = nameKey(Buffer.from(result.name));
+      await this.refreshTrash(trash, path, name, key);
+      return { kind: "trashed", undo: { key, path, name, parent: directory.identity, item: item.identity } };
+    } finally {
+      await parent.close().catch(() => {});
+    }
+  }
+
+  // Undo and Put Back both re-read the record. Never let a new item in
+  // the Trash inherit the original destination of an older one.
+  async putBack(trash: HomeTrash, target: TrashItem): Promise<
+    PutBackResult | { kind: "otherParent" | "noRecord" }
+  > {
+    if (this.closed) throw staleEntry();
+    const { key, path, name, item, parent } = target;
+    const record = await readTrashItem(trash, key);
+    if (record.kind === "failed" || record.kind === "noTrash") return record;
+    if (record.kind !== "read") return { kind: "noRecord" };
+    if (!Buffer.from(record.target.item).equals(item)) return { kind: "otherItem" };
+    if (record.target.path !== path || record.target.name !== name
+      || !Buffer.from(record.target.parent).equals(parent)) return { kind: "otherParent" };
+
+    if (this.closed) throw staleEntry();
+    const destination = await this.pinFolder(path).catch(missingFolder);
+    if (!destination) return { kind: "otherParent" };
+    try {
+      const { directory } = await trash.fs.identifyEntries(destination, []);
+      if (this.closed) throw staleEntry();
+      if (directory.kind === "failed") return directory;
+      if (directory.kind !== "identified" || !Buffer.from(directory.identity).equals(parent)
+        || !await this.currentStamp(path, destination)) {
+        return { kind: "otherParent" };
+      }
+      if (this.closed) throw staleEntry();
+      const result = await trash.fs.putBack(
+        trash.directory, entryBytes(key), { directory: destination, name: entryBytes(name) }, { item },
+      );
+      if (result.kind === "restored") await this.refreshTrash(trash, path, name, key);
+      return result;
+    } finally {
+      await destination.close().catch(() => {});
+    }
+  }
+
+  private async pinFolder(path: string) {
+    const directory = await this.directory(path);
+    return directory.handle ?? open(directory.name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY);
+  }
+
+  // A parent can move while Kit is reading identities. Check the path
+  // again, but keep handing the original open directory to the operation.
+  private async currentStamp(path: string, pinned: FileHandle) {
+    const current = await this.pinFolder(path).catch(missingFolder);
+    if (!current) return;
+    try {
+      const [original, now] = await Promise.all([pinned.stat({ bigint: true }), current.stat({ bigint: true })]);
+      if (original.dev === now.dev && original.ino === now.ino) {
+        return `${now.dev}:${now.ino}:${now.mtimeNs}:${now.ctimeNs}`;
+      }
+    } finally {
+      await current.close();
+    }
+  }
+
+  private async refreshTrash(trash: HomeTrash, path: string, name: string, key: string) {
+    const info = this.folders.get(trash.key + "/info");
+    await Promise.all([info && this.invalidate(info), this.refreshEdit(path, name, trash.key + "/files", key)]);
   }
 
   // Pin the directory observed by the current listing for one exclusive
