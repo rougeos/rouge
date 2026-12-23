@@ -6,12 +6,12 @@
 // text, an id, a label or a checked state becomes a binding; a styled component given a field as
 // a variant is evaluated once per value the field can take, and the styles that differ become a
 // choice by that field; `when(field, <El/>)` shows an element only for records where the field
-// is truthy. Handlers stay in JavaScript: a press reports the record's key, and the handler runs
-// with the same record object reading the real record's fields.
+// is truthy. Handlers stay in JavaScript: a press or a held press reports the record's key, and the
+// handler runs with the same record object reading the real record's fields.
 //
 // What a template cannot express is an error at that first render, naming the element and why:
-// state or effects in a component of the row, a field inside a computed style, an event other
-// than press, a component whose structure depends on a field. Such a row is written as an
+// state or effects in a component of the row, a field inside a computed style, an event other than
+// a press or a held press, a component whose structure depends on a field. Such a row is written as an
 // ordinary React row instead (docs/lists.md, "escape hatch").
 import * as React from "react";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
@@ -148,13 +148,13 @@ export interface TNodeWire {
   props: Record<string, unknown>;
   bind?: Record<string, Expr>;
   styles?: { by: Expr; cases: Record<string, unknown> }[];
-  on?: { press?: number };
+  on?: { press?: number; longPress?: number };
   children?: TNodeWire[];
 }
 
 export interface Captured {
   root: TNodeWire;
-  /** Press handlers by action number. */
+  /** Press and held press handlers by action number. */
   handlers: ((...a: unknown[]) => unknown)[];
 }
 
@@ -284,17 +284,18 @@ class Walker {
     if (type !== "view" && type !== "text" && type !== "icon" && type !== "image") throw new TemplateError(`<${type}> cannot be part of a template row (views, texts, icons and images only)`);
     const bind: Record<string, Expr> = {};
     const plain: Record<string, any> = {};
-    let press: number | undefined;
+    const on: NonNullable<TNodeWire["on"]> = {};
     for (const [k, v] of Object.entries(props)) {
       if (k === "children") continue;
       if (typeof v === "function" && !isRef(v)) {
-        if (k === "onPress") {
+        const event = k === "onPress" ? "press" : k === "onLongPress" ? "longPress" : undefined;
+        if (event) {
           // The same handler, met again while a component is evaluated per variant, keeps its number.
-          press = this.handlers.indexOf(v as any);
-          if (press < 0) press = this.handlers.push(v as any) - 1;
+          const n = this.handlers.indexOf(v as any);
+          on[event] = n < 0 ? this.handlers.push(v as any) - 1 : n;
           continue;
         }
-        throw new TemplateError(`<${type}> ${k}: only onPress is supported in a template row so far`);
+        throw new TemplateError(`<${type}> ${k}: only onPress and onLongPress are supported in a template row so far`);
       }
       if (type === "image" && k === "image") {
         // A file or bytes would be decoded after the row is drawn; a row is whole in its first frame.
@@ -326,7 +327,7 @@ class Walker {
     }
     const n: TNodeWire = { kind: type as TNodeWire["kind"], props: this.toWire(type, { ...plain, children: type === "text" ? "" : undefined }) };
     delete n.props.text;
-    if (press !== undefined) n.on = { press };
+    if (Object.keys(on).length > 0) n.on = on;
     if (type === "text") {
       const te = textExpr(props.children);
       if (typeof te === "string") n.props.text = te;
