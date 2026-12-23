@@ -6,6 +6,8 @@ import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { MAX_NAMES } from "@rouge-kit/apps";
+import { fileRequests } from "../src/fileRequests.ts";
 import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
 
@@ -30,12 +32,12 @@ async function fixture(t) {
   return { cache, home };
 }
 
-function listed(request) {
+function listed(request, waitForMatches = true) {
   return new Promise(resolve => {
     const stop = request.subscribe(check);
     function check() {
       const state = request.get();
-      if (state?.snapshot) {
+      if (state?.snapshot && (!waitForMatches || !state.isMatching)) {
         stop();
         resolve(state);
       }
@@ -320,4 +322,193 @@ test("Open accepts 1,000 files and leaves 1,001 selected without confirming a su
   await files.confirm(files.get());
   assert.deepEqual(await files.result, { kind: "confirmed", targets: selected });
   assert.equal(prepare.mock.callCount(), 1);
+});
+
+const filters = [
+  { name: "Pictures", kinds: ["image/*"], patterns: ["*.[iI][cC][oO]"] },
+  { name: "Pictures", kinds: ["image/png"], patterns: [] },
+];
+
+test("one match covers both menu indexes, switching keeps only visible choices in their original order", async t => {
+  const { cache, home } = await fixture(t);
+  await writeFile(join(home, "a.png"), "");
+  await writeFile(join(home, "b.png"), "");
+  await writeFile(join(home, "a.ICO"), "");
+  const match = t.mock.fn(async (names, choices) => {
+    assert.deepEqual([...names].sort(), ["a.ICO", "a.png", "b.png", "photo"]);
+    assert.deepEqual(choices, filters);
+    const answers = new Map([["a.ICO", [0]], ["a.png", [0, 1]], ["b.png", [0, 1]]]);
+    return { kind: "matched", matches: { fits: (row, index) => answers.get(names[row])?.includes(index) } };
+  });
+  const service = fileRequests({ requestDialog: (choice, caller) => dialogRequest(cache, choice, caller, match) });
+  const answer = service.choose({ ...several, id: "open", filters }, new AbortController().signal);
+  const request = service.dialog("open");
+  const first = await listed(request);
+  assert.equal(first.filter, 0);
+  assert.equal(first.snapshot, cache.get(""));
+  assert.deepEqual(first.visible.entries.map(row => row.name).sort(), ["Work", "a.ICO", "a.png", "b.png", "link"]);
+  request.update(first, { selected: ["b.png", "a.ICO", "a.png"] });
+  const shown = request.get();
+  const pending = request.confirm(shown);
+  request.setFilter(shown, 1);
+  await pending;
+  const second = request.get();
+  assert.deepEqual(second.selected, ["b.png", "a.png"]);
+  request.setFilter(shown, 0);
+  request.setFilter(second, 2);
+  assert.equal(request.get(), second);
+  assert.equal(match.mock.callCount(), 1);
+  await request.confirm(second);
+  assert.deepEqual(await answer, { kind: "confirmed", targets: ["b.png", "a.png"], filter: 1 });
+});
+
+test("a mismatched hint starts at zero and an explicit All Files choice returns no index", async t => {
+  const { cache } = await fixture(t);
+  const request = dialogRequest(cache, { ...open, filters, filter: 9 }, new AbortController().signal,
+    async () => ({ kind: "matched", matches: { fits: () => false } }));
+  const first = await listed(request);
+  assert.equal(first.filter, 0);
+  request.setFilter(first, undefined);
+  assert.equal(request.get().visible, first.snapshot);
+  request.update(request.get(), { selected: ["photo"] });
+  await request.confirm(request.get());
+  assert.deepEqual(await request.result, { kind: "confirmed", target: "photo" });
+});
+
+test("a hidden Save conflict requires Replace after navigation and a filter change", async t => {
+  const { cache } = await fixture(t);
+  const request = dialogRequest(cache, { ...save, filters, filter: 1 }, new AbortController().signal,
+    async () => ({ kind: "matched", matches: { fits: () => false } }));
+  const first = await listed(request);
+  assert.equal(first.filter, 1);
+  request.update(first, { path: "Work", name: "note" });
+  const child = await listed(request);
+  request.setFilter(child, 0);
+  const shown = request.get();
+  assert.equal(shown.name, "note");
+  assert.equal(shown.path, "Work");
+  assert.deepEqual(shown.visible.entries, []);
+  await request.confirm(shown);
+  assert.equal(request.get(), shown);
+  await request.confirm(shown, "replace");
+  assert.deepEqual(await request.result, { kind: "confirmed", target: "Work/note", filter: 0 });
+});
+
+test("a pending match follows the latest filter, leaves folders available and cannot publish after leaving", async t => {
+  const { cache } = await fixture(t);
+  const caller = new AbortController();
+  const work = [];
+  const request = dialogRequest(cache, { ...open, filters }, caller.signal, (names, choices, { signal }) => {
+    const gate = Promise.withResolvers();
+    work.push({ signal, ...gate });
+    return gate.promise;
+  });
+  const home = await listed(request, false);
+  assert.ok(home.visible.entries.some(row => row.name === "Work"));
+  request.update(home, { path: "Work" });
+  assert.ok(work[0].signal.aborted);
+  const child = await listed(request, false);
+  request.setFilter(child, 1);
+  work[0].resolve({ kind: "matched", matches: { fits: () => false } });
+  work[1].resolve({ kind: "matched", matches: { fits: (_, index) => index === 1 } });
+  const ready = await listed(request);
+  assert.deepEqual(ready.visible.entries.map(row => row.name), ["note"]);
+  request.update(ready, { path: "" });
+  await listed(request, false);
+  caller.abort();
+  assert.ok(work[2].signal.aborted);
+  work[2].resolve({ kind: "matched", matches: { fits: () => true } });
+  assert.deepEqual(await request.result, { kind: "cancelled" });
+  assert.equal(request.get(), undefined);
+});
+
+test("Kit batches count files alone and receive exact bytes beside a literal escape", async () => {
+  const entries = Array.from({ length: MAX_NAMES - 1 }, (_, i) => ({ name: String(i), kind: "file" }));
+  entries.push({ name: "Work", kind: "directory" }, { name: "\\xFF", kind: "file" }, { name: "\0ff", kind: "file" });
+  const snapshot = { entries };
+  const cache = { get: () => snapshot, subscribe: () => () => {}, prepareForOpen: async () => {} };
+  const batches = [];
+  const request = dialogRequest(cache, { ...several, filters }, new AbortController().signal, async names => {
+    batches.push(names);
+    return { kind: "matched", matches: { fits: row => row === names.length - 1 } };
+  });
+  const first = await listed(request);
+  assert.deepEqual(batches.map(names => names.length), [MAX_NAMES, 1]);
+  assert.equal(batches[0].at(-1), "\\xFF");
+  assert.deepEqual(batches[1][0], Buffer.of(255));
+  assert.deepEqual(first.visible.entries.map(entry => entry.name), ["Work", "\\xFF", "\0ff"]);
+  request.update(first, { selected: ["\0ff", "\\xFF"] });
+  await request.confirm(request.get());
+  assert.deepEqual(await request.result, { kind: "confirmed", targets: ["\0ff", "\\xFF"], filter: 0 });
+});
+
+test("a listing refresh cannot turn a multi-file choice into a subset or reuse old matches", async () => {
+  let refresh;
+  let snapshot = { entries: ["x", "y"].map(name => ({ kind: "file", name })) };
+  const cache = {
+    get: () => snapshot,
+    subscribe: (_, notify) => { refresh = notify; return () => {}; },
+    prepareForOpen: async () => {},
+  };
+  const match = async () => ({ kind: "matched", matches: { fits: () => true } });
+  const request = dialogRequest(cache, { ...several, filters }, new AbortController().signal, match);
+  request.update(await listed(request), { selected: ["y", "x"] });
+  snapshot = { entries: [snapshot.entries[0]] };
+  refresh();
+  assert.ok(request.get().isMatching);
+  const current = await listed(request);
+  assert.deepEqual(current.selected, ["y", "x"]);
+  await request.confirm(current);
+  assert.equal(request.get(), current);
+  request.cancel();
+});
+
+test("a failed match cannot fall back to accepting a pending selection", async t => {
+  const { cache } = await fixture(t);
+  const gate = Promise.withResolvers();
+  const request = dialogRequest(cache, { ...open, filters }, new AbortController().signal, () => gate.promise);
+  request.update(await listed(request, false), { selected: ["photo"] });
+  await request.confirm(request.get());
+  gate.reject(new Error("match failed"));
+  assert.deepEqual(await request.result, { kind: "failed" });
+  assert.equal(request.get(), undefined);
+});
+
+test("All Files then a narrower filter during a refresh waits to prune the ordered selection", async () => {
+  let refresh;
+  const entries = ["a.png", "b.ico", "c.png"].map(name => ({ kind: "file", name }));
+  let snapshot = { entries };
+  const cache = {
+    get: () => snapshot,
+    subscribe: (_, notify) => { refresh = notify; return () => {}; },
+    prepareForOpen: async () => {},
+  };
+  const answer = { kind: "matched", matches: { fits: (row, index) => index === 0 || row !== 1 } };
+  const request = dialogRequest(cache, { ...several, filters }, new AbortController().signal, async () => answer);
+  const ordered = ["c.png", "b.ico", "a.png"];
+  request.update(await listed(request), { selected: ordered });
+  snapshot = { entries };
+  refresh();
+  assert.ok(request.get().isMatching);
+  request.setFilter(request.get(), undefined);
+  assert.equal(request.get().visible, snapshot);
+  request.setFilter(request.get(), 1);
+  assert.deepEqual(request.get().selected, ordered);
+  const current = await listed(request);
+  assert.deepEqual(current.selected, ["c.png", "a.png"]);
+  await request.confirm(current);
+  assert.deepEqual(await request.result, { kind: "confirmed", targets: ["c.png", "a.png"], filter: 1 });
+});
+
+test("Open refuses a hidden row until the person switches to All Files", async t => {
+  const { cache } = await fixture(t);
+  const request = dialogRequest(cache, { ...open, filters }, new AbortController().signal,
+    async () => ({ kind: "matched", matches: { fits: () => false } }));
+  request.update(await listed(request), { selected: ["photo"] });
+  const hidden = request.get();
+  await request.confirm(hidden);
+  assert.equal(request.get(), hidden);
+  request.setFilter(hidden, undefined);
+  await request.confirm(request.get());
+  assert.deepEqual(await request.result, { kind: "confirmed", target: "photo" });
 });
