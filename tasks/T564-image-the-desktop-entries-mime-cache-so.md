@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T18:46Z
+updated: 2026-12-23T02:26Z
 ---
 
 ## Goal
@@ -27,8 +27,8 @@ Not part of this: who opens a kind by default (a design note of the desktop's, t
 
 - [x] update-desktop-database is in the image; where it comes from is written down
 - [ ] The image's own entries have their cache, built with the image, the same bytes in two builds
-- [ ] An image test: an entry of ours that declares a kind is found for it by GIO
-- [ ] An image test: after a Flatpak app is installed for a person, its declared kind is found
+- [x] An image test: an entry of ours that declares a kind is found for it by GIO
+- [x] An image test: after a Flatpak app is installed for a person, its declared kind is found
 
 ## Log
 
@@ -58,3 +58,12 @@ Not part of this: who opens a kind by default (a design note of the desktop's, t
   - not run: the lint step and F10 need a base run (images and a booted TEST VM); no image was built locally
 - 2026-12-22T18:45Z checked: update-desktop-database is in the image; where it comes from is written down
 - 2026-12-22T18:46Z Coordinator: read the agent's commit c919c5ba whole (8 files, +271 -5): the tool is freedesktop-sdk's own element, unchanged, added as a dependency of rouge/system.bst; the cache is built by that element's integration command when the image is composed; a new check tool run in every image by the lint job; F10 in the accounts tests for a Flatpak app after its install. One change of mine on top (f the probe's id under com.rougeos.test, D227). Verified by the agent on aarch64 only, with no image built: the tool's output is the same bytes in two composes, the check script passes and fails as it should in a local image, the Flatpak path as root in a container. Not run: the lint step in real images on both architectures, F10 in the VM. It goes into the next full run together with the versions branch and the desktop pin, on one integration branch, so that three landings cost one run
+- 2026-12-22T19:52Z Coordinator: answered the desktop's design questions on default apps for kinds of file (kit T558, part 2). Read on the lab PC: a person's settings folder is ~/config/xdg/config, so the person's choice is the standard mimeapps.list there; XDG_CURRENT_DESKTOP is Rouge; xdg-open and gio are in the image; there is no image-wide defaults list and no portal backend at all. Mine when the design is accepted: an image-wide defaults list (when two apps of ours declare one kind) with two more lines in the lint check, and the portal frontend's configuration naming the desktop's chooser
+- 2026-12-22T19:58Z Coordinator: tried on the lab PC for the desktop's default-apps design (kit T558 part 2): gio mime KIND APP sets a person's default (two lines in mimeapps.list, the default and an added association), refuses an app that is not installed (exit 1, nothing written), and the lines stay when the app is later removed. The tool has no reset. xdg-mime is not in the image. To read again on an image with this task's cache: what GIO answers when the chosen app is gone and another declares the kind
+- 2026-12-22T20:16Z Coordinator: reviewed the desktop's default-apps proposal (kit T558 part 2, 8d5f3a7f) for the base's side. Asked of me once the design is accepted: the portal frontend's configuration naming the desktop's chooser; an image-wide defaults list with two lint lines when two apps declare one kind; a lint line refusing executables, shared libraries and desktop entries as kinds an image app opens (narrowed from my first proposal: an editor may open a script, a store a Flatpak reference). To try on the next image and send: what GIO answers for a kind with two capable apps and with a chosen app removed; what OpenURI does with no portal backend; that Flatpak exports only files named after the app's id
+- 2026-12-23T00:16Z Coordinator, 00:16Z: still waiting on the combined run 51143501673 for its x86_64 half (the image and accounts F10); the aarch64 image and its lint, with this task's new check, passed there. That run's x86_64 build step has run since 19:21Z and the job is cut at 01:02Z
+- 2026-12-23T00:32Z Coordinator: the combined run's x86_64 image is built (00:31Z); its saves and then the tests follow
+- 2026-12-23T02:22Z Coordinator: the combined branch's full run 51215608652 (base/next 44ab366e) is green on every job: both images, the product images, lint on both architectures, the five account jobs, the five update jobs, the six integrity jobs and the two product ones; read job by job, and the graphics job's log for G7, G8 and G9. Merged to main as its own merge (the MIME cache element, the lint check on both architectures, the account test). In G8 of that run: gio names com.rougeos.Files.desktop the default for inode/directory and among the registered
+- 2026-12-23T02:26Z checked: An image test: an entry of ours that declares a kind is found for it by GIO
+- 2026-12-23T02:26Z checked: An image test: after a Flatpak app is installed for a person, its declared kind is found
+- 2026-12-23T02:26Z Coordinator: the Flatpak test's verdict read in the combined run's account job O: F10 PASS, the user installation's mimeinfo.cache names org.rouge.Test.desktop for its kind and gio lists it among the registered. Left open: the item on the same bytes in two builds, which no run has measured yet (the reproducibility check on main reads it)

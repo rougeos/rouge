@@ -1,0 +1,65 @@
+---
+id: T609
+title: Compositor: know a sandboxed client, so that a protocol can be kept from it
+status: queued
+owner: coordinator
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T03:43Z
+blocked: waiting for the owner's answer
+waiting: the owner
+---
+
+## Goal
+
+The compositor cannot tell a sandboxed client from one of the person's own session: it does not have the protocol by which a sandbox says, when it connects an app, that the app is sandboxed and which app it is (security-context-v1).
+
+Until it does, every protocol of ours that is offered at all is offered to every app. The first case is the material (T530): whether a sandboxed app may use it is a question for the owner (D184), and either answer but 'every app' needs this.
+
+The work: the protocol in the compositor, so that a client that came through a sandbox is known as such for its whole life, with the app's id the sandbox gave; a rule per global of ours (offered to all, or to the session's own clients only), kept in one table; and the base system's sandbox set up to use it, which is asked of the OS coordinator as a task in its area.
+
+Both outside readers read it before it lands: it is the line between what an app may ask and what it may not.
+
+## Choice
+
+May a sandboxed app that is not one of ours use the blur behind its window (the material)?
+
+The compositor's half of the blur landed on main today (T530). A window asks for the material on a region of its own surface; the compositor blurs what is behind it and tells the app one thing only: whether the blur is offered. The app never gets the pixels.
+
+One thing leaks all the same, and both outside readers named it: the compositor blurs again only when what is behind the material changes, so an app with a translucent window can tell from the timing of its frames when something behind its own window changes, and roughly where. Not what. For example, typing in a window that sits behind it shows as a change at each key press: the rhythm of the typing, not the keys.
+
+For our own apps the coordinator accepted this: you asked for the blur on their chrome first of all. Our core apps are sandboxed too (D191), so the line is not sandboxed or not, it is ours or someone else's. For someone else's app it is something every app would get by default, and what an app gets by default is yours to rule, one permission at a time (D184). The OS coordinator raised it.
+
+Today the compositor cannot tell which app a client is (this task), no app but ours will use the material, and the image is not in anyone's hands, so nothing is exposed while you decide.
+
+A correction, 2026-12-23: the first wording of this question said 'sandboxed apps' and missed that our own apps are sandboxed as well. Whatever you answer, our own apps keep the blur.
+
+1. Not for other people's apps for now: they are told the blur is not offered and draw their chrome opaque, once the compositor can tell apps apart (this task, built next)
+2. Yes, every app may use it; the timing limit is accepted
+3. Only on the person's yes: a permission an app asks for, like sound recording
+
+Lean: 1
+
+## Done when
+
+- [ ] A short design read by the coordinator: the protocol, the table of globals with each one's rule, and what the base system's sandbox must do
+- [ ] A client connected through a sandbox is known as sandboxed, with its app id; a check with a stand-in sandbox
+- [ ] Each global of ours follows its rule; a check that a sandboxed client does not see a global kept from it
+- [ ] Both outside readers have read it
+- [ ] The base system's side is asked as a task in area os, and checked in the image
+
+## Log
+
+- 2026-12-23T03:33Z asked: May a sandboxed app use the blur behind its window (the material)? The compositor's half of the blur landed on main today (T530). A window asks for the material on a region of its own surface; the compositor blurs what is behind it and tells the app one thing only: whether the blur is offered. The app never gets the pixels. One thing leaks all the same, and both outside readers named it: the compositor blurs again only when what is behind the material changes, so an app with a translucent window can tell from the timing of its frames when something behind its own window changes, and roughly where. Not what. For example, typing in a window that sits behind it shows as a change at each key press: the rhythm of the typing, not the keys. For an app of the person's own session, the coordinator accepted this. For a sandboxed app it is something every app would get by default, and what a sandboxed app gets by default is yours to rule, one permission at a time (D184). The OS coordinator raised it. Today the compositor cannot tell a sandboxed app apart (this task), no app uses the material yet, and the image is not in anyone's hands, so nothing is exposed while you decide. (1: Not for sandboxed apps for now: they are told the blur is not offered and draw their chrome opaque, once the compositor can tell them apart (this task, built next); 2: Yes, every app may use it, sandboxed included; the timing limit is accepted; 3: Only on the person's yes: a permission an app asks for, like sound recording)
+- 2026-12-23T03:34Z The coordinator, 2026-12-23, facts for the design.
+  - The OS coordinator: the base system's sandbox uses the security-context protocol by itself when a compositor offers it (not yet seen against ours; it verifies in the image when the global exists). If it holds, the base side is a test and no code.
+  - Its request: the table covers every global the compositor offers, not only ours.
+  - The list today, read from the source on main: kept to the shell's own processes are the layer shell and the painter protocol; offered to every client are the core, xdg-shell, the two decoration protocols, dmabuf, viewporter, fractional scale, presentation time, cursor shape, pointer gestures, the data device and primary selection, the window shape and the material; nothing that reads the screen or injects input is offered to anyone.
+- 2026-12-23T03:34Z The OS coordinator, 2026-12-23: the image's graphics test will read the registry from inside a sandbox and compare it with a list kept in the repository, each global with who ruled on it (its task T611). A global the compositor adds later fails that test until it is ruled and listed, so each new global is told to the OS coordinator with its commit.
+- 2026-12-23T03:42Z reworded: May a sandboxed app that is not one of ours use the blur behind its window (the material)? The compositor's half of the blur landed on main today (T530). A window asks for the material on a region of its own surface; the compositor blurs what is behind it and tells the app one thing only: whether the blur is offered. The app never gets the pixels. One thing leaks all the same, and both outside readers named it: the compositor blurs again only when what is behind the material changes, so an app with a translucent window can tell from the timing of its frames when something behind its own window changes, and roughly where. Not what. For example, typing in a window that sits behind it shows as a change at each key press: the rhythm of the typing, not the keys. For our own apps the coordinator accepted this: you asked for the blur on their chrome first of all. Our core apps are sandboxed too (D191), so the line is not sandboxed or not, it is ours or someone else's. For someone else's app it is something every app would get by default, and what an app gets by default is yours to rule, one permission at a time (D184). The OS coordinator raised it. Today the compositor cannot tell which app a client is (this task), no app but ours will use the material, and the image is not in anyone's hands, so nothing is exposed while you decide. A correction, 2026-12-23: the first wording of this question said 'sandboxed apps' and missed that our own apps are sandboxed as well. Whatever you answer, our own apps keep the blur. (1: Not for other people's apps for now: they are told the blur is not offered and draw their chrome opaque, once the compositor can tell apps apart (this task, built next); 2: Yes, every app may use it; the timing limit is accepted; 3: Only on the person's yes: a permission an app asks for, like sound recording)
+- 2026-12-23T03:43Z The OS coordinator, 2026-12-23, facts for the design.
+  - Three kinds of client reach the compositor: programs of the image (the desktop's pieces, Settings, Files: no security context at all), our own Flatpaks (a context, an id under our namespace), and everyone else's Flatpaks.
+  - An app installed into an account can carry an id under our namespace today: nothing of the base refuses it. That gap is its task T527. Its start-time half (an app under a reserved id that is not from the image's read-only installation is refused at start) can be built before the store exists, and the OS coordinator moves it up to go with this task once this design is read.
+  - So the compositor trusts the id only once that half is in, and builds no second mark of its own.
+  - A client with no context is 'unsandboxed', not 'ours': a program of the image, but also anything a person runs from a terminal or a container that reaches the socket. The table says so.
+  - The coordinator's rule from this: a rule 'ours only' on any global is not switched on before T527's half is in the image, so that none of our own Flatpak apps loses the blur in between.

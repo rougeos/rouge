@@ -181,6 +181,13 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
     over 3.8, one in ten at the 6.5 GB limit. Three at the limit (19.5 GB) fit in the Linux VM's
     31.4 GB, but the host's 36 GB already held 21.7 GB compressed with the macOS test VM up.
   - Processors: three runs of 6 cargo jobs fill the VM's 18.
+- A slot's folder is a mount shared from the host, and it does not keep file names that are not
+  valid UTF-8: two such names can become one. A test that makes such names fails there and
+  passes on a hosted runner (seen 2026-12-23: the Files app's `windowState` test, "Linux byte
+  names", fails at `mkdir` with EEXIST, on `main` as well). Such a test takes its scratch root
+  from the environment (`FILES_TEST_ROOT` for the Files tests): point it at a folder inside the
+  container that is not under the slot, and remove it when the job ends. A failure of this kind
+  is not a finding against a branch; say which test and why, and read it on the workflow.
 - The suites are bound by waiting, not by the processors: the components behaviour suite took
   the same 11 minutes alone and with two other runs beside it.
 - Disk: kit keeps within about 35 GB there, by the tool itself (T456), and no run starts with
@@ -207,6 +214,13 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
   13.1 GB, 12.1 GB of it git checkouts: 34 of the renderer, one a pin or a patched branch, about
   310 MB each, never removed. The first run with the bounds left 4.7 GB in its slot and 0.7 GB in
   cargo's home; free disk went from 27 to 38 GB. The checks before a run cost about a second.
+- A command run in a slot never runs `git worktree`, `git gc` or `git prune`, and fetches nothing:
+  the slot is a worktree of the machine's checkout, and inside the container the other worktrees'
+  paths do not exist, so git takes them for deleted. On 2026-12-22 one `git worktree prune` in a
+  job removed both slots' records, and every job failed at its checkout for ten minutes. The
+  slots are locked since, which a prune respects, and a slot that has lost its record is given it
+  back over its files by the next run. To build another branch's code in a job, merge it into
+  your branch first.
 - A slot is a worktree that keeps its ignored files between runs. A run of a commit with the npm
   workspace at the repository's root (T244) first removes a `kit/node_modules` left by a run of an
   older commit, which npm would take for the workspace; `npm ci` (from `kit/` or the root) then

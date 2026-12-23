@@ -7,9 +7,16 @@ The owner chose Files as the first app in T118 on 2026-12-22. The first read-onl
 - **Nothing is hidden (D90, owner, 2026-12-17).** "No concept of hidden files. The user should feel in control and always see what's there." No dot-file rule, no setting, no key. Record: [D90](../decisions/D090-the-files-app-has-no-hidden-files.md).
 - **Opening a folder is instant (D91, owner, 2026-12-17).** "As much as possible we should aim for instant load time when opening a folder. That will be done through heuristics to preload the content of folders, and register file watchers to update that cache while we maintain it. This should also be the case when no Files window are visible, so that opening a window is always INSTANT." Record: [D91](../decisions/D091-opening-a-folder-is-instant.md).
 - **Its keyboard shortcuts follow Finder's** (D63; compared on the macOS test VM in task T081).
+- **Requests from other apps ([D504](../decisions/D504-files-refused-folder-requests.md), T594).** When another app asks Files to show a folder outside Home, return an error so the requesting app can explain the refusal. Leave the Files view unchanged and open no new window. The current image still reports success for this request. T630, T632 and T631 track the change.
 - **It may run with no window open, unseen (owner, 2026-12-17).** "The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So the folder cache of D91 can be kept by the Files app itself or by a service of the desktop, with no indicator (D85's refinement).
 
 Decided elsewhere and binding here: the file manager shows a user's `user` folder as Home (`04-state-model.md`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
+
+## Opening documents
+
+[Files can change a default](../decisions/D506-choosing-default-apps.md) for a file type. Opening a document once with another app leaves the saved choice alone. Make changing the default a separate, explicit action. Files and Settings must agree on the current choice.
+
+T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
 
 ## First read-only window
 
@@ -19,6 +26,20 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 - Back, Forward and search accompany the folder name and item count. The table shows Name and Kind. Sorting by Name keeps folders before files in both directions.
 - Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
 - Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
+
+## Renaming without overwriting
+
+[Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.
+
+## Next interactions under review
+
+The owner put Quick Look ahead of the Preview app on 2026-12-23 (T118). Files is the first place to try the shared Quick Look panel (Apps T650, Kit T102, [D168](../decisions/D168-quick-look-and-preview.md)).
+
+Try Space with an image selected, arrow keys to see the next selection and Space or Escape to dismiss. Keep typing in a text field independent. Dismissal should leave the current item selected in Files. A late image must never replace a newer selection or bring back a closed panel.
+
+Measure the time to show the first image and to switch images. A request from the person should not wait behind background thumbnails. The first design uses sample images. The key, panel controls, supported types and how to confine previewers are under review (Q163).
+
+T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. The interaction and implementation are still under review.
 
 ## Cache trial
 
@@ -48,6 +69,11 @@ The app can take a specific key to restore a window. The current launcher suppli
 - A containerized app's home goes inside that app's own data folder ("For flatpak apps, I think we'll put their home inside the folder mounted in their own app data or something"), so that what an app writes to its home is not among the user's files. It is the app model's to settle (Q205, with the OS coordinator).
 
 ## Open
+
+- **Quick Look and file dialogs (T651, Q508).** The owner suggested shipping Quick Look and the native Open and Save dialogs with Files. The proposal is to reuse the folder browser and preview panel, with separate selection and navigation for each request. Kit would expose the calls. The planned desktop backend (T340, T341) would handle the [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.FileChooser.html). Browsing and previewing should grant the caller no new access. The [portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html) would handle access to the confirmed selection. Whether the dialogs should run in the Files process or a separate helper remains open.
+
+- **Thumbnail storage (T636, Q506).** Should thumbnails survive sign-out? If they do, should Files and Quick Look reuse the same cache? [D168](../decisions/D168-quick-look-and-preview.md) covers sharing the renderer. Sharing stored images is a separate choice.
+- **Folder views (T637, Q507).** A saved window can restore its sort direction. Should visiting the same folder in a different window use a preference saved in Files, metadata on the folder or the window's own setting?
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.

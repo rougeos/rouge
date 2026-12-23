@@ -1,11 +1,11 @@
 ---
 id: T553
 title: Check: the notification edge's easing fails on uneven frame times (third time)
-status: in-progress
+status: done
 owner: notifications agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:36Z
+updated: 2026-12-22T19:41Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ Related: T546 (checks judge the frames presented).
 
 ## Done when
 
-- [ ] The failing run's line read (speeds and intervals) and the cause stated: what the frames were, and why the guard did not call it unjudged
-- [ ] The check judges the edge's position against time (the curve), so that an uneven frame interval alone cannot fail it; a real fault (a stop, a jump, a rise in speed after the peak that is in the motion itself) still fails, each shown by a seeded case
-- [ ] Proven pinned at 2 and 4 CPUs, ten rounds each, and with the machine loaded beside it
+- [x] The failing run's line read (speeds and intervals) and the cause stated: what the frames were, and why the guard did not call it unjudged
+- [x] The check judges the edge's position against time (the curve), so that an uneven frame interval alone cannot fail it; a real fault (a stop, a jump, a rise in speed after the peak that is in the motion itself) still fails, each shown by a seeded case
+- [x] Proven pinned at 2 and 4 CPUs, ten rounds each, and with the machine loaded beside it
 
 ## Log
 
@@ -60,3 +60,29 @@ Related: T546 (checks judge the frames presented).
   - Third proof started: 20261222-183525-3bbd.
 - 2026-12-22T18:35Z The second proof did not count: 7 of 20 pinned rounds failed by 2.3 to 4.3 ms, because the first frame and the frames under a tenth of a point from rest cannot both sit in their windows on the 0.45 s curve. The check now reads the curve from one point up and judges the end in points; the seeded faults still fail. The coordinator accepted that as argued and ruled that the third proof is the last: a failing round then comes back whole, and the question becomes whether a timing judgment belongs in this part.
 - 2026-12-22T18:36Z The coordinator (18:35Z): the design (curve from 1 pt up, end in points) is accepted; the third proof is the last. If a pinned round fails: no adjusting, the failing lines whole to the coordinator. The clean-install FAIL must be explained by that run (main's helpers first, then the branch's).
+- 2026-12-22T19:20Z Third and last proof, 20261222-183525-3bbd (36 min), on 80f651b4:
+  - 10 rounds pinned to 2 CPUs, 10 to 4, 3 at 4 CPUs with four busy loops on the same 4 CPUs: all 23 PASS onblack.edge-eases-into-rest, every one at 0 ms slack; the step into the last point 0.20 to 0.31 pt pinned, 0.56 to 0.64 pt loaded (19 frames moving). onblack.edge-judgement-itself passed in all 23; no other FAIL or UNJUDGED.
+  - Helpers, main's first then the branch's: the whole prototypes part 330 PASS both; conformance 251 PASS + 1 KNOWN both. clean-install passed both times.
+  - The second proof's clean-install FAIL (branch first) did not come back in either order. Its whole line is lost: my proof script cut it at 300 characters and the third proof overwrote its log. What remains: the canvas snapshot after a fresh npm ci returned no entries (entries null, failed null, snapshot 11.7 s).
+  - The job's exit 1 is its own last command (a grep for FAIL lines that found none).
+- 2026-12-22T19:20Z checked: The failing run's line read (speeds and intervals) and the cause stated: what the frames were, and why the guard did not call it unjudged
+- 2026-12-22T19:20Z checked: The check judges the edge's position against time (the curve), so that an uneven frame interval alone cannot fail it; a real fault (a stop, a jump, a rise in speed after the peak that is in the motion itself) still fails, each shown by a seeded case
+- 2026-12-22T19:20Z checked: Proven pinned at 2 and 4 CPUs, ten rounds each, and with the machine loaded beside it
+- 2026-12-22T19:20Z The third and last proof passed: 23 of 23 rounds (10 pinned to 2 CPUs, 10 to 4, 3 under load), each with no slack; the check of the judgement itself passed in all. Word given for the workflow run on main merged.
+  - One thing left unexplained and not filed: in the second proof, once, after a fresh install the canvas snapshot returned no entries (11.7 s, stderr starting 're-query tree'); the whole line was lost. It becomes a task the first time it comes back.
+- 2026-12-22T19:21Z On the coordinator's word: main merged and pushed as 78274ac0 with [x86_64-now]; kit run 51147627679 started.
+- 2026-12-22T19:40Z Kit run 51147627679 on 78274ac0 passed, every job on both architectures.
+  - onblack.edge-eases-into-rest: x86_64 0.0 ms slack (33 frames moving, last-point step 0.38 pt); arm64 0.0 ms (31 frames, 0.34 pt). onblack.edge-judgement-itself passed on both.
+  - Counts: arm64 2995 PASS, 19 KNOWN; x86_64 2852 PASS, 19 KNOWN, 12 UNJUDGED (the checks that need the compositor, built on arm64 only); no FAIL.
+  - Result reported to the coordinator; T553 is ready for landing.
+- 2026-12-22T19:41Z done
+
+## Result
+
+The check on how the notification edge comes to rest no longer fails on a late frame.
+
+It used to compare each frame's step with the one before, which a slow runner made uneven with nothing wrong on screen. It now fits the 0.45 s spring to the frames' own times, and fails on a frame held too long or a jump near the end; both faults are seeded and must fail.
+
+On main as ecc6c8b1. Read by the coordinator in run 51147627679 on both architectures: slack needed 0.0 ms, the step into the last point 0.34 and 0.38 pt, 0 FAIL in any job. Before that, 23 of 23 pinned runs passed with 0 ms of slack.
+
+The one clean-install failure seen once during the work did not recur and is not filed.

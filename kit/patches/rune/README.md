@@ -5,7 +5,51 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+
+## Building with a proposed patch
+
+A proposed patch is checked before it is carried: kit is built against the fork at its pin with
+the patch applied, on the remote build machine (`docs/remote.md`), with nothing changed in
+`Cargo.toml`. The lines below go in a `remote run BRANCH -- '...'` command, which runs from
+`kit/`. They were first used for T444's held input and written down in T535.
+
+```sh
+set -e
+R=$PWD/../build/rune-proposed
+PIN=pin-2026-12-22m   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+[ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
+git -C $R fetch -q --depth 1 origin tag $PIN
+git -C $R checkout -q -f $PIN
+git -C $R clean -fdq
+git -C $R apply $PWD/patches/rune/proposed/NAME.patch
+C=$PWD/../build/rune-proposed.toml
+{ echo '[patch."https://github.com/rougeos/rune"]'
+  for c in rune rune-core rune-edit rune-gpu rune-image rune-kit-core rune-media-av rune-media-surface \
+           rune-present rune-render-core rune-render-fx rune-text rune-transfer; do
+    echo "$c = { path = \"$R/crates/$c\" }"; done; } > $C
+CARGO_BUILD_JOBS=6 cargo build -q --release -p kit-node-host --config $C > ../build/rune-proposed.log 2>&1 \
+  || { grep -E "^error" -A 14 ../build/rune-proposed.log | head -120; exit 1; }
+mkdir -p target/addon && cp target/release/libkit_node_host.so target/addon/kit_node_host.node.new \
+  && mv -f target/addon/kit_node_host.node.new target/addon/kit_node_host.node
+```
+
+What to know:
+
+- The list names every crate of the fork that kit depends on directly (each `rune…` line of a
+  `Cargo.toml` under `kit/` with the fork's `git`). Leave one out and cargo builds two copies of
+  the shared types and fails on mismatched types. The fork's other crates follow from these by
+  their own paths. Check the list against kit's `Cargo.toml` files at your pin.
+- Check out the tag the pin names, fetched at depth 1, then `checkout -f` and `clean -fdq`, so
+  that a patch an earlier run applied in the same slot is gone. Find the tag with `git tag
+  --points-at <rev>` in a clone of the fork.
+- A run may get either slot, and a clone in one slot is not seen from the other: the `[ -d … ] ||`
+  guard clones once in each.
+- The config file goes to that one build with `--config FILE`. Never write it into
+  `kit/.cargo/config.toml`: a later plain build in that slot would still use the patched fork.
+- The tests load the native module from `target/addon`: copy it there after the build.
+- A feature of ours that is off by default and needs the patch is named on the same build:
+  `--features kit-backend-rune/NAME`.
 
 ## Moving to a newer upstream
 
@@ -299,6 +343,10 @@ Patches added after this base, with the checks their authors named (not reverted
 | One corner radius for every selection highlight (`9944ebd3`, tag `pin-2026-12-22g`): kit sets it to 0, square highlights in fields and in selectable text | behaviour `caret`: `selection-shape.*` (every corner of a selection within one line, over several lines and of two shapes that do not meet over 90% the highlight); revert: at main's pin before it every case failed on its corners alone, 16 of 16 at scale 1 and at scale 2 (remote run 20261222-091241-ab86) | T207 |
 | Discrete input held in order while the app has an answer outstanding (`af8e03d0`, tag `pin-2026-12-22j`; `input-hold.patch`): a click or a key right after another waits for the app's answer to the first, on Linux | behaviour `back-to-back` (`pointer-burst`, `pointer-slow-app`, `keys-slow-app`: 15 of 15 lost without it, 0 with it), `held-typing`, `held-drag`, `held-scroll`, `held-bar`; `held-typing.held-wait-sleeps` seen to fail with a deadline made to spin (remote run 20261222-111405-456e) | T444 |
 | A gesture's own motion under Reduce Motion (`glide-under-reduced-motion.patch`, `0642cfaf`, tag `pin-2026-12-22l`): with kit's switch set, a flick glides, stretches, returns and settles onto a snap point as without the setting; what code starts still jumps | behaviour `flick`: `flick.*.reduced-motion` (seen to fail without it: 370, 405 and 244 points against 4,570, 3,178 and 843), `flick.code-scroll.jumps`; conformance `mac-list`: `scroll.reduced.snap-flick-glides`, `scroll.reduced.code-snap-jumps`; macOS `scroll.mac-flick.glides-reduced-motion` | T469 |
+| A window's and a popup's Wayland surface for the host (`wayland-surface.patch`, `86dca895`, in the pin from `03710ffd`, tag `pin-2026-12-22m`): two accessors that change no behaviour, so that a protocol of the compositor's can be asked for a surface | none on `main` yet: the material's and the popup surfaces' checks land with their code, which does not compile without it | T530, T535 |
+| A popup's handlers reach its parent window's state while it is lent (`popup-parent-state.patch`, `659b9ffb`, in the pin from `03710ffd`): elements built for the window run in a popup's runtime | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.keys`, `hover`, `press`) lands with the popup path; without the patch every handler in a popup panics on a state mismatch | T535 |
+| A popup is painted on the CPU where the host has no live GPU (`popup-cpu-frames.patch`, `e28fbfcf`, in the pin from `03710ffd`): a popup opens under the CPU painter, which the checks run on; with a GPU nothing changes | none on `main` yet: behaviour `overlay-surfaces` on the CPU painter (`os.surface.bound`) lands with the popup path | T535 |
+| A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it. If `open()` gives another id than the one it predicted, the popup opens without the laid-out runtime; the caller sets its content as after `open()`. | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
 
 ## Worth offering upstream
 

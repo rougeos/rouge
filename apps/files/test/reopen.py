@@ -12,7 +12,7 @@ from statistics import median
 import tempfile
 import time
 
-from check import APP, KIT, App, rows, click, check, failures, node
+from check import APP, KIT, MANIFEST, SIZE, App, rows, click, check, check_size, failures, node
 from kitapp import CLI, NODE, window_rect
 from lifetime import sway_close
 from painter import wait_for
@@ -20,7 +20,7 @@ from painter import wait_for
 sys.path.insert(0, str(KIT / "tests/bench"))
 from bench import proc_cpu_ms
 
-ID = json.loads((APP / "package.json").read_text())["kit"]["id"]
+ID = MANIFEST["kit"]["id"]
 ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))
 
 
@@ -48,7 +48,7 @@ def usage(pid, home):
 def shipping_entry(root, home):
     # Measure idle work without the polling used by our in-process driver.
     bundle = str(APP / "dist/app.mjs")
-    app = App(bundle=bundle, cwd=APP, size="980x600", args=["--title-bar", "hidden", "--windowless"],
+    app = App(bundle=bundle, cwd=APP, size=None, args=["--windowless"],
               env={"HOME": str(root)})
     pid = app.p.pid
     try:
@@ -65,7 +65,7 @@ def shipping_entry(root, home):
 
     # Session end preserves the open row. Every subsequent user close must
     # retire only the new row while leaving this exact saved window intact.
-    app = App(bundle=bundle, cwd=APP, size="980x600", args=["--title-bar", "hidden"], env={"HOME": str(root)})
+    app = App(bundle=bundle, cwd=APP, size=None, env={"HOME": str(root)})
     try:
         app.wait_first_frame()
         app.wait_sockets()
@@ -88,19 +88,28 @@ def activate(root, windowless):
     marker = "first"
     (home / marker).touch()
     (home / "Z.txt").touch()
+    work = home / "Work"
+    child = work / "Child"
+    child.mkdir(parents=True)
+    (work / marker).touch()
+    (child / "nested").touch()
     bundle = str(APP / "dist/app.mjs")
-    args = ["--title-bar", "hidden"]
     with patch.dict(os.environ, HOME=str(root)):
         os.environ.pop("KIT_NEW_INSTANCE", None)
-        app = App(bundle=bundle, cwd=APP, size="980x600",
-                  args=args + (["--windowless"] if windowless else []),
+        app = App(bundle=bundle, cwd=APP, size=None,
+                  args=["--windowless"] if windowless else ["--files", str(work)],
                   env={"KIT_WATCH_DRAWN": "files-table-*"})
         pid = app.p.pid
 
+        work_rows = ["Child", "first"]
+
+        def showing_work():
+            return [row[1:] for row in opened(root)] == [("Work", "[]")] and rows(app) == work_rows
+
         def launch(*extra):
             start = time.time_ns() / 1e6
-            result = subprocess.run([NODE, CLI, "start", "--bundle", bundle, "--size", "980x600",
-                                     *args, *extra], cwd=APP, capture_output=True, text=True, timeout=10)
+            result = subprocess.run([NODE, CLI, "start", "--bundle", bundle, *extra],
+                                    cwd=APP, capture_output=True, text=True, timeout=10)
             assert result.returncode == 0, result.stderr
             assert wait_for(lambda: window_rect(pid), 8, .02)
             app.inspect.idle(5)
@@ -112,38 +121,65 @@ def activate(root, windowless):
             assert wait_for(lambda: usage(pid, home)["home"], 8, .05)
             if windowless:
                 assert not opened(root) and window_rect(pid) is None
-                launch()
+                launch("--open", str(work))
             else:
                 app.wait_first_frame()
                 app.inspect.idle(5)
+            check_size(app, f"files-lifetime.{mode}.window-size")
+            check(f"files-lifetime.{mode}.open-folder", wait_for(showing_work), rows(app))
             click(app, "files-table-first")
             assert wait_for(lambda: json.loads(opened(root)[0][2]) == ["first"])
             original = opened(root)
-            assert len(original) == 1 and rows(app) == ["first", "Z.txt"]
             launch()
 
             def unchanged():
-                return (opened(root) == original and rows(app) == ["first", "Z.txt"]
+                return (opened(root) == original and rows(app) == work_rows
                         and "selected" in node(app, "files-table-first").get("states", []))
 
             check(f"files-lifetime.{mode}.activate-visible", unchanged(), original)
-            # Until Kit refuses unsupported Open requests, activate without
-            # using the path, logging it, or disturbing the current selection.
+            launch("--open", str(work))
+            check(f"files-lifetime.{mode}.open-current", unchanged(), original)
+            # Kit delivers both requests. Files accepts one folder in Home.
             outside = root / "external-folder"
             outside.mkdir()
-            (outside / "external-item").touch()
-            launch("--open", str(outside))
-            warning = "[Files] Open unsupported, path count 1"
-            assert wait_for(lambda: warning in Path(app.err_path).read_text(errors="replace"), 5, .02)
+            launch("--files", str(outside))
+            check(f"files-lifetime.{mode}.outside-home", unchanged(), rows(app))
+            launch("--files", str(home), str(child))
+            check(f"files-lifetime.{mode}.multiple-folders", unchanged(), rows(app))
+
+            # Kit refuses a regular file before delivery.
+            refused = subprocess.run([NODE, CLI, "start", "--bundle", bundle, "--open", str(work / "first")],
+                                     cwd=APP, capture_output=True, text=True, timeout=10)
             diagnostic = Path(app.err_path).read_text(errors="replace")
-            check(f"files-lifetime.{mode}.unsupported-open", unchanged() and diagnostic.count(warning) == 1
-                  and outside.name not in diagnostic, rows(app))
+            said = refused.stderr.splitlines()
+            check(f"files-lifetime.{mode}.unsupported-open", refused.returncode == 1
+                  and len(said) == 1 and "this app does not open" in said[0] and "inode/directory" in said[0]
+                  and unchanged() and str(root) not in diagnostic and "[Files] Open unsupported" not in diagnostic,
+                  {"status": refused.returncode, "said": refused.stderr.replace(str(root), "$HOME")[-300:], "rows": rows(app)})
+
+            key = original[0][0]
+            # Pace the extra requests before the timed activation loop.
+            time.sleep(.12)
+            launch("--open", str(child))
+            check(f"files-lifetime.{mode}.open-visible",
+                  wait_for(lambda: opened(root) == [(key, "Work/Child", "[]")] and rows(app) == ["nested"]),
+                  opened(root))
+            sway_close(pid)
+            assert wait_for(lambda: window_rect(pid) is None and not opened(root), 8, .02)
+            launch("--files", str(work))
+            check(f"files-lifetime.{mode}.open-closed",
+                  wait_for(showing_work) and opened(root)[0][0] != key, opened(root))
+            # Below the bus caller's rate before the next launch.
+            time.sleep(.12)
 
             times = []
-            keys = {original[0][0]}
+            keys = {opened(root)[0][0]}
             for i in range(int(os.environ.get("FILES_ACTIVATIONS", "1"))):
                 sway_close(pid)
                 assert wait_for(lambda: window_rect(pid) is None and not opened(root), 8, .02)
+                if i == 0:
+                    # Keep the original two-file Home workload for timed opens.
+                    work.rename(root / "closed")
                 # Stay below the bus caller's rate limit in repeated benchmarks.
                 # The rename and launch themselves are adjacent.
                 if i:
@@ -152,6 +188,8 @@ def activate(root, windowless):
                 previous, marker = marker, f"revision-{i}"
                 (home / previous).rename(home / marker)
                 start = launch()
+                if i == 0:
+                    check_size(app, f"files-lifetime.{mode}.reopen-size")
                 trace = app.inspect.call("lists", record=False)["drawn"]
                 expected = [marker, "Z.txt"]
                 assert rows(app) == expected and trace
@@ -185,8 +223,8 @@ def run(root):
     for name in names:
         (home / name).touch()
     saved = shipping_entry(root, home)
-    app = App(bundle=str(APP / "dist/reopen.mjs"), cwd=APP, size="980x600",
-              args=["--title-bar", "hidden", "--windowless"],
+    app = App(bundle=str(APP / "dist/reopen.mjs"), cwd=APP, size=None,
+              args=["--windowless"],
               env={"HOME": str(root), "FILES_TRIAL": str(root), "KIT_WATCH_DRAWN": "files-table-*"})
     pid = app.p.pid
     events = root / "events"
@@ -238,7 +276,7 @@ def run(root):
                     if not key.startswith(("files-table-File-", "files-table-.revision-")):
                         continue
                     _, y, _, h = n["rect"]
-                    if y < 600 and y + h > 0 and n["opacity"] >= .99 and not n["exiting"]:
+                    if y < SIZE[1] and y + h > 0 and n["opacity"] >= .99 and not n["exiting"]:
                         found.append((y, key.removeprefix("files-table-"), n.get("label")))
                 return sorted(found)
 

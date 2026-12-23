@@ -30,7 +30,8 @@
 //!    open carries at most [`MAX_URIS`] local `file:` URIs, each naming an absolute
 //!    path of at most [`MAX_PATH_BYTES`] once its escapes are decoded; an action is one the app
 //!    exports, with the input its declaration gives it. Else refused (`TooLong`, `TooMany`,
-//!    `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
+//!    `NotAFile`, `BadPath`, `NotText`, `UnknownAction`, `BadInput`). What an open names is then
+//!    judged by what the app opens (crate::opens), within a bound (`Stalled`).
 //!
 //! A path is passed on as given, its escapes decoded: `.`, `..` and repeated slashes are the file
 //! system's to resolve, on the app's own thread (a link on the way makes `/a/link/../x` another
@@ -78,8 +79,15 @@ pub const MAX_BODY_BYTES: usize = MAX_URIS * (MAX_URI_BYTES + 8) + MAX_PLATFORM_
 pub const MAX_PER_SECOND: usize = 10;
 /// The most calls of all callers together in any second.
 pub const MAX_PER_SECOND_ALL: usize = 50;
-/// The most refused callers remembered.
+/// The most callers remembered, of each of the three kinds [`Verdicts`] keeps.
 pub const MAX_VERDICTS: usize = 256;
+/// How long the look under a caller's own root may take (`/.flatpak-info`), for a caller whose
+/// root is not the app's (T584): on our image a look takes microseconds; past this the caller is
+/// refused (`CallerStalled`) and the read is left to the kernel, counted (crate::stuck).
+pub const ROOT_READ_WITHIN: Duration = Duration::from_millis(200);
+/// How long a caller that was refused without being remembered (its process could not be read,
+/// our question failed) is refused again without a question being asked about it.
+pub const ASK_AGAIN_AFTER: Duration = Duration::from_secs(1);
 /// The longest a unit's name may be (systemd's own bound).
 pub const MAX_UNIT_NAME_BYTES: usize = 255;
 /// How much of a text from outside a log line holds.
@@ -122,13 +130,32 @@ pub enum Refusal {
     TooLong,
     /// A URI that is not a local `file:` URI.
     NotAFile,
-    /// A `file:` URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, a
-    /// raw character a URI must escape, or bytes that are not UTF-8.
+    /// A `file:` URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, or a
+    /// raw character a URI must escape.
     BadPath,
+    /// A `file:` URI whose path, its escapes decoded, is not valid UTF-8: an app is given names as
+    /// text (`onLaunch`'s paths are strings), so a name that is not text is refused on every
+    /// route. A name that holds a real U+FFFD is text, and is passed on as it is.
+    NotText,
     /// An action the app does not export.
     UnknownAction,
     /// An action's input that is not the one its declaration gives.
     BadInput,
+    /// An open, to an app that declares no kind it opens (`kit.opens`; crate::opens).
+    OpensNothing,
+    /// An open of a path not of a kind the app declares: the first such path, its kind (None: a
+    /// file, for an app that opens no kind of file), and the kinds the app declares.
+    KindNotOpened { path: String, kind: Option<String>, opens: Vec<String> },
+    /// An open of a path that could not be read (`stat`).
+    Unreadable { path: String },
+    /// An open whose paths were not judged within crate::opens::JUDGE_WITHIN: the path being read
+    /// then (a mount that does not answer), or None when earlier opens still wait on such paths
+    /// (crate::opens::MAX_STUCK) and this one was not begun.
+    Stalled { path: Option<String> },
+    /// The caller's process, read for whether it is a sandbox's, did not answer within
+    /// [`ROOT_READ_WITHIN`] (a root of its own on a file system that does not answer), or earlier
+    /// reads still wait (crate::stuck::MAX_STUCK) and this one was not begun. Never remembered.
+    CallerStalled,
 }
 
 impl Refusal {
@@ -143,12 +170,32 @@ impl Refusal {
             Refusal::TooLong => "com.rougeos.Launch.TooLong",
             Refusal::NotAFile => "com.rougeos.Launch.NotAFile",
             Refusal::BadPath => "com.rougeos.Launch.BadPath",
+            Refusal::NotText => "com.rougeos.Launch.NotText",
             Refusal::UnknownAction => "com.rougeos.Launch.UnknownAction",
             Refusal::BadInput => "com.rougeos.Launch.BadInput",
+            Refusal::OpensNothing => "com.rougeos.Launch.OpensNothing",
+            Refusal::KindNotOpened { .. } => "com.rougeos.Launch.KindNotOpened",
+            Refusal::Unreadable { .. } => "com.rougeos.Launch.Unreadable",
+            Refusal::Stalled { .. } | Refusal::CallerStalled => "com.rougeos.Launch.Stalled",
         }
     }
 
-    /// The error's text, for the caller and the app's log.
+    /// The error's text for the app's log: the caller's, without a path it names (a person's
+    /// file names are not written to the log).
+    pub fn logged(&self) -> String {
+        match self {
+            Refusal::KindNotOpened { kind, opens, .. } => format!(
+                "a path is {}, which this app does not open; it opens {}",
+                kind.as_deref().map(printable).unwrap_or_else(|| "a file".into()),
+                opens.join(", ")
+            ),
+            Refusal::Unreadable { .. } => "a path could not be read".into(),
+            Refusal::Stalled { path: Some(_) } => Refusal::Stalled { path: Some("a path".into()) }.message(),
+            other => other.message(),
+        }
+    }
+
+    /// The error's text, for the caller.
     pub fn message(&self) -> String {
         match self {
             Refusal::UnknownCaller => "the caller's process could not be read".into(),
@@ -158,9 +205,32 @@ impl Refusal {
             Refusal::TooMany => format!("more than {MAX_URIS} URIs"),
             Refusal::TooLong => format!("over a bound: a path of {MAX_PATH_BYTES} bytes, an input of {MAX_INPUT_BYTES}, an action's name of {MAX_ACTION_NAME_BYTES}, or the call's size"),
             Refusal::NotAFile => "only local file: URIs are opened (file:///path or file://localhost/path)".into(),
-            Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, a raw character it must escape, or bytes that are not UTF-8".into(),
+            Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, or a raw character it must escape".into(),
+            Refusal::NotText => "a file: URI whose path is not text (bytes that are not UTF-8): an app is given names as text".into(),
             Refusal::UnknownAction => "the app exports no such action".into(),
             Refusal::BadInput => "the action's input is not the one it takes".into(),
+            Refusal::OpensNothing => "this app opens no file or folder (it declares none in kit.opens)".into(),
+            Refusal::KindNotOpened { path, kind, opens } => format!(
+                "{} is {}, which this app does not open; it opens {}",
+                printable(path),
+                kind.as_deref().map(printable).unwrap_or_else(|| "a file".into()),
+                opens.join(", ")
+            ),
+            Refusal::Unreadable { path } => format!("{} could not be read", printable(path)),
+            Refusal::Stalled { path: Some(path) } => format!(
+                "{} did not answer within {} s (a disk or a network folder that does not answer): nothing was opened",
+                printable(path),
+                crate::opens::JUDGE_WITHIN.as_secs()
+            ),
+            Refusal::Stalled { path: None } => format!(
+                "earlier reads for launches still wait on a disk, a network folder or a caller's file system that do not answer ({} of them): nothing was opened; try again once they do",
+                crate::stuck::MAX_STUCK
+            ),
+            Refusal::CallerStalled => format!(
+                "the caller's process could not be read in time: its own root did not answer within {} ms, or earlier reads still wait on ones that do not ({} of them)",
+                ROOT_READ_WITHIN.as_millis(),
+                crate::stuck::MAX_STUCK
+            ),
         }
     }
 }
@@ -196,9 +266,23 @@ pub enum Read {
     Gone,
     /// Our own question failed: the connection it went on, or its answer in time.
     Transport,
+    /// The look under the caller's own root did not answer within [`ROOT_READ_WITHIN`], or was
+    /// not begun for earlier ones still stuck (crate::stuck).
+    Stalled,
 }
 
 impl Read {
+    /// Its kind, for a trace line.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Read::Known(_) => "Known",
+            Read::Unreadable => "Unreadable",
+            Read::Gone => "Gone",
+            Read::Transport => "Transport",
+            Read::Stalled => "Stalled",
+        }
+    }
+
     pub fn caller(&self) -> Option<&Caller> {
         match self {
             Read::Known(c) => Some(c),
@@ -214,6 +298,23 @@ impl Read {
 /// again on its next call. What those cost is bounded by [`Questions`].
 pub fn is_remembered(read: &Read) -> bool {
     matches!(read, Read::Known(_))
+}
+
+/// Whether a caller sees our root, from two links under `/proc` (T584): its mount namespace
+/// (`/proc/PID/ns/mnt`) is ours (`ours`, None when ours could not be read), and its root
+/// (`/proc/PID/root`) is `/`. A caller in a chroot, or in a mount namespace of its own (whose root
+/// may also read as `/`), does not: its root is looked under.
+pub fn is_our_root(ns: &std::path::Path, root: &std::path::Path, ours: Option<&std::path::Path>) -> bool {
+    ours == Some(ns) && root == std::path::Path::new("/")
+}
+
+/// Rules 1 to 3 for what reading a caller came to: [`check_caller`], and a read whose look under
+/// the caller's root did not answer in time refused as that (`CallerStalled`).
+pub fn check_read(read: &Read, own_uid: u32) -> Result<(), Refusal> {
+    if *read == Read::Stalled {
+        return Err(Refusal::CallerStalled);
+    }
+    check_caller(read.caller(), own_uid)
 }
 
 /// Rules 1 to 3: whether calls from this caller may be acted on. `caller` is None when its
@@ -341,6 +442,14 @@ pub fn check_platform_data(bytes: usize) -> Result<(), Refusal> {
 /// Rule 5 for an open: the paths of `uris`, each a local `file:` URI, its escapes decoded. An
 /// open with no URI is an activate.
 pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
+    check_open_each(uris, |_| Ok(()))
+}
+
+/// [`check_open`], with `each` judging each path once its name has passed, before the next URI is
+/// read: a request is judged path by path in the order given, each its name and then `each`
+/// (its kind, crate::opens), and the refusal is the first path's that fails. The bound on the
+/// number of URIs comes before any of them.
+pub fn check_open_each(uris: &[String], mut each: impl FnMut(&str) -> Result<(), Refusal>) -> Result<Launch, Refusal> {
     if uris.is_empty() {
         return Ok(Launch::Activate);
     }
@@ -352,7 +461,9 @@ pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
         if uri.len() > MAX_URI_BYTES {
             return Err(Refusal::TooLong);
         }
-        paths.push(file_path(uri)?);
+        let path = file_path(uri)?;
+        each(&path)?;
+        paths.push(path);
     }
     Ok(Launch::Open { paths })
 }
@@ -361,13 +472,21 @@ pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
 /// the launcher): the same bounds as an open that comes on the bus, so that what a first start
 /// takes, a second one can hand over. None is an activate, as there.
 pub fn check_own_open(paths: &[String]) -> Result<Launch, Refusal> {
+    check_own_open_each(paths, |_| Ok(()))
+}
+
+/// [`check_own_open`], path by path as [`check_open_each`]: each path's bounds, then `each`.
+pub fn check_own_open_each(paths: &[String], mut each: impl FnMut(&str) -> Result<(), Refusal>) -> Result<Launch, Refusal> {
     if paths.is_empty() {
         return Ok(Launch::Activate);
     }
     if paths.len() > MAX_URIS {
         return Err(Refusal::TooMany);
     }
-    Ok(Launch::Open { paths: paths.iter().map(|p| check_path(p).map(str::to_string)).collect::<Result<_, _>>()? })
+    for p in paths {
+        each(check_path(p)?)?;
+    }
+    Ok(Launch::Open { paths: paths.to_vec() })
 }
 
 /// A path as an open passes it on: absolute, without a NUL, at most [`MAX_PATH_BYTES`].
@@ -399,7 +518,7 @@ pub fn file_path(uri: &str) -> Result<String, Refusal> {
     if path.bytes().any(|b| b <= b' ' || b == 0x7f || b"\"<>\\^`{|}".contains(&b)) {
         return Err(Refusal::BadPath);
     }
-    let decoded = String::from_utf8(decode_escapes(path)?).map_err(|_| Refusal::BadPath)?;
+    let decoded = String::from_utf8(decode_escapes(path)?).map_err(|_| Refusal::NotText)?;
     check_path(&decoded)?;
     Ok(decoded)
 }
@@ -587,6 +706,17 @@ pub fn check_owner(owner: Option<&Caller>, own_uid: u32, unit: Option<&str>) -> 
     Ok(())
 }
 
+/// Whether a refused handover is one that a start of the app's own unit ends with status 0
+/// ([`crate::backend::Claim::Yielded`]): the name held by a process outside the unit, another
+/// user's or a sandbox's included. Under its unit (Type=dbus) a failing status would have the
+/// manager start it again until its start limit, and real launches would then find the app
+/// locked out for minutes after that process has gone (measured by the base system, lab machine,
+/// 2026-12-22). A start from a terminal fails as before; an owner that could not be read is a
+/// fault, and fails.
+pub fn is_held_elsewhere(route: Route, unit: Option<&str>, why: &OwnerRefusal) -> bool {
+    route == Route::Claim && unit.is_some() && matches!(why, OwnerRefusal::OtherUser | OwnerRefusal::Sandboxed(_) | OwnerRefusal::NotTheUnit(_))
+}
+
 /// How a start of an app with an id goes about its launch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
@@ -661,29 +791,93 @@ impl Said {
     }
 }
 
-/// The refusals given to callers by their unique name on the bus, which the bus never gives to
-/// another connection: a refused caller is refused again without its process being read or the
-/// bus asked. At most [`MAX_VERDICTS`], the oldest forgotten first.
+/// What is known of a caller by its unique name on the bus, which the bus never gives to another
+/// connection (T584): a caller allowed before is allowed again, and one refused before refused
+/// again, without its process being read or the bus asked. A caller refused without being
+/// remembered (its process could not be read, our question failed) is refused again, with the
+/// same refusal, for [`ASK_AGAIN_AFTER`]: so one connection costs at most one question a second,
+/// whatever it sends.
+///
+/// Each of the three is at most [`MAX_VERDICTS`] names, the oldest forgotten first, with no watch
+/// on the bus for names that leave: a name is never given again, so what is kept of it stays true
+/// while it lives, and costs only its place once it has gone. A name forgotten, from any of the
+/// three, is asked about again on its next call: being full never turns a refusal into an
+/// allowance, nor an allowance into a refusal.
+///
+/// What an allowance trusts: that the connection's process stays the one that was read. A process
+/// that hands its open connection to another could as well pass that one's calls on itself. Its
+/// control group, the key of the rate, is the one read at its first call: a process that moves
+/// itself to another group keeps its first key, and can't get past the rate by connecting again.
 #[derive(Default)]
 pub struct Verdicts {
-    refused: HashMap<String, Refusal>,
-    order: VecDeque<String>,
+    allowed: Kept<String>,
+    refused: Kept<Refusal>,
+    recent: Kept<(Instant, Refusal)>,
+}
+
+/// What [`Verdicts`] knows of a caller.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Known {
+    /// Allowed by rules 1 to 3 before: its control group, for the rate.
+    Allowed(String),
+    /// Refused before: remembered, or refused less than [`ASK_AGAIN_AFTER`] ago.
+    Refused(Refusal),
+    /// Not known: its process is to be read.
+    Ask,
 }
 
 impl Verdicts {
-    /// The refusal this unique name was given, if any.
-    pub fn refused(&self, unique: &str) -> Option<Refusal> {
-        self.refused.get(unique).cloned()
+    /// What is known of `unique` at `now`.
+    pub fn known(&self, unique: &str, now: Instant) -> Known {
+        if let Some(cgroup) = self.allowed.get(unique) {
+            return Known::Allowed(cgroup.clone());
+        }
+        if let Some(why) = self.refused.get(unique) {
+            return Known::Refused(why.clone());
+        }
+        match self.recent.get(unique) {
+            Some((at, why)) if now.saturating_duration_since(*at) < ASK_AGAIN_AFTER => Known::Refused(why.clone()),
+            _ => Known::Ask,
+        }
     }
 
-    /// Remembers a refusal of the caller itself (rules 1 to 3; not one of its calls).
-    pub fn remember(&mut self, unique: &str, why: Refusal) {
-        if self.refused.insert(unique.to_string(), why).is_none() {
+    /// Keeps what a question about `unique` came to: `read`, and `verdict`, rules 1 to 3 applied
+    /// to it ([`check_read`]).
+    pub fn note(&mut self, unique: &str, read: &Read, verdict: &Result<(), Refusal>, now: Instant) {
+        match (read, verdict) {
+            (Read::Known(caller), Ok(())) => self.allowed.insert(unique, caller.cgroup.clone()),
+            (read, Err(why)) if is_remembered(read) => self.refused.insert(unique, why.clone()),
+            (_, Err(why)) => self.recent.insert(unique, (now, why.clone())),
+            // Rules 1 to 3 never allow a caller that was not read.
+            (_, Ok(())) => {}
+        }
+    }
+}
+
+/// At most [`MAX_VERDICTS`] values by unique name, the oldest put in forgotten first.
+struct Kept<V> {
+    values: HashMap<String, V>,
+    order: VecDeque<String>,
+}
+
+impl<V> Default for Kept<V> {
+    fn default() -> Self {
+        Kept { values: HashMap::new(), order: VecDeque::new() }
+    }
+}
+
+impl<V> Kept<V> {
+    fn get(&self, unique: &str) -> Option<&V> {
+        self.values.get(unique)
+    }
+
+    fn insert(&mut self, unique: &str, value: V) {
+        if self.values.insert(unique.to_string(), value).is_none() {
             self.order.push_back(unique.to_string());
         }
         while self.order.len() > MAX_VERDICTS {
             if let Some(old) = self.order.pop_front() {
-                self.refused.remove(&old);
+                self.values.remove(&old);
             }
         }
     }
@@ -793,12 +987,22 @@ mod tests {
         for bad in ["https://example.com/", "file://otherhost/etc", "file:relative", "smb://h/s", "/home/a", "file://"] {
             assert_eq!(open(&[bad]), Err(Refusal::NotAFile), "{bad}");
         }
-        // Two hexadecimal digits exactly after a `%`; a NUL; bytes that are not UTF-8; a
-        // character a URI must escape, raw (a space, a control character, `"<>\\^`{|}`).
-        for bad in ["file:///a%00b", "file:///a%zz", "file:///a%2", "file:///%ff%fe", "file:///a%+f", "file:///a%-1", "file:///a% f",
+        // Two hexadecimal digits exactly after a `%`; a NUL; a character a URI must escape, raw
+        // (a space, a control character, `"<>\\^`{|}`).
+        for bad in ["file:///a%00b", "file:///a%zz", "file:///a%2", "file:///a%+f", "file:///a%-1", "file:///a% f",
                     "file:///my report", "file:///a\tb", "file:///a\nb", "file:///a<b", "file:///a\\b", "file:///a{b}", "file:///a|b", "file:///a^b", "file:///a`b", "file:///a\"b"] {
             assert_eq!(open(&[bad]), Err(Refusal::BadPath), "{bad}");
         }
+        // Bytes that are not UTF-8 once decoded are not text: refused by their own name, a
+        // lone byte, a sequence cut short, an overlong one, a surrogate's.
+        for bad in ["file:///%FF", "file:///a/%ff%fe", "file:///caf%C3", "file:///%C0%AF", "file:///%ED%A0%80"] {
+            assert_eq!(open(&[bad]), Err(Refusal::NotText), "{bad}");
+        }
+        // A real U+FFFD is text: passed on as it is, escaped or raw.
+        assert_eq!(open(&["file:///a/%EF%BF%BD"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()] }));
+        assert_eq!(open(&["file:///a/\u{fffd}"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()] }));
+        // One name that is not text refuses the whole call: nothing else is opened in its place.
+        assert_eq!(open(&["file:///ok", "file:///%FF"]), Err(Refusal::NotText));
         // Raw characters beyond ASCII are taken as their UTF-8 (an IRI's).
         assert_eq!(open(&["file:///caf\u{e9}"]), Ok(Launch::Open { paths: vec!["/caf\u{e9}".into()] }));
         assert_eq!(open(&["file:///a?x=1"]), Err(Refusal::NotAFile));
@@ -984,18 +1188,68 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_caller_is_remembered_by_its_unique_name() {
+    fn a_caller_is_known_by_its_unique_name_allowed_refused_or_refused_a_while() {
+        let t = Instant::now();
         let mut v = Verdicts::default();
-        v.remember(":1.5", Refusal::Sandboxed);
-        assert_eq!(v.refused(":1.5"), Some(Refusal::Sandboxed));
-        assert_eq!(v.refused(":1.6"), None);
+        let ok = Read::Known(caller(1000, TERMINAL));
+        let sandboxed = Read::Known(caller(1000, FLATPAK));
+        v.note(":1.4", &ok, &check_read(&ok, 1000), t);
+        v.note(":1.5", &sandboxed, &check_read(&sandboxed, 1000), t);
+        v.note(":1.6", &Read::Unreadable, &check_read(&Read::Unreadable, 1000), t);
+        v.note(":1.7", &Read::Stalled, &check_read(&Read::Stalled, 1000), t);
+        assert_eq!(v.known(":1.4", t), Known::Allowed(TERMINAL.into()));
+        assert_eq!(v.known(":1.5", t), Known::Refused(Refusal::Sandboxed));
+        assert_eq!(v.known(":1.6", t), Known::Refused(Refusal::UnknownCaller));
+        assert_eq!(v.known(":1.7", t), Known::Refused(Refusal::CallerStalled));
+        assert_eq!(v.known(":1.8", t), Known::Ask);
+        // A second on, the two that were not read are asked about again; the others never are.
+        let later = t + ASK_AGAIN_AFTER;
+        assert_eq!(v.known(":1.6", later), Known::Ask);
+        assert_eq!(v.known(":1.7", later), Known::Ask);
+        assert_eq!(v.known(":1.4", later + Duration::from_secs(3600)), Known::Allowed(TERMINAL.into()));
+        assert_eq!(v.known(":1.5", later + Duration::from_secs(3600)), Known::Refused(Refusal::Sandboxed));
+        // Read at last, the caller is known by that read from then on.
+        v.note(":1.6", &ok, &check_read(&ok, 1000), later);
+        assert_eq!(v.known(":1.6", later), Known::Allowed(TERMINAL.into()));
+    }
+
+    #[test]
+    fn a_caller_sees_our_root_only_in_our_mount_namespace_at_its_root() {
+        use std::path::Path;
+        let ours = Path::new("mnt:[4026531841]");
+        assert!(is_our_root(ours, Path::new("/"), Some(ours)));
+        // A chroot in our namespace.
+        assert!(!is_our_root(ours, Path::new("/home/u/jail"), Some(ours)));
+        // A namespace of its own, whose root reads as `/` from ours.
+        assert!(!is_our_root(Path::new("mnt:[4026532999]"), Path::new("/"), Some(ours)));
+        // Ours not read: every caller's root is looked under.
+        assert!(!is_our_root(ours, Path::new("/"), None));
+    }
+
+    #[test]
+    fn being_full_forgets_the_oldest_and_never_turns_a_refusal_into_an_allowance() {
+        let t = Instant::now();
+        let mut v = Verdicts::default();
+        let ok = Read::Known(caller(1000, TERMINAL));
+        let other = Read::Known(caller(1001, TERMINAL));
+        v.note(":1.1", &other, &check_read(&other, 1000), t);
+        v.note(":1.2", &Read::Unreadable, &check_read(&Read::Unreadable, 1000), t);
+        v.note(":1.3", &ok, &check_read(&ok, 1000), t);
         for i in 0..(MAX_VERDICTS + 10) {
-            v.remember(&format!(":2.{i}"), Refusal::OtherUser);
+            let name = format!(":2.{i}");
+            v.note(&name, &other, &check_read(&other, 1000), t);
+            v.note(&name, &Read::Gone, &check_read(&Read::Gone, 1000), t);
+            v.note(&format!(":3.{i}"), &ok, &check_read(&ok, 1000), t);
         }
-        assert!(v.refused.len() <= MAX_VERDICTS);
-        // The oldest go first.
-        assert_eq!(v.refused(":1.5"), None);
-        assert_eq!(v.refused(&format!(":2.{}", MAX_VERDICTS + 9)), Some(Refusal::OtherUser));
+        for kept in [&v.allowed.values.len(), &v.refused.values.len(), &v.recent.values.len()] {
+            assert!(*kept <= MAX_VERDICTS);
+        }
+        // Forgotten, each is asked about again: none is allowed without a read.
+        for name in [":1.1", ":1.2", ":1.3"] {
+            assert_eq!(v.known(name, t), Known::Ask, "{name}");
+        }
+        assert_eq!(v.known(&format!(":2.{}", MAX_VERDICTS + 9), t), Known::Refused(Refusal::OtherUser));
+        assert_eq!(v.known(&format!(":3.{}", MAX_VERDICTS + 9), t), Known::Allowed(TERMINAL.into()));
     }
 
     #[test]
@@ -1046,7 +1300,7 @@ mod tests {
         // A second on, with how many were not written.
         assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(1000)), Some(2));
         assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(1001)), None);
-        for r in [Refusal::UnknownCaller, Refusal::TooFast, Refusal::TooMany, Refusal::BadPath] {
+        for r in [Refusal::UnknownCaller, Refusal::TooFast, Refusal::TooMany, Refusal::BadPath, Refusal::NotText] {
             assert_eq!(said.allow(&r, t), Some(0));
             assert_eq!(said.allow(&r, t), None);
         }
@@ -1068,5 +1322,23 @@ mod tests {
         assert_eq!(v(Launch::Activate), serde_json::json!({"kind": "activate"}));
         assert_eq!(v(Launch::Open { paths: vec!["/a".into()] }), serde_json::json!({"kind": "open", "paths": ["/a"]}));
         assert_eq!(v(Launch::Action { name: "n".into(), input: None }), serde_json::json!({"kind": "action", "name": "n"}));
+    }
+
+    #[test]
+    fn a_start_of_its_own_unit_that_finds_its_name_held_elsewhere_ends_with_status_0() {
+        let unit = "app-com.rougeos.Files.service";
+        let elsewhere = [OwnerRefusal::OtherUser, OwnerRefusal::Sandboxed("/x".into()), OwnerRefusal::NotTheUnit("/y".into())];
+        for why in &elsewhere {
+            // The app's own unit (its group is the unit's, so its route is Claim, on an image).
+            assert!(is_held_elsewhere(Route::Claim, Some(unit), why), "{why:?}");
+            // A start from a terminal, through the unit: fails, as before.
+            assert!(!is_held_elsewhere(Route::ThroughUnit, Some(unit), why), "{why:?}");
+            // Off the image: fails, as before.
+            assert!(!is_held_elsewhere(Route::Claim, None, why), "{why:?}");
+        }
+        // An owner that could not be read is a fault, which fails.
+        assert!(!is_held_elsewhere(Route::Claim, Some(unit), &OwnerRefusal::Unknown));
+        // And the route that decides it: inside the unit's own group, Claim.
+        assert_eq!(route(Some(&unit_cgroup(1000, unit)), 1000, Some(unit)), Route::Claim);
     }
 }

@@ -27,7 +27,7 @@ import { FIXTURE as MESSAGES } from "../messages/fixture.ts";
 // Types.
 //
 
-type Motion = "none" | "slide";
+type Motion = "none" | "slide" | "standard";
 type Edge = "same" | "larger" | "square";
 type BannerPlace = "area" | "bay";
 
@@ -69,7 +69,13 @@ const EDGES: { value: Edge; label: string }[] = [
 const MOTIONS: { value: Motion; label: string }[] = [
   { value: "none", label: "None" },
   { value: "slide", label: "Slide and reveal (proposed)" },
+  { value: "standard", label: "The standard motion" },
 ];
+
+/** The column on the standard motion (D229, kit/docs/motion.md): the edge on Move (0.4 s in,
+ *  0.3 s back), the content on Appear (0.25 s in, 0.2 s out), no bounce; the zoom and the fade's
+ *  delay are the sliders' (the owner asked for the zoom and fade in T225). */
+const STANDARD = { edge: [0.4, 0], edgeOut: [0.3, 0], reveal: [0.25, 0], revealOut: [0.2, 0] } satisfies Partial<DesktopCropMotion>;
 
 const LOOKS: { value: NotificationNoticeLook; label: string }[] = [
   { value: "under-app", label: "Under the app's name (proposed)" },
@@ -117,6 +123,7 @@ const NOTES = [
   "What changed after the owner's answer: the column is really black, the bar's own black in both appearances, with no gray or white boxes; the controls and the notices sit straight on it, always in the dark treatment (as the bar), and use the width the boxes' padding took. Notices are told apart by space and type: 16 pt between them, the title semibold, the body in the secondary ink, an accent dot in the start gutter for one not yet seen. Two ways a notice reads, a switch: under its app's name (proposed: the app's mark and name head its notices, each notice the time beside its title) or each with its own tile, as a banner.",
   "Controls under the pointer: a notice's close control and its actions (Reply, Mark as Read, Snooze…) show only while the pointer is over it or the keyboard is in it, as buttons, never behind a menu: one press does the action. Up to three, as the desktop allows an app; at the column's and a banner's width two or three short labels fit on a line, longer ones wrap to a second. A banner also waits while the pointer is over it.",
   "The motion (proposed values; the curve is provisional until the system's standard curves, T291): the edge moves on a critically damped spring of 0.45 s, longer than the first 0.22 s, so it eases into rest with no visible stop (its last frames move less than a point). The column's content is revealed by a zoom from 96% and a fade in, 60 ms behind the edge, on the same spring; closing, it zooms back and fades at once while the edge returns. The sliders set the duration, the zoom's start and the fade's delay; None makes everything land at once.",
+  "The standard motion (D229, T291), to compare: the edge on Move, 0.4 s in and 0.3 s back, the content on Appear, 0.25 s in and 0.2 s out, no bounce; the zoom and the delay as the sliders say, the duration slider being the proposed slide's only.",
   "Still the owner's: the width (320, 360, 400), controls or notifications first, the cropped edge's corners, the dock (stays and is clipped, or centers in what remains), banners inside the area at its top end (proposed, the decided place) or in a black bay from the bar, and the screen's corners.",
   "The Control Center (T203, stage two; T193's option 2, the owner's choice): the controls at the top of the column are now tiles that toggle in one press, after Android's quick settings, with the brightness and the volume as bars and the output device beside the volume; a chevron opens a tile's detail in the column. Two ways in (proposed): the clock opens the column on its notifications, the Control Center's item (the sliders icon before the clock) on its controls. The Controls switch shows the three layouts; A, wide tiles, is proposed. The tiles alone, their states and details: \"Desktop: Control Center (compare)\" and the two entries after it.",
 ];
@@ -483,7 +490,7 @@ const Compare: FC = () => {
           isOpen={isOpen}
           isFilesAlone={false}
           edge={edge}
-          motion={motion === "slide" ? { edge: [duration, CROP_MOTION.edge[1]], zoomFrom, revealDelay } : undefined}
+          motion={motion === "slide" ? { edge: [duration, CROP_MOTION.edge[1]], zoomFrom, revealDelay } : motion === "standard" ? { ...STANDARD, zoomFrom, revealDelay } : undefined}
           isDockRecentered={dock === "centers"}
           isControlsFirst={order === "controls"}
           bannerPlace={bannerPlace}

@@ -6,7 +6,7 @@
   "license": "MIT",
   "description": "The template app: the smallest app that follows kit/docs/app-structure.md, which kit-react create copies (kit/docs/making-an-app.md)",
   "kit": {
-    "id": "io.rouge.Template",
+    "id": "com.rougeos.Template",
     "name": "Template",
     "hasWindow": true,
     "minSize": [360, 280],

@@ -19,8 +19,11 @@ mod pieces;
 mod recognize;
 mod render;
 mod scale;
+mod schedule;
 mod scroll;
 mod session;
+mod blur;
+mod material;
 mod shape;
 mod shell;
 mod state;
@@ -66,6 +69,9 @@ struct Args {
     device: Option<PathBuf>,
     /// Our cursor theme, whose pictures are recognized (recognize.rs).
     cursor_theme: Option<PathBuf>,
+    /// Whether surfaces' materials are blurred (blur.rs); off, clients are
+    /// told so and draw their opaque form.
+    material: bool,
 }
 
 fn usage() -> ! {
@@ -75,7 +81,7 @@ fn usage() -> ! {
          \x20                       [--socket NAME] [--control [--control-path PATH]]\n\
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
-         \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR]\n\
+         \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
          user manager's environment and READY=1 is sent once each shell process is in\n\
@@ -112,6 +118,7 @@ fn parse_args() -> Args {
         control_path: None,
         device: None,
         cursor_theme: None,
+        material: true,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -161,6 +168,13 @@ fn parse_args() -> Args {
             "--control-path" => a.control_path = Some(val().into()),
             "--drm-device" => a.device = Some(val().into()),
             "--cursor-theme" => a.cursor_theme = Some(val().into()),
+            "--material" => {
+                a.material = match val().as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => usage(),
+                }
+            }
             _ => usage(),
         }
     }
@@ -344,6 +358,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // effect.
     state.max_texture = state.backend.max_texture();
     state.shader_corners = state.backend.round_program();
+    state.material_global.set_drawn(args.material);
     if let Some(why) = state.logical_refusal(state.scale()) {
         tracing::warn!("{why}: 1 instead");
         let _ = state.set_scale(1.0, None);
@@ -365,6 +380,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         }
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_ASK_MS").ok().and_then(|v| v.parse().ok()) {
             state.painter.ask_timeout = std::time::Duration::from_millis(ms);
+        }
+        // The bound on a held system key's repeat (state.rs, REPEAT_LIMIT), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS").ok().and_then(|v| v.parse().ok()) {
+            state.repeat_limit = std::time::Duration::from_millis(ms);
         }
     }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();

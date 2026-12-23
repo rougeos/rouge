@@ -16,8 +16,11 @@ import { volume2, wifi, type FilledIcon } from "@rouge-kit/icons";
 import { Icon, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { BarCenter } from "./barCenter.tsx";
 import { BatteryStatus } from "./batteryStatus.tsx";
+import { BAR_SURFACE_HEIGHT, VOLUME_STEPS, type SystemChange } from "./overlay.ts";
 import { TopBar } from "./topBar.tsx";
+import { useBarCenter } from "./useBarCenter.ts";
 import { useBattery, type Battery } from "./useBattery.ts";
 import { useClock } from "./useClock.ts";
 import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
@@ -29,6 +32,7 @@ import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 type Case = "tasks" | "none" | "long" | "marks" | "charging" | "full" | "low" | "noBattery";
 type Wallpaper = "dark" | "light";
 type Extras = "shown" | "hidden";
+type Center = "rest" | "capsOn" | "capsOff" | "volume" | "volumeMuted" | "volumeFull" | "volumeSilent";
 
 interface State {
   readonly label: string;
@@ -46,7 +50,7 @@ const SCREEN: [number, number] = [1463, 915];
 /** Thursday, January 15, 2026, 4:40 PM in UTC: the prototype's fixed clock. */
 const NOW = Date.UTC(2026, 0, 15, 16, 40);
 
-const TASKS: FocusedApp = { appId: "io.rouge.Tasks", title: "Tasks" };
+const TASKS: FocusedApp = { appId: "com.rougeos.Tasks", title: "Tasks" };
 
 // Each case's focused app and battery. Made up: no real window or machine.
 const CASES: Readonly<Record<Case, State>> = {
@@ -143,11 +147,35 @@ const CASE_ORDER: readonly Case[] = ["tasks", "none", "long", "charging", "full"
 /** Every case: the laptop's entry's, and the ones only a review needs to see. */
 const EVERY_CASE: readonly Case[] = ["tasks", "none", "long", "marks", "charging", "full", "low", "noBattery"];
 
-/** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says. */
-const fakesOf = (state: State): readonly Fake[] => [
+/** What the middle of the bar holds: nothing, or the overlay of a change: Caps Lock turned on or
+ *  off, or the volume at 9 of its 16 steps, the same muted (its level kept, faint), full, and
+ *  silent. Made up: no real output. */
+const CENTER_ORDER: readonly Center[] = ["rest", "capsOn", "capsOff", "volume", "volumeMuted", "volumeFull", "volumeSilent"];
+const CENTER_LABELS: Readonly<Record<Center, string>> = {
+  rest: "Nothing",
+  capsOn: "Caps Lock on",
+  capsOff: "Caps Lock off",
+  volume: "Volume 56%",
+  volumeMuted: "Muted",
+  volumeFull: "Full",
+  volumeSilent: "Silent",
+};
+const CENTER_CHANGES: Readonly<Record<Exclude<Center, "rest">, SystemChange>> = {
+  capsOn: { kind: "capsLock", isOn: true },
+  capsOff: { kind: "capsLock", isOn: false },
+  volume: { kind: "volume", level: 9 / VOLUME_STEPS, isMuted: false },
+  volumeMuted: { kind: "volume", level: 9 / VOLUME_STEPS, isMuted: true },
+  volumeFull: { kind: "volume", level: 1, isMuted: false },
+  volumeSilent: { kind: "volume", level: 0, isMuted: false },
+};
+
+/** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says,
+ *  and the middle of the bar at rest or showing a change. */
+const fakesOf = (state: State, center: Center): readonly Fake[] => [
   fake(useFocusedApp, () => ({ app: state.app })),
   fake(useClock, () => ({ now: NOW, offset: 0 })),
   fake(useBattery, () => ({ battery: state.battery })),
+  fake(useBarCenter, () => (center === "rest" ? { change: undefined, isOverlayShown: false } : { change: CENTER_CHANGES[center], isOverlayShown: true })),
 ];
 
 //
@@ -161,6 +189,8 @@ interface ScreenProps {
   readonly height: number;
   /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
   readonly hasExtras: boolean;
+  /** What the middle of the bar holds. */
+  readonly center: Center;
 }
 
 //
@@ -174,6 +204,7 @@ const Page = tiwi.view`
 `;
 
 const ScreenBox = tiwi.view`
+  relative
   flex
   flex-col
   w-[1463px]
@@ -265,7 +296,7 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, hasExtras } = props;
+  const { state, wallpaper, height, hasExtras, center } = props;
   const extras = hasExtras ? (
     <>
       <Icon icon={WIFI_FAN} isFilled label="Wi-Fi" />
@@ -275,10 +306,11 @@ const Screen: FC<ScreenProps> = props => {
 
   return (
     <ScreenBox role="none" style={{ h: height }}>
-      <Fakes fakes={fakesOf(state)}>
+      <Fakes fakes={fakesOf(state, center)}>
         <TopBar status={extras} />
+        <Area role="none" $wallpaper={wallpaper} />
+        <BarCenter />
       </Fakes>
-      <Area role="none" $wallpaper={wallpaper} />
     </ScreenBox>
   );
 };
@@ -292,6 +324,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
     state: knob<Case>("tasks", CASE_ORDER),
     wallpaper: knob<Wallpaper>("dark", ["dark", "light"]),
     extras: knob<Extras>("hidden", ["hidden", "shown"]),
+    center: knob<Center>("rest", CENTER_ORDER),
   });
   return (
     <Page>
@@ -300,6 +333,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         wallpaper={k.wallpaper}
         height={SCREEN[1]}
         hasExtras={k.extras === "shown"}
+        center={k.center}
       />
       <Controls>
         <Control>
@@ -337,9 +371,20 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
             onChange={(v) => setKnobs({ extras: v })}
           />
         </Control>
+        <Control>
+          <Label>Middle</Label>
+          <SegmentedControl
+            label="Middle"
+            options={CENTER_ORDER.map((c) => ({ value: c, label: CENTER_LABELS[c] }))}
+            value={k.center}
+            size="small"
+            testID="menu-bar-center"
+            onChange={(v) => setKnobs({ center: v })}
+          />
+        </Control>
       </Controls>
       <Note>
-        The early menu bar: the system menu's mark and the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Wi-Fi and sound are here only to judge the icons' scale: the bar has no such items yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop.
+        The early menu bar: the system menu's mark and the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Wi-Fi and sound are here only to judge the icons' scale: the bar has no such items yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop. The middle shows the overlay of a system change, as settled in the Desktop prototype: Caps Lock, which the compositor's feed tells the bar, and the volume, read from the sound output and set by the volume keys; it grows out of the bar when either changes (a change from the canvas's switch shows it at rest).
       </Note>
     </Page>
   );
@@ -349,11 +394,34 @@ export const States = entry("Menu bar: every case", () => (
   <Page>
     {EVERY_CASE.flatMap((c) => [
       <Label key={`${c}-label`}>{CASES[c].label}</Label>,
-      <Screen key={`${c}-dark`} state={CASES[c]} wallpaper="dark" height={64} hasExtras={false} />,
-      <Screen key={`${c}-light`} state={CASES[c]} wallpaper="light" height={64} hasExtras={false} />,
+      <Screen key={`${c}-dark`} state={CASES[c]} wallpaper="dark" height={64} hasExtras={false} center="rest" />,
+      <Screen key={`${c}-light`} state={CASES[c]} wallpaper="light" height={64} hasExtras={false} center="rest" />,
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
+
+export const CapsLock = entry("Menu bar: Caps Lock overlay", () => (
+  <Page>
+    {(["capsOn", "capsOff"] as const).flatMap((center) => [
+      <Label key={`${center}-label`}>{CENTER_LABELS[center]}</Label>,
+      <Screen key={`${center}-dark`} state={CASES.tasks} wallpaper="dark" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
+      <Screen key={`${center}-light`} state={CASES.tasks} wallpaper="light" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
+    ])}
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, 2 * (18 + 2 * BAR_SURFACE_HEIGHT + 3 * 12) + 48], padding: 24, background: "sunken" });
+
+/** The volume's states, each over the dark and the light wallpaper. */
+const VOLUME_ORDER = ["volume", "volumeMuted", "volumeFull", "volumeSilent"] as const;
+
+export const Volume = entry("Menu bar: volume overlay", () => (
+  <Page>
+    {VOLUME_ORDER.flatMap((center) => [
+      <Label key={`${center}-label`}>{CENTER_LABELS[center]}</Label>,
+      <Screen key={`${center}-dark`} state={CASES.tasks} wallpaper="dark" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
+      <Screen key={`${center}-light`} state={CASES.tasks} wallpaper="light" height={BAR_SURFACE_HEIGHT} hasExtras={false} center={center} />,
+    ])}
+  </Page>
+), { group: GROUP, size: [SCREEN[0] + 48, VOLUME_ORDER.length * (18 + 2 * BAR_SURFACE_HEIGHT + 3 * 12) + 48], padding: 24, background: "sunken" });
 
 export const BatteryLevels = entry("Menu bar: battery levels", () => (
   <Page>

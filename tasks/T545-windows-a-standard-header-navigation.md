@@ -5,7 +5,7 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:16Z
+updated: 2026-12-22T19:14Z
 waiting: the owner
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: a long title, scrolled (compare)
 ---
@@ -32,6 +32,7 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 - 2026-12-22T17:05Z agent, iteration 2: Two changes, from the coordinator's look at iteration 1: D's long title now slides off center and takes all the room after Back before it is cut (it was cut early with free room on both sides); and a second switch, Where the header starts, puts Back and the title on the content column's edge (the panels' edge) instead of the card's edge
   - Look at: the compare entry with D and a long title (the second entry shows it, three levels into Wi‑Fi), and flip the second switch on a wide window: at the card's edge the header lines up with nothing below it; on the column it stands over the panels.
   - your turn: the same question as before (which pattern, and Back as the parent or as the places you came through), and which edge the header starts from.
+- 2026-12-22T19:14Z agent, state: main merged into the branch: the same design, with main's new window colors (the card is darker in dark) and CrossFade's own ellipsis; reopen the preview to see it
 
 ## Done when
 
@@ -67,3 +68,5 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 - 2026-12-22T17:05Z Iteration 2 posted (8th commit on the branch, see git log): D's centered title slides off center before it is cut (flex only: the renderer has no grid and no flex basis, so a transparent stand-in as wide as Back balances it); a second switch puts the header on the content column's edge or the card's. The coordinator's rulings: CrossFade truncation is T547 (the fix stays on this branch for the round), mouse back and swipe T548, scroll position T549, a Button's label holding a CrossFade only if the owner leans to D.
 - 2026-12-22T17:05Z Correction to the last entry: iteration 2 is commit 46a5bb8a on kit/t545-header-navigation.
 - 2026-12-22T17:16Z T547 (CrossFade truncation) carries the fix in the library on kit/t547-crossfade-truncate (7b82176a): the box, its layer and its text shrink by default. When it lands, this branch drops its copy of the change and className="shrink" at its next merge of main.
+- 2026-12-22T19:14Z Merged main (ff9a07f1), then 2b?: dropped the branch's copy of CrossFade's truncation (landed as dd4a38a6, T547) and className="shrink"; the header's bg-frosted-1, removed by T061, is now bg-window-content/80 as the Messages header's. Both entries render off-screen, light and dark, with the long titles cut by an ellipsis.
+- 2026-12-22T19:14Z Correction to the last entry: the commit after the merge is 32d03127 ("2b?" was a slip).

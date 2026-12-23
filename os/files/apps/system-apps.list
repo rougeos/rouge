@@ -1,0 +1,9 @@
+# Our own system apps (D85's refinement; D225, point 2; spec 32, section 3.1):
+# the apps of the image that may run with no window and no status icon, and
+# that are left out of the list of what runs in the background. One app id a
+# line; `#` begins a comment. Installed as /usr/lib/rouge/system-apps.list by
+# os/elements/apps/system-apps.bst, which checks that each id is an app of
+# the image that declares kit.runsWithoutWindow and has its unit. Nothing a
+# person installs can be on it: it lives in the read-only /usr. Files alone,
+# for now; another app is added by name when the owner says so.
+com.rougeos.Files

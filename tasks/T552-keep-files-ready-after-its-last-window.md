@@ -5,7 +5,7 @@ status: done
 owner: Files lifetime agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T19:07Z
+updated: 2026-12-22T22:05Z
 parent: T117
 ---
 
@@ -79,6 +79,25 @@ Measure the first visible rows after a folder changes with no window open. Test 
   - The 30 separate CLI activations showed the updated two rows on the first draw. Median and p95 were 47.85 and 55.26 ms after ordinary start, 48.45 and 64.01 ms after windowless start. Includes the second command through the first Kit draw.
   - Two watches remained. Private dirty memory grew from 56,324 to 260,868 KiB across 60 closes. Kit T541 has the measurements. Repeat after the fix lands.
 - 2026-12-22T19:07Z done
+- 2026-12-22T19:10Z Repeated the 60-close test at main 6ff612896 using the same native build after the T541 reconciler change. All first draws remained correct. The last worker heap sample fell from 63,076 to 28,132 KiB. Private dirty memory still grew from 59,760 to 253,824 KiB, with two watches. Sent Kit the comparison for its native follow-up.
+- 2026-12-22T19:22Z Kit T541 reproduced the growth with the 1,000-entry Files case at 45.2 MB after one close and 233.5 MB after 60. About 1.9 MB per close remains allocated out of 3.2 MB of growth. Kit is isolating the list in a second app and will send a revision for the same Files check.
+- 2026-12-22T19:48Z Kit is comparing worker heap snapshots at closes 10 and 30 on the generated Files workload after its native change. File an Apps follow-up if the retaining path is in Files.
+- 2026-12-22T19:56Z Kit T541 found 11.4 MB and 11.8 MB of live objects in worker snapshots at closes 10 and 30. Only the current directory listing was retained. No per-window accumulation in Files was identified. The effect of collection on process memory remains unverified.
+- 2026-12-22T20:13Z Kit T541 isolated the remaining growth after its native fix in uncollected worker memory. The same 1,000-entry Files workload reached 115.5 to 123.5 MB at close 60. A trial collection 50 ms after close left 44.1 MB. It took 8.2 ms at the median, 11.3 ms at most.
+  - Recommended cancelling collection as soon as a reopen is requested. Files can be preparing the first listing before it mounts the window. Asked Kit to measure quick reopens across the timer. No change to Files or its cache.
+- 2026-12-22T20:13Z Kit chose the deferred worker collection with no heap cap for a separate change after the native fix. Repeat the 60-close Files workload against each main revision. Kit will test reopens on either side of the timer.
+- 2026-12-22T20:16Z Kit reported the first T541 change on main at 88012e40. Repeating the original 1,000-entry Files case with its matching native module before Kit changes worker collection.
+- 2026-12-22T20:18Z Clean repeat on main 88012e40 with rebuilt native code, arm64 Linux, Node 24.22.3 and Sway 1.11. All 21 lifetime checks passed. Two watches remained. Private dirty memory at closes 1 and 60 was 48,116 and 127,012 KiB. Growth was 59% smaller than at 6ff612896.
+  - Worker heap before reopening after closes 1, 10, 30 and 60 was 14,847, 19,954, 30,930 and 48,759 KiB. No forced collection.
+  - All 61 first draws showed the correct 20 rows. Median and p95 were 29.18 and 37.78 ms warm, 31.97 and 39.98 ms after immediate changes.
+  - All 30 command launches showed the updated rows. Median and p95 were 48.37 and 55.91 ms after ordinary start, 50.65 and 67.96 ms after windowless start. One run to Kit draw or commit. Repeat after the worker fix.
+- 2026-12-22T22:03Z Starting the second 60-close memory repeat on candidate 6b4b4ca72. The Kit tree matches 88325d81 and includes the deferred worker collection and cancellation absent at 88012e40. Reusing only cached dependencies for a new isolated build and passive measurements.
+- 2026-12-22T22:03Z Kit corrected the landing after a concurrent board update. Verified f4c3e3f58 on origin/main. Its Kit and Files trees match the tested 88325d81. The earlier candidate differs only in task files. Reporting against f4c3e3f58.
+- 2026-12-22T22:04Z Kit corrected the landing to f4c3e3f58. Compared all paths and confirmed only five task files differ. The Kit, Files, compositor protocols, manifests and dependency locks are identical. Fresh offline npm ci, type check and both bundles succeeded.
+- 2026-12-22T22:05Z Second T541 repeat on f4c3e3f58 passed all 21 checks on arm64 Linux, Node 24.22.3 and Sway 1.11. Fresh production and test bundles, rebuilt native and the original 1,000-entry case. Two watches remained.
+  - Private dirty at closes 1 and 60 was 40,384 and 44,832 KiB. Growth was 4,448 KiB versus 78,896 KiB at 88012e40. Worker heap at closes 1, 10, 30 and 60 was 9,663, 9,382, 9,815 and 9,961 KiB. No test-driven collection.
+  - All 61 first draws showed the correct 20 rows. Median and p95 to commit were 30.27 and 35.52 ms warm and 30.10 and 36.45 ms after immediate changes.
+  - All 30 CLI launches showed the correct rows. Median and p95 to first draw were 55.82 and 57.83 ms after ordinary start and 55.58 and 58.75 ms after windowless start. Both CLI medians increased in this single repeat.
 
 ## Result
 

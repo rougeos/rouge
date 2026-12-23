@@ -5,10 +5,10 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T07:55Z
+updated: 2026-12-23T04:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
-preview: page App icons, round 4
+preview: page App icons: round 5
 ---
 
 ## Goal
@@ -23,28 +23,38 @@ Drawn by an outside drawing agent under the direction of one of ours, which look
 
 ## Choice
 
-App icons, round 4: the ten you named are redrawn, two or three candidates each. Press Open Preview to see them beside the current ones, at every size, light and dark.
+App icons, round 5: your remarks on round 4, each answered by two or three candidates. Press Open Preview. Which do we keep?
 
-The agent's pick for each:
+The recommended one of each is marked on the page, and the last section shows the fourteen together at 64, 32 and 16:
 
-- Calendar: six days cut through the page (B).
-- Messages: one rounded bubble (A).
-- Photos: cyan, with the pink picture gone (A).
-- Notes: a square sticky note with a lifted corner, no lines (A).
-- Music: the two notes redrawn precisely (A). Headphones are B.
-- Videos: a play button (A).
-- Passwords: the same lock, a size smaller (A).
-- Software: a shopping bag (A).
-- Terminal: a smaller, lighter prompt (A).
-- Agents: one task handed to three agents, as a tree (B).
+(1) Calendar: C with today as a red raised day (C with no day emphasized is beside it).
 
-The last section of the page shows the fourteen together.
+(2) Messages: the current front bubble, alone.
 
-Answer with the letters where you differ, for example "all picks, but Music B and Agents C", or say what is still wrong.
+(3) Photos: a white tile, a pale sky, green hills, a solid sun.
 
-1. All ten as picked
-2. As picked, with the exceptions I name
-3. Another round: I say what is still wrong
+(4) Notes: B with the band and lines in deep amber, lines moved up. Contrast of the lines at 64 went from 1.3 to 3.0.
+
+(5) Music: a red of our own (white tiles with a red or graphite note are beside it).
+
+(6) Videos: B, the screen, with a larger play symbol centered by its mass.
+
+(7) Passwords: B, the key.
+
+(8) Store: A with the menu's asterisk raised on the bag.
+
+(9) Terminal: A's size with the current icon's rounded shapes.
+
+(10) Agents, started over: a robot's helmet with one visor slot, on graphite. Second choice: a four-point star cut in a disc. Six more are on the page.
+
+The overlap glitch you saw was one fault in how the top highlight was drawn; it is fixed in every icon and a script now checks for it.
+
+What I see in the family together: Terminal and Agents are both graphite and sit side by side, told apart by outline only. And Mail, Calendar and Music are three warm tiles in a row of fourteen.
+
+1. The recommended fourteen as shown
+2. Mostly: I say which icons to change in a note
+3. Agents needs another round; the other nine as recommended
+4. Another round on several: I say which in a note
 
 ## Done when
 
@@ -183,3 +193,25 @@ Answer with the letters where you differ, for example "all picks, but Music B an
   - Then two or three candidates for each of the ten, each beside the current icon, at 256, 64, 32 and 16 on light and dark, and the recommended family of fourteen together.
   - Tasks and Calculator are out of the set for now; their files are kept.
 - 2026-12-22T07:55Z asked: App icons, round 4: the ten you named are redrawn, two or three candidates each. Press Open Preview to see them beside the current ones, at every size, light and dark. The agent's pick for each: - Calendar: six days cut through the page (B). - Messages: one rounded bubble (A). - Photos: cyan, with the pink picture gone (A). - Notes: a square sticky note with a lifted corner, no lines (A). - Music: the two notes redrawn precisely (A). Headphones are B. - Videos: a play button (A). - Passwords: the same lock, a size smaller (A). - Software: a shopping bag (A). - Terminal: a smaller, lighter prompt (A). - Agents: one task handed to three agents, as a tree (B). The last section of the page shows the fourteen together. Answer with the letters where you differ, for example "all picks, but Music B and Agents C", or say what is still wrong. (1: All ten as picked; 2: As picked, with the exceptions I name; 3: Another round: I say what is still wrong)
+- 2026-12-23T04:16Z answered: option 3 (Another round: I say what is still wrong); Calendar: I like option C. Let's try two versions based on it: one without any day emphasized, and one where the emphasized day is more contrasted. Messages: I like the bubble shape in "Current", but let's just have one. Photos: I don't think every app should have a strong accent color in icon, I like the new shape, but let's see what could be done on a white background. Also, not sure the sun should be cutout. Notes: At size 64, the details are not contrasted enough to be visible on that yellow. Option B is my favorite for now, but let's first do a round of contrast improvements. For B: the lines look a little low. Music: A is good, but let's have a more neutral color, or let's go for the former Apple Music red maybe. Also, the transparent svg elements overlap and combine in a way that looks glitchy. Video: A or B are good. Both have play symbols that don't look centered. SVG overlap problems again with the TV. For option B: the play symbol could be bigger. Passwords: A or B are pretty good each. Overlap problems in the key. Let's review all icons for overlap issues. Probably lean towards B as passkeys are not and more key related. Store: A and C are pretyt good. Probably A, but the bag is a little empty. Maybe it could use a rouge logo on the bag. For now, let's try adding the asterisk that we're using for the system menu as a placeholder on the bag. Terminal: I like the smaller prompt of option A, but I prefered the rounded shapes of current. Agents: Everything's bad. Even the color. Looks like a fisher price kinda thing. Go back to the drawing board. Look online, ask other agents for inspiration. Maybe something that reminds people of the AI companies' logos? Or a robot? I don't know yet... but not this for sure.
+- 2026-12-23T04:17Z The coordinator, 2026-12-23: the owner's answer to round 4 read in the task file (another round; their words are in the answer above, per icon).
+  - Round 5 given to the icons agent, each icon with the owner's sentence: Calendar two versions of C; Messages one bubble in the current shape; Photos on a white tile, the sun solid; Notes B with raised lines and more contrast, measured; Music A in a neutral and in a red, overlaps fixed; Videos A and B with the triangle centered by its mass; Passwords A and B, B the lean; Store A with the system menu's asterisk on the bag; Terminal A's size with the current rounded strokes; Agents started over, color included, from a short study of the forms people read as AI today.
+  - The overlap review the owner asked for covers every icon, the first four included, and becomes a ninth rule with its check.
+  - The coordinator's caution on Agents, not the owner's words: a mark may recall the family of forms AI products use, but not one company's own mark closely enough to be taken for it; each candidate says which existing marks it stays clear of.
+- 2026-12-23T04:17Z Round 4 answered by the owner (option 3, another round; their words are in Answer above). Round 5 started on those remarks.
+  - The 'overlap' glitch the owner saw is a fault in the drawing script: the 4-unit highlight was a path under the nonzero rule, which filled white wherever two shapes of one symbol overlap (note heads and stems, the key's ring and shaft, the TV's stand). It is being replaced by a mask, for every icon.
+- 2026-12-23T04:29Z Round 5, overlap review done.
+  - The glitch was the highlight, drawn as 'tile minus symbol' by winding: every overlap inside one symbol filled white. Rebuilt with a luminance mask.
+  - An audit script renders each translucent layer's visible effect and reports doubled effects and crossing subpaths: the 16 round-3 masters (first four included) have none; 13 round-4 candidates had the highlight fault; round-5 candidates have none.
+  - Rule 9 and the owner's Terminal exception to rule 5 are on kit/t224 (8ffd50f24, merged with main first).
+- 2026-12-23T04:35Z Round 5 page ready for the coordinator (in the untracked icons folder, r5/index.html).
+  - Each of the ten with the owner's words, the round-4 starting point and the new candidates at 256/64/32/16 on light and dark; an Agents study by family of form and eight candidates (three by the outside drawing agent); the overlap audit; the family of fourteen.
+  - Notes contrast measured (weakest line vs paper, WCAG): round 4 B 1.32:1 at 64; now 2.39 (ochre), 3.03 (deep amber), 3.10 (graphite).
+  - Picks: Calendar C with today contrasted, one bubble, Photos white with a sky and a solid sun, Notes deep amber, Music our red, Videos the screen, Passwords the key, Store the bag with a raised asterisk, Terminal rounded, Agents a robot with a visor on graphite.
+- 2026-12-23T04:39Z preview: page App icons: round 5
+- 2026-12-23T04:39Z Round 5 drawn and read by the coordinator: the page's text whole, and every picture (the page rendered in a browser on the build machine, the family strip, the before and after of the overlap fix, the reference pictures). The owner's private page is created.
+  - Each of the owner's remarks on round 4 is answered by two or three candidates beside the icon it starts from, at 256, 64, 32 and 16, light and dark.
+  - The overlap glitch: the highlight along the top edges was drawn as 'the tile minus the symbol', so two overlapping pieces of one symbol came out white. Rebuilt with a mask; a script now checks every icon. 13 of round 4's candidates had it, none of the first sixteen masters, none of round 5's 38 drawings. It becomes rule 9 of the style file (branch kit/t224, not landed).
+  - Agents started over: a study of what reads as 'AI' by family of form, with what each candidate must stay clear of, and eight candidates (three by an outside drawing agent).
+  - Not checked: the page in Safari; the icons drawn by our own renderer.
+- 2026-12-23T04:39Z asked: App icons, round 5: your remarks on round 4, each answered by two or three candidates. Press Open Preview. Which do we keep? The recommended one of each is marked on the page, and the last section shows the fourteen together at 64, 32 and 16: (1) Calendar: C with today as a red raised day (C with no day emphasized is beside it). (2) Messages: the current front bubble, alone. (3) Photos: a white tile, a pale sky, green hills, a solid sun. (4) Notes: B with the band and lines in deep amber, lines moved up. Contrast of the lines at 64 went from 1.3 to 3.0. (5) Music: a red of our own (white tiles with a red or graphite note are beside it). (6) Videos: B, the screen, with a larger play symbol centered by its mass. (7) Passwords: B, the key. (8) Store: A with the menu's asterisk raised on the bag. (9) Terminal: A's size with the current icon's rounded shapes. (10) Agents, started over: a robot's helmet with one visor slot, on graphite. Second choice: a four-point star cut in a disc. Six more are on the page. The overlap glitch you saw was one fault in how the top highlight was drawn; it is fixed in every icon and a script now checks for it. What I see in the family together: Terminal and Agents are both graphite and sit side by side, told apart by outline only. And Mail, Calendar and Music are three warm tiles in a row of fourteen. (1: The recommended fourteen as shown; 2: Mostly: I say which icons to change in a note; 3: Agents needs another round; the other nine as recommended; 4: Another round on several: I say which in a note)
