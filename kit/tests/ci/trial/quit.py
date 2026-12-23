@@ -4,6 +4,7 @@ KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "
 sys.path[:0] = [os.path.join(KIT, "tests", "lib"), os.path.join(KIT, "tests", "conformance")]
 from kitapp import inspect_path, line_call
 wait = float(sys.argv[2])
+os.chdir(KIT)  # the sockets' paths are relative to it
 CLI, BUNDLE = os.path.join(KIT, "packages/cli/node/cli.mjs"), os.path.join(KIT, "packages/components/test/app/dist/lifetime.mjs")
 with tempfile.TemporaryDirectory(dir=os.path.join(KIT, "target")) as work:
     probe = os.path.join(work, "quit")
