@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:25Z
+updated: 2026-12-23T14:52Z
 waiting: the owner
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
@@ -94,3 +94,5 @@ Start with the path and display model. Keep the active Quick Look and Files acti
   - Explained the two sample folders using old and new downloads. The remaining question is the sidebar label for a custom location.
 - 2026-12-23T11:56Z Correction to the apostrophe in my previous log entry. The owner’s question was “What's redirected downloads? What does any of this means?”
 - 2026-12-23T14:25Z The T855 review confirmed the example does not show where Incoming lives. Keep the normal Downloads setup in the first example. Make the old and new locations visible together when the example changes the downloads folder.
+- 2026-12-23T14:51Z Revising the second example after T854. Show where earlier downloads are and where new downloads will go. Keep the first example on the standard Downloads folder.
+- 2026-12-23T14:52Z Reviewing the ordinary account and the older Downloads folder beside Work/Incoming. Staging both drawings separately and keeping the registered titles stable.

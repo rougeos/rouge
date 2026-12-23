@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:43Z
+updated: 2026-12-23T14:50Z
 blocked: Waiting for Kit T858 to verify native window close and Quit. The design round continues in T797.
 parent: T797
 ---
@@ -35,3 +35,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T14:42Z checked: Show the last-browser close and reopen in the T797 design. Preserve pop-outs and prevent hiding unfinished transfers, including conflicts.
 - 2026-12-23T14:43Z checked: Show the last-browser close and reopen in the T797 design. Preserve pop-outs and prevent hiding unfinished transfers, including conflicts.
 - 2026-12-23T14:43Z blocked: Waiting for Kit T858 to verify native window close and Quit. The design round continues in T797.
+- 2026-12-23T14:50Z Read the OS design in T859, spec 34 §5 and the app guide. Through Kit T858, report all active Files transfers in one localized summary while work is unfinished and clear it when idle. Sign-out may proceed immediately. SIGTERM must be safe even if the session gives no time for cleanup. Leave the login service connection to Kit.
