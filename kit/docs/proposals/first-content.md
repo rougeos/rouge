@@ -158,6 +158,19 @@ The 1 s figures below are kept for whichever answer has a bound.
 start is slower than 1 s to its first commit, shows nothing for a second (with a bound that shows),
 or nothing until it commits (keep holding). Today it shows an empty window at once.
 
+**What hold 2 costs on the GPU painter (the coordinator's ruling, 2026-12-23).** Under hold 2 the
+GPU painter's first-draw setup (pipelines, glyphs, the atlas) is paid after the release, not
+during the hold, so a window held past its first commit shows later than its release.
+
+- **Measured** on the build machine, Mesa's software GL: about 85 ms from the release to the
+  first frame (CPU painter about 13 ms). Hold 1 costs the GPU nothing there: an app that never says
+  it is loading reaches its first frame 64 to 74 ms after its first render, as on main.
+- The figure that decides is a real GPU's: it is on the laptop trial's list. The `bound.*` checks
+  report `release_to_first_frame_ms` (the `trace-launch` line `release` to `first-frame`),
+  measured and not judged on software drivers.
+- If a real GPU's figure is over a frame, one warm-up draw while held (the frame drawn once into an
+  off-screen texture, never presented) comes back with that number. It is not built now.
+
 Before this lands, Files' cold first-commit figure on the image is read against the bound: T465's,
 or one the OS coordinator gives. If a normal cold start can pass 300 ms, the bound is revisited
 rather than shipped as a visible wait.

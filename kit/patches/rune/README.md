@@ -1861,7 +1861,9 @@ This is the renderer's part of the running list of patches that their own projec
 
 ### Window: a window's first present held until the app releases it (proposed, T590)
 
-`proposed/first-present-hold.patch`, on `c1ac1d45`, not yet on the fork. `App::hold_first_present(bound)`
+`proposed/first-present-hold.patch`, on `c1ac1d45`: on the fork's work branch `first-present-hold`,
+commit `f5cda955` (tag `first-present-hold-1`), pinned by T590's branch; the file stays under
+`proposed/` until the commit is on the fork's main line. `App::hold_first_present(bound)`
 makes each native window present nothing until `AppHandle::release_first_present`, or until the
 bound when one is given. Each held frame is skipped at the two frame gates (GPU
 `window/host/draw/frame.rs`, CPU `window/cpu_first/frame_host.rs`) with a new reason,
