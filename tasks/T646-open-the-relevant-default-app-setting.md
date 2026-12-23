@@ -2,10 +2,10 @@
 id: T646
 title: Open the relevant default-app setting from a requesting app
 status: queued
-owner: unassigned
+owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:17Z
+updated: 2026-12-23T06:24Z
 parent: T572
 ---
 
@@ -23,3 +23,7 @@ Please propose a way for installed apps to reach this control and tell Apps and 
 
 - [ ] Cover cold and running Settings, unavailable choices and callers in a sandbox. Keep navigation separate from the action that changes a preference.
 - [ ] Agree on the invitation contract with Apps and OS before implementation.
+
+## Log
+
+- 2026-12-23T06:24Z assigned: t625-default-apps

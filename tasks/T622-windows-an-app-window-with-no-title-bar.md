@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:59Z
+updated: 2026-12-23T06:22Z
 waiting: the owner
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
@@ -26,6 +26,11 @@ A visual change: designed with the owner first.
   - My pick is A: it reads at scale 1 and 2 without looking like a drawn border, and it is one value in the window shadow token, so the compositor draws it around every window, whoever draws its bar. C would reach every window the same way; B would reach only our own apps' windows, not another maker's.
   - Windows with the compositor's title bar would get A or C as well, outside their bar's hairline (a soft line outside a crisp one, not a doubled line). Dark is unchanged by A and C; B adds a light rim inside in dark.
   - your turn: which one (A, B or C)? If A or C, is the opacity right (and A's width, 1 pt or 0.5 pt)? Should a window without focus get the same, or a little less?
+- 2026-12-23T06:18Z owner: I remember previous window previews, when I was exploring materials, that had a border already. Where has that gone?
+- 2026-12-23T06:18Z agent, state: seen
+- 2026-12-23T06:22Z agent: It has not gone: it is the frame's own hairline (0.5 pt, line-2), and the materials desktop still has it, because its windows are drawn by the canvas (Files and Messages with their frame drawn, as a window with a title bar from us is). That is option B in this entry.
+  - What lacks it is an app's own window, opened without a title bar (the Tasks app on the laptop): the window frame turns its hairline off there, since on macOS the system draws that window's edge; on our compositor nothing draws it yet, so the edge is gone. Today in the entry shows that case.
+  - So B brings back exactly the border you saw, for our own apps' windows. A and C are drawn by the compositor around every window instead, a little softer. Your turn: B, the border you remember, or A or C?
 
 ## Done when
 
@@ -54,3 +59,6 @@ A visual change: designed with the owner first.
 - 2026-12-23T05:59Z Iteration 1 posted to the thread after the kit coordinator looked at the pictures and set the preview
   - asked: A, B or C; the opacity and A's width; the same or a little less for a window without focus
   - waiting on the thread (up to 90 minutes this pass)
+- 2026-12-23T06:22Z The owner asked in the thread, 2026-12-23: "I remember previous window previews, when I was exploring materials, that had a border already. Where has that gone?"
+  - answered: that border is the frame's own hairline (option B), still on drawn frames such as the materials desktop's; an app's own window with no title bar has it turned off (macOS draws that edge; our compositor does not yet)
+  - asked again: B, A or C

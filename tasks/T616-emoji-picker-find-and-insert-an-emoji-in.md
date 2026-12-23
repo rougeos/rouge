@@ -5,7 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:20Z
+updated: 2026-12-23T06:10Z
 waiting: the owner
 preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
 ---
@@ -69,3 +69,4 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Not verified: live use in the canvas, Linux, the stand-ins in CI.
 - 2026-12-23T05:20Z Iteration 1 posted to the owner, after the coordinator looked at the pictures and set the preview.
   - Follow-up pushed (7257e3cd5): the default-tone button has its tooltip; the library's gaps written in the proposal's last section.
+- 2026-12-23T06:10Z Waiting on the owner's answer to iteration 1: no message in the thread after 50 minutes. Still waiting.
