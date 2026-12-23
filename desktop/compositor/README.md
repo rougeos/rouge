@@ -889,7 +889,10 @@ What a client can and cannot do today:
 - **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
   soft limit on open descriptors to its hard limit, 32,768 at most; what it starts gets the
   limit it had itself. A process has at most 128 connections through the Wayland socket, and an app in a
-  sandbox 512 with all its processes; one more is closed at once. No connection is taken once only 256 descriptors are left (a quarter of
+  sandbox 512 with all its processes and all its sandboxes; one more is closed at once. An app is
+  counted by what its sandbox says, the sandbox's name and the app's id; with no id, each context is
+  one of its own. An app has at most 256 sandboxes listened to, of 1,024 in all, each two
+  descriptors that no client is counted for. No connection is taken once only 256 descriptors are left (a quarter of
   a limit under 1,024): those are for what runs already and for the shell's pieces. Whoever
   connects then waits in the socket's queue, which is looked at again each second.
   A pool of shared memory and a plane of a buffer from the graphics card are descriptors of the
@@ -1457,7 +1460,8 @@ program that told of the sandbox has gone; the shell's piece, a program of the p
 are each offered what the table says, which the check writes down a second time; an app that binds
 the manager by its number is refused; once the sandbox closes its end nobody new is taken and the
 app goes on; no id, one too long, an empty one and one with control characters are none; 512
-connections for all of an app's processes; and the protocol's errors. `zwp_linux_dmabuf_v1` is not
+connections and 256 sandboxes for one app, while another app and one with no id open their windows;
+and the protocol's errors. `zwp_linux_dmabuf_v1` is not
 offered headless and not compared.
 
 Then the session's `READY=1` (task T351, step `session_ready`), with `NOTIFY_SOCKET` a socket of

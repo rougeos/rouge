@@ -16,6 +16,7 @@
 //! (clients.rs).
 
 use std::{
+    collections::HashMap,
     os::{
         fd::{AsRawFd, OwnedFd},
         unix::net::UnixListener,
@@ -35,10 +36,16 @@ use smithay::{
     wayland::{Dispatch2, GlobalDispatch2},
 };
 
-use crate::{clients, state::Comp};
+use crate::{
+    clients::{self, Key},
+    state::Comp,
+};
 
-/// Contexts listened to at once: one for each app that runs, or a few.
+/// Contexts listened to at once: one for each app that runs, or a few. Each
+/// is two descriptors of ours.
 const MAX_CONTEXTS: usize = 1024;
+/// Of one app: some have a sandbox of their own for each of their parts.
+const MAX_PER_APP: usize = 256;
 /// The longest name or id that is one.
 const MAX_ID: usize = 255;
 
@@ -52,15 +59,28 @@ pub struct App {
     pub instance: Option<String>,
 }
 
-/// The global, and how many contexts are listened to.
+/// The global, and how many contexts are listened to for each app.
 pub struct Contexts {
-    listening: usize,
+    listening: HashMap<Key, usize>,
 }
 
 impl Contexts {
     pub fn new(dh: &DisplayHandle) -> Self {
         dh.create_global::<Comp, WpSecurityContextManagerV1, _>(1, ManagerGlobal);
-        Contexts { listening: 0 }
+        Contexts { listening: HashMap::new() }
+    }
+
+    fn may_add(&self, app: &Key) -> bool {
+        self.listening.values().sum::<usize>() < MAX_CONTEXTS && self.listening.get(app).is_none_or(|n| *n < MAX_PER_APP)
+    }
+
+    fn gone(&mut self, app: &Key) {
+        if let Some(n) = self.listening.get_mut(app) {
+            *n -= 1;
+            if *n == 0 {
+                self.listening.remove(app);
+            }
+        }
     }
 }
 
@@ -141,8 +161,9 @@ impl App {
 impl Comp {
     fn listen_for(&mut self, draft: Draft) {
         let app = Arc::new(draft.said.checked());
-        if self.contexts.listening >= MAX_CONTEXTS {
-            tracing::warn!("{MAX_CONTEXTS} sandboxes are listened to: not to {app:?}");
+        let key = Key::of_app(&app);
+        if !self.contexts.may_add(&key) {
+            tracing::warn!("not listened to for {app:?}: it has {MAX_PER_APP} sandboxes, or there are {MAX_CONTEXTS} in all");
             return;
         }
         let socket = UnixListener::from(draft.listen);
@@ -155,14 +176,15 @@ impl Comp {
         };
         // Nothing is read from it: only its hanging up is waited for, which
         // is told whatever is asked for.
+        let counted = key.clone();
         let closed = self.handle.insert_source(Generic::new(draft.close, Interest::EMPTY, Mode::Level), move |_, _, state| {
             state.handle.remove(listener);
-            state.contexts.listening -= 1;
+            state.contexts.gone(&counted);
             Ok(PostAction::Remove)
         });
         match closed {
             Ok(_) => {
-                self.contexts.listening += 1;
+                *self.contexts.listening.entry(key).or_default() += 1;
                 tracing::info!("a sandbox's socket is listened to: {app:?}");
             }
             Err(e) => {

@@ -16,8 +16,8 @@
 //!   are left. They are for what runs already and for the shell's pieces,
 //!   whose connections are made by us (shell.rs) and not taken here.
 //! - **A share each.** A process has at most `PER_PROCESS` connections, and
-//!   an app in a sandbox `PER_APP`, whatever number of processes it starts;
-//!   one more is closed at once.
+//!   an app in a sandbox `PER_APP`, whatever number of processes or of
+//!   sandboxes it starts; one more is closed at once.
 //! - **What clients leave with us.** Each pool of shared memory and each
 //!   plane of a buffer from the graphics card is a descriptor of ours for as
 //!   long as the client keeps it. No number of them is refused in ordinary
@@ -138,12 +138,32 @@ enum Who {
     App(Arc<App>),
 }
 
+/// What is counted as one.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+    Process(libc::pid_t),
+    /// An app its sandbox gave an id: the sandbox's name and the id. Two
+    /// instances of it, or one it started through its sandbox, are one.
+    App(Option<String>, String),
+    /// An app with no id: its context's address, which is no other's for as
+    /// long as someone counted under it is here.
+    Context(usize),
+}
+
+impl Key {
+    pub fn of_app(app: &Arc<App>) -> Self {
+        match &app.id {
+            Some(id) => Key::App(app.engine.clone(), id.clone()),
+            None => Key::Context(Arc::as_ptr(app) as usize),
+        }
+    }
+}
+
 impl Who {
-    fn key(&self) -> (libc::pid_t, usize) {
+    fn key(&self) -> Key {
         match self {
-            Who::Process(pid) => (*pid, 0),
-            // One value for each context, alive as long as it is a key.
-            Who::App(app) => (0, Arc::as_ptr(app) as usize),
+            Who::Process(pid) => Key::Process(*pid),
+            Who::App(app) => Key::of_app(app),
         }
     }
 
@@ -184,7 +204,7 @@ pub fn app_of(client: &Client) -> Option<&App> {
 /// Everyone with connections.
 pub struct Peers {
     ceiling: RawFd,
-    known: HashMap<(libc::pid_t, usize), Weak<Peer>>,
+    known: HashMap<Key, Weak<Peer>>,
 }
 
 impl Peers {
@@ -418,16 +438,26 @@ mod tests {
         assert!(peers.one_more(Who::Process(7)).is_none());
         held.clear();
         assert!(peers.one_more(Who::Process(9)).is_some());
-        assert!(!peers.known.contains_key(&(7, 0)));
+        assert!(!peers.known.contains_key(&Key::Process(7)));
     }
 
     #[test]
-    fn an_apps_share_is_its_contexts() {
-        // Two that say the same are two all the same.
-        let (a, b) = (Who::App(Arc::default()), Who::App(Arc::default()));
+    fn an_apps_share_is_the_apps_and_not_its_contexts() {
+        let app = |engine: &str, id: Option<&str>| {
+            Who::App(Arc::new(App { engine: Some(engine.into()), id: id.map(str::to_string), instance: None }))
+        };
         let mut peers = Peers::new(1024);
-        let _held: Vec<_> = (0..PER_APP).map(|_| peers.one_more(a.clone()).unwrap()).collect();
-        assert!(peers.one_more(a).is_none());
-        assert!(peers.one_more(b).is_some());
+        // Two contexts of one app, turn about: its share is one.
+        let two = [app("s", Some("a")), app("s", Some("a"))];
+        let _held: Vec<_> = (0..PER_APP).map(|i| peers.one_more(two[i % 2].clone()).unwrap()).collect();
+        assert!(peers.one_more(two[0].clone()).is_none());
+        assert!(peers.one_more(two[1].clone()).is_none());
+        assert!(peers.one_more(app("s", Some("b"))).is_some());
+        assert!(peers.one_more(app("t", Some("a"))).is_some());
+        // With no id, each context is one of its own.
+        let (c, d) = (app("s", None), app("s", None));
+        let _held: Vec<_> = (0..PER_APP).map(|_| peers.one_more(c.clone()).unwrap()).collect();
+        assert!(peers.one_more(c).is_none());
+        assert!(peers.one_more(d).is_some());
     }
 }

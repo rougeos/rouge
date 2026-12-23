@@ -29,7 +29,8 @@ there. No request can change them, so they hold for the client's whole life.
 
 A missing, overlong or malformed id is no id, and the client is still an app. The protocol's code is ours: the library's
 takes the connections itself, and all of ours are taken by one source. An app's share of connections, and what its
-buffers hold, count for all its processes together.
+buffers hold, count for all its processes and sandboxes together, by the sandbox's name and the app's id. A person's
+program can claim an app's id and use its share up: it is in no sandbox, and can do worse.
 
 ## 2. The table of globals
 

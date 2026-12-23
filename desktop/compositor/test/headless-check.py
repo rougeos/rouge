@@ -1213,30 +1213,48 @@ def sandboxed(renderer, target, work):
         text = open(os.path.join(rt, name + ".log"), errors="replace").read()
         check("\nINFO b" not in text and "\x1b" not in text, f"{renderer}: none of it is in the log as it came (T609)")
 
-        # Two apps that say the same are two; each has its share.
+        # An app has one share for all its sandboxes; another app, and one
+        # with no id, has its own.
+        def closed(socks):
+            poll = select.poll()
+            for s in socks:
+                poll.register(s, select.POLLIN)
+            return len(poll.poll(0))
         two = [box(f"two{i}", engine="org.example.Sandbox", app="org.example.Two") for i in range(2)]
         mine = []
         try:
-            for _ in range(512 + 30):
+            for i in range(512 + 30):
                 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 s.settimeout(5)
-                s.connect(two[0].path)
+                s.connect(two[i % 2].path)
                 mine.append(s)
-
-            def closed():
-                poll = select.poll()
-                for s in mine:
-                    poll.register(s, select.POLLIN)
-                return len(poll.poll(0))
-            wait_for(lambda: closed() >= 30, 5)
-            other = inside(two[1])
-            other("toplevel 120 60 335555")
-            r = told(120)
-            check(closed() == 30 and r is not None and r[1]["app"] == "org.example.Two",
-                  f"{renderer}: of {len(mine)} connections in one sandbox {closed()} are closed (want 30), and the other's window opens: {r} (T609)")
+            wait_for(lambda: closed(mine) >= 30, 5)
+            for i, said in enumerate(({"engine": "org.example.Sandbox", "app": "org.example.Three"}, {})):
+                inside(box(f"other{i}", **said))(f"toplevel {120 + i} 60 335555")
+            r = [told(120), told(121)]
+            check(closed(mine) == 30 and all(r) and r[0][1]["app"] == "org.example.Three" and r[1][1]["app"] is None,
+                  f"{renderer}: of {len(mine)} connections of one app in two sandboxes {closed(mine)} are closed (want 30); another app's window opens, "
+                  f"and one's with no id: {[x and x[1]['app'] for x in r]} (T609)")
         finally:
             for s in mine:
                 s.close()
+
+        # How many sandboxes one app has: past them its socket is let go,
+        # and another app's is listened to.
+        many = [box(f"many{i}", app="org.example.Many") for i in range(256 + 2)]
+
+        def let_go(b):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                try:
+                    s.connect(b.path)
+                    return False
+                except ConnectionRefusedError:
+                    return True
+        r = [let_go(b) for b in (many[0], many[255], many[256], many[257], box("after", app="org.example.After"))]
+        many[0].close()
+        again = wait_for(lambda: not let_go(box(f"again{len(boxes)}", app="org.example.Many")), 5)
+        check(r == [False, False, True, True, False] and bool(again),
+              f"{renderer}: one app's sandboxes past 256 are not listened to: {r}; one more once one has closed: {bool(again)} (T609)")
 
         # What the protocol calls an error.
         tcp = socket.socket()
