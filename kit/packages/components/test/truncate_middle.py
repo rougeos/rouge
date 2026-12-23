@@ -13,7 +13,8 @@ Intl.Segmenter's letters: K letters kept, half on each side of the ellipsis.
 - `....fits`: a name that fits is the same picture as with no truncation.
 - `....clamp`: with line-clamp-2 the name takes two lines, and the two revisions still differ.
 - `....table`, `....list`: a table's column with `cut: "middle"` and a list with
-  `titleCut="middle"` draw the two revisions differently.
+  `titleCut="middle"` draw the two revisions differently, and two names that differ only in their
+  extension.
 - `tm.a11y.*`: the whole name stays the accessible name: of the text, the table's cell and the
   list's row.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
@@ -97,8 +98,9 @@ def main():
             rows = [lines(picture(a, f"tm-clamp-{n}", look)) for n in ("one", "two")]
             check(f"tm.{look}.clamp", rows == [2, 2] and pair("tm-clamp-one", "tm-clamp-two") > 0 and pair("tm-clamp-end-one", "tm-clamp-end-two") == 0,
                   {"lines": rows, "middle": pair("tm-clamp-one", "tm-clamp-two"), "end": pair("tm-clamp-end-one", "tm-clamp-end-two")})
-            check(f"tm.{look}.table", pair("tm-table-one-name", "tm-table-two-name") > 0, pair("tm-table-one-name", "tm-table-two-name"))
-            check(f"tm.{look}.list", pair("tm-list-one", "tm-list-two") > 0, pair("tm-list-one", "tm-list-two"))
+            for what, row in (("table", "tm-table-{}-name"), ("list", "tm-list-{}")):
+                apart = [pair(row.format("two"), row.format(other)) for other in ("one", "text")]
+                check(f"tm.{look}.{what}", min(apart) > 0, {"revision, extension": apart})
     finally:
         a.stop()
     sys.exit(len(failures))

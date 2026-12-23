@@ -5,7 +5,7 @@
 //   tm-NAME        the name in a box 150 pt wide, with truncate-middle.
 //   tm-NAME-K      the same box with the text of K letters: half before the ellipsis, half after
 //                  (the odd one before), the spaces beside it left out.
-//   tm-NAME-K-w    that text at its own width.
+//   tm-NAME-K-w    that text at its own width, all of them in one place at the end of the page.
 //   tm-end-NAME    the two revisions with `truncate`, which cannot tell them apart.
 //   tm-fits        a name that fits, with truncate-middle, and tm-fits-plain without.
 //   tm-clamp-NAME  the two revisions with line-clamp-2 and truncate-middle, 84 pt wide, and
@@ -35,10 +35,16 @@ const SHORT = "Notes.txt";
 /** The letters kept, from the fewest to the most that a box 150 pt wide could hold. */
 const KEPT = Array.from({ length: 24 }, (_, i) => i + 8);
 
-const ROWS = [{ id: "one", name: NAMES.one }, { id: "two", name: NAMES.two }];
+// The two revisions, and another kind of file.
+const ROWS = [
+  { id: "one", name: NAMES.one },
+  { id: "two", name: NAMES.two },
+  { id: "text", name: NAMES.two.replace(".pdf", ".txt") },
+];
 const COLUMNS: readonly TableColumn<(typeof ROWS)[number]>[] = [
-  { id: "name", title: "Name", value: row => row.name, cut: "middle" },
-  { id: "kind", title: "Kind", width: 60, value: () => "File" },
+  // Resizable: the cells of such a column have an id each, which the check reads them by.
+  { id: "name", title: "Name", width: 150, isResizable: true, value: row => row.name, cut: "middle" },
+  { id: "kind", title: "Kind", width: 60, isResizable: true, value: () => "File" },
 ];
 
 const cutTo = (name: string, kept: number) => {
@@ -114,15 +120,20 @@ const Plain = tiwi.text`
   text-primary
 `;
 
-// Out of the flow, so that a text wider than its box does not widen the column.
-const Measured = tiwi.view`
-  absolute
-  opacity-0
+// Drawn, one over the other: what is not drawn has no place in the inspect tree.
+const Widths = tiwi.view`
+  relative
+  w-[280px]
+  h-5
+  shrink-0
 `;
 
 const OwnWidth = tiwi.text`
+  absolute
+  top-0
+  start-0
   text-sm
-  shrink-0
+  text-tertiary
 `;
 
 const Clamped = tiwi.text`
@@ -160,7 +171,6 @@ const Cuts: FC<CutsProps> = props => {
       {KEPT.map(kept => (
         <Box key={kept} testID={`tm-${name}-${kept}`}>
           <Plain>{cutTo(NAMES[name], kept)}</Plain>
-          <Measured><OwnWidth testID={`tm-${name}-${kept}-w`}>{cutTo(NAMES[name], kept)}</OwnWidth></Measured>
         </Box>
       ))}
     </Column>
@@ -181,6 +191,11 @@ const App: FC = () => {
         <NarrowBox testID="tm-clamp-end-one"><ClampedEnd>{NAMES.one}</ClampedEnd></NarrowBox>
         <NarrowBox testID="tm-clamp-end-two"><ClampedEnd>{NAMES.two}</ClampedEnd></NarrowBox>
         <Sized><Table label={t`Files`} rows={ROWS} rowKey={row => row.id} columns={COLUMNS} testID="tm-table" /></Sized>
+        <Widths>
+          {KEYS.flatMap(name => KEPT.map(kept => (
+            <OwnWidth key={`${name}-${kept}`} testID={`tm-${name}-${kept}-w`}>{cutTo(NAMES[name], kept)}</OwnWidth>
+          )))}
+        </Widths>
         <Sized><List label={t`Files`} items={ROWS.map(row => ({ id: row.id, title: row.name }))} titleCut="middle" testID="tm-list" /></Sized>
       </Column>
     </Page>
