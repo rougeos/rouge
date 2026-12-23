@@ -1,12 +1,11 @@
 ---
 id: T1000
 title: Store — Compare the streaming catalog reader inside a worker
-status: in-progress
+status: done
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:53Z
-blocked: Waiting for Apps review of the completed comparison. The delivery format remains open.
+updated: 2026-12-23T19:54Z
 parent: T989
 ---
 
@@ -53,3 +52,10 @@ Use only an already provisioned compiler target or a sanctioned Linux build. If 
 - 2026-12-23T19:53Z checked: Compare results, memory, cancellation and time to the first 24 matches for both T516 samples. Document differences between the trial and the packaged Store.
 - 2026-12-23T19:53Z blocked: Waiting for Apps review of the completed comparison. The delivery format remains open.
 - 2026-12-23T19:53Z Reviewed the checked module imports, memory ceiling, input and output comparison, full transfer and cancellation results. T1003 asks about delivery. Production compiler support and installed Linux performance remain open.
+- 2026-12-23T19:54Z done
+
+## Result
+
+Recorded the reader comparison on main in fc9fd3369. Both formats returned identical listings. Reusing the WebAssembly module took 48–52 ms longer than native for the first 24 matches. The tests ran on one Mac. Linux built the module.
+
+T1003 covers the choice of format. Both options still need packaging, licensing and an installed test.
