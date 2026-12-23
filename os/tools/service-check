@@ -25,15 +25,20 @@ merges. So it keeps what a service may install small, and reads little.
         registered number, no home folder and no login shell. The service's
         own units, read line by line: a system service runs as User=NAME; no
         Alias=, Also= or RequiredBy=; WantedBy= only the targets the bound
-        allows; Listen...= only under /run/NAME/; Service= and Unit= only its
-        own units. --no-xattr: for a local run on a file system without
-        extended attributes (file capabilities are then not checked); without
-        it, such a file system is a failure.
+        allows; Listen...= only under /run/NAME/, and in a user unit only under
+        %t/NAME/ with SocketMode=0600 and DirectoryMode=0700; Service= and
+        Unit= only its own units. A service that the registry says runs as
+        the person has no system unit and no sysusers.d file. --no-xattr: for
+        a local run on a file system without extended attributes (file
+        capabilities are then not checked); without it, such a file system is
+        a failure.
     os/tools/service-check users [ROOT]
         The registry os/files/services/users on its own: names rouge-NAME,
         none another's name with more after a dash, none a name the base
         already uses (its reserved lines) or the start of one; names and
-        numbers used once, numbers in the range; each element exists, in
+        numbers used once, numbers in the range, or the word `person` in
+        the number's place for a service that runs as the signed-in person,
+        in their own service manager, and has no user; each element exists, in
         services/NAME/, and is a file, not a link. With ROOT (an image's
         root, `/` inside it): every sysusers.d file named rouge-*.conf
         follows the rules above for the user of its name; no other
@@ -42,7 +47,8 @@ merges. So it keeps what a service may install small, and reads little.
         under /etc or /usr/local; in /etc/passwd and /etc/group each name
         once, no name outside the registry with a number of the range, each
         registered name with its number, no home folder and no login shell,
-        and in no member list; every rouge-* unit of the image belongs to a
+        and in no member list, and nobody by the name of a service that runs
+        as the person; every rouge-* unit of the image belongs to a
         registered or a reserved name; a kernel module's option that gives
         a power to a user number (its name ends in _uid) is one of
         MODULE_UIDS below, set once, with the number of the service named
@@ -67,6 +73,8 @@ REGISTRY = os.path.join(REPO, "os", "files", "services", "users")
 LOW, HIGH = 850, 899
 NAME = re.compile(r"rouge-([a-z0-9]+(?:-[a-z0-9]+)*)\Z")
 DIGITS = re.compile(r"[0-9]+\Z")
+# In the registry, in the number's place: the service runs as the person.
+PERSON = "person"
 NOLOGIN = ("-", "/usr/bin/nologin", "/usr/sbin/nologin", "/sbin/nologin", "/bin/false", "/usr/bin/false")
 NO_HOME = ("-", "/")
 
@@ -108,6 +116,10 @@ WANTED_BY = {
     "usr/lib/systemd/system/": ("sockets.target", "timers.target"),
     "usr/lib/systemd/user/": ("default.target", "graphical-session.target"),
 }
+# What a service that runs as the person does not install.
+NOT_AS_PERSON = ("usr/lib/systemd/system/", "usr/lib/sysusers.d/")
+# A person's socket is theirs alone.
+USER_SOCKET = {"SocketMode": "0600", "DirectoryMode": "0700"}
 UNIT_KINDS = (".service", ".socket", ".timer")
 NOT_IN_UNITS = ("Alias", "Also", "RequiredBy")
 
@@ -146,7 +158,7 @@ def overlaps(text):
 
 def registry(bad):
     """({name: (number, element)}, reserved names), every fault of the file
-    in bad."""
+    in bad. The number is None for a service that runs as the person."""
     users, seen, reserved = {}, {}, []
     try:
         lines = open(REGISTRY, encoding="utf-8", errors="replace").read().splitlines()
@@ -164,13 +176,13 @@ def registry(bad):
             else:
                 reserved.append(f[1])
             continue
-        if len(f) != 3 or number(f[1]) is None:
-            bad.append(f"{where}: not 'name number element'")
+        if len(f) != 3 or (number(f[1]) is None and f[1] != PERSON):
+            bad.append(f"{where}: not 'name number element' (or '{PERSON}' for the number)")
             continue
         name, num, element = f[0], number(f[1]), f[2]
         if not NAME.match(name):
             bad.append(f"{where}: {name} is not of the form rouge-<name>")
-        if not LOW <= num <= HIGH:
+        if num is not None and not LOW <= num <= HIGH:
             bad.append(f"{where}: {name} has {num}, outside {LOW} to {HIGH}")
         if name in users:
             bad.append(f"{where}: {name} is listed twice")
@@ -178,7 +190,8 @@ def registry(bad):
             bad.append(f"{where}: {num} is {seen[num]}'s already")
         check_element(name, element, where, bad)
         users[name] = (num, element)
-        seen[num] = name
+        if num is not None:
+            seen[num] = name
     for a in users:
         for b in users:
             if b.startswith(a + "-"):
@@ -247,9 +260,12 @@ def check_service_sysusers(path, owner, users, bad):
     """A service's own sysusers file: only u and g lines for OWNER, with its
     registered number (for a u line, as its group's number too, if given),
     no home folder and no login shell."""
-    want = users.get(owner, (None,))[0]
-    if want is None:
+    if owner not in users:
         bad.append(f"{path}: {owner} has no entry in os/files/services/users")
+        return
+    want = users[owner][0]
+    if want is None:
+        bad.append(f"{path}: {owner} runs as the person and has no user")
         return
     for n, f in sysusers_lines(path, bad):
         kind, name, ident = f[0], f[1] if len(f) > 1 else "", f[2] if len(f) > 2 else ""
@@ -344,8 +360,9 @@ def check_mode(p, full, opts, notes, bad):
 class Rules:
     """What the service NAME may install."""
 
-    def __init__(self, name, own):
+    def __init__(self, name, own, as_person=False):
         self.name = name
+        self.as_person = as_person
         self.own = own
         self.in_bound = matcher(BOUND, name)
         self.in_own = matcher(own, name)
@@ -354,6 +371,8 @@ class Rules:
         """Why P may not be installed, or None."""
         if not self.in_bound(p):
             return f"{p}: outside the paths a service may use (os/tools/service-check, BOUND)"
+        if self.as_person and p.startswith(NOT_AS_PERSON):
+            return f"{p}: {self.name} runs as the person; it has no system unit and no user of its own"
         if not self.in_own(p):
             return f"{p}: not in {own_list}"
         return None
@@ -427,6 +446,13 @@ def check_unit(p, full, name, bad):
     users = [v for s, k, v in lines if s == "Service" and k == "User"]
     if where == "usr/lib/systemd/system/" and p.endswith(".service") and users != [name]:
         bad.append(f"{p}: User= must be {name} (it is {users or 'not set'}): a system service runs as its own user")
+    is_user = where == "usr/lib/systemd/user/"
+    home = f"%t/{name}/" if is_user else f"/run/{name}/"
+    if is_user and p.endswith(".socket"):
+        for key, want in USER_SOCKET.items():
+            got = [v for s, k, v in lines if s == "Socket" and k == key]
+            if got != [want]:
+                bad.append(f"{p}: {key}= must be {want} (it is {got or 'not set'}): a person's socket is theirs alone")
     for s, k, v in lines:
         if k in NOT_IN_UNITS:
             bad.append(f"{p}: {k}= is not allowed in a service's unit")
@@ -435,8 +461,8 @@ def check_unit(p, full, name, bad):
                 if t not in WANTED_BY.get(where, ()):
                     bad.append(f"{p}: WantedBy={t}; a unit here may be wanted only by {' or '.join(WANTED_BY.get(where, ()))}")
         elif k.startswith("Listen") and s == "Socket":
-            if not v.startswith(f"/run/{name}/") or "/../" in v + "/":
-                bad.append(f"{p}: {k}={v}; a socket listens only under /run/{name}/")
+            if not v.startswith(home) or "/../" in v + "/":
+                bad.append(f"{p}: {k}={v}; a socket listens only under {home}")
         elif k in ("Service", "Unit") and s in ("Socket", "Timer", "Path"):
             if not own_unit(v, name):
                 bad.append(f"{p}: {k}={v} names a unit that is not the service's own")
@@ -521,7 +547,7 @@ def cmd_paths(name, top, element, opts):
         bad.append(f"{name}: is not in the registry (os/files/services/users)")
     check_element(name, element, f"{element} (checked as {name}'s)", bad)
     own_list = f"os/files/services/{d}/allowed-paths"
-    rules = Rules(name, read_own(os.path.join(REPO, own_list), bad))
+    rules = Rules(name, read_own(os.path.join(REPO, own_list), bad), users.get(name, (0,))[0] is None)
     if not os.path.isdir(top) or os.path.islink(top):
         bad.append(f"{top}: the checkout is not there (not a folder)")
         entries = []
@@ -562,7 +588,9 @@ def check_accounts(root, users, bad):
     group = account_file(root, "etc/group", bad)
     for name, f in passwd:
         nums = f[2:4]
-        if name in users:
+        if name in users and users[name][0] is None:
+            bad.append(f"etc/passwd: {name} is a service that runs as the person; it has no user")
+        elif name in users:
             want = str(users[name][0])
             if nums != [want, want]:
                 bad.append(f"etc/passwd: {name} is {':'.join(nums)}, the registry says {want}:{want}")
@@ -574,7 +602,9 @@ def check_accounts(root, users, bad):
             bad.append(f"etc/passwd: {name} is {':'.join(nums)}, in the range reserved for services, and not in the registry")
     for name, f in group:
         members = [m for m in (f[3].split(",") if len(f) > 3 else []) if m]
-        if name in users:
+        if name in users and users[name][0] is None:
+            bad.append(f"etc/group: {name} is a service that runs as the person; it has no group")
+        elif name in users:
             if f[2] != str(users[name][0]):
                 bad.append(f"etc/group: {name} is {f[2]}, the registry says {users[name][0]}")
             if members:
@@ -586,6 +616,9 @@ def check_accounts(root, users, bad):
                 bad.append(f"etc/group: {m} is in the member list of {name}; a service's user is in no other group")
     pw = dict(passwd)
     for name, (num, _) in users.items():
+        if num is None:
+            print(f"  {name}: runs as the person")
+            continue
         uid = pw.get(name, [None] * 4)
         print(f"  {name}: registry {num}, image {':'.join(uid[2:4]) if uid[0] else 'absent'}")
 

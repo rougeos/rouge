@@ -13,6 +13,8 @@ part SV, on the TEST image, which carries rouge-example.
                                          and close; prints how many
     service-guest.py moved TARGET METHOD (as a user) move into the user's
                                          own cgroup TARGET, then call
+    service-guest.py boxed METHOD        (as a user) call from a sandbox made
+                                         as Flatpak makes one, with no scope
 
 Prints one JSON object on its last line: {"results": [[id, passed, evidence],
 ...], "carry": {...}}. A result passes only when every one of its mandatory
@@ -318,7 +320,7 @@ def before(user, other, out_user, never_user):
     V = Verdicts({
         "SV1": ["count", "status", "uid", "caps", "nnp", "seccomp", "score", "passwd", "folder"],
         "SV2": ["a1", "a2", "other", "root", "reset", "a3", "other2"],
-        "SV3": ["nobody", "nobody-log", "reset", "reset-log", "fp", "fp-moved", "fp-log"],
+        "SV3": ["system", "system-log", "nobody", "nobody-log", "reset", "reset-log", "fp", "fp-moved", "fp-log", "boxed", "boxed-log"],
         "SV4": ["session", "session-reset", "app", "app-reset", "logs"],
         "SV5": ["start", "modes", "reply", "service-mac", "user-mac", "root", "core", "filter", "after"],
         "SV6": ["c1", "restart", "c2", "pid-restart", "kill", "c3", "pid-kill", "secret"],
@@ -376,14 +378,21 @@ def before(user, other, out_user, never_user):
     V.note("SV2", "other2", counted(o2, ouid, 1, "user"), o2)
 
     # SV3: refusals, each proved by the service's own log line (its class
-    # for the caller), not by the shared NotAllowed alone. A system unit as
-    # nobody; the user asking for root's call; a process in a Flatpak-named
-    # scope (a sandbox: it may only lose rights). SV2 is the control.
+    # for the caller), not by the shared NotAllowed alone. A system unit with
+    # an account of its own, which the service refuses; one as nobody, which
+    # the crate refuses, because that ID says of no one who it is (T807); the
+    # user asking for root's call; and a caller with one of the two signs of
+    # an app and not the other (T807): a process in a Flatpak-named scope but
+    # in no sandbox, and one in a sandbox but in no such scope. SV2 is the
+    # control.
     mark = journal_mark()
-    rc, n, _ = sh(f"systemd-run --wait -q -P -p User=nobody /usr/bin/python3 -I {ME} client Count", 60)
-    nobody = last_json(n)
-    V.note("SV3", "nobody", rc == 0 and nobody == {"error": NA, "parameters": {}}, nobody)
-    V.note("SV3", "nobody-log", *logged(mark, "rouge-example: uid 65534 (system): Count refused"))
+    account = next(p for p in pwd.getpwall() if 0 < p.pw_uid < 1000 and p.pw_uid != UID)
+    for key, name, line in (("system", account.pw_name, f"rouge-example: uid {account.pw_uid} (system): Count refused"),
+                            ("nobody", "nobody", "caller refused: the peer has no user ID (1 refused so far)")):
+        rc, n, _ = sh(f"systemd-run --wait -q -P -p User={name} /usr/bin/python3 -I {ME} client Count", 60)
+        answer = last_json(n)
+        V.note("SV3", key, rc == 0 and answer == {"error": NA, "parameters": {}}, f"{name}: {answer}")
+        V.note("SV3", f"{key}-log", *logged(mark, line))
     mark = journal_mark()
     ur = user_json(user, "client Reset")
     V.note("SV3", "reset", ur.get("_rc") == 0 and ur.get("error") == NA, ur)
@@ -392,7 +401,14 @@ def before(user, other, out_user, never_user):
     fp = user_json(user, f"moved {mgr}/app.slice/app-flatpak-org.example.Fake-1.scope Count")
     V.note("SV3", "fp", fp.get("error") == NA, fp)
     V.note("SV3", "fp-moved", fp.get("moved_to", "").endswith("/app-flatpak-org.example.Fake-1.scope"), fp.get("moved_to"))
-    V.note("SV3", "fp-log", *logged(mark, f"rouge-example: uid {uid} (sandbox org.example.Fake): Count refused"))
+    V.note("SV3", "fp-log", *logged(mark, f"uid {uid}: caller refused: in an app's scope and in no app's sandbox (1 refused so far)"))
+    main0, mark = main_pid(), journal_mark()
+    # The crate logs the first of its refusals and one in a hundred: a fresh
+    # start of the service makes this one the first.
+    rc, _, err = sh(f"systemctl restart {UNIT}")
+    bx = user_json(user, "boxed Count")
+    V.note("SV3", "boxed", rc == 0 and main_pid() != main0 and bx.get("info") is True and bx.get("error") == NA, f"{bx} {err}")
+    V.note("SV3", "boxed-log", *logged(mark, f"uid {uid}: caller refused: in an app's sandbox and in no app's scope (1 refused so far)"))
 
     # SV4: the forged control group of T213. The user's process moves itself
     # into session.slice and into a scope named after a system app; the move
@@ -447,7 +463,8 @@ def before(user, other, out_user, never_user):
     V.note("SV5", "after", rc == 0 and "rouge-example.socket" not in p5.get("After", ""), f"After={p5.get('After')}")
 
     # SV6: a restart and a kill keep the count and the secret; each is a new
-    # process (its main PID changed).
+    # process (its main PID changed). Killed six times in a row, more often
+    # than systemd's own start limit lets a service come back.
     h1 = secret_sha()
     c1 = call("Count")
     n1 = 1  # root's first since SV2's Reset
@@ -459,15 +476,17 @@ def before(user, other, out_user, never_user):
     p2 = main_pid()
     V.note("SV6", "c2", counted(c2, 0, n1 + 1, "root"), c2)
     V.note("SV6", "pid-restart", p1 > 0 and p2 > 0 and p2 != p1, f"{p1} then {p2}")
-    rc, _, e = sh(f"systemctl kill -s KILL {UNIT}")
-    V.note("SV6", "kill", rc == 0, f"rc={rc} {e}")
-    for _ in range(50):
-        if sh(f"systemctl is-active {UNIT}")[1] != "active":
-            break
-        time.sleep(0.1)
-    c3 = call("Count")
+    kills, start = [], time.time()
+    for _ in range(6):
+        kills.append(sh(f"systemctl kill -s KILL {UNIT}")[0])
+        for _ in range(50):
+            if sh(f"systemctl is-active {UNIT}")[1] != "active":
+                break
+            time.sleep(0.1)
+        c3 = call("Count")
     p3 = main_pid()
-    V.note("SV6", "c3", counted(c3, 0, n1 + 2, "root"), c3)
+    V.note("SV6", "kill", kills == [0] * 6, f"rc={kills}, in {time.time() - start:.1f} s")
+    V.note("SV6", "c3", counted(c3, 0, n1 + 7, "root"), c3)
     V.note("SV6", "pid-kill", p3 > 0 and p3 not in (p1, p2), f"{p2} then {p3}")
     h2 = secret_sha()
     V.note("SV6", "secret", HEX64.match(h1) and h1 == h2, f"{h1[:16]} then {h2[:16]}")
@@ -483,7 +502,7 @@ def before(user, other, out_user, never_user):
     procs = [p for p in os.listdir("/proc") if p.isdigit() and os.path.exists(f"/proc/{p}") and _owner(p) == UID]
     V.note("SV7", "processes", procs == [], f"processes of {UID}: {procs}")
     c4 = call("Count")
-    V.note("SV7", "again", counted(c4, 0, n1 + 3, "root"), f"next Count (activated again): {c4}")
+    V.note("SV7", "again", counted(c4, 0, n1 + 8, "root"), f"next Count (activated again): {c4}")
     sv9(V, user, uid)
     sv10(V, user, out_user, never_user)
     # Last: its flood of connections must not hide the others' log lines.
@@ -880,6 +899,20 @@ def moved(target, method):
     print(json.dumps(r))
 
 
+def boxed(method):
+    """The call from inside a sandbox with Flatpak's mark, a file bound over
+    /.flatpak-info, made in this process's own control group."""
+    r, w = os.pipe()
+    os.write(w, b"[Application]\nname=org.example.Fake\n")
+    os.close(w)
+    os.set_inheritable(r, True)
+    os.execv("/usr/bin/bwrap", [
+        "bwrap", "--tmpfs", "/", "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--ro-bind", "/run", "/run",
+        "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+        "--proc", "/proc", "--dev", "/dev", "--ro-bind", ME, "/service-guest.py", "--ro-bind-data", str(r), "/.flatpak-info",
+        "/usr/bin/python3", "-I", "/service-guest.py", "in-box", method])
+
+
 def main():
     cmd = sys.argv[1]
     if cmd == "client":
@@ -891,6 +924,15 @@ def main():
         churn(sys.argv[2])
     elif cmd == "moved":
         moved(sys.argv[2], sys.argv[3])
+    elif cmd == "boxed":
+        boxed(sys.argv[2])
+    elif cmd == "in-box":
+        try:
+            r = call(sys.argv[2])
+        except OSError as e:
+            r = {"oserror": str(e)}
+        r["info"] = os.path.exists("/.flatpak-info")
+        print(json.dumps(r))
     elif cmd == "before":
         res, carry = before(*sys.argv[2:6])
         print(json.dumps({"results": res, "carry": carry}))

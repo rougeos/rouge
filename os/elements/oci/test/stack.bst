@@ -36,6 +36,9 @@ depends:
 # The skeleton of a service (task T213, os/docs/service.md): in the
 # TEST/dev image only; never in a product image (os/files/product-absent).
 - services/example/example.bst
+# The App Store's service (task T807, os/docs/apps-service.md): TEST/dev
+# image only until both outside readings are done (os/files/product-absent).
+- services/apps/apps.bst
 # Hardware-agnostic speaker protection service (T316, T324 stage C1a):
 # TEST/dev image only until reviewed and binary size is weighed
 # (os/files/product-absent).

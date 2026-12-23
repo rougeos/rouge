@@ -1,0 +1,10 @@
+{
+  "gets": [
+    {"what": {"kind": "folder", "name": "~/user", "level": "write"}, "from": "image", "asked": false}
+  ],
+  "refused": [
+    {"what": {"kind": "socket", "name": "session-bus"}, "part": []},
+    {"what": {"kind": "folder", "name": "host", "level": "write"}, "part": []},
+    {"what": {"kind": "session_name", "name": "org.freedesktop.Flatpak", "level": "talk"}, "part": []}
+  ]
+}

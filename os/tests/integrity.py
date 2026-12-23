@@ -5740,7 +5740,8 @@ def t_delivery():
                 "An update signed with key B alone is taken while A and B are trusted; with A withdrawn, one signed with A "
                 "alone is refused, also under a list of contents signed with B; the same version signed with both is taken; "
                 "version 1 published again (a rollback) is taken and gives version 1's files; os/tools/app-publish refuses a "
-                "second publication at the same time, and a single signature"),
+                "second publication at the same time, a single signature, and a list of contents that carries a key or another "
+                "address"),
         "DL3": ("Our source is never left unchecked in an account",
                 "Each of seven faults (a check off, both off or unset, another address, another key named, a key file in the "
                 "account) is put right by the sign-in's unit; a source the user disabled stays disabled; the script killed at "

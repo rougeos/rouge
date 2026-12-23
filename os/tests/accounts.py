@@ -12,7 +12,8 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F12, os/tests/flatpak-guest.py; F14,
+os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -33,6 +34,7 @@ result is not a pass.
 """
 import argparse
 import base64
+import glob
 import json
 import os
 import random
@@ -1324,9 +1326,9 @@ SV_TITLES = {
     "SV2": ("Answers the callers it should", "each reply whole and exact: a user's process counts 'user' n then n+1, a "
             "second user counts 1 apart, root counts, Reset empties every counter (the user and the second user at 1 "
             "again)"),
-    "SV3": ("Refuses the callers it should", "a system unit as nobody, the user asking for root's call, and a process in a "
-            "Flatpak-named scope get NotAllowed, each with the service's own log line naming its class (system, user, "
-            "sandbox of that app); fails if SV2, the control, failed"),
+    "SV3": ("Refuses the callers it should", "a system unit with an account of its own and one as nobody, the user asking for root's call, and a caller with one "
+            "sign of an app and not the other (in a Flatpak-named scope but in no sandbox; in a sandbox but in no scope) get "
+            "NotAllowed, each with the service's own log line saying why; fails if SV2, the control, failed"),
     "SV4": ("A forged control group gains nothing", "a user's process that moved itself into session.slice and into a scope "
             "named after a system app (the move seen to succeed) is still 'user' and still refused root's call (logged "
             "twice); fails if SV2 failed"),
@@ -1334,7 +1336,7 @@ SV_TITLES = {
             "~/config/xdg/state/rouge-example and its secret and reply, 0700 and 0600, the user's; the reply whole, both "
             "MACs recomputed and equal; the folder's root unchanged; the unit has LimitCORE=0, no privileged or resource "
             "call allowed, no After= on the system socket"),
-    "SV6": ("A restart and a kill keep the state and the secret", "each command succeeds, each gives a new main PID, the "
+    "SV6": ("A restart and six kills in a row keep the state and the secret", "each command succeeds, the main PID is a new one after the restart and after the kills, the "
             "count goes on by one each time, the secret's SHA-256 is the same"),
     "SV7": ("Stopped, it leaves nothing", "stop succeeds; inactive; no control group, no credentials folder, no process of "
             "user 850; the socket's folder holds exactly the socket, which stays active and starts it again"),
@@ -1572,6 +1574,8 @@ def part_ct():
 
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
+APPSG = os.path.join(HERE, "apps-service-guest.py")
+APPS_CHECKS = 37  # so that one that is not reached fails
 
 
 def judge_would_get(lo):
@@ -1631,7 +1635,7 @@ def judge_would_get(lo):
     errors = lo.get("errors") or {}
     # The examples the App Store's reader is written from, as files.
     examples = []
-    for name, app in (("all", "GetsAll"), ("part", "GetsPart"), ("none", "GetsNone")):
+    for name, app in (("all", "GetsAll"), ("part", "GetsPart"), ("none", "GetsNone"), ("every", "GetsEvery")):
         app = f"org.rouge.Test.Ceil.{app}"
         real = {"asks": (answers.get("asked") or {}).get(app, "").partition("\n\n")[2],
                 "at-install.gets": body(got("strict", app)), "at-install.refused": body(got("strict", app, "refused"))}
@@ -1645,7 +1649,7 @@ def judge_would_get(lo):
                     examples.append(f"{name}.{kind}")
     return {
         "the examples are what is printed": not examples or examples,
-        "not installed at first": len(asked) == 10 and not set(asked) & set(lo.get("installed_before") or asked),
+        "not installed at first": len(asked) == 11 and not set(asked) & set(lo.get("installed_before") or asked),
         "the answer before is the answer after": not same or same,
         "refused is what was asked less what is given": not refused or refused,
         "a grant and an override are in it": (
@@ -2027,7 +2031,7 @@ def part_fp():
     lo = r.get("would_get", {})
     f13 = judge_would_get(lo)
     record("F13", "What an app would get here is known before it is installed, with what is refused",
-           "for ten apps that are not installed, flatpak remote-info --show-permissions and --show-refused print, byte "
+           "for eleven apps that are not installed, flatpak remote-info --show-permissions and --show-refused print, byte "
            "for byte, what flatpak info prints once they are: under the TEST image's ceiling, a strict one, the strict one "
            "with a grant, and with the person's override. What is refused is what the metadata asks for less what is given. "
            "An unknown app, an unknown source, a source that is down and a source not read yet (--cached) are each an "
@@ -2054,14 +2058,16 @@ def part_fp():
               "granted": in_scope("granted", app, "granted=yes")}
     stops = {"hidden": no_start("hidden", app, "No systemd user session available"),
              "hidden_runtime": no_start("hidden_runtime", runtime, "No systemd user session available"),
-             "job_fails": no_start("job_fails", app, "asked for app-flatpak-")}
+             "job_fails": no_start("job_fails", app, "asked for app-flatpak-"),
+             "long": (sc.get("long_install") or [1])[0] == 0 and no_start("long", f"{app}.Ceil.Long" + "-" * 60, "")}
     portal = {k: v.get("seen") == v.get("asked") and v.get("outside") == [] for k, v in (sc.get("portal") or {}).items()}
     scope_ok = (all(starts.values()) and all(stops.values()) and len(portal) == 4 and all(portal.values())
                 and (sc.get("limit_off") or [1, ""])[1] == "max")
     record("F11", "An app that gets no scope of its own does not start",
            "with the user's service manager's private socket hidden, an app and a runtime started by itself do not "
            "start, and the line says why; nor does an app whose scope's job fails after the manager has answered (no "
-           "more control groups allowed below it: seen by the process's own control group). In a scope named after "
+           "more control groups allowed below it: seen by the process's own control group), nor an app whose id is so "
+           "long that no unit can have its scope's name. In a scope named after "
            "them, read from the control group: a normal start, a runtime by itself, a start with a grant file, and "
            "sub-sandboxes asked of the Flatpak portal with flags 1, 4 and 12, and twenty of them at once",
            scope_ok, f"start {starts}; do not start {stops}; portal {portal}\n" + json.dumps(sc, indent=1)[:9000])
@@ -2120,6 +2126,36 @@ def part_fp():
            "file and a good one, the good remote is added and the script exits non-zero; the unit is Type=exec and "
            "the session's default.target is reached before its first run ends (it waits on the network offline)",
            remotes_ok, f"remotes {remotes_ok}\n" + json.dumps(rs, indent=1)[:4000])
+
+    # F14: the App Store's service (T807), as the second user, who has none
+    # of the repository's apps.
+    b.push(APPSG, "/run/ag/apps-service-guest.py")
+    examples = {}
+    for path in glob.glob(os.path.join(HERE, "flatpak-would-get", "*.json")):
+        with open(path) as f:
+            examples[os.path.basename(path).removesuffix(".json")] = json.load(f)
+    b.push(None, "/run/ag/would-get.json", json.dumps(examples).encode())
+    rc, out = b.run("python3 /run/ag/apps-service-guest.py u2 2>/run/ag/apps.err", timeout=900)
+    try:
+        s = last_json(out)
+    except ValueError:
+        _, err = b.run("tail -c 3000 /run/ag/apps.err", timeout=60)
+        s = {"checks": {}, "evidence": out[-3000:] + "\n" + err}
+    bad = [k for k, v in s["checks"].items() if not v]
+    record("F14", "The App Store's service tells a person's own programs about apps, and nobody else",
+           f"each of {APPS_CHECKS} checks held: the socket is the person's alone, starts the service, and is left out of a "
+           "manager with no person's folder; the service runs hardened, sees Flatpak's folder and the list of open apps and nothing else of the person's, "
+           "and has the image's language; List, "
+           "Look, Access and Refresh with its steps answer for a small signed source made in the machine; an unknown "
+           "app, an unknown source, a source that does not answer and no network are each their own error, within "
+           "the time promised; what it says an app gets and is refused is what flatpak remote-info and flatpak info print, under the "
+           "image's own ceiling and a strict one, before the install and after it, with a grant too, and the examples of "
+           "os/tests/flatpak-would-get word for word; an app that asks for too much, and a computer whose rules cannot be read, are "
+           "each told as such; the unit that reads the rules is hardened, cannot open the person's other files and refuses who the "
+           "service refuses, and the same program shut in like the service cannot read them; killed in a refresh, it leaves no process and the old catalogue whole; killed six times in a row, both units answer the next call; root, an app's scope with no sandbox, a sandbox with no scope and a real app given "
+           "the socket's folder are refused, each with its line in the journal; an app sees neither the sockets nor which apps are "
+           "installed, and the same look outside a sandbox finds each (os/docs/apps-service.md, T807)",
+           not bad and len(s["checks"]) == APPS_CHECKS, f"{len(s['checks'])} checks; failed: {bad}\n{s['evidence']}")
     b.crashscan("0")
     b.poweroff()
 

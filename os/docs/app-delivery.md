@@ -72,7 +72,7 @@ app-publish clean STATE SERVED                                      # later: see
 ```
 
 1. **One at a time.** Each command holds a lock on the state, and fails if another has it. The lock is a file, so it only holds on one machine: publications from a workflow need that workflow's own (one concurrency group, never cancelled).
-2. **The state is checked first**: every object against its name, and the list and the commits against our keys. A damaged one, or one we did not sign, stops the publication.
+2. **The state is checked first**: every object against its name, and the list and the commits against our keys. A damaged one, or one we did not sign, stops the publication. So does a list that carries a key or another address (`gpg-keys`, `redirect-url`): Flatpak would take them into every account, in the place of the image's (D406). `upload` checks that too.
 3. **Signed twice.** Each app and extension is committed again on top of its last version, with the time of now, and signed with both keys. The newest commit of everything already published gets the signatures it lacks too: a new key must also cover an app that has not changed for months. Then come deltas, the list of contents, and pruning (the newest commit and the three before it stay). At the end the result is read as a machine that trusts only one of the keys would, once for each key.
 4. **Uploaded with the list last.** Objects, deltas and signatures first, then the list, and `summary.idx` last of all: it is the one file that turns clients to the new version. Until then they see the version before, whole.
 5. **Cleaned later.** `upload` deletes nothing, for the machines in the middle of a download. `clean` removes what the state no longer holds; run it once those downloads are over, for example just before the next publication.
@@ -100,7 +100,7 @@ DL1 to DL3, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/
 | Test | What it shows |
 | --- | --- |
 | DL1 | sign-in adds the source, checked and with no key; the TEST app, the framework and the platform install from it; the app's window opens in the session |
-| DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, and a single signature |
+| DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, a single signature, and a list with a key or another address in it |
 | DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments, spread over its own measured run, never leaves it unchecked; the account holds no key but Flathub's |
 
 The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs.
