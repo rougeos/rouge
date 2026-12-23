@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:24Z
+updated: 2026-12-23T22:26Z
 parent: T659
 ---
 
@@ -40,3 +40,4 @@ Prepare a design comparison for T659. Keep the existing Attach and Save examples
   - Only the Kit with T687 showed the full unbroken suffix. With the 52-point inset at minimum size the selected row is partly covered and the preview shrinks to about 128 × 80. The registered overlay also drew repeated shared picture bytes. No current preview or Kit files changed.
 - 2026-12-23T22:24Z blocked: Waiting for Apps review of the centered comparison and T659 handoff. The long unbroken sample requires Kit T687.
 - 2026-12-23T22:24Z unblocked: Checking title discovery and preparing a separate T687-capable design worktree for the Tasks launcher. Keeping the existing T659 registration unchanged.
+- 2026-12-23T22:26Z The launcher can discover the centered design and use its matching T866 native module. There is no exact installed package stamp for b7b300fd6, so a first launch will need the standard workspace step. Leaving that step to the launcher. Checking the full Kit and Apps entry roots and removing an extra Browse Home export from the isolated sample.
