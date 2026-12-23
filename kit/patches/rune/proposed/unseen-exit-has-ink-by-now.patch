@@ -1,0 +1,52 @@
+diff --git a/crates/rune-motion/src/scene/presence.rs b/crates/rune-motion/src/scene/presence.rs
+index de21774a5..1ededea04 100644
+--- a/crates/rune-motion/src/scene/presence.rs
++++ b/crates/rune-motion/src/scene/presence.rs
+@@ -580,6 +580,23 @@ impl Scene {
+         self.presence_opacity_track(i).is_none_or(|fx| self.store.is_waiting_to_start(fx))
+     }
+ 
++    /// Whether an exiting node that its own opacity kept from view in the last frame shows at its
++    /// exact pose now. A long frame carries an entrance past its transparent start before the
++    /// removal is applied: the last frame drew nothing of the node, and its exit leaves from a
++    /// pose that does.
++    #[doc(hidden)]
++    pub fn exit_shows_now(&self, id: NodeId) -> bool {
++        const VISIBLE: f32 = 1.0 / 512.0;
++        let Some(i) = self.slot(id) else { return false };
++        if !self.presence_exiting(i) || self.presented_slot(i).is_none_or(|last| last.opacity >= VISIBLE) {
++            return false;
++        }
++        let p = self.presence_now(i);
++        let look = self.sample_presence_fx(i, p, self.presence_opacity_now(i, p), self.store.reduced_motion());
++        let own = self.node_track(i, prop::OPACITY.id).and_then(|t| self.sample(t)).map_or(self.nodes[i].opacity, |(x, _)| x[0]);
++        own * look[0] >= VISIBLE
++    }
++
+     /// The app removed a keyed node with no exit: it and its subtree unmount now and are reported
+     /// in the next frame's `exited`.
+     pub fn unmount(&mut self, id: NodeId) {
+diff --git a/crates/rune-runtime/src/runtime/motion/unseen_presence.rs b/crates/rune-runtime/src/runtime/motion/unseen_presence.rs
+index afb7f0d18..e94dc8123 100644
+--- a/crates/rune-runtime/src/runtime/motion/unseen_presence.rs
++++ b/crates/rune-runtime/src/runtime/motion/unseen_presence.rs
+@@ -251,6 +251,8 @@ impl RuntimeCore {
+     }
+ 
+     /// Ends the exits that drew nothing last frame. A flight paints outside its clips, so it stays.
++    /// So does an exit that only its own fade hid, and that has ink where it is by now: a frame
++    /// that came late carried its entrance on past the last frame.
+     #[doc(hidden)] pub fn end_unseen_exits(&mut self) {
+         if !self.tree.built || self.scene.exiting().is_empty() { return; }
+         let mut hid: Option<Vec<bool>> = None;
+@@ -265,6 +267,10 @@ impl RuntimeCore {
+             if (!faded && self.paint.was_seen(i, true)) || self.motion.flying.iter().any(|f| f.0 == id) {
+                 continue;
+             }
++            let hidden_above = || self.tree.node(i).parent().and_then(|p| self.paint.inh_scratch.get(p)).is_some_and(|h| h.opacity < 1.0 / 512.0);
++            if faded && self.paint.was_seen(i, true) && self.scene.exit_shows_now(id) && !hidden_above() {
++                continue;
++            }
+             if hid.get_or_insert_with(|| self.drew_nothing()).get(i).copied().unwrap_or(false) {
+                 unmount.push((i, id));
+             }

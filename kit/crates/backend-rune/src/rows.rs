@@ -385,6 +385,9 @@ struct Probe {
     watched: Value,
     /// Fields edited since recording began: node id -> the text the edit left, and when.
     edited: serde_json::Map<String, Value>,
+    /// The frames drawn so far that show a watched element leaving (`stand_still`).
+    #[cfg(feature = "test-hooks")]
+    leaving_frames: u32,
     /// For each root of the tree, what its view ran since its last recorded frame, so each frame
     /// says what its own update spent building the view and how many elements it built (the rest
     /// of `update` is the renderer's: events, layout, text and paint).
@@ -580,7 +583,32 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
     }
     let mut p = PROBE.lock().unwrap();
     if p.recording {
+        #[cfg(feature = "test-hooks")]
+        if m.values().any(|n| n["exiting"] == true) {
+            p.leaving_frames += 1;
+            stand_still(p.leaving_frames);
+        }
         p.drawn.push(json!({"at": now_ms(), "nodes": m, "focusVisible": visible}));
+    }
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_STAND_STILL=N,MS the drawing thread is held for
+/// MS milliseconds, once a recording, after the N-th frame that shows a watched element leaving, as
+/// on a machine too busy to draw (T442).
+#[cfg(feature = "test-hooks")]
+fn stand_still(leaving_frames: u32) {
+    static ASKED: std::sync::LazyLock<Option<(u32, u64)>> = std::sync::LazyLock::new(|| {
+        let v = std::env::var("KIT_TEST_STAND_STILL").ok()?;
+        let (after, ms) = v.split_once(',')?;
+        Some((after.parse().ok()?, ms.parse().ok()?))
+    });
+    if let Some((_, ms)) = ASKED.filter(|(after, _)| *after == leaving_frames)
+        && let Some(h) = crate::HANDLE.get()
+    {
+        h.update_if(move |_, _| {
+            std::thread::sleep(Duration::from_millis(ms));
+            false
+        });
     }
 }
 

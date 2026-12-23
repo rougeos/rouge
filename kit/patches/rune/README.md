@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and a leaving element that a late frame carried past its blank start (`unseen-exit-has-ink-by-now.patch`; its note is below).
 
 ## Building with a proposed patch
 
@@ -392,6 +392,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | Assistive clients read native popups on macOS (`popup-accessibility-macos.patch`, `67f4b89f`, in the pin from `24870d5b`): an adapter for a popup's view, and its window's view names the popup's element as the focus | `os.mac.reader.menu`, in the macOS job; heard with VoiceOver | T535 |
 | A viewport at its end keeps it when its width and height change in one step (`kept-end-before-layout-shift.patch`, `24870d5b`, in the pin from `24870d5b`) | behaviour `list-ends` | T307 |
 | A window that is there can be given a parent, another program's included, and let go of it (`transient-parent-at-run-time.patch`, `5a8a5e42`, tag `pin-2026-12-23h`): `AppHandle::set_transient_for`, before its first frame or later | behaviour `window-parent`: `window-parent.first-frame`, `.modal-changes`, `.another-parent`, `.next-window`. Without the patch kit does not build (`window.rs`) | T1070 |
+| What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`, proposed, against `5a8a5e42`) | behaviour `unseen-exit`: `.stood-still` fails without it; `.clear`, `.inside` and `.early` hold what must still go at once | T442 |
 
 ## Worth offering upstream
 
@@ -470,6 +471,7 @@ This is the renderer's part of the running list of patches that their own projec
 | Assistive clients read native popups on macOS (`popup-accessibility-macos.patch`, `67f4b89f`) | yes | with the popups' adapter it stands on; no private interface is used |
 | A viewport at its end keeps it when its width and height change in one step (`kept-end-before-layout-shift.patch`, `24870d5b`) | yes | a plain fault of `keep_end_in_view` with a virtual list |
 | A window that is there can be given a parent, and let go of it (`transient-parent-at-run-time.patch`, `5a8a5e42`) | yes | the builders say it only before the app runs; any program of file dialogs needs it later |
+| What leaves is let go as unseen only if it has no ink by now (`unseen-exit-has-ink-by-now.patch`) | yes | a plain fault: an element that was nearly whole vanishes after a late frame |
 
 ## The patches
 
@@ -2490,6 +2492,22 @@ size.
 - **Tests**: none in the renderer. In the framework: `os.mac.reader.menu`, in the macOS job; heard with VoiceOver.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `67f4b89f` (in `24870d5b`, tag `pin-2026-12-23g`), on `923ba6f9`.
+
+### Motion: what leaves is let go as unseen only if it has no ink by now (T442)
+
+- **What**: `unseen-exit-has-ink-by-now.patch`, proposed, against `5a8a5e42`. An element that leaves is
+  let go at once when the last frame drew nothing of it (`end_unseen_exits`). It now stays when only
+  its own fade hid it there and it has ink at the pose it is at now (`Scene::exit_shows_now`).
+- **Why**: a frame that comes late carries an entrance on by the whole wait, and a removal applied in
+  that frame leaves from the pose it has reached. A rolling digit has no ink for its first 30%. After
+  a stall of over about 100 ms the next digit replaced it while it was nearly whole by the clock, and
+  it was let go by the frame before the stall: its place was blank for 5 or 6 frames, 82 ms.
+- **What still goes at once**: what is out of view, what has no opacity of its own or stands in
+  something that has none, and what is removed before its entrance has any ink.
+- **Cost**: for an element that is leaving and had no ink in the last frame, one reading of its motion.
+- **Tests**: none in the renderer. Behaviour `unseen-exit`, and `animated-number.burst.never-blank` and
+  `.every-frame.never-blank`, which judge their stalled repetitions too.
+- **Upstream**: a candidate.
 
 ## Open
 
