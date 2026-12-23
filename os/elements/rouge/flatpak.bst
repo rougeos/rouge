@@ -1,11 +1,13 @@
 # Flatpak, with our patches (decision D108, specs/03-app-model.md section
 # 4.4), applied in order: 0001, each app's data where FLATPAK_APP_DATA_DIR
-# says (the session sets it to the user's apps/<id>/data), and the system's
+# says (the session sets it to the user's apps/<id>), and the system's
 # overrides applied to apps of the user's own installation; 0002, the
 # host's GNUPGHOME and history-file variables not passed into the sandbox;
 # 0003, a ceiling on what any app may be granted, read from the image
 # (os/docs/flatpak-ceiling.md, task T277); 0004, no start of an app that
-# got no scope of its own (os/docs/service.md, task T686). Replaces freedesktop-sdk's
+# got no scope of its own (os/docs/service.md, task T686); 0005, an app sees
+# only its own folders of apps/<id>, with cache and tmp as subvolumes that
+# a snapshot leaves out (os/docs/apps.md, task T756). Replaces freedesktop-sdk's
 # components/flatpak.bst in the image; nothing of ours or of the image's
 # other freedesktop-sdk elements depends on that one (its portal frontend
 # comes from rouge/xdg-desktop-portal.bst).

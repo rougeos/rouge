@@ -503,6 +503,10 @@ four more starts by the bus, two of them waiting 1.5 s on such a path). It is in
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
+`launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
+the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
+the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.
+
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
 in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1
 beside `shell` and `shell-feed`, for the same reason as `commands`. Since T555 it also checks the
@@ -528,6 +532,10 @@ still glides) took 120 s on the remote machine (20261223-080356-20c4; 153 s befo
 once at what the kinds of page share). Most of it is real swipes and the waits for the page to come
 to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` is, already holds
 `lifetime` and `launches`.
+
+`desktop-look` (T810: our compositor with the wallpaper it draws, the menu bar, the windows' painter
+and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
+`desktop-look/<look>-<scale>.png`, to look at. It needs the compositor and is in shard 2.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 

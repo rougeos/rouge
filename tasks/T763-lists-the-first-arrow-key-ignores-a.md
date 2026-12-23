@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:35Z
+updated: 2026-12-23T13:12Z
 ---
 
 ## Goal
@@ -53,3 +53,14 @@ The list's cursor should start on the selected row. That also gives such a list 
   - The components' Node tests pass 105 of 105 with it, and the type check is clean. Not run in a running app, not pushed.
   - It needs T102's version of the file, so it goes on after the train. Where it lands is asked of the coordinator.
 - 2026-12-23T12:35Z The coordinator agreed: the train is not held, and the late answer's fix goes on a new branch, kit/t763-late-answer, from main once the train's tree is there. The smaller case stays as it is. Waiting for that landing.
+- 2026-12-23T13:03Z The owner's report in T634 (13:01Z, the arrows after a rename that changes the order) is this task's fault, and the fix covers it.
+  - Files names a row by its file name, so a renamed file is a new row. The old list kept its cursor on the name that is gone, and the next arrow started from an end.
+  - In React in plain Node, a rename that moves the row: main's code goes to the first or the last row in 6 cases of 6; with this task's, to the new neighbors in 6 of 6. T102's agent found the same by itself.
+  - The Files design agent takes the two files from 0d88c9035 for the owner's preview. Not tried in the running sample by me.
+- 2026-12-23T13:03Z The rename case the coordinator asked for is in the tests, with the late answer's fix (a local patch until the train is on main; it needs T102's file).
+  - A file renamed so that its row moves down, moves up, becomes the first or becomes the last; the rows and the selection in one render, the rows first, or the selection first; then Up, Down, and Shift with Down.
+  - All four tests fail on main's hook and pass with this task's. The components' Node tests: 109 of 109; the type check is clean.
+  - The Files design agent uses the pair of files from 0d88c9035 in the owner's preview: the joined pair needs a function of the React package that only the train adds.
+- 2026-12-23T13:12Z T763 is on main as 64e689b6d. The follow-up is on kit/t763-late-answer at 80fc33440, from that main, pushed: the late answer's fix and the rename tests.
+  - The components' Node tests pass 104 of 104 and the type check is clean. The running-app check has not run with these lines.
+  - The coordinator has the head; the run and the landing are theirs.

@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:01Z
+updated: 2026-12-23T14:45Z
 ---
 
 ## Goal
@@ -46,3 +46,21 @@ Then, each its own step: install, update and remove (B); the store as a sandboxe
 - 2026-12-23T13:01Z The service answers its four calls against a signed source made in the test; 14 of 18 unit tests passed on the second run, the four others are being fixed.
   - Found: Flatpak's library cannot be stopped while a source is silent (it tries six times, a minute each). So each call is now answered in a process of its own, which can be ended on time.
   - Written, not run yet: the units, the element and the image test (F12), and a long app id beside F11.
+- 2026-12-23T13:20Z Committed on base/apps-service, not pushed yet: the service, its unit, its element and its image test (F12).
+  - Tried under the real units in the Linux build machine, with Flathub: List, Look and Refresh answer; 20 unit tests pass, also with no network as in the image's build.
+  - The unit sees Flatpak's folder and the list of open apps only, not the person's files or their session's sockets.
+  - Memory: 181 MB at most in a refresh, 1 MB at rest. The limit is 384 MB.
+  - Not run yet: the image tests.
+- 2026-12-23T13:27Z Partial run on the branch: 51342412563 (x86_64 image, accounts, lint).
+  - Each call's process now ends with everything it started (its whole process group), and with the service if that is killed. Tests: a process that starts another, and a refresh killed in the middle of a file; the old catalogue stays whole. Not in the partial run yet.
+  - Memory at rest, measured on aarch64 with glibc 2.43: 35 MB, in 17 pages of 2 MB, one for each thread's heap. With MALLOC_ARENA_MAX=1 in the unit: 1 MB. For the next performance review.
+  - Translations: the image's language is en_US.UTF-8 (/etc/locale.conf), so Flatpak fetches one language. F12 will check it on the image.
+- 2026-12-23T13:34Z From the coordinator's reading: a process that keeps the output of a call's process can no longer hold the call. Test added; 23 unit tests pass, also with no network.
+  - The image test's source with translations was tried in the Linux build machine: Look marks the translations as partial, and an install fetches only /en.
+- 2026-12-23T13:44Z Partial run 51342412563: red in the image's build, so no image test ran. One unit test of the service failed there: BuildStream sets LC_ALL to C, which is stronger than the LANG the test sets, so Flatpak counted every translation. The test is fixed and passes under the same settings in the build machine; the service is unchanged.
+  - Merged main (the picture helper) and pushed. Second partial run: 51347088433 (x86_64 image, accounts, lint).
+- 2026-12-23T14:45Z Partial run 51347088433: red on the App Store service's own image test only (F12 there, F14 now). Everything else in it passed, the long app id in F11 included.
+  - The fault was in the test's code: one check overwrote a value that a later one compares with, and the test stopped after 14 of 26 checks, all 14 passed.
+  - Before the next run the test's code was run in the Linux build machine. That found two more faults of the test: it started a program its small runtime does not have, and it expected another journal line when root is refused. All three are fixed; the service is unchanged.
+  - Root is refused as another account: the unit has a user namespace of its own, where every account but its person's is nobody.
+  - Merged main (the slow package server's fix, T824) and pushed. Full run: 51359637895.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:00Z
+updated: 2026-12-23T14:40Z
 ---
 
 ## Goal
@@ -97,3 +97,21 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - about 65 ms more until the frame is on screen.
   - So all of it is the driver, as read. Kit's fix (T766) lets the CPU painter draw the first frame.
   - The start with no driver offered never ran: Files' unit allows three starts a minute and this was the fourth. Taken out, since Kit has measured the same with its patch (125 ms before, 68 after, on its build machine).
+- 2026-12-23T13:36Z Run 51338353759 read (3f09b26fb, memory and graphics groups).
+  - C: DL1 to DL4 pass, each check. The TEST app does not see the person's folder and keeps its own data; an ordinary app beside it reads and writes the folder; a file opened through the entry reaches the TEST app as a document, and its neighbour does not. 24 kills of the sign-in script: 12 absent, 12 checked, 0 unchecked.
+  - G3 failed, by the test's own reading. The shell's prompt came late on the serial console and stood in front of the next answer, so the test read a key named '$ sid' and found no session. The recorded evidence shows the session right (c3, seat0, tty8, active).
+  - Fixed in the shared helper (os/tools/vmtest.py), with tests of the rule; every VM test reads through it. Pushed with the graphics group named.
+  - Files' first frame in that run, on a slower machine: 678, 726 and 782 ms.
+- 2026-12-23T14:11Z Run 51345535313 (209b32767, graphics group): green, G1 to G11. With run 51338353759, A to C are seen green on this branch, except for the first frame, which is recorded and not judged.
+  - Files' first frame in that run: 801, 839 and 852 ms, the slowest machine so far; the driver again.
+  - The branch conflicts with main in one file now, os/tests/integrity.py.
+  - Not run on the newest commit: the other test groups and aarch64. The full run comes with Kit's next pin (T766), with OOMPolicy beside it.
+- 2026-12-23T14:17Z The branch is being made ready for Kit's next pin, on desktop-pin4-next, with no push (coordinator).
+  - main is merged in (4a40ef4fd). The picture helper keeps G11; what an app of the image starts is G12, in the docs too.
+  - DL4 now looks at each of the six folders an installed app has (T756): each a mount of its own, where its variable leads, taking a file that is then in ~/apps/<id>. The TEST app must keep all six and lose only the person's folder.
+  - G8 measures five starts of Files beside five of the Files that main last published, on the same machine, taking turns, with the medians. Main's files come from the published image: only the layers that hold them, about 40 MB in 6 s.
+  - It is being tried in a VM of my own, with the image of run 51320947539.
+- 2026-12-23T14:34Z Coordinator: Kit's patch that takes the background program out of the image (T810, kit/t810-image) is read and accepted. It goes in with the commit that moves the pin, because an older compositor would leave the screen black. Kit's next pin, with T766, is in its last run.
+- 2026-12-23T14:40Z The merge of main (4a40ef4fd) is committed on desktop-pin4-next, 99db3eebc, signed and not pushed. It holds G12, DL4 for the six folders and G8's comparison.
+  - The VM's making was cut off when the session closed. Nothing of it was left running; the disk is being made again from run 51320947539. Then the graphics test with the comparison, then DL1 to DL4.
+  - The patch that takes the background program out (b49f9aa40, T810) was tried on top of the merge: no conflict, and nothing under os/ still names the program but G3's own check. It goes in with Kit's pin, in one commit.

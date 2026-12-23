@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:59Z
+updated: 2026-12-23T13:43Z
 parent: T634
 preview: canvas kit/t754-edit-name: Table: a name edited in its row
 ---
@@ -70,3 +70,21 @@ Please coordinate the smallest usable Kit interface with the Files design agent.
   - The pictures of the 13 table entries at scales 1 and 2: 14 checks of the edit and 18 of the icons' ink at each.
   - The plain tests of the components (73) and of the renderer's package (51), and the types.
   - Not run: any hosted run, and the keyboard on a Mac. The design waits for the owner, in T634.
+- 2026-12-23T13:03Z The owner tried the field in T634's preview (iteration 5) and answered there, 2026-12-23 at 13:01 UTC: "That works. Though just FYI: when a rename changes the item order, moving the selection with up/down is buggy."
+  - The arrows are the list's fault, not the field's. Files names a row by its file name, so a renamed file is a new row; the list's cursor stays on the old name, and the next arrow starts from the top or the bottom.
+  - T763 repairs that: the cursor goes to the row the app selects. T102's agent tried it in plain Node on the preview's commit, and it holds with the rows first, the selection first or both together.
+  - Neither main nor this branch has T763 yet. A check of the arrows after a rename that moves the row is added here once it is on main.
+- 2026-12-23T13:06Z Main merged into the branch: head d8ba72edc, pushed. One conflict, in snapshots.sh, both picture checks kept. The components' plain tests pass, 73 of 73.
+  - The renderer package's plain tests on the merged tree: 9 runs with the output kept on a busy Mac, 8 with 82 of 82 and one with 2 failures. An earlier run had 5, its output not kept.
+  - The two kept failures are the tests' own: draggable.test.mjs waits a fixed 30 ms for a commit and reads the state before it. forget.test.mjs and instantly.test.mjs, which failed in the earlier run, wait 30 and 20 ms the same way. All three files are main's, untouched here.
+  - Ready for a run, if the owner's answer counts as the design's approval.
+- 2026-12-23T13:13Z The coordinator read the owner's "That works" as the yes to the name field (2026-12-23). Main merged with T763 and T102: head 615758eb8, pushed, for the coordinator's hosted run on both architectures.
+  - New check in table_edit.py, not run yet: rows named by their names and sorted by them, as files are. After a name that moves the row, the row is selected in its new place, and the first Down or Up goes to its neighbor there. The neighbors are neither the first nor the last row, where the old list went.
+  - On the merged tree, in plain Node on the Mac: the components' tests 99 of 99, twice; the types of the framework are clean.
+- 2026-12-23T13:35Z Hosted run 51341101496 at 615758eb8: macOS, the build and conformance pass; unit-pictures failed on the field's ring in dark, called uneven.
+  - The ring is right, 2 pixels on each side in one color. The check took the picture's background as what is behind it, and the field stands on a selected row, whose grey was then counted as ring.
+  - The check now measures over the row's fill. On the run's own 104 entries only the field's lines change, and all pass; a ring made uneven on purpose is refused. Not pushed until the last two behavior parts have ended.
+- 2026-12-23T13:43Z Hosted run 51341101496 at 615758eb8 is read whole. On arm64 the five behavior parts, conformance and the compositor pass, and so does the macOS job; x86_64 did not run.
+  - The four checks of the arrows after a rename that moves the row pass.
+  - The one failure was the picture check of the field's focus ring in dark, three lines. The ring is right; the check measured it against the wrong background.
+  - Pushed the check's repair: kit/t754-edit-name at 1868ecb85. On the run's own pictures all its lines pass, and a ring made uneven on purpose is still refused. It merges cleanly with main of now.

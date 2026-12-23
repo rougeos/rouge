@@ -1574,6 +1574,43 @@ FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
 
 
+def judge_folders(fo, h):
+    """F12's verdicts, by name, from what flatpak-guest.py folders() saw."""
+    def out(k):
+        v = fo.get(k)
+        return v[1] if isinstance(v, (list, tuple)) and len(v) > 1 else (v or "")
+
+    def lines(k):
+        return out(k).splitlines()
+
+    def subvols(text, person="u1"):
+        return all(re.search(rf"^{n} {person} 700 256\b", text, re.M) for n in ("cache", "tmp"))
+    dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox")
+    kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state"}
+    tmp_there, tmp_gone = {"has=fg-gone", "has=.fg-hidden"}, {"lacks=fg-gone", "lacks=.fg-hidden"}
+    ren = fo.get("renamed") or {}
+    new_run = (ren.get("new_run") or [1, ""])[1].splitlines()
+    return {
+        "mounts": all({f"mount={d}" for d in dirs} | {"var_tmp=same"} <= set(lines(k)) for k in ("write", "write_other")),
+        "modes": subvols(out("state")) and all(re.search(rf"^{re.escape(d)} u1 700 ", out("state"), re.M) for d in dirs),
+        "second start": all(kept | tmp_there | {"sibling=hidden"} <= set(lines(k)) for k in ("read", "read_other")),
+        "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./.local/state/fg-state",
+                                               "cache 2", "tmp 2"},
+        "restored": "wrote=yes" in lines("restored_run") and subvols(out("restored_state"))
+                    and lines("restored_state")[-1:] == ["data"] and fo.get("snapshot_left") is False,
+        "plain": subvols(out("plain_state")) and ".cache.old" not in out("plain_state") and "has=fg-data" in lines("plain_run"),
+        "persist": "record=hidden" in lines("persist") and {"record=hidden", "persisted=seen"} <= set(lines("persist_dot"))
+                   and f"{h}/apps/org.rouge.Test/data/.fg-persist/f" in lines("persist_at")
+                   and "record=seen" not in out("persist") + out("persist_dot"),
+        "renamed": new_run == ["d", "c", "d", f"data={h}/apps/org.rouge.Test.New/data"]
+                   and "cache 256" in ren.get("folders", ""),
+        "cleaning": kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
+                    and out("timer").strip() == "active",
+        "sign-in": (fo.get("cycle") or {}).get("ok") is True and kept | tmp_gone <= set(lines("after_cycle"))
+                   and subvols(out("after_cycle_state")),
+    }
+
+
 def part_fp():
     """F1 to F3 and F5 to F7 (F4, a real Flathub install, is later): the
     session's variables, an install from a small signed repository made in
@@ -1604,7 +1641,7 @@ def part_fp():
     h = "/home/u1"
     want = {"XDG_CONFIG_HOME": f"{h}/config/xdg/config", "XDG_DATA_HOME": f"{h}/config/xdg/data",
             "XDG_STATE_HOME": f"{h}/config/xdg/state", "XDG_CACHE_HOME": f"{h}/config/cache",
-            "FLATPAK_USER_DIR": f"{h}/config/flatpak", "FLATPAK_APP_DATA_DIR": f"{h}/apps/{{id}}/data",
+            "FLATPAK_USER_DIR": f"{h}/config/flatpak", "FLATPAK_APP_DATA_DIR": f"{h}/apps/{{id}}",
             "GNUPGHOME": f"{h}/config/xdg/data/gnupg", "HISTFILE": f"{h}/config/xdg/state/bash/history"}
 
     # F1: the session.
@@ -1630,7 +1667,7 @@ def part_fp():
     record("F1", "A signed-in user's session has the folder's variables, a bus, and Flathub; the policy is in place before it",
            "the user's systemd manager (sign-in through the service) and a PAM session of rouge-signin both have "
            "XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME under config/xdg, XDG_CACHE_HOME=config/cache, "
-           "FLATPAK_USER_DIR=config/flatpak and FLATPAK_APP_DATA_DIR=apps/{id}/data (spec 04 section 9.3); "
+           "FLATPAK_USER_DIR=config/flatpak and FLATPAK_APP_DATA_DIR=apps/{id} (spec 04 section 9.3); "
            "the manager also has XDG_RUNTIME_DIR, the session bus, and the installation's exports first on "
            "XDG_DATA_DIRS (Flatpak's generator ran after ours); config/flatpak and config/cache are subvolumes "
            "(inode 256) owned by the user, 0700; the user's installation has the flathub remote with its key, from "
@@ -1719,13 +1756,17 @@ def part_fp():
     inside = kv_lines(ru.get("run", [1, ""])[1])
     perms = ru.get("permissions", [1, ""])[1]
     run_ok = ru.get("run", [1])[0] == 0 and "hello from org.rouge.Test" in ru.get("hello", [1, ""])[1]
-    data_ok = (inside.get("XDG_DATA_HOME") == [f"{h}/apps/org.rouge.Test/data/data"] and inside.get("wrote_data") == ["yes"]
+    ap = f"{h}/apps/org.rouge.Test"
+    data_ok = (all(inside.get(k) == [f"{ap}/{v}"] for k, v in
+                   (("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config"),
+                    ("XDG_STATE_HOME", ".local/state"), ("TMPDIR", "tmp")))
+               and set(inside.get("app_entry", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox"} and inside.get("wrote_data") == ["yes"]
                and "u1 " in ru.get("data_on_host", "") and "from-the-app" in ru.get("data_on_host", ""))
     seen = set(inside.get("visible", []))
     hidden = set(inside.get("hidden", []))
     reach_ok = (inside.get("wrote_user") == ["yes"] and {f"{h}/user", f"{h}/apps/org.rouge.Test/data"} <= seen
                 and seen <= {f"{h}/user", f"{h}/apps/org.rouge.Test/data", f"{h}/config"}
-                and {f"{h}/config/xdg", f"{h}/apps/org.rouge.Test/app.toml", f"{h}/apps/fg-other-app", f"{h}/.var"} <= hidden
+                and {f"{h}/config/xdg", f"{ap}/app.toml", f"{ap}/.ld.so", f"{h}/apps/fg-other-app", f"{h}/.var"} <= hidden
                 and not inside.get("config_file") and inside.get("apps_entry") == [f"{h}/apps/org.rouge.Test"]
                 and granted_filesystems(perms) == ["~/user"])
     root_ok = ru.get("root_after") == ["apps", "config", "user"]
@@ -1746,13 +1787,14 @@ def part_fp():
     dd_all = (dd.get("all") or [1, ""])[1]
     dd_ok = (dd.get("one", [1])[0] == 0 and dd.get("greedy_folder_left") is False
              and dd.get("all", [1])[0] == 0 and "No app data to delete" in dd.get("again", [1, ""])[1]
-             and {"./org.rouge.Gone", "./org.rouge.Gone/app.toml", "./fg-no-data/keep", "./fg-other-app/secret",
+             and {"./fg-no-data/keep", "./fg-other-app/secret",
                   "./notes/data/n", "./my notes/data", "./org.rouge.Linked/data"} <= after
              and "notes" not in dd_all and "Linked" not in dd_all and dd.get("linked_target", "").strip() == "l"
-             and "./org.rouge.Gone/data" not in after and not any("Greedy" in a for a in after))
-    record("F3", "The app runs under the folder's read-only root, keeps its data in apps/<id>/data, reaches only ~/user",
-           "with our patched Flatpak (D108): the app runs; its XDG_DATA_HOME is apps/org.rouge.Test/data/data and "
-           "what it writes there lands in the folder, owned by the user; the system's global override, in the "
+             and "./org.rouge.Gone" not in after and not any("Greedy" in a for a in after))
+    record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user",
+           "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
+           "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "
+           "what it writes lands in the folder, owned by the user; the system's global override, in the "
            "system installation, applies to the user's installation: the app asked for the whole home folder and "
            "gets only ~/user (writable), its own data folder, and none of config/xdg, its app.toml, another app's "
            "folder or ~/.var (config/ appears only as the empty path to Flatpak's own hidden installation, with no "
@@ -1760,8 +1802,7 @@ def part_fp():
            "leaves no file that names it (empty directories of the OSTree repository are listed); every malformed "
            "FLATPAK_APP_DATA_DIR (an empty, . or .. component, a trailing slash, {id} twice, inside a component, "
            "first or missing, a relative path) is refused with a warning and the run fails without making anything; "
-           "flatpak uninstall --delete-data removes an app's data folder and the app's folder it leaves empty, keeps "
-           "a folder that holds the app's record, skips entries of apps/ with no data folder, lists none of a name "
+           "flatpak uninstall --delete-data removes an app's whole folder, its record included, skips entries of apps/ with no data folder, lists none of a name "
            "that is not an app ID (apps/notes/data a directory, apps/my notes/data a file) or an app ID whose data "
            "path is a link (the link's target untouched), and finds nothing the second time; with the second patch, "
            "GNUPGHOME, HISTFILE, PYTHON_HISTORY and SQLITE_HISTORY, set in the session, are unset inside the "
@@ -1778,15 +1819,15 @@ def part_fp():
     gin = kv_lines(g.get("run", [1, ""])[1])
     gperms = g.get("permissions", [1, ""])[1]
     reached = gin.get("reached", [])
-    gd = f"{h}/apps/org.rouge.Test.Greedy/data"
+    gd = f"{h}/apps/org.rouge.Test.Greedy"
     policy_ok = (g.get("run", [1])[0] == 0 and not reached and len(gin.get("hidden", [])) == 10
                  and set(gin.get("visible", [])) == {f"{h}/user", f"{gd}/data"} and gin.get("wrote_user") == ["yes"]
                  and granted_filesystems(gperms) == ["~/user"])
     spawned = g.get("spawned", "")
     spawn_ok = (gin.get("gdbus") != ["absent"]
-                and f"fg-spawn-plain: XDG_DATA_HOME={gd}/data" in spawned
-                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S", spawned) is not None
-                and "fg-spawn-sandbox: XDG_DATA_HOME=" in spawned)
+                and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
+                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
+                and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset sandbox=yes$", spawned, re.M) is not None)
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
     record("F5", "An app that asks for every kind of file access gets only ~/user and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
@@ -1794,7 +1835,9 @@ def part_fp():
            "config/xdg/config, data and state, another app's data folder, this folder's other app's data folder, "
            "/var/lib, /etc), sees ~/user (and writes there) and its own data folder, and flatpak info shows ~/user "
            "as its only granted filesystem; three sub-sandboxes started through the Flatpak portal (plain, "
-           "clear-env, and --sandbox with a folder exposed) start and write where the layout says (each start "
+           "clear-env, and --sandbox with a folder exposed, which is given neither the app's data folder nor a TMPDIR) "
+           "start and write where the layout says, and the third alone is a --sandbox one by Flatpak's own record in "
+           "it (/.flatpak-info) (each start "
            "fails if the layout is lost: the default ~/.var/app cannot be made); what the app gets of the session "
            "bus, Flatpak's bus name and devices, which the policy does not cover yet, is recorded, not judged",
            policy_ok and spawn_ok,
@@ -1878,6 +1921,21 @@ def part_fp():
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
            f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F12: each app's folders (patch 0005).
+    fo = r.get("folders", {})
+    f12 = judge_folders(fo, h)
+    record("F12", "Each app has its data, cache and temporary folders; a snapshot leaves out the last two",
+           "two apps, each in apps/<id>: data, cache, tmp, config, .local/state and sandbox are each a mount of their own "
+           "inside, the person's, 0700; cache and tmp are subvolumes (inode 256); /var/tmp is tmp; a second start finds "
+           "what the first left, cache included, and neither app sees the other's folder. A snapshot of apps holds the "
+           "record, the data, the configuration and the state, and none of the files in cache and tmp; a start with the "
+           "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start. "
+           "--persist keeps its folders in data, and --persist=. does not show the record. An app its maker renamed "
+           "finds its data and cache under the new name, and the old path leads there. tmp keeps young files at the "
+           "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
+           "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",
+           all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
 
     # F11: an app without a scope of its own does not start (patch 0004).
     sc = r.get("scope", {})

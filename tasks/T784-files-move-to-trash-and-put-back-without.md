@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:56Z
+updated: 2026-12-23T13:54Z
 parent: T723
 ---
 
@@ -46,3 +46,8 @@ Two items can have identical names. An occupied name, a changed original folder 
   - Written in the worktree, not pushed while the run goes: moveToTrash takes the item's identity and answers otherItem for another one under its name. Nothing changes without it.
   - The coordinator is asked whether it belongs to this task; my advice is yes.
 - 2026-12-23T12:56Z The coordinator agreed that the expected item belongs to this task (a message between agents). It is written with its sentence in the README about what it does not hold, and is pushed once the running hosted run is read; that head then gets a run of its own.
+- 2026-12-23T13:17Z Hosted run 51335576383 at b6118c59c: the Trash's checks pass on macOS, on ext4 and on btrfs, in arm64. The run failed on the identity on btrfs only (T794).
+  - Head 6105c48f8 pushed: the expected item (answer otherItem), the btrfs repair, main merged. It waits for the coordinator's hosted run.
+- 2026-12-23T13:54Z Hosted run 51341823495 at 6105c48f8 (kit/t784-trash) is read on arm64 and macOS; its x86_64 half is still running.
+  - On btrfs and on ext4: 66 of 66 checks each, and an item keeps its identity when the volume is mounted again. exFAT and FAT answer unavailable, as meant.
+  - The package's tests: 49 of 49 on Linux; on macOS 46 pass and 3 are skipped (Linux only).
