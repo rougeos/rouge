@@ -151,6 +151,20 @@ const TELLS = [
   "Ångström · Çà et là · Größe · Ñandú · Ελληνικά · Кириллица",
 ];
 
+// A line in Korean and one in Thai with digits and punctuation, to see which font draws the
+// characters Inter has inside them: the fallback order, then each fallback alone, then Inter.
+const RUN_LINES = [
+  "회의는 2026년 12월 23일 10:45에 시작합니다 (3층, 회의실 B).",
+  "ประชุมวันที่ 23 ธันวาคม 2026 เวลา 10:45 น. (ห้อง B)",
+];
+
+const RUN_FAMILIES = [
+  { name: "Order: Inter, Inter Thai, Pretendard", family: "Inter Variable, Inter Thai Looped, Pretendard Variable" },
+  { name: "Pretendard alone", family: "Pretendard Variable" },
+  { name: "Inter Thai alone", family: "Inter Thai Looped" },
+  { name: "Inter alone (the window's)", family: undefined },
+];
+
 //
 // Props.
 //
@@ -317,6 +331,11 @@ const Tabular = tiwi(Sample)`
   tabular-nums
 `;
 
+const Runs = tiwi(Column)`
+  gap-2
+  p-6
+`;
+
 //
 // Component.
 //
@@ -434,6 +453,18 @@ const Specimens: FC<SpecimenProps> = props => {
   );
 };
 
+/** Which font draws the digits and punctuation inside a Korean or a Thai line. */
+const FallbackRuns: FC = () => (
+  <Runs>
+    {RUN_FAMILIES.map((f) => (
+      <Column key={f.name} style={f.family ? { family: f.family } : undefined}>
+        <ColumnTitle>{f.name}</ColumnTitle>
+        {RUN_LINES.map((line) => <Sample key={line} $size="xl">{line}</Sample>)}
+      </Column>
+    ))}
+  </Runs>
+);
+
 const FontCompare: FC<FontCompareProps> = props => {
   const { defaultMode, part } = props;
   const [mode, setMode] = useState<Mode>(defaultMode);
@@ -481,3 +512,4 @@ export const InterScreens = entry(`${TITLE}, Inter only, screens`, () => <FontCo
 export const InterType = entry(`${TITLE}, Inter only, type`, () => <FontCompare defaultMode="inter" part="type" />, HIDDEN);
 export const NotoScreens = entry(`${TITLE}, Noto Sans only, screens`, () => <FontCompare defaultMode="noto" part="screens" />, HIDDEN);
 export const NotoType = entry(`${TITLE}, Noto Sans only, type`, () => <FontCompare defaultMode="noto" part="type" />, HIDDEN);
+export const FallbackRunsEntry = entry(`${TITLE}, fallback runs`, () => <FallbackRuns />, HIDDEN);

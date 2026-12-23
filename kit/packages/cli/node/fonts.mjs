@@ -6,7 +6,7 @@
 //   node packages/cli/node/fonts.mjs check      exit 1, naming the files, if one is missing
 //   node packages/cli/node/fonts.mjs describe   one line: the fonts in use, file and short hash
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,9 +25,11 @@ export function fontsOf(role) {
   // in the checkout's build/t251/fonts, registered after Inter so that Inter stays the window's
   // interface font and Noto Sans can be named by the preview's entry. Added to a list the
   // environment gives too: a preview opened from the Tasks app inherits that app's list.
-  const preview = resolve(here, "../../../../build/t251/fonts/NotoSans[wght].ttf");
-  const wantsPreview = role === "KIT_FONT_INTERFACE" && existsSync(preview) && !files.some((p) => p.includes("NotoSans"));
-  return wantsPreview ? [...files, preview] : files;
+  // Every font file there is registered the same way (Noto Sans, and the fallbacks compared).
+  const dir = resolve(here, "../../../../build/t251/fonts");
+  if (role !== "KIT_FONT_INTERFACE" || !existsSync(dir)) return files;
+  const preview = readdirSync(dir).filter((f) => f.endsWith(".ttf")).sort().map((f) => resolve(dir, f));
+  return [...files, ...preview.filter((p) => !files.includes(p))];
 }
 
 /** Our font files that are missing, for the roles the environment does not set. */
