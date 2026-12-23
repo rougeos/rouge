@@ -134,9 +134,12 @@ const App: FC = () => {
   return (
     <Page>
       <Top>
-        <Button testID="behind" onPress={() => setPresses(presses + 1)}>Behind</Button>
+        {/* Behind is pressed for real, so it comes after the buttons the checks press only through
+            the inspect interface: on macOS, a window without its title bar keeps its own three
+            buttons over this row's start. */}
         <Button testID="longer" onPress={() => setTimeout(() => setIsLong(!isLong), LONGER_AFTER_MS)}>Longer</Button>
         <Button testID="wider" onPress={() => setTimeout(() => setIsWide(!isWide), WIDER_AFTER_MS)}>Wider</Button>
+        <Button testID="behind" onPress={() => setPresses(presses + 1)}>Behind</Button>
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
       </Top>

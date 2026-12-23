@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:31Z
+updated: 2026-12-23T07:11Z
 ---
 
 ## Goal
@@ -66,3 +66,7 @@ The Mac coordinator wants to put this in the same kernel revision as the rebase 
   - Left: the image's file that sets the user id, the check that refuses a mismatch, and the laptop's test
 - 2026-12-23T06:31Z checked: The ways to keep everyone but the protection service out are written with their costs: the driver's newer interface (which asks the service for a broad capability), a narrow check in our kernel fork, or the lease ending with the descriptor that took it
 - 2026-12-23T06:31Z checked: One is chosen, by the owner if it changes what privilege a service holds or what our kernel fork carries, and recorded as a decision
+- 2026-12-23T07:00Z Coordinator: the kernel push is cleared (42 commits up to 066e2f26b595). The two new commits are read whole. The 40 carried ones were compared with the published set: the changed lines are the same in all of them, two of them being file renames rebuilt to compare. To go to a new branch and a new tag, never forced
+  - Next: the pin in the Mac variant with the module's setting and its check. The protection service stays off until both outside readings are done
+- 2026-12-23T07:09Z Coordinator: the protection service's newer mode was stopped at my reading (T600): the kernel's check says who may unlock, and it cannot know whether that service protects anything. So the service is switched on only when it limits the sound itself and the soak has passed
+- 2026-12-23T07:11Z Coordinator: the check that ties the kernel module's user number to the register of service users is written (service-check, 8 cases, the Mac variant's own files pass); it lands with the next merge

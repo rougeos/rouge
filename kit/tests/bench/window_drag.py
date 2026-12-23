@@ -17,14 +17,13 @@ import argparse, json, os, statistics, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, SESSION, bar_grab, find, pointer, window_rect, loadavg  # noqa: E402
+from kitapp import App, bar_grab, find, pointer, window_rect, loadavg, send_input  # noqa: E402
 
 FRAME = 1000 / 60
 
 
 def raw(*cmd):
-    with open(os.path.join(SESSION, "vinput"), "w") as f:
-        f.write(" ".join(str(c) for c in cmd) + "\n")
+    send_input(" ".join(str(c) for c in cmd) + "\n")
 
 
 def main():

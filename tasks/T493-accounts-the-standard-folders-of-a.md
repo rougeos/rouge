@@ -1,13 +1,11 @@
 ---
 id: T493
 title: Accounts: the standard folders of a person (documents, downloads and so on) exist and are named in one place
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T05:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T07:23Z
 ---
 
 ## Goal
@@ -45,9 +43,13 @@ One thing this does not change: Home itself is the folder named user on disk and
 3. Those two, plus Videos
 4. Keep lowercase on disk: documents, downloads
 
+## Answer
+
+- 2026-12-23T06:44Z option 2: Those two, plus Projects for code
+
 ## Done when
 
-- [ ] The owner has confirmed the list of folders and their names on disk
+- [x] The owner has confirmed the list of folders and their names on disk
 - [ ] A new account has them at first sign-in, and user-dirs.dirs names them, on both architectures, in the accounts tests
 - [ ] Files and a GTK or Qt file dialog show the same folders
 
@@ -57,3 +59,17 @@ One thing this does not change: Home itself is the folder named user on disk and
 - 2026-12-22T14:45Z reworded: Which standard folders does a new account get under its Home, and how are they named on disk? Today a new account's Home is empty: the base makes no Documents or Downloads folder, and nothing tells apps where they are. The Files app is being built now and needs the list. Changed since I first asked: in the Files task (T484) you said 'Also, no need for Pictures/Music folders for now. It's getting rarer that people manage these by hand.' So the list below is shorter. I have applied the same reasoning to Videos; say if you want it kept. What I propose, for you to confirm or change: - Two folders: documents and downloads. - Names on disk are fixed, lowercase and English, and never change with the language. The name a person sees (Documents, Dokumente) is translated by the desktop. - Made by the account service when the account is created, so they exist at first sign-in. - Not made: pictures, music, videos (your words above), a desktop folder (unless the desktop is to show files on its background), templates and public. - An app that asks the system where pictures, music or videos go is told Home itself, which is what the standard does when such a folder is not set. Nothing is created behind the person's back. Open either way: a folder for code (projects), which dev environments would use by default. (1: Two, lowercase: documents, downloads (Recommended); 2: Those two, plus videos; 3: Those two, plus projects for code; 4: Capitalized on disk, as on macOS and most Linux systems)
 - 2026-12-23T05:06Z answered: Why are you proposing lowercased? Wouldn't that result in some confusion from English speakers to have just a capitalization diff between what they see and what's on disk?
 - 2026-12-23T05:07Z asked: Standard folders: you are right about the case, and I change my proposal to capitalized names. Which folders does a new account get? Your question: 'Why are you proposing lowercased? Wouldn't that result in some confusion from English speakers to have just a capitalization diff between what they see and what's on disk?' Why I proposed lowercase: no strong reason. The home layout's spec was written from your first sketch, where every folder beside apps and config was lowercase (documents, downloads), and I carried that into this question without weighing it. The only arguments for it are that it matches its neighbours on disk (user, apps, config) and is quicker to type in a terminal. Why your objection wins: - In English the name shown and the name on disk would differ by one capital letter, and the disk tells the two apart: a person who types 'cd Documents' after seeing Documents in Files gets 'no such folder'. - Capitalized is what macOS, Windows and every Linux desktop use, so it is what people, guides and other apps expect. - With Documents on disk, an English speaker sees exactly what is there. Other languages see a translation either way. What stays as proposed: - The names on disk are fixed and English, and never change with the language; the desktop translates what is shown. - The account service makes them when the account is created. - Not made: Pictures, Music, Videos (your words on the Files task), a desktop folder, Templates, Public. An app that asks where pictures go is told Home itself. One thing this does not change: Home itself is the folder named user on disk and shown as Home. That difference already exists, and only people who use a terminal see it. (1: Documents and Downloads, capitalized (Recommended); 2: Those two, plus Projects for code; 3: Those two, plus Videos; 4: Keep lowercase on disk: documents, downloads)
+- 2026-12-23T06:44Z answered: option 2 (Those two, plus Projects for code)
+- 2026-12-23T06:48Z checked: The owner has confirmed the list of folders and their names on disk
+- 2026-12-23T06:48Z Coordinator: the owner chose Documents, Downloads and Projects, capitalized. Recorded as D407; specs 03 and 04 follow. Next: the account service makes them at an account's creation and writes user-dirs.dirs
+- 2026-12-23T06:49Z started
+- 2026-12-23T06:49Z Coordinator: started with an agent, on one branch with T657 (base/person-folders)
+- 2026-12-23T07:06Z Written, being compiled: the three folders and user-dirs.dirs in the step that lays out a new account's folder, with a new check O30.
+  - Found in the sources at the image's versions: xdg-user-dirs 0.20 does have a projects entry (XDG_PROJECTS_DIR), GLib 2.88.3 does not read it. GLib takes a value of $HOME/user as an ordinary folder.
+  - Also: Flatpak gives user-dirs.dirs to an app only when the app keeps an xdg- or home permission, which our override removes, so by its source a sandboxed app is not told where Documents is. The accounts tests now record that.
+- 2026-12-23T07:08Z The Mac is overloaded: the cargo test already compiling is left to finish, and after it only targeted tests here. The full suite and the image go to the branch's Actions run.
+- 2026-12-23T07:12Z Pushed to base/person-folders with T657: base run 51273430730 (the image, the accounts tests and the graphics group only; the full run comes after it).
+  - Here, targeted tests only: the new folder's test passes on real LUKS and btrfs in the build machine, and so does its neighbour that closes a held folder.
+  - The full cargo test that was already compiling ended with 82 passed and 37 failed. The two failures looked at come from the machine: it has an account with ID 1000, which the tests' records use. The image's build runs the same suite.
+- 2026-12-23T07:23Z Both outside reviews' changes are in and pushed: Templates and Public are written as disabled ($HOME/), and the stage's chmod fails closed, with a check that the stage is a directory, root's, 0700.
+  - The two tests this touches pass here; the push replaces run 51273430730. Nothing in our session starts autostart entries, so xdg-user-dirs' entry does not run; the preset says so.

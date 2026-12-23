@@ -43,6 +43,12 @@ export interface TemplateListProps<T extends object> {
   /** Follows its end, as a conversation does: opens at its end, and while it is there, records
    *  added at the end stay in view in the frame that draws them; scrolled away, it stays put. */
   readonly shouldFollowEnd?: boolean;
+  /** The rows in view changed: their indexes in `items`, `last` exclusive, a row partly in view
+   *  included. Worked out from `rowHeight` alone, so it is off by what a padding above the rows
+   *  or rows of other heights move. Called when the indexes change (opening, scrolling, a change
+   *  of the list's height), at most once a frame, never twice in a row with the same ones; not
+   *  when only the items under them change. */
+  readonly onVisibleRange?: (first: number, last: number) => void;
 }
 
 //
@@ -50,7 +56,7 @@ export interface TemplateListProps<T extends object> {
 //
 
 function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
-  const { items, keyField, rowHeight, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd } = props;
+  const { items, keyField, rowHeight, row, className, style, testID, hasScrollBar, listRef, initialScroll, shouldFollowEnd, onVisibleRange } = props;
   // Made once, at the first render; an error names what the template cannot express.
   const cap = useRef<Captured | null>(null);
   cap.current ??= capture(row as (r: unknown) => ReactNode, toWire);
@@ -71,7 +77,7 @@ function TemplateListBody<T extends object>(props: TemplateListProps<T>) {
   }, [byKey]);
   return (
     <tlist ref={listRef} template={cap.current.root} keyField={keyField} items={items} estimate={rowHeight}
-      onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} />
+      onRowAction={onRowAction} testID={testID} className={className} style={style} scrollBar={hasScrollBar} initialScroll={initialScroll} followEnd={shouldFollowEnd} onRange={onVisibleRange} />
   );
 }
 

@@ -8,7 +8,8 @@
 # runner itself: its artifact's name starts kit-renderer-macos-.
 #
 #   kit/tests/ci/renderer.sh key            # prints the artifact's name
-#   kit/tests/ci/renderer.sh find KEY       # prints the newest run id that has it (main or this branch)
+#   kit/tests/ci/renderer.sh find KEY       # prints the newest run id that has it (main or this branch, of this
+#                                           # repository's own runs)
 #   kit/tests/ci/renderer.sh unpack DIR     # DIR holds renderer.tar.zst
 #   kit/tests/ci/renderer.sh pack DIR       # writes DIR/renderer.tar.zst
 #
@@ -28,7 +29,9 @@ find)
   key=$2
   branch=${GITHUB_REF_NAME:-main}
   gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$key&per_page=50" \
-    --jq "[.artifacts[] | select(.expired == false and (.workflow_run.head_branch == \"main\" or .workflow_run.head_branch == \"$branch\"))]
+    --jq "[.artifacts[] | select(.expired == false
+            and .workflow_run.repository_id != null and .workflow_run.head_repository_id == .workflow_run.repository_id
+            and (.workflow_run.head_branch == \"main\" or .workflow_run.head_branch == \"$branch\"))]
           | sort_by(.created_at) | last | .workflow_run.id // empty"
   ;;
 unpack)

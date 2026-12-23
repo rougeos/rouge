@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T06:31Z
+updated: 2026-12-23T07:31Z
 ---
 
 ## Goal
@@ -127,3 +127,58 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
   - Stage 2, next: the elements that build the framework's extension and a first app into a repository, the source added to each account with checking on and no key, and an image test that installs, updates and refuses with TEST keys.
   - Not settled and asked only when a real publication is near: where the second private key lives, who makes the keys and the storage
 - 2026-12-23T06:31Z checked: Where it is served from (an OCI remote on our registry or an ostree repository), how it is signed and with which key, and how an installed machine trusts it: proposed to the owner, with the name
+- 2026-12-23T06:34Z started
+- 2026-12-23T06:34Z Coordinator: stage 2 started with an agent: the framework's extension and a test app built into a local repository, the source added to an account with checking on and no key of its own, the image's test with throwaway keys, and the publishing steps written and tried against a local folder only. No real key, no address, no publishing workflow
+- 2026-12-23T06:34Z Stage 2 agent: started, on the work branch base/app-delivery from main (897fa028c). The test app is the sample that kit's T244 template command makes, as the coordinator asks.
+- 2026-12-23T06:38Z Stage 2 agent: the design, before building it.
+  - Names. The extension: com.rougeos.Platform.Kit (proposed). As org.freedesktop.Platform.GL is a piece of that platform, this is a piece of ours, and com.rougeos.<Name> stays for apps, so no app can ever be called what the framework is called.
+  - Its branch is the commit the framework was built from, then the platform's: <12 hex>-26.08. That is the rule the desktop's coordinator gave (each framework release its own branch until an interface number exists), and the elements read it from the module's own source-commit, so moving the pin needs nothing by hand.
+  - Elements, in os/elements/delivery/, plain manual elements with no new plugin (the community repository plugin is LGPL and not needed):
+  - framework.bst: Node, libcares, the native module, its fonts and word lists, the bundled launcher, their licences, copied from the image's own artifacts and compared byte for byte; plus one small start script.
+  - test-app.bst: the app that kit's create command makes from the template, as com.rougeos.test.Sample, built from its declaration.
+  - repo.bst: both exported into one repository with the image's own Flatpak, not signed, fixed timestamps.
+  - What builds when. No image depends on them. They are one more target of the image job's build command and are kept in our elements' cache entry, so they are built again only when the framework's pin or their own files change. The cost in a run that changes neither is to be measured.
+  - The source in an account. The image will describe it in /usr/share/rouge/flatpak/sources/<name>.source (address and title, no key; the folder is empty for now). It is added by ostree's own command in one write, with both checks on.
+  - Not by flatpak remote-add: read in its source, it writes the address first and the checks second, and a crash between the two leaves the summary's check off.
+  - At every sign-in the script reads our source back and puts right: a check that is off, another address, a key file of the account's own. If it still cannot be read as checked, the source is removed.
+  - The test. New tests DL1 to DL3 in the integrity group memory, the shortest (10.8 min in run 51251845661), in one start of the TEST image, with the repository on a read-only disk and TEST keys made in the machine. The platform is a stand-in made from the machine's own libraries, under the stock platform's name; the real one is tried once by hand.
+  - Publishing. A script that signs a built repository into a folder; the test in the machine uses it, so it is run on every test. No workflow.
+  - No choice of the owner's is in this but the extension's name, which is easy to change until something is published.
+- 2026-12-23T06:43Z Stage 2 agent: the coordinator's three points taken in.
+  - The framework's element also writes framework.json (extension, branch, platform, directory, libraries, start, app_branch), so its names are written once and the packaging command reads them. My own writer of an app's files is a stand-in until that command exists.
+  - os/docs/app-delivery.md will say that branches named by commit are only good until T427 gives the framework an interface number, and that this comes before the first real publication.
+  - To be run in my VM and told to the packaging agent: a second start of the sandboxed app while its window is open, and an app whose only icon is an SVG.
+- 2026-12-23T07:00Z Stage 2 agent: first push of base/app-delivery (368f1e16b and the trigger commit): the elements, our source in the sign-in's script, os/tools/app-publish, the tests DL1 to DL3. A run of the image jobs alone, for both architectures, builds the elements; the scripts are tried in a VM meanwhile.
+- 2026-12-23T07:00Z Stage 2 agent: answered the packaging agent with what I have: the second start and the SVG icon are not tried yet.
+  - Waiting on two things now: the disk of my VM (the image is signed, its installation comes next), and run 51271050809, which builds the elements. The load of delivery/repo.bst seen earlier was only a check that the elements are valid; it has ended.
+  - Next, in order: the SVG icon in the VM, the sign-in script and app-publish there, then the app from the run (its second start), then the packaging command as a trial in my scratch folder.
+- 2026-12-23T07:02Z Stage 2 agent: two of the packaging agent's questions answered, in a container of the aarch64 TEST image of run 51251845661 (Flatpak 1.18.6), and sent to it.
+  - An app whose only icon is an SVG passes Flatpak's icon check, with and without the check's own sandbox: the image reads SVG through glycin. An oblong SVG and a file that is no image are refused, as they should be.
+  - The packaging command (2a1f19fba) on my sample: ends well, and the image's Flatpak exports its folder unchanged (292.0 kB, rc 0, fsck clean, the placeholder icon accepted). That it starts is not shown yet.
+  - A gap: Flatpak builds a source's catalogue from files/share/app-info, which nothing writes yet, so the catalogue lists no app (installing works; a store would have no name, icon or description to show). Told to the packaging agent.
+  - Still open: the second start of the sandboxed app. Waiting on my VM's disk (being installed, slowly) and on run 51271050809.
+- 2026-12-23T07:03Z Coordinator: the store's catalogue entry and icons are a task of their own, T669, after stage 2. The packaging command's folder goes through the image's own build-export unchanged, icon included (T656)
+- 2026-12-23T07:06Z Stage 2 agent: tried in a container of the TEST image, before any VM.
+  - app-publish: a first publication, an update, a second key change with nothing new (every commit gets the new signature), pruning, and the copy to a folder with the list last all work. It stops on one key, on no previous state, on a damaged object, and on a state with no signature.
+  - The sign-in's script: adds our source checked and with no key; puts right both checks unset or off, and keeps a source disabled if the person disabled it; refuses a .flatpakrepo with no key.
+  - os/docs/app-delivery.md is written, with the interface number (T427) as a condition of the first publication.
+  - Waiting on my VM's disk (at its installation) and run 51271050809.
+- 2026-12-23T07:07Z Stage 2 agent: the Mac is overloaded, so on the coordinator's word I start no second image, no local BuildStream build and no other heavy job. The one VM disk being installed is finished and used for DL1 to DL3; every build goes to the Actions run.
+- 2026-12-23T07:18Z Stage 2 agent: in the VM, the three phases of the test run.
+  - The sample written by the packaging command (2a1f19fba) installs from our signed source, with the key only in the stood-in image folder, and opens its window in the session. The framework there was the image's own older one, and the platform a stand-in made of the machine's libraries.
+  - A second start while the window is open: exit code 1, no second window, and one line: 'kit-react start: com.rougeos.test.Sample is held on the session bus by a process that could not be read: nothing was sent to it'. So a click on an app that is open does nothing. Sent to the packaging agent.
+  - Updates: new key taken, withdrawn key refused (also when only the list is signed with the good key), rollback taken.
+  - The source: the faults are put right; 24 kills of the script left it absent 5 times, checked 19, unchecked 0.
+  - Found and fixed in app-publish: without the key folder named, ostree added the same signature again at each publication.
+- 2026-12-23T07:20Z Stage 2 agent: a correction. My last entry said app-publish no longer adds the same signature twice; that was not so when I wrote it, and the new check in the test showed it. The first fix (naming the key folder) did nothing: ostree does not read GnuPG's own key store when it looks for signatures.
+  - It is fixed now: app-publish looks for the signature itself, and after publishing the same version twice each of the five newest commits has its two signatures, once each.
+  - All four phases then passed again in the VM from a clean start: setup 27 s, install 8 s, update 47 s, repair 11 s (measured on the loaded Mac, aarch64).
+- 2026-12-23T07:25Z Stage 2 agent: the elements built on both architectures at the first run (51271050809): framework 7 s, test app 8 s, repository 18 s on x86_64; 4, 5 and 12 s on aarch64. The repository is 54.5 MB packed on x86_64, 51.1 MB on aarch64.
+  - All four phases passed again in the VM with that repository, this time the framework and the app of one commit.
+  - Tried once by hand on the stock Freedesktop Platform from Flathub (aarch64): the app starts and draws its window, with libcares from the extension. A second start gives the same one line and exit code 1.
+  - Main is merged into the branch, the test app is at the framework's new pin (96c357391872), and a full run is on its way: 51275626677. The VM is stopped; its images in the build machine are removed.
+  - Waiting on that run only.
+- 2026-12-23T07:31Z Stage 2 agent: the coordinator read the whole branch at e522402bd and asked for one change, to DL3: it is made and committed on my side, not pushed, so that the full run 51275626677 goes on.
+  - The test now times the script's whole run in the machine and spreads the 24 kills from its start to 120 % of that. In my VM the run took 85 ms; 13 kills left the source absent, 11 checked, none unchecked. With the old fixed times most kills came after the script had ended.
+  - One more fix to the same test: it looked for key files in the whole installation and tripped on a file inside the stock platform; it now looks in the one folder where such a key would be used.
+  - Waiting on the full run only. Then a push that names DL1 alone.
