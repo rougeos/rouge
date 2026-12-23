@@ -1336,10 +1336,30 @@ def materials_checks(a):
         end = place("messages")
     settle()
     drawn = a.inspect.call("lists", record=False).get("drawn", [])
-    xs = [f["nodes"]["mat-desk-messages"]["rect"][0] for f in drawn if "mat-desk-messages" in f.get("nodes", {})]
-    back = [(p, q) for p, q in zip(xs, xs[1:]) if q > p + 0.01]
-    check("materials.follow-press-again", len(xs) > 5 and not back and end[0] == start[0] - 210 and end[1] == start[1],
-          {"start": start, "end": end, "frames": len(xs), "back": back[:5]})
+    shown = [(f["at"], f["nodes"]["mat-desk-messages"]["rect"][0]) for f in drawn if "mat-desk-messages" in f.get("nodes", {})]
+    back = [(p, q) for (_, p), (_, q) in zip(shown, shown[1:]) if q > p + 0.01]
+    # As in follow-first-frame, over both presses: each frame shows at least the travel of every
+    # input handled before it began.
+    inputs = a.inspect.call("drags").get("inputs", [])[-39:]
+    phases = [m.get("phase") for m in inputs]
+    travel, handled = 0, []
+    for m in inputs:
+        travel += 6 if m.get("phase") == "move" else 0
+        handled.append((m["input"] + m["ui"], travel))
+    behind = []
+    for at, x in shown:
+        due = [t for (w, t) in handled if w < at - 5]
+        if due and start[0] - x < due[-1] - 0.01:
+            behind.append([round(start[0] - x, 1), due[-1]])
+    check("materials.follow-press-again",
+          phases == ["down"] + ["move"] * 20 + ["up", "down"] + ["move"] * 15 + ["up"] and len(shown) > 5 and not back and not behind
+          and end[0] == start[0] - 210 and end[1] == start[1],
+          {"start": start, "end": end, "inputs": len(inputs), "back": back[:5], "behind": behind[:5], "shown": [round(start[0] - x) for _, x in shown]})
+    # Back where it was, clear of the rows of Files that the checks after this one press.
+    drag("messages", (210, 0))
+    until = time.time() + 5
+    while time.time() < until and place("messages") != start:
+        time.sleep(0.1)
     # An app that places the window elsewhere than the declaration said: `test-loose` drops the
     # declared limit below the menu bar, which the app still keeps. Dragged up past the bar, the
     # window ends where the app put it, and no frame shows it going back along x.
