@@ -280,9 +280,10 @@ try:
     gamma.quit()
     out.drain()
 
-    # Text of any length, cut; control characters become a space or go; nothing left is null.
-    beta.tell({"title": "x" * 10_000, "artist": ["\u202e\u2066"], "identity": "B\u0000e\nt\u0085a\u2028!"})
-    v, _ = until_value(out, lambda v: v["title"] and v["title"].startswith("x"))
+    # Text of any length, cut; control characters become a space or go; nothing left is null. (No
+    # NUL: the bus refuses a string that holds one, and ends the connection that sent it.)
+    beta.tell({"title": "x" * 10_000, "artist": ["\u202e\u2066"], "identity": "B\u0001e\nt\u0085a\u2028!"})
+    v, _ = until_value(out, lambda v: v["title"] and v["title"].startswith("x") and v["name"] != "Beta")
     report(v and len(v["title"]) == 256 and v["artist"] is None and v["name"] == "B e t a !", "text-cut-and-cleaned",
            json.dumps({k: (v[k][:20] + f"... ({len(v[k])})" if k == "title" else v[k]) for k in ("title", "artist", "name")} if v else None))
     beta.tell({"title": "a\u202eb\u200fc\u2069", "identity": "Beta"})
