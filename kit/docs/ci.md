@@ -249,10 +249,17 @@ says which reason applied to each.
 against the build's 4m17s on `main`'s run 50978377463, so no time to a verdict, and about 1.6
 runner-minutes a run). It hands the binary to `behaviour-2`, the shard that holds every part that
 runs under it (`painter`, `shape`, `patches`, `focus-at-start`, `session-start`, `scroll-points`,
-`window-size`, `flick`, `closing`). Every arm64 test job leaves `required` beside it, so a part that needs it
-and finds none fails; only x86_64, which never gets it, prints UNJUDGED. A branch that changes
+`window-size`, `flick`, `closing`). The job `compositor (x86_64)` does the same for the x86_64 jobs, in
+every run that has them (T990; until then those parts were UNJUDGED there). Every test job leaves
+`required` beside it, so a part that needs it and finds none fails, on both. A branch that changes
 only the compositor starts no kit run (the `desktop` workflow checks it); those parts run under
 the changed compositor on `main`.
+
+So `behaviour-2 (x86_64)` takes about 25 minutes since T990 and not 15, and that is no slow day: 24m48s
+in run 51421014369, 14m58s in `main`'s run 51407223912, whose parts under our compositor were
+skipped. The 25 parts take 653 s there: `lifetime` 129 s, `compositor-gone` 86, `material` 76,
+`content-size` 72, `shape` 35, `overlay-surfaces` 33, `shell-menus` 26, the other eighteen 196. No
+landing waits for it: x86_64 decides no run.
 
 Until T437 it was built on a branch only when a hand-kept list of the painter's and the shape's
 files changed. On 2026-12-22 the scroll fix (T404) landed on a branch run where its new `flick`

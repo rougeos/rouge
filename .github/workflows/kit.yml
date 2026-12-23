@@ -332,7 +332,7 @@ jobs:
     if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.kit == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
-    steps:
+    steps: &compositor-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
@@ -351,6 +351,7 @@ jobs:
         fi
         rustup show active-toolchain || rustup toolchain install
     - name: Build
+      id: build
       working-directory: desktop/compositor
       run: cargo build --locked --profile checked --bin rouge-compositor
     - name: Hand it to the behaviour job
@@ -360,6 +361,20 @@ jobs:
         path: desktop/compositor/target/checked/rouge-compositor
         retention-days: 1
         if-no-files-found: error
+
+  # The same for the x86_64 behaviour jobs, in every run that has them (T990). Beside the arm64
+  # jobs, also on a branch, where the x86_64 build comes after them: it is ready by then.
+  compositor-x86_64:
+    name: compositor (x86_64)
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.x86_64 == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    outputs:
+      # The job counts as a success even when it fails (continue-on-error).
+      built: ${{ steps.build.outcome }}
+    steps: *compositor-steps
 
   # The autocorrect rule held to its floors (kit/crates/autocorrect/tests/floors.sh): the shipped
   # lists, a Tatoeba sample and our own docs, checked with LibreOffice's dictionaries fetched at a
@@ -550,9 +565,9 @@ jobs:
       run: |
         chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace kit/target/addon/kit-system
         if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-compositor; fi
-        # The compositor job (arm64 only) runs with every arm64 test job: on arm64 a part that
-        # needs it fails without it, never UNJUDGED (T437).
-        if [ "$RUNNER_ARCH" = ARM64 ]; then mkdir -p kit/target/compositor && touch kit/target/compositor/required; fi
+        # A compositor job runs with every test job, on both architectures: a part that needs it
+        # fails without it, never UNJUDGED (T437, T990).
+        mkdir -p kit/target/compositor && touch kit/target/compositor/required
         kit/tests/ci/box.sh start ${{ matrix.suite == 'unit-pictures' && '--rust' || '' }}
     - name: Run ${{ matrix.suite }}
       run: kit/tests/ci/suite.sh ${{ matrix.suite }}
@@ -623,13 +638,15 @@ jobs:
 
   behaviour-x86_64:
     name: ${{ matrix.suite }} (x86_64)
-    needs: build-x86_64
+    needs: [build-x86_64, compositor-x86_64]
     # !cancelled(): on main the plan job is skipped, and without a status function here GitHub
     # skips every job downstream of a skipped one (found 2026-12-18: main ran no x86_64 test).
     if: ${{ !cancelled() && needs.build-x86_64.outputs.built == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
+    env:
+      KIT_COMPOSITOR_BUILT: ${{ needs.compositor-x86_64.outputs.built }}
     strategy:
       fail-fast: false
       matrix:
@@ -653,11 +670,13 @@ jobs:
 
   behaviour-x86_64-after:
     name: ${{ matrix.suite }} (x86_64)
-    needs: build-x86_64-after
+    needs: [build-x86_64-after, compositor-x86_64]
     if: ${{ !cancelled() && needs.build-x86_64-after.outputs.built == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     continue-on-error: true
+    env:
+      KIT_COMPOSITOR_BUILT: ${{ needs.compositor-x86_64.outputs.built }}
     strategy:
       fail-fast: false
       matrix:

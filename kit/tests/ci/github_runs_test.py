@@ -261,6 +261,27 @@ class Shared(unittest.TestCase):
         self.assertGreater(asked[0], 12 * 60)
         self.assertTrue(all(b - a >= 120 for a, b in zip(asked, asked[1:])), asked)
 
+    def test_ci_status_says_how_the_compositor_stands_on_each_architecture(self):
+        loader = importlib.machinery.SourceFileLoader("ci", os.path.join(TOOLS, "ci"))
+        ci = importlib.util.module_from_spec(importlib.util.spec_from_loader("ci", loader))
+        loader.exec_module(ci)
+        ended = lambda i, conclusion, branch: dict(run(i, "completed", conclusion, "desktop.yml", branch), event="push", created_at="", html_url="")
+        self.gives(ended(130, "failure", "main"), ended(129, "success", "kit/a"))
+        job = lambda i, name, conclusion: {"id": i, "name": name, "status": "completed", "conclusion": conclusion, "started_at": "", "completed_at": ""}
+        arm = [job(i, f"compositor (arm64, part {i})", "success") for i in range(1, 5)]
+        x86 = [job(i + 4, f"compositor (x86_64, part {i})", "failure" if i == 2 else "success") for i in range(1, 5)]
+        for i, jobs in (130, arm + x86), (129, arm + [job(5, "compositor (x86_64, part ${{ matrix.part }})", "skipped")]):
+            self.write(f"runs_{i}_jobs_per_page_100_page_1", json.dumps({"total_count": len(jobs), "jobs": jobs}))
+        self.write("workflows_desktop.yml_runs_branch_kit_none_per_page_1", json.dumps({"total_count": 0, "workflow_runs": []}))
+        ci.RUNS, ci.fail_lines = self.alone(), lambda job_id: [f"FAIL of job {job_id}"]
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            for branch in "main", "kit/a", "kit/none":
+                ci.report_desktop(branch)
+        self.assertRegex(said.getvalue(), r"desktop: failed: run 130 .*: arm64 4 of 4 parts passed, x86_64 3 of 4 parts passed\n.*\n"
+                                          r"  failure      compositor \(x86_64, part 2\)\n      FAIL of job 6\n"
+                                          r"desktop: passed: run 129 .*: arm64 4 of 4 parts passed, x86_64 not run\n.*\n$")
+
     def test_every_worktree_has_the_main_checkouts_file(self):
         top = os.path.join(self.stand, "repo"); git = lambda *a: subprocess.run(["git", "-C", top, "-c", "user.name=x", "-c", "user.email=x",
                                                                               "-c", "commit.gpgsign=false", *a], check=True, capture_output=True)

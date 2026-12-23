@@ -2511,14 +2511,17 @@ the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEAS
 `.github/workflows/desktop.yml` runs the `checked` build, the unit tests (`cargo test --profile
 checked --bins`: today the rule on owners and modes of the pieces' folders), `cargo clippy -D
 warnings` and this check on
-arm64 on pushes to `main` and `kit/` branches that touch this folder; on a branch, a first job of
+arm64 on pushes to `main` and `kit/` branches that touch this folder, and on x86_64 too on `main`
+and in a run that `kit/tests/tools/ci desktop` starts (T990); on a branch, a first job of
 a few seconds ends the run when the branch changes nothing of the workflow's paths against `main`
 (a merge of `main` brings other parts' files into a push; T375). The toolchain is
 `rust-toolchain.toml`'s, the same as `kit/`'s. It is four jobs side by side, each building for
-itself and running one part of the check (`--shard K/N`, the job's place in the matrix); the unit
-tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in about
-7 minutes when runners are free (T365; it was 23 with both renderers one after the other in one
-job). A new step's time is printed by the check: add it to `STEP_SECONDS` so that the parts stay
+itself and running one part of the check (`--shard K/N`, the job's place in the matrix), and the
+same four on x86_64; the unit
+tests, clippy and the cursor theme's check run in the first. A green run gives its verdict in 10 to
+12 minutes when runners are free (run 51417908541 on 2026-12-23; about 7 when the four parts were
+made, T365). Both architectures pass the same 4,107 checks, in 677 to 683 s a job on x86_64 and 608
+to 699 s on arm64. A new step's time is printed by the check: add it to `STEP_SECONDS` so that the parts stay
 even. Before a part's first step on a renderer, the check starts the compositor once on it, draws
 a window and then a background over the whole output, and takes a picture of each (it checks
 nothing): llvmpipe's first start takes seconds, and the first frame of a buffer that covers the

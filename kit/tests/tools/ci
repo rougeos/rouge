@@ -2,7 +2,9 @@
 """The framework's checks on GitHub Actions (kit.yml), read from a worktree. Needs `gh`, signed in.
 
     kit/tests/tools/ci status [BRANCH]          the newest run: queued, running, passed or failed,
-                                                each job's result, and the FAIL lines of failed jobs
+                                                each job's result, and the FAIL lines of failed jobs;
+                                                then the same in short for the compositor's own run
+                                                (desktop.yml), on arm64 and on x86_64
     kit/tests/tools/ci wait [--all] [BRANCH]    waits until the jobs that count (arm64 and macOS) have
                                                 ended, x86_64 or not; --all waits for the whole run;
                                                 exits 1 if a job that counts failed
@@ -14,6 +16,9 @@
     kit/tests/tools/ci macos [BRANCH]           the same with the macOS job, and its checks once more on
                                                 macOS 27 (T1034; that one decides no run)
     kit/tests/tools/ci all [BRANCH]             the same with both
+    kit/tests/tools/ci desktop [BRANCH]         starts the compositor's checks (desktop.yml) with the
+                                                x86_64 parts too: on main after a landing that touches
+                                                the compositor and says [skip ci]
     kit/tests/tools/ci module [OLD]             after a landing on main: has main's native module for
                                                 macOS made (kit-mac-module.yml), which worktrees take
                                                 instead of compiling it. Does nothing when main has the
@@ -36,6 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import github_runs
 
 WORKFLOW = "kit.yml"
+DESKTOP = "desktop.yml"
 WAIT_END = 6 * 3600  # a wait ends after this many seconds, longer than any run
 # The jobs that count can have ended before the x86_64 ones, never sooner than this many seconds after
 # the run's start (18 minutes when all goes well): until then a wait does not ask for the jobs.
@@ -172,6 +178,28 @@ def report(run, asked=None, patient=False):
     return st, jobs
 
 
+def report_desktop(branch):
+    """The compositor's newest run on the branch, in a line, and what is red in it."""
+    try:
+        run, _, why = RUNS.newest(DESKTOP, branch)
+    except github_runs.NoRun:
+        return
+    jobs = RUNS.jobs(run) if run else None
+    if jobs is None:
+        print(f"desktop: not known: {why or 'GitHub gave no answer for its jobs'}")
+        return
+    said = []
+    for arch in ("arm64", "x86_64"):
+        parts = [j for j in jobs if j["name"].startswith(f"compositor ({arch}") and j["conclusion"] != "skipped"]
+        said.append(f"{arch} {sum(j['conclusion'] == 'success' for j in parts)} of {len(parts)} parts passed" if parts else f"{arch} not run")
+    print(f"desktop: {state(run)}: run {run['id']} on {run['head_sha'][:10]} ({run['event']}, {run['created_at']}): {', '.join(said)}\n  {run['html_url']}")
+    for j in jobs:
+        if j["conclusion"] in ("failure", "timed_out"):
+            print(f"  {j['conclusion']:12} {j['name']}")
+            for l in fail_lines(j["id"])[:60]:
+                print(f"      {l}")
+
+
 def failed(jobs):
     """The run failed when a job that counts failed (x86_64 and macOS 27 do not count yet)."""
     return any(j["conclusion"] in ("failure", "timed_out") and "x86_64" not in j["name"]
@@ -228,7 +256,11 @@ def main():
         print(__doc__); return 0
     cmd, rest = a[0], a[1:]
     if cmd == "status":
-        st, jobs = report(*newest(branch_of(rest)))
+        br = branch_of(rest)
+        try:
+            st, jobs = report(*newest(br))
+        finally:  # a branch of the compositor's has no kit run
+            report_desktop(br)
         return 1 if st in ("failed",) and failed(jobs) else 0
     if cmd == "wait":
         whole = "--all" in rest
@@ -278,6 +310,11 @@ def main():
         gh("workflow", "run", WORKFLOW, "--ref", br, *ask)
         print(f"started a run of {br} with the {' and '.join(kinds[cmd])} jobs; it replaces the run in "
               "progress, if any (`ci status` shows it within a minute)")
+        return 0
+    if cmd == "desktop" and len(rest) <= 1:
+        br = branch_of(rest)
+        gh("workflow", "run", DESKTOP, "--ref", br, "-f", "x86_64=true")
+        print(f"started the compositor's checks of {br} on arm64 and x86_64 (`ci status {br}` shows them within a minute)")
         return 0
     sys.exit(f"ci: unknown command {cmd}\n{__doc__}")
 
