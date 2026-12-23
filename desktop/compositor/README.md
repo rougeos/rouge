@@ -1052,6 +1052,8 @@ What a client can and cannot do today:
     to be a layer surface (a piece's own, or its popup) changes nothing; anything else the
     keyboard is on (a window not mapped, a surface of no known role) is no focus, and a window
     unmapped or gone is no longer the focus. A reader ignores keys it does not know.
+  - While windows ask for attention (T511), the state line names their apps:
+    `"attention":[{"app_id":…}]`, each app once, 32 at most. With no such key none asks.
   - The app id and the title are what a client claims, not an identity: any client can call
     itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
     bidirectional controls (U+202A to U+202E, U+2066 to U+2069) are taken out, then a title is cut
@@ -1166,11 +1168,15 @@ What a client can and cannot do today:
     piece without `keys = system` has no `capsLock` and no key lines.
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
-- Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
-  is focused when it maps, so that a window the user just opened comes to the front. The rule for
-  a window nobody asked for is the second part of `docs/activation.md`, not built yet. A window is
-  not focused when it maps while a menu or a move holds the input, and a maximize does not raise
-  or activate a window in the background.
+- A client cannot take the keyboard, and with it the clipboard, by opening a window
+  (`src/activation.rs`; `docs/activation.md`). A new window gets it only if the person's last press
+  asked for it (a token, below, or a program that press started), if the client's own window has
+  it, or if nothing has it. Any other opens directly under the window that has the keyboard, or a
+  dialog directly over its parent, and is marked as asking for attention. A window is not focused
+  when it maps while a menu or a move holds the input, and a maximize does not raise or activate a
+  window in the background.
+  - What stays open: when nothing has the keyboard (after a press on the desktop, or once the last
+    window is closed), any client's new window takes it.
 - An open window comes forward by itself only with an activation token (xdg-activation,
   `src/activation.rs`; the rule and its reasons are in `docs/activation.md`). A token stands for
   the person's last press, a click or a key: it is good once, for at most 10 s, and only while
@@ -2042,6 +2048,10 @@ one, another client's, an enter's, a second use, a later press or key anywhere, 
 client that is not answering) leaves the keyboard and the order as they were and marks the window;
 a token whose window goes, or is shown, before it is used; the mark's end; the limits, and what a
 client that goes leaves behind; and a log at its most detailed that holds none of the tokens given.
+A new window with no token opens under the one with the keyboard, marked, and the feed names its
+app, but for the exceptions, each a case. In every other step the check's windows open as ones the
+person asked for: with `PROBE_CONTROL`, the client gets a press's token from the control socket
+(`test_token`, headless only).
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

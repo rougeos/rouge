@@ -488,9 +488,9 @@ impl Comp {
 
     /// A new window that does not take the keyboard by itself, just shown: it
     /// goes directly under the window that has it, so that it covers nothing
-    /// the person is at; a dialog, directly over its parent. If the last press asked for it, by a token or by
-    /// starting its program, it comes forward from there before it is drawn;
-    /// else it asks for attention.
+    /// the person is at; a dialog, directly over its parent. If the last
+    /// press asked for it, by a token or by starting its program, it comes
+    /// forward from there before it is drawn; else it asks for attention.
     pub fn open_unasked(&mut self, window: &Window) {
         let others = || self.space.elements().filter(move |w| *w != window);
         let parent = window.toplevel().and_then(|t| t.parent()).and_then(|p| others().find(|w| w.toplevel().is_some_and(|t| *t.wl_surface() == p)));

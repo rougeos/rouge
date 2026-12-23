@@ -101,6 +101,15 @@ Each entry says what changed, and one of:
   `const more = await launchEnvironment()`. For a `<ShellSurface>` only; from an ordinary window it
   is empty for now, and the program opens all the same.
 
+- **Note. A new window nobody asked for opens under the one in use** (T511), without the keyboard, on
+  our desktop. The development strip names its app under "Asking for attention". An app does nothing
+  for it: one started from the strip or typed in a terminal opens in front, and so does a second
+  window of the app that has the keyboard.
+  - An app that opens its first window long after its start (over 10 s, or after you pressed something
+    else) opens it behind.
+  - A check that starts our compositor with several apps gets each a token for its window:
+    `{"cmd":"test_token"}` on the control socket, handed on as `XDG_ACTIVATION_TOKEN`.
+
 - **Note. An app that is open comes forward when the person asked for it, and only then** (T511).
   On our desktop, a launch from a press brings the app's window to the front with the keyboard. A
   launch nobody pressed for leaves it where it is, asking for attention. An app does nothing for
