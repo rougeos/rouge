@@ -64,7 +64,51 @@ jobs:
         sudo install -d -o "$(id -u)" /var/tmp/accounts-root /var/tmp/accounts-root/tmp
         cargo test --locked --features test-hook --no-run
         cp "$(cargo test --locked --features test-hook --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)" /var/tmp/accounts-root/this
+    # Only for the merge of base/full-mark (task T617), taken out with it: the
+    # held sign-out on main's service and on this one in turn, two rounds.
+    # Main's program is main's space.rs with this branch's text of that one
+    # test, for the timing it prints. Fails if this branch's fails.
+    - name: The held sign-out, main's service and this one in turn
+      env:
+        MAIN: d8c154a1a07bd1482cd15c4123a38afb3672ecdc
+      run: |
+        git fetch -q --depth=1 origin "$MAIN"
+        cp -r os/accounts /var/tmp/accounts-root/main-src
+        rm -rf /var/tmp/accounts-root/main-src/target
+        git show "$MAIN:os/accounts/src/space.rs" > /var/tmp/accounts-root/main-space.rs
+        git diff --stat "$MAIN" HEAD -- os/accounts
+        python3 - os/accounts/src/space.rs /var/tmp/accounts-root/main-space.rs /var/tmp/accounts-root/main-src/src/space.rs <<'PY'
+        import sys
+        ours, main = (open(p).read() for p in sys.argv[1:3])
+        def function(text, name):
+            """From the comment above the function to its closing brace."""
+            at = text.index(f"    fn {name}")
+            start = text.rindex("\n\n", 0, at) + 2
+            return text[start:text.index("\n    }\n", at) + 7]
+        test = "a_flush_past_the_ceiling_with_a_holder_elsewhere_takes_the_held_path"
+        assert main.count(function(main, test)) == 1
+        main = main.replace(function(main, test), function(ours, "waits_of") + "\n" + function(ours, test))
+        open(sys.argv[3], "w").write(main)
+        PY
+        diff /var/tmp/accounts-root/main-space.rs /var/tmp/accounts-root/main-src/src/space.rs || true
+        (cd /var/tmp/accounts-root/main-src
+         export CARGO_TARGET_DIR=/var/tmp/accounts-root/main-target
+         cargo test --locked --features test-hook --no-run
+         cp "$(cargo test --locked --features test-hook --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)" ../main)
+        cd /var/tmp/accounts-root; bad=0
+        for n in 1-main 1-this 2-this 2-main; do
+          disk=$(dd if=/dev/zero of=probe bs=1M count=512 conv=fsync 2>&1 | tail -1 | sed 's/.*, //'); rm -f probe
+          sudo env TMPDIR=/var/tmp/accounts-root/tmp timeout -k 10 600 unshare -m --propagation private \
+            "./${n#*-}" --ignored --test-threads=1 --nocapture a_flush_past_the_ceiling_with_a_holder 2>&1 | tee "held-$n.log" || true
+          grep -q '^test result: ok. 1 passed' "held-$n.log" && r=passed || r=FAILED
+          [ "$r-${n#*-}" != FAILED-this ] || bad=1
+          { echo "### Held sign-out, round ${n%-*}, ${n#*-}: $r (disk $disk)"; echo '```'; grep '^held sign-out' "held-$n.log" || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          left=$(sudo dmsetup ls | grep '^home-' || true)
+          [ -z "$left" ] || { echo "::error::round $n left a mapping: $left"; exit 1; }
+        done
+        exit "$bad"
     - name: The space suite
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
       run: |
         cd /var/tmp/accounts-root
         t=$(date +%s); rc=0
