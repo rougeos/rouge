@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T04:13Z
+updated: 2026-12-23T04:24Z
 preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
 ---
 
@@ -167,3 +167,8 @@ Lean: 1
   - the canvas opens on A again (the owner's choice); A+ and its slider kept.
   - commit 1a657deab [skip ci]; remote run 20261223-041346-1fc3 (build, unit, pictures, motion-set behaviour) going.
   - Part 2 (inventory of every animation and compare entries) started in parallel.
+- 2026-12-23T04:24Z Part 2 (exploration, not adoption):
+  - inventory of every motion in the library, the shell and the prototypes, with the purpose each would take, in kit/docs/motion.md's appendix; places settled by the owner listed as left.
+  - found: 'transition' beside a spring class wins over it in both resolvers, whatever the order ('transition motion-move' moves on 0.15 s; the notch's title pill writes 'transition spring-smooth' and so moves on 0.15 s, not 0.5). Noted in the doc; not fixed.
+  - compare entries: the notification column, a Motion switch 'The standard motion' in 'Desktop: notifications and controls on black (compare)' (edge Move 0.4/0.3, content Appear 0.25/0.2; default unchanged); and three in Foundations/Motion: appearing and leaving (the core's 150/120 ms curves vs Appear), a drag's return (0.5 s bounce 0.35 vs Follow 0.3), changes of size (spring-settle vs Resize).
+  - pictured off-screen, light and dark; type check clean. Commit c7e8406a2 [skip ci]; remote probe 20261223-042418-9a10 samples the new entries' motion.
