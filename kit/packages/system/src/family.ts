@@ -271,7 +271,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   watching.add(onChange);
   if (f.helper === undefined && f.restart === undefined && !f.isRefused) {
     if ("observe" in source) {
-      f.helper = { end: source.observe((value) => set(f, source.name, { kind: "value", value })), send: () => {} };
+      f.helper = { end: source.observe((value) => set(f, source.name, { kind: "value", value }), () => set(f, source.name, NO_SERVICE)), send: () => {} };
     } else {
       start(f);
     }

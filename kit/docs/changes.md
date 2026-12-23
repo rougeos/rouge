@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The apps that run, and the processor time and memory of each: `apps.running` in
+  `@rouge-kit/system`** (T788). Read with `useSystemValue(apps.running)` in a controller of the app's: a list of
+  `{ id, cpu, memory }`, read about once a second while it is watched
+  ([README](../packages/system/README.md#appsrunning)).
+  - `cpu` is 1 for one core kept busy. Either figure is `undefined` while it is not known: show that as
+    unknown, not as 0.
+  - `noService` in a sandbox and on a Mac. No names or icons: they come with the list of installed apps (T773).
+
+- **Note. A source read in the app's own process can say `noService`** (T788): `OwnSource.observe` takes a
+  second function for it. A fake of one that ignores it keeps working.
+
 - **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
   [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
   `motion-appear enter-scale enter-delay-40`. For content that follows something else that moves.

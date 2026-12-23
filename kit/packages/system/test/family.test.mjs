@@ -74,6 +74,20 @@ test("no service is its own state, not unknown", async () => {
   stop();
 });
 
+test("a source of the app's own says no service, and has a value again after it", () => {
+  let say;
+  const s = { family: "own", name: "own.thing", observe: (onValue, onNoService) => { say = { onValue, onNoService }; return () => {}; } };
+  const seen = [];
+  const stop = watch(s, () => seen.push(current(s)));
+  assert.deepEqual(current(s), { kind: "unknown" });
+  say.onNoService();
+  say.onValue(1);
+  say.onNoService();
+  assert.deepEqual(seen, [{ kind: "noService" }, { kind: "value", value: 1 }, { kind: "noService" }]);
+  stop();
+  assert.deepEqual(current(s), { kind: "unknown" });
+});
+
 test("a helper that ends: its values unknown, then it starts again after a pause", async () => {
   const s = source("crash");
   const seen = [];
