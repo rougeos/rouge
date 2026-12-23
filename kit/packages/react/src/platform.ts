@@ -8,7 +8,7 @@
 //      loop on the main thread (the default model, docs/threads.md), or a thread for
 //      JavaScript other than the main thread (the worker model);
 //   2. a synchronous SQLite with prepared statements (openSqlite);
-//   3. a file watcher (watchPath) for writes to the database from other processes;
+//   3. a file watcher (watchFile) for writes to the database from other processes;
 //   4. a synchronous write to stderr (log), because a worker's console may be relayed through
 //      the blocked main thread;
 //   5. queueMicrotask, setTimeout and performance.now (React's scheduler needs nothing else).
@@ -189,9 +189,12 @@ function wrapSqlite(mod: any, path: string): SyncDb {
   return db;
 }
 
-/** Calls `cb` when anything in `dir` changes (used for the WAL file of a database). */
-export function watchPath(dir: string, cb: (file: string) => void): () => void {
-  const w = watch(dir, (_ev, f) => cb(String(f ?? "")));
+/** Calls `onWrite` at each write to the file at `path`, also while its writer keeps it open; and
+ *  `onError` if the watch ends by itself. Throws if the file cannot be watched. A watch on its folder
+ *  would not do: on macOS that one tells of a file only once its writer has closed it. */
+export function watchFile(path: string, onWrite: () => void, onError: (error: Error) => void): () => void {
+  const w = watch(path, () => onWrite());
+  w.on("error", onError);
   return () => w.close();
 }
 

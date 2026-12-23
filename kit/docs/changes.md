@@ -88,6 +88,24 @@ Each entry says what changed, and one of:
     that has a database today keeps opening it as it does until then; the path will be the same.
   - An app that starts programs: a tool for its own work inherits the folders, another app must not
     ([making-an-app.md](making-an-app.md#writing-it)).
+- **New. A piece of the shell that starts a program lets it come forward: `launchEnvironment()`**
+  (T511; [app-structure.md](app-structure.md), "Launches"). Ask first thing in the press's handler
+  and pass what it gives on in the program's environment:
+  `const more = await launchEnvironment()`. For a `<ShellSurface>` only; from an ordinary window it
+  is empty for now, and the program opens all the same.
+
+- **Note. An app that is open comes forward when the person asked for it, and only then** (T511).
+  On our desktop, a launch from a press brings the app's window to the front with the keyboard. A
+  launch nobody pressed for leaves it where it is, asking for attention. An app does nothing for
+  either.
+- **Note. A commit by another connection reaches the live queries while that connection stays open**
+  (T806). On macOS an app that uses `watchExternal` saw it only when the other one closed the
+  database. On both systems one that came about a quarter of a second after another could be missed.
+  - It holds for another process and for a second connection in the same one. A write that must show
+    in the next render still goes through `run` or `transaction`.
+  - The database is watched only while a live query has a reader. The first reader gets what was
+    committed before it.
+  - Call the function `watchExternal` returns before you close the database.
 
 - **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
   [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
@@ -96,6 +114,12 @@ Each entry says what changed, and one of:
     something from a timer so that it comes in a little later.
   - The element takes its place at once, is not seen while it waits, and can take the focus.
   - An exit has no delay, and `delay-*` is still an error.
+- **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
+  was still ending made every value of its family `unknown` again, and a second or so later the app
+  had two of them. It is no longer heard once its last watch has ended.
+  - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
+  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
+    it read as "no battery".
 
 - **Note. A table that is rendered again with nothing changed prepares no row again** (T734). Every
   render of a `Table` went over all its rows, three times as a folder of Files opened. It now does so
