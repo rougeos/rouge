@@ -24,6 +24,8 @@
 // With LIFETIME_ROWS set, the page holds that many buttons, each with its own handler, in place of
 // 40 lines of text: the heavier window of T541's measurement. With LIFETIME_LIST set, it holds a
 // list of that many rows instead, whose rows the core builds from a template (as a table's).
+// With LIFETIME_CONTROLS=1, the page starts with the room for the window's own buttons, as a title bar
+// of the app's own has it.
 // With LIFETIME_MATERIAL=1, the page starts with a strip of the window's material, wider at every
 // second opening of the window.
 //
@@ -63,6 +65,7 @@ const ROWS = Array.from({ length: BUTTONS || 40 }, (_, i) => `Row ${i + 1}`);
 const HAS_MATERIAL = process.env.LIFETIME_MATERIAL === "1";
 const KEY = process.env.LIFETIME_KEY ?? "";
 const HANDOFF = process.env.LIFETIME_HANDOFF ?? "";
+const HAS_CONTROLS = process.env.LIFETIME_CONTROLS === "1";
 const HIDDEN_START = process.env.LIFETIME_HIDDEN_START === "1";
 
 const note = (line: object) => {
@@ -124,6 +127,11 @@ const Strip = tiwi.view`
 
 const WideStrip = tiwi(Strip)`
   w-40
+`;
+
+const ControlsRoom = tiwi.view`
+  w-[70px]
+  h-7
 `;
 
 const RowText = tiwi.text`
@@ -198,6 +206,7 @@ const App: FC = () => {
       }}
     >
       <Page id="page">
+        {HAS_CONTROLS && <ControlsRoom windowControls={{ start: 8, center: 14 }} />}
         {HAS_MATERIAL && (closes % 2 ? <WideStrip isWindowMaterial /> : <Strip isWindowMaterial />)}
         {LISTED.length ? (
           <List label="Rows" items={LISTED} />

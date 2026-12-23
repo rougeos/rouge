@@ -40,9 +40,10 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   close is as any other. An app that does not answer has no say (`.stuck`): the first close it
   refuses finds it so, and the next one closes the window. Nor has one whose thread has ended
   (`.gone`). The close is seen to reach the window by the backend's trace.
-  Under our compositor (`ours.stays`, `ours.stays.framed` in its own frame, and `.stuck` of each): the window's close and minimize are drawn
-  disabled, a press on that close is refused by the app, and both are live again once the app says so,
-  or once it is found stuck, so that the next press closes the window.
+  Under our compositor (`ours.stays`; `ours.stays.framed`, in the compositor's own frame): the
+  window's close and minimize are drawn disabled, a press on that close is refused by the app, and
+  both are live again once the app says so. With `.stuck`, once it is found stuck: the next press
+  closes the window.
 - **work** (T858): the app has work under way (`setUnfinishedWork`).
   - `quit`: its Quit asks it (`onQuitRequest`, once a Quit) and it goes on, then its own `quit()`
     ends it, with `closing` `quit` and 0; with no work left, Quit ends it at once. `quit.windowless`:
@@ -1201,16 +1202,20 @@ def stays_on_ours(ours, mapped, ctl, work):
     shown = lambda: next(iter(mapped()), None)
     drawn_off = lambda: ((shown() or {}).get("shape") or {}).get("disabled")
     both = ["close", "minimize"]
-    env = {**ours, "LIFETIME_STAYS": "1", "LIFETIME_BLOCK_MS": str(STUCK_MS), "KIT_TRACE_WINDOW": "1"}
+    env = {**ours, "LIFETIME_STAYS": "1", "LIFETIME_CONTROLS": "1", "LIFETIME_BLOCK_MS": str(STUCK_MS), "KIT_TRACE_WINDOW": "1"}
     # With the app's own title bar, and in the compositor's frame.
     for name, kit in (("stays", {**KEPT, **DECLARED}), ("stays.stuck", {**KEPT, **DECLARED}), ("stays.framed", KEPT), ("stays.framed.stuck", KEPT)):
         s = Started(work, "ours-" + name.replace(".", "-"), kit, env=env, size=None)
         try:
             seen = {"off": bool(wait_for(lambda: drawn_off() == both, 10, 0.02))}
-            w = shown()
-            # A press on the close button where the window says it is, as the person's.
-            x, y = (8, -14) if w.get("decorated") else w["shape"]["controls"]
+            w = shown() or {}
             seen["framed"] = bool(w.get("decorated")) == ("framed" in name)
+            # A press on the close button where the window says it is, as the person's.
+            place = (8, -14) if w.get("decorated") else (w.get("shape") or {}).get("controls")
+            if not (seen["off"] and seen["framed"] and place):
+                check(f"lifetime.ours.{name}", False, {**seen, "window": w})
+                continue
+            x, y = place
             press = lambda: ask(ctl, {"cmd": "test_click", "x": w["x"] + x + 7, "y": w["y"] + y})
             if not name.endswith("stuck"):
                 press()
