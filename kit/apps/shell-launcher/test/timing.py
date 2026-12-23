@@ -15,7 +15,7 @@ Prints one line a figure; it judges nothing (launcher.py does). Linux:
 import argparse, os, random, statistics, struct, sys, time, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from launcher import BUNDLE, CODES, Desktop, ask, wait_for  # noqa: E402
+from launcher import BUNDLE, CODES, Desktop, ask, blurred, wait_for  # noqa: E402
 
 WORDS = ["Disk", "Photo", "Music", "Mail", "Text", "Video", "Color", "Font", "Map", "Task", "Sound", "Web", "Code", "Clock", "Game", "Paint"]
 KINDS = ["Viewer", "Editor", "Manager", "Player", "Tools", "Studio", "Browser", "Monitor", "Center", "Recorder"]
@@ -61,16 +61,6 @@ def changes(d, code, quiet=0.15, most=2.0):
             seen, last = n, time.monotonic()
         time.sleep(0.002)
     return None if last is None else (last - t0) * 1000
-
-
-def blurred(d, on):
-    """The compositor's blur on or off, once the panel is drawn for it."""
-    ask(d.ctl, {"cmd": "set_material", "on": on})
-    told = lambda: ((d.app.call("window").get("material") or {}).get("launcher") or {}).get("drawn")
-    if not wait_for(lambda: told() is on, 10, 0.02):
-        print(f"MEASURE launcher: the panel was never told that the blur is {'on' if on else 'off'}", flush=True)
-    d.is_ready()
-    time.sleep(0.5)
 
 
 def openings(d, n):
