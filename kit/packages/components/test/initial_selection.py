@@ -13,7 +13,7 @@ in the accessibility tree.
     made (End, then typing appends);
   - a field whose text the app gives after it is made selects in that text;
   - a field whose text the app changes after its first focus is not selected again;
-  - a field focused by a click takes the click's caret, not the range.
+  - a field focused by a click on the range's own text takes the click's caret, not the range.
 
 Linux, in the headless session (tests/lib/session.sh). Not run on macOS (no session there for
 the behaviour parts): the same steps by hand in the macOS test VM, or in the canvas's entry
@@ -25,8 +25,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, find  # noqa: E402
-from behaviour import check, click, failures, key, typed, walk  # noqa: E402
+from kitapp import App, centre, find, pointer  # noqa: E402
+from behaviour import check, failures, key, typed, walk  # noqa: E402
 
 NAME = "Book list.txt"
 
@@ -115,11 +115,16 @@ def main():
         v = settled(lambda: value(a, "replaced"), "Other list.txtX")
         check("initial-selection.replaced.is-not-selected-again", other == "Other list.txt" and v == "Other list.txtX", [other, v])
 
-        # Focused by a click: the click's caret, not the range.
-        click(a, "clicked")
+        # Focused by a click on the range's own text ("Book list", 20 points into the field): the
+        # click's caret, inside the name, with nothing replaced.
+        x, y = centre(a, "clicked")
+        width = find(a.tree(), "clicked")["bounds"][2]
+        pointer("move", round(x - width / 2 + 20), round(y))
+        time.sleep(0.1)
+        pointer("click")
         typed("X")
         v = settled(lambda: value(a, "clicked"), None, timeout=1.0)
-        ok = v is not None and v != "X.txt" and len(v) == len(NAME) + 1 and v.replace("X", "", 1) == NAME
+        ok = v is not None and v.replace("X", "", 1) == NAME and 0 < v.find("X") < len("Book list")
         check("initial-selection.clicked.the-clicks-caret-wins", ok, v)
     finally:
         a.stop()
