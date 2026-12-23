@@ -4684,10 +4684,15 @@ def t_play():
         # its unit stopped, then the session's Activate, for which the bus
         # starts the unit, with KIT_TRACE_LAUNCH=1 in the user's manager for
         # that start only. The framework (kit/crates/backend-rune, launches.rs)
-        # then writes on the app's log, once for its window, first-commit (the
-        # first batch with content applied to the open window) and first-frame
-        # (the frame that put it on screen), each with `ms` from the launcher's
-        # start (KIT_LAUNCHED_AT, which launch.mjs sets as the process begins).
+        # then writes on the app's log first-commit (the first batch with
+        # content applied to the open window) and first-frame (the frame that
+        # put it on screen), each with `ms` from KIT_LAUNCHED_AT, which
+        # launch.mjs sets in launch(): the unit's fork, the kit-react script
+        # and Node's own start come before it and are not in the figure. At
+        # 96c35739 one window can write each line twice, under a millisecond
+        # apart (seen in base run 51263598847); the first of each is printed.
+        # Cold is the process only: Files ran before in this boot, so its
+        # files are in the page cache.
         # No process of Files before this one had the variable, so every
         # trace-launch line of the unit in this boot is this start's. The two
         # figures are recorded, not judged: under software rendering in a VM
