@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
+  [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
+  `motion-appear enter-scale enter-delay-40`. For content that follows something else that moves.
+  - The renderer keeps the time, so it is not late when the app is busy. Use it where you mount
+    something from a timer so that it comes in a little later.
+  - The element takes its place at once, is not seen while it waits, and can take the focus.
+  - An exit has no delay, and `delay-*` is still an error.
+
 - **Note. A table that is rendered again with nothing changed prepares no row again** (T734). Every
   render of a `Table` went over all its rows, three times as a folder of Files opened. It now does so
   only when `rows`, `rowKey`, `columns` or `isDisabled` is another object, or the selection or a
