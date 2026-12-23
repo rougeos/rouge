@@ -384,6 +384,7 @@ seconds either way; x86_64 gives the same order):
 | `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
 | `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure) | about 12 on the remote machine (5 of them working starts left running) | 3 |
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
+| `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 
 The parts that use our compositor (above, "Our compositor") stay in
@@ -446,16 +447,40 @@ the kept process with no window, is set from that container's figures: 32.9 to 3
 runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_64 runner, whose
 figure the first workflow run gives, and for the framework's own growth; what the bound is there
 to catch is the allocator's pools coming back, which put the same process at about 88 MB.
-Two cases of T541 open and close a heavier window many times, kept between, and read the private
-memory after two forced collections and the backend's release of free memory to the system.
+Two cases of T541 open and close a heavier window many times, kept between, and read the memory
+after two forced collections and the backend's release of free memory to the system.
 `cycles`, a page of 1,000 buttons opened and closed 60 times, is judged where it has levelled
-off (by the 20th close): growth from close 40 to 60 within 8 MB, and the 60th close within 34 MB
-of the windowless start. Ten runs grew -0.3 to 1.8 MB and sat 20.1 to 24.1 MB over the start.
-The reconciler keeping removed descendants (a leak at each close) grew 51.3 MB, 170 MB over the
-start; the core's node map kept (a fault that is bounded, so growth -1.4 to 0.3 MB) sat 47.1 to
-50.8 MB over it. `list-cycles`, a list of 1,000 template rows opened and closed 30 times: the
-30th close within 4 MB of the tenth. Seven runs gave 0.4 to 1.4 MB; with each list's scratch tree
-kept, 18.7 MB. Their cycles take about 8 s and 3 s on the remote machine's container (4.0 s for 30
+off (by the 20th close): what is in use grows within 2 MB from close 40 to 60, and the private
+memory at the 60th close is within 34 MB of the windowless start's. Ten runs sat 20.1 to 24.1 MB
+over the start; the reconciler keeping removed descendants (a leak at each close), 170 MB; the
+core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. `list-cycles`, a
+list of 1,000 template rows opened and closed 30 times: what is in use at the 30th close within
+2 MB of the tenth.
+
+What is in use is the native allocations' bytes, by the allocator's own count, and the worker's
+script heap (T696). Both cases judged the growth of private memory at first, and `list-cycles`
+failed on 2026-12-23 at 4.3 MB over a room of 4 with nothing kept (run 51287451091): private memory
+also counts free pages, held at one reading and given back at the other. The figures, in MB over
+the 20 closes each case is judged on:
+
+| | Private memory | In use |
+| --- | --- | --- |
+| `list-cycles`, 49 readings on the workflow's runners | 0.3 to 4.3 | 0.2 to 0.8 |
+| `list-cycles`, ten runs on 2 processors and ten on 4 (20261223-090201-dc59) | 0.2 to 0.8 | 0.2 to 0.3 |
+| `list-cycles`, each list's scratch tree kept, three runs | 17.8 to 19.8 | 17.9 to 18.0 |
+| `cycles`, 49 readings on the workflow's runners | -1.5 to 7.6 | -0.7 to 0.3 |
+| `cycles`, ten runs on 2 processors and ten on 4 | -1.5 to 1.6 | -0.7 to 0.2 |
+| `cycles`, the reconciler keeping removed descendants, three runs | 51.5 to 53.2 | 23.5 to 24.4 |
+
+The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 9 times under the smaller
+fault. The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
+most seen with nothing kept, it is there for memory mapped outside the allocator and the script
+heap (a buffer a window, for one), which the count of what is in use does not see, from 0.8 MB a
+close. `cycles`' bound over the start and `rest` are still on private memory alone. Both have the
+room for the swing: over the start 10.8 to 21.3 MB of 34 in the same 49 readings, and `rest` -0.1
+to 4.6 MB of 16. `rest` is there to judge what the machine holds, so in-use bytes would not do.
+
+The cycles of the two cases take about 8 s and 3 s on the remote machine's container (4.0 s for 30
 of the buttons' in T541's runs), and each settled read about 1 s more. `rest`, the buttons' page opened and closed 60
 times read with no collection of the check's own, needs a collection at rest before each read and
 the 60th close within 16 MB of the tenth: fourteen runs gave +2.4 to +9.2 MB; with the collection
@@ -573,8 +598,10 @@ with the module above: its menus in the window, then in child panels of their ow
 (`KIT_OVERLAY_SURFACES=1`), input posted through the system (`apps/tasks/test/macpointer.swift`,
 compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci` with the
 runner's own Node, installs nothing else, and builds the app's bundle. It presses no point of
-the window's own buttons, which lie over the content's top left. UNJUDGED (exit 2) is a warning
-with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
+the window's own buttons, which lie over the content's top left. The press on the desktop beside
+the window comes last, each path's in an app of its own: macOS can take it as the press that
+reveals the desktop, and the window does not always come back. UNJUDGED (exit 2) is a warning
+with its reason, as for the flick; what one part could not judge does not stop the others. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
@@ -582,10 +609,11 @@ scripts, the JavaScript workspace and the fonts are not exercised; the Metal sha
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
 
-Its last check, `macos.rename` (T641), runs the tests of `@rouge-kit/fs` with the module just built:
-a rename that never replaces another item, on a Mac's own file system. It opens no window and
-compiles nothing in Rust. Its line gives the counts, the two sides of the race, what a rename that
-changes only the case of a name answers there, and the time it took.
+Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
+built: the rename and the move that never replace another item and the open that takes only a regular
+file, on a Mac's own file system. It opens no window and compiles nothing in Rust. Its line gives the
+counts, how the races went, what a rename that changes only the case of a name answers there, and the time
+it took.
 
 It needs only the few seconds of `plan` (and on `main` not even that), so it runs beside the Linux builds and does not delay them. On a `kit/` branch it runs only when Rust or its build changed, or when asked ("What runs where"). Measured on
 2026-12-17: 9m17s cold (10m52s at the next pin, on 2026-12-18; the build 8m24s, the renderer's main crate included; packing the

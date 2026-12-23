@@ -57,9 +57,14 @@ export function useSelectable(o: SelectableOptions) {
     const s = o.defaultSelected ?? [];
     return { selected: new Set(s), anchor: s[0] ?? null, cursor: s[s.length - 1] ?? null };
   });
-  // Controlled: the app's keys, with the anchor and cursor kept here.
-  const st0: SelectionState = o.selected ? { ...own, selected: new Set(o.selected) } : own;
-  const st = prune(st0, rows);
+  // Controlled: the app's keys, with the anchor and cursor kept here. The same keys in another array
+  // are the same selection, so that a render that changes nothing prepares no row again.
+  const given = useRef<Set<string> | undefined>(undefined);
+  if (o.selected?.length !== given.current?.size || !o.selected?.every((k) => given.current?.has(k))) {
+    given.current = o.selected && new Set(o.selected);
+  }
+  const keys = given.current;
+  const st = useMemo(() => prune(keys ? { ...own, selected: keys } : own, rows), [own, keys, rows]);
   const [focused, setFocused] = useState(false);
   const listRef = useRef<HostNode>(null);
   const bodyRef = useRef<HostNode>(null);

@@ -1,3 +1,8 @@
-// @rouge-kit/fs: changes to a person's files that Node's own calls cannot make safely (D505).
+// @rouge-kit/fs: what Node's own calls cannot do safely with a person's files (D505).
+export type { EntryName } from "./entry.ts";
+export { moveWithoutReplacing } from "./moveWithoutReplacing.ts";
+export type { Entry, MoveResult } from "./moveWithoutReplacing.ts";
+export { openRegularFile } from "./openRegularFile.ts";
+export type { FileFacts, OpenFile, OpenResult } from "./openRegularFile.ts";
 export { renameWithoutReplacing } from "./renameWithoutReplacing.ts";
-export type { EntryName, RenameResult } from "./renameWithoutReplacing.ts";
+export type { RenameResult } from "./renameWithoutReplacing.ts";

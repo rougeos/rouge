@@ -1962,10 +1962,14 @@ def _probe_auto_brightness(env: ProbeEnv) -> ProbeOutcome:
     has_iio = bool(iio_names)
 
     active_svc: str | None = None
-    for svc in ("rouge-auto-brightness", "rouge-kbd-light"):
-        rc, out, _ = env.run_cmd(["systemctl", "is-active", svc])
+    for cmd, label in (
+        (["systemctl", "--user", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness(user)"),
+        (["systemctl", "is-active", "rouge-auto-brightness"], "rouge-auto-brightness"),
+        (["systemctl", "is-active", "rouge-kbd-light"], "rouge-kbd-light"),
+    ):
+        rc, out, _ = env.run_cmd(cmd)
         if rc == 0 and out.strip() == "active":
-            active_svc = svc
+            active_svc = label
             break
 
     if active_svc and als_reading is not None and has_kbd_bl:
@@ -1976,7 +1980,7 @@ def _probe_auto_brightness(env: ProbeEnv) -> ProbeOutcome:
             return ProbeOutcome("partial", f"{active_svc}=active, but ALS lux channel unreadable/ENODATA")
         return ProbeOutcome(
             "partial",
-            f"kbd_backlight + iio ({iio_names[0]}) present, rouge-auto-brightness/rouge-kbd-light inactive",
+            f"kbd_backlight + iio ({iio_names[0]}) present, session auto-brightness inactive",
         )
     return ProbeOutcome("fail", "auto-brightness hardware absent (requires kbd_backlight LED and IIO ALS device)")
 
@@ -1990,13 +1994,16 @@ def _probe_speaker_dsp_tuning(env: ProbeEnv) -> ProbeOutcome:
     dsp_active = rc_svc == 0 and out_svc.strip() == "active"
 
     tuning_evidence: str | None = None
-    tuning_tokens = ("biquad", "convolver", "crossover", "filter", "equalizer", "eq", "fir", "iir", "tuning")
-    toml_profiles = (
-        env.glob("/usr/share/rouge/audio-dsp/profiles/*.toml")
+    tuning_tokens = ("biquad", "convolver", "equalizer", "fir", "iir", "tuning")
+    dsp_profiles = (
+        env.glob("/usr/share/rouge/audio-dsp/profiles/*.json")
+        + env.glob("/usr/share/rouge/variants/*/audio-dsp/*.json")
+        + env.glob("/usr/share/rouge-audio-dsp/profiles/*.json")
+        + env.glob("/usr/share/rouge/audio-dsp/profiles/*.toml")
         + env.glob("/usr/share/rouge/variants/*/audio-dsp/*.toml")
         + env.glob("/usr/share/rouge-audio-dsp/profiles/*.toml")
     )
-    for prof in toml_profiles:
+    for prof in dsp_profiles:
         text = (_read_path_text(prof) or "").lower()
         if any(tok in text for tok in tuning_tokens):
             tuning_evidence = f"profile={prof.name}"
@@ -2004,10 +2011,9 @@ def _probe_speaker_dsp_tuning(env: ProbeEnv) -> ProbeOutcome:
 
     if tuning_evidence is None:
         pw_confs = (
-            env.glob("/usr/share/pipewire/filter-chain/*.conf")
-            + env.glob("/etc/pipewire/filter-chain/*.conf")
-            + env.glob("/usr/share/rouge/pipewire/filter-chain/*.conf")
+            env.glob("/usr/share/rouge/pipewire/filter-chain/*.conf")
             + env.glob("/usr/share/rouge/variants/*/pipewire/*.conf")
+            + env.glob("/etc/pipewire/filter-chain/*rouge*.conf")
         )
         for conf in pw_confs:
             text = (_read_path_text(conf) or "").lower()
@@ -2017,7 +2023,7 @@ def _probe_speaker_dsp_tuning(env: ProbeEnv) -> ProbeOutcome:
 
     if tuning_evidence is None:
         rc_pw, out_pw, _ = env.run_cmd(["pw-cli", "ls", "Node"])
-        if rc_pw == 0 and any(tok in out_pw.lower() for tok in ("filter-chain", "rouge-speaker-dsp", "effect_input.macaudio")):
+        if rc_pw == 0 and any(tok in out_pw.lower() for tok in ("rouge-speaker-dsp", "effect_input.macaudio")):
             tuning_evidence = "pipewire=filter-chain-node"
 
     if dsp_active and tuning_evidence:

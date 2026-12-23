@@ -5,7 +5,8 @@ window's pixels and the inspect tree:
   - a pressed header hides the separators on both of its sides, light and dark;
   - a drag on a resizable column's separator changes its width by the drag's distance and
     reports it; the minimum and maximum hold; the header and the rows move in the same frames;
-    remounting with the same widths draws the same columns; the frame times of the drag.
+    remounting with the same widths draws the same columns; the frame times of the drag;
+  - the columns stay at the pointer while the app answers each width late (T135).
 Its own part (`table-columns`, the second shard), so that the `tables` part, which shares a time
 limit with main, menus and desktop, does not grow. Linux, in the headless session
 (tests/lib/session.sh).
@@ -17,8 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, centre, pointer, window_rect  # noqa: E402
-from behaviour import bounds, check, click, failures, focused, node, out, text_in  # noqa: E402
+from kitapp import App, centre, pointer, send_input, window_rect  # noqa: E402
+from behaviour import bounds, check, click, failures, focused, key, node, out, text_in  # noqa: E402
 
 
 def header_press_checks(a):
@@ -194,6 +195,67 @@ def resize_checks(a):
     pointer("move", o["x"] + 5, o["y"] + o["height"] - 5)
 
 
+def resize_late_app_checks(a):
+    """T135 (docs/drags.md): the app answering each width 40 ms late. Every frame shows the columns
+    at the pointer's last move handled before it began, the header and the rows together, and no
+    frame goes back, the release included; Escape gives the width back."""
+    widths = lambda: [int(x) for x in out(a, "widths").split(",")]
+    # Without the pause `pointer` makes after each event, in which the app would catch up.
+    raw = lambda *c: send_input(" ".join(str(v) for v in c) + "\n")
+    a.action("slow-widths")
+    a.inspect.idle(5)
+    w0, start = widths(), bounds(a, "r-h-size")[0]
+    x, y = (int(v) for v in centre(a, "r-resize-modified"))
+    raw("move", x, y)
+    time.sleep(0.15)
+    a.inspect.call("lists", record=True)
+    raw("down")
+    time.sleep(0.1)
+    for i in range(1, 21):
+        raw("move", x + 3 * i, y)
+        time.sleep(1 / 60)
+    raw("up")
+    until = time.time() + 5
+    while time.time() < until and widths()[1] != w0[1] + 60:
+        time.sleep(0.05)
+    a.inspect.idle(5)
+    time.sleep(0.2)
+    drawn = [(f["at"], f["nodes"]["r-h-size"]["rect"][0], f["nodes"]["r-d0-size"]["rect"][0])
+             for f in a.inspect.call("lists", record=False).get("drawn") or [] if "r-h-size" in f["nodes"] and "r-d0-size" in f["nodes"]]
+    # Moves that reach the window in one frame are merged into the last of them, so the n-th move
+    # handled has gone at least n steps.
+    inputs = a.inspect.call("drags").get("inputs", [])
+    down = max((i for i, m in enumerate(inputs) if m.get("phase") == "down"), default=len(inputs))
+    moves = [m for m in inputs[down:] if m.get("phase") == "move"]
+    handled = [(m["input"] + m["ui"], 3 * (k + 1)) for k, m in enumerate(moves)]
+    behind = []
+    for at, h, _ in drawn:
+        due = [t for (w, t) in handled if w < at - 5]
+        if due and h - start < due[-1] - 0.01:
+            behind.append([round(h - start, 1), due[-1]])
+    back = [(p, q) for (_, p, _), (_, q, _) in zip(drawn, drawn[1:]) if q < p - 0.01]
+    apart = [(h, r) for _, h, r in drawn if abs(h - r) >= 0.5]
+    check("table.resize.at-the-pointer-with-a-late-app", 0 < len(moves) <= 20 and len(drawn) > 5 and not behind and not back and not apart
+          and widths() == [w0[0], w0[1] + 60, w0[2]] and bounds(a, "r-h-size")[0] == start + 60,
+          {"moves": len(moves), "frames": len(drawn), "behind": behind[:5], "back": back[:5], "apart": apart[:5], "widths": [w0, widths()]})
+    x += 60
+    raw("move", x, y)
+    raw("down")
+    time.sleep(0.1)
+    for i in range(1, 11):
+        raw("move", x - 6 * i, y)
+        time.sleep(1 / 60)
+    time.sleep(0.3)
+    moved = widths()
+    key("Escape")
+    raw("up")
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    check("table.resize.escape-restores", moved[1] == w0[1] and widths()[1] == w0[1] + 60 and bounds(a, "r-h-size")[0] == start + 60,
+          {"moved": moved, "after": widths(), "size at": bounds(a, "r-h-size")[0], "want": start + 60})
+    a.action("slow-widths")
+
+
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "tables.mjs"), size="900x620", env={"KIT_WATCH_DRAWN": "r-h-size,r-d0-size"})
     try:
@@ -203,6 +265,7 @@ def main():
         time.sleep(0.5)
         header_press_checks(a)
         resize_checks(a)
+        resize_late_app_checks(a)
     finally:
         a.stop()
     return len(failures)

@@ -1,8 +1,7 @@
 // The session's files for an app (node/service-files.mjs): what kit-react service-files writes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { START_LIMIT_BURST, START_LIMIT_INTERVAL_S, serviceFiles, systemdEscape, unitName } from "../node/service-files.mjs";
+import { serviceFiles, systemdEscape, unitName } from "../node/service-files.mjs";
 
 const keys = (text) => text.split("\n").filter((l) => l.includes("=") && !l.startsWith("#")).map((l) => l.slice(0, l.indexOf("=")));
 
@@ -22,7 +21,7 @@ test("an app that runs without a window starts with none, with two pools, and co
   // The unit follows the app's name (T579): stopped as the name goes, started once it is owned.
   assert.match(unit, /^Type=dbus$/m);
   assert.match(unit, /^BusName=com\.rougeos\.Files$/m);
-  assert.deepEqual(keys(unit), ["Description", "StartLimitBurst", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "Environment", "Restart", "RestartSec", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "Environment", "Restart", "RestartSec", "RestartSteps", "RestartMaxDelaySec", "TimeoutStopSec"]);
   const bus = f["dbus-1/services/com.rougeos.Files.service"];
   assert.deepEqual(keys(bus), ["Name", "Exec", "SystemdService"]);
   assert.match(bus, /^Exec=\/bin\/false$/m);
@@ -34,7 +33,7 @@ test("an app without the field starts with its window, without the pools, and is
   const unit = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" })["systemd/user/app-com.rougeos.Tasks.service"];
   assert.doesNotMatch(unit, /--windowless|MALLOC_ARENA_MAX|Restart=/);
   assert.match(unit, /^ExecStart=.* --from-bus$/m);
-  assert.deepEqual(keys(unit), ["Description", "Type", "BusName", "Slice", "ExecStart", "TimeoutStopSec"]);
+  assert.deepEqual(keys(unit), ["Description", "StartLimitIntervalSec", "Type", "BusName", "Slice", "ExecStart", "TimeoutStopSec"]);
   assert.match(unit, /^Type=dbus$/m);
 });
 
@@ -82,20 +81,15 @@ test("the kinds the app opens are its desktop entry's MimeType, with %F in its E
   assert.match(none["applications/com.rougeos.Tasks.desktop"], /^Exec=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/tasks --bundle \/usr\/lib\/rouge\/apps\/tasks\/dist\/app\.mjs$/m);
 });
 
-test("refused calls cannot spend a kept app's start limit (T558)", () => {
-  // A start by the bus whose calls are all refused stays QUIET_FOR after the last, no less than the
-  // limit's whole interval: it outlives the interval it began in, and while it lives a valid call
-  // goes to it, so a valid call's start after it is the only start in its interval, whatever
-  // starts of its own the app had before (two, a crash's restart, then the refused one: the
-  // reading of T558's second review).
-  const bus = readFileSync(new URL("../../../crates/backend-rune/src/bus.rs", import.meta.url), "utf8");
-  const quiet = Number(bus.match(/const QUIET_FOR: Duration = Duration::from_secs\((\d+)\);/)?.[1]);
-  assert.ok(quiet > 0, "bus.rs states QUIET_FOR in seconds");
-  assert.ok(quiet >= START_LIMIT_INTERVAL_S, `QUIET_FOR ${quiet} s >= StartLimitIntervalSec ${START_LIMIT_INTERVAL_S} s`);
-  // systemd's default interval for the other units: 10 s.
-  assert.ok(quiet >= 10);
-  // And the unit says what the test read.
-  const unit = serviceFiles({ id: "com.rougeos.Files", name: "Files", runsWithoutWindow: true }, { installed: "/usr/lib/rouge/apps/files" })["systemd/user/app-com.rougeos.Files.service"];
-  assert.match(unit, new RegExp(`^StartLimitBurst=${START_LIMIT_BURST}$`, "m"));
-  assert.match(unit, new RegExp(`^StartLimitIntervalSec=${START_LIMIT_INTERVAL_S}$`, "m"));
+test("no app's unit has a start limit, and only a kept app's is started again, more and more slowly (T693)", () => {
+  const sections = (decl) => Object.fromEntries(serviceFiles(decl, { installed: "/a" })[`systemd/user/app-${decl.id}.service`].split(/^\[/m).slice(1).map((s) => [s.slice(0, s.indexOf("]")), s]));
+  const kept = sections({ id: "com.rougeos.Files", runsWithoutWindow: true });
+  const other = sections({ id: "com.rougeos.Tasks" });
+  // Each key in the section systemd reads it from: elsewhere it is ignored, with a line in the log.
+  for (const unit of [kept, other]) {
+    assert.match(unit.Unit, /^StartLimitIntervalSec=0$/m);
+    assert.doesNotMatch(unit.Unit + unit.Service, /StartLimitBurst/);
+  }
+  for (const line of ["Restart=on-failure", "RestartSec=1", "RestartSteps=5", "RestartMaxDelaySec=30s"]) assert.match(kept.Service, new RegExp(`^${line}$`, "m"));
+  assert.doesNotMatch(other.Service, /^Restart/m);
 });

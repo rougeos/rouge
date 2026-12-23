@@ -60,10 +60,12 @@ The desktop entry, user unit and manual start all read those defaults.
 - Files declares `inode/directory`. For example, ask it to show a folder
   with `/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --open "$HOME/user/Work"`.
   It opens one readable folder in Home, reusing the window if visible.
-  A request for the current folder preserves the selection. Files ignores
-  multiple paths, links, paths containing `..` and folders outside Home.
-  Kit can raise the window before Files declines a request. Kit refuses
-  regular files before delivery.
+  A request for the current folder preserves the selection.
+  With `opensWithin` set to `home`, Kit refuses a folder outside Home or
+  a link that leads outside before raising or opening a window. The caller
+  gets `com.rougeos.Launch.NotInHome` without a path. Kit also refuses
+  regular files before delivery. Files still checks the location and
+  readability itself and declines multiple paths, links and `..` steps.
 - Closing the window retires only its key. The process keeps the watched
   listing cache alive. Session end preserves any open window’s state.
 
@@ -82,3 +84,26 @@ Install `applications/com.rougeos.Files.desktop` and
 desktop entry passes paths with `--files %F`. The user unit starts Files
 in `app.slice` with `--windowless --from-bus`. Include the
 ID in the system app list. Install the generated files unchanged.
+
+## Open and Save requests inside Files
+
+`dialogRequest` shares the process's folder cache. Each request owns its
+navigation, selection, sort order and optional Save name. It creates no
+saved browser window. Keep each dialog's search and Back/Forward history
+in its own Files view. Wait for a snapshot before showing the first
+listing. Pass the state that was shown to `update` and `confirm`, including
+the state used for a replacement prompt. Only an explicit Replace passes
+`"replace"`. An old choice cannot confirm a later visit.
+
+The caller's abort signal and the dialog's Cancel both cancel the request.
+Dispose of outstanding requests before closing the shared cache on shutdown.
+Only confirmation returns a target. It is a Home-relative Files key, which
+can contain internal byte names. Never use a display label as a key.
+The cache rechecks the directory identity and timestamps. Changes that
+leave these unchanged can go undetected. The listing check does not pin
+a file or reserve a destination.
+
+The real dialog windows and caller connection are pending. The portal
+still needs to handle access to a confirmed target, caller loss and
+failure of the Files process. This code neither opens the selected file
+nor writes a destination.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:22Z
+updated: 2026-12-23T12:46Z
 ---
 
 ## Goal
@@ -112,3 +112,22 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - A cover is now only ever that of the song it was asked for. On the old code, song B's cover could show under song A.
   - Addition: a player whose change signal does not match its own answer is read once more, or it would never have a cover.
   - Then a run on both architectures and one outside reader for that part.
+- 2026-12-23T10:26Z The coordinator read all ten fixes and accepted them, with one gap: after 'changed', a player whose signals never say what its answers say would have had no picture for good.
+  - Closed: with no word from the player in a second, it is read whole and asked once more; the next mismatch is final until the player itself says another song. Unit tests and four checks, one with a player whose signal leaves the track's id out.
+  - Head 9dd15a536, main merged in. Its Rust is not compiled yet: the hosted run, on both architectures, is the first.
+  - A bus that never answers is a task of its own, T719, after this lands.
+- 2026-12-23T10:37Z The outside reader's eleven points on the song and its picture, ruled on by the coordinator: seven fixed here (411aef351), two go to T719, two are left.
+  - A file is held to its song once more after its picture is decoded: a player may write the next song's picture into the one file it keeps.
+  - The read after a mismatch is always one begun after it. Another player shown by that read has its own second and its own try.
+  - A signal that says the same as the player's last one takes nothing from what was read since, so nothing flickers. One exception of mine: if the title is another by then, the player has come back to that song, and the signal counts.
+  - A song is told from another by all that is said of it for its position too, the artist now included.
+  - Not compiled yet. A job builds it, runs its checks, and breaks it on purpose in seven ways that the checks must catch.
+- 2026-12-23T10:58Z The checks of fixes 4 and 8 are seen failing on the helper before the round (job on aarch64), and only they: 39 others pass there.
+  - On that helper, with a bus nobody can follow, a watch of the artwork and a write get no answer.
+  - A player's error went to the log with its color code, and with a line of its own that reads as the helper's.
+  - The same job confirms the cause of the red check: the test's bus now refuses the subscription alone, and lets the greeting through.
+- 2026-12-23T11:06Z The outside reader's points are fixed and checked: 62 unit tests, 116 artwork checks and 41 of the player's pass on aarch64.
+  - The code was broken on purpose in seven ways, and the checks caught each. Without the second look after the decoding, one song's picture is given for another when a player keeps one file.
+  - The final head is a2d3c8563, with today's main; the coordinator starts the last run on both architectures.
+  - The hosted run on the head before it is green on arm64; its x86_64 half is still going.
+- 2026-12-23T12:46Z The helper and the source are on main. The next step waits: the player helper's start (T719) and the late end (T793) go first, on the same files, and both are in line for the build machine.

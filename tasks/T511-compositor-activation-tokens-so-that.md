@@ -5,9 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T10:11Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T12:21Z
 ---
 
 ## Goal
@@ -35,6 +33,10 @@ One effect you would notice: an app you start by typing a command in a terminal 
 3. Only our own apps for now
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T11:49Z option 1: Yes, every app may ask, under that rule; I think we can count opening in a terminal (and more generally: launched by another app) as a signal that triggers the 10s. That was it doesn't appear behind the terminal.
 
 ## Done when
 
@@ -94,3 +96,40 @@ Lean: 1
 - 2026-12-23T10:11Z Both outside readers have answered on landing 1, and the coordinator checked each point and ruled on it: nine to fix in code, one in the note, three to check. The job on the old head is stopped.
   - Main is merged again (T609's listener is in it; its one conflict in the check is joined).
   - Next: the checks first, seen to fail, then the fixes; built on a Linux machine under the shared lock.
+- 2026-12-23T10:25Z The readers' points in the compositor are fixed and committed (5e4283381), each with its check: eight of the activation step's new lines fail on the code the readers had and pass now, on both renderers; 183 unit tests pass.
+  - Counted for a process with all its connections; a token made for no press goes with its client; one that opens something is never dropped for one that does not.
+  - A held button is waited for with no menu left; a token ends with the window it was for.
+  - Found while checking the coordinator's three questions: a key the seat absorbs (held already on another keyboard) named the focused client for an event it was never sent. Fixed, with a check that failed.
+  - The framework's side (a launch held until the app's thread connects, a token's age, the start's token out of the environment) is written; its build and check are running on the Linux machine.
+- 2026-12-23T10:43Z Landing 1, the framework's half is written and checked on the Linux machine (69e9e71c4, not pushed yet).
+  - A launch held until the app's thread connects now brings the window forward once the held events are out.
+  - A launch's token waits ten seconds, then the renderer asks for its own.
+  - The start's own token leaves the process's environment before any of the app's code runs, on whichever thread that is.
+  - The part `launch-token` passes, 7 of 7 lines. Each new rule was then broken on purpose, and its own line failed: `held`, `first` and `start-only`.
+  - The compositor's rules were broken the same way: 15 of 16 were caught. The one that was not (tokens counted whoever made them) has a new line in the activation step, being run now with the whole headless check.
+- 2026-12-23T11:26Z Landing 1 is pushed with the coordinator's ten rulings: 69e9e71c4 on `kit/t511-activation`.
+  - The activation step passes on both renderers, and the framework's `launch-token` (7 of 7 lines), `launches`, core, types and client checks pass.
+  - Every new rule was broken on purpose, 19 in all, and each is caught. The one that was missed at first has its own line now.
+  - The whole headless check was not green in one run: 3 lines failed on pixman and 4 on gles, none of them in the activation step, on a machine under heavy load.
+  - Six of the seven pass when their steps run alone.
+  - The seventh is a time bound (six server-framed windows, gles). It fails for `main`'s compositor too in the same conditions, so the hosted run decides it.
+  - Waiting for: the hosted `desktop` and `kit` runs, the outside reader on ruling 4, and the owner's answer on offering the protocol to every app.
+- 2026-12-23T11:33Z The coordinator accepted 69e9e71c4, with its three departures from the rulings, and starts the hosted `desktop` and `kit` runs and the reader on ruling 4.
+  - Settled: a helper that asks for a token with no press and exits at once leaves no mark ("a mark nobody can answer is worse than none", the coordinator).
+- 2026-12-23T11:49Z answered: option 1 (Yes, every app may ask, under that rule); I think we can count opening in a terminal (and more generally: launched by another app) as a signal that triggers the 10s. That was it doesn't appear behind the terminal.
+- 2026-12-23T11:50Z The owner answered (11:49Z): every app may ask, under the rule; and an app opened from a terminal, or more generally launched by another app, counts as asked for by the last press, so that it does not appear behind the terminal.
+  - Step 1, the rule as written, lands from 69e9e71c4 when its last run has ended.
+  - Step 2, on a branch of its own: a program the pressed app started after the press counts as asked for by that press. The outside reader's low findings on step 1 are fixed there.
+- 2026-12-23T11:56Z The owner answered (2026-12-23, as the coordinator passed it on): "option 1: Yes, every app may ask, under that rule; I think we can count opening in a terminal (and more generally: launched by another app) as a signal that triggers the 10s. That was it doesn't appear behind the terminal."
+  - Step 1: 69e9e71c4 lands as it is when its hosted kit run has ended. Nothing more is pushed on that branch.
+  - Step 2, on a new branch from `main` after it. The design is with the coordinator:
+  - A program that started after the person's last press, and descends from the app the press went to, counts as asked for by that press.
+  - Tried with a stand-in terminal: the process's parents alone miss a program left behind by its shell or script, and the desktop's own opener. The parents of its session's leader find those too.
+  - Still missed: `setsid -f` and `systemd-run --user`. To be tried: a multiplexer, a container's shell, a terminal in a sandbox.
+  - The outside reader's low findings on ruling 4 are fixed for the same branch, with unit tests: never more than 1,024 tokens in all, and a used or expired press gives no more than none.
+- 2026-12-23T12:21Z Step 1: `main` is merged into the landing branch and pushed, 5c45b4de0. This takes the place of 69e9e71c4.
+  - Tokens are now counted by who a client is, with T609's key: a process, or an app with all its processes and sandboxes.
+  - The protocol is in the compositor's list of what is offered to whom, "to all", as the owner ruled. A global missing from that list goes to the shell only, so without this line no app could have asked for a token.
+  - On the merged tree, 191 unit tests pass, and the four steps the two tasks share pass on both renderers.
+  - The whole headless check and the framework's launch parts are running.
+  - Step 2 is saved as a local commit and stands aside until step 1 has landed.

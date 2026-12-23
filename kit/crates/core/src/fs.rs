@@ -1,8 +1,9 @@
-//! Changes to the person's files that the platform's ordinary calls cannot make safely
-//! (packages/fs/README.md; D505). One today: renaming an entry of an open directory only if its
-//! new name is free, which never replaces another item, even one created a moment before by
-//! another program. The check and the rename are one call of the system's, so nothing can come
-//! between them.
+//! What the platform's ordinary calls cannot do safely with the person's files
+//! (packages/fs/README.md; D505). Three today: opening an entry only if it is a regular file
+//! (`open.rs`), moving an entry to another open directory without replacing anything (`moving.rs`),
+//! and, here, renaming an entry of an open directory only if its new name is free, which never
+//! replaces another item, even one created a moment before by another program. The check and the
+//! rename are one call of the system's, so nothing can come between them.
 //!
 //! - Linux: `renameat2` with `RENAME_NOREPLACE`. A file system that does not take the flag answers
 //!   `EINVAL` (NFS, 9p, a FUSE file system whose program has no such call): the operation answers
@@ -38,13 +39,19 @@
 //! The call blocks, as `std::fs` does: an app calls it away from its interface thread. The Node
 //! module runs it on Node's thread pool (crates/node-host, `rename_without_replacing`).
 
-use std::ffi::{CString, OsStr};
+use std::ffi::{CStr, CString, OsStr};
 use std::fmt;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
 use std::os::unix::ffi::OsStrExt;
 
-/// Which of the two names of a rename.
+mod moving;
+mod open;
+
+pub use moving::{MoveError, move_without_replacing};
+pub use open::{OpenError, open_regular_file};
+
+/// Which of the two names of a rename or a move.
 ///
 /// No variant here is called `From`: with one, the compiler no longer shortens `std::convert::From`
 /// in the errors it shows whoever builds on this crate.
@@ -100,7 +107,20 @@ impl std::error::Error for RenameError {
 pub fn rename_without_replacing(directory: BorrowedFd<'_>, from: &OsStr, to: &OsStr) -> Result<(), RenameError> {
     let from = entry_name(from).ok_or(RenameError::InvalidName(Which::Source))?;
     let to = entry_name(to).ok_or(RenameError::InvalidName(Which::Destination))?;
-    sys::rename(directory.as_raw_fd(), &from, &to).map_err(classify)
+    let directory = directory.as_raw_fd();
+    sys::rename(directory, &from, directory, &to).map_err(classify)
+}
+
+/// What a path from an open directory leads to, with a link at its end not followed.
+fn stat_at(directory: libc::c_int, path: &CStr) -> io::Result<libc::stat> {
+    let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+    // SAFETY: the path is NUL-terminated and lives through the call, which writes one `stat` to the
+    // pointer or fails.
+    if unsafe { libc::fstatat(directory, path.as_ptr(), stat.as_mut_ptr(), libc::AT_SYMLINK_NOFOLLOW) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the call succeeded, so it is filled.
+    Ok(unsafe { stat.assume_init() })
 }
 
 /// The name as the system takes it, if it is one entry's.
@@ -128,9 +148,10 @@ mod sys {
     use std::ffi::CStr;
     use std::io;
 
-    /// `EINVAL`: the file system does not take the flag (the names, checked before, rule out the
-    /// call's other reasons for it: `.`, `..`, a directory moved into itself). `ENOSYS`: a kernel
-    /// without the call, or a filter that refuses it. `EOPNOTSUPP`: a file system that says so.
+    /// `EINVAL`: the file system does not take the flag. The names, checked before, rule out the
+    /// call's other reasons for it within one directory; between two, `moving.rs` tells a folder
+    /// moved into itself apart. `ENOSYS`: a kernel without the call, or a filter that refuses it.
+    /// `EOPNOTSUPP`: a file system that says so.
     pub const UNSUPPORTED: &[i32] = &[libc::EINVAL, libc::ENOSYS, libc::EOPNOTSUPP];
 
     /// `RENAME_NOREPLACE`, from `<linux/fs.h>`; not in the libc crate for Linux.
@@ -140,8 +161,8 @@ mod sys {
     /// the flag and pass on a rename that replaces (the module's documentation).
     pub const REPLACING: [u32; 2] = [0xFE53_4D42, 0xFF53_4D42];
 
-    pub fn rename(fd: libc::c_int, from: &CStr, to: &CStr) -> io::Result<()> {
-        rename_on(file_system(fd)?, fd, from, to)
+    pub fn rename(from_fd: libc::c_int, from: &CStr, to_fd: libc::c_int, to: &CStr) -> io::Result<()> {
+        rename_on(file_system(to_fd)?, from_fd, from, to_fd, to)
     }
 
     /// The type of the file system that `fd` is on.
@@ -155,13 +176,16 @@ mod sys {
         Ok(unsafe { stat.assume_init() }.f_type as u32)
     }
 
-    pub fn rename_on(file_system: u32, fd: libc::c_int, from: &CStr, to: &CStr) -> io::Result<()> {
-        if REPLACING.contains(&file_system) {
+    /// `file_system` is the type of the one that `to_fd` is on. Between two volumes the kernel
+    /// refuses before it asks either, so only a rename within such a file system is refused here.
+    pub fn rename_on(file_system: u32, from_fd: libc::c_int, from: &CStr, to_fd: libc::c_int, to: &CStr) -> io::Result<()> {
+        if REPLACING.contains(&file_system) && super::stat_at(from_fd, c".")?.st_dev == super::stat_at(to_fd, c".")?.st_dev {
             return Err(io::Error::from_raw_os_error(libc::EOPNOTSUPP));
         }
-        // SAFETY: both names are NUL-terminated and live through the call; `fd` is borrowed by the
-        // caller for the call's length. The call reads them and changes nothing but the directory.
-        let r = unsafe { libc::renameat2(fd, from.as_ptr(), fd, to.as_ptr(), RENAME_NOREPLACE) };
+        // SAFETY: both names are NUL-terminated and live through the call; the descriptors are
+        // borrowed by the caller for the call's length. The call reads them and changes nothing but
+        // the directories.
+        let r = unsafe { libc::renameat2(from_fd, from.as_ptr(), to_fd, to.as_ptr(), RENAME_NOREPLACE) };
         if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
     }
 }
@@ -174,15 +198,19 @@ mod sys {
     /// rename(2): `ENOTSUP` when the volume does not take `RENAME_EXCL`.
     pub const UNSUPPORTED: &[i32] = &[libc::ENOTSUP, libc::EOPNOTSUPP];
 
-    pub fn rename(fd: libc::c_int, from: &CStr, to: &CStr) -> io::Result<()> {
+    pub fn rename(from_fd: libc::c_int, from: &CStr, to_fd: libc::c_int, to: &CStr) -> io::Result<()> {
+        // A name to itself: the call succeeds and changes nothing. Answered as Linux does.
+        let is_itself = from == to && {
+            let (a, b) = (super::stat_at(from_fd, c".")?, super::stat_at(to_fd, c".")?);
+            (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+        };
         // SAFETY: as for Linux's: both names are NUL-terminated and live through the call, and
-        // `fd` is borrowed for it.
-        let r = unsafe { libc::renameatx_np(fd, from.as_ptr(), fd, to.as_ptr(), libc::RENAME_EXCL) };
+        // the descriptors are borrowed for it.
+        let r = unsafe { libc::renameatx_np(from_fd, from.as_ptr(), to_fd, to.as_ptr(), libc::RENAME_EXCL) };
         if r != 0 {
             return Err(io::Error::last_os_error());
         }
-        // A name to itself: the call succeeded and changed nothing. Answered as Linux does.
-        if from == to { Err(io::Error::from_raw_os_error(libc::EEXIST)) } else { Ok(()) }
+        if is_itself { Err(io::Error::from_raw_os_error(libc::EEXIST)) } else { Ok(()) }
     }
 }
 
@@ -194,7 +222,7 @@ mod sys {
     pub const UNSUPPORTED: &[i32] = &[libc::ENOSYS];
 
     /// No call with the guarantee is bound here: answered as unsupported, never a plain rename.
-    pub fn rename(_fd: libc::c_int, _from: &CStr, _to: &CStr) -> io::Result<()> {
+    pub fn rename(_from_fd: libc::c_int, _from: &CStr, _to_fd: libc::c_int, _to: &CStr) -> io::Result<()> {
         Err(io::Error::from_raw_os_error(libc::ENOSYS))
     }
 }
@@ -211,36 +239,40 @@ mod tests {
 
     /// A fresh folder under the system's temporary folder (`TMPDIR`), removed when dropped: never
     /// a person's files.
-    struct Scratch(PathBuf);
+    pub(super) struct Scratch(PathBuf);
 
     impl Scratch {
-        fn new(tag: &str) -> Scratch {
+        pub(super) fn new(tag: &str) -> Scratch {
+            Scratch::within(&std::env::temp_dir(), tag)
+        }
+
+        pub(super) fn within(parent: &Path, tag: &str) -> Scratch {
             static N: AtomicU32 = AtomicU32::new(0);
             let n = N.fetch_add(1, Ordering::Relaxed);
-            let p = std::env::temp_dir().join(format!("kit-fs-{tag}-{}-{n}", std::process::id()));
+            let p = parent.join(format!("kit-fs-{tag}-{}-{n}", std::process::id()));
             fs::create_dir(&p).expect("the scratch folder");
             Scratch(p)
         }
 
-        fn dir(&self) -> File {
+        pub(super) fn dir(&self) -> File {
             File::open(&self.0).expect("the scratch folder opens")
         }
 
-        fn path(&self, name: &[u8]) -> PathBuf {
+        pub(super) fn path(&self, name: &[u8]) -> PathBuf {
             self.0.join(OsStr::from_bytes(name))
         }
 
-        fn write(&self, name: &[u8], content: &str) {
+        pub(super) fn write(&self, name: &[u8], content: &str) {
             File::create_new(self.path(name)).unwrap().write_all(content.as_bytes()).unwrap();
         }
 
-        fn read(&self, name: &[u8]) -> Option<String> {
+        pub(super) fn read(&self, name: &[u8]) -> Option<String> {
             let mut s = String::new();
             File::open(self.path(name)).ok()?.read_to_string(&mut s).ok()?;
             Some(s)
         }
 
-        fn names(&self) -> Vec<Vec<u8>> {
+        pub(super) fn names(&self) -> Vec<Vec<u8>> {
             let mut v: Vec<Vec<u8>> = fs::read_dir(&self.0).unwrap().map(|e| e.unwrap().file_name().into_vec()).collect();
             v.sort();
             v
@@ -391,15 +423,24 @@ mod tests {
         }
     }
 
-    /// Another writer creates the new name while the renames run: never a replaced item, never a
-    /// lost one. Each round the two start together, one of them held back by a few steps, so that
-    /// each comes first in many rounds, and close to the other in many more.
     #[test]
     fn a_name_created_meanwhile_is_never_replaced() {
-        const ROUNDS: usize = 4000;
         let s = Scratch::new("race");
         let dir = s.dir();
-        let dst = s.path(b"dst");
+        race(&s, &s, || match rename_without_replacing(dir.as_fd(), OsStr::new("src"), OsStr::new("dst")) {
+            Ok(()) => Ok(true),
+            Err(RenameError::Exists) => Ok(false),
+            Err(e) => Err(e.to_string()),
+        });
+    }
+
+    /// `rename` takes `src` of `s` to `dst` of `d` (true), or says that `dst` exists (false).
+    /// Another writer creates `dst` while the renames run: never a replaced item, never a lost one.
+    /// Each round the two start together, one of them held back by a few steps, so that each comes
+    /// first in many rounds, and close to the other in many more.
+    pub(super) fn race(s: &Scratch, d: &Scratch, rename: impl Fn() -> Result<bool, String>) {
+        const ROUNDS: usize = 4000;
+        let dst = d.path(b"dst");
         // The round that may start, and the round the creator has finished (1 and up).
         let (go, done) = (AtomicUsize::new(0), AtomicUsize::new(0));
         let created = AtomicUsize::new(0);
@@ -438,19 +479,19 @@ mod tests {
                 s.write(b"src", &format!("source {round}"));
                 go.store(round, Ordering::Release);
                 hold_back(steps(round, 1));
-                let result = rename_without_replacing(dir.as_fd(), OsStr::new("src"), OsStr::new("dst"));
+                let result = rename();
                 wait_for(&done, round);
                 let is_created = created.load(Ordering::Acquire) == round;
-                let (src, dst) = (s.read(b"src"), s.read(b"dst"));
+                let (src, dst) = (s.read(b"src"), d.read(b"dst"));
                 let (mine, theirs) = (Some(format!("source {round}")), Some(format!("theirs {round}")));
                 let is_right = match result {
                     // The rename came first: the creator found the name taken.
-                    Ok(()) => {
+                    Ok(true) => {
                         renamed += 1;
                         !is_created && src.is_none() && dst == mine
                     }
                     // The creator came first: both items are there, each with its own content.
-                    Err(RenameError::Exists) => {
+                    Ok(false) => {
                         kept += 1;
                         is_created && src == mine && dst == theirs
                     }
@@ -459,8 +500,10 @@ mod tests {
                 if !is_right {
                     wrong.get_or_insert(format!("round {round}: {result:?}, created: {is_created}, src: {src:?}, dst: {dst:?}"));
                 }
-                for n in s.names() {
-                    fs::remove_file(s.path(&n)).unwrap();
+                for folder in [s, d] {
+                    for n in folder.names() {
+                        fs::remove_file(folder.path(&n)).unwrap();
+                    }
                 }
             }
             assert_eq!(wrong, None);
@@ -492,12 +535,12 @@ mod tests {
         s.write(b"a", "a");
         let dir = s.dir();
         for kind in sys::REPLACING {
-            let result = sys::rename_on(kind, dir.as_raw_fd(), c"a", c"b").map_err(classify);
+            let result = sys::rename_on(kind, dir.as_raw_fd(), c"a", dir.as_raw_fd(), c"b").map_err(classify);
             assert!(matches!(result, Err(RenameError::Unsupported)), "{kind:x}: {result:?}");
             assert_eq!(s.names(), vec![b"a".to_vec()]);
         }
         const BTRFS: u32 = 0x9123_683E;
-        sys::rename_on(BTRFS, dir.as_raw_fd(), c"a", c"b").unwrap();
+        sys::rename_on(BTRFS, dir.as_raw_fd(), c"a", dir.as_raw_fd(), c"b").unwrap();
         assert_eq!(s.names(), vec![b"b".to_vec()]);
     }
 
