@@ -80,6 +80,9 @@ export interface NativeHost {
   quit(): void;
   /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
   closingDone?(): void;
+  /** An error that nothing caught took the app's whole tree down. Ends the process, saying `error`,
+   *  when no window of the app is on screen; else returns (absent from older modules). */
+  appFailed?(error: string, hasDrawn: boolean): void;
   /** Marks a descriptor close-on-exec; false when it is not open (absent from older modules). */
   closeOnExec?(fd: number): boolean;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
