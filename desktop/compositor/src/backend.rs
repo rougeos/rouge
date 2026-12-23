@@ -407,7 +407,7 @@ impl Comp {
 
     /// The check's timing (test input only, headless): `n` frames of the
     /// whole scene drawn in full, each waited for; their times in ms.
-    pub fn bench_frames(&mut self, n: usize, reblur: bool) -> Result<Vec<f64>, String> {
+    pub fn bench_frames(&mut self, n: usize, reblur: bool, watched: bool) -> Result<Vec<f64>, String> {
         let output = self.output.clone();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
@@ -432,9 +432,19 @@ impl Comp {
                     HeadlessGfx::Gles { renderer, fb } => {
                         let mut c = compose_gles(renderer, &input, &mut h.shrink, false);
                         failed = c.failed.take();
-                        let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                        let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
-                        renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))?;
+                        // The same pass, on the elements as they are or watched.
+                        macro_rules! pass {
+                            ($elems:expr) => {{
+                                let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                                let res = tracker.render_output(renderer, &mut target, 0, $elems, BG).map_err(|e| format!("{e:?}"))?;
+                                renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))
+                            }};
+                        }
+                        if watched {
+                            crate::render::draw_sparing(&mut c.elems, |elems| pass!(elems)).0?
+                        } else {
+                            (|| -> Result<(), String> { pass!(&c.elems) })()?
+                        }
                     }
                     HeadlessGfx::Pixman { renderer, fb } => {
                         // SAFETY: `c` lives only in this arm: its elements go
@@ -442,9 +452,19 @@ impl Comp {
                         // and it is dropped before `h.shrink` is used again.
                         let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink, false) };
                         failed = c.failed.take();
-                        let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
-                        let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
-                        res.sync.wait().map_err(|e| format!("{e:?}"))?;
+                        // The same pass, on the elements as they are or watched.
+                        macro_rules! pass {
+                            ($elems:expr) => {{
+                                let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                                let res = tracker.render_output(renderer, &mut target, 0, $elems, BG).map_err(|e| format!("{e:?}"))?;
+                                res.sync.wait().map_err(|e| format!("{e:?}"))
+                            }};
+                        }
+                        if watched {
+                            crate::render::draw_sparing(&mut c.elems, |elems| pass!(elems)).0?
+                        } else {
+                            (|| -> Result<(), String> { pass!(&c.elems) })()?
+                        }
                     }
                 }
                 // The shrink way's picture could not be made: no more tries.

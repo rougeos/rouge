@@ -665,6 +665,23 @@ def unreadable(renderer, target, work):
         return sum(words in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
     try:
         wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1, 2.0)
+        # The cure's cost on frames with nothing wrong: whole frames of eight
+        # windows drawn as they are and watched (draw_sparing), in turns.
+        quiet = [Probe(target, cenv) for _ in range(8)]
+        try:
+            for k, q in enumerate(quiet):
+                q(f"toplevel {160 + 10 * k} {120 + 10 * k} {k * 0x1f2f3f % 0xffffff:06x}")
+            wait_for(lambda: sum(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]) >= 8, 5)
+            plain, watched = [], []
+            for _ in range(5):
+                plain += ask(ctl, {"cmd": "bench", "frames": 40}, timeout=60).get("ms") or []
+                watched += ask(ctl, {"cmd": "bench", "frames": 40, "watched": True}, timeout=60).get("ms") or []
+            med = lambda v: f"{sorted(v)[len(v) // 2]:.3f} ms" if v else "none"  # noqa: E731
+            print(f"    NOTE {renderer}: a whole frame of eight windows, median of {len(plain)} and {len(watched)}: as they are {med(plain)}, "
+                  f"watched {med(watched)} (T588's cost on a frame with nothing wrong)", flush=True)
+        finally:
+            for q in quiet:
+                q.close()
         lost0, again0 = count("frame not drawn"), ask(ctl, {"cmd": "frames"})["frames"]["spared"]
         rounds, ended, after = 100, 0, []
         t0 = time.monotonic()
