@@ -42,6 +42,8 @@ const nowPlayingOf = (p: MediaPlayer): NowPlaying | undefined => {
     return undefined;
   }
   return {
+    // The song's number (`player.current`'s `track`) comes with T677's helper.
+    song: 0,
     title,
     artist: p.title === undefined ? undefined : p.artist,
     source: p.name,
@@ -52,6 +54,8 @@ const nowPlayingOf = (p: MediaPlayer): NowPlaying | undefined => {
     canGoPrevious: p.canGoPrevious,
     length: p.length,
     position: p.position,
+    // The song's own picture (`player.artwork`) comes with the elements that draw pixels (T642).
+    picture: undefined,
   };
 };
 

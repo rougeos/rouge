@@ -2,6 +2,7 @@
 // design is the Desktop prototype's (T313, T194; its nowPlaying.ts, nowPlayingGrowth.tsx,
 // nowPlayingExpanded.tsx and nowPlayingPanel.tsx), its values copied as the owner settled them;
 // what the real data changes is said where it is (README, "Now playing").
+import type { ImageSource } from "@rouge-kit/react";
 import { mediaPositionAt, type MediaPosition } from "@rouge-kit/system";
 import { BAR_HEIGHT } from "./topBar.tsx";
 
@@ -12,6 +13,8 @@ import { BAR_HEIGHT } from "./topBar.tsx";
 /** The player shown, as the bar draws it: never another app's text unchecked (the system's values
  *  clean it), never empty. */
 export interface NowPlaying {
+  /** The song's number: another song, another number. */
+  readonly song: number;
   /** The title, or the player's own name where there is none. */
   readonly title: string;
   readonly artist: string | undefined;
@@ -25,6 +28,8 @@ export interface NowPlaying {
   /** The track's length in seconds; undefined for a stream, or not known. */
   readonly length: number | undefined;
   readonly position: MediaPosition | undefined;
+  /** The song's own picture; undefined until it has come, or with none. */
+  readonly picture: ImageSource | undefined;
 }
 
 /** The colors a track's gradient is drawn in (NowPlayingArtwork). */
@@ -81,6 +86,10 @@ export const NOW_PLAYING_ITEM_GUESS: readonly [number, number] = [236, 22];
 
 /** The height of the panel's lower row: the position's, or what takes its place. */
 export const NOW_PLAYING_FOOTER_H = 12;
+
+/** How long the last song's picture stays when the next song's has not come yet, in milliseconds:
+ *  the next one then turns in once, and not the gradient first. */
+export const NOW_PLAYING_HOLD_MS = 300;
 
 /** The gradients a track can have; the first three are the prototype's. */
 export const NOW_PLAYING_COVERS = [

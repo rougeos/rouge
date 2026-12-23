@@ -248,7 +248,7 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
             <Away role="none" spring={isMoving ? NOW_PLAYING_SPRING : undefined} style={away}>
               <AwayFade role="none" $time={isMoving ? "moving" : "still"} style={{ opacity: shown, blur: NOW_PLAYING_BLUR * (1 - shown) }}>
                 <Item label={labelOf(drawn)} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
-                  <NowPlayingArtwork cover={nowPlayingCover(drawn)} size={16} />
+                  <NowPlayingArtwork song={drawn.song} cover={nowPlayingCover(drawn)} picture={drawn.picture} size={16} />
                   <NowPlayingTitle
                     title={drawn.title}
                     artist={drawn.artist}

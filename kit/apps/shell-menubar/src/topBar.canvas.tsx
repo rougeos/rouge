@@ -186,6 +186,7 @@ const CENTER_CHANGES: Readonly<Record<Exclude<Center, "rest">, SystemChange>> = 
 const TRACK: NowPlayingTrack = NOW_PLAYING_TRACKS[0];
 const AT = 72;
 const PLAYING: NowPlaying = {
+  song: 1,
   title: TRACK.title,
   artist: TRACK.artist,
   source: TRACK.app,
@@ -196,6 +197,7 @@ const PLAYING: NowPlaying = {
   canGoPrevious: true,
   length: TRACK.length,
   position: { seconds: AT, at: 0, rate: 0 },
+  picture: undefined,
 };
 const PLAYINGS: Readonly<Record<Playing, NowPlaying | undefined>> = {
   none: undefined,
@@ -633,8 +635,8 @@ export const NowPlayingPanels = entry("Menu bar: now playing panel", () => (
     <PanelCell>
       <PanelLabel>The gradients a song can have, by a hash of its title and artist</PanelLabel>
       <Covers>
-        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={cover} cover={cover} size={40} />)}
-        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={`${cover}-small`} cover={cover} size={16} />)}
+        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={cover} song={1} cover={cover} picture={undefined} size={40} />)}
+        {NOW_PLAYING_COVERS.map((cover) => <NowPlayingArtwork key={`${cover}-small`} song={1} cover={cover} picture={undefined} size={16} />)}
       </Covers>
     </PanelCell>
   </Panels>

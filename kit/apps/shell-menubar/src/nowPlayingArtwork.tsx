@@ -1,15 +1,35 @@
-// The artwork in the now-playing item and panel (T555, step 3): a square with continuous corners a
-// fifth of its side. Until a player's own picture is shown, and where a track has none, it is a
-// gradient of two colors picked by a hash of the title and the artist (the owner, 2026-12-23:
-// "let's keep the color gradients we had before, generated from a hash of the song name or
-// something"), so a song has the same one each time. When it changes it flips over on its vertical
-// axis, as the prototype's (T313; the owner, 2026-12-21: "the flip should only be when the art
-// changes"): the old one turns away to its edge, and the new one turns in from the other side,
-// each half 160 ms on an ease with no bounce. Two songs in a row on the same colors do not flip.
-import { useEffect, useRef, useState, type FC } from "react";
+// The artwork in the now-playing item and panel (T555, step 3; T677): a square with continuous
+// corners a fifth of its side, holding the song's own picture. Until that has come, and where a
+// song has none, it is a gradient of two colors picked by a hash of the title and the artist (the
+// owner, 2026-12-23: "let's keep the color gradients we had before, generated from a hash of the
+// song name or something"), so a song has the same one each time.
+//
+// When what it shows changes it flips over on its vertical axis, as the prototype's (T313; the
+// owner, 2026-12-21: "the flip should only be when the art changes"): the old one turns away to its
+// edge, and the new one turns in from the other side, each half 160 ms on an ease with no bounce.
+//
+// A song's picture comes after the song. So that a song turns it once and not twice, the last one
+// stays for a moment (NOW_PLAYING_HOLD_MS): a picture that comes in that time is what turns in. If
+// none has, the gradient turns in, and the picture fades in over it when it comes. Two songs in a
+// row with the same picture, or on the same colors, do not flip.
+import { createContext, useContext, useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { instantly } from "@rouge-kit/react";
-import type { NowPlayingCover } from "./nowPlaying.ts";
+import { Image, instantly, type ImageSource } from "@rouge-kit/react";
+import { NOW_PLAYING_HOLD_MS, type NowPlayingCover } from "./nowPlaying.ts";
+
+//
+// Types.
+//
+
+/** What the square shows. */
+interface Face {
+  readonly song: number;
+  readonly cover: NowPlayingCover;
+  readonly picture: ImageSource | undefined;
+}
+
+/** At rest; turned away to its edge; the new one at the other edge; turning in. */
+type Turn = "rest" | "away" | "edge" | "in";
 
 //
 // Constants.
@@ -18,13 +38,25 @@ import type { NowPlayingCover } from "./nowPlaying.ts";
 /** Each half of the flip, in milliseconds. */
 const HALF_MS = 160;
 
+/** How long the gradient stays under a picture that fades in over it. */
+const FADE_MS = 200;
+
+/** Where the square stands in each part of its turn, in degrees. */
+const ANGLES: Readonly<Record<Turn, number>> = { rest: 0, away: 90, edge: -90, in: 0 };
+
+/** The time the last picture stays, for the canvas's trial of it only. */
+export const NowPlayingHold = createContext(NOW_PLAYING_HOLD_MS);
+
 //
 // Props.
 //
 
 interface NowPlayingArtworkProps {
-  /** The colors of the track's gradient. */
+  /** The song's number. */
+  readonly song: number;
+  /** The colors of the song's gradient. */
   readonly cover: NowPlayingCover;
+  readonly picture: ImageSource | undefined;
   /** Its side, in points: 16 in the bar, 40 in the panel. */
   readonly size: 16 | 40;
 }
@@ -51,7 +83,7 @@ const Frame = tiwi.view`
   }}
 `;
 
-const Art = tiwi.view`
+const Gradient = tiwi.view`
   absolute
   inset-0
   corner-continuous
@@ -82,41 +114,109 @@ const Art = tiwi.view`
   }}
 `;
 
+// Over the gradient while it comes.
+const Picture = tiwi(Image)`
+  absolute
+  inset-0
+  corner-continuous
+  transition
+  duration-150
+  ease-in-out
+  blur-fade
+
+  ${{
+    size: {
+      small: "rounded-[3px]",
+      large: "rounded-[8px]",
+    },
+    enter: {
+      none: ``,
+      fade: `enter-fade`,
+    },
+  }}
+`;
+
+//
+// Functions.
+//
+
+/** Whether two faces look the same: the same picture, or the same colors with none. */
+const isAlike = (a: Face, b: Face) => a.picture === b.picture && (a.picture !== undefined || a.cover === b.cover);
+
 //
 // Component.
 //
 
 export const NowPlayingArtwork: FC<NowPlayingArtworkProps> = props => {
-  const { cover, size } = props;
+  const { song, cover, picture, size } = props;
+  const holdMs = useContext(NowPlayingHold);
   const $size = size === 16 ? "small" : "large";
 
-  // Turn the old one away to its edge, swap it for the new one turned to the other edge at once,
-  // then turn that one in.
-  const [shown, setShown] = useState(cover);
-  const [angle, setAngle] = useState(0);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const [face, setFace] = useState<Face>({ song, cover, picture });
+  const [isFadingIn, setIsFadingIn] = useState(false);
+  const [turn, setTurn] = useState<Turn>("rest");
+  // What it is to show by now, for the middle of a turn.
+  const latest = useRef(face);
+  latest.current = { song, cover, picture };
+
+  // At rest: what has changed starts a turn, at once for a picture, after the hold for a gradient.
   useEffect(() => {
-    timers.current.forEach(clearTimeout);
-    if (cover === shown) {
-      setAngle(0);
+    const next = latest.current;
+    if (turn !== "rest") {
       return;
     }
-    setAngle(90);
-    timers.current = [
-      setTimeout(() => {
-        instantly(() => {
-          setShown(cover);
-          setAngle(-90);
-        });
-        timers.current = [setTimeout(() => setAngle(0), 16)];
-      }, HALF_MS),
-    ];
-  }, [cover]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+    if (isAlike(face, next)) {
+      if (face.song !== next.song) {
+        setFace(next);
+      }
+      return;
+    }
+    if (face.song === next.song && face.picture === undefined) {
+      setIsFadingIn(true);
+      setFace(next);
+      return;
+    }
+    const timer = setTimeout(() => setTurn("away"), next.picture === undefined ? holdMs : 0);
+    return () => clearTimeout(timer);
+  }, [song, cover, picture, face, turn, holdMs]);
 
+  // Once the picture is in, nothing is under it: the gradient's colors would show at its corners.
+  useEffect(() => {
+    if (!isFadingIn) {
+      return;
+    }
+    const timer = setTimeout(() => setIsFadingIn(false), FADE_MS);
+    return () => clearTimeout(timer);
+  }, [isFadingIn]);
+
+  // The turn's own steps; the new face is taken at its edge, where nothing of it is seen.
+  useEffect(() => {
+    if (turn === "rest") {
+      return;
+    }
+    const next = () => {
+      if (turn === "away") {
+        instantly(() => {
+          setIsFadingIn(false);
+          setFace(latest.current);
+          setTurn("edge");
+        });
+      } else {
+        setTurn(turn === "edge" ? "in" : "rest");
+      }
+    };
+    const timer = setTimeout(next, turn === "edge" ? 16 : HALF_MS);
+    return () => clearTimeout(timer);
+  }, [turn]);
+
+  const isGradientShown = face.picture === undefined || isFadingIn || turn === "edge" || turn === "in";
+  const style = { rotateY: ANGLES[turn], perspective: size * 4 };
   return (
     <Frame role="none" $size={$size}>
-      <Art role="none" $size={$size} $cover={shown} style={{ rotateY: angle, perspective: size * 4 }} />
+      {isGradientShown ? <Gradient role="none" $size={$size} $cover={face.cover} style={style} /> : null}
+      {face.picture === undefined ? null : (
+        <Picture source={face.picture} fit="cover" isDecorative $size={$size} $enter={isFadingIn ? "fade" : "none"} style={style} />
+      )}
     </Frame>
   );
 };
