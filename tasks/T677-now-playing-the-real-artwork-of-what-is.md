@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:37Z
+updated: 2026-12-23T11:06Z
 ---
 
 ## Goal
@@ -122,3 +122,11 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - A signal that says the same as the player's last one takes nothing from what was read since, so nothing flickers. One exception of mine: if the title is another by then, the player has come back to that song, and the signal counts.
   - A song is told from another by all that is said of it for its position too, the artist now included.
   - Not compiled yet. A job builds it, runs its checks, and breaks it on purpose in seven ways that the checks must catch.
+- 2026-12-23T10:58Z The checks of fixes 4 and 8 are seen failing on the helper before the round (job on aarch64), and only they: 39 others pass there.
+  - On that helper, with a bus nobody can follow, a watch of the artwork and a write get no answer.
+  - A player's error went to the log with its color code, and with a line of its own that reads as the helper's.
+  - The same job confirms the cause of the red check: the test's bus now refuses the subscription alone, and lets the greeting through.
+- 2026-12-23T11:06Z The outside reader's points are fixed and checked: 62 unit tests, 116 artwork checks and 41 of the player's pass on aarch64.
+  - The code was broken on purpose in seven ways, and the checks caught each. Without the second look after the decoding, one song's picture is given for another when a player keeps one file.
+  - The final head is a2d3c8563, with today's main; the coordinator starts the last run on both architectures.
+  - The hosted run on the head before it is green on arm64; its x86_64 half is still going.

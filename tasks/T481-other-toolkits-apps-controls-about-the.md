@@ -1,13 +1,11 @@
 ---
 id: T481
 title: Other toolkits' apps: controls about the same size as ours (GNOME looks gigantic beside macOS)
-status: in-progress
+status: done
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:55Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T11:23Z
 preview: page Other toolkits' controls beside ours
 ---
 
@@ -37,6 +35,10 @@ The second point is unchanged: for the stylesheet and the colors (D223) to reach
 4. The font only: accept GTK's controls at 1.3 to 1.4 times ours
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T11:14Z option 3: The compositor scales GTK apps to three quarters, with their font raised; Yes, I think a mix of font scaling + total window scaling works. That way the perceived font size remains consistent throughout the OS, but the UI controls in these apps are a little smaller than natively and match better with out style.
 
 ## Done when
 
@@ -88,3 +90,15 @@ Lean: 1
   - The coordinator set the task's preview: a private page with the study's true-size half (the table of heights and the 18 pictures made at scale 2, each looked at before), opened by Open Preview. The question stays open as asked.
 - 2026-12-23T05:55Z asked: GTK and GNOME apps at about our size: the pictures are now behind Open Preview on this task (a private page; each picture at its true size on a Retina screen, with the table of heights). Which way? In each row of the page, from left to right: the toolkit's defaults; our font only (option 4); the font plus a stylesheet of heights (options 1 and 2); the app shown at three quarters with its font raised (option 3). What the pictures show: the stylesheet brings GNOME's buttons, fields, header bar and menus to ours, sharp, and its boxed lists stay 1.2 times ours; the three-quarters scale shrinks everything in the app, pictures and icons too, and GTK 3 turns soft. The second point is unchanged: for the stylesheet and the colors (D223) to reach Flatpak apps, every sandboxed app must be allowed to read the account's two GTK stylesheet folders, read-only. My lean: allowed. Say otherwise in your answer if you want it narrower or refused. (1: The stylesheet of heights, on by default, with the check against each GNOME release; 2: The same stylesheet, behind the switch with the colors, off at first; 3: The compositor scales GTK apps to three quarters, with their font raised; 4: The font only: accept GTK's controls at 1.3 to 1.4 times ours)
 - 2026-12-23T05:55Z Noted from the coordinator: the owner asked to see the results through the task's preview; the coordinator set the scale-2 half of the pictures page as the preview and asked again. For next time: a study with pictures has its preview set before its question is asked.
+- 2026-12-23T11:14Z answered: option 3 (The compositor scales GTK apps to three quarters, with their font raised); Yes, I think a mix of font scaling + total window scaling works. That way the perceived font size remains consistent throughout the OS, but the UI controls in these apps are a little smaller than natively and match better with out style.
+- 2026-12-23T11:15Z The owner chose option 3 (2026-12-23): 'Yes, I think a mix of font scaling + total window scaling works. That way the perceived font size remains consistent throughout the OS, but the UI controls in these apps are a little smaller than natively and match better with out style.'
+  - Checking what the build depends on: which protocols honor Smithay's per-client scale at our pin, and whether the settings portal can answer per app. Reading only; nothing is built in this task.
+- 2026-12-23T11:16Z What option 3 needs, read in the sources; the document is corrected on kit/t481-toolkit-size (fce26c944, Markdown only), not on main yet.
+  - Smithay's per-client scale converts surfaces, regions, outputs and pointer events, but not xdg-shell (window sizes, geometry, the placing of menus), nor the fractional scale. The study said 'to check'; it is work to write.
+  - The settings portal cannot answer per app: the raised font goes to every app that reads GTK's font, so each of those must be scaled too.
+  - Not settled by the answer: Firefox and other browsers (GTK's font, but web pages would shrink), and GTK 3 at scale 1, whose softness was not on the preview (scale 2 only).
+- 2026-12-23T11:23Z done
+
+## Result
+
+The owner chose option 3: the compositor shows GTK apps at three quarters of their size, with their font raised. Recorded as D235. The trial in the compositor is T761; the font comes with T482.

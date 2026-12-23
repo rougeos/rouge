@@ -5,7 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:32Z
+updated: 2026-12-23T11:03Z
 waiting: the owner
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
 ---
@@ -76,6 +76,14 @@ Lean: 1
   - What D cannot hold is shown, not hidden: the menu forced from your 10 and 9 onto 8 and 8; pages at 16 instead of 20 (the settings page moves most, its bottom 32 to 16).
   - Inside the controls (6 and 10 pt sides, a 6 pt icon gap, the 2 pt segmented track), D bends: the panel at the bottom right draws them today, rounded down and rounded up. I kept them as they are in every set.
   - Your turn: D or A? And under D, do the controls and the menu stay as exceptions?
+- 2026-12-23T11:01Z owner: I don't understand why the margins for the dialog and settings page are lower with option D than with option A? Are they not 12? Are they 10 instead?
+- 2026-12-23T11:02Z agent, state: reading your question about the edges; the answer and a D with a wider edge to compare, in a few minutes
+- 2026-12-23T11:03Z agent, iteration 3: They are 16 in D and 20 in A, for both the dialog and the settings page. Neither 12 nor 10.
+  - Why lower: 20 is not a step in D (4, 8, 12, 16, 24, 32), so the edge had to become 16 or 24. I chose 16, because dialogs have 16 today, and should have told you 24 was just as possible.
+  - The 12 in D is for other places: inside panels and boxes, and between a form's fields.
+  - New in the switch: "D, edge 24", at the end. Same six steps; only the edge of the dialog and the page changes, and the space above the dialog's buttons with it.
+  - At 24, the settings page keeps the side margins it has today, and the dialog gets 8 pt more on each side. At 16, it is the other way round: the dialog keeps its sides, the page loses 8.
+  - My pick is 24. Your turn: 16 or 24 for D's edge?
 
 ## Done when
 
@@ -128,3 +136,7 @@ Lean: 1
   - Two places move more than 4 pt under D, not one: a page's edge (up to -16) and the space between sections (+8, the same in A and B).
   - Under B, C and D the selection in a sidebar, list or table is 2 pt wider on each side: not 'the same pixels', as the entry said for B's sidebar.
   - The entry: captions corrected, C's dialog caption no longer cut off, the panel on the controls shown under D only. All five sets read again, light and dark.
+- 2026-12-23T11:03Z The owner, in the thread, 2026-12-23T11:01Z: "I don't understand why the margins for the dialog and settings page are lower with option D than with option A? Are they not 12? Are they 10 instead?"
+  - Answered: 16 in D, 20 in A (measured in the pictures). D has no 20, so the edge is 16 or 24; the entry had shown only 16.
+  - Iteration 3 (e8a31f71a on kit/t454-spacing, [skip ci]): the switch has "D, edge 24" beside D. Pictures of it read, light and dark. The proposal shows both and now picks 24.
+  - Nothing is settled yet: the scale and the edge wait for the owner.

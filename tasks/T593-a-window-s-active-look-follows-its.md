@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:54Z
+updated: 2026-12-23T11:15Z
 ---
 
 ## Goal
@@ -36,3 +36,10 @@ The cure is a patch to our renderer fork: the Wayland window reports a change of
   - A window that opens behind hears 'false' at its first frame's callback from the display server, so once it has been shown; one that opens in front hears 'true' before that.
   - The backend's rule is in one new file, activation.rs. A new part, active-look, checks both openings and the menu whose keyboard is taken, on sway and under our compositor.
   - To do: compile, see the check fail without the patch, time the part.
+- 2026-12-23T10:56Z Remote job 20261223-105551-4f4d queued: the new check with main's backend (it must fail), then with the patch built in, and the parts beside it.
+  - Asked the coordinator to rule on one visible change: a window keeps its active look while a shell piece, such as the launcher, has the keyboard, since our compositor leaves it activated. Its open menus still close.
+- 2026-12-23T10:57Z The coordinator accepted the patch and the backend part (#5023).
+  - The patch is on a work branch of the fork at 0f6583592, and kit/t593-pinned at c37c0eb97 pins it. Its full hosted run started at 10:56Z.
+  - Ruled (D63): a window keeps its active look while the launcher or another shell piece has the keyboard, as on macOS with Spotlight. Its open menus still close. Now said in overlays.md and changes.md.
+  - Remote job 20261223-105551-4f4d stopped before it gave a result. The short one, 20261223-105655-e5c7, runs only the check with main's backend, where it must fail. The hosted run judges the build with the patch.
+- 2026-12-23T11:15Z Remote job 20261223-105655-e5c7 gave no verdict: my script took main's four backend files from an older main than the branch stands on, so they did not compile. It names the base now. Queued again as 20261223-111448-faf3.

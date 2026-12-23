@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T10:52Z
+updated: 2026-12-23T11:03Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ A line that never judges on the machines that run it checks nothing. The figures
 ## Done when
 
 - [x] How often the line was judged over the last twenty hosted runs, counted from their logs
-- [ ] The line judges on a hosted runner as it is: either its own measure of load is made honest about what a frame needs (the frames were fifty times inside the bound while it said 'loaded'), or it judges with the margin the load leaves and says so; no bound loosened without the argument
+- [x] The line judges on a hosted runner as it is: either its own measure of load is made honest about what a frame needs (the frames were fifty times inside the bound while it said 'loaded'), or it judges with the margin the load leaves and says so; no bound loosened without the argument
 
 ## Log
 
@@ -52,3 +52,10 @@ A line that never judges on the machines that run it checks nothing. The figures
   - The separate MEASURE line of the two hundred stuck windows is gone: the verdict line has the same figures.
 - 2026-12-23T10:52Z The coordinator read 29cfca076 and accepted it (message 5009). Desktop run 51314101186 judges it, in a joint tree with T609's branch (7565bc2fb).
   - Two lines decide: the verdict of the fullscreen scene on the GPU path, and the other programs' time beside the wait. If the second says the cause is wrong, the README's sentence on the wait goes before it lands. Nothing is pushed to the branch until then.
+- 2026-12-23T11:03Z checked: The line judges on a hosted runner as it is: either its own measure of load is made honest about what a frame needs (the frames were fifty times inside the bound while it said 'loaded'), or it judges with the margin the load leaves and says so; no bound loosened without the argument
+- 2026-12-23T11:03Z Judged on a hosted runner: desktop run 51314101186 (7565bc2fb, the joint tree with T609) is green in all four parts, read by the coordinator (message 5050).
+  - six windows, one fullscreen, on the GPU path: PASS, mean 2.58 ms, p95 3.09 ms against 16.7, waited 11% of the time. The old rule would have stepped aside
+  - other programs ran 0 ms in the 260 ms measured, against about 29 ms of waiting: the wait is the compositor's own, so the README's sentence stays
+  - the twelve frame_rule lines pass, and none of the ten frame-time lines is unjudged
+  - That 0 ms is coarse: the system counts processor time in steps of 10 ms, and a figure below zero is shown as 0. It is still well under the 29 ms.
+  - The coordinator lands it after T609's branch. Left for a later change: a README line with these figures.

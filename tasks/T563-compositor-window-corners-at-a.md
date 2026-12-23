@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T10:45Z
+updated: 2026-12-23T11:23Z
 ---
 
 ## Goal
@@ -43,3 +43,9 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
 - 2026-12-23T10:45Z Design sent to the coordinator before code: the exact cut on the cpu painter too, as the gpu painter and the material have it (render.rs, RoundDraw for pixman), in place of the mask path.
   - Each corner's square is drawn at the output's pixels, multiplied by the design curve's coverage, and put in place: any buffer, any scale.
   - Not in frames.rs and the painter alone: also render.rs and one line of backend.rs; none of clients.rs, state.rs, globals.rs, activation.rs.
+- 2026-12-23T10:58Z The cut is written and builds; unit tests 172 of 172, three of them new or for it (the cpu painter's corner is the design's curve at the radii of scales 1 to 2, partly off the output, too small for its radius, darkened; and a partly redrawn corner is the same picture).
+  - The coordinator agreed the design and asked for more: one cut for both painters. Done that way: the gpu painter without its program cuts as the cpu painter does, and the old mask path, with its raw copy of the client's memory, is out.
+- 2026-12-23T11:23Z The cut now covers only what is redrawn in a corner, so many small surfaces over one cost what they cover.
+  - 172 of 172 unit tests. The check's corner steps are rewritten to judge both painters against the design's curve at 1, 1.25, 1.5, 1.75 and 2: pixman passes both; OpenGL ES passes the corners.
+  - Found by the new step, and the same on the unchanged build, so not from this change: on OpenGL ES a translucent window shown through a viewport shows its bare tint, as if nothing were behind it. Being narrowed down.
+  - Cost, side by side, on a busy machine (load about 37, so only a first figure): on pixman at 2 a repaint of a window that was square before is 0.13 ms more, 0.20 ms more with a material. To be measured again when it is quiet.
