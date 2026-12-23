@@ -1,0 +1,378 @@
+Subject: [PATCH] window: hold a window's first present until the app releases it
+
+App::hold_first_present(bound) makes each native window the app opens present nothing until
+AppHandle::release_first_present, or until the bound when one is given: its frames are skipped at
+the frame gate, GPU and CPU, with a new reason, FrameSkip::Held, and run as a covered window's do.
+On Wayland the surface then has no buffer, so the compositor maps nothing: the window appears
+with its first content instead of empty. A release with no window there is for the next window
+made.
+
+Honoured on Linux. On X11 the window is mapped when it is made, so a held window shows the
+display's background there until released. On macOS and Windows the option does nothing yet.
+
+Tried under two Wayland compositors only. No unit case is added.
+---
+ crates/rune-host/src/app/handle.rs                 |  6 +++++
+ crates/rune-host/src/app/requests.rs               | 27 +++++++++++++++++++
+ crates/rune-host/src/app/requests/shared.rs        |  1 +
+ crates/rune-host/src/app/run.rs                    | 11 ++++++++
+ .../rune-host/src/window/cpu_first/frame_host.rs   | 10 +++++++-
+ .../src/window/cpu_first/frame_host/setup.rs       |  2 +-
+ crates/rune-host/src/window/host/any_host.rs       |  1 +
+ crates/rune-host/src/window/host/any_host/turn.rs  |  4 +++
+ crates/rune-host/src/window/host/create/mod.rs     | 30 +++++++++++++++++++++-
+ crates/rune-host/src/window/host/draw/frame.rs     |  6 +++++
+ crates/rune-host/src/window/host/draw/missed.rs    | 15 ++++++++---
+ .../rune-host/src/window/host/lifecycle/drain.rs   |  2 ++
+ crates/rune-host/src/window/state/first_frame.rs   | 17 +++++++++++-
+ crates/rune-present/src/timing/encoded.rs          |  2 ++
+ crates/rune-present/src/timing/stall.rs            |  3 ++-
+ 15 files changed, 128 insertions(+), 9 deletions(-)
+
+diff --git a/crates/rune-host/src/app/handle.rs b/crates/rune-host/src/app/handle.rs
+index 94e463cf..3183f39a 100644
+--- a/crates/rune-host/src/app/handle.rs
++++ b/crates/rune-host/src/app/handle.rs
+@@ -95,6 +95,12 @@ impl<S: 'static> AppHandle<S> {
+     #[inline]
+     pub fn activate(&self, token: impl Into<String>) { self.shared.core.activate(token.into()); }
+ 
++    /// Lets the window's held first present go (`App::hold_first_present`): its next frame is
++    /// drawn and shown. With no window, the next one made is not held. Applied on the window's
++    /// thread after the current handler.
++    #[inline]
++    pub fn release_first_present(&self) { self.shared.core.release_first_present(); }
++
+     /// Close the window as the close button would (`App::on_close` runs; without
+     /// `keep_running` the app quits).
+     #[inline]
+diff --git a/crates/rune-host/src/app/requests.rs b/crates/rune-host/src/app/requests.rs
+index c3e5f44c..977c7268 100644
+--- a/crates/rune-host/src/app/requests.rs
++++ b/crates/rune-host/src/app/requests.rs
+@@ -110,6 +110,8 @@ fn replace_handle_quit_consent(
+     pub quit: Option<crate::quit::After>,
+     /// Consent-gated quit, relaunch, update handoff, or cancel queued via `AppHandle`.
+     pub quit_consent: Option<HandleQuitConsent>,
++    /// `AppHandle::release_first_present`: the window's held first present may go.
++    pub release_first_present: bool,
+     /// `AppHandle::wake` asked for `poll`.
+     pub woken: bool,
+     /// `AppHandle::wake_urgent` asked for one-shot urgent frame admission on macOS.
+@@ -211,6 +213,11 @@ impl Drop for SharedCoreId {
+     #[cfg_attr(not(any(target_arch = "wasm32", test, feature = "test-hooks")), allow(dead_code))]
+     release_surface_buffers: AtomicBool,
+     #[doc(hidden)] pub window_error: Mutex<Option<String>>,
++    /// `App::hold_first_present`: each native window's first present waits for
++    /// `AppHandle::release_first_present`, or for the bound when one is given.
++    hold_first_present: Mutex<Option<Option<std::time::Duration>>>,
++    /// A release that came while no window was there: the next window made is not held.
++    first_present_released: AtomicBool,
+     gpu_adapter_info: Mutex<Option<Arc<rune_gpu::AdapterInfo>>>,
+     /// Shared terminal GPU-loss latch synced from `App::gpu_loss_policy` so any `AppHandle`
+     /// cloned before or after `.gpu_loss_policy(...)` sees the app's latch.
+@@ -401,6 +408,26 @@ impl SharedCore {
+         self.request(|q| { q.window = Some(WindowRequest::Close); q.cancel_minimize(); });
+     }
+ 
++    #[doc(hidden)] pub fn set_hold_first_present(&self, bound: Option<std::time::Duration>) {
++        *crate::sync::lock_unpoisoned(&self.hold_first_present) = Some(bound);
++    }
++
++    /// Whether a window made now holds its first present, and its bound: `None` when it does
++    /// not, or when a release came before it was made (which that release spends).
++    #[doc(hidden)] pub fn take_first_present_hold(&self) -> Option<Option<std::time::Duration>> {
++        let hold = *crate::sync::lock_unpoisoned(&self.hold_first_present);
++        hold.filter(|_| !self.first_present_released.swap(false, Ordering::AcqRel))
++    }
++
++    #[doc(hidden)] pub fn release_first_present(&self) {
++        self.request(|q| q.release_first_present = true);
++    }
++
++    /// A release with no window there: it is for the next window made.
++    #[doc(hidden)] pub fn first_present_released_early(&self) {
++        self.first_present_released.store(true, Ordering::Release);
++    }
++
+     #[doc(hidden)] pub fn minimize(&self) {
+         self.request(|q| { q.activation = Some(Activation::Minimize); });
+     }
+diff --git a/crates/rune-host/src/app/requests/shared.rs b/crates/rune-host/src/app/requests/shared.rs
+index be2dbdfe..ea89e220 100644
+--- a/crates/rune-host/src/app/requests/shared.rs
++++ b/crates/rune-host/src/app/requests/shared.rs
+@@ -566,6 +566,7 @@ impl WindowRequests {
+             || self.logical_position.is_some()
+             || self.place.is_some()
+             || self.app_hide.is_some()
++            || self.release_first_present
+     }
+ 
+     #[cfg(not(target_arch = "wasm32"))]
+diff --git a/crates/rune-host/src/app/run.rs b/crates/rune-host/src/app/run.rs
+index fc479d47..ffd4b443 100644
+--- a/crates/rune-host/src/app/run.rs
++++ b/crates/rune-host/src/app/run.rs
+@@ -261,6 +261,17 @@ impl<S: 'static> App<S> {
+         self
+     }
+ 
++    /// Each native window this app opens presents nothing until
++    /// [`AppHandle::release_first_present`](crate::AppHandle::release_first_present), so that it
++    /// never shows before the app has given it content; with `bound`, at most that long from the
++    /// window's making. Its frames are reported skipped (`FrameSkip::Held`) meanwhile. A release
++    /// that comes while no window is there is for the next one made. Honoured on Linux (Wayland
++    /// and X11); elsewhere the window shows as it would without it.
++    pub fn hold_first_present(self, bound: Option<std::time::Duration>) -> Self {
++        self.shared.core.set_hold_first_present(bound);
++        self
++    }
++
+     /// Releases this window's GPU device, renderer, and swap-chain surface once the window stays
+     /// minimized for `after`, while keeping the native window, node tree, focus, scroll state,
+     /// and timers intact. Restoring the window recreates the GPU device and surface automatically
+diff --git a/crates/rune-host/src/window/cpu_first/frame_host.rs b/crates/rune-host/src/window/cpu_first/frame_host.rs
+index 16246f6d..5920a09b 100644
+--- a/crates/rune-host/src/window/cpu_first/frame_host.rs
++++ b/crates/rune-host/src/window/cpu_first/frame_host.rs
+@@ -297,7 +297,15 @@ impl FrameHost for CpuFrame<'_, '_, '_> {
+     type Drawable = ();
+     type Prepared = PreparedFrame;
+ 
+-    fn gate(&mut self) -> Gate { self.backend.gate(self.host, &mut self.state) }
++    fn gate(&mut self) -> Gate {
++        // A held first present (`App::hold_first_present`): no buffer is attached or committed.
++        if self.host.win.as_ref().is_some_and(|l| l.first_frame.held()) {
++            self.state.frame_scope.end();
++            self.host.held_frame();
++            return Gate::Skip;
++        }
++        self.backend.gate(self.host, &mut self.state)
++    }
+ 
+     fn before_acquire(&mut self) {
+         if (self.policy.step_when_hidden || !self.state.hidden) && !self.state.resizing {
+diff --git a/crates/rune-host/src/window/cpu_first/frame_host/setup.rs b/crates/rune-host/src/window/cpu_first/frame_host/setup.rs
+index 0a2fb94a..d70bee45 100644
+--- a/crates/rune-host/src/window/cpu_first/frame_host/setup.rs
++++ b/crates/rune-host/src/window/cpu_first/frame_host/setup.rs
+@@ -77,7 +77,7 @@ use super::*;
+         view_formats: vec![],
+         color_space: Default::default(),
+     };
+-    let mut first_frame = FirstFrame::opened(crate::time::now());
++    let mut first_frame = host.opened_first_frame();
+     if init.launcher {
+         first_frame.prepare(crate::time::now());
+     }
+diff --git a/crates/rune-host/src/window/host/any_host.rs b/crates/rune-host/src/window/host/any_host.rs
+index 06bdb663..9c7d71cb 100644
+--- a/crates/rune-host/src/window/host/any_host.rs
++++ b/crates/rune-host/src/window/host/any_host.rs
+@@ -229,6 +229,7 @@ impl AnyHost for Host {
+             .chain(under_opaque)
+             .chain(win.and_then(|w| w.first_frame.deadline().map(|(retry, _)| retry)))
+             .chain(win.and_then(|w| w.first_frame.ready_deadline()))
++            .chain(win.and_then(|w| w.first_frame.hold_deadline()))
+             .chain(win.and_then(Win::cloak_deadline))
+             .chain(self.frame_cap_deadline(now))
+             .chain(win.and_then(|w| w.backoff.deadline()))
+diff --git a/crates/rune-host/src/window/host/any_host/turn.rs b/crates/rune-host/src/window/host/any_host/turn.rs
+index 4c2bb039..d1e6aaa3 100644
+--- a/crates/rune-host/src/window/host/any_host/turn.rs
++++ b/crates/rune-host/src/window/host/any_host/turn.rs
+@@ -313,6 +313,10 @@ impl Host {
+         if let Some(w) = &mut self.win && w.native.under_alpha.opaque_due(crate::time::now()) {
+             w.request_redraw();
+         }
++        // A held first present's bound passed: the next frame is drawn and shown.
++        if let Some(w) = &mut self.win && w.first_frame.hold_deadline().is_some_and(|at| at <= crate::time::now()) && w.first_frame.release() {
++            w.request_redraw();
++        }
+         if let Some(w) = &mut self.win && let Some((retry, until)) = w.first_frame.deadline() && retry <= crate::time::now() {
+             if until <= crate::time::now() {
+                 let notified = w.first_frame.notified();
+diff --git a/crates/rune-host/src/window/host/create/mod.rs b/crates/rune-host/src/window/host/create/mod.rs
+index 2b6312ca..dc48cf8e 100644
+--- a/crates/rune-host/src/window/host/create/mod.rs
++++ b/crates/rune-host/src/window/host/create/mod.rs
+@@ -734,7 +734,7 @@ impl Host {
+         self.win = Some(Win {
+             a11y,
+             native,
+-            first_frame: FirstFrame::opened(crate::time::now()),
++            first_frame: self.opened_first_frame(),
+             surface: Some(surface),
+             config,
+             surface_ok: true,
+@@ -786,3 +786,31 @@ impl Host {
+         Ok(())
+     }
+ }
++
++impl Host {
++    /// A new native window's first-frame state, its first present held when the app asks
++    /// (`App::hold_first_present`), on Linux.
++    #[doc(hidden)] pub fn opened_first_frame(&self) -> FirstFrame {
++        let now = crate::time::now();
++        #[allow(unused_mut)]
++        let mut first = FirstFrame::opened(now);
++        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
++        if let Some(bound) = self.shared.take_first_present_hold() {
++            first.hold(bound.map(|b| now + b));
++        }
++        first
++    }
++
++    /// `AppHandle::release_first_present`: a held window draws its next frame and shows it. With
++    /// no window, the next one made is not held.
++    #[doc(hidden)] pub fn release_first_present(&mut self) {
++        match self.win.as_mut() {
++            Some(w) => {
++                if w.first_frame.release() {
++                    w.request_redraw();
++                }
++            }
++            None => self.shared.first_present_released_early(),
++        }
++    }
++}
+diff --git a/crates/rune-host/src/window/host/draw/frame.rs b/crates/rune-host/src/window/host/draw/frame.rs
+index a5f14dd1..af4c6afd 100644
+--- a/crates/rune-host/src/window/host/draw/frame.rs
++++ b/crates/rune-host/src/window/host/draw/frame.rs
+@@ -49,6 +49,12 @@ impl FrameHost for WindowFrame<'_> {
+         let Some(l) = self.host.win.as_ref() else {
+             return Gate::Skip;
+         };
++        // A held first present (`App::hold_first_present`): nothing is drawn or presented.
++        if l.first_frame.held() {
++            self.state.frame_scope.end();
++            self.host.held_frame();
++            return Gate::Skip;
++        }
+         let hidden = launcher && !self.host.life.shown();
+         let covered = (!launcher && !self.host.life.uncovered()) || l.minimized();
+         #[cfg(target_os = "windows")]
+diff --git a/crates/rune-host/src/window/host/draw/missed.rs b/crates/rune-host/src/window/host/draw/missed.rs
+index af232093..e29cdd22 100644
+--- a/crates/rune-host/src/window/host/draw/missed.rs
++++ b/crates/rune-host/src/window/host/draw/missed.rs
+@@ -230,7 +230,13 @@ impl Host {
+     /// A frame for a window that's hidden, covered, asleep or minimised: while shown, what it
+     /// would have run runs without drawing (`covered_step`). It isn't live: a minimize X11
+     /// reports with no event lands here first, and the frame that next draws settles.
+-    #[doc(hidden)] pub fn covered_frame(&mut self) {
++    #[doc(hidden)] pub fn covered_frame(&mut self) { self.unseen_frame(crate::FrameSkip::Covered); }
++
++    /// A frame of a window whose first present is held (`App::hold_first_present`): it runs as
++    /// a covered window's does, drawing nothing, and is reported held.
++    #[doc(hidden)] pub fn held_frame(&mut self) { self.unseen_frame(crate::FrameSkip::Held); }
++
++    fn unseen_frame(&mut self, reason: crate::FrameSkip) {
+         #[cfg(target_os = "macos")]
+         self.revoke_metal_pose_lease();
+         self.reset_frame_hold();
+@@ -240,10 +246,11 @@ impl Host {
+         l.presented = None;
+         l.stop_pacing();
+         let shown = self.life.shown();
+-        l.first_frame.skipped(crate::time::now());
++        // A held window waits for its app, not for being uncovered: `on_ready` keeps waiting.
++        if reason == crate::FrameSkip::Covered { l.first_frame.skipped(crate::time::now()); }
+         // Covered by other windows, it still draws what changed, later (`CoveredDraw`).
+         #[cfg(target_os = "windows")]
+-        if shown && self.life.covered() && !l.minimized() {
++        if reason == crate::FrameSkip::Covered && shown && self.life.covered() && !l.minimized() {
+             l.covered_draw = l
+                 .covered_draw
+                 .step(CoveredDrawEvent::Asked(crate::time::now()));
+@@ -275,7 +282,7 @@ impl Host {
+             }
+             let _ = self.app.rt_mut().take_hold_frame();
+             self.clipboard.flush_core(self.app.rt_mut());
+-            self.frame_reports.skipped(crate::FrameSkip::Covered);
++            self.frame_reports.skipped(reason);
+         }
+         crate::haptics::flush_live(self.app.rt_mut(), false);
+         #[cfg(target_os = "macos")]
+diff --git a/crates/rune-host/src/window/host/lifecycle/drain.rs b/crates/rune-host/src/window/host/lifecycle/drain.rs
+index 38a0c181..aaa92223 100644
+--- a/crates/rune-host/src/window/host/lifecycle/drain.rs
++++ b/crates/rune-host/src/window/host/lifecycle/drain.rs
+@@ -122,6 +122,8 @@ impl Host {
+         if let Some(position) = requests.logical_position { self.set_logical_position(event_loop, position); }
+         if let Some(place) = requests.place { self.place(event_loop, place); }
+         if let Some(request) = requests.window { self.window_request(event_loop, request); }
++        // After an open, so that a release sent with it is for the window it made.
++        if requests.release_first_present { self.release_first_present(); }
+         if requests.activation == Some(Activation::Focus) { self.focus(event_loop); }
+         // After the show it may follow; `focus` and `minimize` are last-wins (`AppHandle`).
+         if requests.activation == Some(Activation::Minimize) {
+diff --git a/crates/rune-host/src/window/state/first_frame.rs b/crates/rune-host/src/window/state/first_frame.rs
+index 14ca3d1f..7d315d8b 100644
+--- a/crates/rune-host/src/window/state/first_frame.rs
++++ b/crates/rune-host/src/window/state/first_frame.rs
+@@ -59,11 +59,14 @@ const PREPARE_FOR: Duration = Duration::from_secs(2);
+     reveal: Reveal,
+     notice: Notice,
+     on_ready: OnReady,
++    /// `App::hold_first_present`: the window presents nothing until the app releases it, or until
++    /// the bound, when one was given.
++    held: Option<Option<Instant>>,
+ }
+ 
+ impl Default for FirstFrame {
+     fn default() -> Self {
+-        FirstFrame { frame: Frame::Stale, reveal: Reveal::Idle, notice: Notice::Owed, on_ready: OnReady::Waiting { fallback: None } }
++        FirstFrame { frame: Frame::Stale, reveal: Reveal::Idle, notice: Notice::Owed, on_ready: OnReady::Waiting { fallback: None }, held: None }
+     }
+ }
+ 
+@@ -252,6 +255,18 @@ impl FirstFrame {
+     #[doc(hidden)] pub fn pending(&self) -> bool { self.ready() && (!self.notified() || self.revealing()) }
+     #[doc(hidden)] pub fn complete(&mut self) -> bool { Self::shows(self.step(FirstFrameEvent::Complete)) }
+ 
++    /// The window's first present waits for `release` (`App::hold_first_present`), or for
++    /// `until` when given. Only before anything was presented.
++    #[doc(hidden)] pub fn hold(&mut self, until: Option<Instant>) {
++        if self.notice == Notice::Owed { self.held = Some(until); }
++    }
++    /// The first present is held: each frame is skipped (`FrameSkip::Held`), drawing nothing.
++    #[doc(hidden)] pub fn held(&self) -> bool { self.held.is_some() }
++    /// The bound of a held first present.
++    #[doc(hidden)] pub fn hold_deadline(&self) -> Option<Instant> { self.held.flatten() }
++    /// Ends the hold: true when the window was held.
++    #[doc(hidden)] pub fn release(&mut self) -> bool { self.held.take().is_some() }
++
+     /// A launcher whose first frame has completed and been reported.
+     #[cfg(any(test, feature = "test-hooks"))]
+     #[doc(hidden)] pub fn drawn_notified() -> Self {
+diff --git a/crates/rune-present/src/timing/encoded.rs b/crates/rune-present/src/timing/encoded.rs
+index d5688a93..d7171376 100644
+--- a/crates/rune-present/src/timing/encoded.rs
++++ b/crates/rune-present/src/timing/encoded.rs
+@@ -276,6 +276,8 @@ pub enum FrameSkip {
+     /// The surface was outdated (including when a final reconfigure succeeded at the end of
+     /// the attempt) or unconfigured, or the GPU device was lost during submission or present.
+     Surface,
++    /// The window's first present is held until its app releases it (`App::hold_first_present`).
++    Held,
+ }
+ 
+ // Generates by-value field getters, each with its own docs.
+diff --git a/crates/rune-present/src/timing/stall.rs b/crates/rune-present/src/timing/stall.rs
+index 7232b230..c076a3ec 100644
+--- a/crates/rune-present/src/timing/stall.rs
++++ b/crates/rune-present/src/timing/stall.rs
+@@ -334,7 +334,8 @@ pub fn analyze_stall_trial(
+                         Some(FrameSkip::Timeout) => {
+                             skipped_timeout = skipped_timeout.saturating_add(1);
+                         }
+-                        Some(FrameSkip::Covered) => {
++                        // A held window is unseen by choice, as a covered one is: no stall.
++                        Some(FrameSkip::Covered | FrameSkip::Held) => {
+                             skipped_covered = skipped_covered.saturating_add(1);
+                         }
+                         Some(FrameSkip::Surface) => {

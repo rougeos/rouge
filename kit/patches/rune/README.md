@@ -1772,6 +1772,25 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: opt-in, default unchanged; a small general setting, worth offering.
 - **In the pin** since 2026-12-22: 9944ebd3 (tag pin-2026-12-22g), on 28df50bc.
 
+### Window: a window's first present held until the app releases it (proposed, T590)
+
+`proposed/first-present-hold.patch`, on `c1ac1d45`, not yet on the fork. `App::hold_first_present(bound)`
+makes each native window present nothing until `AppHandle::release_first_present`, or until the
+bound when one is given. Each held frame is skipped at the two frame gates (GPU
+`window/host/draw/frame.rs`, CPU `window/cpu_first/frame_host.rs`) with a new reason,
+`FrameSkip::Held`, and runs as a covered window's does. On Wayland the surface has no buffer, so
+the compositor maps nothing until the release. A release with no window there is for the next one
+made.
+
+- Why: the owner's rule that a window never opens blank (docs/proposals/first-content.md). Our
+  backend holds every window but a shell piece's, and releases it at its first content
+  (`crates/backend-rune/src/first_content.rs`).
+- Limits: honoured on Linux only. On X11 a window is mapped when made, so a held one shows the
+  display's background there. On macOS and Windows the option does nothing yet. Tried under our
+  compositor and the checks' compositor (sway) only.
+- Its proof: the behaviour part `first-content` (`first-content.*`). No unit case of the
+  renderer's is written, as its suite is never run here.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.
