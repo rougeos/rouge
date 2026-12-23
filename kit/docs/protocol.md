@@ -124,6 +124,14 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   `enter_delay` (`enter-delay-40`; seconds on the wire) holds the entrance that long after the
   element is added, on the backend's clock: it is laid out at once and not drawn while it waits.
   Without an `enter` it means nothing, and under reduced motion it stays.
+- **From and to a size.** `scale-N`, N any whole number from 50 to 110 (`enter-scale-95`,
+  `exit-scale-104`; `style={{ exit: "scale-104" }}`): the element comes from, or leaves to, N percent of
+  its size about its center, and fades. `zoom-N` (`enter-zoom-95`) comes in the same way but whole,
+  with no fade, for a screen that something over it uncovers; leaving, it fades, as every element
+  that leaves does. With a `blur_fade` the element blurs on the same curve, and the renderer draws
+  it once and moves that drawing. A frosted panel anywhere inside (`backdrop-blur-*`) turns that
+  off: the element is then drawn again at every size, which on a whole screen costs several times
+  as much (T310), so nothing in it should be frosted while it moves.
 - **Rolls, and how removed children leave.** `roll-up` and `roll-down` (`enter-roll-up`,
   `exit-roll-up`, `enter-roll-down`, `exit-roll-down`) are a counter's roll: the element comes in
   from one side by its own height and leaves through the other by its own height, a line apart,

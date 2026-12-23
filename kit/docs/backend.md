@@ -279,6 +279,10 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
   exit curves are the standard's Appear, as springs; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+- `scale-N` is `Transition::scale(N / 100)`, and `zoom-N` the same with the insertion's opacity at
+  1. With a blur both take the renderer's composited path (`gpu_presence_scale`): the subtree is
+  drawn once and that drawing is scaled and blurred. A backdrop blur, a shader or a surface inside
+  turns that path off. A removal cannot stay whole and blur: its blur follows its opacity's window.
 - `enter_delay(seconds)` for an entrance that waits (the core's `Plan::enter_delay`).
 - The curves and the delay again on the scroll bar's wrapper of a scrolling element
   (`motion::presence_timing`): the wrapper takes the element's transition from it, but neither of
