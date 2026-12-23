@@ -1,11 +1,11 @@
 ---
 id: T591
 title: Image test: a sandboxed app's launch to a kit app is refused
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:05Z
+updated: 2026-12-23T13:30Z
 ---
 
 ## Goal
@@ -85,3 +85,4 @@ It rides with the image pin that holds the first step of T584.
 - 2026-12-23T05:03Z Coordinator: on the combined branch base/next-1223 with T265's second stage and the Mac VM tool; full run 51252427430. For the pin after this one, a fifth note from the desktop coordinator: at ed451b36 the bar names Files by its name and reads each shipped app's id from the app's own declaration; nothing an image check sees changes
 - 2026-12-23T06:03Z Coordinator: the next pin after aaa818af is named by the desktop coordinator: 96c35739, with the framework's 'first-commit' and 'first-frame' trace lines (printed only with KIT_TRACE_LAUNCH set), beside ed451b36 and 5e019449 noted before. It moves after the combined run lands; then G8 prints the lines and Files' cold first frame is read on the lab PC
 - 2026-12-23T06:05Z Coordinator: the combined run 51252427430 is read: green on every job in 60.5 min (graphics: 10 results, 0 failed; going back's part B: 7 results, 0 failed). The pin aaa818af lands on main as its own merge (e06afbdd), on a tree whose image inputs are those of the run
+- 2026-12-23T13:30Z done

@@ -114,6 +114,10 @@ pub struct WinData {
     /// T361): kept until the person moves or resizes it or its client takes
     /// a size of its own.
     pub home: Option<crate::scale::Home>,
+    /// It asks for attention: its app wanted it forward and the person did
+    /// not ask for it (activation.rs). Until it has the keyboard, or is no
+    /// longer shown.
+    pub attention: bool,
 }
 
 /// Whether nobody has moved or resized a window since the compositor
@@ -173,6 +177,8 @@ pub struct Comp {
     pub peers: crate::clients::Peers,
     /// The sandboxes whose apps may connect (sandbox.rs).
     pub contexts: crate::sandbox::Contexts,
+    /// Who is told that nobody is using the machine (idle.rs).
+    pub idle: crate::idle::Idle,
 
     pub space: Space<Window>,
     pub popups: PopupManager,
@@ -239,9 +245,10 @@ pub struct Comp {
     /// When the last pass that drew nothing ran (a flood of commits
     /// without damage gets one pass a refresh interval).
     pub last_empty_pass: Option<Instant>,
-    /// Frame callbacks owed after a frame that drew nothing (sent one frame
-    /// later, so a client that commits without damage cannot spin us).
-    pub callbacks_timer: Option<RegistrationToken>,
+    /// When the frame callbacks owed after a frame that drew nothing are
+    /// sent: one frame later, so a client that commits without damage cannot
+    /// spin us.
+    pub callbacks_due: Option<Instant>,
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
     pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
@@ -278,6 +285,9 @@ pub struct Comp {
     /// (xdg_popup.grab). A client's entries go when the keyboard focus moves
     /// to another client.
     pub recent_input: VecDeque<(Serial, ClientId)>,
+    /// Activation tokens, and the person's last press, which they stand for
+    /// (activation.rs, T511).
+    pub activation: crate::activation::Activation,
     /// Where each held key's press went (`KeyFate`), written at every press
     /// and taken at its release, which goes the same way.
     pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
@@ -347,10 +357,14 @@ pub struct Comp {
     /// rouge_material_v1's global (material.rs), and whether materials are
     /// drawn.
     pub material_global: crate::material::MaterialGlobal,
+    /// The wallpaper's color, which the materials' fills are tinted by (fill.rs, `set_tint`).
+    pub tint: crate::fill::Tint,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
     /// The desktop's rounded corners (corners.rs): off until set.
     pub desktop_corners: crate::corners::DesktopCorners,
+    /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
+    pub wallpaper: crate::wallpaper::Wallpaper,
     /// The focused window, for the shell's pieces (feed.rs).
     pub feed: crate::feed::Feed,
     /// Reduced motion: a stuck window's spinner holds one phase (frames.rs).
@@ -407,7 +421,9 @@ impl Comp {
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
+        let activation = crate::activation::Activation::new(&dh);
         let contexts = crate::sandbox::Contexts::new(&dh);
+        let idle = crate::idle::Idle::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -441,6 +457,7 @@ impl Comp {
             // Room for nobody until main says the limit.
             peers: crate::clients::Peers::new(0),
             contexts,
+            idle,
             space,
             popups: PopupManager::default(),
             output,
@@ -480,7 +497,7 @@ impl Comp {
             render_queued: false,
             render_failures: 0,
             last_empty_pass: None,
-            callbacks_timer: None,
+            callbacks_due: None,
             overdue_timer: None,
             last_take_out: None,
             pointer_recheck: false,
@@ -490,6 +507,7 @@ impl Comp {
             kept_presses: Vec::new(),
             activating: None,
             recent_input: VecDeque::new(),
+            activation,
             key_fates: Default::default(),
             key_repeat: None,
             repeat_limit: REPEAT_LIMIT,
@@ -517,8 +535,10 @@ impl Comp {
             painter,
             shape_global,
             material_global,
+            tint: Default::default(),
             frame_draws: Default::default(),
             desktop_corners: Default::default(),
+            wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),
             reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
             spin: Default::default(),
@@ -758,6 +778,7 @@ impl Comp {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.space.raise_element(window, true);
         let surface = window.toplevel().unwrap().wl_surface().clone();
+        self.activation.settled(&surface);
         if self.exclusive_layer().is_some() {
             self.focus_return = Some(surface);
             self.schedule_redraw();
@@ -1210,8 +1231,13 @@ impl Comp {
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
+        // For a token (activation.rs): whether the key is a modifier, which
+        // alone is no press of the person's. None for a key the seat absorbs
+        // (one already held, on another keyboard say): no client is sent it.
+        let mut modifier = None;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
             let code = keysym.raw_code();
+            modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
             if !pressed {
                 // A release goes where its press went (`KeyFate`).
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
@@ -1258,6 +1284,19 @@ impl Comp {
                 self.ping_window(&w);
             }
             self.note_input(serial, focus.as_ref());
+        }
+        // A key that is not a modifier is the person's last press, sent to
+        // the focused client or to none (a VT switch); a system key is none
+        // (the volume says nothing of where the person is). A modifier or a
+        // release names the press before it.
+        let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
+        if pressed && modifier == Some(false) && kept != Some(0) {
+            self.activation.presses.pressed(std::time::Instant::now());
+            if let Some(c) = to {
+                self.activation.presses.sent(c, serial.into());
+            }
+        } else if let Some(c) = to {
+            self.activation.presses.followed(&c, serial.into());
         }
         let caps = kb.modifier_state().caps_lock;
         self.feed_caps_lock(caps);
@@ -1352,6 +1391,10 @@ impl Comp {
             }
             // A new press decides its own release (`press_kept`).
             self.kept_presses.retain(|b| *b != button);
+            // The person's last press from here on, sent to no client until
+            // it is (below): wherever this function returns before that, no
+            // client has it and the tokens made before it are over.
+            self.activation.presses.pressed(std::time::Instant::now());
         } else {
             self.buttons_down.retain(|b| *b != button);
         }
@@ -1482,6 +1525,17 @@ impl Comp {
         }
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
+        // Whom a press went to is read after it, as every grab sends it to
+        // the focus it has or leaves: none during a move, a resize or a drag,
+        // another client's when it ended a menu's grab. A release went to the
+        // focus before it, which it may have ended.
+        if pressed {
+            if let Some(c) = pointer.current_focus().and_then(|t| t.client()) {
+                self.activation.presses.sent(c.id(), serial.into());
+            }
+        } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
+            self.activation.presses.followed(&c.id(), serial.into());
+        }
         if let Some(s) = hit.as_ref()
             && target.as_ref() == Some(s)
         {
@@ -1875,6 +1929,7 @@ impl CompositorHandler for Comp {
         // The focused window's surface going (before its toplevel) is no
         // focus (feed.rs).
         self.feed_gone(surface);
+        self.keeper_gone(surface);
         // A subsurface or popup going takes its pixels with it.
         if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
             self.schedule_redraw();
@@ -1967,6 +2022,7 @@ impl Comp {
             let mut d = d.borrow_mut();
             d.mapped = false;
             d.step = None;
+            d.attention = false;
         }
         self.unmapped.push(window.clone());
         self.focus_after_loss(window);
@@ -2305,7 +2361,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None, attention: false }));
         self.unmapped.push(window);
     }
 
@@ -2324,6 +2380,8 @@ impl XdgShellHandler for Comp {
         crate::shape::forget(surface.wl_surface());
         crate::mode::owed_forget(surface.wl_surface());
         grabs::resize_forget(surface.wl_surface());
+        // A good token was for this window, not for the next on its surface.
+        self.activation.settled(surface.wl_surface());
         // Found before it leaves `unmapped`: a window unmapped when it goes
         // may hold the keyboard too (T441).
         let window = self.window_for_surface(surface.wl_surface());
@@ -2632,6 +2690,12 @@ impl SeatHandler for Comp {
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
         set_data_device_focus(&self.dh, seat, client.clone());
         set_primary_focus(&self.dh, seat, client);
+        // A window with the keyboard has the attention it asked for.
+        if let Some(w) = focused.and_then(|f| self.window_of(f))
+            && let Some(d) = w.user_data().get::<RefCell<WinData>>()
+        {
+            d.borrow_mut().attention = false;
+        }
         self.feed_focus(focused);
     }
 }

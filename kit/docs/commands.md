@@ -103,7 +103,7 @@ The names, in one place:
 | `command(id, {title, input?})` | `command.ts` | A declaration. The id is lower case and dotted, at least two parts, each starting lower case and holding only letters and digits, camelCase inside a part (`file.newFolder`; D220, "Ids" below). The type checker refuses another spelling, and `command()` throws when the module loads, with the right spelling in its message; an empty title throws too. |
 | `input<T>()` | `command.ts` | Types a command's input; nothing at run time. |
 | `defineShortcuts(commands, table, alternates?)` | `shortcuts.ts` | The keymap. The table is a full record of the ids (the types require every command), the alternates, optional, a partial one. A command with an input must have `"none"` in both. It throws on a key given to a command with an input, on a duplicate or unknown id, a missing entry, a stroke it cannot read. |
-| `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. |
+| `STANDARD_COMMANDS`, `STANDARD_SHORTCUTS`, `STANDARD_ALTERNATES` | `standard.ts` | Undo, Redo, Cut, Copy, Paste, Select All, Settings, Hide, Quit, Close Window, Minimize, Zoom, with the platforms' keys; spread into an app's table. Also Quick Look (`ShowQuickLook`, Space), which an app with a list of files handles in the list's scope, and its dismissal (`CloseQuickLook`, Escape), which the `QuickLook` component handles itself. |
 | `useCommandRegistry(keymap, menus?)` | `hooks.ts` | The window's registry, made once. |
 | `CommandWindow` | `commandWindow.tsx` | Puts the registry in context, sends it the window's keys while `isActive`, and publishes it to the core. |
 | `CommandScope` | `commandScope.tsx` | A scope; `isDisabled` takes it and what is under it out of play, `isModal` makes it the only part of the window that commands reach, `isFocusScope` makes it a panel that keys and the menu bar reach only while it is current ("Focus scopes"). |
@@ -121,8 +121,9 @@ Option, `Meta` is the Windows or Super key (it never matches outside macOS today
 named `A`–`Z`, digits, punctuation (`[`, `/`, `Mod++` for the plus key), `Up`, `Down`, `Left`,
 `Right`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`,
 `Space`, `F1`–`F24`. A stroke can also be written as an object, `{ key, modifiers, on, doesRepeat,
-isPhysical }`, read through the same parser. A sequence (`Mod+K Mod+S`) is shown by `Shortcut` but
-cannot be bound (below, "Left out").
+isPhysical }`, read through the same parser. A key held down acts again each time it repeats, a
+chord too (`Mod+Z` goes on undoing), unless its stroke says `doesRepeat: false`. A sequence
+(`Mod+K Mod+S`) is shown by `Shortcut` but cannot be bound (below, "Left out").
 
 An entry's form decides its platforms: a string or a list is every platform; `{ default, mac }`
 splits them; `"none"` is no key, and it is still an entry, so a command is never forgotten.
@@ -268,6 +269,11 @@ How a key reaches the registry:
    its keys with every modifier, so Command-Up in a focused sidebar moved the sidebar's selection
    instead of going to the enclosing folder; `props::claims_key` in the core now decides, and the
    check `files.commands-mod-up-in-sidebar` proves it.
+   - **Space** is a case of its own: the renderer keeps it for pressing the focused control, and
+     drops it when that element has no press and does not claim it. So a list and a table claim
+     Space, give it to type-select while a name is being typed (within a second of its last
+     letter), and otherwise hand it on to the window with `passKey`, where it reaches the commands
+     (Quick Look). A focused element of an app's own that should let Space through does the same.
 3. What no element used is the window's `key` event. `CommandWindow` gives it to the registry:
    every binding whose stroke matches and whose command has a handler is collected; one is run and
    the key is consumed; more than one is a `key-conflict` error and nothing runs; none, and the key
@@ -412,8 +418,6 @@ runtime exists, with the TSX package calling it, rather than to write them twice
 
 - **Key-up bindings.** The window's `key` event is sent on key down only; a key-up binding never
   matches. It needs a key-up event from the backend (the renderer has it) and a flag in the event.
-- **Repeat.** The event does not say whether a key is a repeat, so `doesRepeat: false` cannot be
-  honoured (every press counts). It needs the repeat bit in the `key` event.
 - **Physical keys.** `isPhysical` is accepted and not used: with Command held the key already
   arrives as the US physical character; without it, it arrives as typed. It needs the physical key
   code in the event.

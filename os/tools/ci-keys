@@ -32,8 +32,11 @@
 #                  module's (own-ARCH-kit-), so a restore or a prune of one
 #                  never takes the other
 #   VARIANT_KERNEL_KEY  with VARIANT (not generic): the hardware variant's
-#                  kernel, keyed on what KERNEL_KEY reads and the variant's
-#                  two folders (os/docs/hardware-variant.md). Its prefix,
+#                  kernel, keyed on what KERNEL_KEY reads, the variant's two
+#                  kernel elements and the folders of ours that they name
+#                  (their lines `path: files/...`), not the variant's other
+#                  files: until T839 a change to any of them saved the same
+#                  kernel again (os/docs/hardware-variant.md). Its prefix,
 #                  own-ARCH-vkernel-, does not begin like our kernel's
 #                  (own-ARCH-kernel-), so a restore or a prune of one never
 #                  takes the other.
@@ -79,5 +82,9 @@ echo "KIT_KEY=own-${arch}-kit-$({ git ls-files -s os/elements/kit/node-host.bst 
 echo "KIT_TOOLS_KEY=own-${arch}-kitbuild-$({ git ls-files -s os/elements/kit/tools os/files/kit-tools os/plugins/cargo-vendor.py os/elements/plugins os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
 if [ "${variant}" != generic ]; then
   [ -d "os/elements/variants/${variant}" ] || { echo "ci-keys: no variant ${variant}" >&2; exit 1; }
-  echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "os/elements/variants/${variant}" "os/files/variants/${variant}")"
+  vkernel=("os/elements/variants/${variant}/kernel.bst" "os/elements/variants/${variant}/relink-kit.bst")
+  # Read from the elements, so that a folder added to one of them is in the
+  # name too: an entry found by its exact name is never saved again.
+  mapfile -t vfiles < <(sed -n 's#^ *path: \(files/[^ ]*\)$#os/\1#p' "${vkernel[@]}" | grep -vx 'os/files/kernel' | sort -u)
+  echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "${vkernel[@]}" "${vfiles[@]}")"
 fi

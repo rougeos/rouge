@@ -67,6 +67,8 @@ Ruled: the client marks where, the compositor decides how.
   client can ask for a larger, costlier blur, or for an effect of its own.
 - The tint stays the client's own pixels: the compositor draws no color of its own, so light and
   dark, and a future change of the tint, need nothing from it.
+  Since T816 a client may leave the tint to the compositor instead (`set_fill`), so that the
+  wallpaper's color can go into it without any client being told; the README has the rule.
 - What it draws is exactly D226's backdrop step: blur, then saturation, over which the client's
   pixels go. The renderer does the same inside a window, so the two meet without a seam.
 - That is checked as pictures (ruled): the same backdrop under the renderer's in-window material

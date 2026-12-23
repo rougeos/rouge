@@ -5,8 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:31Z
-blocked: the renderer's patch for icons, red, width and gap in the Mac's own menus, then new pictures; after that the question goes back to the owner
+updated: 2026-12-23T14:14Z
 preview: page Mac menus: three ways
 ---
 
@@ -20,30 +19,25 @@ A trial, behind a switch: on macOS, a menu, a context menu and a select's list a
 
 ## Choice
 
-Should our apps use the Mac's own menus when they run on a Mac?
+You were right: the Mac's menus do have icons and red items. Our first trial had left them out, and what we told you was wrong. They work now, with our icons, red for Delete, and the width and gap of our own menus. Open Preview shows the new pictures.
 
-You suggested it on 2026-12-22. It now works behind a switch, and Open Preview shows our menus and the Mac's side by side.
+When our apps run on a Mac, whose menus should they use?
 
-Better with the Mac's own:
-(a) Command-W works while a menu is open, and a press on the desktop no longer moves your windows aside. These are the two faults ours have there.
-(b) Menus leave the window at its edges, and keys and typing to find an item are the Mac's own.
+The Mac's own are better in three things. Command-W works while a menu is open. A press on the desktop no longer moves your windows aside. Keys and typing are exactly the Mac's.
 
-Lost with them:
-(c) Icons in menu items, red for a destructive one, and our own design of the menu.
+What you give up is our look there: the rows, the text and the blue highlight are the Mac's.
 
-The width and the gap under the button also differ in the pictures. A small fix brings both back, and I would make it before turning this on.
+On our own desktop nothing changes: menus stay ours.
 
-Our own desktop keeps our menus either way, and so does the canvas, where you judge their design.
-
-1. Yes: the Mac's own menus on a Mac, once the width and the gap are fixed (my pick)
-2. No: keep our design on the Mac, in a surface of its own, and go on with its two faults
-3. Not now: leave the Mac's menus inside the window as they are today
+1. The Mac's own menus, on a Mac
+2. Ours, able to leave the window
+3. Ours, inside the window, as today
 
 Lean: 1
 
 ## Answer
 
-- 2026-12-23T11:07Z wrote: Are you SURE that mac menus don't support icons and red? Because I definitely see that in mac apps.
+- 2026-12-23T14:02Z option 1: The Mac's own menus, on a Mac
 
 ## Thread
 
@@ -172,3 +166,33 @@ Lean: 1
   - The patch's macOS code type checks, from the Linux machine: cargo check of the renderer's shell crate for the Mac. So the one compile on the Mac should not be spent on errors of spelling.
   - FAIL os.window.wider, my test app's fault: the icons made the context menu wider, so our in-window submenu had no room beside it to grow. The icons and the destructive items are now behind a button that only the macOS pictures press. To be run again.
   - The type check failed on the build machine only: it sees one file of main's under two paths. It passes in the worktree.
+- 2026-12-23T12:01Z The branch is ready for the Mac: 9f453a865, with main merged in, [skip ci].
+  - Remote job 20261223-114529-4f90 on 8aabfa8ed, with the patch built in: the parts menus and overlay-surfaces give 92 PASS and no failure. os.window.wider passes again.
+  - The merge with main is not run yet (conflicts in changes.md and the macOS check, both sides kept).
+  - Proposed to the coordinator: skip the compile on the owner's Mac, since the macOS code type checks from Linux, and go to the hosted macOS job for the pictures. It needs a pinned branch, and the coordinator's word.
+- 2026-12-23T12:02Z The coordinator agreed: no compile on the owner's Mac (#5454). The patch is on the fork's work branch popup-menu-items (5156ecd77), and kit/t624-pinned is 9f453a865 with that pin. Its hosted run with the macOS job is started: 51327238859. The pictures go to the coordinator first, light and dark.
+- 2026-12-23T12:15Z Hosted run 51327238859 (kit/t624-pinned, the patch pinned): the macOS job passes. The menus' check has no FAIL and no UNJUDGED line, and one KNOWN (os.surface.closing, T621).
+  - Measured: the system's menu opens 2 points under its button and is 160 points wide, as ours.
+  - Seen in the pictures, light: our icons, Delete in red, white on the highlighted row, a disabled Delete All in gray.
+  - In the dark pictures the system's menu is light, since the app's look is not given to the system (the coordinator's ruling).
+  - Not seen: our app on macOS 27, whose menus look different. The hosted machine runs macOS 15.
+  - The pictures and new words for the question are with the coordinator. The run's Linux tests are still going.
+- 2026-12-23T12:17Z unblocked
+- 2026-12-23T12:17Z asked: You were right: the Mac's menus do have icons and red items. Our first trial had left them out, and what we told you was wrong. They work now, with our icons, red for Delete, and the width and gap of our own menus. Open Preview shows the new pictures. When our apps run on a Mac, whose menus should they use? The Mac's own are better in three things. Command-W works while a menu is open. A press on the desktop no longer moves your windows aside. Keys and typing are exactly the Mac's. What you give up is our look there: the rows, the text and the blue highlight are the Mac's. On our own desktop nothing changes: menus stay ours. (1: The Mac's own menus, on a Mac; 2: Ours, able to leave the window; 3: Ours, inside the window, as today)
+- 2026-12-23T12:17Z The coordinator looked at every picture, updated the page and asked the owner again: the Mac's own menus, ours able to leave the window, or ours inside it (#5585). Nothing more is done here until the answer. The patch goes into the renderer's pin only if the answer is the Mac's own.
+- 2026-12-23T12:53Z Hosted run 51327238859 (kit/t624-pinned, 19d9c9550) has ended and passed whole: every arm64 job, macOS, and every x86_64 job. So the branch with the patch pinned is green on both architectures. Only the note changed on the branch since (b67efb1de).
+- 2026-12-23T14:02Z answered: option 1 (The Mac's own menus, on a Mac)
+- 2026-12-23T14:02Z The owner chose the Mac's own menus on a Mac (option 1, 2026-12-23T14:02Z). Started: the app's look given to the system by our backend, the switch on by default on macOS, the canvas keeping our drawn menus, then the check and the documents.
+- 2026-12-23T14:04Z The owner's answer is D231 on main. The renderer's patch goes into the next shared pin, with T668, T593, T684 and T766.
+- 2026-12-23T14:07Z The default and the look are written (kit/t624-system-menus, fdcc11e61, main merged in; not compiled yet, the remote job follows T683's):
+  - On macOS an app's menus, context menus and selects are the system's own unless KIT_SYSTEM_MENUS=0. Linux as before.
+  - The canvas sets that switch for itself, so it shows our menus on a Mac too.
+  - The app's look goes to the whole application by the renderer's own call (AppHandle::set_color_scheme), one line and no AppKit code of ours; the inspect interface's appearance now does the same as the app's.
+  - The macOS check runs the system path with no switch, which proves the default, and has a judged line, os.system.look: the menu light in a light app, dark in a dark one.
+  - Found: with the default on, a right-click in a text field opens the system's menu too, with the renderer's English names (Cut, Copy, Paste). The renderer has a hook for the app's own names; not written.
+  - <Menu align="end"> opens at the start on a Mac. No app of ours uses it; one prototype does, on Linux.
+- 2026-12-23T14:14Z The coordinator's ruling (#6345): a text field's own menu gets the app's words now, as part of T624. Written:
+  - There was no field menu of ours on Linux to take them from (Linux dismisses the renderer's), so they are the same messages as the standard commands' titles: Cut, Copy, Paste; and for a misspelled word Learn Spelling, No Guesses Found.
+  - They go with the language request, before the first commit and at each change of language; the backend gives them to the renderer's hook.
+  - <Menu align> says in its own documentation that a Mac's menu always opens at the start.
+  - Type check passes; the remote job (unit tests, clippy, the parts) is started.

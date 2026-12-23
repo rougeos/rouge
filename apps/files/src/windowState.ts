@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { LiveDb } from "@rouge-kit/live-query";
 import type { ClosingReason } from "@rouge-kit/react";
-import { nameBytes } from "./byteNames.ts";
+import { isNameKey } from "./byteNames.ts";
 import type { FolderCache } from "./folderCache.ts";
 
 export interface WindowState {
@@ -23,22 +23,13 @@ interface WindowRow {
 const TABLES = ["open_windows"];
 const READ = "SELECT path, selected, direction FROM open_windows WHERE window_key = ?";
 
-function validName(value: unknown): value is string {
-  if (typeof value === "string" && value.startsWith("\0")) {
-    nameBytes(value);
-    return true;
-  }
-  return typeof value === "string" && value.length > 0 && value !== "." && value !== ".."
-    && !value.includes("/") && !value.includes("\0");
-}
-
 function storedPath(path: string) {
   return path.includes("\0") ? "/" + JSON.stringify(path) : path;
 }
 
 function validate(path: string, selected: unknown, direction: string): WindowState {
-  if ((path !== "" && !path.split("/").every(validName)) ||
-      !Array.isArray(selected) || !selected.every(validName) ||
+  if ((path !== "" && !path.split("/").every(isNameKey)) ||
+      !Array.isArray(selected) || !selected.every(isNameKey) ||
       (direction !== "ascending" && direction !== "descending")) {
     throw new Error("Invalid Files window state");
   }

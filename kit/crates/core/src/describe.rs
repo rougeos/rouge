@@ -202,6 +202,9 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(t) = s.enter {
         put("enter", json!(format!("{t:?}")));
     }
+    if let Some(d) = s.enter_delay {
+        put("enterDelay", json!(d));
+    }
     if let Some(t) = s.exit {
         put("exit", json!(format!("{t:?}")));
     }
