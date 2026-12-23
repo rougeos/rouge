@@ -552,7 +552,7 @@ name under `com.rougeos.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `To
 `/proc/<pid>/cgroup` (`0::`), as written, and a process with none (a system of v1 only) is
 `UnknownCaller`. A bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34 or dbus-daemon
 1.16): without it the app owns no name and says so in one line at its start. Paths in UTF-8: the
-app's interface is text, so a name that is not UTF-8 is refused (`BadPath`).
+app's interface is text, so a name that is not UTF-8 is refused (`NotText`, T558).
 
 **On the image, said exactly.** The forwarding start compares the owner with the unit only when the
 image ships the app's unit: when `/usr/lib/systemd/user/app-<id>.service` exists. That folder is
@@ -607,9 +607,10 @@ StartLimitIntervalSec=60
   behind that stop, so the bus holds such a launch for the next process: 20 launches of 20
   answered in the trial. The stop's signal is the closing already under way: its handlers run to
   their end, and the process exits 0 (`closing.rs`). The unit counts as started once the name is
-  owned, which the app does before any of its code runs. What the release finds already routed
-  to it is still answered: a refused call as refused, one that would be taken with `Ending`,
-  which the launcher sends again. A start of the unit that finds its name held by a process outside
+  owned, which the app does before any of its code runs. From the gate's shutting, before the release,
+  every call is answered `Ending` at once, nothing of it judged, which the launcher sends again
+  (it was refused as refused until T558's second review, 2026-12-22: judging in the drain could
+  take 10 s against its bound of 100 ms). A start of the unit that finds its name held by a process outside
   it (a development copy) says so in one line and ends with status 0: a failing status would have
   the manager start it again until its start limit, and real launches would find the app locked
   out for minutes after that copy has gone (the base system's reading, 2026-12-22). No session

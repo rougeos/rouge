@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Run, develop and bundle a React app on the framework.
 //
-//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [--windowless] [--open PATH ...] [--new-instance] [-- backend flags]
+//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [--windowless] [--from-bus] [--open PATH ...] [--new-instance] [-- backend flags | --files PATH...]
 //   kit-react dev   [--entry src/main.tsx] [--css src/app.css] [--size WxH] [--title-bar shown|hidden]
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
@@ -28,13 +28,16 @@
 // process (Linux): a start while it runs hands it its launch (show the app, or --open these files
 // or folders, repeatable) and ends; --new-instance, for tests and development only, starts a
 // process of its own that owns nothing (docs/app-structure.md, "Launches").
+// --files, the last of a start's own flags: every argument after it is a path to open, none
+// included (a desktop entry's %F; open-paths.mjs).
 const [cmd, ...argv] = process.argv.slice(2);
-const dd = argv.indexOf("--");
-const backendArgs = dd >= 0 ? argv.slice(dd + 1) : [];
-const own = dd >= 0 ? argv.slice(0, dd) : argv;
-const opt = (k, d) => { const i = own.indexOf(k); return i >= 0 ? own[i + 1] : d; };
-const flag = (k) => own.includes(k);
-const all = (k) => own.flatMap((a, i) => (a === k && i + 1 < own.length ? [own[i + 1]] : []));
+// Read once, with the one table of options that take a value (open-paths.mjs, readArgs): a value
+// is never read as an option.
+const { readArgs } = await import("./open-paths.mjs");
+const { items, end, files, backendArgs } = readArgs(argv);
+const own = argv.slice(0, end);
+const opt = (k, d) => { const it = items.find((x) => x.name === k); return it ? it.value : d; };
+const flag = (k) => items.some((x) => x.name === k);
 
 // A start that cannot begin (no such folder, a bundle that cannot be read, an invalid
 // declaration) ends with one line and a failing code (T384).
@@ -47,12 +50,14 @@ switch (cmd) {
   case "start": {
     // An installed app is started from its own folder, where its declaration is.
     const { launch } = await import("./launch.mjs");
-    const { resolve } = await import("node:path");
+    const { absoluteStart, openPaths } = await import("./open-paths.mjs");
     try {
-      // Against the folder the start was made in, before --app's.
-      const open = all("--open").map((p) => resolve(p));
+      // Against the folder the start was made in, before --app's: the bus's paths, nothing folded.
+      const open = openPaths(own, process.cwd(), files);
+      // Made absolute once, here, for a start of the app again (launch.mjs, keptArenas).
+      process.argv = [...process.argv.slice(0, 3), ...absoluteStart(argv, process.cwd())];
       if (opt("--app")) process.chdir(opt("--app"));
-      await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), windowless: flag("--windowless"), open, newInstance: flag("--new-instance"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
+      await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), windowless: flag("--windowless"), fromBus: flag("--from-bus"), open, newInstance: flag("--new-instance"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
     } catch (e) {
       startFailed(e);
     }

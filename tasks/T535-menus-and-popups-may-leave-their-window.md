@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:46Z
+updated: 2026-12-23T00:36Z
 ---
 
 ## Goal
@@ -252,3 +252,33 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - A focus event draws only when the window's look changes, whatever the switch.
   - The window inspect reports the look it was drawn with.
   - New check: os.<path>.reactivated (the window, truly inactive after another app's window was pressed, is pressed and drawn active).
+- 2026-12-22T23:57Z Run 20261222-234628-d494: 38 PASS in the part, exit 4 in 81 s. Unit tests 2 of 2.
+  - wider now passes.
+  - focus-away and reactivated fail on both paths. The cause is the check's own: the other app's window, 640x480 and centered over ours, covered the trigger, so the menu never opened and the presses landed on it.
+  - The other window is now 900x100, so it shows past ours on both sides, and ours is pressed at a free spot.
+  - KNOWN on the popup path: the first right-click after a menu closed opened nothing 3 of 4 times (T583).
+  - Press to first frame, popup against window: lavapipe 52.4 against 24.6 ms (press to view 39.0 against 19.5); CPU painter 30.5 against 23.2 ms (19.1 against 20.1).
+  - Waiting from now on run 20261222-235736-909b, in the background.
+- 2026-12-22T23:58Z The coordinator, 2026-12-22: the popup path does not become the default before T583 is on main. Measured by the agent on the build machine: under our compositor the first right-click after a menu closed opened nothing 3 of 4 times on the popup path (the compositor's grab ends only at the next input, T583). The path behind its switch, its checks and the workflow step do not wait.
+  - Press to first frame, popup against menu in the window, after the focus cure: 52.4 against 24.6 ms on the software GPU path, 30.5 against 23.2 ms on the CPU painter. The cause of the rest is not found yet; the agent is tracing frames.
+- 2026-12-23T00:11Z Run 20261222-235736-909b: 41 PASS in the part, exit 1 in 59 s. focus-away passes on both paths.
+  - One line left, os.surface.reactivated.
+  - Cause found: another app's press ends our popup's grab, and the keyboard goes to the other app. But our window had already been told focused=false when its popup took the keyboard, so no event says it was left. It kept its active look.
+  - Cure: after the display server ends a popup's grab, the window is looked at again 120 ms later. If neither it nor a popup of ours holds the keyboard, it is left and drawn inactive.
+  - A press to first frame, popup against window: lavapipe 53.9 against 25.4 ms, CPU painter 30.5 against 23.9 ms.
+  - Merged origin/main (176eb272d). Waiting from now on run 20261223-001118-7fe0, in the background.
+- 2026-12-23T00:28Z Run 20261223-001118-7fe0: 41 PASS in the part, exit 1. Only os.surface.reactivated still fails, in two ways:
+  - lavapipe: the window was never drawn inactive. The popup was closed by a press outside it, a reason other than the grab's end, so the second look at the window did not run. It now runs after any close that is not the app's own.
+  - CPU painter and part: the window read inactive, but the first press on it brought no focus event within 3 s. That fits T583's grab that ends at the next input. The check now makes the press again, with a KNOWN line naming T583.
+  - The frame trace on lavapipe: after the click, focus=true at +0.3 ms, then window frames end at +1.5 and +21 ms, and the view comes at +38 ms. The menu's view seems to wait for the next frame tick after those frames. Each frame's timing and kind is now traced on both paths, to split it.
+  - Press to first frame: lavapipe 48.2 against 24.7 ms; CPU painter 31.7 against 23.8 ms.
+  - Waiting from now on run 20261223-002847-a187, in the background.
+- 2026-12-23T00:36Z Run 20261223-002847-a187: the part passes whole, 42 PASS, exit 0, 55.6 s. Unit tests 2 of 2.
+  - KNOWN on the popup path: the first right-click after a menu closed opened nothing, 3 of 4 times (T583).
+  - The lavapipe spike still fails os.surface.reactivated. Its trace shows the press on the other app's window never took the keyboard from ours (no focus=false came), so ours rightly kept its active look. The check now makes that press again, with a KNOWN line naming T583.
+  - The press split on lavapipe, popup path against window path:
+  - the window's frames after the click each take under 1 ms, so the drawing thread is not what waits;
+  - click to view is 39 against 24 ms, and that click is also the one that gives the window back its keyboard (focus=true at +0.3 ms);
+  - view to the popup's first frame is 8.7 against 5.2 ms.
+  - The spike now measures the press again with the window refocused first, to tell the two apart.
+  - Waiting from now on run 20261223-003630-0c11, in the background.

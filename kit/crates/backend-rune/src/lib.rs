@@ -439,7 +439,12 @@ impl Backend for RuneBackend {
         busy::connected();
     }
 
-    fn claim(&self, id: Option<&str>, own: Option<kit_core::launch::Launch>, is_single: bool) -> kit_core::backend::Claim {
+    fn claim(&self, id: Option<&str>, start: kit_core::backend::Start, is_single: bool) -> kit_core::backend::Claim {
+        // A start by the bus has no launch of its own: its first call is (bus.rs, first_call).
+        let (own, from_bus) = match start {
+            kit_core::backend::Start::Own(own) => (own, None),
+            kit_core::backend::Start::FromBus { otherwise } => (None, Some(otherwise)),
+        };
         let actions = match kit_core::launch::parse_actions(&std::env::var("KIT_ACTIONS").unwrap_or_default()) {
             Ok(a) => a,
             Err(e) => {
@@ -448,14 +453,21 @@ impl Backend for RuneBackend {
             }
         };
         #[cfg(target_os = "linux")]
-        let claim = match id {
-            Some(id) if is_single => bus::claim(id, own.as_ref(), actions),
-            _ => kit_core::backend::Claim::First,
+        let (claim, own) = match id {
+            Some(id) if is_single => {
+                let claim = bus::claim(id, own.as_ref(), actions, kit_core::opens::Opens::from_env(), from_bus.clone());
+                // A start by the bus that serves no name (no bus, or none that gives process
+                // descriptors) waited for no call: it acts as one with none.
+                let own = if bus::serving() { own } else { own.or(from_bus.flatten()) };
+                (claim, own)
+            }
+            // Nothing serves a call: a start by the bus acts as one with no call.
+            _ => (kit_core::backend::Claim::First, own.or(from_bus.flatten())),
         };
         #[cfg(not(target_os = "linux"))]
-        let claim = {
+        let (claim, own) = {
             let _ = (id, is_single, actions);
-            kit_core::backend::Claim::First
+            (kit_core::backend::Claim::First, own.or(from_bus.flatten()))
         };
         if claim == kit_core::backend::Claim::First
             && let Some(own) = own

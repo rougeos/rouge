@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T23:32Z
+updated: 2026-12-22T23:38Z
 ---
 
 ## Goal
@@ -87,3 +87,7 @@ It waits for the framework's launch step; the desktop's coordinator says when th
   - The menu bar's piece gains 'keys = system' at this pin (the bar takes the system keys); the launcher element checks that line.
   - A finding about our crate source, for later: 'bst source fetch' does not recompute a crate digest when the vendored crates are already cached, so a stale digest can pass; the pin move used 'bst source track' and set the refs back.
   - Waits for main's x86_64 cache entries; then one full run. For that run to show: G8 under the new unit type (running at sign-in, a launch reaching the same process, nothing left after the session stops), and G7's reading of the bar unchanged
+- 2026-12-22T23:37Z Commit 8a537aa6 (signed): G7 reads the menu bar's bottom at a quarter of the screen's width (x 320 of 1280), clear of the bar's pill under its middle 368 points (T555); criterion and evidence say so.
+  - Safe at that column: the bar's text is its start (menu and app name, short for Tasks and the demo) and its end; nothing under its 28 points there; below it, the background's gradient (no wallpaper on the image; darkest #3d4a5c) or a window's light top; the strip is at the bottom.
+  - Parse and test_harness (40) pass.
+- 2026-12-22T23:38Z Coordinator: read 8a537aa6 (G7 reads the bar's bottom at a quarter of the screen's width, clear of the bar's pill; signed, not pushed). Accepted. The branch's head for its run is 8a537aa6

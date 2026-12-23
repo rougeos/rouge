@@ -30,7 +30,8 @@
 //!    open carries at most [`MAX_URIS`] local `file:` URIs, each naming an absolute
 //!    path of at most [`MAX_PATH_BYTES`] once its escapes are decoded; an action is one the app
 //!    exports, with the input its declaration gives it. Else refused (`TooLong`, `TooMany`,
-//!    `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
+//!    `NotAFile`, `BadPath`, `NotText`, `UnknownAction`, `BadInput`). What an open names is then
+//!    judged by what the app opens (crate::opens), within a bound (`Stalled`).
 //!
 //! A path is passed on as given, its escapes decoded: `.`, `..` and repeated slashes are the file
 //! system's to resolve, on the app's own thread (a link on the way makes `/a/link/../x` another
@@ -122,13 +123,28 @@ pub enum Refusal {
     TooLong,
     /// A URI that is not a local `file:` URI.
     NotAFile,
-    /// A `file:` URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, a
-    /// raw character a URI must escape, or bytes that are not UTF-8.
+    /// A `file:` URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, or a
+    /// raw character a URI must escape.
     BadPath,
+    /// A `file:` URI whose path, its escapes decoded, is not valid UTF-8: an app is given names as
+    /// text (`onLaunch`'s paths are strings), so a name that is not text is refused on every
+    /// route. A name that holds a real U+FFFD is text, and is passed on as it is.
+    NotText,
     /// An action the app does not export.
     UnknownAction,
     /// An action's input that is not the one its declaration gives.
     BadInput,
+    /// An open, to an app that declares no kind it opens (`kit.opens`; crate::opens).
+    OpensNothing,
+    /// An open of a path not of a kind the app declares: the first such path, its kind (None: a
+    /// file, for an app that opens no kind of file), and the kinds the app declares.
+    KindNotOpened { path: String, kind: Option<String>, opens: Vec<String> },
+    /// An open of a path that could not be read (`stat`).
+    Unreadable { path: String },
+    /// An open whose paths were not judged within crate::opens::JUDGE_WITHIN: the path being read
+    /// then (a mount that does not answer), or None when earlier opens still wait on such paths
+    /// (crate::opens::MAX_STUCK) and this one was not begun.
+    Stalled { path: Option<String> },
 }
 
 impl Refusal {
@@ -143,12 +159,32 @@ impl Refusal {
             Refusal::TooLong => "com.rougeos.Launch.TooLong",
             Refusal::NotAFile => "com.rougeos.Launch.NotAFile",
             Refusal::BadPath => "com.rougeos.Launch.BadPath",
+            Refusal::NotText => "com.rougeos.Launch.NotText",
             Refusal::UnknownAction => "com.rougeos.Launch.UnknownAction",
             Refusal::BadInput => "com.rougeos.Launch.BadInput",
+            Refusal::OpensNothing => "com.rougeos.Launch.OpensNothing",
+            Refusal::KindNotOpened { .. } => "com.rougeos.Launch.KindNotOpened",
+            Refusal::Unreadable { .. } => "com.rougeos.Launch.Unreadable",
+            Refusal::Stalled { .. } => "com.rougeos.Launch.Stalled",
         }
     }
 
-    /// The error's text, for the caller and the app's log.
+    /// The error's text for the app's log: the caller's, without a path it names (a person's
+    /// file names are not written to the log).
+    pub fn logged(&self) -> String {
+        match self {
+            Refusal::KindNotOpened { kind, opens, .. } => format!(
+                "a path is {}, which this app does not open; it opens {}",
+                kind.as_deref().map(printable).unwrap_or_else(|| "a file".into()),
+                opens.join(", ")
+            ),
+            Refusal::Unreadable { .. } => "a path could not be read".into(),
+            Refusal::Stalled { path: Some(_) } => Refusal::Stalled { path: Some("a path".into()) }.message(),
+            other => other.message(),
+        }
+    }
+
+    /// The error's text, for the caller.
     pub fn message(&self) -> String {
         match self {
             Refusal::UnknownCaller => "the caller's process could not be read".into(),
@@ -158,9 +194,27 @@ impl Refusal {
             Refusal::TooMany => format!("more than {MAX_URIS} URIs"),
             Refusal::TooLong => format!("over a bound: a path of {MAX_PATH_BYTES} bytes, an input of {MAX_INPUT_BYTES}, an action's name of {MAX_ACTION_NAME_BYTES}, or the call's size"),
             Refusal::NotAFile => "only local file: URIs are opened (file:///path or file://localhost/path)".into(),
-            Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, a raw character it must escape, or bytes that are not UTF-8".into(),
+            Refusal::BadPath => "a file: URI whose path is not absolute, or has a bad escape, an escaped slash, a NUL, or a raw character it must escape".into(),
+            Refusal::NotText => "a file: URI whose path is not text (bytes that are not UTF-8): an app is given names as text".into(),
             Refusal::UnknownAction => "the app exports no such action".into(),
             Refusal::BadInput => "the action's input is not the one it takes".into(),
+            Refusal::OpensNothing => "this app opens no file or folder (it declares none in kit.opens)".into(),
+            Refusal::KindNotOpened { path, kind, opens } => format!(
+                "{} is {}, which this app does not open; it opens {}",
+                printable(path),
+                kind.as_deref().map(printable).unwrap_or_else(|| "a file".into()),
+                opens.join(", ")
+            ),
+            Refusal::Unreadable { path } => format!("{} could not be read", printable(path)),
+            Refusal::Stalled { path: Some(path) } => format!(
+                "{} did not answer within {} s (a disk or a network folder that does not answer): nothing was opened",
+                printable(path),
+                crate::opens::JUDGE_WITHIN.as_secs()
+            ),
+            Refusal::Stalled { path: None } => format!(
+                "earlier opens still wait on paths that do not answer ({} of them): nothing was opened; try again once they do",
+                crate::opens::MAX_STUCK
+            ),
         }
     }
 }
@@ -341,6 +395,14 @@ pub fn check_platform_data(bytes: usize) -> Result<(), Refusal> {
 /// Rule 5 for an open: the paths of `uris`, each a local `file:` URI, its escapes decoded. An
 /// open with no URI is an activate.
 pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
+    check_open_each(uris, |_| Ok(()))
+}
+
+/// [`check_open`], with `each` judging each path once its name has passed, before the next URI is
+/// read: a request is judged path by path in the order given, each its name and then `each`
+/// (its kind, crate::opens), and the refusal is the first path's that fails. The bound on the
+/// number of URIs comes before any of them.
+pub fn check_open_each(uris: &[String], mut each: impl FnMut(&str) -> Result<(), Refusal>) -> Result<Launch, Refusal> {
     if uris.is_empty() {
         return Ok(Launch::Activate);
     }
@@ -352,7 +414,9 @@ pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
         if uri.len() > MAX_URI_BYTES {
             return Err(Refusal::TooLong);
         }
-        paths.push(file_path(uri)?);
+        let path = file_path(uri)?;
+        each(&path)?;
+        paths.push(path);
     }
     Ok(Launch::Open { paths })
 }
@@ -361,13 +425,21 @@ pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
 /// the launcher): the same bounds as an open that comes on the bus, so that what a first start
 /// takes, a second one can hand over. None is an activate, as there.
 pub fn check_own_open(paths: &[String]) -> Result<Launch, Refusal> {
+    check_own_open_each(paths, |_| Ok(()))
+}
+
+/// [`check_own_open`], path by path as [`check_open_each`]: each path's bounds, then `each`.
+pub fn check_own_open_each(paths: &[String], mut each: impl FnMut(&str) -> Result<(), Refusal>) -> Result<Launch, Refusal> {
     if paths.is_empty() {
         return Ok(Launch::Activate);
     }
     if paths.len() > MAX_URIS {
         return Err(Refusal::TooMany);
     }
-    Ok(Launch::Open { paths: paths.iter().map(|p| check_path(p).map(str::to_string)).collect::<Result<_, _>>()? })
+    for p in paths {
+        each(check_path(p)?)?;
+    }
+    Ok(Launch::Open { paths: paths.to_vec() })
 }
 
 /// A path as an open passes it on: absolute, without a NUL, at most [`MAX_PATH_BYTES`].
@@ -399,7 +471,7 @@ pub fn file_path(uri: &str) -> Result<String, Refusal> {
     if path.bytes().any(|b| b <= b' ' || b == 0x7f || b"\"<>\\^`{|}".contains(&b)) {
         return Err(Refusal::BadPath);
     }
-    let decoded = String::from_utf8(decode_escapes(path)?).map_err(|_| Refusal::BadPath)?;
+    let decoded = String::from_utf8(decode_escapes(path)?).map_err(|_| Refusal::NotText)?;
     check_path(&decoded)?;
     Ok(decoded)
 }
@@ -804,12 +876,22 @@ mod tests {
         for bad in ["https://example.com/", "file://otherhost/etc", "file:relative", "smb://h/s", "/home/a", "file://"] {
             assert_eq!(open(&[bad]), Err(Refusal::NotAFile), "{bad}");
         }
-        // Two hexadecimal digits exactly after a `%`; a NUL; bytes that are not UTF-8; a
-        // character a URI must escape, raw (a space, a control character, `"<>\\^`{|}`).
-        for bad in ["file:///a%00b", "file:///a%zz", "file:///a%2", "file:///%ff%fe", "file:///a%+f", "file:///a%-1", "file:///a% f",
+        // Two hexadecimal digits exactly after a `%`; a NUL; a character a URI must escape, raw
+        // (a space, a control character, `"<>\\^`{|}`).
+        for bad in ["file:///a%00b", "file:///a%zz", "file:///a%2", "file:///a%+f", "file:///a%-1", "file:///a% f",
                     "file:///my report", "file:///a\tb", "file:///a\nb", "file:///a<b", "file:///a\\b", "file:///a{b}", "file:///a|b", "file:///a^b", "file:///a`b", "file:///a\"b"] {
             assert_eq!(open(&[bad]), Err(Refusal::BadPath), "{bad}");
         }
+        // Bytes that are not UTF-8 once decoded are not text: refused by their own name, a
+        // lone byte, a sequence cut short, an overlong one, a surrogate's.
+        for bad in ["file:///%FF", "file:///a/%ff%fe", "file:///caf%C3", "file:///%C0%AF", "file:///%ED%A0%80"] {
+            assert_eq!(open(&[bad]), Err(Refusal::NotText), "{bad}");
+        }
+        // A real U+FFFD is text: passed on as it is, escaped or raw.
+        assert_eq!(open(&["file:///a/%EF%BF%BD"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()] }));
+        assert_eq!(open(&["file:///a/\u{fffd}"]), Ok(Launch::Open { paths: vec!["/a/\u{fffd}".into()] }));
+        // One name that is not text refuses the whole call: nothing else is opened in its place.
+        assert_eq!(open(&["file:///ok", "file:///%FF"]), Err(Refusal::NotText));
         // Raw characters beyond ASCII are taken as their UTF-8 (an IRI's).
         assert_eq!(open(&["file:///caf\u{e9}"]), Ok(Launch::Open { paths: vec!["/caf\u{e9}".into()] }));
         assert_eq!(open(&["file:///a?x=1"]), Err(Refusal::NotAFile));
@@ -1057,7 +1139,7 @@ mod tests {
         // A second on, with how many were not written.
         assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(1000)), Some(2));
         assert_eq!(said.allow(&Refusal::OtherUser, t + Duration::from_millis(1001)), None);
-        for r in [Refusal::UnknownCaller, Refusal::TooFast, Refusal::TooMany, Refusal::BadPath] {
+        for r in [Refusal::UnknownCaller, Refusal::TooFast, Refusal::TooMany, Refusal::BadPath, Refusal::NotText] {
             assert_eq!(said.allow(&r, t), Some(0));
             assert_eq!(said.allow(&r, t), None);
         }

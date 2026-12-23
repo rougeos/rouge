@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T22:04Z
+updated: 2026-12-23T00:22Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ Three readings on an image that has the desktop entries' cache (T564), which the
 - 2026-12-22T21:55Z Coordinator: a fifth reading for the desktop's revised design (the app never releases its name while alive; it exits holding it): with the stand-in on the lab PC, a program that exits while holding its name, a caller every 0.2 s across the exit. Under Type=dbus with BusName=, every call answered, the first after the exit in 80 ms by a new process. Under Type=exec the same in that one run, though the window between the bus and the manager noticing still exists there. One run each. The desktop coordinator ruled: the generator writes Type=dbus and BusName= for an app that takes its name; the Files unit changes with a later pin
 - 2026-12-22T21:56Z Coordinator: the last two readings the desktop coordinator asked for before building, both under Type=dbus with BusName=, with the stand-in on the lab PC: a process that exits without releasing its name is followed with no stall (the first call after it answered in 80 ms by a new process); a call routed to a frozen process and never read gets the bus's 'recipient disconnected without replying' error at the instant the process ends, not after a timeout. Limits: the unread case ended by a kill, and one run of each
 - 2026-12-22T22:04Z Coordinator: a reading for the desktop's T579, tried with the stand-in on the lab PC: with another process holding the app's name, a unit of Type=dbus with Restart=on-failure and a start limit of 3 in 60 s. If the unit's process exits 1 on finding its name held, the unit hits its start limit in four seconds, and after the holder has gone launches by the bus fail for at least 110 s. If it exits 0, the unit just ends, nothing is counted, and the first launch after the holder has gone starts it at once. Sent: the app should end with status 0 in that case; no unit line needed
+- 2026-12-23T00:22Z Coordinator: the desktop's launch serving is on main as a26397bb (kit T558): a start by the bus carries --from-bus, an app declares what it opens (kit.opens), and a quiet app ends after 60 s unless kept. The pin on base/desktop-next moves to it (agent at work), with a reading of what the flag does to our sign-in start of Files

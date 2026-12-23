@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:18Z
+updated: 2026-12-22T23:58Z
 ---
 
 ## Goal
@@ -184,3 +184,4 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-22T22:18Z The bar's framework half is on main as 91b544f6, from run 51176018916 read by the coordinator: both architectures green, no failure; the pill is drawn (1.9 s after the key on the hosted runner) and its on-time line is KNOWN there with T577.
   - One correction to that commit's message, which cannot be rewritten: its last clause is wrong. What landed is a piece's takesSystemKeys declaration, not anything about app ids; changes.md has it right.
   - The merge with main's reconciler was clean but no run had seen it: a kit run and a desktop run on main are started for the day's landings.
+- 2026-12-22T23:58Z The coordinator, 2026-12-22T23:58Z: nobody is at work on this task now, by the coordinator's word. Its bar half is on main. Step 2, the bar's volume, waits for three follow-ups to the sound family that the system-values agent lands first (T570: a bound on the volume tool's run, a smaller model, a comment), since the bar would be its first user. Its agent spent the evening on T573, closed with a measurement, and holds nothing until the brief for step 2.

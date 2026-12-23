@@ -60,6 +60,24 @@ Each entry says what changed, and one of:
   - The study named the source `power.displayDevice`; it is `power.battery`. The sound output and
     `useSystemWrite` came the same day, above.
 
+- **Act. An app that opens files or folders declares what it opens** (`kit.opens`, T558;
+  [app-structure.md](app-structure.md), "Launches"). An open launch of a kind the app does not
+  declare is refused before any of its code runs, by the bus and by `kit-react start --open`; an
+  app without `kit.opens` is given no `open` at all. Files will declare `["inode/directory"]` when its
+  handler lands (T557); until then it declares nothing. Also:
+  - its desktop entry's Exec ends with `--files %F` (new: `kit-react start --files PATH...`, every
+    argument after it a path, none included), and its unit starts with `--from-bus`: an app the
+    bus starts for a refused call shows nothing and runs none of its code, stays 60 s for a call it
+    takes, and then ends;
+  - an open's paths are judged within 10 s; a disk or a network folder that does not answer by
+    then is refused (`com.rougeos.Launch.Stalled`);
+  - the argument after an option that takes a value is its value, never an option
+    (`--app --open` is the folder `--open`);
+  - a name that is not valid UTF-8 is refused on the bus (`com.rougeos.Launch.NotText`), and a
+    real U+FFFD in a name is delivered as it is (refused by the command line only);
+  - every visible start delivers exactly one first launch, `activate` or `open` (unchanged; now
+    said and checked on each route).
+
 - **New. A shell surface can take the pointer by regions, and reserve less than its thickness**
   (T555). `<ShellSurface pointer="regions">` lets presses through to the windows under it except
   on the elements inside it marked `takesPointer`; `reservedThickness` keeps windows out of only
@@ -86,8 +104,8 @@ Each entry says what changed, and one of:
   closing already under way: `onClosing`'s handlers run to their end, as before. So is the first
   signal during a closing that a signal began (a SIGTERM, then the manager's stop); the signal
   after it ends the process at once, where before the second did. A call that had
-  already reached the ending process is answered as refused, or with `Ending` (our launcher sends
-  it again). Nothing in an app changes; an installed app's unit file changes with its next build.
+  already reached the ending process is answered `Ending`, with nothing of it judged (our launcher
+  sends it again; T558's second review). Nothing in an app changes; an installed app's unit file changes with its next build.
 
 - **Note. Fix: a kept app's start window no longer flashes while the app loads** (T569). Before, at
   a visible start, a first render without a `<Window>` (a root that returns null while it reads

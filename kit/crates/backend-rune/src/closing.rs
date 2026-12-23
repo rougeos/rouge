@@ -181,6 +181,17 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
     crate::launches::send_or_hold(Event::Closing { reason });
 }
 
+/// A start that ends with none of the app's code run and no window (a start by the bus whose
+/// calls were all refused; bus.rs, `first_call`): from now on the first termination, hang-up or
+/// interrupt signal is that ending, under way, as in a closing (the manager's stop follows the
+/// release of the name), and the one after it ends the process at once.
+pub(crate) fn ending_unseen() {
+    CLOSING.store(true, Ordering::SeqCst);
+    catch_signals();
+    #[cfg(unix)]
+    catch_again();
+}
+
 /// The app has finished closing: the wait ends, and with it the process.
 pub(crate) fn done() {
     if let Some((token, _)) = PENDING.lock().unwrap().take() {
@@ -190,7 +201,8 @@ pub(crate) fn done() {
 
 /// Catches the termination, hang-up and interrupt signals once each, for the life of the
 /// process, and turns them into a quit (reason `ended`); one the process was started with
-/// ignored is left ignored. Called once, when the drawing loop starts.
+/// ignored is left ignored. Called when the drawing loop starts, and by [`ending_unseen`] in a
+/// start by the bus that ends with no drawing loop; what it sets up is set up once.
 #[cfg(unix)]
 pub(crate) fn catch_signals() {
     use std::sync::Once;
