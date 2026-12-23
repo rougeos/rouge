@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T01:10Z
+updated: 2026-12-23T02:13Z
 ---
 
 ## Goal
@@ -80,3 +80,6 @@ Not known: what GitHub bills for a GB above 10 on this plan; your earlier budget
 - 2026-12-23T00:32Z Coordinator, 00:32Z: the combined run's cold x86_64 build step succeeded after 310 minutes (19:21Z to 00:31Z), with 30 minutes left of its 360 for the saves. So main's second attempt, the same build with a 300-minute job, will be cut about ten minutes short at 01:05Z. The fix that keeps a cut job's work and the 360-minute limit are on main since 00:32Z (146addf4, T567); its run 51209027083 waits for the second attempt to end and starts then. What in that step takes 310 minutes is read from its log when the job ends
 - 2026-12-23T00:48Z Coordinator: what the cold build step's 310 minutes are, from the job's log (run 51143501673): one element built at a time throughout (320 minutes of build time in 326 of wall time); 155 minutes on 54 freedesktop-sdk elements its public cache does not serve, 89 on the kernel, 69 on our elements, 8 on Nvidia's modules. The earlier figure of 197 predates the kernel 7.4 and the desktop's elements in that step. The structural question (build the cold pieces in parallel jobs) is a task of its own, queued: a warm run is not affected
 - 2026-12-23T01:10Z Coordinator, 01:10Z: a correction. Main's second attempt was NOT cut: its build step ended at 00:19Z after 253 minutes (the combined branch's took 310, on another runner and a larger tree), it saved the kernel, our elements, freedesktop-sdk's missing pieces (2.9 GB) and its full set (5.8 GB) by 00:38Z, and every job that ran is green. I had forecast a cut from the other run's time without reading this one again after 00:16Z. Main's x86_64 entries exist; branches may run. The next run on main (51209027083, with T567) will show whether a second run is warm
+- 2026-12-23T02:13Z Coordinator: main's second attempt (51089909796) ended cancelled at 360.5 min. Its x86_64 image job and every test job were green and the caches are saved; the one job cut is the product images (x86_64), by the six hours a job may run: it started at 20:05Z, waited four and a half hours inside itself for the image job, then built cold from 00:38Z (it had restored the caches at its start, when they were empty) and was cut at 02:05Z. So 65d8a8a5 has no dev image and no installer from main.
+  - A finding for T592: on a cold run the products job cannot succeed as built, since its wait counts against its own limit and its caches are read before the wait. On a warm run neither matters.
+  - The next run on main (51209027083, 146addf4) started at once and reads the caches saved at 00:38Z

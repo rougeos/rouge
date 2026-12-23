@@ -49,6 +49,10 @@ depends:
 # The desktop's painter (tasks T258, T299): the frames of windows, drawn
 # by the framework. dev/TEST image only, never in a product image.
 - kit/painter.bst
+# The framework's helper for system values, kit-system (task T571, D228),
+# beside the native module: what an app reads the battery and the sound
+# output through. dev/TEST image only, with the framework.
+- kit/system.bst
 # Files, the first app of ours in the image (task T519, D203, D225), started
 # at sign-in with no window, and the list of our own system apps that may
 # run with no window (Files alone). TEST/dev image only for now, as the

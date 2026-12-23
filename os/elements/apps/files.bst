@@ -7,7 +7,7 @@
 #
 #   /usr/lib/rouge/apps/files/             package.json (its declaration) and dist/app.mjs
 #   /usr/share/applications/com.rougeos.Files.desktop
-#                                          its desktop entry, DBusActivatable=true
+#                                          its desktop entry, DBusActivatable=true, MimeType=inode/directory;
 #   /usr/share/dbus-1/services/com.rougeos.Files.service
 #                                          the session bus starts it through the user manager
 #   /usr/lib/systemd/user/app-com.rougeos.Files.service
@@ -34,7 +34,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: dda277c7f645d9cbc897d323f1ec4e6af154ba87
+  ref: 0b640296acb80aee9898c4585078852646f43623
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -118,6 +118,34 @@ config:
     has dbus-1/services/%{appid}.service "Name=%{appid}"
     has dbus-1/services/%{appid}.service "SystemdService=%{unit}"
     has systemd/user/%{unit} "Slice=app.slice"
+    # What Files opens (kit.opens, apps T557): the entry names the kind for
+    # GIO and the desktop entries' cache, and a launcher that runs its Exec
+    # passes the paths after --files. By parts: the kinds as a set, and one
+    # Exec whose start is the launcher's and whose last two words are
+    # --files %F, whatever the generator puts between.
+    n=0 kinds="" exec=""
+    while IFS= read -r l; do
+      case "$l" in
+        MimeType=*) n=$((n + 1)); kinds=${l#MimeType=} ;;
+        Exec=*) exec="$exec${exec:+ | }${l#Exec=}" ;;
+      esac
+    done < applications/%{appid}.desktop
+    [ "$n" = 1 ] || { echo "applications/%{appid}.desktop: $n MimeType lines, 1 expected"; exit 1; }
+    case "$kinds" in *";") ;; *) echo "applications/%{appid}.desktop: MimeType=$kinds does not end with ';'"; exit 1 ;; esac
+    rest=$kinds got=""
+    while [ -n "$rest" ]; do k=${rest%%;*}; rest=${rest#*;}; [ -n "$k" ] && got="$got $k"; done
+    [ "$got" = " inode/directory" ] || { echo "applications/%{appid}.desktop: MimeType=$kinds, inode/directory alone expected"; exit 1; }
+    case "$exec" in *" | "*|"") echo "applications/%{appid}.desktop: Exec lines '$exec', one expected"; exit 1 ;; esac
+    set -- $exec
+    [ "${1-} ${2-}" = "%{bindir}/kit-react start" ] || { echo "Exec is not '%{bindir}/kit-react start ...': $exec"; exit 1; }
+    app=no last2=""
+    prev=""
+    for w in "$@"; do
+      [ "$prev $w" = "--app %{appsdir}/files" ] && app=yes
+      last2="$prev $w"; prev=$w
+    done
+    [ "$app" = yes ] && [ "$last2" = "--files %F" ] \
+      || { echo "Exec lacks --app %{appsdir}/files or does not end with --files %F: $exec"; exit 1; }
     # The unit's start: one ExecStart, the launcher's start of the installed
     # app and its bundle, with --windowless as a whole argument. Other
     # arguments, and their order after `start`, are the generator's (kit T558
