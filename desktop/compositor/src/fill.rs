@@ -567,7 +567,7 @@ fn prepass<R>(
             if !cache.pictures || e.edges().is_empty() {
                 return Some(Ask { may, made, waited, bytes: 0, work: 0 });
             }
-            let seen = || clip(f.geo, out).is_some_and(|at| !covered(elems, *i, at, scale));
+            let seen = || clip(f.geo, out).is_some_and(|at| covered(elems, *i, at, scale).is_none());
             Some(Ask { may: may && seen(), made, waited, bytes: e.bytes(), work: work(e.edges(), e.look.shapes()) })
         })
         .collect();
