@@ -524,7 +524,7 @@ def cmd_test(args):
                          vars_file=vars_, code=CODE, tpm_dir=tpm, extra_args=a, **kw)
 
     integrity.overlay, integrity.vm = overlay, vm
-    hold = hold_slot(out)
+    hold = hold_slot()
     t0 = time.time()
     try:
         integrity.TESTS[tid]()
@@ -537,35 +537,30 @@ def cmd_test(args):
     sys.exit(0 if all(r["result"] in ("pass", "recorded") for r in integrity.RESULTS) else 1)
 
 
-def hold_slot(out):
+def hold_slot():
     """One of the shared lock's slots (build/locks/heavy), held for as long as
     the test's VM runs: the VM runs on the Mac, where there is no flock, so a
-    command in the OrbStack machine holds the slot until the file it waits on
-    is removed. Returns that file once the slot is held."""
+    command in the OrbStack machine holds the slot. It reads this program's
+    pipe until that closes, so the slot is given back also when this program
+    is killed. A file removed on the Mac is no signal: the machine can go on
+    seeing it. Returns the process once the slot is held."""
     heavy = os.path.join(ROOT, "build", "locks", "heavy")
     if not os.path.exists(heavy):
         die(f"{heavy} is missing (the shared lock; AGENTS.md)")
-    f = os.path.join(out, "holding-a-slot")
-    open(f, "w").close()
     # Up to 2 hours: past that the lock stops the holder, and the test goes
-    # on without the slot (said in the log by the lock's exit).
-    held = f + ".held"
-    proc = subprocess.Popen(["orb", "-m", ORB, "env", "HEAVY_LIMIT=7200", heavy, "sh", "-c",
-                      f'touch "{held}"; while [ -e "{f}" ]; do sleep 2; done; rm -f "{held}"'],
-                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # on without the slot.
+    proc = subprocess.Popen(["orb", "-m", ORB, "env", "HEAVY_LIMIT=7200", heavy, "sh", "-c", "echo slot-held; cat > /dev/null"],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     t = time.time()
-    while not os.path.exists(held):
-        if proc.poll() is not None:
-            release_slot(f)
-            die(f"the lock's holder ended ({proc.returncode}) before it held a slot")
-        time.sleep(2)
+    if not any(line.strip() == "slot-held" for line in proc.stdout):
+        die(f"the lock's holder ended ({proc.wait()}) before it held a slot")
     log(f"a slot of the shared lock held after {time.time() - t:.0f} s")
-    return f
+    return proc
 
 
-def release_slot(f):
-    if os.path.exists(f):
-        os.unlink(f)
+def release_slot(proc):
+    proc.stdin.close()
+    proc.wait()
 
 
 def cmd_test_graphics(args):

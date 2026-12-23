@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T16:16Z
+updated: 2026-12-23T16:25Z
 ---
 
 ## Goal
@@ -59,3 +59,8 @@ The service is the desktop's code. Ours: its element, the portals.conf that name
   - Found on the way, and older than this work: an app that asks the portal before the session is up holds every other app's questions for two minutes. The cause is one line in the portal's own unit. It is taken out in our element, with a test that an early start loses nothing later.
 - 2026-12-23T16:16Z The coordinator's answer: yes, on this branch, after the run that is going has ended.
   - The front end's unit loses the one line in its own element, which fails if the line is not there exactly once. F15 gains a part: asked before the session's target is up, the front end answers at once, and the same process still offers every portal afterwards.
+- 2026-12-23T16:21Z OS coordinator: the branch is read whole at 4dc5f3f7e: the elements, the presets, the units' limits, the rule for a service that runs as the person, and both tests (F15, and the read in a real session). Nothing to repair.
+  - What is left before it lands: this run's result, then the early start of the portal's front end, then one push.
+- 2026-12-23T16:25Z The front end's element is written: upstream's unit without its Requisite= line, and the build fails if the line is not there exactly once. The desktop's name and the memory limit stand in one drop-in.
+  - Measured in a test machine with that unit: asked before the session is up, and while the compositor is down, the front end answers in 105 to 164 ms, and the same process then offers the same nine portals as one started in the session.
+  - F15 and G3 have the new parts; os/docs/service.md has a section on the front end. The local build is running.
