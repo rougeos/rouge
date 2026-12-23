@@ -11,7 +11,6 @@ import { MAX_NAMES, matchFilters } from "../src/index.ts";
 import { readMatches } from "../src/matchFilters.ts";
 
 const root = mkdtempSync(join(tmpdir(), "kit-filters-test-"));
-after(() => rmSync(root, { recursive: true, force: true }));
 mkdirSync(join(root, "mime"));
 writeFileSync(join(root, "mime/globs2"), "50:x-kit/test:*.kit\n50:x-kit/other:*.other\n");
 process.env.KIT_TEST_IMAGE_SHARE = root;
@@ -27,6 +26,21 @@ const ask = async (names, filters) => {
     ...filters.map((_, filter) => filter).filter(filter => result.matches.fits(name, filter)),
   ]);
 };
+
+async function missing() {
+  if (process.platform !== "linux") return "checked on Linux";
+  try {
+    if (!loadHost().matchFilters) return "the native module is older than the operation";
+  } catch (error) {
+    return `no native module: ${error.message}`;
+  }
+  const [found] = await ask(["a.kit"], [kinds("x-kit/test")]);
+  return found.includes(0) ? undefined : "the native module was built without the checks' hooks";
+}
+const reason = await missing();
+const options = { skip: process.env.CI && process.platform === "linux" ? false : (reason ?? false), timeout: 60_000 };
+// Below what is waited for: Node cleans up as soon as the tests it knows of have ended.
+after(() => rmSync(root, { recursive: true, force: true }));
 
 test("bits are read by name and filter, and an index past the lists throws", () => {
   // Eight filters: two bytes a name.
@@ -45,25 +59,12 @@ test("a mistake of the caller's rejects", async () => {
   await assert.rejects(matchFilters(Array(MAX_NAMES + 1).fill("a"), []), RangeError);
   await assert.rejects(matchFilters([], Array(257).fill(kinds("a/b"))), RangeError);
   await assert.rejects(matchFilters([], [patterns(...Array(2049).fill("a"))]), RangeError);
-  await assert.rejects(matchFilters([], [patterns("é".repeat(513))]), RangeError);
+  await assert.rejects(matchFilters([], [patterns("é".repeat(128))]), RangeError);
 });
 
 test("one given up before it began does not begin", async () => {
   assert.deepEqual(await matchFilters(["a.kit"], [kinds("x-kit/test")], { signal: AbortSignal.abort() }), { kind: "canceled" });
 });
-
-async function missing() {
-  if (process.platform !== "linux") return "checked on Linux";
-  try {
-    if (!loadHost().matchFilters) return "the native module is older than the operation";
-  } catch (error) {
-    return `no native module: ${error.message}`;
-  }
-  const [found] = await ask(["a.kit"], [kinds("x-kit/test")]);
-  return found.includes(0) ? undefined : "the native module was built without the checks' hooks";
-}
-const reason = await missing();
-const options = { skip: process.env.CI && process.platform === "linux" ? false : (reason ?? false), timeout: 60_000 };
 
 test("names, text or bytes, are answered in their order", options, async () => {
   assert.equal(reason, undefined);

@@ -158,7 +158,7 @@ if (result.kind === "matched") {
   it. That is for the match alone and can differ from the label you show: pass the name's own bytes, and tell
   two files apart by those.
 - **At most `MAX_NAMES` (65,536) names in one call,** 256 filters, and 2,048 kinds and patterns in all, each of at
-  most 1,024 bytes. Past one of these it rejects. Pass a longer folder in several calls.
+  most 255 bytes. Past one of these it rejects. Pass a longer folder in several calls.
 - **It runs on a thread of its own.** `signal` gives it up at once (`canceled`): use it when the person leaves
   the folder. Filters come from another app and can be made to take long, so show the folder without waiting.
 

@@ -6,7 +6,8 @@ export const MAX_NAMES = 65_536;
 const MAX_FILTERS = 256;
 /** Kinds and patterns, of all the filters together. */
 const MAX_ENTRIES = 2048;
-const MAX_ENTRY_BYTES = 1024;
+/** As many as a file's name has at most, and a MIME type. */
+const MAX_ENTRY_BYTES = 255;
 
 /** One line of a file dialog's menu of filters. A file that fits one of its kinds or patterns is shown. */
 export interface FileFilter {

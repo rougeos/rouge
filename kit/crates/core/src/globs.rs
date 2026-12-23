@@ -165,16 +165,29 @@ pub mod tests {
         }
     }
 
-    /// The meaning of a pattern with nothing clever in it: each star tried at every length.
+    /// The meaning of a pattern with nothing clever in it, and nothing taken from the code above: each star
+    /// tried at every length.
     pub fn plainly(p: &[char], n: &[char]) -> bool {
-        match p.first() {
-            None => n.is_empty(),
-            Some('*') => (0..=n.len()).any(|k| plainly(&p[1..], &n[k..])),
-            Some('[') if class_at(p, 0).is_some() => {
-                let (class, next) = class_at(p, 0).unwrap();
-                n.first().is_some_and(|&c| class.takes(c)) && plainly(&p[next..], &n[1..])
-            }
-            Some(&c) => n.first().is_some_and(|&own| c == '?' || c == own) && plainly(&p[1..], &n[1..]),
+        let Some(&c) = p.first() else { return n.is_empty() };
+        if c == '*' {
+            return (0..=n.len()).any(|k| plainly(&p[1..], &n[k..]));
+        }
+        let Some(&own) = n.first() else { return false };
+        let is_negated = c == '[' && matches!(p.get(1), Some('!' | '^'));
+        let list = 1 + usize::from(is_negated);
+        let close = if c == '[' { (list + 1..p.len()).find(|&i| p[i] == ']') } else { None };
+        let (is_taken, rest) = match close {
+            Some(close) => (is_listed(&p[list..close], own) != is_negated, &p[close + 1..]),
+            None => (c == '?' || c == own, &p[1..]),
+        };
+        is_taken && plainly(rest, &n[1..])
+    }
+
+    fn is_listed(list: &[char], c: char) -> bool {
+        match list {
+            [from, '-', to, rest @ ..] => (*from..=*to).contains(&c) || is_listed(rest, c),
+            [one, rest @ ..] => *one == c || is_listed(rest, c),
+            [] => false,
         }
     }
 
@@ -183,8 +196,8 @@ pub mod tests {
         let mut numbers = Numbers(942);
         let mut matched = 0;
         for _ in 0..200_000 {
-            let pattern = numbers.text(&["a", "b", ".", "*", "*", "?", "[", "]", "!", "-", "[ab]", "[!a]"], 7);
-            let name = numbers.text(&["a", "b", ".", "[", "-"], 7);
+            let pattern = numbers.text(&["a", "b", ".", "*", "*", "?", "[", "]", "!", "-", "[ab]", "[!a]", "[a-c]", "[^a-c]"], 7);
+            let name = numbers.text(&["a", "b", "c", ".", "[", "-"], 7);
             let (p, n): (Vec<char>, Vec<char>) = (pattern.chars().collect(), name.chars().collect());
             let is_match = plainly(&p, &n);
             matched += usize::from(is_match);
