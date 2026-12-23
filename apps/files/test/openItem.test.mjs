@@ -297,3 +297,58 @@ test("a dismissed chooser cannot accept or cancel a later choice for the same ro
   assert.equal(browser.current.canOpen, false);
   assert.equal(apps.openFileWith.mock.callCount(), 1);
 });
+
+test("a temporary folder refusal keeps the row and offers no apps, copy or automatic retry", async t => {
+  const refused = { kind: "refused", reason: "temporaryFolder" };
+  const host = {
+    OpenRequest: class {},
+    appsForFile: t.mock.fn(async () => refused),
+    openFile: t.mock.fn(async () => refused),
+    copyWithoutReplacing: t.mock.fn(),
+  };
+  globalThis.__kitHost = host;
+  t.after(() => { globalThis.__kitHost = {}; });
+  const browser = await openController(t, undefined, image, "Pictures");
+  const expected = Buffer.from(join(dir, "Pictures", image.name));
+  await act(() => browser.current.open());
+  assert.deepEqual(browser.current.state, refused);
+  await act(() => browser.current.listApps());
+  assert.deepEqual(browser.current.state, refused);
+  await act(() => browser.current.openWith(imageApp.id));
+  await browser.select(image, "Pictures");
+  assert.deepEqual(browser.current.state, refused);
+  assert.equal(browser.current.canOpen, true);
+  assert.deepEqual(host.openFile.mock.calls.map(call => call.arguments.slice(0, 2)), [[expected, undefined]]);
+  assert.deepEqual(host.appsForFile.mock.calls.map(call => call.arguments), [[expected]]);
+  assert.equal(host.copyWithoutReplacing.mock.callCount(), 0);
+  await browser.select({ ...image, name: "other.png" }, "Pictures");
+  assert.equal(browser.current.state, undefined);
+});
+
+test("a single noDefault option still needs a choice, and a later temporary refusal names no app", async t => {
+  const choice = { kind: "needsChoice", apps: [imageApp], fileKind: "image/png", reason: "noDefault" };
+  const refused = { kind: "refused", reason: "temporaryFolder" };
+  const host = {
+    OpenRequest: class {},
+    openFile: t.mock.fn(async (_, id) => id ? refused : choice),
+    copyWithoutReplacing: t.mock.fn(),
+  };
+  globalThis.__kitHost = host;
+  t.after(() => { globalThis.__kitHost = {}; });
+  const browser = await openController(t);
+  await act(() => browser.current.open());
+  assert.deepEqual(browser.current.state, choice);
+  assert.equal(browser.current.canOpen, false);
+  await act(() => browser.current.open());
+  assert.equal(host.openFile.mock.callCount(), 1);
+  const chooser = browser.current;
+  await act(() => chooser.openWith(imageApp.id));
+  await act(() => chooser.openWith(imageApp.id));
+  await browser.select(image);
+  assert.deepEqual(browser.current.state, refused);
+  const expected = Buffer.from(join(dir, image.name));
+  assert.deepEqual(host.openFile.mock.calls.map(call => call.arguments.slice(0, 2)), [
+    [expected, undefined], [expected, imageApp.id],
+  ]);
+  assert.equal(host.copyWithoutReplacing.mock.callCount(), 0);
+});
