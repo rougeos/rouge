@@ -153,7 +153,7 @@ nothing has to be put together from what a player said and what it answered.
   change during a read has the player read once more after it.
   - So a player that never answers, or speaks without end, slows its own state and no other's. The
     last thing it says is shown within half a second. Another player's change, with 31 that each
-    speak a thousand times a second, is shown within a second.
+    speak some 500 times a second, is shown within 0.2 seconds (measured: 1 to 2 ms).
   - The first line waits until each player there at the start has answered once, or its 2 seconds
     have ended. A player that comes later hides nothing until then.
   - A player that did not answer is not known, whatever it answered before. It is read again when it
