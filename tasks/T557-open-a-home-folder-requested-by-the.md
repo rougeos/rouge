@@ -5,7 +5,7 @@ status: in-progress
 owner: Files lifetime agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T00:30Z
+updated: 2026-12-23T00:35Z
 parent: T117
 ---
 
@@ -177,3 +177,5 @@ Coordinate the request format, focus rules and limits with Kit T486. The visibil
 - 2026-12-23T00:30Z Pushed kit/t557-files-open at 120ea7d32. The first workflow query five seconds later showed no run. Checking for a delayed start before requesting one.
   - The final guarded bundle passed the full 60 s quiet interval with 1,009 samples, no window or database and process exit 0 by 60.0402 s. A valid retry after 10.3 ms used the same process.
   - All five held shutdown tests reported one retry, a new Work window and key, both rows and clean exits. Live systemd and the installed image remain with OS.
+- 2026-12-23T00:33Z Verified push run 51208883382 on 120ea7d32 at 00:32 UTC. Both architectures requested in parallel. A dedicated monitor will report the actual jobs, with a deadline of 00:58:45 UTC. Kit T590 covers the first empty presentation. T589 compares real Files launches.
+- 2026-12-23T00:35Z Waiting on Kit workflow 51208883382 for 120ea7d329 on kit/t557-files-open. One waiter covers every scheduled job, including x86_64. Deadline 00:58:45 UTC.
