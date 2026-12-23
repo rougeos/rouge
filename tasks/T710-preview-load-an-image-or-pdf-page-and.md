@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:09Z
+updated: 2026-12-23T10:12Z
 parent: T103
 ---
 
@@ -27,3 +27,7 @@ A late load must never put the previous page under a new title. Never modify an 
 - 2026-12-23T10:09Z Kit supplied a draft picture request and result in #4813. Each page result includes the original dimensions and page count. Keep a file open through cancellation until the outstanding request settles. Use generated input while Kit confirms the interface.
 - 2026-12-23T10:09Z Use the revised draft from Kit. Keep the OpenFile object alive. Pass an explicit list of formats and whether the work is in the background. The first picture can supply the document dimensions if they reach Kit T668 before the window appears.
 - 2026-12-23T10:09Z Kit updated the draft in #4816. Hold an OpenFile, request foreground containment for one page in display pixels and supply the full format list. Use the result for the page count and original size. No separate probe or helper launch.
+- 2026-12-23T10:11Z The private workspace installs offline from the existing cache. Its lockfile adds just Preview and its local link. The initial controller typechecks.
+  - Two active requests per process let the latest page start while cancellation settles. A waiting selection belongs to its window and holds no file. Testing that changing a document cannot reuse its previous picture or page count.
+- 2026-12-23T10:12Z Seven generated-input cases pass on the controller. A second viewer completed its own page during five rapid turns in the first. The late picture was released, and no open file closed while its borrower was active.
+  - The tests use real files opened read-only in an isolated fixture, the real decodedImage call, a controlled picture reader and a stand-in for the native pixel store.
