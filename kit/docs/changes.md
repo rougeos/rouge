@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A Dialog fits a low window** (T860; [design/components.md](../design/components.md), section 13).
+  It keeps 16 points of the window above and below it. The title and the buttons always stay in view;
+  the description and the children between them scroll when they do not fit.
+  - Nothing to pass. Take out a height or a scroll area an app put around a dialog's content for this.
+  - Tab and the arrow keys bring the control they reach into view.
+  - A dialog that fits is drawn as before.
+
+- **Note. A Checkbox's long label wraps** (T870), as a radio's does, in place of ending in “…”. The box
+  stays on the first line and every line can be pressed. A label that fits is drawn as before.
+  - A row of a fixed height around a checkbox does not grow with it: give it `min-h-*` if its label can
+    be long, in another language too.
+
 - **Note. The compositor draws the wallpaper itself, a gradient** (T810;
   [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
   and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
