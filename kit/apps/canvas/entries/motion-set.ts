@@ -167,6 +167,11 @@ const everywhere = (c: Curve, follow: Curve = c): Record<PurposeId, Use> => ({
   appear: one(same(c)), move: one(same(c)), resize: one(same(c)), state: one(same(c)), follow: one(same(follow)), dismiss: one(same(c)),
 });
 
+/** The set the owner chose as the standard (D229; the owner, 2026-12-23: "Let's go for option A
+ *  for now (springs no bounce)."): its values are the library's tokens (design/theme.css,
+ *  --motion-*), and a unit test holds the two equal. */
+export const STANDARD_ID = "a";
+
 /** The bounce of "A+" until the owner tunes it (Apple: 0.15 "doesn't feel very bouncy yet"). */
 export const A_BOUNCE = 0.15;
 

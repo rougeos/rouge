@@ -21,7 +21,7 @@ import { instantly, notifyOnNextCommit } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row, SegmentedControl, Select, Slider, Switch } from "@rouge-kit/components";
 import {
-  A_BOUNCE, PLACES, PURPOSES, SETS, SLOW, STAGE, TEMPOS, at, describe, isRendererCurve, reduced, scaled, setById, springsWithBounce, stats, summary,
+  A_BOUNCE, PLACES, PURPOSES, SETS, SLOW, STAGE, STANDARD_ID, TEMPOS, at, describe, isRendererCurve, reduced, scaled, setById, springsWithBounce, stats, summary,
   type Curve, type MotionSet, type PurposeId, type Tempo, type Use,
 } from "./motion-set.ts";
 
@@ -63,7 +63,7 @@ interface Settings {
 
 const GROUP = "Foundations/Motion";
 const DEFAULTS = {
-  set: knob<string>("a-bounce", SETS.map((s) => s.id)),
+  set: knob<string>(STANDARD_ID, SETS.map((s) => s.id)),
   tempo: knob<Tempo>("proposed", ["quicker", "proposed", "calmer"]),
   slow: knob<boolean>(false, [true, false]),
   reduce: knob<boolean>(false, [true, false]),
