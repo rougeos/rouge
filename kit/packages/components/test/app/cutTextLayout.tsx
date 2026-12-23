@@ -9,10 +9,13 @@
 //   row      a name and a size beside it, in a row as wide as its content, at most 150 pt.
 //   grid     a panel with a heading over a grid of names, as a folder's in the dock.
 //   list     the same panel over rows, several elements in one control.
-import type { FC, ReactNode } from "react";
-import { CutTextTooltip } from "@rouge-kit/components";
+//   ct-popovers              pressed, it shows the panels alone, each in a Popover, which is laid out
+//                            apart from the page: ct-pop-grid, ct-pop-list, and each with -plain.
+import { useState, type FC, type ReactNode } from "react";
+import { Button, CutTextTooltip, Popover } from "@rouge-kit/components";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { Tr, t } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -22,13 +25,27 @@ const NAME = "North coast survey 2026 rev 2.pdf";
 const SHORT = "Notes.txt";
 const ITEMS = [NAME, SHORT, "South coast survey 2026 sheet 12.pdf", "Budget.xlsx", "Harbour plans 2025 final.dwg"];
 const CASES = ["height", "lines", "width", "fits", "row", "grid", "list"] as const;
+const PANELS = ["grid", "list"] as const;
 
 //
 // Props.
 //
 
+interface NamesProps {
+  readonly layout: (typeof PANELS)[number];
+  /** The control is around the names. */
+  readonly isAround: boolean;
+  readonly testID: string;
+}
+
 interface CaseProps {
   readonly name: (typeof CASES)[number];
+  /** The control is around the names. */
+  readonly isAround: boolean;
+}
+
+interface InPopoverProps {
+  readonly layout: (typeof PANELS)[number];
   /** The control is around the names. */
   readonly isAround: boolean;
 }
@@ -84,6 +101,13 @@ const Line = tiwi.view`
   bg-fill-2
 `;
 
+// What a popover opens from, with room under it for the popover.
+const Anchor = tiwi.view`
+  w-2
+  h-2
+  mb-[220px]
+`;
+
 const Grid = tiwi.view`
   flex
   flex-row
@@ -131,6 +155,35 @@ const Plain = tiwi.text`
 // Component.
 //
 
+const Names: FC<NamesProps> = props => {
+  const { layout, isAround, testID } = props;
+
+  return (
+    <>
+      <Plain>Downloads</Plain>
+      <CutTextTooltip isEnabled={isAround} testID={testID}>
+        {layout === "grid"
+          ? <Grid>{ITEMS.map((item, i) => <GridItem key={item}><TwoLines testID={`${testID}-${i}`}>{item}</TwoLines></GridItem>)}</Grid>
+          : ITEMS.map(item => <Row key={item}><OneLine>{item}</OneLine></Row>)}
+      </CutTextTooltip>
+    </>
+  );
+};
+
+const InPopover: FC<InPopoverProps> = props => {
+  const { layout, isAround } = props;
+  const testID = isAround ? `ct-pop-${layout}` : `ct-pop-${layout}-plain`;
+
+  return (
+    <>
+      <Anchor testID={`${testID}-anchor`} />
+      <Popover label={t`Downloads`} anchor={`${testID}-anchor`} align="start" testID={testID} onClose={() => {}}>
+        <Names layout={layout} isAround={isAround} testID={`${testID}-names`} />
+      </Popover>
+    </>
+  );
+};
+
 const Case: FC<CaseProps> = props => {
   const { name, isAround } = props;
   const testID = isAround ? `ct-${name}` : `ct-${name}-plain`;
@@ -142,26 +195,27 @@ const Case: FC<CaseProps> = props => {
     case "width": return <Box $size="content" testID={testID}>{around(<OneLine>{NAME}</OneLine>)}</Box>;
     case "fits": return <Box $size="content" testID={testID}>{around(<OneLine>{SHORT}</OneLine>)}</Box>;
     case "row": return <Line testID={testID}>{around(<OneLine>{NAME}</OneLine>)}<Plain>12 MB</Plain></Line>;
-    case "grid": return (
-      <Box $size="panel" testID={testID}>
-        <Plain>Downloads</Plain>
-        {around(<Grid>{ITEMS.map(item => <GridItem key={item}><TwoLines>{item}</TwoLines></GridItem>)}</Grid>)}
-      </Box>
-    );
-    case "list": return (
-      <Box $size="panel" testID={testID}>
-        <Plain>Downloads</Plain>
-        {around(ITEMS.map(item => <Row key={item}><OneLine>{item}</OneLine></Row>))}
-      </Box>
-    );
+    case "grid":
+    case "list": return <Box $size="panel" testID={testID}><Names layout={name} isAround={isAround} testID={`${testID}-names`} /></Box>;
   }
 };
 
 const App: FC = () => {
-  return (
+  const [isInPopovers, setIsInPopovers] = useState(false);
+
+  // The popovers with the control come last: the last one opened has the pointer.
+  return isInPopovers ? (
+    <Page>
+      <Side>{PANELS.map(layout => <InPopover key={layout} layout={layout} isAround={false} />)}</Side>
+      <Side>{PANELS.toReversed().map(layout => <InPopover key={layout} layout={layout} isAround />)}</Side>
+    </Page>
+  ) : (
     <Page>
       <Side>{CASES.map(name => <Case key={name} name={name} isAround />)}</Side>
-      <Side>{CASES.map(name => <Case key={name} name={name} isAround={false} />)}</Side>
+      <Side>
+        {CASES.map(name => <Case key={name} name={name} isAround={false} />)}
+        <Button size="small" testID="ct-popovers" onPress={() => setIsInPopovers(true)}><Tr>In popovers</Tr></Button>
+      </Side>
     </Page>
   );
 };
