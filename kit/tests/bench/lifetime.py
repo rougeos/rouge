@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import summary, window_rect  # noqa: E402
 from lifetime import KEPT, PLAIN, Started, sway_close  # noqa: E402
-from painter import wait_for  # noqa: E402
+from compositor import wait_for  # noqa: E402
 
 
 def rollup(pid):

@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures  # noqa: E402
 from kitapp import Inspect, InspectError, find, inspect_path  # noqa: E402
 from lifetime import folder as app_folder  # noqa: E402
-from painter import ask, wait_for  # noqa: E402
+from compositor import ask, wait_for  # noqa: E402
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
