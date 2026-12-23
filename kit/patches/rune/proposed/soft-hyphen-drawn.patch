@@ -1,0 +1,739 @@
+Subject: [PATCH] text: a line that ends at a soft hyphen draws a hyphen
+
+A soft hyphen (U+00AD) was a place where a line could end and nothing was drawn there. Now the line
+that ends at one shows the hyphen of its text's face (U+2010, else "-"). The breaker takes such an
+opportunity only when the hyphen has room too, and the hyphen is a part of the line's width, so
+lines set to the end or to the center are right. As in CSS, a word cut anywhere (overflow-wrap) gets
+no hyphen, and a line with no other opportunity may run over with its own.
+
+Shaping notes each mark a line may end at, with the glyph and its width (ShapedRare::soft_hyphens).
+When a pass ends lines at some of them, the layout keeps a copy of the shaped paragraph in which
+those marks' clusters have the hyphen as their glyph, so painting, bounds, the caret and the
+selection read it as any other cluster; the copy keeps the paragraph as shaped, which the next pass
+starts from. The text and its byte offsets do not change. Text without a mark takes one more test.
+
+No fallback font is looked up for U+00AD, which nothing draws by itself: with none of the app's fonts
+holding it, the first text with a mark had the system's fonts opened in search of it.
+
+Accessible names and the spoken text of anything but a field are without soft hyphens: a reader hears
+the word whole.
+---
+ crates/rune-runtime-a11y/src/a11y/node.rs          |   2 +-
+ .../rune-runtime-a11y/src/a11y/node/relations.rs   |   8 +-
+ crates/rune-runtime-a11y/src/a11y/text.rs          |  16 ++-
+ crates/rune-runtime-a11y/src/a11y/tree/walk.rs     |   2 +-
+ crates/rune-text-fonts/src/fonts/system_fonts.rs   |   7 +-
+ crates/rune-text/src/engine/breaker/mod.rs         |  26 ++++-
+ crates/rune-text/src/engine/breaker/soft_hyphen.rs |  55 +++++++++
+ crates/rune-text/src/engine/breaker/splice.rs      |   2 +
+ crates/rune-text/src/engine/breaker/step.rs        |   7 +-
+ crates/rune-text/src/engine/incremental/mod.rs     |   1 +
+ crates/rune-text/src/engine/incremental/splice.rs  |   3 +
+ crates/rune-text/src/engine/shaped.rs              | 123 +++++++++++++++++++--
+ crates/rune-text/src/engine/shaped_tests.rs        |   2 +
+ crates/rune-text/src/layout/pretty.rs              |  14 ++-
+ crates/rune-text/src/layout/shape/min_content.rs   |  10 +-
+ 15 files changed, 245 insertions(+), 33 deletions(-)
+
+diff --git a/crates/rune-runtime-a11y/src/a11y/node.rs b/crates/rune-runtime-a11y/src/a11y/node.rs
+index 19caa533f2..d4b39eee53 100644
+--- a/crates/rune-runtime-a11y/src/a11y/node.rs
++++ b/crates/rune-runtime-a11y/src/a11y/node.rs
+@@ -36,7 +36,7 @@ use crate::{AutoComplete, Current, HasPopup, Orientation};
+     n.label.as_deref().filter(|l| !l.trim().is_empty()).map(Cow::Borrowed).or_else(|| {
+         let key = n.a11y.more.as_deref()?.labelled_by.as_deref()?;
+         lookup(key).filter(|w| !w.trim().is_empty()).map(Cow::Owned)
+-    })
++    }).map(text::without_soft_hyphens)
+ }
+ 
+ /// WAI-ARIA AccName 1.2 accessible-name cascade shared by AccessKit and the web DOM mirror:
+diff --git a/crates/rune-runtime-a11y/src/a11y/node/relations.rs b/crates/rune-runtime-a11y/src/a11y/node/relations.rs
+index c8dcb47d90..ec13deb0b6 100644
+--- a/crates/rune-runtime-a11y/src/a11y/node/relations.rs
++++ b/crates/rune-runtime-a11y/src/a11y/node/relations.rs
+@@ -236,7 +236,7 @@ fn is_anchored_popup_modal(view: SemanticView<'_>, i: usize) -> bool {
+ #[doc(hidden)] pub fn words(view: SemanticView<'_>, j: usize) -> String {
+     if view.node_is_secure(j) { return String::new(); }
+     let n = view.node(j);
+-    n.label.as_deref().filter(|l| !l.trim().is_empty()).map(str::to_owned)
++    n.label.as_deref().filter(|l| !l.trim().is_empty()).map(|l| text::without_soft_hyphens(l.into()).into_owned())
+         .or_else(|| n.text_spec().filter(|_| n.input.is_none()).map(|t| text::spoken_text(t).trim().to_owned()))
+         .unwrap_or_else(|| content_name(view, j))
+ }
+@@ -246,14 +246,14 @@ fn is_anchored_popup_modal(view: SemanticView<'_>, i: usize) -> bool {
+ #[doc(hidden)] pub fn help_name<'a>(view: SemanticView<'a>, i: usize) -> Option<Cow<'a, str>> {
+     let n = view.node(i);
+     if n.help_cut { return None; }
+-    let w_help = crate::el::help_words(n.help.as_deref()?);
++    let w_help = text::without_soft_hyphens(crate::el::help_words(n.help.as_deref()?));
+     (!w_help.trim().is_empty()).then_some(w_help)
+ }
+ 
+ /// Tooltip words that describe node `i`, omitted when blank, truncation-only while not
+ /// cut, or starting with the element's accessible `name`.
+ #[doc(hidden)] pub fn help_description<'a>(view: SemanticView<'a>, i: usize, name: Option<&str>) -> Option<Cow<'a, str>> {
+-    let w_help = crate::el::help_words(view.node_help_text(i)?);
++    let w_help = text::without_soft_hyphens(crate::el::help_words(view.node_help_text(i)?));
+     let trimmed = w_help.trim();
+     if trimmed.is_empty() || name.is_some_and(|name| trimmed.starts_with(name.trim())) { return None; }
+     Some(w_help)
+@@ -268,7 +268,7 @@ fn is_anchored_popup_modal(view: SemanticView<'_>, i: usize) -> bool {
+             return false;
+         }
+         if let Some(l) = n.label.as_deref().filter(|l| !l.trim().is_empty()) {
+-            push_words(out, l);
++            push_words(out, &text::without_soft_hyphens(l.into()));
+             return false;
+         }
+         if let Some(t) = n.text_spec().filter(|_| n.input.is_none()) {
+diff --git a/crates/rune-runtime-a11y/src/a11y/text.rs b/crates/rune-runtime-a11y/src/a11y/text.rs
+index 61d804a51b..034b2a3f6a 100644
+--- a/crates/rune-runtime-a11y/src/a11y/text.rs
++++ b/crates/rune-runtime-a11y/src/a11y/text.rs
+@@ -48,10 +48,16 @@ use lang::for_each_run;
+     spec.labelled_images().next().is_some()
+ }
+ 
++/// `s` as a reader says it: a soft hyphen (`U+00AD`) is where a line may end, not a part of the
++/// word, which is heard whole.
++#[doc(hidden)] pub fn without_soft_hyphens(s: Cow<'_, str>) -> Cow<'_, str> {
++    if s.contains('\u{AD}') { Cow::Owned(s.replace('\u{AD}', "")) } else { s }
++}
++
+ /// Authored text of `spec` as a reader says it: labelled replaced inline images
+ /// (`InlineImage::label`) by their labels, without its `El::uncopied` bytes (Markdown's
+-/// code padding and bidi isolates), and with `El::a11y_replace` / `El::a11y_exclude` applied.
+-/// A borrow when it has none.
++/// code padding and bidi isolates), with `El::a11y_replace` / `El::a11y_exclude` applied, and
++/// without soft hyphens unless it is a field's. A borrow when it has none.
+ #[doc(hidden)] pub fn spoken_text(spec: &TextSpec) -> Cow<'_, str> {
+     spoken_text_with(spec, None)
+ }
+@@ -63,7 +69,8 @@ use lang::for_each_run;
+         && spec.cold.a11y_replacements.is_empty()
+         && spec.cold.source_a11y_replacements.is_empty()
+     {
+-        return Cow::Borrowed(spec.source_text_for(input));
++        let text = Cow::Borrowed(spec.source_text_for(input));
++        return if input.is_none() { without_soft_hyphens(text) } else { text };
+     }
+     spoken_slice_with(spec, input, 0, spec.display_str(input).len() as u32)
+ }
+@@ -78,7 +85,8 @@ use lang::for_each_run;
+     let content = spec.display_str(input);
+     let end = end.min(content.len() as u32);
+     let start = start.min(end);
+-    spec.extract_slice_for(content, start, end, Extract::SPOKEN).unwrap_or_default()
++    let text = spec.extract_slice_for(content, start, end, Extract::SPOKEN).unwrap_or_default();
++    if input.is_none() { without_soft_hyphens(text) } else { text }
+ }
+ 
+ /// Text longer than this gets no per-character runs (a reader still gets its whole value). A field
+diff --git a/crates/rune-runtime-a11y/src/a11y/tree/walk.rs b/crates/rune-runtime-a11y/src/a11y/tree/walk.rs
+index b943b8d77f..73dff01930 100644
+--- a/crates/rune-runtime-a11y/src/a11y/tree/walk.rs
++++ b/crates/rune-runtime-a11y/src/a11y/tree/walk.rs
+@@ -147,7 +147,7 @@ fn repeats_control(
+         None => {
+             n.label
+                 .as_deref()
+-                .is_none_or(|l| l.trim().is_empty() || name.contains(l.trim()))
++                .is_none_or(|l| l.trim().is_empty() || name.contains(text::without_soft_hyphens(l.into()).trim()))
+                 && n.vis.grid.is_none()
+         }
+     }
+diff --git a/crates/rune-text-fonts/src/fonts/system_fonts.rs b/crates/rune-text-fonts/src/fonts/system_fonts.rs
+index 9b92cc01ce..9142ece8d1 100644
+--- a/crates/rune-text-fonts/src/fonts/system_fonts.rs
++++ b/crates/rune-text-fonts/src/fonts/system_fonts.rs
+@@ -297,12 +297,13 @@ impl Fallbacks {
+     }
+ }
+ 
+-/// Characters no font is looked up for: controls, joiners, bidi marks, variation selectors,
+-/// tags and private-use icons (an app's icon font has them or nothing does).
++/// Characters no font is looked up for: controls, the soft hyphen (a line that ends at one draws
++/// the hyphen of its text's font), joiners, bidi marks, variation selectors, tags and private-use
++/// icons (an app's icon font has them or nothing does).
+ pub fn needs_no_font(ch: char) -> bool {
+     ch.is_control()
+         || matches!(ch as u32,
+-            0x200B..=0x200F | 0x2028..=0x202E | 0x2060..=0x206F | 0xFE00..=0xFE0F | 0xFEFF | 0xE0000..=0xE0FFF
++            0xAD | 0x200B..=0x200F | 0x2028..=0x202E | 0x2060..=0x206F | 0xFE00..=0xFE0F | 0xFEFF | 0xE0000..=0xE0FFF
+             | 0xE000..=0xF8FF | 0xF0000..=0x10FFFF)
+ }
+ 
+diff --git a/crates/rune-text/src/engine/breaker/mod.rs b/crates/rune-text/src/engine/breaker/mod.rs
+index b07e570825..0396622883 100644
+--- a/crates/rune-text/src/engine/breaker/mod.rs
++++ b/crates/rune-text/src/engine/breaker/mod.rs
+@@ -7,6 +7,7 @@
+ pub mod align;
+ pub mod glyph_masks;
+ pub(crate) mod glyph_pool;
++mod soft_hyphen;
+ pub(crate) mod splice;
+ mod step;
+ 
+@@ -241,6 +242,8 @@ pub struct BreakerScratch {
+     raw_items: Vec<PendingItem>,
+     sub_slices: Vec<(u32, u32, u32)>,
+     inline_bytes: Vec<u32>,
++    /// The soft hyphens lines ended at in this pass, by cluster.
++    hyphens: Vec<u32>,
+ }
+ 
+ impl BreakerScratch {
+@@ -251,6 +254,8 @@ impl BreakerScratch {
+         self.sub_slices.shrink_to(0);
+         self.inline_bytes.clear();
+         self.inline_bytes.shrink_to(0);
++        self.hyphens.clear();
++        self.hyphens.shrink_to(0);
+     }
+ }
+ 
+@@ -367,7 +372,9 @@ impl BrokenParagraph {
+         self.layout_id.set(0);
+         self.cache_shape_key.set(0);
+         self.cache_key.set(0);
+-        self.shaped = shaped;
++        // Another width's hyphens are no part of this one's text.
++        self.shaped = shaped.unhyphenated().cloned().unwrap_or(shaped);
++        scratch.hyphens.clear();
+         self.lines.clear();
+         self.items.clear();
+         self.glyph_slices.clear();
+@@ -393,6 +400,9 @@ impl BrokenParagraph {
+             &mut self.large_line_item_lens, &mut self.width, &mut self.full_width,
+             &mut self.height_f64, constraint_for,
+         );
++        if !scratch.hyphens.is_empty() {
++            self.shaped = soft_hyphen::drawn(&self.shaped, &scratch.hyphens);
++        }
+         self.height = self.height_f64 as f32;
+         self.alignment = params.alignment;
+         self.max_width = params.max_width;
+@@ -477,6 +487,12 @@ impl<'a> LineSink<'a> {
+             if ii == end_item { break; }
+             ii += 1;
+         }
++        // A line that ends at a soft hyphen draws a hyphen there. One cut in the middle of a word
++        // (`Emergency`) doesn't, as in CSS.
++        let hyphen = match (reason, scratch.raw_items.last()) {
++            (BreakReason::Regular, Some(&PendingItem::Text { cluster_end, .. })) => self.shaped.hyphen_before(cluster_end as usize),
++            _ => None,
++        };
+         let has_text = lo_byte != u32::MAX;
+         let is_last_commit = matches!(reason, BreakReason::None);
+         let line_range = if !has_text {
+@@ -533,6 +549,10 @@ impl<'a> LineSink<'a> {
+             );
+             adv
+         };
++        let text_adv = |reuse_x: bool, run_cs: u32, run_ce: u32, run_adv: f32, cs: u32, ce: u32| {
++            let adv = text_adv(reuse_x, run_cs, run_ce, run_adv, cs, ce);
++            hyphen.filter(|h| (cs..ce).contains(&h.cluster)).map_or(adv, |h| adv + h.advance)
++        };
+         let mut vis_x = 0.0_f32;
+         for &it in &scratch.raw_items {
+             match it {
+@@ -584,6 +604,10 @@ impl<'a> LineSink<'a> {
+                 }
+             }
+         }
++        if let Some(h) = hyphen {
++            cur.x += h.advance;
++            scratch.hyphens.push(h.cluster);
++        }
+         if !self.shaped.runs.is_empty() && self.overlay_cursor < self.shaped.inline_boxes.len() {
+             let text_items_end = self.items.len();
+             while self.overlay_cursor < self.shaped.inline_boxes.len() {
+diff --git a/crates/rune-text/src/engine/breaker/soft_hyphen.rs b/crates/rune-text/src/engine/breaker/soft_hyphen.rs
+new file mode 100644
+index 0000000000..446e622144
+--- /dev/null
++++ b/crates/rune-text/src/engine/breaker/soft_hyphen.rs
+@@ -0,0 +1,55 @@
++//! Soft hyphens (`U+00AD`): a line may end at one if its hyphen has room too, and draws it then.
++
++#![forbid(unsafe_code)]
++
++use std::sync::Arc;
++
++use super::super::shaped::ShapedParagraph;
++use super::BreakerCursor;
++use super::align::slice_advance;
++
++/// Records the soft-wrap opportunity at `cur`. One after a soft hyphen counts when the hyphen fits
++/// in `avail`. Without that room it is a place to cut the word like any other (`overflow_wrap`),
++/// or, when the line has no opportunity before it, the one that runs over the least.
++#[inline]
++pub(super) fn record_soft_break(
++    shaped: &ShapedParagraph,
++    cur: &BreakerCursor,
++    avail: f32,
++    overflow_wrap: bool,
++    soft_break: &mut Option<BreakerCursor>,
++    emerg_break: &mut Option<BreakerCursor>,
++) {
++    let fits = shaped
++        .hyphen_before(cur.cluster_idx as usize)
++        .is_none_or(|h| cur.x + h.advance <= avail);
++    if fits || (!overflow_wrap && soft_break.is_none()) {
++        *soft_break = Some(*cur);
++    } else if overflow_wrap {
++        *emerg_break = Some(*cur);
++    }
++}
++
++/// `shaped` with the hyphens at the `taken` clusters (ascending) as those clusters' own glyphs and
++/// widths, so that painting, bounds and the caret read them as they read any other. The text, its
++/// clusters and their bytes are the same. The copy keeps `shaped` for the next line breaking.
++pub(super) fn drawn(shaped: &Arc<ShapedParagraph>, taken: &[u32]) -> Arc<ShapedParagraph> {
++    let mut copy = ShapedParagraph::clone(shaped);
++    for &cluster in taken {
++        if let Some(hyphen) = shaped.hyphen_before(cluster as usize + 1) {
++            let c = &mut copy.clusters[cluster as usize];
++            *c = c.with_hyphen(hyphen);
++        }
++    }
++    for ri in 0..copy.runs.len() {
++        let (start, end) = (copy.runs[ri].cluster_start, copy.runs[ri].cluster_end);
++        let first = taken.partition_point(|&c| c < start);
++        if taken.get(first).is_some_and(|&c| c < end) {
++            copy.runs[ri].advance = slice_advance(&copy, start as usize, end as usize);
++        }
++    }
++    if let Some(rare) = copy.rare.as_deref_mut() {
++        rare.unhyphenated = Some(Arc::clone(shaped));
++    }
++    Arc::new(copy)
++}
+diff --git a/crates/rune-text/src/engine/breaker/splice.rs b/crates/rune-text/src/engine/breaker/splice.rs
+index 3a24b2654d..e49fe6bb77 100644
+--- a/crates/rune-text/src/engine/breaker/splice.rs
++++ b/crates/rune-text/src/engine/breaker/splice.rs
+@@ -129,6 +129,8 @@ pub(crate) fn rebreak_incremental_from(
+         || !new_shaped.inline_boxes.is_empty()
+         || !old.shaped.isolate_events.is_empty()
+         || !new_shaped.isolate_events.is_empty()
++        || !old.shaped.soft_hyphens().is_empty()
++        || !new_shaped.soft_hyphens().is_empty()
+         || !old.shaped.para_base_levels.is_empty()
+         || !new_shaped.para_base_levels.is_empty()
+         || old.shaped.logical_item_count() != old.shaped.runs.len()
+diff --git a/crates/rune-text/src/engine/breaker/step.rs b/crates/rune-text/src/engine/breaker/step.rs
+index c5db4014e1..860d02ef49 100644
+--- a/crates/rune-text/src/engine/breaker/step.rs
++++ b/crates/rune-text/src/engine/breaker/step.rs
+@@ -8,6 +8,7 @@ use super::super::{Alignment, BreakReason, InlineBoxKind};
+ use super::{
+     BC_HAS_CONTENT, BC_NO_BREAK_AFTER, BC_TEXT_WRAP, BreakParams, BreakerCursor, BreakerScratch,
+     GlyphSliceRecord, LineConstraint, LineExtra, LineRecord, LineSink, VisualItem, align,
++    soft_hyphen::record_soft_break,
+ };
+ 
+ /// Bitmask of `ShapedCluster` whitespace bits (`0..=2`) and `CF_SOFT_WRAP_BEFORE` (bit 4).
+@@ -324,7 +325,7 @@ fn break_into_vecs_dyn(
+                 let mut recorded_transparent_break = false;
+                 if lc.char_cap.is_none() && cur.x != 0.0 && cur.text_wrap() {
+                     if can_break_before {
+-                        soft_break = Some(cur);
++                        record_soft_break(shaped, &cur, avail, false, &mut soft_break, &mut emerg_break);
+                         if transparent {
+                             recorded_transparent_break = true;
+                         }
+@@ -491,7 +492,7 @@ fn break_into_vecs_dyn(
+                             if (flags & BC_NO_BREAK_AFTER) == 0 && prev_wrap && x != 0.0 {
+                                 if c.is_soft_wrap_before() {
+                                     (cur.cluster_idx, cur.x, cur.num_word_separators, cur.flags) = (ci as u32, x, num_ws, flags);
+-                                    soft_break = Some(cur); has_break = true;
++                                    record_soft_break(shaped, &cur, avail, overflow_wrap, &mut soft_break, &mut emerg_break); has_break = true;
+                                 } else if overflow_wrap {
+                                     (cur.cluster_idx, cur.x, cur.num_word_separators, cur.flags) = (ci as u32, x, num_ws, flags);
+                                     emerg_break = Some(cur); has_break = true;
+@@ -579,7 +580,7 @@ fn break_into_vecs_dyn(
+                     let suppress_before = (is_horizontal_ws(ws) && keep_prev.at(shaped, cur.item_idx, ci as u32))
+                         || (keep_prev.has_zero_keep_prev && has_zero_keep_prev_at(shaped, cr.start));
+                     if !cur.no_break_after() && !suppress_before && prev_wrap && cur.x != 0.0 {
+-                        if c.is_soft_wrap_before() { soft_break = Some(cur); }
++                        if c.is_soft_wrap_before() { record_soft_break(shaped, &cur, avail, overflow_wrap, &mut soft_break, &mut emerg_break); }
+                         else if overflow_wrap { emerg_break = Some(cur); }
+                     }
+ 
+diff --git a/crates/rune-text/src/engine/incremental/mod.rs b/crates/rune-text/src/engine/incremental/mod.rs
+index 17a6a0be5b..0c0eb14f29 100644
+--- a/crates/rune-text/src/engine/incremental/mod.rs
++++ b/crates/rune-text/src/engine/incremental/mod.rs
+@@ -177,6 +177,7 @@ pub(crate) fn try_shape_incremental(
+         || !old.para_base_levels.is_empty()
+         || !old.isolate_events.is_empty()
+         || !old.inline_boxes.is_empty()
++        || !old.soft_hyphens().is_empty()
+         || old.logical_item_count() != old.runs.len()
+     {
+         return None;
+diff --git a/crates/rune-text/src/engine/incremental/splice.rs b/crates/rune-text/src/engine/incremental/splice.rs
+index f87bffefd6..df67aa5fa1 100644
+--- a/crates/rune-text/src/engine/incremental/splice.rs
++++ b/crates/rune-text/src/engine/incremental/splice.rs
+@@ -718,6 +718,9 @@ pub(super) fn splice_shaped_paragraph(
+             large_cluster_glyph_lens,
+             large_run_coords: emitter.large_run_coords,
+             logical_items: Vec::new(),
++            // Text with soft hyphens is shaped whole (`try_shape_incremental`).
++            soft_hyphens: Vec::new(),
++            unhyphenated: None,
+         }
+         .into_non_empty_box(),
+     });
+diff --git a/crates/rune-text/src/engine/shaped.rs b/crates/rune-text/src/engine/shaped.rs
+index 4aff9c789e..8d21660820 100644
+--- a/crates/rune-text/src/engine/shaped.rs
++++ b/crates/rune-text/src/engine/shaped.rs
+@@ -6,7 +6,7 @@
+ use std::ops::Range;
+ use std::sync::Arc;
+ 
+-use rune_font::F2Dot14;
++use rune_font::{F2Dot14, FontRef, GlyphId};
+ use crate::fonts::blob::FontBlob;
+ use crate::fonts::collection::FamilyId;
+ use crate::fonts::locale::Synthesis;
+@@ -127,6 +127,23 @@ impl ShapedCluster {
+     pub const fn is_space_or_nbsp(self) -> bool {
+         self.whitespace().is_space_or_nbsp()
+     }
++
++    /// This soft hyphen's cluster with its hyphen drawn, as one inline glyph.
++    pub(super) const fn with_hyphen(mut self, hyphen: SoftHyphen) -> Self {
++        self.advance = hyphen.advance;
++        self.glyph_data = hyphen.glyph;
++        self.flags = (self.flags & ((1 << CF_GLYPH_LEN_SHIFT) - 1)) | CF_INLINE_GLYPH | (1 << CF_GLYPH_LEN_SHIFT);
++        self
++    }
++}
++
++/// What a soft hyphen (`U+00AD`) draws when a line ends at it: the hyphen of its run's face.
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub struct SoftHyphen {
++    /// The mark's own cluster, which has no width and draws nothing anywhere else.
++    pub cluster: u32,
++    pub glyph: u32,
++    pub advance: f32,
+ }
+ 
+ /// Resolved face entry stored once per distinct font instance in [`ShapedParagraph::faces`].
+@@ -233,7 +250,7 @@ fn vec_heap_bytes<T>(v: &Vec<T>) -> usize {
+ /// Allocated lazily behind `Option<Box<ShapedRare>>` only when at least one table is non-empty so
+ /// plain single-script ASCII labels pay a single nullable pointer (`8 B` on 64-bit) instead of
+ /// six inline `Vec` headers (`144 B`).
+-#[derive(Debug, Default)]
++#[derive(Clone, Debug, Default)]
+ pub struct ShapedRare {
+     /// Empty when every cluster in every run shares its run's `style_index`; otherwise dense `style_index` 1:1 with `clusters`.
+     pub cluster_style_indices: Vec<u32>,
+@@ -247,10 +264,15 @@ pub struct ShapedRare {
+     pub large_run_coords: Vec<(u32, u32, u32)>,
+     /// Explicit logical item order interleaving runs and inline boxes (elided when `inline_boxes` is empty).
+     pub logical_items: Vec<LogicalItem>,
++    /// The soft hyphens a line may end at, in cluster order.
++    pub soft_hyphens: Vec<SoftHyphen>,
++    /// Set on the copy a layout keeps when some of its lines end in a drawn hyphen: the paragraph
++    /// as it was shaped, which the next line breaking starts from.
++    pub unhyphenated: Option<Arc<ShapedParagraph>>,
+ }
+ 
+ impl ShapedRare {
+-    /// Returns `true` when all six side tables are empty.
++    /// Returns `true` when all side tables are empty.
+     #[inline]
+     pub fn is_empty(&self) -> bool {
+         self.cluster_style_indices.is_empty()
+@@ -259,9 +281,11 @@ impl ShapedRare {
+             && self.large_cluster_glyph_lens.is_empty()
+             && self.large_run_coords.is_empty()
+             && self.logical_items.is_empty()
++            && self.soft_hyphens.is_empty()
++            && self.unhyphenated.is_none()
+     }
+ 
+-    /// Clears all six side tables while preserving their backing `Vec` capacities.
++    /// Clears all side tables while preserving their backing `Vec` capacities.
+     pub fn clear(&mut self) {
+         self.cluster_style_indices.clear();
+         self.ligature_advances.clear();
+@@ -269,6 +293,8 @@ impl ShapedRare {
+         self.large_cluster_glyph_lens.clear();
+         self.large_run_coords.clear();
+         self.logical_items.clear();
++        self.soft_hyphens.clear();
++        self.unhyphenated = None;
+     }
+ 
+     /// Boxes `self` only when at least one side table is non-empty.
+@@ -277,7 +303,8 @@ impl ShapedRare {
+         if self.is_empty() { None } else { Some(Box::new(self)) }
+     }
+ 
+-    /// Exact Rust heap bytes owned by this boxed `ShapedRare` (struct plus all six `Vec` capacities).
++    /// Exact Rust heap bytes owned by this boxed `ShapedRare` (struct plus all `Vec` capacities, and
++    /// the paragraph a hyphenated copy keeps).
+     #[inline]
+     pub fn heap_bytes(&self) -> usize {
+         std::mem::size_of::<Self>()
+@@ -287,6 +314,8 @@ impl ShapedRare {
+             + vec_heap_bytes(&self.large_cluster_glyph_lens)
+             + vec_heap_bytes(&self.large_run_coords)
+             + vec_heap_bytes(&self.logical_items)
++            + vec_heap_bytes(&self.soft_hyphens)
++            + self.unhyphenated.as_deref().map_or(0, ShapedParagraph::heap_bytes)
+     }
+ }
+ 
+@@ -297,7 +326,7 @@ impl ShapedRare {
+ /// struct from `488 B` to `352 B` on 64-bit (`-136 B`, `-27.9%`) and from `248 B` to `180 B` on
+ /// 32-bit / `wasm32`. `normalized_coords` stays inline so variable-font labels do not allocate a
+ /// `ShapedRare` box.
+-#[derive(Debug)]
++#[derive(Clone, Debug)]
+ pub struct ShapedParagraph {
+     pub text_len: u32,
+     pub base_level: BidiLevel,
+@@ -397,6 +426,31 @@ impl ShapedParagraph {
+     #[inline] pub fn l1_resettable_clusters(&self) -> &[u32] { self.l1_resettable_clusters.as_slice() }
+     #[inline] pub fn logical_items(&self) -> &[LogicalItem] { self.rare.as_deref().map_or(&[], |r| r.logical_items.as_slice()) }
+ 
++    #[inline] pub fn soft_hyphens(&self) -> &[SoftHyphen] { self.rare.as_deref().map_or(&[], |r| r.soft_hyphens.as_slice()) }
++
++    /// The paragraph as it was shaped: this one, or the one a copy with drawn hyphens was made from.
++    #[inline]
++    pub fn unhyphenated(&self) -> Option<&Arc<Self>> {
++        self.rare.as_deref()?.unhyphenated.as_ref()
++    }
++
++    /// The hyphen a line draws when it ends right before cluster `next`, or `None` when the cluster
++    /// before it isn't a soft hyphen.
++    #[inline]
++    pub fn hyphen_before(&self, next: usize) -> Option<SoftHyphen> {
++        let marks = self.soft_hyphens();
++        if marks.is_empty() { return None; }
++        let cluster = next.checked_sub(1)? as u32;
++        marks.binary_search_by_key(&cluster, |m| m.cluster).ok().map(|i| marks[i])
++    }
++
++    /// The soft hyphen at UTF-8 byte `byte` of the text.
++    #[inline]
++    pub fn soft_hyphen_at_byte(&self, byte: usize) -> Option<SoftHyphen> {
++        let marks = self.soft_hyphens();
++        marks.binary_search_by_key(&byte, |m| self.clusters[m.cluster as usize].byte_start as usize).ok().map(|i| marks[i])
++    }
++
+     /// Logical item count (`runs.len()` when `inline_boxes` is empty and `logical_items` is elided).
+     #[inline]
+     pub fn logical_item_count(&self) -> usize {
+@@ -802,6 +856,49 @@ impl ShapedParagraphBuilder {
+         }
+     }
+ 
++    /// The soft hyphens (`U+00AD`) of `text` a line may end at, each with the hyphen its run's face
++    /// has: `U+2010`, else `-`. A face with neither has no entry, and a line ends there as it is.
++    fn soft_hyphens(&self, text: &str) -> Vec<SoftHyphen> {
++        let mut out = Vec::new();
++        if !text.contains('\u{AD}') { return out; }
++        for run in &self.runs {
++            if !text[run.byte_range()].contains('\u{AD}') { continue; }
++            let Some((glyph, advance)) = self.hyphen_of(run) else { continue };
++            for ci in run.cluster_range() {
++                let c = self.clusters[ci];
++                // A mark inside a ligature has no cluster of its own, and no line ends there.
++                if text.get(c.byte_range()) == Some("\u{AD}")
++                    && c.advance == 0.0
++                    && !c.is_ligature_cont()
++                    && self.clusters.get(ci + 1).is_none_or(|n| !n.is_ligature_cont())
++                {
++                    out.push(SoftHyphen { cluster: ci as u32, glyph, advance });
++                }
++            }
++        }
++        out
++    }
++
++    /// The hyphen of `run`'s face and its width at the run's size and variations.
++    fn hyphen_of(&self, run: &ShapedRun) -> Option<(u32, f32)> {
++        let face = self.faces.get(run.face_id as usize)?;
++        let font = FontRef::from_index(face.blob.data(), face.index).ok()?;
++        let cmap = font.cmap().ok()?;
++        let glyph = ['\u{2010}', '-'].into_iter().find_map(|c| cmap.map(c).filter(|&g| g != GlyphId::NOTDEF))?;
++        let (start, len) = if run.coords_start < u16::MAX {
++            (usize::from(run.coords_start), usize::from(run.coords_len))
++        } else {
++            let run_idx = self.runs.iter().position(|r| r.cluster_start == run.cluster_start)? as u32;
++            self.large_run_coords.iter().find(|c| c.0 == run_idx).map_or((0, 0), |c| (c.1 as usize, c.2 as usize))
++        };
++        let coords: Vec<F2Dot14> = self.normalized_coords.get(start..start + len)?.iter().map(|&c| F2Dot14::from_raw(c)).collect();
++        // In font units and scaled as the shaper's advances are.
++        let units = font.advance_width(glyph, None, &coords)?;
++        let upem = f32::from(font.head().ok()?.units_per_em).max(1.0);
++        let advance = units * (run.font_size / upem);
++        (advance.is_finite() && advance > 0.0).then_some((u32::from(glyph.0), advance))
++    }
++
+     /// Finalizes the builder, interleaving `inline_boxes` into `logical_items` in byte order.
+     pub fn finish(self, inline_boxes: &[InlineBox]) -> Arc<ShapedParagraph> {
+         let text_len = self.text_len as usize;
+@@ -839,7 +936,7 @@ impl ShapedParagraphBuilder {
+             || (inline_boxes.iter().all(|b| snap_box_index(b.index) == b.index)
+                 && inline_boxes.windows(2).all(|w| w[0].index <= w[1].index))
+         {
+-            self.finish_ordered_into(inline_boxes, None, Vec::new(), Vec::new())
++            self.finish_ordered_into(inline_boxes, None, Vec::new(), Vec::new(), Vec::new())
+         } else {
+             let mut v: Vec<InlineBox> = inline_boxes
+                 .iter()
+@@ -850,7 +947,7 @@ impl ShapedParagraphBuilder {
+                 })
+                 .collect();
+             rune_core::sort::sort_by_u64_key_stable(&mut v, |b| b.index as u64);
+-            self.finish_ordered_into(&v, None, Vec::new(), Vec::new())
++            self.finish_ordered_into(&v, None, Vec::new(), Vec::new(), Vec::new())
+         }
+     }
+ 
+@@ -867,9 +964,10 @@ impl ShapedParagraphBuilder {
+         logical_items: Vec<LogicalItem>,
+     ) -> Arc<ShapedParagraph> {
+         debug_assert_eq!(self.text_len as usize, text.len());
++        let soft_hyphens = self.soft_hyphens(text);
+         if inline_boxes.is_empty() {
+             return self.finish_ordered_into(
+-                inline_boxes, recycled_arc, shaped_boxes, logical_items,
++                inline_boxes, recycled_arc, shaped_boxes, logical_items, soft_hyphens,
+             );
+         }
+         let sorted = inline_boxes.windows(2).all(|w| w[0].index <= w[1].index);
+@@ -879,7 +977,7 @@ impl ShapedParagraphBuilder {
+             )
+         {
+             return self.finish_ordered_into(
+-                inline_boxes, recycled_arc, shaped_boxes, logical_items,
++                inline_boxes, recycled_arc, shaped_boxes, logical_items, soft_hyphens,
+             );
+         }
+         assert!(u32::try_from(inline_boxes.len()).is_ok(), "inline_boxes length exceeds u32::MAX");
+@@ -905,7 +1003,7 @@ impl ShapedParagraphBuilder {
+                 b
+             })
+             .collect();
+-        self.finish_ordered_into(&boxes, recycled_arc, shaped_boxes, logical_items)
++        self.finish_ordered_into(&boxes, recycled_arc, shaped_boxes, logical_items, soft_hyphens)
+     }
+ 
+     #[inline(never)]
+@@ -915,6 +1013,7 @@ impl ShapedParagraphBuilder {
+         mut recycled_arc: Option<Arc<ShapedParagraph>>,
+         mut shaped_boxes: Vec<ShapedInlineBox>,
+         mut logical_items: Vec<LogicalItem>,
++        soft_hyphens: Vec<SoftHyphen>,
+     ) -> Arc<ShapedParagraph> {
+         let box_len = ordered_boxes.len();
+         let is_fresh = recycled_arc.is_none();
+@@ -977,6 +1076,8 @@ impl ShapedParagraphBuilder {
+             large_cluster_glyph_lens: self.large_cluster_glyph_lens,
+             large_run_coords: self.large_run_coords,
+             logical_items,
++            soft_hyphens,
++            unhyphenated: None,
+         };
+         let rare = if rare_data.is_empty() {
+             None
+diff --git a/crates/rune-text/src/engine/shaped_tests.rs b/crates/rune-text/src/engine/shaped_tests.rs
+index 462f85f081..a2db431055 100644
+--- a/crates/rune-text/src/engine/shaped_tests.rs
++++ b/crates/rune-text/src/engine/shaped_tests.rs
+@@ -105,6 +105,8 @@ fn expected_shaped_heap_bytes(s: &ShapedParagraph) -> usize {
+             + vec_heap_bytes(&r.large_cluster_glyph_lens)
+             + vec_heap_bytes(&r.large_run_coords)
+             + vec_heap_bytes(&r.logical_items)
++            + vec_heap_bytes(&r.soft_hyphens)
++            + r.unhyphenated.as_deref().map_or(0, expected_shaped_heap_bytes)
+     });
+     size_of::<ShapedParagraph>()
+         + vec_heap_bytes(&s.runs)
+diff --git a/crates/rune-text/src/layout/pretty.rs b/crates/rune-text/src/layout/pretty.rs
+index 210585b292..0f6e1c1a7c 100644
+--- a/crates/rune-text/src/layout/pretty.rs
++++ b/crates/rune-text/src/layout/pretty.rs
+@@ -482,9 +482,12 @@ fn paragraph(
+             match item {
+                 PositionedItem::GlyphRun(g) => {
+                     for c in g.clusters() {
+-                        let advance = c.advance();
++                        let at = c.text_range().start;
++                        // A hyphen counts only where a line ends at it (`if_break`), not where this
++                        // layout's happened to.
++                        let advance = if ctx.layout.shaped.soft_hyphen_at_byte(at).is_some() { 0.0 } else { c.advance() };
+                         scratch.clusters.push((
+-                            c.text_range().start,
++                            at,
+                             x,
+                             advance,
+                             c.is_space_or_nbsp() || c.is_hard_line_break(),
+@@ -507,6 +510,11 @@ fn paragraph(
+     // Where a line ending before cluster `i` ends: after the last cluster that isn't a space.
+     let clusters = &scratch.clusters;
+     let end_before = |i: usize| clusters[..i].iter().rfind(|c| !c.3).map_or(0.0, |c| c.1 + c.2);
++    let hyphen_before = |b: usize| {
++        b.checked_sub('\u{AD}'.len_utf8())
++            .and_then(|at| ctx.layout.shaped.soft_hyphen_at_byte(at))
++            .map_or(0.0, |h| h.advance)
++    };
+     let css = |px: f32| px / ctx.scale;
+     scratch.cands.clear();
+     scratch.cands.push(Candidate { at: span.start, no_break: 0.0, if_break: 0.0, penalty: 0.0 });
+@@ -519,7 +527,7 @@ fn paragraph(
+         scratch.cands.push(Candidate {
+             at: b,
+             no_break: css(clusters[i].1),
+-            if_break: css(end_before(i)),
++            if_break: css(end_before(i) + hyphen_before(b)),
+             penalty: 0.0,
+         });
+     }
+diff --git a/crates/rune-text/src/layout/shape/min_content.rs b/crates/rune-text/src/layout/shape/min_content.rs
+index 3076ffdc80..84832337d6 100644
+--- a/crates/rune-text/src/layout/shape/min_content.rs
++++ b/crates/rune-text/src/layout/shape/min_content.rs
+@@ -317,7 +317,12 @@ fn scan_min_content_range(
+             return None;
+         }
+         if x != 0.0 {
+-            if c.is_soft_wrap_before() {
++            // As the breaker at width 0: no hyphen has room, so a word that may be cut anywhere is
++            // cut there without one, and any other ends its line with it.
++            let hyphen = if c.is_soft_wrap_before() { shaped.hyphen_before(ci) } else { None };
++            if let Some(h) = hyphen.filter(|_| !overflow_wrap) {
++                if soft_break.is_none() { soft_break = Some((ci, x + h.advance)); }
++            } else if c.is_soft_wrap_before() && hyphen.is_none() {
+                 soft_break = Some((ci, x));
+             } else if overflow_wrap {
+                 emerg_break = Some((ci, x));
+@@ -382,6 +387,7 @@ pub(in crate::layout) fn scan_min_content_width(
+     shaped: &ShapedParagraph,
+     wrap_anywhere: bool,
+ ) -> Option<MinTop2> {
++    let shaped = shaped.unhyphenated().map_or(shaped, |s| &**s);
+     let (start, end, overflow_wrap, preserve_ws) = single_ltr_run_flags(shaped, wrap_anywhere)?;
+     let mut top2 = MinTop2::EMPTY;
+     scan_min_content_range(shaped, start, end, overflow_wrap, preserve_ws, true, |lw| {
+@@ -400,7 +406,7 @@ pub(super) fn update_min_content_width(
+     wrap_anywhere: bool,
+     mut top2: MinTop2,
+ ) -> Option<MinTop2> {
+-    if diff.run_delta != 0 {
++    if diff.run_delta != 0 || !old.soft_hyphens().is_empty() || !new.soft_hyphens().is_empty() {
+         return None;
+     }
+     let (old_start, old_end, old_ow, old_pw) = single_ltr_run_flags(old, wrap_anywhere)?;
