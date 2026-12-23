@@ -5,7 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T04:09Z
+updated: 2026-12-23T04:13Z
 parent: T034
 preview: page Icons as a 1x display shows them
 ---
@@ -123,3 +123,10 @@ Lean: 1
   - Fitting when drawn is rare (Haiku's icon format, an opt-in in WPF). Windows' icon font carries no hinting at all: it is fitted when designed.
   - Not confirmed: Segoe MDL2 Assets, and what Apple's own text says (its guidelines say nothing on the pixel grid).
   - The table goes into the note beside the candidates.
+- 2026-12-23T04:11Z The agent's finding on the 2 px candidate, 2026-12-23: built literally with the fitting's rule it keeps a line on the center exactly centered (the plus's two columns fully lit at 16, 14 and 12 px), but the rule rounds a coordinate exactly between two pixels always one way, so at 12 px only 222 of 591 symmetric icons stay symmetric (the minus sits half a pixel right).
+  - With a symmetric placement (ties away from the center, placed from the center outward) 582 of 591 stay symmetric at 12 px, and fewer icons have lines closer than one clear pixel.
+  - The coordinator's ruling: the 2 px row uses the symmetric placement; the two rows the owner has already seen stay as drawn.
+- 2026-12-23T04:13Z Commit 93f292be5 on kit/t041-center (signed, [skip ci]): the three candidates in the model, the measurement, the canvas entries.
+  - Entries are now two a size: 'Icons at 1x: N px' (the renderer's strips, plain and each icon in a control-sized box with a faint 2 px center cross) and 'Icons at 1x, enlarged: N px' (the model's magnified pictures); one snapshot is at most 1100 points tall.
+  - The 2 px row switched to symmetric placement at the coordinator's word; fitted and mixed unchanged.
+  - Drawn, the plus: fitted and mixed light one column right of center at 16, 14 and 12 px (center of mass 0.24, 0.24, 0.50 px off); centered soft and both 2 px rows are centered (0.00 to 0.04 px).

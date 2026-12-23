@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:09Z
+updated: 2026-12-23T04:14Z
 ---
 
 ## Goal
@@ -24,3 +24,16 @@ Two steps:
 - [ ] Every app in the image shows its name in the bar; a check holds it for Files
 - [ ] A design for names from installed declarations and desktop entries, read by the coordinator
 - [ ] Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
+
+## Log
+
+- 2026-12-23T04:12Z Step 1 on kit/t613-bar-names at 36c8038f [skip ci], from origin/main at 256169b9.
+  - The bar's table names com.rougeos.Files (Files); the image's other apps with a window (Tasks, Demo, the Messages prototype) were already in it.
+  - A new line of the bar's check, menubar.names-our-apps: each shipped app's id read from its declaration (apps/files, kit/apps/tasks, demo, prototypes/messages), sent as the focus, its name read back.
+  - One remote job with the bar's part started.
+- 2026-12-23T04:14Z Step 2's design note pushed: kit/docs/proposals/app-names.md on kit/t613-bar-names at c900811b [skip ci], for the coordinator to read. No code.
+  - Read: our apps' installed declarations (kit.name), other apps' desktop entries (Name in the session's language), by <id>.desktop then StartupWMClass.
+  - Reader: the system helper, a family apps with one value, the map of id to name; inotify on the folders.
+  - Not known yet: no name for 1 s at most, then the id; no entry: the id.
+  - A lying client: can borrow any installed app's name or show any text through an id, as today; new rule: an id the image names keeps the image's name, the person's and Flatpak's folders name only other ids.
+  - Length: cleaned as the feed cleans an id, cut at 64 characters; the bar truncates.

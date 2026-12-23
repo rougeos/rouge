@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T04:08Z
+updated: 2026-12-23T04:13Z
 preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
 ---
 
@@ -159,3 +159,11 @@ Lean: 1
 - 2026-12-23T04:08Z The coordinator, 2026-12-23: the owner's answer read in the thread (set A, springs with no bounce; the switch left as it is; an exploration of where the set helps today, the notification center named).
   - Next stage given to the agent in two parts: the set as the library's standard with its page, its checks and a draft decision record, no component's motion changed; then an inventory of every animation with a compare, today beside set A, for the places where the difference is largest, the notification center first.
   - Rounds the owner settled are left as they are and listed as such.
+- 2026-12-23T04:13Z Coordinator's word (04:08Z), part 1 of the next stage, the set as the standard; no component changes its motion:
+  - merged main into kit/t291-round (it was 1165 commits behind); pushed.
+  - tokens --motion-appear 250ms (-out 200), --motion-move 400 (-out 300), --motion-resize 300, --motion-state 200, --motion-follow 300, --motion-dismiss 400 (-out 250) in design/theme.css; classes motion-* of the same names in packages/style/utilities.css (both resolvers read that file, so TSX and Rust's tiwi! share them); the switch untouched.
+  - kit/docs/motion.md (the standard), its row in docs/README.md, an entry in docs/changes.md (New), a line in component-style.md and tokens.md; draft decision record decisions/D229-motion-standard.md for the coordinator.
+  - tests: resolve.test.mjs holds the classes = tokens = the owner's values and the switch's values; motion-set.test.mjs holds canvas set A = the tokens, and the standard (not every candidate) never bounces. Style 27/27, canvas 16/16 locally; typecheck clean.
+  - the canvas opens on A again (the owner's choice); A+ and its slider kept.
+  - commit 1a657deab [skip ci]; remote run 20261223-041346-1fc3 (build, unit, pictures, motion-set behaviour) going.
+  - Part 2 (inventory of every animation and compare entries) started in parallel.
