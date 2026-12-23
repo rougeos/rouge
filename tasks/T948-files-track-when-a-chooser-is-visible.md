@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:45Z
+updated: 2026-12-23T19:07Z
 blocked: Live first presentation and close events depend on Kit T949 and T664. The actual destination review is in T659.
 parent: T659
 ---
@@ -44,3 +44,4 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 - 2026-12-23T18:45Z Reviewed both trials and compared ten repeat traces byte for byte. Kit cc8830531 removes the abort on a successful answer. The corrected trial listed a closing dialog until handoff and kept the waiting flag true during the visible choice, reload and matching.
   - Keep this as a controlled result. The trial used a dialog in place of a presented window. T949 and T664 still need real window events.
 - 2026-12-23T18:45Z blocked: Live first presentation and close events depend on Kit T949 and T664. The actual destination review is in T659.
+- 2026-12-23T19:07Z Compared Kit 2d983d02a with cc8830531. The only change strengthens the test for a failed activity check. The previous ten replays cover the same implementation.

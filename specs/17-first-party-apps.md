@@ -56,6 +56,8 @@ When one source offers more than one branch of the same app, use the listings fo
 
 Within that source, take a build’s description and artwork only from an entry whose Flatpak bundle matches `app/ID/ARCH/BRANCH` exactly (T508, T807). A component ID can name a desktop file and says nothing about the build. If no bundle matches, leave those details unavailable.
 
+T979 tried this with the Store controllers and two generated sources. A search returned 5,404 results with one inventory call. The selected offer could change branches while the installed copy kept its own access report. Replacing the catalog twice at the same path and service timestamp discarded the older read. An automatic reread requested the inventory and installed access only. Looking up the offer again required an explicit action. The trial used local artwork names and a simulated service.
+
 Two questions remain open. Should the Store keep a searchable index in its own cache between launches (Q522, T892)? When may it fetch screenshots from another server (Q523, T893)? The sample uses local artwork.
 
 ## Installing and updating apps

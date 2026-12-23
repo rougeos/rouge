@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:02Z
+updated: 2026-12-23T19:08Z
 blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 parent: T659
 ---
@@ -47,3 +47,4 @@ Preserve the public Open selection rules and the no-check trial. Leave the real 
 - 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
 - 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 - 2026-12-23T19:02Z Read the arm64 unit log of 51407557066 on 3703f545c. Files passed 368 checks. The missing-helper case skipped because the helper was available. The x86_64 build has started.
+- 2026-12-23T19:08Z Kit T935 now distinguishes a name known to be missing from one whose identity cannot be read, even on a volume without stable identities. I checked the Files paths in 3818613bc. A new name requires missing. A listed file that disappeared cannot become a new Save or reach Replace. Kit still checks the final choice.

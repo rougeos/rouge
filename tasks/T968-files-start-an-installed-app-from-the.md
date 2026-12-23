@@ -5,7 +5,7 @@ status: in-progress
 owner: Files apps agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:43Z
+updated: 2026-12-23T19:05Z
 blocked: Awaiting the joint run and coordinator landing. T771 retains the installed launch check.
 parent: T771
 ---
@@ -36,3 +36,4 @@ Keep T771’s design, icons on the screen, real launches, retained data, removal
 - 2026-12-23T18:39Z blocked: Awaiting the joint run and coordinator landing. T771 retains the installed launch check.
 - 2026-12-23T18:39Z Reviewed the controller and tested cases against the shared Kit source and startApp. Verified the signed patch at d1327390e. Asked Kit to include it after the current run. A disappearing app retires its outstanding reply even when the same ID returns before the next render.
 - 2026-12-23T18:43Z Confirmed a matching patch in kit/base-d at 1e7f0da11. This tree is still being assembled.
+- 2026-12-23T19:05Z Confirmed 1e7f0da11 is in Kit 3818613bc with identical changes. Kit will include it in the fourth run and we will check both Linux results before closing.

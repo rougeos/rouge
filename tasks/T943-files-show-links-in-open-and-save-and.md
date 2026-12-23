@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:03Z
+updated: 2026-12-23T19:14Z
 parent: T659
 ---
 
@@ -51,3 +51,32 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T18:58Z unblocked
 - 2026-12-23T18:58Z Starting the nonvisual chooser controller on 3818613bc with a supplied T976 lookup only. Existing general no-follow navigation and the live app will remain unchanged.
 - 2026-12-23T19:03Z First injected controller run passed 54 Linux arm64 request and navigation checks using real directory handles. It covered a transient destination failure then explicit retry with the selection unchanged, an empty path for Home, cancellation and stale choices. Production still has no link lookup. Extending the focused scratch checks to batch boundaries and byte keys.
+- 2026-12-23T19:06Z The single-link check now runs before any destination listing. A changed answer made zero destination reads and cleared the choice. A transient listing failure required a fresh explicit Return and then entered Home.
+  - Three Linux arm64 runs passed 57 checks each, including a held lookup during refresh, delayed activation after cancellation, exact byte keys and 257 visible links split into 256 and one. Files type checking passed. The existing Mac suites passed 47 with three Linux skips.
+  - Both unsigned patches replayed byte for byte on 3818613bc. The seven additional nonvisual checks are a separate scratch patch. Kit lookup answers were injected with real directory handles. No UI or production wiring.
+- 2026-12-23T19:06Z blocked: Waiting for Apps review and Kit T976. T659 design review and checks on both Linux targets remain open.
+- 2026-12-23T19:06Z unblocked
+- 2026-12-23T19:06Z Checking Table reports from a child layout effect before parent layout, and folder changes with identical visible keys.
+- 2026-12-23T19:07Z Reproduced a missed child layout report before parent layout. Kept the table range as key state independent of path, and the answers tied to the current snapshot. Selection and activation still require current actions.
+- 2026-12-23T19:07Z The same child layout check failed on the previous hook and passed after the change. Two reports covered an initial range, a sort and a second folder with the same keys. The second folder used its own target and rejected the earlier actions.
+  - Three Linux arm64 runs passed 58 checks each. Files type checking and 47 Mac checks passed with three Linux skips. Both patches replay exactly.
+  - The later chooser must pass onRowsInView from the first render, keep the dialog controller mounted across visits, and use the same exact keys for the table, selection, Select All and activation. The check simulated the child effect without a native table.
+- 2026-12-23T19:07Z blocked: Awaiting Apps review and Kit T976. T659 design and checks on both Linux targets remain open.
+- 2026-12-23T19:08Z unblocked
+- 2026-12-23T19:08Z Apps reviewed the controller and separate nonvisual regression cases. Checking both patches together on the Mac before signing the work branch.
+- 2026-12-23T19:08Z Both reviewed patches match. The combined Mac suite had 53 passes, four skips and a timeout on the first classification in the changed-target check. Holding signing and checking the generated fixture.
+- 2026-12-23T19:09Z A watcher refresh made the source stale before the lookup in four of ten Mac trials. No lookup ran and the refresh returned the same listing, so no new report arrived.
+  - Creating the fixtures before mounting passed ten of ten. Starting the same cache refresh before the display report reproduced ten of ten with those fixtures too. Checking a single bounded wait, without changing timeouts.
+- 2026-12-23T19:10Z In scratch, waiting once for an already pending refresh and rechecking the source fixed all 30 Mac trials. The combined checks passed five times on the Mac with 55 passes and four Linux skips, and three times on Linux arm64 with all 59 passing.
+  - The added regression starts a refresh before the only display report and verifies the listing was reused. Type checking passed. No timeout changes or signing.
+- 2026-12-23T19:10Z blocked: Waiting for Apps review of the additional refresh fix before signing. Kit T976 and T659 remain open.
+- 2026-12-23T19:10Z unblocked
+- 2026-12-23T19:10Z Apps approved the single-refresh wait. Verifying the combined four files against the tested scratch copy before signing.
+- 2026-12-23T19:11Z Signed d385e117851ccfb95c20d664d53cc911c8c6a1e3 locally on kit/t943-files-links over 3818613bcde55e2bf3b9fb5b387950e805a6d159.
+  - The four committed files match the tested copy byte for byte. The combined diff before and after signing has SHA-256 e04273de92ae1dc4146732015417e547458c7795f346e4229659dd7c2a235b8d.
+  - Final type and diff checks passed. The Mac rerun passed 55 with four Linux skips. Three Linux arm64 runs passed all 59 with the same sources. Kit answers and child layout were simulated. No production UI connection, push or workflow.
+- 2026-12-23T19:11Z blocked: Awaiting Kit T976 and chooser design review T659. Real Table integration and both Linux targets remain to check.
+- 2026-12-23T19:12Z Verified the signature, parent and four-file change at d385e1178. Kit has an initial implementation in a2b197505. Compare it to the simulated answers in isolation from the design.
+- 2026-12-23T19:12Z unblocked
+- 2026-12-23T19:12Z Checking the signed controller against the public Kit T976 branch using a scratch overlay and generated data.
+- 2026-12-23T19:14Z The public linkedFolders function at a2b197505 assigns directly to the signed Files dependency under strict TypeScript. Kit confirms there is no retained module of this revision. Preparing an isolated hosted replay for review without starting it.

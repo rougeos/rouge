@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:02Z
+updated: 2026-12-23T19:12Z
 parent: T643
 ---
 
@@ -80,3 +80,16 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-23T19:01Z unblocked: Trying the reviewed single-image viewer on Kit 3818613bc. Preparing the first-frame recording with generated images while a native build is unavailable.
 - 2026-12-23T19:02Z The reviewed Preview and useDocument can now consume all three Kit interfaces on one revision. Keep measurement off the placeholder until the first sizing hint, and use settled measurements for enlargement.
   - The hosted runner needs the matching native module and compositor. Its frame trial will use generated pixels. Running the real JPEG helper separately in the existing isolated fixture.
+- 2026-12-23T19:04Z Scoped TypeScript and 25 Preview tests passed. Two file-opening tests need native Kit. The prior generated-host cases passed on 3818613bc, including an old result after close.
+  - With real sandboxed JPEG reads on arm64 Linux and a simulated 4 ms layout, all 16 generated 12 MP opens at 1× and 2× passed. Each matching size used one read. A larger viewport used two in sequence.
+  - All 24 handles closed and all 20 simulated pixel registrations were released. These are decoder checks, not first frames.
+- 2026-12-23T19:08Z The viewer kept a failed enlargement as its next Fit target. Retry now uses the settled viewport, and an error stops automatic retries.
+  - Generated 6000 × 4000, then 1152 × 768 fit and 684 × 448 retry, passed for noRoom and tooLarge. Both retries required the actual Zoom to Fit command.
+  - While a larger read runs, the same open image stays visible. The mock host measured peak registered pixels of 5,288,544 bytes at 1× and 21,154,176 at 2× during overlap. Closing released both the displayed and late pictures.
+- 2026-12-23T19:11Z Signed 05a258eee locally on kit/t910-preview-window from Kit 3818613bc. Only Preview and useDocument changed. Apps has the local command for both hosted runs.
+  - Generated host passed retaining the same image through a canceled refinement and discarding it on changed file facts, failure, supersession or close. The final dimensions replaced a provisional hint.
+  - Repeated all 16 arm64 sandboxed JPEG cases with simulated layout after the fixes. Closed 24 handles and released 20 registered images. The scratch first-frame bundle built locally without warnings. No native window or hosted job started.
+- 2026-12-23T19:11Z blocked: Awaiting the Apps coordinator’s native first-frame runs on arm64 and x86_64. The installed read-only handoff is separate.
+- 2026-12-23T19:12Z unblocked
+- 2026-12-23T19:12Z Verified the signature of 05a258eee and matched the hosted trial’s source patch to that commit. Started gh-51415722275 on arm64 and gh-51415757234 on x86_64 from Kit 3818613bc.
+  - The private compositor will use generated pixels with controlled timing. Both runs build the native module. Check by 19:30 UTC. The installed app and real file grant are separate.
