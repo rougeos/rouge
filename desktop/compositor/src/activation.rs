@@ -523,10 +523,10 @@ impl Comp {
     /// A new window that does not take the keyboard by itself, just shown: it
     /// goes directly under the window that has it, or under the window that
     /// one is a dialog of, so that it covers nothing the person is at; if it
-    /// is a dialog itself, directly over its parent. If the last
-    /// press asked for it, by a token, by starting its program or by going to
-    /// its app, it comes forward from there before it is drawn; else it asks
-    /// for attention.
+    /// is a dialog itself, directly over its parent. If the last press asked
+    /// for it, by a token, by starting its program or by going to its app, it
+    /// comes forward from there before it is drawn; else it asks for
+    /// attention.
     pub fn open_unasked(&mut self, window: &Window) {
         let others: Vec<Window> = self.space.elements().filter(|w| *w != window).cloned().collect();
         let parent = |w: &Window| {
