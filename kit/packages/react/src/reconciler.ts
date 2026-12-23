@@ -2,17 +2,18 @@
 // becomes one batch of ops (docs/protocol.md). The host config is the only React-specific part.
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
-import { createContext, createElement, type ReactNode } from "react";
+import { createContext, createElement, type ReactNode, type RefObject } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
-import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
+import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { ScrollPlace } from "./elements.ts";
+import type { Glyph, ScrollPlace } from "./elements.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { PictureScale, setWindowScale } from "./displayScale.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
+import type { ContentSize } from "./window.tsx";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -96,6 +97,9 @@ interface ThreadWindow {
   connected: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
+  /** What is told when a menu the system shows is gone, by its number (openSystemMenu). */
+  systemMenus: Map<number, (value: string | undefined) => void>;
+  nextSystemMenu: number;
 }
 const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0, releases: 0, releasesCancelled: 0, lastReleaseMs: 0, maxReleaseMs: 0, releaseArmedAt: 0, lastReleaseAt: 0 };
 /** What the person may do with the window, in bits. */
@@ -107,6 +111,7 @@ for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
   controlsSent: CLOSABLE | MINIMIZABLE, closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [],
+  systemMenus: new Map(), nextSystemMenu: 1,
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
 
@@ -207,6 +212,10 @@ let flushQueued = false;
 // sent, so the last change of a task is what goes, once, with that task's commits.
 let commandsSource: (() => unknown) | undefined;
 let commandsSent: string | undefined;
+// `native.focusFirst` calls waiting for the batch, and the promises waiting for their answers.
+let focusAsks: { target: HostNode | RefObject<HostNode | null>; answer: (found: boolean) => void }[] = [];
+let lastAsk = 0;
+const focusAnswers = new Map<number, (found: boolean) => void>();
 function commitDone() {
   const animate = committed && instantDepth === 0;
   pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
@@ -221,7 +230,20 @@ function scheduleFlush() {
   });
 }
 
+/** The state set in the same turn is committed first, so what it added is found and travels in
+ *  the same batch, whichever of the two the handler did first. */
+function sendFocusAsks() {
+  reconciler.flushSyncWork();
+  for (const { target, answer } of focusAsks.splice(0)) {
+    const node = target instanceof HostNode ? target : target.current;
+    if (!node) { answer(false); continue; }
+    focusAnswers.set(++lastAsk, answer);
+    ops.push(["ff", node.id, lastAsk]);
+  }
+}
+
 function flush(force = false) {
+  if (focusAsks.length) sendFocusAsks();
   syncHandles();
   if (commandsSource) {
     const text = JSON.stringify(commandsSource());
@@ -233,7 +255,8 @@ function flush(force = false) {
   }
   const loading = isLoadingNow();
   const controls = controlsNow();
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent && controls === thread.controlsSent) {
+  const contentSize = contentSizeNow();
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent && contentSize === contentSizeSent && controls === thread.controlsSent) {
     // Nothing to send: whether these commits were to land at once or move is moot, and must not
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
@@ -258,6 +281,12 @@ function flush(force = false) {
   if (controls !== thread.controlsSent) {
     thread.controlsSent = controls;
     msg.controls = { closable: (controls & CLOSABLE) !== 0, minimizable: (controls & MINIMIZABLE) !== 0 };
+  }
+  if (contentSize !== contentSizeSent) {
+    contentSizeSent = contentSize;
+    msg.content_size = JSON.parse(contentSize);
+    // In development, one that comes after the window is shown is said by the backend, which knows.
+    if (process.env.NODE_ENV !== "production") msg.tells_late_size = true;
   }
   answeredInput = undefined;
   answering = undefined;
@@ -315,6 +344,7 @@ export interface WindowClaim {
   isLoading: boolean;
   isClosable: boolean;
   isMinimizable: boolean;
+  contentSize: ContentSize | undefined;
   isClosed: boolean;
   /** `onClose` has been called for the close under way. */
   isTold: boolean;
@@ -334,6 +364,25 @@ const controlsNow = () => {
   const open = [...thread.windows].find((c) => c.isOpen);
   return (open?.isClosable === false ? 0 : CLOSABLE) | (open?.isMinimizable === false ? 0 : MINIMIZABLE);
 };
+
+/** A start's own `--size` (packages/cli/node/launch.mjs) wins over what the app gives. */
+const isSizeAsked = process.env.KIT_SIZE_ASKED === "1";
+/** What the backend was last told of the size the open window's content is first shown at
+ *  (`content_size` on a batch, as its text): the last one before the window is shown counts
+ *  (docs/proposals/window-content-size.md). */
+let contentSizeSent = "null";
+let saidBadSize = false;
+function contentSizeNow(): string {
+  const size = isSizeAsked ? undefined : [...thread.windows].find((c) => c.isOpen)?.contentSize;
+  if (!size) return "null";
+  const { width, height, isProportional } = size;
+  if (![width, height].every((side) => Number.isFinite(side) && side > 0)) {
+    if (!saidBadSize) log(`[react] <Window initialContentSize>: ${width} by ${height} is not a size in points; the window opens at the size in the package file`);
+    saidBadSize = true;
+    return "null";
+  }
+  return JSON.stringify({ width, height, ...(isProportional ? { is_proportional: true } : {}) });
+}
 let saidSecond = false;
 let saidFragmentRef = false;
 /** The window closed since the last collection at rest (release.ts): one is asked once its tree
@@ -375,7 +424,7 @@ function endCloseHold(told: boolean) {
  * `wasClosed`: this `<Window>` was told of its close, and React runs its effects again (strict
  * mode's second mount). It stays closed: its new claim asks for no window and tells nothing (T731).
  */
-export function claimWindow(gone: () => void, told: () => void, isShown = true, isLoading = false, wasClosed = false): WindowClaim | undefined {
+export function claimWindow(gone: () => void, told: () => void, isShown = true, isLoading = false, wasClosed = false, contentSize?: ContentSize): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
@@ -384,7 +433,7 @@ export function claimWindow(gone: () => void, told: () => void, isShown = true, 
   const isToTell = thread.closedUnclaimed && !wasClosed;
   const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
-  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosable: true, isMinimizable: true, isClosed, isTold: isClosed, gone, told };
+  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosable: true, isMinimizable: true, contentSize, isClosed, isTold: isClosed, gone, told };
   thread.windows.add(claim);
   // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
@@ -423,6 +472,12 @@ export function loadWindow(claim: WindowClaim, isLoading: boolean) {
 export function setWindowControls(claim: WindowClaim, isClosable: boolean, isMinimizable: boolean) {
   claim.isClosable = isClosable;
   claim.isMinimizable = isMinimizable;
+  scheduleFlush();
+}
+
+/** A `<Window>`'s `initialContentSize` changed: sent with the next batch. */
+export function sizeWindow(claim: WindowClaim, contentSize: ContentSize | undefined) {
+  claim.contentSize = contentSize;
   scheduleFlush();
 }
 
@@ -608,6 +663,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.windowControls) w.window_controls = p.windowControls;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
   if (p.isWindowMaterial) w.is_window_material = true;
+  if (p.isWindowContent) w.is_window_content = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
@@ -835,6 +891,11 @@ function handle(m: any, traced = false) {
     presentedWaiters.delete(m.seq);
     return;
   }
+  if (m.t === "focusedfirst") {
+    focusAnswers.get(m.ask)?.(m.found);
+    focusAnswers.delete(m.ask);
+    return;
+  }
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
@@ -886,6 +947,20 @@ function handle(m: any, traced = false) {
       if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
       log("[react] key handler error", (e as Error)?.stack ?? e);
+    } finally {
+      currentPriority = prev;
+    }
+    return;
+  }
+  if (m.t === "system-menu-closed") {
+    const closed = thread.systemMenus.get(m.id);
+    thread.systemMenus.delete(m.id);
+    const prev = currentPriority;
+    currentPriority = DiscreteEventPriority;
+    try {
+      closed?.(m.value ?? undefined);
+    } catch (e) {
+      log("[react] handler error", (e as Error)?.stack ?? e);
     } finally {
       currentPriority = prev;
     }
@@ -1338,7 +1413,13 @@ export function render(element: ReactNode) {
     host.connect((json) => thread.dispatch?.(json));
     // The text engine draws in the app's language (D217): Han's regional forms and the font a
     // script falls back to follow it. Sent before the first commit, and again on each change.
-    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()) }));
+    // With it go the words of a text field's own menu, which macOS shows and we do not draw: the
+    // same messages as the titles of the standard commands (packages/commands/src/standard.ts).
+    const fieldMenuWords = () => ({
+      cut: t.string`Cut`, copy: t.string`Copy`, paste: t.string`Paste`,
+      learnSpelling: t.string`Learn Spelling`, noGuesses: t.string`No Guesses Found`,
+    });
+    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()), words: fieldMenuWords() }));
     sendLanguage();
     onLanguageChange(sendLanguage);
     // Report when React's first tree is on screen (launch time comes from the launcher).
@@ -1473,6 +1554,34 @@ export function request<T = unknown>(req: object): T {
   return JSON.parse(loadHost().request(JSON.stringify(req)));
 }
 
+/** A menu the system shows (docs/protocol.md, "A menu shown by the system"): where it opens, an
+ *  element's key or a point in window points, and its lines. */
+export interface SystemMenu {
+  readonly anchor?: string;
+  readonly at?: readonly [number, number];
+  readonly entries: readonly SystemMenuEntry[];
+  /** A select's chosen value: its item opens over the element. */
+  readonly selected?: string;
+  /** The narrowest it and its submenus may be. An element's menu is at least as wide as it is. */
+  readonly minWidth?: number;
+  /** The space between the element and the menu below it. */
+  readonly gap?: number;
+  /** How the entries' icons are drawn: their size in points, their stroke in the icon's units. */
+  readonly iconSize?: number;
+  readonly iconStroke?: number;
+}
+
+export type SystemMenuEntry =
+  | {
+    readonly value: string; readonly label: string; readonly icon?: Glyph; readonly shortcut?: string;
+    readonly isDisabled?: boolean; readonly isChecked?: boolean; readonly isDestructive?: boolean;
+  }
+  | { readonly label: string; readonly icon?: Glyph; readonly isDisabled?: boolean; readonly entries: readonly SystemMenuEntry[] }
+  | { readonly separator: true }
+  | { readonly group: string };
+
+let hasSystemMenus: boolean | undefined;
+
 /** Synchronous reads published by the main thread (no round trip through the event queue). */
 export const native = {
   stats: () => request<Record<string, number>>({ op: "stats" }),
@@ -1491,8 +1600,34 @@ export const native = {
    *  start, its end, or a template list's row by key (centred unless already in view). Called
    *  from a layout effect, it travels with the commit that changed the rows. */
   show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, place]); scheduleFlush(); },
+  /** Brings an element into view by the smallest move, both ways: in the nearest area around it
+   *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
+   *  fully visible. At once, in the frame that draws this update: called from a layout effect, it
+   *  travels with the commit that added the element. (A template list's row: `show`.) */
+  reveal: (n: HostNode) => { ops.push(["rv", n.id]); scheduleFlush(); },
+  /** Gives the keyboard's focus to an element, or to the first thing inside it that can take it,
+   *  and brings the element you name into view, as `reveal` does. Resolves to whether there was
+   *  one: with none, neither the focus nor any scroll moves. The focus ring shows if the last
+   *  input was the keyboard. Called from a layout effect, or in an input's handler beside the
+   *  state change that adds the element (then name it by its ref object, which is read once that
+   *  change is made), it all happens in the frame that draws the change. */
+  focusFirst: (target: HostNode | RefObject<HostNode | null>): Promise<boolean> =>
+    new Promise((answer) => { focusAsks.push({ target, answer }); scheduleFlush(); }),
   /** Publishes the app's commands to the core (docs/commands.md): `read` is called when the
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */
   publishCommands: (read: () => unknown) => { commandsSource = read; scheduleFlush(); },
+  /** Whether the system shows this app's menus, for the life of the process: on macOS it does
+   *  (docs/proposals/system-menus.md). Asked while a component renders, so a tree with no
+   *  window behind it (a test's renderer) is answered no, and loads nothing. */
+  hasSystemMenus: () => thread.connected && (hasSystemMenus ??= !!request<boolean>({ op: "system-menus" })),
+  /** Opens a menu the system shows. `onClose` is called once, when it is gone, with the chosen
+   *  item's value or undefined; never after the function returned is called, which does not close
+   *  the menu (nothing can but the person). */
+  openSystemMenu: (menu: SystemMenu, onClose: (value: string | undefined) => void) => {
+    const id = thread.nextSystemMenu++;
+    thread.systemMenus.set(id, onClose);
+    request({ op: "system-menu", id, ...menu });
+    return () => { thread.systemMenus.delete(id); };
+  },
 };

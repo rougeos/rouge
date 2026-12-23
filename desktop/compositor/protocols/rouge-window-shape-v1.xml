@@ -2,11 +2,12 @@
 <protocol name="rouge_window_shape_v1">
   <copyright>SPDX-License-Identifier: MIT</copyright>
 
-  <interface name="rouge_window_shape_manager_v1" version="1">
+  <interface name="rouge_window_shape_manager_v1" version="2">
     <description summary="a window's shape, for the frame the compositor keeps around it">
       Offered to every client. It describes only the client's own window: how round
-      its corners are, where a press moves it, and where the compositor puts its own
-      close, minimize and zoom buttons. It grants nothing else. With it, the
+      its corners are, where a press moves it, where the compositor puts its own
+      close, minimize and zoom buttons, and whether it is drawn light or dark. It
+      grants nothing else. With it, the
       compositor cuts the window's corners, gives it the painter's shadow, moves it
       on a press with no round trip, and keeps its buttons working when the client
       does not answer. Everything is in logical coordinates relative to the window
@@ -42,6 +43,10 @@
       - Hide or fake the buttons: it cannot. They are the compositor's, drawn
         above the content and hit-tested before the client's surface at their
         place, whatever the client draws there.
+      - Say an appearance it does not have, or change it at every commit: only the
+        compositor's own drawings for this window change (its shadow, the line
+        outside its edge, its buttons, its title bar). A value that is neither is
+        a protocol error (bad_appearance).
     </description>
     <request name="destroy" type="destructor">
       <description summary="the manager goes; shape objects made from it stay"/>
@@ -52,7 +57,8 @@
         error (already_shaped). A toplevel that has the compositor's server-side
         frame (xdg-decoration or KDE's server decoration) keeps that frame, and
         its shape's radius, drag region and controls are ignored while it has it
-        (no error: a toolkit may do both).
+        (no error: a toolkit may do both). Its appearance is not: the frame
+        follows it.
       </description>
       <arg name="id" type="new_id" interface="rouge_window_shape_v1"/>
       <arg name="toplevel" type="object" interface="xdg_toplevel"/>
@@ -62,11 +68,16 @@
     </enum>
   </interface>
 
-  <interface name="rouge_window_shape_v1" version="1">
+  <interface name="rouge_window_shape_v1" version="2">
     <enum name="error">
       <entry name="bad_radius" value="0" summary="a radius above 32 points"/>
       <entry name="too_complex" value="1" summary="a drag region of more than 64 rectangles"/>
       <entry name="gone" value="2" summary="a request after its toplevel was destroyed"/>
+      <entry name="bad_appearance" value="3" summary="an appearance that is neither light nor dark" since="2"/>
+    </enum>
+    <enum name="appearance" since="2">
+      <entry name="light" value="0" summary="dark ink on a light window"/>
+      <entry name="dark" value="1" summary="light ink on a dark window"/>
     </enum>
     <description summary="one window's shape; pending until the toplevel surface commits">
       The shape belongs to the xdg_toplevel, not to its wl_surface: when the
@@ -117,6 +128,20 @@
       </description>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>
+    </request>
+
+    <!-- Version 2. -->
+
+    <request name="set_appearance" since="2">
+      <description summary="whether the window is drawn light or dark">
+        What the compositor draws for the window follows it: the shadow, the line
+        just outside the window's edge, the three buttons, and the title bar of a
+        window that has the compositor's frame. It says how the window is drawn,
+        not what the user prefers, so a client sends it again whenever it draws
+        itself in the other appearance. Light is the default, and what a client
+        that never sends it gets.
+      </description>
+      <arg name="appearance" type="uint" enum="appearance"/>
     </request>
   </interface>
 </protocol>

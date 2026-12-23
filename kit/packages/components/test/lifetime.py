@@ -782,12 +782,15 @@ def work_on_sway(work):
             s.cmd("work")
             asked = []
             for n in (1, 2):
+                if not s.alive():
+                    break
                 s.cmd("askquit")
                 wait_for(lambda: count(s, "quit-request") >= n, 5, 0.02)
                 time.sleep(0.3)
                 asked.append([count(s, "quit-request"), s.alive(), (window_rect(s.pid) is not None) == has_window])
             told = s.closings()
-            s.cmd("quit")
+            if s.alive():
+                s.cmd("quit")
             code = s.ended()
             check(f"lifetime.sway.work.{name}", asked == [[1, True, True], [2, True, True]] and told == [] and code == 0 and s.closings() == ["quit"],
                   {"asked": asked, "closing_before": told, "status": code, "closing": s.closings()})
@@ -808,8 +811,9 @@ def work_on_sway(work):
         wait_for(lambda: count(s, "quit-request") >= 1, 5, 0.02)
         time.sleep(0.3)
         seen = {"asked": count(s, "quit-request"), "stayed": s.alive() and window_rect(s.pid) is not None, "closing_before": s.closings()}
-        s.cmd("done")
-        s.cmd("closewindow")
+        if seen["stayed"]:
+            s.cmd("done")
+            s.cmd("closewindow")
         code = s.ended()
         seen.update(status=code, closing=s.closings())
         check("lifetime.sway.work.close.plain", seen["asked"] == 1 and seen["stayed"] and seen["closing_before"] == [], seen)
@@ -1123,8 +1127,8 @@ def closes_on_ours(ours, mapped, ctl, work):
                 break
             ask(ctl, {"cmd": "close", "id": w["id"]})
             wait_for(lambda: not mapped(), 5, 0.02)
-            # Past the memory given back after a close (closing.rs, RELEASE_AFTER), which a window
-            # opened before it holds off: that is where memory written after it was freed showed.
+            # Past what a close still does: the app empties the window's tree, and the memory is
+            # given back (closing.rs, RELEASE_AFTER).
             time.sleep(OURS_CLOSED_S)
             if not s.alive():
                 ok = False
