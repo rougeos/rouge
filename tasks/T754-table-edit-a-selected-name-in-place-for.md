@@ -1,11 +1,11 @@
 ---
 id: T754
 title: Table — Edit a selected name in place for Files
-status: queued
+status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:16Z
+updated: 2026-12-23T11:34Z
 parent: T634
 ---
 
@@ -36,3 +36,13 @@ Please coordinate the smallest usable Kit interface with the Files design agent.
   - A row that disappears ends the edit, with no second commit.
   - The words of a refusal go in a line under the table for now, so the field needs no anchor.
   - It is cut from main after T734 lands, which changes table.tsx too.
+- 2026-12-23T11:29Z started: On kit/t754-edit-name, cut from main at 9e2d8aa29. T734 has not landed; main is merged when it has. No Rust changes, so main's kept Mac module serves the preview.
+- 2026-12-23T11:29Z From reading the code, to be confirmed by a run:
+  - A window that goes inactive does not report the field as left, so it does not commit.
+  - The renderer keeps the row that holds the focus while it is scrolled out of view.
+  - A focused field keeps the plain keys, Return and the editing keys, so they never reach a command. Escape is claimed by the field.
+  - An event for a field that is already gone is dropped, so a row that disappears commits nothing.
+- 2026-12-23T11:34Z The first version is on kit/t754-edit-name at 4626b5c26, with the canvas entry "Table: a name edited in its row".
+  - Table takes `edit` as agreed with Files. It needs no Rust, so the Mac module main keeps fits it.
+  - Drawn off screen in light and dark; types and the 67 plain component tests pass.
+  - Nothing of its keyboard, pointer or focus has run yet: a behavior check is written and is in line on the build machine.

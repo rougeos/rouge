@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:07Z
+updated: 2026-12-23T11:27Z
 ---
 
 ## Goal
@@ -37,3 +37,8 @@ A test that fails by chance costs a whole run each time it does. Either the test
   - release.test.mjs has its own clock. It still fails for a release that is 2 ms early or late, is not taken back, or comes twice.
   - The load: 40 runs at once on 4 processors of the arm64 machine, load 35 to 51, in batches through the short lock. main's tests under it: early-close failed 39 of 40, release 29 of 40. Repaired: 200 of 200 each. The two tests of T733 as well: 200 of 200 each.
 - 2026-12-23T11:07Z checked: Both tests pass 200 of 200 under load, with no timer added as a wait
+- 2026-12-23T11:27Z main has T705's repair of release.test.mjs, made at the same time. It is the better one and stays; mine is dropped.
+  - Under my load it still failed about 1 run in 100, always in its one case on the real clock, and that is a second fault of the framework:
+  - The collection at rest looks once, 50 ms after the close. If React has not yet given the window's elements back by then, it waited for the next commit, and a closed app makes none: the memory was never given back. My own version of the test, on a stopped clock, hid this.
+  - Repaired: it is asked again when the last element is given back. A case in release.test.mjs makes it happen every time, and failed before the repair.
+  - The loaded series runs again on the final tree, 600 runs of release and 200 of early-close.

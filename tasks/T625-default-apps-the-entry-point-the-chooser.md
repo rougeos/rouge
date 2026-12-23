@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:23Z
+updated: 2026-12-23T11:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -158,3 +158,5 @@ Lean: 1
   - Flatpak also works out some permissions from those variables: the opened app would get Files' private folder where the person's was meant. So the base sets them for Files only once this is handled here.
   - Written, not committed and not run: an opened app gets the session's own values, which the base gives beside the app's (HOST_XDG_DATA_HOME and the others). The person's list of defaults and entries are read from the session's folders too. The coordinator is asked whether it goes into this round.
   - The proof of 8988c0ef7 still waits for room on the build machine.
+- 2026-12-23T11:30Z The change for an app's own folders is in this round, on the coordinator's word (#5181): 47c5fcae3, with a unit test and an end-to-end one. One remote job runs on that head: 20261223-112452-cc88.
+  - The OS coordinator read on the image what a private /tmp does to a program started from Files: a sandboxed app starts with no permission at all. No app of the image gets a private /tmp until opened apps are started through the user manager, which open-file.md names as the next step.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T10:48Z
+updated: 2026-12-23T12:00Z
 ---
 
 ## Goal
@@ -54,3 +54,26 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - B: the stand-in for bwrap is accepted. It stays inside the element, with its reason, and the build now checks that no exported commit holds a bwrap (committed, not pushed: a push would cancel run 51312656938).
   - No trial of this task uses the shared machine's rootless Podman any more.
 - 2026-12-23T10:48Z On D: Podman's code read at the image's release, and why the image should differ from the build machine is written in T657. G11's result decides.
+- 2026-12-23T11:28Z Run 51312656938 read (G7 to G11 and DL1 to DL4 only): the image builds with the pin and the framework's own packaging. G7 to G10 pass, G11 and DL1 to DL4 fail.
+  - A: no color check of the booted desktop fails. The pictures were looked at: Files' and Messages' chrome shows the blur. Tasks' does not: it is one flat #fafafa, because the app paints bg-chrome under the whole window (kit/apps/tasks/src/main.tsx, line 55), and the tint lies over that. For Kit. Pictures kept in build/t704/.
+  - A, a finding: Files' cold start, first commit 125 ms (main 244), first frame 748 ms (main 283). One reading each, and this one had the private /tmp too. The next run has it out, and takes three.
+  - B: the sample's icon passes the export, in the build.
+  - C: DL1 to DL4 fail by a fault of my test: the ordinary app it makes had no export folder, so the setup stopped before anything was published. Fixed. The image does carry the TEST app's own override.
+  - D: left out, reverted; the reason is in T657.
+- 2026-12-23T11:30Z Files' late first frame: where the time goes, from the recorded evidence and the sources at the pin. The full run's three starts will say how much, without the private /tmp.
+  - What changed: on main an app's window is drawn by the CPU painter in the VM (Messages' drawnOn says cpu). At this pin it is drawn by software Vulkan (Messages' drawnOn and Files' journal say gpu-software).
+  - Why: since T530 (e2b84dd2b) an app's window on our compositor is opened transparent, so that the blur can show through. The renderer lets only an opaque window start on the CPU painter; a transparent one goes to the GPU whenever there is one, a software one included (its opens_on_cpu, at the pinned commit).
+  - So the first frame now waits for the GPU's device and its programs, where it was painted by the CPU at once. The first commit comes earlier and is not the matter.
+  - With a real graphics card, by the same rule, the CPU no longer paints the first frame either: it waits for the driver there too. How long is not known; the lab PC can say.
+  - For Kit: a transparent window that starts on the CPU painter. The renderer has one already, used only when no GPU can be had.
+- 2026-12-23T11:30Z Coordinator: the late first frame is Kit's T766 (a see-through window does not start on the CPU painter). The pin waits for the three readings of the full run and for Kit's word on a quick fix
+- 2026-12-23T11:31Z Coordinator: on the lab PC's RTX 5080 a window that does not start on the CPU painter shows its first frame at 161 ms instead of 82 (middle of five, Messages on main's image). Details in T766
+- 2026-12-23T11:32Z Coordinator: the landing waits for Kit's next pin of the renderer, expected today: it lets a see-through window start on the CPU painter (T766), and brings T668, T593 and T684 with it. Nothing urgent waits for this pin, and a real card showed 161 ms against 82, over the 10 % allowed.
+  - The full run goes on: it settles B and C and everything else of the pin, so that only the renderer's part is looked at again
+- 2026-12-23T11:45Z Coordinator: since the pin moves once more anyway (T766), that move takes main as it is then, and the tests change with it:
+  - G8: Files refuses a path outside Home with com.rougeos.Launch.NotInHome (T631; T630 at 91c3f27d, T632 to land).
+  - The registry test's kept list: wp_security_context_manager_v1 (T609 at a793d4b40), and the idle notice if it has landed (T764), offered to the shell's own pieces only.
+  - T643's and T759's work on Files needs nothing in the image
+- 2026-12-23T12:00Z Coordinator: the desktop coordinator's list of what the next pin holds besides the renderer's part:
+  - T661 (2310ebc4): a second start hands over only to a copy of the same app that lists itself. Checks 11 to 19 of kit/docs/proposals/second-start.md are the image's to run; 17, 18 and 19 need a real sandbox.
+  - T630 (91c3f27d) with T632, T688, T697, T135; and xdg_activation_v1 (T511) if it lands today: the owner answered that every app may ask for a window to come forward, under the rule of the person's last press (as relayed).

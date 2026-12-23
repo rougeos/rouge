@@ -1,11 +1,11 @@
 ---
 id: T498
 title: Settings — Connect the approved Settings layout to a live system setting
-status: queued
-owner: apps coordinator
+status: in-progress
+owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T11:03Z
+updated: 2026-12-23T11:59Z
 parent: T118
 ---
 
@@ -41,3 +41,5 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-23T11:03Z The owner in T607 on 2026-12-23
   - “Yes, let’s have a comprehensive battery/power panel in settings.”
   - Keep the first live battery reading as a starting point. Coordinate the full panel with Kit T372 and OS T379.
+- 2026-12-23T11:58Z assigned: apps-t498
+- 2026-12-23T11:59Z started: Tracing the first live battery read through Kit and the Settings design in T372.

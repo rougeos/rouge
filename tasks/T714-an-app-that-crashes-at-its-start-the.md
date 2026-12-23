@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:13Z
+updated: 2026-12-23T11:25Z
 ---
 
 ## Goal
@@ -51,3 +51,8 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - With three of the rules taken out, 8 of the 9 new checks fail; the ninth is about none of them.
   - The time a first launch waits, before and after, was not measured: the session had been stopped before it, a fault of the job's script. It runs again as a job of its own.
 - 2026-12-23T11:13Z The build machine refused the measurement: 14 GB free, 15 needed. Asked again every 15 minutes, for two hours.
+- 2026-12-23T11:24Z The build machine has room again: the measurement is submitted (20261223-112410-ce31), at 100ce3683.
+- 2026-12-23T11:25Z How long a first launch waits, on the build machine (12 rounds each, medians), answered at once and once the app's code has loaded:
+  - the first frame: Files 65 and 64 ms, a small app 34 and 34 ms: the window comes as soon as before;
+  - the call's answer: Files 22 and 55 ms, the small app 22 and 46 ms.
+  - 'At once' is the same build with the wait's bound at 0. Sent to the coordinator, with the head 100ce3683 for its reading.

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T11:15Z
+updated: 2026-12-23T12:00Z
 ---
 
 ## Goal
@@ -91,3 +91,30 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
   - Five findings fall away because the driver itself ends the lease, fades and stops when the program dies or lets go.
   - One list sent to the Mac coordinator: nine things to change, three to take out, three checks to write first. Then G1 again.
 - 2026-12-23T11:15Z Coordinator: the third reading (the device layer) is in. It names the same fault of age, adds four small points and three things to take out, and finds nothing against the ceiling. The list to the Mac coordinator is complete
+- 2026-12-23T11:26Z Received complete G2 ruling (os-coordinator #5094, #5115; build/t600/g2/ruling.md: R1-R11, T1-T6, C1-C4). Ceiling holds (-30.00 dB); main fix is single capture-timestamp freshness (R1) + capture restart on non-silence releases (R2) + exact tas2770/macaudio TLV/range constants (R7) + shorter codebase (T1-T6).
+  - Completed C4 live test on 7.4.0-rouge-apple + PipeWire 1.6.11 + WirePlumber 0.5.19 with dev seat0:
+  - Caught two real issues: (1) alsa-lib opens controlC* during snd_pcm_open, so denying uaccess on RougeSpkLoop controlC* blocked playback; (2) PipeWire spa/plugins/alsa/alsa-udev.c check_access() drops an entire card when any pcmC* node returns EACCES (hiding both RougeSpkLoop and AppleJ313 headphone jack).
+  - Verified clean fix live without relaxing any PCM isolation: keep all raw speaker/sense/loopback-capture PCMs strictly TAG-='uaccess' (EACCES for dev), grant TAG+='uaccess' on RougeSpkLoop controlC* while rouge-audio-dsp holds ELEM_LOCK on both PCM Notify and PCM Rate Shift 100000, and expose Built-in Speakers via a static PipeWire api.alsa.pcm.sink (hw:RougeSpkLoop,0, latency.internal.rate=1536) in pipewire.conf.d/50-rouge-apple.conf. Live pw-cat -p as dev delivered 32 non-zero S32_LE periods (max_abs=1073741824) cleanly to pcmC2D1c.
+  - Delegated C1/C3 test-first + R1-R11 + T1-T6 + C2 (numbered blocks + 200x random 26-120 ms SIGSTOP) + C4 rule/lock update in build/worktrees/audio-dsp-v2.
+- 2026-12-23T11:26Z Coordinator: the Mac coordinator tried the sound rules with the person's own PipeWire (check C4), and it found two faults before anyone could hear them.
+  - The loopback card was hidden from the session, as its control node was closed. It is opened, and the service locks the two controls that matter.
+  - PipeWire drops a whole card when one of its nodes is closed to it, so the headphone jack would have gone with the speakers. New check C5: with the rules on, headphones and their microphone behave as today. The rules and the service stay off until it passes
+- 2026-12-23T11:37Z Proved C5 Option 1 live on M1 (7.4.0-rouge-apple + PipeWire 1.6.11 + WirePlumber 0.5.19):
+  - With pcmC1D1p (raw speakers) and pcmC1D2c (IV-sense) strictly EACCES for dev seat0, a 45-line WirePlumber Lua component (/usr/share/wireplumber/wireplumber.conf.d/50-rouge-apple.conf -> /usr/share/rouge/variants/apple/wireplumber/macaudio-acp.lua, both already permitted by variant-check) attaches SpaDevice('api.alsa.acp.device') dynamically for any card with alsa.driver_name == 'snd_soc_macaudio'.
+  - Live wpctl status + pw-dump confirmed full ACP device with Headphones sink, Headset Microphone source, live jack-detection routes (analog-output-headphones, analog-input-headset-mic), and full profile switching — zero PipeWire patches, zero hardcoded card indices, zero PCM isolation relaxation.
+- 2026-12-23T11:38Z Coordinator: C5's first half answered by the Mac coordinator, tried on the machine with the sound rules on.
+  - The headphone jack and its microphone appear with their profiles and plug detection, while the raw speaker and sense devices stay closed. No patch to PipeWire, no device opened.
+  - How: a short WirePlumber component of ours makes the card's device by its driver's name.
+  - Before C5 is checked: a real plug and unplug during playback, the speakers as the default with nothing plugged in, the saved volume after a new sign-in, a restart of WirePlumber and a sleep with the device there exactly once, and the rest of the sound unharmed if the component fails.
+  - The rules stay off until G2, C5 and the owner's yes
+- 2026-12-23T11:38Z Logged os-coordinator #5313 acceptance of C5 Option 1 and its 6 verification criteria (unplugged default to Built-in Speakers, live plug/unplug routing for headphones + headset mic, persisted volume/routes across sign-in, restart/sleep/late-card single-instance dedup, minimal card discovery, optional component load).
+- 2026-12-23T11:51Z Implemented complete G2 ruling (R1-R11, T1-T6, C1-C4, Astra 14) on mac/t600-audio-dsp-v2 at SSH-signed commit 434afad977a8fe5754a4e545c80a178cae4e1b81 (parent 24299b339, unpushed):
+  - Test-first failures confirmed on unmodified 24299b339 before fixes: C1 failed (lease written for 26 ms stale block after AfterRead jump) and C3 failed (persistent capture timeouts while active looped instead of exiting Err).
+  - src/*.rs shrank by -366 lines / -12,982 bytes (5,065 -> 4,699 lines; 187,928 -> 174,946 bytes).
+  - Verified arm64: clippy 0 warnings, 28/28 tests PASS debug & release (including 60 C1 jump subcases + C3 + R2/R3/R8/R10), abi_check.c PASS, stripped release binary 530 KiB (sha256 b9439d309017...).
+  - Verified x86_64: 28/28 release tests PASS, stripped release binary 537 KiB (sha256 49c699a214bb...) + updated run-g1-lab.py (C2 numbered 12 kHz BPSK blocks + 200x random 26-120 ms SIGSTOP + exact tas2770/macaudio TLV/ranges) staged in build/t600/g1-lab/ for os-coordinator lab PC rerun.
+- 2026-12-23T12:00Z Coordinator: the changed program (434afad97) read whole against the list, and run on the lab PC. R1 to R11, T1 to T6 and C4 are done as asked.
+  - The first run stopped at the new check of 200 random pauses. Measured: the check was wrong and not the program. The 'old' sound had been in the speaker's queue when the pause began and was played on time, before any silence.
+  - With the check corrected: all 9 parts pass, 200 of 200 pauses, no block of sound missing in the playback, never above the ceiling.
+  - Sent back, small: the check's correction, a count of missing blocks, a late block counted as a stall like the others, and two edges of the error handling.
+  - Then the ten-minute run and one outside reading of the difference

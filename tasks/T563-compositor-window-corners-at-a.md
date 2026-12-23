@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:23Z
+updated: 2026-12-23T11:31Z
 ---
 
 ## Goal
@@ -49,3 +49,6 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
   - 172 of 172 unit tests. The check's corner steps are rewritten to judge both painters against the design's curve at 1, 1.25, 1.5, 1.75 and 2: pixman passes both; OpenGL ES passes the corners.
   - Found by the new step, and the same on the unchanged build, so not from this change: on OpenGL ES a translucent window shown through a viewport shows its bare tint, as if nothing were behind it. Being narrowed down.
   - Cost, side by side, on a busy machine (load about 37, so only a first figure): on pixman at 2 a repaint of a window that was square before is 0.13 ms more, 0.20 ms more with a material. To be measured again when it is quiet.
+- 2026-12-23T11:31Z Narrowed down: the translucent window drawn opaque on OpenGL ES is a flaw of the compositor library at our pin, not of the material nor of this change. When a surface's new shared-memory buffer has the size of the one before, the texture is reused with its old mark of having no alpha. So a window that goes from an opaque buffer to a translucent one of the same size is drawn opaque. A window drawn by the graphics card itself is not concerned by this code.
+  - It is left as it is and goes to the coordinator; the check avoids it, and now judges the material's own color too.
+  - The code, the checks and the documents are written. Waiting for a slot of the shared build lock (all three held by other agents' runs) for the corner and material steps.

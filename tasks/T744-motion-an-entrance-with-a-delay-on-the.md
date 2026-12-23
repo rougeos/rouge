@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:17Z
+updated: 2026-12-23T11:31Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The renderer has such a delay on its own clock. The framework does not pass it o
 
 ## Done when
 
-- [ ] The interface is settled with the coordinator in a few lines: how a delay is written on an entrance (and whether on an exit), beside the standard motions, and what Reduce Motion does with it
+- [x] The interface is settled with the coordinator in a few lines: how a delay is written on an entrance (and whether on an exit), beside the standard motions, and what Reduce Motion does with it
 - [ ] Built in the core, the backend and both style resolvers; the fade's first frame comes within one frame of the 40 ms set, in a check that fails with a timer
 - [ ] The notification column uses it in place of its timer, and its agent has measured it again
 
@@ -42,3 +42,10 @@ The renderer has such a delay on its own clock. The framework does not pass it o
 - 2026-12-23T11:17Z Found while reading the renderer: a scroll area's entrance is played by the wrapper that holds its scroll bar, and the wrapper did not take the delay. The backend now gives it to the wrapper too, and the check has a case for it.
   - The pages are written: motion, protocol, backend, and the note for app authors.
   - The Mac compile is running; the last one took about 8 minutes. Next: the new check, off-screen on the Mac.
+- 2026-12-23T11:31Z The entrance's delay is ready for its hosted run: branch kit/t744-entrance-delay, head 02a02aa6d, pushed.
+  - Off-screen on the Mac, three runs of three pass. The fade starts 39.3, 40.0 and 40.1 ms after the edge for 40 asked, with the app busy for 120 ms; the same content put there by a timer starts at 114 to 115 ms, and the check refuses it.
+  - An element removed while it waits is never drawn, and one that takes the focus while it waits keeps it.
+  - Brought back while it leaves, an element turns around from where it is drawn, with no jump.
+  - Not run yet: the Rust unit tests, the comparison of the two style resolvers, and the check in a real window.
+  - Found, not part of this change: a scroll area's entrance plays at 0.30 s whatever its motion class says. Asked the coordinator where to fix it.
+- 2026-12-23T11:31Z checked: The interface is settled with the coordinator in a few lines: how a delay is written on an entrance (and whether on an exit), beside the standard motions, and what Reduce Motion does with it

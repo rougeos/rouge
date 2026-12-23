@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:16Z
+updated: 2026-12-23T11:32Z
 parent: T643
 ---
 
@@ -70,3 +70,9 @@ Please advise on requesting a size for a newly opened document and keeping the w
   - The undrawn layout now also runs the frame that delivers its reports, at most four; past that the window opens with what is known, and in development a line says so.
   - The stand-in for a late compositor holds back only the window's own answer, and the case also asks the drawing thread a question during the wait.
   - Waiting: the build machine takes no new job, with 14 GB free where a run needs 15. It is tried again every five minutes.
+- 2026-12-23T11:24Z The build machine has room again: the job for both corrections is submitted, first in the line (content-size, and the probe with the fault put back).
+- 2026-12-23T11:32Z The remote job is green (20261223-112416-2f7a): every case of content-size, on sway and on our compositor, both painters, scales 1 and 2; the parts shape and first-content too.
+  - The loop's fault is now measured, with the renderer alone: about 680,000 turns and a whole processor a second with the fix taken out, one turn with it.
+  - Two things said earlier were wrong and are corrected: the fault comes with a bounded hold, not with the early release tried; and after the fourth round the last change of a layout may never be reported.
+  - Not tried: a release with no window at all; the new patch on macOS.
+  - The head (4b73a7892, only comments since the run) and the patch are with the coordinator, for the fork, the pin and the hosted run.
