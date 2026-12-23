@@ -29,11 +29,12 @@ process of the session may make them. Checked:
   that opens text refuses a text file and says why once.
 - **within** (T630): an app that opens only what is in Home (`kit.opensWithin`), its account's
   folder reached through a link (made here: `linked`, a link to `account`, given as HOME). A folder
-  outside, one that is not there, the account's own folder, a link in Home that leads out and a
-  link outside that leads in are each refused, on the bus and from the command line, in the same
-  words, with no path in them nor in the app's log; Home and a folder in it are opened by the path
-  as written and by the one it leads to. Asked of the app with no window, which stays without one,
-  and with its window open. (Not running: in from-bus.)
+  outside, one that is not there, the account's own folder, a link in Home that leads out, a
+  link outside that leads in and a path with `..` are each refused, on the bus and from the command
+  line, in the same words, with no path in them nor anywhere in the app's log; Home and a folder in
+  it are opened by the path as written and by the one it leads to. Asked of the app with no window,
+  which stays without one, and with its window open behind another, which stays in front. (Not
+  running: in from-bus.)
 - **first** (T558): each visible start delivers one first launch, by the routes the others do not
   start it by: `--open` (the open), `--new-instance` beside a running process (an activate), and
   `kit-react dev` under the `.Devel` id (an activate). A relative path from a folder that is not
@@ -90,7 +91,7 @@ Linux:
     python3 packages/components/test/launches.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, signal, socket, struct, subprocess, sys, tempfile, time
+import json, os, select, shutil, signal, socket, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -134,9 +135,11 @@ def env(**extra):
 
 
 class Started:
-    """One `kit-react start` of the app, in its own folder."""
+    """One `kit-react start` of the app, in its own folder. Where it runs, its second starts run
+    too: `under`, a command that becomes the start, and `inside`, variables of its environment."""
 
-    def __init__(self, work, label, kit, args=(), extra=None):
+    def __init__(self, work, label, kit, args=(), extra=None, under=(), inside=None):
+        self.under, self.inside = under, inside or {}
         self.dir = os.path.join(work, label)
         os.makedirs(self.dir, exist_ok=True)
         with open(os.path.join(self.dir, "package.json"), "w") as f:
@@ -145,14 +148,14 @@ class Started:
         self.err_path = os.path.join(self.dir, "app.err")
         self.err = open(self.err_path, "a")
         self.started = time.monotonic()
-        self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", *args], cwd=self.dir,
-                                  env=env(LAUNCHES_OUT=self.out, **PAINTER_ENV["cpu"], **(extra or {})),
+        self.p = subprocess.Popen([*under, NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", *args], cwd=self.dir,
+                                  env=env(LAUNCHES_OUT=self.out, **PAINTER_ENV["cpu"], **self.inside, **(extra or {})),
                                   stdout=subprocess.DEVNULL, stderr=self.err)
 
     def again(self, *args, extra=None, timeout=20):
         """A second start in the same folder, to its end: its status and what it said."""
-        p = subprocess.run([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", *args], cwd=self.dir,
-                           env=env(LAUNCHES_OUT=self.out, **(extra or {})), capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run([*self.under, NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", *args], cwd=self.dir,
+                           env=env(LAUNCHES_OUT=self.out, **self.inside, **(extra or {})), capture_output=True, text=True, timeout=timeout)
         return p.returncode, p.stderr.strip()
 
     def events(self, kind=None):
@@ -1182,6 +1185,7 @@ def within(work):
     pause()
     home = {"HOME": f"{base}/linked"}
     s = Started(work, "within", {**KEPT, "opensWithin": "home"}, args=["--windowless"], extra=home)
+    other = None
     # Each outside Home: by its text, or by where it leads.
     outside = [("folder", "outside"), ("not-there", "outside/none"), ("account", "account"), ("link-out", "linked/user/out"),
                ("link-in", "outside/back"), ("dotdot", "linked/user/../../outside")]
@@ -1215,25 +1219,36 @@ def within(work):
               {"calls": [[c, t[-160:]] for c, t in said], "window": window, "launches": s.launches()})
         code, text = gdbus("Open", f"['file://{base}/linked/user/none']", "{}")
         check("launches.within.in-home-not-there", code != 0 and "com.rougeos.Launch.Unreadable" in text, {"status": code, "said": text[-200:]})
+        # Another window in front of the app's: it stays there.
+        other = Started(work, "within-other", PLAIN, extra={"KIT_NEW_INSTANCE": "test"})
+        wait_for(lambda: window_rect(other.p.pid), 20, 0.05)
+        in_front = wait_for(lambda: focused_pid() == other.p.pid, 5, 0.05)
         pause()
         refusals("window")
-        check("launches.within.window.still-open", s.alive() and window_rect(s.p.pid) is not None and len(s.launches()) == 3,
-              {"alive": s.alive(), "window": window_rect(s.p.pid), "launches": s.launches()[3:]})
-        pause()
+        check("launches.within.window.stays-behind", s.alive() and window_rect(s.p.pid) is not None and bool(in_front) and focused_pid() == other.p.pid
+              and len(s.launches()) == 3,
+              {"alive": s.alive(), "window": window_rect(s.p.pid), "app": s.p.pid, "other": other.p.pid, "other_in_front_before": bool(in_front),
+               "focused_after": focused_pid(), "launches": s.launches()[3:]})
 
-        # From the command line: refused in one line, nothing sent; a folder in Home handed over.
-        code, text = s.again("--open", f"{base}/outside", extra=home)
+        # From the command line: each refused in one line, nothing sent; a folder in Home handed over.
+        for label, path in outside:
+            code, text = s.again("--open", f"{base}/{path}", extra=home)
+            check(f"launches.within.line.{label}", code == 1 and NOT_IN_HOME in text and base not in text and len(text.splitlines()) == 1,
+                  {"status": code, "said": text[-300:]})
         time.sleep(0.3)
-        check("launches.within.line-refused", code == 1 and NOT_IN_HOME in text and base not in text and len(text.splitlines()) == 1 and len(s.launches()) == 3,
-              {"status": code, "said": text[-300:], "launches": s.launches()[3:]})
+        check("launches.within.line.none-sent", len(s.launches()) == 3 and focused_pid() == other.p.pid, {"launches": s.launches()[3:], "focused": focused_pid(), "other": other.p.pid})
+        pause()
         code, text = s.again("--open", f"{base}/linked/user/Work", extra=home)
         s.wait_launches(4)
         check("launches.within.line-opened", code == 0 and s.launches()[3:] == [{"kind": "open", "paths": [f"{base}/linked/user/Work"]}],
               {"status": code, "said": text[-300:], "launches": s.launches()[3:]})
-        # The app's log says why, and names no path.
-        lines = [l for l in s.stderr_all().splitlines() if "was refused" in l]
-        check("launches.within.log", any(NOT_IN_HOME in l for l in lines) and not any(base in l for l in lines), {"lines": [l[-200:] for l in lines][:4]})
+        # The app's log says why, and no line of it names a path.
+        lines = s.stderr_all().splitlines()
+        check("launches.within.log", any("was refused" in l and NOT_IN_HOME in l for l in lines) and not any(base in l for l in lines),
+              {"refusals": [l[-200:] for l in lines if NOT_IN_HOME in l][:3], "with_the_path": [l[-300:] for l in lines if base in l][:3]})
     finally:
+        if other:
+            other.stop()
         s.stop()
 
 
@@ -1389,19 +1404,29 @@ def from_bus(work):
                "launches": app.launches(), "starts": app.lines(app.starts), "owner": [pid, app.owner()], "first_call": fc})
         app.stop()
 
-        # An app that opens only what is in Home, not running (T630): an open outside it is refused
-        # with no window and none of the app's code run; then one in Home is its one launch.
+        # An app that opens only what is in Home, not running (T630): two opens outside it, the
+        # second a while after the first, are refused with no window and none of the app's code run,
+        # half a second after the second either; then one in Home is its one launch. The app's whole
+        # history is read at the end: nothing in it is older than that call.
         refused = in_home.call("Open", f"['file://{account}/outside']", "{}")
         pid = in_home.owner()
+        time.sleep(0.3)
+        again = in_home.call("Open", f"['file://{account}/linked/user/out']", "{}")
+        time.sleep(0.5)
         before_valid = (in_home.events(), window_rect(pid) if pid else None)
+        sent_at = time.time() * 1000
         code, ok = in_home.call("Open", f"['file://{account}/linked/user']", "{}")
         window = wait_for(lambda: pid and window_rect(pid), 10, 0.02)
         wait_for(lambda: in_home.launches(), 5, 0.02)
-        check("launches.from-bus.not-in-home", refused[0] != 0 and "com.rougeos.Launch.NotInHome" in refused[1] and account not in refused[1]
+        time.sleep(0.5)
+        history = in_home.events()
+        check("launches.from-bus.not-in-home", all(c != 0 and "com.rougeos.Launch.NotInHome" in t and account not in t for c, t in (refused, again))
               and bool(pid) and before_valid == ([], None) and code == 0 and bool(window) and in_home.owner() == pid
-              and in_home.launches() == [{"kind": "open", "paths": [f"{account}/linked/user"]}],
-              {"refused": [refused[0], refused[1][-200:]], "before_valid": before_valid, "call": [code, ok[-200:]], "window": window,
-               "launches": in_home.launches(), "owner": [pid, in_home.owner()]})
+              and in_home.launches() == [{"kind": "open", "paths": [f"{account}/linked/user"]}]
+              and [e["event"] for e in history].count("evaluated") == 1 and all(e["at"] >= sent_at for e in history) and in_home.lines(in_home.starts) == ["start"],
+              {"refused": [[c, t[-200:]] for c, t in (refused, again)], "before_valid": before_valid, "call": [code, ok[-200:]], "window": window,
+               "launches": in_home.launches(), "history": [[e["event"], round(e["at"] - sent_at)] for e in history], "starts": in_home.lines(in_home.starts),
+               "owner": [pid, in_home.owner()]})
         in_home.stop()
 
         # Two calls at once to a stopped app, one refused and one valid: the valid one is
@@ -1818,7 +1843,7 @@ def call_as(prep, member="Activate", sig="a{sv}", body=b"\0" * 8, wait=6.0):
                 if not chunk:
                     break
                 said += chunk
-            out = {"said": said.decode("latin-1")[-240:], "taken": b"l\x02" in said, "ms": round((time.monotonic() - t) * 1000)}
+            out = {"pid": os.getpid(), "said": said.decode("latin-1")[-240:], "taken": b"l\x02" in said, "ms": round((time.monotonic() - t) * 1000)}
         except BaseException as e:
             out = {"error": repr(e)}
         os.write(w, json.dumps(out).encode())
@@ -1862,14 +1887,25 @@ def own_mounts():
         os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNS)
 
 
+def take_name(name):
+    """Gives this process a name (what `/proc/PID/comm` says), and reads it back."""
+    import ctypes
+    prctl = ctypes.CDLL(None, use_errno=True).prctl
+    prctl.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+    if prctl(15, name.encode(), 0, 0, 0) != 0:  # PR_SET_NAME
+        raise OSError(ctypes.get_errno(), "prctl")
+    said = open("/proc/self/comm").read()
+    if said != name + "\n":
+        raise OSError(f"named {name!r}, but /proc/self/comm says {said!r}")
+
+
 FOREIGN_COMM = "kit-foreign"
 
 
 def as_foreign():
     """The checks' hook's caller (KIT_TEST_FOREIGN_COMM): named so that the app looks under its root
     as if it were not ours."""
-    import ctypes
-    ctypes.CDLL(None).prctl(15, FOREIGN_COMM.encode(), 0, 0, 0)  # PR_SET_NAME
+    take_name(FOREIGN_COMM)
 
 
 def what_this_machine_makes():
@@ -1906,6 +1942,125 @@ def traced(started, what):
             if e.get("what") == what:
                 out.append(e)
     return out
+
+
+def as_bus_proxy():
+    """A caller with the name of the proxy through which Flatpak lets a sandboxed app on the bus."""
+    take_name("xdg-dbus-proxy")
+
+
+class HeldByProxy:
+    """The app's name held by a process named as Flatpak's bus proxy, until `end`, which gives what
+    came to it, as bytes, or why it could not hold the name (`error`)."""
+
+    def __init__(self):
+        self.said, there = os.pipe()
+        stop, self.stop = os.pipe()
+        self.pid = os.fork()
+        if self.pid == 0:
+            try:
+                os.close(self.said)
+                os.close(self.stop)
+                s = bus_connection()
+                as_bus_proxy()
+                name = ID.encode()
+                body = struct.pack("<I", len(name)) + name + b"\0"
+                body += b"\0" * (-len(body) % 4) + struct.pack("<I", 4)  # DO_NOT_QUEUE
+                raw_call(s, 2, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", "su", body)
+                came = b""
+                while not select.select([stop], [], [], 0)[0]:
+                    if select.select([s, stop], [], [], 0.2)[0] and select.select([s], [], [], 0)[0]:
+                        chunk = s.recv(4096)
+                        if not chunk:
+                            raise OSError("the bus ended the connection")
+                        came += chunk
+                out = {"came": came.decode("latin-1")}
+            except BaseException as e:
+                out = {"error": repr(e)}
+            os.write(there, json.dumps(out).encode())
+            os._exit(0)
+        os.close(there)
+        os.close(stop)
+
+    def end(self):
+        os.close(self.stop)
+        data = b""
+        while chunk := os.read(self.said, 65536):
+            data += chunk
+        os.close(self.said)
+        os.waitpid(self.pid, 0)
+        return json.loads(data or b'{"error": "the child said nothing"}')
+
+
+def no_namespace(under):
+    """Why `under` (unshare) makes no user namespace here: None when it does, else the reason and
+    whether it is one this machine may have (a fault of the check's own is not)."""
+    if shutil.which(under[0]) is None:
+        return "this machine has no `unshare` program", True
+    p = subprocess.run([*under, "true"], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+    said = p.stderr.strip()[-160:]
+    if p.returncode == 0:
+        return None
+    if "unrecognized option" in said or "unknown option" in said:
+        return f"this machine's `unshare` does not know an option of {' '.join(under[1:])}: {said}", True
+    if "Operation not permitted" in said or "Permission denied" in said or "No space left" in said:
+        return f"the kernel refuses a process here a user namespace: {said}", True
+    return f"`unshare` failed with status {p.returncode}: {said}", False
+
+
+def private_tmp(work):
+    """An app of the image with a private /tmp (T657, T661): systemd gives it a user namespace that
+    maps its user alone, from which no other process's root can be read. It still takes launches,
+    tells a caller by its user, group and name, and refuses Flatpak's bus proxy; its second start
+    tells the name's owner the same way. The first app is in such a namespace, where this machine
+    makes one; the second is told so by the checks' hook, in the kernel's own form."""
+    under = ("unshare", "--user", "--map-current-user")
+    uid = os.getuid()
+    for label, how, inside in (("real", under, {}), ("hooked", (), {"KIT_TEST_OWN_USERNS": f"{uid:>10} {uid:>10} {1:>10}\n"})):
+        name = f"launches.private-tmp.{label}"
+        why = no_namespace(how) if how else None
+        if why:
+            reason, is_the_machines = why
+            detail = {"machine": what_this_machine_makes()}
+            if is_the_machines:
+                not_judged(name, f"{reason} (the hooked one covers the rule, the image's test the rest)", detail)
+            else:
+                check(name, False, {"why": reason, **detail})
+            continue
+        trace = {"KIT_TRACE_LAUNCH": "1"}
+        s = Started(work, f"private-tmp-{label}", PLAIN, extra=trace, under=how, inside=inside)
+        by_name = lambda said, pid: f'"what":"root","pid":{pid},"how":"name"' in said
+        try:
+            if not (wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05) and s.wait_launches(1)):
+                check(f"{name}.owns", False, {"stderr": s.stderr()})
+                continue
+            pause()
+            code, said = gdbus("Activate", "{}")
+            check(f"{name}.taken", code == 0 and s.wait_launches(2, 3) and [r["how"] for r in traced(s, "root")] == ["name"],
+                  {"status": code, "said": said[-160:], "roots": traced(s, "root")})
+            code, said = s.again(extra=trace)
+            check(f"{name}.second-start", code == 0 and by_name(said, s.p.pid) and s.wait_launches(3, 3),
+                  {"status": code, "said": said[-400:], "owner": s.p.pid, "launches": s.launches()})
+            pause()
+            taken, roots = len(s.launches()), len(traced(s, "root"))
+            call = call_as(as_bus_proxy)
+            time.sleep(0.3)
+            told = [(r["pid"], r["how"]) for r in traced(s, "root")[roots:]]
+            check(f"{name}.proxy-refused", "com.rougeos.Launch.Sandboxed" in call.get("said", "") and len(s.launches()) == taken
+                  and told == [(call.get("pid"), "name")], {"told": told, "call": call})
+        finally:
+            s.stop()
+        wait_for(lambda: owner_pid() is None, 10, 0.05)
+        held = HeldByProxy()
+        try:
+            is_held = wait_for(lambda: owner_pid() == held.pid, 5, 0.05)
+            code, said = s.again(extra=trace)
+        finally:
+            came = held.end()
+        check(f"{name}.proxy-owner-refused", is_held and code != 0 and "held on the session bus by a sandboxed app" in said
+              and by_name(said, held.pid) and "Activate" not in came.get("came", "Activate"),
+              {"held": is_held, "status": code, "said": said[-400:], "owner": held.pid, "error": came.get("error"), "sent": "Activate" in came.get("came", "")})
+        wait_for(lambda: owner_pid() is None, 10, 0.05)
 
 
 def serving(work):
@@ -2228,7 +2383,7 @@ def main():
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        parts = (plain, handoff, together, kept, kept_release, opens, within, first_launches, exec_line, activated, from_bus, serving)
+        parts = (plain, handoff, together, kept, kept_release, opens, within, first_launches, exec_line, activated, from_bus, private_tmp, serving)
         only = [p for p in os.environ.get("LAUNCHES_PARTS", "").split(",") if p]
         for part in parts:
             if only and part.__name__ not in only:

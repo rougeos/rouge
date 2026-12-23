@@ -1,11 +1,11 @@
 ---
 id: T539
 title: Sidebar: the scroll fade in every sidebar
-status: in-progress
+status: done
 owner: scroll bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:12Z
+updated: 2026-12-23T08:54Z
 ---
 
 ## Goal
@@ -40,7 +40,7 @@ The canvas's own list and the Messages prototype do not use the Sidebar; a fade 
 - [x] The fade is the Sidebar's behaviour; the prop is gone; a caller's own top padding is taken over by the Sidebar
 - [x] The Tasks app's first-row alignment (T150) holds, shown by its check
 - [x] A design round with the owner on the Tasks app and the Files prototype with the fade, before the checks
-- [ ] Pictures and the behaviour checks that read sidebar positions brought to the new values, each argued; changes.md; the apps coordinator told
+- [x] Pictures and the behaviour checks that read sidebar positions brought to the new values, each argued; changes.md; the apps coordinator told
 
 ## Log
 
@@ -101,3 +101,31 @@ The canvas's own list and the Messages prototype do not use the Sidebar; a fade 
   - It gives each frame's own time (update and encode) and the processor time over all threads. The change that takes the fade out is in the job's copy only.
   - The GPU painter is left out: a figure in ms needs Rust that is not on main, so a compile on the Mac. What needs none is the whole machine's GPU use, too coarse for a difference this small.
   - It does not hold the landing (the coordinator).
+- 2026-12-23T08:36Z The workflow run of 5f9ec02a (51283217446): every job that counts passed (arm64 and macOS). In the arm64 logs: 3,429 PASS, 0 FAIL, 20 KNOWN, 3 UNJUDGED. The 3 are launches.serving cases that need a root the runner does not allow, not this change.
+  - files-home ran in full, 29 PASS. Its new check, files-home.sidebar-top, reads 44 for the sidebar's list and 44 for the content card, in the real app.
+  - The fade part passes, and the Tasks app's first row is level with its list's (51 and 51). The byte-name test that failed on the remote machine passes here.
+  - T649's hold part passes, 6 checks. scroll-points and window-size.ours, not judged on the remote machine, pass.
+  - Pictures looked at, scale 2, light and dark: the three Sidebar scroll fade entries, the Files prototype, Tasks and Messages. The rows fade at both ends, on the opaque and the translucent sidebar; Files' first title starts at the card's top; Tasks' selected first row is whole and level with its list's.
+  - Messages is unchanged, as agreed: its list is its own, and is cut hard at the window's bottom.
+  - Not seen in a picture: the scroll bar (only the checks read it) and the real Files app (only its check).
+- 2026-12-23T08:36Z checked: Pictures and the behaviour checks that read sidebar positions brought to the new values, each argued; changes.md; the apps coordinator told
+- 2026-12-23T08:37Z What the fade costs a real sidebar while it scrolls (remote job 20261223-081143-6f3d on 5f9ec02a, passed): at most about 0.3 ms a frame on the software painter, no larger than the noise of this measurement.
+  - A frame's own time, median: scale 1, 1.48 ms with the fade against 1.28 and 1.34 without; scale 2, 2.22 against 2.08 and 1.93. The two figures without are equal lists, so they show the noise.
+  - The slow frames (95th percentile): scale 1, 3.99 against 3.92 and 4.36; scale 2, 4.75 against 4.60 and 4.29.
+  - Processor time a frame, all threads: scale 1, 1.93 against 1.73 and 1.88; scale 2, 2.91 against 2.87 and 2.65.
+  - Round by round, the fade was the slower in 6 of 12 at scale 1 and 9 of 12 at scale 2. 800 to 860 frames a side. All sides slowed together in some rounds, so the machine was not steady.
+  - A picture from the job shows the fade on the first list and none on the second.
+  - The figure of 3.94 ms logged earlier is two plain scrollers of solid black, not a sidebar. Why those cost ten times as much is not known.
+  - Not measured: the GPU painter.
+- 2026-12-23T08:42Z Waiting on the landing: the coordinator lands this branch with T590 on one joint run (08:42Z). After it, one line at the top of scroll_fade.py says that its two scrollers are not a sidebar.
+- 2026-12-23T08:54Z done
+
+## Result
+
+Every sidebar fades its rows at the top and bottom, on main as 9b02bc86.
+
+- Nothing to ask for: the Sidebar's scrollFade prop is gone. Its list starts on the content panel's top line.
+- The Tasks app keeps its first row level with the task list's, through the new topInset.
+- Run 51283217446 read job by job: no failure on arm64, x86_64 or macOS. In Files the sidebar's list and the content card both start at 44 points.
+- In software drawing the fade costs at most 0.3 ms a frame. On a graphics card it is not measured yet.
+- Still to follow: the list of conversations in the Messages prototype is not a Sidebar, so it does not fade yet (T691).

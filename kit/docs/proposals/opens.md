@@ -108,8 +108,8 @@ judged by ("A running app", below). The whole rule is one function (`Within::jud
 `kit_core::opens`), in two steps:
 
 1. **By its text**, its `.` and `..` worked out, with nothing of the path read. It must lie under
-   Home as `HOME` gives it or under Home with its links followed: an account's folder is commonly
-   reached through a link, and callers write it either way. A path under neither is refused at once.
+   Home as `HOME` gives it or under Home with its links followed. A path under neither is refused
+   at once.
 2. **By where it leads**, its links followed. That must lie under Home, its own links followed too.
 
 What follows from it:
@@ -118,14 +118,26 @@ What follows from it:
 - A link in Home that leads out of it is refused, and so is what is past it.
 - A link outside that leads into Home is refused: its text is not in Home, and it is not read.
 - `..` past a link is the file system's to resolve, as everywhere here: the second step sees it.
-- A path written in Home that is not there is `Unreadable`, as before. One outside is `NotInHome`
-  whether it is there or not.
-- A place that cannot be found refuses every path: no `HOME`, one that is not absolute, or an
-  account with no `user` folder. It is looked for at each open, so a Home made later is taken.
+- A path written in Home that is not there is `Unreadable`, as before: a link there whose target
+  is missing too, wherever it leads. A path written outside is `NotInHome` whether it is there or
+  not.
+- A place that cannot be found refuses every path: no `HOME`, one that is not absolute or is
+  written with `..`, or an account with no `user` folder. It is looked for at each open, so a Home
+  made later is taken.
+- A Home on a disk that does not answer ends the open as `Stalled` at its 10 s. Its answer names
+  the path the caller gave, and the app's log names none.
+- Home behind more than one link is not covered: a path written with only some of them followed is
+  refused. On our system no link leads to Home: the account's folder is a mount whose top is
+  read-only, and `user` a subvolume in it ([specs/04](../../../specs/04-state-model.md),
+  section 1.1), so both forms are the same there.
+- The place is what the app's own environment and disk say it is. A `user` that is a link to `/`
+  makes everything Home, and whoever starts the app sets its `HOME`; who can do either can start
+  any program as that person.
 
-**What a caller learns.** Less than before outside Home: nothing there is read, so the answer is the
-same for a folder, a file and nothing at all. Inside Home, what it learnt before, and one thing
-more: whether a link there leads out. Only an unsandboxed process of the same person gets that far,
+**What a caller learns.** Less than before of a path written outside Home: nothing of it is read, so
+the answer is the same for a folder, a file and nothing at all. Of one written in Home, what it
+learnt before, and one thing more: whether a link there leads out. Past such a link, what is there
+is `NotInHome` and what is not is `Unreadable`. Only an unsandboxed process of the same person gets that far,
 and it can read both itself.
 
 **A sandboxed app.** Home is that of the app's own process: `user` in the `HOME` its sandbox gives
@@ -485,7 +497,9 @@ nothing.
   delivering it brings the window forward before the app's handler runs. The case that showed it,
   a folder outside Home asked of Files (the apps coordinator, 2026-12-22), is refused by the check
   now ("The place", T630). What is left is what only the app can judge, and there this is a
-  documented limit: the app keeps its view, and the raise stands. The way back is a reply that waits for the app's handler, bounded in time, with the window
+  documented limit: the app keeps its view, and the raise stands. For Files that is three cases, on
+  purpose (T557; confirmed by the apps coordinator, 2026-12-23): a path in Home with a `..` in it, a
+  folder reached through a link in Home, and an open of more than one folder. The way back is a reply that waits for the app's handler, bounded in time, with the window
   brought forward only once the handler has taken the launch. It needs a
   reply that the bus thread can send later, and whether `rune-dbus` allows that has not been
   read. It is its own task, not part of this one.

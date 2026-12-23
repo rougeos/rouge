@@ -48,11 +48,20 @@
 //   docs/app-structure.md, "What an app opens"), by a word: "home", the person's Home. An open
 //   launch for a path outside it is refused before any of the app's code runs. Only beside
 //   `opens`. Default none: any place.
+// - `summary`: one line that says what the app does, in English: its desktop entry's comment and
+//   the line under its name in a store (`kit-react package`, T656).
+// - `description`: a few sentences, in English, on one line: the text of its page in a store.
+// - `icon`: the app's icon, one SVG drawing, its path from the app's folder ("icon.svg"). A
+//   package needs `summary`, `description` and `icon`; nothing else reads them yet.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** The namespace of our own apps' ids: the one place it is written. */
 export const APP_ID_NAMESPACE = "com.rougeos";
+
+/** Every field of the declaration. A package refuses any other (package.mjs): a new field is added
+ *  here and in readDeclaration. */
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "minSize", "size", "titleBar", "runsWithoutWindow", "actions", "opens", "opensWithin"];
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
@@ -152,6 +161,11 @@ export function readDeclaration(dir = process.cwd()) {
     if (!kit.id.startsWith(`${APP_ID_NAMESPACE}.`)) process.stderr.write(`kit: ${file}: kit.id ${kit.id} is outside ${APP_ID_NAMESPACE}, our apps' namespace\n`);
   }
   if (kit.name !== undefined && typeof kit.name !== "string") throw new Error(`${file}: kit.name must be a string`);
+  if (kit.summary !== undefined && typeof kit.summary !== "string") throw new Error(`${file}: kit.summary must be a string`);
+  if (kit.description !== undefined && typeof kit.description !== "string") throw new Error(`${file}: kit.description must be a string`);
+  if (kit.icon !== undefined && (typeof kit.icon !== "string" || !kit.icon.endsWith(".svg") || kit.icon.startsWith("/") || kit.icon.split("/").includes(".."))) {
+    throw new Error(`${file}: kit.icon must be the path of an SVG drawing in the app's folder ("icon.svg")`);
+  }
   if (kit.hasWindow !== undefined && typeof kit.hasWindow !== "boolean") throw new Error(`${file}: kit.hasWindow must be true or false`);
   if (kit.hasSurfaces !== undefined && typeof kit.hasSurfaces !== "boolean") throw new Error(`${file}: kit.hasSurfaces must be true or false`);
   if (kit.hasSurfaces === false && kit.hasWindow !== false) throw new Error(`${file}: kit.hasSurfaces is false only for an app without a window (kit.hasWindow false)`);
@@ -209,6 +223,9 @@ export function readDeclaration(dir = process.cwd()) {
   return {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
+    ...(kit.summary ? { summary: kit.summary } : {}),
+    ...(kit.description ? { description: kit.description } : {}),
+    ...(kit.icon ? { icon: kit.icon } : {}),
     ...(kit.minSize ? { minSize: [kit.minSize[0], kit.minSize[1]] } : {}),
     ...(kit.size ? { size: [kit.size[0], kit.size[1]] } : {}),
     ...(kit.titleBar ? { titleBar: kit.titleBar } : {}),

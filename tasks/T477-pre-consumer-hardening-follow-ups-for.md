@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T07:47Z
+updated: 2026-12-23T08:08Z
 ---
 
 ## Goal
@@ -50,3 +50,15 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
 - 2026-12-23T07:47Z OS coordinator: the security reading is in, and covers about half of the source (the harness cut the prompt): seven points to fix before a session may call the service
   - Sent to the Mac coordinator with what the rewrite must settle: a match after a cancel, sleep, a remote session, one process using up the tries
   - A one-page design comes to the OS coordinator before the code
+- 2026-12-23T07:47Z os-coordinator #4294 added T477 security-reading items (build/t477/reading-security.md) for the upcoming Varlink + rouge-peer rewrite (after Batch 1 and T600):
+  - A2: single decision point under one lock for cancel vs match; final line carries the requested person.
+  - A3: sleep cancels any in-flight capture and invalidates pre-sleep cache.
+  - A4: distinguish local seat user from remote session of same person in design (may ask os-coordinator if rouge-peer should expose it).
+  - A5: count rate-limit tries only when capture starts, keep root unblocked.
+  - A7 + B3 + B4: prevent cross-person busy oracle and address B3/B4.
+  - A1: never grant privilege solely on 'not sandboxed' (sandboxing only removes rights).
+  - Gate: send 1-page Varlink design (messages, caller matrix, and A1-A7/B3/B4) to os-coordinator before coding.
+- 2026-12-23T07:58Z os-coordinator #4350 ruling: first Varlink version of rouge-apple-biometrics is strictly root-only (SocketMode=0600 and Kind::Root in code; no session/app callers, no rouge-peer seat helper, no caller matrix, no per-person rate limit, no scrubbed answers — A1/A4/A5/A7 drop out by construction).
+  - Shortened build/worktrees/biometrics-varlink/hardware/apple/docs/biometrics-varlink-design.md to commit 80888d40cf895dee53374153ed411152ed53a809 (ready for os-coordinator read after T600).
+- 2026-12-23T08:07Z OS coordinator: the shortened design (root only, one connection for one request, on the service skeleton) is read and approved with five small changes. It is built after T600 and the variant's proofs
+- 2026-12-23T08:08Z os-coordinator approved the root-only Varlink design (80888d40c, #4414) with 5 refinements (drop redundant matched field, immediate NotFound on 0 prints without touching sensor, explicit max timeout + 'timeout' status, never log finger id/label, never touch os/peer). Queued behind T600 and Batch 1 proofs.

@@ -23,6 +23,13 @@ export const isBun = typeof (globalThis as any).Bun !== "undefined";
 export const inWorker = !isMainThread;
 export const runtimeName = isBun ? "bun" : "node";
 
+/** Decoded pixels held in the native module until released or collected. */
+export interface HeldPixels {
+  /** Their number; 0 once released. */
+  readonly id: number;
+  release(): void;
+}
+
 export interface NativeHost {
   run(title: string, width: number, height: number, args: string[]): void;
   runOnThread(title: string, width: number, height: number, args: string[]): void;
@@ -42,6 +49,9 @@ export interface NativeHost {
   putBytes?(id: number, data: Uint8Array): void;
   /** No element uses the bytes under `id` any more. */
   dropBytes?(id: number): void;
+  /** Copies decoded pixels, checked, for an image element or a record to name; or why they are
+   *  refused (decodedImage.ts; absent from older modules). */
+  putPixels?(width: number, height: number, rgba: Uint8Array): HeldPixels | "corrupt" | "tooLarge";
   /** Renders a tree's batch off screen (docs/pictures.md; absent from older modules). */
   renderPicture?(spec: string, batch: string): Promise<{ width: number; height: number; pixels: Uint8Array }>;
   /** The desktop's painter (docs/painter.md; Linux, absent from older modules): serve a set, each

@@ -14,17 +14,18 @@ fade"), read from drawn frames of test/app/fade.tsx: scrollers of solid black co
 - `fade.horizontal`: a horizontal scroller fades at its start and end.
 - `fade.still`: with the fade on and nothing moving, no frame is drawn.
 - `fade.bar`: the scroll bar shown over the faded top is drawn whole (not faded).
-- `fade.edges.*` (T167, T176, T298), in light and dark: in a unified window, a sidebar with the
-  fade has its scroll area's top on the content panel's top line and its bottom on the window's
-  bottom edge (the fade touching it); its scroll bar's thumb, shown, starts 2 points below the
+- `fade.edges.*` (T167, T176, T298, T539), in light and dark: in a unified window, a sidebar,
+  which asks for nothing, has its scroll area's top on the content panel's top line and its
+  bottom on the window's bottom edge (the fade touching it); its scroll bar's thumb, shown, starts 2 points below the
   panel's top line at the top and ends 2 points above the panel's bottom line at the end (the
   owner's "Lines -2", 2026-12-22: on the lines it looked as if it ran past the panel's rounded
   corners); its last row at the end rests on the panel's bottom line (8 points of content
   inset), and its first row (the first section's title) starts on the panel's top line (no
-  content inset, the owner's "0"), 4 points above where the same window without the fade has
-  it. That window's list keeps its edges (4 below the panel's top, on to the window's bottom),
-  and its thumb is measured beside it.
-- `fade.reveal`: in a sidebar with the fade, the keyboard moving the selection down and back up
+  content inset, the owner's "0"). `.drawn`: scrolled to its middle, its rows' text is drawn
+  whole in the list's middle and nearly gone in the 3 points at each end, over a row's height
+  of offsets. `.level`: with a `topInset` of 7 (the Tasks app's), the first row is 7 points
+  further down, and the list's top and the thumb's ends stay where they were.
+- `fade.reveal`: in a sidebar, the keyboard moving the selection down and back up
   leaves the selected row clear of the full fade at both ends (the ends of the list excepted).
 Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
 and at scale 2 (with SESS_RES=2600x2000: the window is 1200 by 900). Pictures: tests/results/fade/.
@@ -239,7 +240,7 @@ def edges(a, scale):
         return (ys[0] / scale, (ys[-1] + 1) / scale) if ys else (None, None)
 
     tol = 0.25
-    bar_inset, top_inset = 2.0, 0.0  # sidebar.tsx, FADE_BAR_INSET and FADE_TOP_INSET (T298)
+    bar_inset, top_inset = 2.0, 0.0  # sidebar.tsx, BAR_INSET and TOP_INSET (T298)
     for dark in (False, True):
         tag = "dark" if dark else "light"
         a.inspect.call("appearance", dark=dark)
@@ -263,25 +264,36 @@ def edges(a, scale):
         rows = sorted((n_["bounds"][1] + n_["bounds"][3]) for n_ in walk(t) if n_.get("role") == "treeitem" and str(n_.get("id") or "").startswith("fd-win-sidebar-"))
         last = round(rows[-1] - wy0, 2) if rows else None
         check(f"fade.edges.{tag}.last-row", last is not None and abs(last - bottom) <= tol, {"last row's bottom at the end": last, "panel bottom": bottom})
-        # The first row at rest, and the window without the fade.
+        # The first item row at rest, under its section's title (one row of 28).
+        rh, level = 28.0, 7.0
         scroll_to(a, "fd-win-sidebar-list", 0)
-        scroll_to(a, "fd-win-flat-sidebar-list", 0)
+        scroll_to(a, "fd-win-level-sidebar-list", 0)
         t = a.tree()
-        fy0, _, _ = box(t, "fd-win-flat")
-        fl0, fl1, _ = box(t, "fd-win-flat-sidebar-list")
-        fp0, fp1, _ = box(t, "fd-win-flat-panel")
         first = lambda p, oy: round(sorted(n_["bounds"][1] for n_ in walk(t) if n_.get("role") == "treeitem" and str(n_.get("id") or "").startswith(p))[0] - oy, 2)
-        f_fade, f_flat = first("fd-win-sidebar-", wy0), first("fd-win-flat-sidebar-", fy0)
-        # The first item row, under its section's title (one row): the title starts on the
-        # panel's top line, so the row one row height below it, and 4 above the flat window's.
-        rh = 28.0
-        ok = abs(f_fade - (top + top_inset + rh)) <= 0.01 and abs(f_flat - f_fade - 4) <= 0.01
-        check(f"fade.edges.{tag}.first-row", ok, {"first row, faded and without": [f_fade, f_flat], "want faded": top + top_inset + rh})
-        u0, _ = thumb("fd-win-flat", 150, 300, 0, f"fd-win-flat.{tag}.top")
-        _, u1 = thumb("fd-win-flat", 150, 0, 100000, f"fd-win-flat.{tag}.end")
-        check(f"fade.edges.{tag}.without", abs(fl0 - (fp0 + 4)) <= tol and abs(fl1 - (fy0 + 300)) <= tol,
-              {"list top, bottom": [round(fl0 - fy0, 2), round(fl1 - fy0, 2)], "panel": [round(fp0 - fy0, 2), round(fp1 - fy0, 2)],
-               "thumb top at the top, bottom at the end": [u0, u1]})
+        row = first("fd-win-sidebar-", wy0)
+        check(f"fade.edges.{tag}.first-row", abs(row - (top + top_inset + rh)) <= 0.01, {"first row": row, "want": top + top_inset + rh})
+        # The rows fade: the text's strongest contrast over a row's height of offsets, in the
+        # list's middle and in the 3 points at each end (the full fade is 12% of 262: 31).
+        ends_, mid = [0.0, 0.0], 0.0
+        for y in range(300, 328, 4):
+            scroll_to(a, "fd-win-sidebar-list", y)
+            w, h, px = shot(a, "fd-win", f"fd-win.{tag}.middle")
+            xs, clear = range(int(20 * scale), int(100 * scale)), int(125 * scale)  # the labels, and a column past them
+            ink = lambda y0, y1: max(abs(lum(px[yy][x]) - lum(px[yy][clear])) for yy in range(int(y0 * scale), int(y1 * scale)) for x in xs)
+            lt, lb = ly0 - wy0, ly1 - wy0
+            ends_ = [max(ends_[0], ink(lt, lt + 3)), max(ends_[1], ink(lb - 3, lb))]
+            mid = max(mid, ink(lt + 100, lt + 160))
+        check(f"fade.edges.{tag}.drawn", mid > 100 and max(ends_) <= 0.2 * mid, {"text's contrast at the top, at the bottom": [round(e, 1) for e in ends_], "in the middle": round(mid, 1)})
+        # A first row level with another list's: only the rows move.
+        vy0, _, _ = box(t, "fd-win-level")
+        vl0, vl1, _ = box(t, "fd-win-level-sidebar-list")
+        at = first("fd-win-level-sidebar-", vy0)
+        u0, _ = thumb("fd-win-level", 150, 300, 0, f"fd-win-level.{tag}.top")
+        _, u1 = thumb("fd-win-level", 150, 0, 100000, f"fd-win-level.{tag}.end")
+        ok = abs(at - (row + level)) <= 0.01 and abs(vl0 - vy0 - (ly0 - wy0)) <= tol and abs(vl1 - vy0 - (ly1 - wy0)) <= tol
+        ok = ok and u0 is not None and u1 is not None and abs(u0 - (top + bar_inset)) <= tol and abs(u1 - (bottom - bar_inset)) <= tol
+        check(f"fade.edges.{tag}.level", ok, {"first row": at, "want": row + level, "list top, bottom": [round(vl0 - vy0, 2), round(vl1 - vy0, 2)],
+                                              "thumb top at the top, bottom at the end": [u0, u1]})
     a.inspect.call("appearance", dark=None)
     a.inspect.idle(5)
 
