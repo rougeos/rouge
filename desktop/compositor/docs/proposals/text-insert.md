@@ -72,14 +72,16 @@ the program gets only the plain result.
   compositor knows that there is a picker.
 
 **The keys come this way too, and the picker never gets the keyboard's focus.** The app keeps it (section 5), and the
-picker's surface is told nothing by the ordinary keyboard. The trial did it otherwise, by telling a second client that it
-had the keyboard; that worked, but needs an `enter`, a `leave` and serials made up for it, and it fails when the
-keyboard is with another surface of the same program.
+picker's surface is told nothing by the ordinary keyboard. Both this way and another were tried (section 10). The other
+tells a second client that it has the keyboard: it works, but needs an `enter`, a `leave` and serials made up for it, and
+it fails when the keyboard is with another surface of the same program.
 
 - The compositor does what a client does with keys elsewhere: it repeats a held key, as it does today for the system
   keys, and puts dead keys and Compose together for the search.
-- The framework needs one call that gives a surface a key as if it were typed, and a surface that draws its field as
-  focused without the keyboard. The renderer has the first, for an app's own menus. The second is not tried.
+- The framework needs two small things: a call that gives a surface a key as if it were typed, and to tell the renderer
+  that the surface never takes the keyboard, so that its caret blinks. The renderer has both and is not changed.
+- **The compositor keeps the first keys until the panel is shown.** Sent earlier, they are lost: the field is not there
+  yet (seen).
 - A paste and an input method in the search field do not work this way, nor did they the other way. Both come with input
   methods (T332).
 
@@ -201,8 +203,8 @@ One session at a time, for the one keyboard there is. The compositor alone holds
 | State | Keys go | It goes on when | It ends by itself after |
 | --- | --- | --- | --- |
 | **At rest** | to the app | the opening key is pressed | |
-| **Asking the field**: `enter` is sent | kept | a field answers: `open` is sent, and the kept keys go to the picker | 100 ms: nothing opens |
-| **Waiting for the panel** | to the picker | `shown` | 1 s |
+| **Asking the field**: `enter` is sent | kept | a field answers: `open` is sent | 100 ms: nothing opens |
+| **Waiting for the panel** | kept | `shown`: the kept keys go to the picker | 1 s |
 | **Open** | to the picker | `insert` or `copy` | 1 s with a key unanswered |
 
 **There is one way out**, whatever ends it, in one turn of the loop: the session's number is void, the panel is taken off
@@ -217,9 +219,9 @@ when it can't open is for the design round of section 7.
 **The caret's place** is the one the app gave at the opening, the same that placed the panel. For an app that gave none,
 only a cover over the whole window closes the picker.
 
-**Each press of the key leaves one line in the log**, with its time: that a session opened, or why none did (no window, no
-field that takes it, no answer in time, a held button, no picker). A field that refuses is written as no field, so that the
-log tells nobody where a password was asked for.
+**Each press of the key leaves one line in the log**, with its time: that a session opened, or why none did (no window,
+no field that takes it, no answer in time, a held button, no picker). A field that refuses is written as no field, so
+that the log tells nobody where a password was asked for.
 
 **What closes it, in every state but the first.** A row is as true in the 100 ms of asking as while the panel is up.
 
@@ -399,6 +401,20 @@ GTK 4.22.5, GTK 3.24.52, Qt 6.11.3 (its Widgets), Firefox 162, Chromium 159, Ele
 - As a program of its own the picker held 232 MB, used no processor time in 5 s of rest, and drew its first picture 9 ms
   after it was shown again. This says little of what it adds inside the one program (section 2).
 
+*A field that is given its keys, and never has the keyboard: it works*, and is the way chosen. A panel of ours over an
+app of ours, beside the same panel with the real keyboard.
+
+- Its field is drawn the same to the pixel, with the caret and with a selection. The caret blinks once the renderer is
+  told that the surface never takes the keyboard; without that it is drawn and stands still.
+- Letters, accents put together elsewhere, arrows, Home, End, Backspace, select all, a selection typed over, Return, Tab
+  and Space did what they do from the keyboard. So did a press on a button and in the field. Twelve repeats of a letter,
+  and four letters with Return right behind them, came out right in a panel that was slow.
+- Keys on the real keyboard went to the app meanwhile. It was told of nothing else, and its window stayed active.
+- A letter reached the panel's code in 0.4 ms, as from the keyboard.
+- **Three keys sent as the panel is asked to open:** one to three were lost, 28 times of 28. Sent from its first picture
+  on: none, 24 times of 24. That picture took 6 ms at most, and 21 ms until it was on the screen (drawn on the
+  processor, on a hosted runner).
+
 *Ordinary typing.* Plain letters, Shift, a dead key with a letter and with a space, Compose, AltGr, Backspace, Ctrl+A,
 the caret moved, 35 letters at once, and a key held for 0.9 s; the same keys with nothing offered to compare with.
 
@@ -467,7 +483,9 @@ not looked up.
 
 **Not tried yet, and tried before the part that rests on it is built:**
 
-- Our own framework's apps under the offer, and its field in a surface without the keyboard, given keys by a call.
+- Our own framework's apps under the offer.
+- What a screen reader says of a field that is focused in a surface without the keyboard.
+- The picker's surface beside others of the same program, the launcher's with the keyboard among them (T808).
 - Apps in a sandbox, and Flathub's own copies of GTK and Qt. Qt's other kind of window (Quick).
 - A field that turns into a password while the picker is open, in each toolkit.
 - Web pages that change themselves while the picker is open: whether they send `enable` again and close it.
@@ -481,6 +499,7 @@ not looked up.
 - A notification that slides in beside the caret's place, which leaves the picker open, and one over it, which closes it.
 - A picker that sends a word, two emoji, an old session, a key that was not the choice, and nothing at all; one that never
   shows its panel; one that hangs.
+- Three keys typed as the picker opens: each arrives, in order.
 - Keys right after the choice, in an app that is slow. Keys while the field is asked, and then no field: none arrives.
 - A key held as the picker opens. Shift held at the close, let go after it, then a letter. Caps Lock in the search.
 - An app that has two fields at once, makes its text input late, removes it, or gives its caret numbers of any size.
