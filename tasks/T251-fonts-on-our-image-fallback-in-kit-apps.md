@@ -5,8 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T06:17Z
-waiting: the owner
+updated: 2026-12-23T11:05Z
 preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
 ---
 
@@ -135,6 +134,10 @@ Lean: 1
   - One thing about Pretendard JP: it has 7,138 kanji in their Japanese forms. If it sat in the one order for everyone, Chinese text would draw its shared characters in Japanese forms, and the rest in Noto, in the same line. So it is the step used for Japanese only (chosen by language), with Chinese staying on Noto.
   - Not verified: other toolkits' apps (GTK, web pages) on the image; they pick per character the same way as far as I know, but I drew only with ours.
   - Your call: cut the Latin, or keep the files whole?
+- 2026-12-23T11:04Z owner: - No, cut the files and rename them all.
+  - How does the choice by language works? How do we know if the text is one or the other? We might need to cut the japanese variant if this results in weird behavior.
+- 2026-12-23T11:04Z agent, state: seen
+- 2026-12-23T11:05Z agent, state: reading how our renderer and the image pick a font by language, then I answer
 
 ## Done when
 
@@ -246,3 +249,6 @@ Lean: 1
   - Pretendard JP 1.309: OFL, Reserved Font Name "Pretendard JP"; 13.1 MB; 7,138 Han, 11,172 Hangul, 184 kana; weight 45 to 930.
   - Asked the owner: cut the Latin or keep the files whole (my lean: whole).
 - 2026-12-23T06:17Z Commit 9c2ff1dac on kit/t251-font-compare [skip ci]: the preview registers every font file in its untracked folder, and a hidden entry draws the fallback order (branch scaffolding).
+- 2026-12-23T11:05Z The owner, 2026-12-23T11:04Z, in the thread: "No, cut the files and rename them all. How does the choice by language works? How do we know if the text is one or the other? We might need to cut the japanese variant if this results in weird behavior."
+  - Settled: the Thai, Korean and Japanese files are cut to the characters Inter lacks, and every cut file takes a name of ours.
+  - Open: Pretendard JP. The owner may drop it, depending on how the language of a text is known. Reading how our renderer and the image choose, before answering.

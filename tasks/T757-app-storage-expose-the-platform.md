@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:16Z
+updated: 2026-12-23T11:23Z
 parent: T682
 ---
 
@@ -36,3 +36,9 @@ Please identify the supported Kit path for obtaining each directory. If the exis
   - The OS makes the folders and sets the variables in the same change that leaves cache and tmp out of history.
   - A tool an app starts for its own work keeps the app's folders. Another app is opened through the service manager. The app documentation will say so.
   - Waiting for the desktop coordinator's word on the interface.
+- 2026-12-23T11:20Z The base's design would give each app of the image its three folders by a drop-in of its own; a cache that cannot be kept out of history is absent. That fits the proposed call.
+  - A side effect to settle first: moving XDG_DATA_HOME also moves what libraries read there, the person's Trash and own fonts among them. Told the base's agent, with the apps coordinator reading along.
+- 2026-12-23T11:21Z Two corrections to what I told the base's side, from reading the default-apps branch.
+  - An app opened from an app of the image is its child and would inherit its data and cache folders. TMPDIR is already left out.
+  - Proposed: the base also gives the session's own two values under Flatpak's HOST_XDG_ names, and an opened app gets those back. The variables are not set for Files before that is in.
+- 2026-12-23T11:23Z started

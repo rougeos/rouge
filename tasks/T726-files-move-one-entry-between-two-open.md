@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename (kit agent)
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:38Z
+updated: 2026-12-23T11:15Z
 parent: T641
 ---
 
@@ -33,3 +33,9 @@ This is a reusable file operation within existing access. It does not set Trash 
   - The checks: 11 in Rust and 11 in the package, with 4,000 and 1,000 moves against another writer of the same name, a folder into itself and below, a removed destination, names that are not text, and another volume (/dev/shm, on Linux only).
   - Not covered by any check: two btrfs subvolumes, two mounts of one disk, a real network share, and another volume on a Mac.
 - 2026-12-23T10:38Z The kit coordinator started a hosted run of this branch alone, at 8ec34cacb: run 51311487014, on arm64, x86_64 and macOS. It is the first compile. Nothing is pushed until it has been read.
+- 2026-12-23T11:09Z T690 is on main. The kit coordinator asked for a small correction of it here: a document withdrawn between the look and the open now answers missing, where it said ENOSYS (which means no /proc). It has a check of its own.
+  - Committed in the worktree only. It is pushed after run 51311487014 has been read, and is neither compiled nor run.
+- 2026-12-23T11:15Z Run 51311487014 at 8ec34cacb, read so far: arm64 and macOS are green, x86_64 is still running.
+  - macos.fs passes on a Mac: 30 pass, 0 fail, 2 skipped (names that are not UTF-8, and another volume). A folder into itself answers intoItself there, and a removed destination ENOENT, as expected.
+  - arm64: the 11 checks of the move in Rust pass, the one of another volume included. In the package, 1,000 moves against another writer: 484 moved, 516 found the name taken, none replaced.
+  - Main is merged in the worktree (only this task's files differ from it), with the correction to the open. Not pushed: that waits for the end of the run.

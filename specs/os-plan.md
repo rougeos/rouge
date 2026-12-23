@@ -117,7 +117,7 @@ Answered, and waiting for the owner on T723: the trash. Nothing can be moved to 
 
 From the owner's answers on the review of Omarchy (T607, 2026-12-23), none in the critical path: networks that want a sign-in page first, the base's half (T751); a hardware check anyone can run and crashes that explain themselves (T752); what the last sleep used and a charge limit, beside the battery's history (T379); keys that sign from inside the security chip, for dev environments, with the place for secrets (T402, Q180).
 
-Waiting on the owner: which media player names a sandboxed app may take (T680).
+Decided by the owner on 2026-12-23 (T680, D408) and built: a media player is seen under the names its package declares. It is on `base/player-names`, which holds `base/scope-and-entries` too, so that one full run covers both.
 
 Going back's second stage is on `main` since 2026-12-23 (T265, D185): versions are put in order by number where a rule needs it, so no update moves a machine to an older version under the name it follows, a version stays set aside until a later one runs, and status says what the next restart changes. Left of T265: Settings' warning (the apps' work on `rouge-update status --json`), the report (Q129) and the error signature (Q172 b).
 

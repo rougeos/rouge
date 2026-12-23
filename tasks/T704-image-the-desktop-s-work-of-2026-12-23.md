@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T10:48Z
+updated: 2026-12-23T11:28Z
 ---
 
 ## Goal
@@ -54,3 +54,9 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - B: the stand-in for bwrap is accepted. It stays inside the element, with its reason, and the build now checks that no exported commit holds a bwrap (committed, not pushed: a push would cancel run 51312656938).
   - No trial of this task uses the shared machine's rootless Podman any more.
 - 2026-12-23T10:48Z On D: Podman's code read at the image's release, and why the image should differ from the build machine is written in T657. G11's result decides.
+- 2026-12-23T11:28Z Run 51312656938 read (G7 to G11 and DL1 to DL4 only): the image builds with the pin and the framework's own packaging. G7 to G10 pass, G11 and DL1 to DL4 fail.
+  - A: no color check of the booted desktop fails. The pictures were looked at: Files' and Messages' chrome shows the blur. Tasks' does not: it is one flat #fafafa, because the app paints bg-chrome under the whole window (kit/apps/tasks/src/main.tsx, line 55), and the tint lies over that. For Kit. Pictures kept in build/t704/.
+  - A, a finding: Files' cold start, first commit 125 ms (main 244), first frame 748 ms (main 283). One reading each, and this one had the private /tmp too. The next run has it out, and takes three.
+  - B: the sample's icon passes the export, in the build.
+  - C: DL1 to DL4 fail by a fault of my test: the ordinary app it makes had no export folder, so the setup stopped before anything was published. Fixed. The image does carry the TEST app's own override.
+  - D: left out, reverted; the reason is in T657.

@@ -5,7 +5,7 @@ status: queued
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:02Z
+updated: 2026-12-23T11:01Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
 - [ ] A design, with the choices that are the owner's put to them: the layout of the desktops, the gestures and what each does, what the bar shows
 - [ ] The touchpad library's gestures stage reports swipes and pinches of three and four fingers as they move
 - [ ] Virtual desktops in the compositor, moved between by gesture and by key, checked, landed
+
+## Log
+
+- 2026-12-23T11:01Z The owner, 2026-12-23 (T607): quick switching between window modes (floating, tiling) is wanted, together with several desktops. Whether a mode belongs to one desktop, one monitor or the whole session is part of this design and of T122's (Q167).

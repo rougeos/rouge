@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:21Z
+updated: 2026-12-23T11:23Z
 parent: T524
 ---
 
@@ -40,3 +40,5 @@ Measure repeated folder opens and actual on-disk size. The initial 32 MiB limit 
   - With 5 ms simulated work, the median first thumbnail took 100 ms warm and 69 ms uncached. The complete list took 193 and 382 ms respectively. With zero delay the cache cost 58 ms for the list. Keep the first thumbnail and foreground Quick Look independent of a cache worker starting. Recheck with T681 before picking a production format.
 - 2026-12-23T11:21Z Linux arm64 byte-name trial queued under the shared lock at 11:19:15 UTC. Two minutes elapsed. The command has a bounded deadline at 11:23:05 UTC.
   - The interrupted write check explicitly spawns a child, runs BEGIN and UPDATE and calls process.exit before COMMIT without closing the database. A later worker observed the last valid bytes. This does not simulate power failure or a mid-page write.
+- 2026-12-23T11:23Z The first 230-second Linux lock deadline passed before the fixture started. No byte-name result claimed yet. Keeping a single bounded retry pending while checking account continuity. The interruption trial was a real process exit before commit.
+- 2026-12-23T11:23Z Reviewed the setup, capacity measurements and interruption check. The fixtures use four-byte seeds and generated pixels, with native macOS opens. The interruption covered process exit before commit only. Asked that the reproduction report its own rerun data.

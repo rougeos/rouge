@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:21Z
+updated: 2026-12-23T11:26Z
 parent: T524
 ---
 
@@ -42,3 +42,7 @@ Use generated content and a controlled Kit call until T681 exists. Keep thumbnai
 - 2026-12-23T11:21Z Combined test on macOS arm64 passed with the actual startFiles session, browser state, Open and Save requests, selected-item hook, source and shared visiblePictures queues. Browser and Open document slots were held for 181 ms. All 24 browser steps and two Save document reads finished before either slot was released. Median foreground open 0.60 ms, slowest 18.10 ms.
   - At step 12, cancelling Open during an unfinished read left Save’s item, saved draft and selection intact. The 24 superseded browser opens and cancelled Open yielded AbortError. All 55 handles closed once, two late results released once each, and only the newest browser and Save requests entered next.
   - One controlled Linux run entered the shared queue at 11:21:23 UTC with a 640s bound. No UI, native decoder, persistent cache or workflow.
+- 2026-12-23T11:24Z After three minutes the single Linux check is still waiting for a shared slot. The lock has no numbered queue. A 640s timeout covers the wait and test together, ending at 11:32:03 UTC. No duplicate requested.
+- 2026-12-23T11:24Z Kit T757 provides an optional app-specific cache path. The T758 trial remains isolated until the platform supplies an excluded directory. Keep Quick Look independent of the cache worker and skip cache use if unavailable.
+- 2026-12-23T11:25Z Kit pushed the new picture reader on kit/t681-pictures at 35738c8dd. Use it in the production path with a controlled test reader. Cover noRoom separately from a damaged file. Keep the existing thumbnail formats, two background slots and cancellation checks.
+- 2026-12-23T11:26Z Kit T681 is available at 35738c8dd. Signed local merge 1d35c5175 contains its exact 15 paths on main 78b004ab1. Replacing the provisional picture contract. A direct Node import reaches Kit React’s TypeScript parameter properties. Keeping the generic queue independent and bundling the production adapter for its test with the same setup as Kit.

@@ -173,10 +173,6 @@ impl GlobalDispatch2<RougeWindowShapeManagerV1, Comp> for ShapeManagerGlobal {
     fn bind(&self, _: &mut Comp, _: &DisplayHandle, _: &Client, res: New<RougeWindowShapeManagerV1>, init: &mut DataInit<'_, Comp>) {
         init.init(res, ShapeManagerData);
     }
-
-    fn can_view(&self, _: &Client) -> bool {
-        true
-    }
 }
 
 /// One line for a protocol error, naming the client.

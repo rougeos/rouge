@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:22Z
+updated: 2026-12-23T11:10Z
 waiting: the owner
 preview: canvas kit/t448-preview: Window resize areas: try and tune
 ---
@@ -48,6 +48,15 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
   - Then move the sliders and drag again; Reset to the Defaults goes back.
   - The pointer and cursors are the Mac's; a real trackpad on the laptop is not represented. The last box gives the values in the compositor's own form.
   - Your turn: are the areas right as they are (the defaults are what the compositor ships today), or which values do you want?
+- 2026-12-23T11:07Z owner: Why do the corners have that little extrusion in the middle?
+- 2026-12-23T11:07Z agent, state: seen
+- 2026-12-23T11:07Z agent, state: looking at the corner's tip, an answer in a few minutes
+- 2026-12-23T11:10Z agent, iteration 2: Those are the tips of the window's square corners, and the rule adds them on purpose. You can now switch them off to compare.
+  - Why they are there: the area reaches 4 pt out from the curve, but the corner of the window's rectangle is 6.9 pt out. The rule adds that tip so that, with a window in the very corner of the screen, a pointer pushed all the way into that corner can still resize it.
+  - To compare: with Show Areas on, turn off Square Corner Tips, near the bottom of the panel. The orange then follows the curve all the way round, and the cursor and the drag follow it too.
+  - What you lose without them: in that one case, the pointer has to come back about 2 pt from the screen's corner.
+  - I would remove them. It is a small change to the compositor's rule, not one of the slider values.
+  - Your turn: tips on or off? And are the other values right as they are?
 
 ## Done when
 
@@ -193,3 +202,8 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
   - A real pointer drag in the headless session from each of the eight areas moved exactly the edges the area names, by the pointer's travel.
   - A press 5 pt outside the top, bottom and right edges moved nothing; a drag of the bar moved the window and resized nothing.
 - 2026-12-23T06:22Z Preview round: back after a pause; the owner has not yet answered iteration 1 (posted 05:30Z). Waiting on the thread again.
+- 2026-12-23T11:10Z Preview iteration 2 posted (branch head 815fbad9), answering the owner's question in the thread.
+  - Owner, 2026-12-23T11:07Z: "Why do the corners have that little extrusion in the middle?"
+  - It is the notch's tip: the rule takes the whole notch up to the rectangle's corner, 6.9 pt from the curve at radius 18, past the band's 4, so that a window in the screen's corner can be taken there.
+  - The entry has a switch, Square Corner Tips, on as in the compositor; off, the corner's area ends 4 pt from the curve all round. The port of the rule is unchanged; node tests 59 of 59.
+  - Nothing is settled yet; waiting on the owner.
