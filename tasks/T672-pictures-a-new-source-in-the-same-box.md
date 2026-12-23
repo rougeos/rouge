@@ -1,11 +1,11 @@
 ---
 id: T672
 title: Pictures: a new source in the same box keeps showing the old picture
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:28Z
+updated: 2026-12-23T08:30Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Any app that shows another picture in the same place has this fault, from a file
 
 ## Done when
 
-- [ ] A check swaps the source of a mounted picture in a box that keeps its size, from a file and from bytes, reads the pixels, and fails without the fix; The same check covers a picture replaced by a new element with the same test id and the same box; The fix is on main, and the apps side is told
+- [x] A check swaps the source of a mounted picture in a box that keeps its size, from a file and from bytes, reads the pixels, and fails without the fix; The same check covers a picture replaced by a new element with the same test id and the same box; The fix is on main, and the apps side is told
 
 ## Log
 
@@ -43,3 +43,12 @@ Any app that shows another picture in the same place has this fault, from a file
   - Main is merged in and pushed; the head is ready for the coordinator's run. The entry is in kit/docs/changes.md.
 - 2026-12-23T07:28Z checked: A check swaps the source of a mounted picture in a box that keeps its size, from a file and from bytes, reads the pixels, and fails without the fix; The same check covers a picture replaced by a new element with the same test id and the same box; The fix is on main, and the apps side is told
 - 2026-12-23T07:28Z unchecked: A check swaps the source of a mounted picture in a box that keeps its size, from a file and from bytes, reads the pixels, and fails without the fix; The same check covers a picture replaced by a new element with the same test id and the same box; The fix is on main, and the apps side is told
+- 2026-12-23T08:14Z The full run on 06b5d4413 (51276292241) passed: arm64, x86_64 and macOS. Ready to land.
+- 2026-12-23T08:30Z checked: A check swaps the source of a mounted picture in a box that keeps its size, from a file and from bytes, reads the pixels, and fails without the fix; The same check covers a picture replaced by a new element with the same test id and the same box; The fix is on main, and the apps side is told
+- 2026-12-23T08:30Z done
+
+## Result
+
+A picture whose source changes in a box that keeps its size now shows the new picture, from a file and from bytes. So does a new element that takes the old one's place.
+
+The checks read the pixels. Without the fix, five of them fail; with it, all pass on both architectures (run 51276292241). On main at 44b75403; the apps side is told.

@@ -14,19 +14,24 @@ import { Row } from "./row.tsx";
 // Constants.
 //
 
+/** A name with nowhere to break. */
+const UNBROKEN = `${"Lighthouse_".repeat(21)}Dawn.jpg`;
+
 /** The names: each caption, the id its row's elements start with, and the name itself. */
 const NAMES = [
   { title: "Short", id: "short", name: "Dawn.jpg" },
   { title: "With spaces", id: "spaced", name: `${"Lighthouse ".repeat(12)}Dawn.jpg` },
-  { title: "Nowhere to break", id: "unbroken", name: `${"Lighthouse_".repeat(21)}Dawn.jpg` },
+  { title: "Nowhere to break", id: "unbroken", name: UNBROKEN },
   { title: "Accents, each its own code point", id: "accents", name: `${"Cre\u0300me_bru\u0302le\u0301e_".repeat(14)}Dawn.jpg` },
 ] as const;
 
+/** A family, one emoji joined from three. */
+const FAMILY = "\u{1F469}\u200D\u{1F469}\u200D\u{1F467}";
+
 /** Two spellings of one text, for the check that a line never breaks inside a character: they are
  *  drawn the same only if no accent leaves its letter and no joined emoji comes apart. The accents
- *  are composed letters, then letters and marks. The emoji (a family, three joined) have a place
+ *  are composed letters, then letters and marks. The emoji have a place
  *  to break between them, then none (a word joiner), so that only the break inside a word is left. */
-const FAMILY = "\u{1F469}\u200D\u{1F469}\u200D\u{1F467}";
 const SPELLINGS = [
   { id: "accents", plain: "Cr\u00E8me_br\u00FBl\u00E9e_".repeat(8), other: "Cre\u0300me_bru\u0302le\u0301e_".repeat(8) },
   { id: "family", plain: Array(16).fill(FAMILY).join("\u200B"), other: Array(16).fill(FAMILY).join("\u2060") },
@@ -79,6 +84,15 @@ const Explanation = tiwi.text`
   whitespace-normal
 `;
 
+const Name = tiwi.text`
+  font-medium
+  text-primary
+`;
+
+const Clamped = tiwi(Explanation)`
+  line-clamp-2
+`;
+
 const Pairs = tiwi(Row)`
   items-start
   gap-12
@@ -121,6 +135,28 @@ export const LongNames = entry("Text: long names", () => (
           </Message>
         </Case>
       ))}
+      <Case>
+        <Caption>Nowhere to break, a styled run</Caption>
+        <Message testID="run-row">
+          <Icon icon={icons.info} />
+          <Words>
+            <Title>No app available</Title>
+            <Explanation testID="run-text">No installed app can open <Name>{UNBROKEN}</Name>.</Explanation>
+          </Words>
+          <Button size="small" testID="run-button" onPress={() => {}}>Dismiss</Button>
+        </Message>
+      </Case>
+      <Case>
+        <Caption>Nowhere to break, two lines at most</Caption>
+        <Message testID="clamped-row">
+          <Icon icon={icons.info} />
+          <Words>
+            <Title>No app available</Title>
+            <Clamped testID="clamped-text">{`No installed app can open “${UNBROKEN}”.`}</Clamped>
+          </Words>
+          <Button size="small" testID="clamped-button" onPress={() => {}}>Dismiss</Button>
+        </Message>
+      </Case>
     </Stage>
   </Preview>
 ), { group: "Components/Text", size: "content" });

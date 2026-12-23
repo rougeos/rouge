@@ -1,7 +1,8 @@
 // A name longer than its line (src/text.canvas.tsx), in light and dark:
 //   - beside a button, from "Text: long names": the text stays in its box, so nothing is drawn
-//     between it and the button, nor after the button, for a name with nowhere to break as for a
-//     short one; a name with spaces still wraps between its words, a short one takes one line;
+//     between it and the button, nor after the button, for a name with nowhere to break (in plain
+//     text, as a styled run, in two lines at most) as for a short one; a name with spaces still
+//     wraps between its words, a short one takes one line;
 //   - inside a word a line breaks between characters, never inside one, from "Text: long names,
 //     two spellings": accents as marks are drawn as the composed letters are, and joined emoji
 //     with no place to break between them as those with one, at three widths;
@@ -57,9 +58,10 @@ const line = boxOf("short-text")[3];
 const lines = (id) => Math.round(boxOf(id)[3] / line);
 check("short-one-line", line > 10 && line < 30, `${line} pt tall`);
 check("spaces-wrap-between-words", lines("spaced-text") === 4, `${lines("spaced-text")} lines`);
-for (const id of ["unbroken", "accents"]) {
-  check(`${id}.takes-more-lines`, lines(`${id}-text`) > 3, `${lines(`${id}-text`)} lines`);
-  check(`${id}.whole-for-a-screen-reader`, /Dawn\.jpg”\.$/.test(names.nodes[`${id}-text`].label ?? ""), names.nodes[`${id}-text`].label?.length);
+check("clamped.two-lines", lines("clamped-text") === 2, `${lines("clamped-text")} lines`);
+for (const id of ["unbroken", "accents", "run", "clamped"]) {
+  if (id !== "clamped") { check(`${id}.takes-more-lines`, lines(`${id}-text`) > 3, `${lines(`${id}-text`)} lines`); }
+  check(`${id}.whole-for-a-screen-reader`, /Dawn\.jpg”?\.$/.test(names.nodes[`${id}-text`].label ?? ""), names.nodes[`${id}-text`].label?.length);
 }
 
 /** Where each line of the text in the box starts and ends, in points from the box's start. */
@@ -75,7 +77,7 @@ function ends(pic, box, tall) {
 const LEEWAY = 1.5; // points: a letter with a mark may be a hair wider than the composed one
 for (const appearance of ["light", "dark"]) {
   const pic = readPng(join(dir, `${names.slug}.${appearance}.png`), scale);
-  for (const id of ["short", "spaced", "unbroken", "accents"]) {
+  for (const id of ["short", "spaced", "unbroken", "accents", "run", "clamped"]) {
     const row = boxOf(`${id}-row`), text = boxOf(`${id}-text`), button = boxOf(`${id}-button`);
     const between = [text[0] + text[2] + 1, row[1], button[0] - text[0] - text[2] - 2, row[3]];
     const after = [button[0] + button[2] + 1, row[1] + 12, row[0] + row[2] - button[0] - button[2] - 2, row[3] - 24];

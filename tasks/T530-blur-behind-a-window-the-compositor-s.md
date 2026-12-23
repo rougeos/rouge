@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T07:22Z
+updated: 2026-12-23T08:28Z
 ---
 
 ## Goal
@@ -416,3 +416,19 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - What an app forgets to paint: our background is painted beside the material's rectangles, read from the layout before the frame is painted; left out only in a frame where the material moves; nothing is declared opaque that was not painted.
   - New cases: every frame of a window being opened, and a window that marks a panel and paints nothing else.
   - The first job was stopped while it waited (its commit is replaced); job 20261223-072211-9000 takes its place, at the end of the line.
+- 2026-12-23T08:04Z Job 20261223-072211-9000 (kit/t530-chrome-ground at b59e0c98a): the chrome now shows the blur, one fault left.
+  - Unit cases 4 of 4. The material check three times: 43 pass, 2 fail each time, the same two: resized-no-stale at scale 1 and 2.
+  - The new cases pass at both scales (light and dark over two known colors, repainted, the first frame, a panel that jumps, a panel alone).
+  - The control, main's backend under the new check: 35 pass, 10 fail, as wanted.
+  - The fault: on a resize the new strip shows the tint over a backdrop that is not blurred, for one frame. Likely cause, not yet confirmed: the new rectangle is told one commit after the resized frame; our opaque background hid that before.
+- 2026-12-23T08:09Z The resize's flash: cause confirmed in the code, fixed in a90f02d5a on kit/t530-chrome-ground (signed, [skip ci]), not yet run.
+  - Cause: the resized content and the new rectangle were not in the same commit. The rectangle was told after the frame was drawn, so it went with the next one.
+  - Fix: the rectangle is told before the frame is painted, from its layout, on every frame. An element that moves on a curve is still told one frame late.
+  - The same commit matches our shape and material objects to a window by address and by the surface being alive, for an app whose window is closed and opened again.
+  - Job 20261223-080934-74d5 runs the check three times, then twice with the backend as it was before, and measures what the extra layout read costs a resize.
+- 2026-12-23T08:28Z Job 20261223-080934-74d5 (a90f02d5a), exit 1: the resize's flash is gone; two faults left, both in the test code.
+  - With the fix, three runs: 49 pass, 1 fail each. resized-no-stale passes at both scales, and no rectangle is told late through an opening, a resize and a jump.
+  - The control, the backend before, twice: 43 pass, 7 fail, resized-no-stale among them at both scales.
+  - The one failure with the fix is the new case of a window opened again: it stopped on a folder that already existed, so it has judged nothing.
+  - The resize's cost was not measured (an inspect request that does not exist), and that stopped the two scenes of Files at scale 1 before their pictures.
+- 2026-12-23T08:28Z Both test faults fixed in 3030d1f2c (signed, [skip ci]); job 20261223-082814-af97 runs the same list again.
