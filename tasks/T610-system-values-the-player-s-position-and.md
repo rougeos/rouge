@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:33Z
+updated: 2026-12-23T03:34Z
 ---
 
 ## Goal
@@ -24,3 +24,12 @@ A player with no length (a stream) or that does not answer for its position give
 - [ ] The helper gives length and position so; the stand-in player can seek, stream and lie; checks for each, 0 wakeups at rest kept
 - [ ] The package's source and README have the fields, with an example that advances the position in the app
 - [ ] changes.md has its entry, and the apps' coordinator is told
+
+## Log
+
+- 2026-12-23T03:34Z The short design is sent to the coordinator, and the field names are agreed with t194-overlays:
+  - length: seconds or null.
+  - position: {seconds, rate}, seconds as of the line's writing and rate 0 when not moving. In the package it becomes {seconds, rate, at}, where at is the app's performance.now() stamped as the line arrives, so no clock crosses processes.
+  - Position is read at the first read, at a track change, a state change and a rate change. A Seeked signal is taken without a read.
+  - At most one Position read in flight per player, and a seek storm is held to ten lines a second.
+  - The stand-in learns to seek, to stream and to lie.

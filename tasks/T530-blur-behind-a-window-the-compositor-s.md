@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:32Z
+updated: 2026-12-23T03:34Z
 ---
 
 ## Goal
@@ -338,3 +338,8 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Next: the framework's half (the window prop and the style variant), on the renderer fork's new pin, which holds the opaque-region patch the coordinator read and pushed.
 - 2026-12-23T03:32Z checked: A written design: the request a window makes, existing Wayland protocols considered, the cost measured on both renderers, what a machine without a gpu shows
 - 2026-12-23T03:32Z checked: Built and checked in the compositor's workflow, with both outside readers on anything a client can newly ask
+- 2026-12-23T03:34Z App half, job 20261223-032526-a195 (c02bc5d92, pin-2026-12-23a): built; the compositor's materials step 114 passed, 0 failed; backend unit cases 24 passed.
+  - clippy exit 101, all five findings in kit-core files the half does not touch (paragraph.rs, picture.rs, style/values.rs, template.rs), under the remote's newer toolchain; the job now lints backend-rune alone (--no-deps).
+  - material: 8 failures, all the check's own. drawn read the stats key seen, which the cut replaced by admitted. divided occludes asked for seen 0, which the cut's one-rectangle cover rule never gives a window behind another (a window's opaque region leaves its corners out). jump: the panel lay over the divided frame's opaque surface, so it showed the frame (white), and the frame count was read as a number from what is a frame log.
+  - Merged origin/main (the compositor half, 3cc024bd) into the app half: 9e428c25a. Fixes in 97895deac: drawn reads admitted; divided checks the window behind costs no blur while hidden; jump has its own root with the panel beside opaque parts; changes.md entry under 2026-12-23. The app half changes no file under desktop/.
+  - Job 20261223-033425-39e9 on 97895deac.
