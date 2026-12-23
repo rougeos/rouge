@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T13:24Z
+updated: 2026-12-23T13:33Z
 ---
 
 ## Goal
@@ -77,3 +77,8 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
   - Five time bounds with other programs busy on the machine. The one on binds passed twice since. The four on frame time failed again; six server-framed windows are being measured on the unchanged build, main alone and the merged one in turn, before the head is sent.
 - 2026-12-23T13:24Z checked: The corner of a framed window on the cpu painter at 1.25, 1.5 and 1.75 follows the same curve as at 1 and 2, within one device pixel, with and without a material behind it; a picture check for each
 - 2026-12-23T13:24Z checked: The frame's cost on the cpu painter is measured before and after
+- 2026-12-23T13:33Z Two findings by an outside reader on the blur of T530 (blur.rs), older than this change, given to me to judge within T563. Both are right; the fixes are written, not yet built.
+  - A material redrawn in more than 64 pieces was drawn over the box of them all, so also over pixels in front that nobody redraws. Now past 64 the pieces are kept as they came: the library's damage never overlaps (read in its shaper), and a union by rows would only cut them smaller.
+  - A material wholly behind an opaque window was skipped even when a translucent window between the two still read it for its own blur. Now it takes part then, and only then.
+  - Each has a unit test; the second also a picture check in the materials step, which must fail on main's build.
+  - The rest of that reader's findings are T816's; the lines are agreed with its agent.

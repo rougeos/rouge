@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:07Z
+updated: 2026-12-23T13:33Z
 parent: T643
 ---
 
@@ -99,3 +99,6 @@ Please advise on requesting a size for a newly opened document and keeping the w
   - Without it, `lifetime.ours.closes` fails in two runs of two: at each of 8 closes the shape and the material were still there when their window went.
   - The app did not die in those two runs, so the crash itself is not shown again here. This task's own proof run does that.
   - Pushed: `kit/t668-content-size` at 077206e5a, with the fix merged in. Its proof waits for the renderer's pin branch to take it.
+- 2026-12-23T13:33Z Main, with the closed-window fix, and this task's branch are merged into the renderer's pin branch: `kit/t668-pinned-2` at fd797299a.
+  - The types and the plain tests pass. The native part has not compiled since the merge.
+  - The proof job is in the line (20261223-133345-f001); the coordinator has the head for a hosted run on both architectures and macOS.

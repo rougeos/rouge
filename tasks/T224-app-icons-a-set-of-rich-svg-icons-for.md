@@ -5,8 +5,8 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T13:29Z
-preview: page App icons: round 6
+updated: 2026-12-23T13:40Z
+preview: page App icons: round 7
 ---
 
 ## Goal
@@ -256,3 +256,8 @@ About the name Cosmos: Microsoft has a database called Cosmos DB, and there is a
   - Still open: Photos, 'a bit more contrast between background and sky. Maybe blue sky? Or we need a stronger shadow. Let's see options.'
   - Starting round 7: options for Photos, the white Notes with its lines at the firm strength, then the full set with everything chosen.
 - 2026-12-23T13:29Z preview: page App icons: round 6
+- 2026-12-23T13:33Z Round 7 is drawn and its page is ready for the coordinator's look.
+  - Photos: four ways to set the picture apart from its tile. Contrast along the top edge at 64: 1.0 before, 1.0 with a stronger shadow, 1.4 with a pale blue sky, 2.1 with a blue sky (recommended). A fourth has the blue sky in a white border.
+  - Calendar and Notes on white are set again at the strengths the owner chose: Calendar 1.8 (medium), Notes 2.1 (firm), at 64.
+  - Checks: all fourteen of the set pass centering, no overlaps in the seven new drawings, looked at large and at 64, 32 and 16, light and dark.
+- 2026-12-23T13:40Z preview: page App icons: round 7

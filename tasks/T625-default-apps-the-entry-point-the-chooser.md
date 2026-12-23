@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:28Z
+updated: 2026-12-23T13:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -198,3 +198,8 @@ Lean: 1
   - Small: Restart=no is sent, a failure report survives an interrupted send. In words only: what giving a request up promises.
   - Then main is taken in, and one hosted run with Files' f3e504532.
 - 2026-12-23T13:28Z The outside reader's second look is in, 13 findings; the rulings are with the agent. The main one: a canceled start is not proof that the program never ran, so it is told as no answer.
+- 2026-12-23T13:33Z The rulings on the reader's 13 findings are written, on top of main: 3a5e68807, pushed, not compiled or run yet. Job 20261223-133313-ddea is in line.
+  - New for callers: a file in /tmp or /var/tmp is given to no app, refused with the reason temporaryFolder. An app can have a private folder under those names, and the same path is then another file.
+  - A start is said to have failed only when the manager's answer proves it; else noAnswer.
+  - Not held by any check: the ends of three waits and of one interrupted message, which need a process stopped between two system calls.
+  - Waiting on the coordinator: its reading, and the hosted run with Files' branch.

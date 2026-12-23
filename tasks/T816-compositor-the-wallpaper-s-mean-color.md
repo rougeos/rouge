@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:28Z
+updated: 2026-12-23T13:39Z
 parent: T612
 ---
 
@@ -64,3 +64,12 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
 - 2026-12-23T13:17Z checked: The fill is drawn whether the blur is or not: turned off, failed, past its limits, on the processor's painter, for a client that is stopped or dead. Never a hole
 - 2026-12-23T13:17Z checked: The tones in light and dark against the note's numbers
 - 2026-12-23T13:28Z Both outside readers have read it; both ask for repairs in the drawing before it lands. The rulings are with the agent. No second reading: the coordinator reads the repairs.
+- 2026-12-23T13:33Z Both outside readers have read ee4c16781 and both say hold, for the rendering. The coordinator has ruled on each point (#6123); the repairs have begun.
+  - The main ones: a part that is clipped gets false round corners, corners drawn square show outside the window's curve, and what is kept has no total.
+  - Settled by reading: the preparation runs on every way of composing, blur on or off, and a frame owed is asked for with the blur off too.
+- 2026-12-23T13:39Z The repairs are written and pushed (3c077f65f, main merged in); run 51346151799 is going.
+  - A part that is clipped keeps its own round corners and gets none where it is cut, for the fill and the blur.
+  - Where a corner is not cut smooth, the window's curve is drawn in whole pixels, never outside it. It needs no picture, so nothing can make a hole.
+  - What all the fills hold is bounded, and a busy window in front keeps no other waiting.
+  - New checks: a buffer past the screen, corners in steps, eight windows under a new tint with the blur off, an opaque window over them.
+  - Not ours to bound here: how many damage rectangles one client can make every element draw. That is a task of its own, to the coordinator.

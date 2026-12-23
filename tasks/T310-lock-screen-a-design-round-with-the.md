@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T13:06Z
+updated: 2026-12-23T13:33Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -304,6 +304,7 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-23T12:35Z agent, state: the slow part is found: every frame of the move draws the windows behind again from nothing (the blur alone is the smaller half). Trying the renderer's own way of moving one finished drawing; the look stays
 - 2026-12-23T12:45Z agent, state: one rebuild now, about 3 minutes, then the measurements
 - 2026-12-23T13:06Z agent, state: the first try was not faster; the cause is found, one last rebuild now, about 3 minutes, then the measurements
+- 2026-12-23T13:33Z agent, state: built and working, the still pictures are the same as before; the Mac is very busy right now, so the last pictures and times of the move wait a few minutes
 
 ## Done when
 
@@ -452,3 +453,7 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - The renderer gives a leaving element the blur of its fade; an exit without a fade had no blur, was no layer, and was drawn again at every size.
   - Now the move fades as it leaves: `enter-scale-N` and `exit-scale-N`, any whole number from 50 to 110, and `enter-zoom-N` without a fade. A trial with a fixed size, off screen at a load of 90: locking 43.8 to 32.2 ms a frame, sign-in 48.1 to 39.0.
   - The second native build, approved by the coordinator, runs now.
+- 2026-12-23T13:33Z Sign-in and locking as one drawing, in the real files, not committed yet.
+  - Pictures at rest and held, old against new: identical in the 6 entries it could touch, and at both ends of the live entry's moves (only the caret's blink differs).
+  - Found on the way: removed too early, the desktop gave the keyboard focus to another control instead of the password field. It now leaves once the lock screen's interface has been drawn; the field has the focus about 0.2 s after locking begins (1.4 s before).
+  - The pictures of the middle of the move and the last frame times wait for the Mac: its load is about 200.
