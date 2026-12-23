@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:19Z
+updated: 2026-12-23T15:39Z
 ---
 
 ## Goal
@@ -266,3 +266,6 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - The one that failed is an_unreaped_program_holds_the_close_until_it_ends, in its setup: a device node was not there yet. /dev on the build machine is a tmpfs that udev fills afterwards (9 of 40 nodes late, up to 0.25 s); on a booted system the kernel makes them. Now that test with the kernel's own /dev, then the whole suite so
 - 2026-12-23T15:19Z Correction to my entry before this one: a test program's cleanup takes away every home-… mapping made since its test began, another program's too. So my single tests beside a running suite prove nothing; one test program at a time from now on
   - The held sign-out failed again in a suite (59.9 s; 120.7 before; about 16 alone; 30 allowed). I stopped that suite. Now that test on main's code and on the new code in turn, with the disk's speed beside each, in one light job (the slot has a queue). Then the whole suite once more. base/full-mark is committed (c4305925f), not pushed
+- 2026-12-23T15:31Z The held sign-out's test is slow on main's own code too: alone in the slot, its sign-out had not ended 66 s after its limit when the slot's 5 minutes were over (load 21). It writes 3 GiB to a partition mounted sync, and the close waits for what is already on its way to the disk. So a busy disk fails it, not this branch
+  - The whole space suite runs once more, by itself, with device nodes made by the kernel. If it passes I push c4305925f
+- 2026-12-23T15:39Z Waiting for a heavy slot for the last suite since 15:31Z (all three are held)

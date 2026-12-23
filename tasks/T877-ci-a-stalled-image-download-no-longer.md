@@ -5,7 +5,7 @@ status: in-progress
 owner: os-artifacts
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:16Z
+updated: 2026-12-23T15:33Z
 ---
 
 ## Goal
@@ -46,3 +46,6 @@ What is wanted: one small tool of ours in place of the ready-made download step.
 - 2026-12-23T15:16Z All eight base workflows fetch their images and disks with the tool; the reports stay on the ready-made step, with ten minutes at most. The run's plan job runs the self-test.
   - One permission added: the last job of layers-series may read Actions.
   - Main merged, and the full run is pushed with the dev image's rehearsal, so that the job that took 44 minutes is in it.
+- 2026-12-23T15:33Z Bottleneck seen tonight, for the weekly performance review: the owner's Mac had a load of 87 on ten cores at 15:32Z and its swap was nearly full.
+  - Eight short jobs of all areas waited for the one short slot, one of them 11 minutes.
+  - Downloads no longer take a slot. The desktop's short jobs move to hosted runners (T886).

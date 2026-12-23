@@ -5,7 +5,9 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-23T15:18Z
+updated: 2026-12-23T15:46Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -17,6 +19,21 @@ It lists what each panel would need from the base system, with four findings rea
 - BlueZ and geoclue exist in freedesktop-sdk but are not in our image;
 - there is no power-mode service and no input-method daemon in either;
 - nothing in freedesktop-sdk sets an external display's brightness.
+
+## Choice
+
+Which network software do we ship?
+
+Today nobody can join a Wi-Fi network on our image: only an administrator may, and there is nothing to ask them with. A cable works. The network menu, Settings and the first run all wait for this.
+
+NetworkManager is what most Linux desktops use. VPNs that belong to one person, work and school networks, and the sign-in pages of hotels come with it. It adds about 10 MB. One thing has to be ours: a small service that saves networks, because NetworkManager would otherwise show a saved Wi-Fi password to anyone who may add a network.
+
+iwd is a smaller Wi-Fi service, about 2 MB, beside what we already have. It never shows a password. Home networks would work, but we would write VPNs, work networks and sign-in pages ourselves.
+
+I recommend NetworkManager, since you asked for sign-in pages like on macOS. Until you answer I prepare it on a branch and land nothing.
+
+1. NetworkManager, with a small service of ours for the passwords (Recommended)
+2. iwd beside what we have: smaller, and VPNs, work networks and sign-in pages come much later
 
 ## Done when
 
@@ -44,3 +61,13 @@ It lists what each panel would need from the base system, with four findings rea
 - 2026-12-23T15:18Z BlueZ asks no permission at all: its bus policy lets any program on the system bus pair, forget and switch the radio, sandboxed apps apart (they have no system bus).
 - 2026-12-23T15:18Z UPower sets the keyboard's light for whoever asks, with no check of who is in front. That is a second way beside the login service, which rouge-power (T601) counts on as the only one.
 - 2026-12-23T15:18Z Any app that has the network can read the list of nearby Wi-Fi networks from the kernel, without a permission, which gives away the place. The permission ceiling does not stop it; a network of the app's own would (read in the kernel's and Flatpak's source, not tried).
+- 2026-12-23T15:31Z Read on the lab machine by the coordinator with a read-only script: an ordinary account can join no Wi-Fi network. Every networkd action asks for an administrator, wpa_supplicant answers 'access denied', and there is no NetworkManager.
+  - Pairings are confirmed lost at a restart: BlueZ's folder is in memory, and the area's shared folder is empty.
+  - The person at the screen may write the radio switch (/dev/rfkill): systemd's own rule gives it to the front session.
+- 2026-12-23T15:31Z iwd, the other Wi-Fi daemon, never hands a password back over its bus and needs only a bus rule for 'anyone may join'. It has no VPNs, no sign-in page check and no way to add an enterprise network but a file written by root (read in 3.12).
+- 2026-12-23T15:39Z The page is drafted. One short trial in a container (who can read a saved Wi-Fi password) has waited 15 minutes for the shared slot for light jobs; the queue holds four.
+- 2026-12-23T15:44Z Tried in a container with Fedora's NetworkManager 1.56.1: with the polkit rule spec 04 plans, an ordinary account read a Wi-Fi password that root had saved. Without the rule it was refused.
+  - So the rule must not be built as written; the page proposes a small service of ours that alone holds the right and never returns a password.
+- 2026-12-23T15:44Z Sizes: NetworkManager with its two libraries adds 10 MB (freedesktop-sdk's own build), iwd 2 MB, a power-mode service 0.2 MB, geoclue 0.5 MB without its modem parts and 16 MB with them (the last three from Fedora's packages).
+- 2026-12-23T15:44Z The design page is written and ready for the coordinator's review: one line per item, the network stacks compared, the order of work with a test for each step, four questions for the owner.
+- 2026-12-23T15:46Z asked: Which network software do we ship? Today nobody can join a Wi-Fi network on our image: only an administrator may, and there is nothing to ask them with. A cable works. The network menu, Settings and the first run all wait for this. NetworkManager is what most Linux desktops use. VPNs that belong to one person, work and school networks, and the sign-in pages of hotels come with it. It adds about 10 MB. One thing has to be ours: a small service that saves networks, because NetworkManager would otherwise show a saved Wi-Fi password to anyone who may add a network. iwd is a smaller Wi-Fi service, about 2 MB, beside what we already have. It never shows a password. Home networks would work, but we would write VPNs, work networks and sign-in pages ourselves. I recommend NetworkManager, since you asked for sign-in pages like on macOS. Until you answer I prepare it on a branch and land nothing. (1: NetworkManager, with a small service of ours for the passwords (Recommended); 2: iwd beside what we have: smaller, and VPNs, work networks and sign-in pages come much later)

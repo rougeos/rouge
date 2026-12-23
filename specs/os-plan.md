@@ -123,7 +123,14 @@ The way out of a session (T878, since 2026-12-23): one call with which the deskt
 
 The desktop's portal service in the image (T341, with the fonts of T381; branch `base/portal-service`, since 2026-12-23): how an app that is not ours learns light or dark, the accent, the font. The program is the desktop's (T340) and is read by both outside harnesses first. The image gives it its unit, its folder and the tests with a sandboxed app. The file dialogs come later through the same service (T692).
 
-What the menu bar's status items and Settings need from the base (T197, since 2026-12-23): networks first. On today's image a person cannot join a Wi-Fi network at all: only an administrator may, and there is no program of ours to ask. The design weighs which network service we ship, since spec 04 is written for NetworkManager and the image has systemd-networkd with wpa_supplicant. The first run's network step (T863) waits for it. Then Bluetooth, brightness, the battery and the special keys.
+What the menu bar's status items and Settings need from the base (T197, designed 2026-12-23): networks first, because on today's image nobody can join a Wi-Fi network. In this order:
+
+1. Bluetooth pairings survive a restart, and only the login service sets the keyboard's light (T896, in work on `base/bluetooth-pairings`). No answer is needed for it.
+2. NetworkManager takes the place of systemd-networkd, with its saved networks in the machine's area (T897). It is prepared on a branch and does not land before the owner has said which network software we ship (Q400).
+3. A small service of ours, through which any signed-in person saves and forgets a network and which never gives a password back (T898). The first run's network step (T863) needs it.
+4. Power modes for the battery menu (T899). Sign-in pages (T751) and location come later, each with a question to the owner.
+
+The folders of the image's own apps, the second half of T756 (since 2026-12-23): Files and our other apps get `data`, `cache` and `tmp` of their own from the launcher that starts them, as Flatpaks have since that day. Files waits for it (T891). It lands after the desktop's pin (T704), whose opener gives an opened app the person's own folders back.
 
 The picture of the song that plays (T882): the desktop's small program that reads an app's picture file safely needs a socket and a unit of ours, and both outside readings. After the portal service (T341).
 
