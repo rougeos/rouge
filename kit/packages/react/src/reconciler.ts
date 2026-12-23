@@ -7,6 +7,7 @@ import { createContext, createElement, type ReactNode, type RefObject } from "re
 import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { Glyph, ScrollPlace } from "./elements.ts";
+import { answerCutText, askCutText } from "./cutText.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { goesOnAfterErrors } from "./errors.ts";
@@ -849,6 +850,7 @@ function handle(m: any, traced = false) {
   if (m.t === "windowclosed") return windowClosedByPerson();
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
+  if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setWindowScale(m.scale);
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
@@ -1536,6 +1538,9 @@ export const native = {
   drags: () => request<Record<string, unknown>>({ op: "drags" }),
   rect: (n: HostNode) => request<[number, number, number, number] | null>({ op: "rect", id: n.id }),
   scroll: (n: HostNode) => request<[number, number] | null>({ op: "scroll", id: n.id }),
+  /** The text inside `n` that is drawn cut under the point `at` (window points), as the last
+   *  frame shows it: the whole of it and its rectangle (cutText.ts). For a pointer at rest. */
+  cutText: (n: HostNode, at: readonly [number, number]) => askCutText(n.id, at),
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
    *  draws this update, with no element rendered again (a table's column widths, bound by its

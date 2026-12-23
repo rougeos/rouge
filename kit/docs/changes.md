@@ -29,6 +29,21 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A file's name that does not fit can be cut in its middle, so that its end stays**
+  (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
+  survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".
+  - In a table: `cut: "middle"` on the column. In a list: `titleCut="middle"`.
+  - In any text on one line: the class `truncate-middle`. Under a large icon, over two lines:
+    `line-clamp-2 truncate-middle`.
+  - The whole name stays the accessible name and what is copied. Pass the name as it is; do not
+    shorten it yourself.
+  - Resting the pointer on a name that is cut shows the whole of it in a tooltip. Such a table or
+    list does it by itself. Around content of your own (a grid of icons), put
+    `<CutTextTooltip isEnabled testID="…">`: it covers every cut text in it, and shows nothing for
+    a text that fits.
+  - A dialog's title stays a fixed phrase, cut at its end. The name goes in the description, which
+    wraps, or in a text of your own with the class.
+
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
   - `enter-scale-94` and `exit-scale-106`: any whole number from 50 to 110, in percent, with the
