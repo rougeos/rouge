@@ -8,7 +8,7 @@
   ],
   "counts": {
     "events": 41,
-    "examples": 109,
+    "examples": 110,
     "fields": 277,
     "kinds": 13,
     "listen": 20,
@@ -207,7 +207,7 @@
     ],
     "style::values::Shadow": [[0.0,1.0,2.0,0.0,"#00000040"],[0.0,1.0,2.0,0.0,"#00000040",true]],
     "style::values::TransformOrigin": ["top","bottom","left","right","start","end","center top","50% 0%","top 25%"],
-    "style::values::Transition": ["fade","scale","slide-up","slide-down","slide-left","slide-right","blur","roll-up","roll-down","scale-110","zoom-94"],
+    "style::values::Transition": ["fade","scale","slide-up","slide-down","slide-left","slide-right","push","blur","roll-up","roll-down","scale-110","zoom-94"],
     "style::values::Truncate": [true,false,"ellipsis","fade","middle"]
   },
   "fields": {
