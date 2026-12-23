@@ -1,8 +1,10 @@
 //! Row templates (docs/lists.md): expressions, formats, a node's props per record, and the
 //! records of a template list kept by the tree.
 
+use kit_core::image::{Source, pixels, put_pixels};
 use kit_core::protocol::{Kind, Op, decode_batch};
-use kit_core::template::{Expr, Format, TNode, format};
+use kit_core::style::Length;
+use kit_core::template::{Expr, Format, ListData, TNode, format};
 use kit_core::tree::Tree;
 use serde_json::{Value, json};
 

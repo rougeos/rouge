@@ -1,6 +1,7 @@
 # Images
 
-`Image` draws a picture from a file or from bytes, fitted to its box (task T252). The box comes
+`Image` draws a picture from a file, from bytes or from pixels already decoded, fitted to its box
+(tasks T252 and T642). The box comes
 from its style alone, so nothing moves when the picture arrives or fails; until the picture is
 ready, and when it fails, the element draws what its style draws. Reading and decoding never run
 on the frame's path, and a picture is held at the size it is drawn at, not the file's.
@@ -60,7 +61,7 @@ In Rust the constructor takes the name or says the picture is decorative
 
 | Prop | Values | Meaning |
 | --- | --- | --- |
-| `source` | `{ path }`, `{ bytes }` | A file, or the bytes of one (a `Uint8Array`). |
+| `source` | `{ path }`, `{ bytes }`, `{ pixels }` | A file, the bytes of one (a `Uint8Array`), or a `DecodedImage` ("Decoded pixels", below). |
 | `fit` | `contain` (default), `cover`, `fill`, `none` | Whole, with spare space on two sides; covering the box, the overflow cropped; stretched to the box; at its own size, a pixel a point, cropped by the box. |
 | `align` | `center` (default), `top`, `bottom`, `left`, `right`, `topLeft`, `topRight`, `bottomLeft`, `bottomRight` | Where the picture sits when it does not fill the box (`contain`, `none`), or which part is kept when it is cropped (`cover`, `none`). |
 | `label` or `isDecorative` | a string, or `true` | What the picture shows, for assistive technology; or it says nothing (role none). One of the two, never both: giving neither does not compile. An empty label is warned of. |
@@ -108,6 +109,55 @@ In Rust the constructor takes the name or says the picture is decorative
 - **A file changed on disk** changes nothing: the picture read first stays until no element shows
   that source, and the next element reads the file again.
 
+## Decoded pixels
+
+A file that is not trusted is decoded in a process of its own, confined, and only its pixels come
+back. The app makes a picture of them and gives it to an `Image`, or to a table for a row's icon
+(`TableColumn.picture`):
+
+```tsx
+const made = decodedImage({ width, height, rgba });
+if (made.kind === "decoded") {
+  thumbnails.set(path, made.image);
+}
+
+<Image source={{ pixels: made.image }} label={name} />
+```
+
+- **What it takes.** `rgba` is four bytes a pixel (red, green, blue, alpha), the alpha straight and
+  not premultiplied, the top row first, with nothing between the rows. The colors are **sRGB**: the
+  decoder converts. A color space would come later as a field of `DecodedPixels`, absent meaning
+  sRGB as now.
+- **It is untrusted data, and nothing on this path decodes any format.** The answer is a union:
+  `decoded` with the picture, or the kind of the refusal, so a picture that exists can be drawn.
+  `corrupt`: a side that is zero, negative or no whole number, or a length that is not width × height
+  × 4 (checked arithmetic). `tooLarge`: a side over 8192 pixels, more than 128 MiB, or more than
+  256 MiB with every other picture the process holds this way. A refused picture leaves nothing
+  behind.
+- **One copy.** `decodedImage` copies the pixels once, to the native module, where the renderer shares
+  them. The app's array is not kept: let it go, or write the next picture into it, which changes no
+  picture made before. An element or a record names the picture by a number, so nothing of its
+  pixels crosses again at a render.
+- **How long they live.** While something holds them: the `DecodedImage`, an element or a row that
+  shows it, a batch on its way. The JavaScript engine is told their size, so it collects dropped
+  pictures as the memory they are and not as the small objects it sees. It still collects when it
+  chooses, so a viewer that goes from one large picture to the next calls `release()` on the one it
+  leaves. A thumbnail does not need it.
+- **`release()`** lets go at once. What shows the picture keeps it until its next render, so it may
+  be called in the handler that sets the next picture, with no empty frame between. Given to an
+  element or a row after that, it draws nothing: an `Image` its box alone, with `notFound` to
+  `onError`; a table's row its icon. A development build says so once on standard error.
+- **Drawn by the frame that is given them.** There is no loading state, so a picture that arrives
+  replaces what stood there with no frame of neither.
+- **The size to ask for** is the size drawn: the box in points times the display's scale. A larger
+  picture is scaled down by the GPU from its full size with no smaller levels, which costs its whole
+  memory and is less even than a decode at the right size; a much larger one shimmers.
+- **A new picture is a new object.** The object is what an element and a table compare. Give the same
+  one for the same picture (keep it, do not make it at each render) and nothing is sent; give another
+  under the same row and that row alone is sent again, and the first one's pixels go with it.
+
+COPIES_TABLE
+
 ## Formats
 
 PNG (and APNG's first frame), JPEG, WebP and SVG, and also GIF, BMP and ICO: all decoded by what
@@ -141,7 +191,14 @@ settle timer started (`docs/environment.md`).
 
 - `crates/core` (`cargo test -p kit-core`): the prop and its defaults, every alignment, the size a
   picture is held at and when a resize decodes again, the bytes kept and dropped, the warnings,
-  the kind of a failure from what was found, and the signatures of the formats we decode.
+  the kind of a failure from what was found, and the signatures of the formats we decode; for
+  decoded pixels, every size and length that is refused, the bounds, one copy held while a batch, an
+  element or a record has it, and the shape fitted in a box.
+- `packages/react/test/decodedImage.test.mjs`: what an `image` prop, a record and a template carry of
+  a decoded picture, refused and released ones.
+- `packages/components/test/decoded_pixels.py`, the part `decoded-pixels`: the fits, the array
+  written over, the release, what a page of 2000 by 3000 costs, and 200 pictures of 4 MiB dropped
+  with no release. `table_pictures.py`, the part `table-pictures`: pictures in a table's rows.
 - `packages/components/test/images.py`, the behaviour part `images` (second shard), under sway:
   cover crops the sides, contain letterboxes, cover aligned left keeps the left end, a missing
   file draws the box alone and says why, each failure's kind (a missing file, a corrupt one,
