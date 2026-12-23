@@ -105,7 +105,12 @@ config:
       grep -qx 'CONFIG_NVME_APPLE=y' "${cfg}"
       grep -qx 'CONFIG_PCIE_APPLE=y' "${cfg}"
       grep -qx 'CONFIG_DRM_APPLE=m' "${cfg}"
+      grep -qx 'CONFIG_DRM_ADP=m' "${cfg}"
+      grep -qx 'CONFIG_DRM_PANEL_SUMMIT=m' "${cfg}"
       grep -qx 'CONFIG_DRM_ASAHI=m' "${cfg}"
+      grep -qx 'CONFIG_TIGON3=m' "${cfg}"
+      grep -qx 'CONFIG_AQTION=m' "${cfg}"
+      grep -qx 'CONFIG_USB_UAS=m' "${cfg}"
       grep -qx 'CONFIG_APPLE_SEP=m' "${cfg}"
       grep -qx 'CONFIG_APPLE_AOP=y' "${cfg}"
       for pruned in ARCH_QCOM ARCH_ROCKCHIP ARCH_TEGRA ARCH_MEDIATEK ARCH_EXYNOS \

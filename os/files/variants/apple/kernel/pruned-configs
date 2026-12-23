@@ -3,9 +3,12 @@
 # Disabled in arch/arm64/configs/defconfig before `make defconfig` and skipped
 # (and removed from expected-configs) by the config-utils.sh wrapper during
 # freedesktop-sdk's fdsdk-config.sh. Keeps 100% of Apple Silicon (M1-M5),
-# QEMU virt/virtio/EFI/ACPI, USB/HID/BT/Wi-Fi, USB-Ethernet, Broadcom/Intel/
-# Realtek Ethernet, storage/fs/crypto/netfilter, and all options required by
-# os/tools/kernel-required-options and os/files/variants/apple/initramfs-required.
+# QEMU virt/virtio/EFI/ACPI, USB/UAS/HID/BT/Wi-Fi, built-in Mac Ethernet
+# (Broadcom TIGON3, Aquantia AQTION), pluggable Thunderbolt/PCIe 10-100 GbE
+# NICs (Intel IXGBE/I40E/ICE, Mellanox MLX4/MLX5) and FireWire/RME audio
+# interfaces, Realtek/USB Ethernet, storage/fs/crypto/netfilter, and all
+# options required by os/tools/kernel-required-options and
+# os/files/variants/apple/initramfs-required.
 
 # Non-Apple arm64 SoC platforms (all arch/arm64/Kconfig.platforms except ARCH_APPLE).
 # Disabling these prunes the 40 non-Apple vendor DTB trees and SoC-gated drivers.
@@ -158,8 +161,9 @@ DRM_TOSHIBA_TC358767
 DRM_TOSHIBA_TC358768
 DRM_ACCEL_ARM_ETHOSU
 
-# Non-Apple ASoC, SOF, SoundWire, HDA smart-amp codecs, and legacy PCI/FireWire audio
-# (keep SOUND, SND, SND_SOC, Apple macaudio/MCA/AOP/codecs, SND_USB_AUDIO, SND_VIRTIO, SND_HDA_INTEL/GENERIC)
+# Non-Apple ASoC, SOF, SoundWire, HDA smart-amp codecs, and legacy PCI audio
+# (keep SOUND, SND, SND_SOC, Apple macaudio/MCA/AOP/codecs, SND_USB_AUDIO,
+# SND_VIRTIO, SND_HDA_INTEL/GENERIC, SND_FIREWIRE, and RME HDSP/HDSPM)
 SND_SOC_AMD_ACP
 SND_SOC_SOF_TOPLEVEL
 SND_SOC_SOF_PCI
@@ -193,7 +197,6 @@ SND_SOC_LPASS_TX_MACRO
 SND_SOC_LPASS_VA_MACRO
 SND_SOC_LPASS_WSA_MACRO
 SND_SOC_MAX98090
-SND_SOC_MAX98357A
 SND_SOC_MSM8916_WCD_ANALOG
 SND_SOC_MSM8916_WCD_DIGITAL
 SND_SOC_NAU8822
@@ -234,16 +237,6 @@ SND_HDA_CODEC_REALTEK
 SND_HDA_CODEC_SI3054
 SND_HDA_CODEC_SIGMATEL
 SND_HDA_CODEC_VIA
-SND_FIREWIRE
-SND_FIREFACE
-SND_FIREWIRE_DIGI00X
-SND_FIREWIRE_MOTU
-SND_FIREWIRE_TASCAM
-SND_FIREWORKS
-SND_BEBOB
-SND_DICE
-SND_ISIGHT
-SND_OXFW
 SND_AC97_POWER_SAVE
 SND_CS46XX_NEW_DSP
 SND_ES1968_INPUT
@@ -277,8 +270,6 @@ SND_ES1968
 SND_FM801
 SND_GINA20
 SND_GINA24
-SND_HDSP
-SND_HDSPM
 SND_ICE1712
 SND_ICE1724
 SND_INDIGO
@@ -317,7 +308,9 @@ SND_VIRTUOSO
 SND_VX222
 SND_YMFPCI
 
-# Server and legacy PCI NICs (keep Broadcom, Intel igb/igc/e1000e, Realtek, and USB Ethernet)
+# Server and legacy PCI NICs (keep built-in Broadcom TIGON3 and Aquantia
+# AQTION, pluggable Intel igb/igc/e1000e/ixgbe/i40e/ice and Mellanox mlx4/mlx5,
+# Realtek, and USB Ethernet)
 ENA_ETHERNET
 AMD8111_ETH
 NET_VENDOR_AMD
@@ -336,25 +329,9 @@ BNXT_HWMON
 BNXT_SRIOV
 CNIC
 FEALNX
-I40E
-I40EVF
-ICE
-IGBVF
-IXGBE
-IXGBE_HWMON
-IXGBEVF
 JME
 SKGE
 SKGE_GENESIS
-MLX4_CORE_GEN2
-MLX4_EN
-MLX5_CORE
-MLX5_CORE_EN
-MLX5_CORE_IPOIB
-MLX5_EN_ARFS
-MLX5_EN_RXNFC
-MLX5_MPFS
-MLXFW
 NET_VENDOR_MYRI
 MYRI10GE
 NET_VENDOR_NETRONOME
