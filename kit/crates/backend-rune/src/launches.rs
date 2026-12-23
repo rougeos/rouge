@@ -186,6 +186,8 @@ fn take_token() -> Option<String> {
 /// the call the bus started the app for): asked before the drawing loop runs, the renderer takes
 /// it as it makes the window.
 pub(crate) fn start_window(app: &rune::AppHandle<Host>) {
+    #[cfg(target_os = "linux")]
+    crate::command_token::forget();
     if crate::closing::WINDOW_OPEN.load(Ordering::Relaxed)
         && let Some(t) = take_token()
     {

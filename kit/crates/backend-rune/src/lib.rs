@@ -19,6 +19,8 @@ mod autocorrect;
 mod bus;
 mod busy;
 mod closing;
+#[cfg(target_os = "linux")]
+mod command_token;
 mod content_size;
 mod display_scale;
 mod drags;
