@@ -93,7 +93,9 @@ them):
   the corners' whole curve too, 23 points with radius 18 (a continuous corner runs 1.25 times its
   radius, and the line outside the window a little more; with less room the corner is squashed,
   T622): at scale 2 it is 2 × (59 + 23) × 2 + 1 = 329 pixels. Every radius up to 32 points, the
-  most a window may declare, fits at that scale; at scale 3, up to 20. When there is no piece (none yet,
+  most a window may declare, fits at that scale; at scale 3, up to 20. The painter gives the reach
+  out to a whole pixel, and the compositor places the picture by the pixel from the window's edge,
+  so that the line beside it is sharp at a fractional scale too. When there is no piece (none yet,
   no painter, a piece refused, over the bound) the compositor makes a plain shadow in code, 16
   points out, so a window is never left without one (T329). Until then its limit was 48 points and the active light shadow
   was refused.
