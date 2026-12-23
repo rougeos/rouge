@@ -17,6 +17,14 @@ import { Column } from "./column.tsx";
 import { useDocumentType } from "./document-type.ts";
 
 //
+// Constants.
+//
+
+/** A document opens at its start: a field's caret is at the end of its text otherwise, and the first
+ *  focus (Return in the title, Tab) would scroll a long one to its end. */
+const START = { start: 0, end: 0 } as const;
+
+//
 // Props.
 //
 
@@ -81,6 +89,7 @@ export const DocumentText: FC<DocumentTextProps> = props => {
         value={value}
         placeholder={placeholder}
         spelling={spelling}
+        initialSelection={START}
         autoFocus={shouldAutoFocus}
         testID={testID}
         style={{ size: text.size, lh: text.line }}
