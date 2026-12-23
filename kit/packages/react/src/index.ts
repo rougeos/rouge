@@ -9,6 +9,8 @@ export { ShellSurface } from "./shellSurface.tsx";
 export { Window } from "./window.tsx";
 export type { WindowProps } from "./window.tsx";
 export { Image } from "./image.tsx";
+export { decodedImage } from "./decodedImage.ts";
+export type { DecodedImage, DecodedImageResult, DecodedPixels } from "./decodedImage.ts";
 export { renderPicture, PictureError } from "./picture.ts";
 export type { Picture, PictureSpec, PictureErrorKind } from "./picture.ts";
 export { painter } from "./painter.ts";

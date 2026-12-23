@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:54Z
+updated: 2026-12-23T09:44Z
 ---
 
 ## Goal
@@ -504,3 +504,21 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Remote run 20261223-084652-c8a3 is queued: the part with a module without the fix, then three times with it, then the other menu parts.
   - Also kit/t535-mac-desktop, from main, 335c94a34: in the macOS check the press on the desktop comes last, each path's in an app of its own; what one part could not judge no longer stops the others; the sockets' paths stay short. It compiles; its proof is a hosted macOS run. T624's run 51289986829 in progress has the same arrangement.
 - 2026-12-23T08:54Z The coordinator put the macOS check's commit (335c94a34) in a joint tree, kit/joint-train-1223b at 49e70324d; its full run, on all three platforms, is also this commit's macOS run. Nothing is pushed to kit/t535-mac-desktop until the coordinator has read it.
+- 2026-12-23T09:11Z The reworked macOS check of a press on the desktop fails in two joint runs, 2026-12-23: with the menu drawn inside its window, the press leaves it open. In the popup mode it closes.
+  - The check does not land until it is known whether the menu or the check is at fault. Nothing else of those runs fails on macOS.
+- 2026-12-23T09:16Z The red macOS check, read from the logs, 2026-12-23: the likely cause is the check's own helper, which posts Command-W without letting Command go, so that the press after it is a Command-press.
+  - In 14 other macOS runs the same press brought Finder to the front each time.
+  - The helper is corrected and records what was held; one run proves or refutes it.
+- 2026-12-23T09:16Z The submenu that never opened (kit/t535-overlay-watch, 894eea443), remote run 20261223-084652-c8a3, exit 0.
+  - Without the fix os.surface.submenu-keys fails: the submenu that replaces another on Right never opens. With it: three rounds, 46 PASS each, and menus, menubar and focus-dismiss 72 PASS, 0 FAIL. Not checked on macOS.
+- 2026-12-23T09:16Z os.window.desktop, red on macOS in both joint runs (335c94a34): from the logs the window never lost the keyboard and our app stayed in front, so nothing told the menu to close.
+  - In 16 other runs another app came to the front, 29 lines of 29. Likely cause, not proven: the check's last key before that press is Command-W, whose Command was never let go, and a Command-press does not bring another app forward.
+  - Fix in the check's helper: Command goes down and up as a key, and a posted press carries no modifiers.
+- 2026-12-23T09:16Z A submenu opened by the pointer, then the Right key, opens again: the fix is read and accepted (894eea443), 2026-12-23.
+  - On the build machine the check fails without it and passes three times with it, 46 lines each. It lands with the next joint run, which compiles it on macOS as well.
+- 2026-12-23T09:18Z 7aa89bf9e on kit/t535-mac-desktop: the check's helper lets Command go after a posted chord, a posted press carries no modifiers, and the line of Command-W records what a press would have carried. The helper type-checks (the coordinator's word for that one file); it has not run.
+  - Its one macOS run starts when T624's run 51294537311 has ended.
+- 2026-12-23T09:35Z The one macOS run of kit/t535-mac-desktop (7aa89bf9e) is started: 51299339747. It should show what a press carried after Command-W, and whether os.window.desktop passes with Command let go.
+- 2026-12-23T09:44Z macOS job of run 51299339747 (7aa89bf9e): 24 PASS, 0 FAIL, 0 UNJUDGED in os.mac, 1 KNOWN (T621).
+  - Confirmed: after the posted Command-W a press would have carried Command (20100000), and no longer after its release (20000000). With it let go, os.window.desktop and os.surface.desktop pass and the other app comes to the front. The red line was the check's fault, not the menu's.
+  - Told the coordinator; the head is ready for the next joint run.

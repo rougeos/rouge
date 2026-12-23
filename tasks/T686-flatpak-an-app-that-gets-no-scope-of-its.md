@@ -1,11 +1,11 @@
 ---
 id: T686
 title: Flatpak: an app that gets no scope of its own does not start
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T08:37Z
+updated: 2026-12-23T09:10Z
 ---
 
 ## Goal
@@ -29,3 +29,11 @@ T661's rule for a second start of an app (kit/docs/proposals/second-start.md) re
 ## Log
 
 - 2026-12-23T08:37Z OS coordinator: the desktop coordinator asks for one image test when PrivateTmp is turned on for apps of the image: a Flatpak with no scope of its own and a filtered session bus calls such an app and is refused. There the sandbox is known only by its proxy's process name, xdg-dbus-proxy, and a rename in Flatpak would go unseen without that test
+- 2026-12-23T08:59Z started
+- 2026-12-23T08:59Z Delegated agent: started, on base/scope-and-entries from main. The code is read first.
+- 2026-12-23T09:09Z Read: every start of an app, of a runtime started by itself, of the portal's sub-sandboxes and through the library goes through one function, always with an instance number, so with a scope asked for.
+  - Two others do not: flatpak build asks for one when it can and goes on without; the extra-data script of an install never asks.
+  - The patch is written and compiles against the pinned release: no scope, no start; the process reads its own control group after the manager's job; the wait has an end.
+  - A line for xdg-run/app, or for a path that leads there, is refused by the ceiling's reader.
+- 2026-12-23T09:10Z Pushed to base/scope-and-entries with its tests (F11 in the accounts tests, more lines in F9), the notes and the list of patches; a run with lint and the Flatpak tests is on.
+  - A virtual machine from main's last image is being made for the trial of many starts at once.

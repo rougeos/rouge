@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:52Z
+updated: 2026-12-23T09:21Z
 ---
 
 ## Goal
@@ -48,3 +48,8 @@ Any app or wallpaper with a large gradient pays it, and an older laptop pays mor
   - Found on the way, not touched: stop positions (from-50%, via-45%) given in one variant have no effect when the direction is in another variant, and the build says nothing. The style README promises an error for a class that does nothing.
 - 2026-12-23T08:52Z Waiting for a slot on the build machine: the run is eighth of nine in the line (two run at once). Nothing is compiled on the Mac before it is green.
   - Meanwhile, the "old" pictures for the byte-for-byte comparison are taken with today's module, off-screen: the eight measured cases, the new gradient page at scale 1 and 2, and 80 canvas entries in light and dark (every direction, materials, lock screen, launcher, notifications). All of them come out the same twice.
+- 2026-12-23T09:21Z The Linux run is done, 5 minutes in its slot.
+  - The patched GPU painter draws the same pixels as today's: 0 different of 2.0 million, on the four pages of gpu-pictures, the new gradients page included.
+  - The quad broken on purpose (each edge 1 pixel in instead of out) differs in 10,111 pixels, so the comparison sees that fault.
+  - The new check, gradients on the GPU painter against the CPU painter, fails with the patch AND without it: 1.7 to 1.8% of the pixels differ, at most by 188 of 255. The two painters already draw something on that page differently today. A short run is sending both pictures back to find what.
+  - The type check is clean.

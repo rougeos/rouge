@@ -123,6 +123,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q511 | Should Files keep thumbnails across sign-outs, and should they appear in history or backups? | owner | [Files thumbnails](16-files-app.md#image-thumbnails-on-the-roadmap) (T682) | D507 settles the location. Files app storage has no cache exclusion today. |
 | Q512 | At 100% in Preview, does an image pixel fill one screen pixel or one point? How should a second document and a PDF open? | owner | [Preview](17-first-party-apps.md) (T685, T668) | The owner wants the window to fit the image above its minimum size (T643). At 1× the two units coincide. |
 | Q513 | Should the desktop’s shared portal service handle Open and Save requests to Files so the caller gets an error if Files hangs? | owner | [Files dialogs](16-files-app.md#quick-look-and-native-file-dialogs) (T692, T340, T341) | Files draws the dialogs in its own process (D509). T625 covers access to a confirmed selection separately. |
+| Q514 | Which goal comes next after Files, Quick Look and Preview? | owner | [Apps plan](apps-plan.md#starting-points-from-t387) (T118) | Notes would exercise durable editing. Settings and Onboarding cover first sign-in. The store and Task Manager cover installing and managing apps. |
 
 ## Resolved without a decision
 
