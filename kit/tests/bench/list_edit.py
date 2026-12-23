@@ -5,10 +5,14 @@ headless session (tests/lib/session.sh).
 
     tests/bench/list_edit.py [--against REF] [--notes 50,3000,20000] [--edits 40] [--rounds 3] [--out FILE]
 
-For each edit, in ms: `frame`, from the press sent to the frame encoded with the new title (it holds
-the wait for the display's next frame, up to 16.7); `batch`, from the press sent to the app's batch
-handed over, which is the query, the list and React; `work`, that frame's own update and encoding,
-where the batch's records are drawn. `bytes` is not known here: see list-records.test.mjs.
+For each edit, in ms: `frame`, from the press sent to the frame encoded with the new title (what the
+display then waits for its next refresh is not in it); `batch`, from the press sent to the app's batch
+handed over, which is the query, the list and React; `work`, that frame's own update and encoding. What
+is left between them is the batch read and applied. The records sent are counted elsewhere
+(packages/components/test/list-records.test.mjs).
+
+2026-12-23, a hosted arm64 runner, 4 rounds of 35 edits, medians: 3,000 notes 26.2 ms when every record
+was sent, 11.7 when the one that differs is; 20,000 notes 148.6 and 60.8; 50 notes 5.3 and 3.7.
 """
 import argparse, json, os, random, statistics, subprocess, sys, time
 
