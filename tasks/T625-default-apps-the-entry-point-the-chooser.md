@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:09Z
+updated: 2026-12-23T10:46Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -145,3 +145,7 @@ Lean: 1
   - Six other checks had failed with the fixes taken out only because a failed check left its app for the next ones. Each now clears its own.
   - One limit found in the merge and written in open-file.md: a program that an app with a private /tmp starts would inherit that app's namespaces (T657). No app of the image has a private /tmp today.
   - One remote job queued on the merged head: 20261223-100913-59b4, twelfth in the line.
+- 2026-12-23T10:46Z Remote job 20261223-100913-59b4 on the merged head read: 16 of 17 package tests pass, and each of the five fixes in the native module, taken out alone, is held by its check.
+  - One check fails, the one made stricter today. A program started from a process that closed its own input and output has a pipe as its output, where /dev/null was expected. What holds that number is not known yet: an experiment is queued (20261223-104528-537e). The head is not sent until it is.
+  - Two weaknesses of the tests were found and fixed (91332f66b): a failed one left its image entry for the next, and signals 32 and 33, the C library's own, are ignored in anything started by timeout.
+  - The type check complains on the build machine about main's DecodedImage, read there under two paths. On the Mac the same head has no type error.

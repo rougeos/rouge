@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T10:25Z
+updated: 2026-12-23T10:43Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -99,3 +99,9 @@ Lean: 1
   - A held button is waited for with no menu left; a token ends with the window it was for.
   - Found while checking the coordinator's three questions: a key the seat absorbs (held already on another keyboard) named the focused client for an event it was never sent. Fixed, with a check that failed.
   - The framework's side (a launch held until the app's thread connects, a token's age, the start's token out of the environment) is written; its build and check are running on the Linux machine.
+- 2026-12-23T10:43Z Landing 1, the framework's half is written and checked on the Linux machine (69e9e71c4, not pushed yet).
+  - A launch held until the app's thread connects now brings the window forward once the held events are out.
+  - A launch's token waits ten seconds, then the renderer asks for its own.
+  - The start's own token leaves the process's environment before any of the app's code runs, on whichever thread that is.
+  - The part `launch-token` passes, 7 of 7 lines. Each new rule was then broken on purpose, and its own line failed: `held`, `first` and `start-only`.
+  - The compositor's rules were broken the same way: 15 of 16 were caught. The one that was not (tokens counted whoever made them) has a new line in the activation step, being run now with the whole headless check.

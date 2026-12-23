@@ -1,0 +1,56 @@
+---
+id: T704
+title: Image: the desktop's work of 2026-12-23, its packaging command, and a private /tmp for each app
+status: in-progress
+owner: coordinator
+area: os
+created: 2026-12-23
+updated: 2026-12-23T10:48Z
+---
+
+## Goal
+
+The image and the app-delivery elements take the desktop's work of 2026-12-23, at 4b175fa05 or later.
+
+What it brings: no window is shown before its first content (T590), the blur behind a real app's window (T530), the Projects folder for apps (T689), a program of the image with a private /tmp takes launches (T661), and the desktop's own packaging command, kit-react package (T656).
+
+## Done when
+
+- [ ] The eight refs of the desktop's elements are at 4b175fa05 or later, and the image's checks that look at an app window's color or first frame pass on the new behaviour
+- [ ] The TEST app is packaged by kit-react package; our stand-in and its files are gone
+- [ ] An app of ours that needs no folder does not get ~/user on the TEST image, though every other app does (T701), shown with the TEST app
+- [ ] Each app of the image has a /tmp of its own (T657): Files starts, takes a launch and a second start, opens a Flatpak app and a file, and a program in no scope calling it is refused; or it is written why not
+- [ ] Files' first frame is not later than before by more than 10 percent, measured in the image test
+
+## Log
+
+- 2026-12-23T09:51Z started
+- 2026-12-23T09:51Z Work begins on base/desktop-pin4, from main at e3d10f374, in a fresh worktree. Order: A the pin, B the packaging command, C the TEST app's own override, D the private /tmp, a commit for each. First: how the last pin (T633) was made, and what changed between the two pins.
+- 2026-12-23T09:56Z Pushed to base/desktop-pin4: A, B and C, a commit each. First run names G7 (it records G7 to G10) and DL1.
+  - A, 257a8113f: the eight refs at 4b175fa05. Only the framework's Cargo lock changed (the renderer's fork moved), so one digest is new. Kit now builds menus in a surface of their own by default; the image names its own features and still leaves that out.
+  - B, f7851048e: the TEST app is made by kit-react package; app-files.mjs is gone. Its icon needs the image's SVG loaders at the export, so they are a build dependency of the repository. Not tried here: they are not in the public cache for aarch64 and would have compiled on the Mac.
+  - C, 05d5eb4ca: os/files/flatpak/no-folders.list, with com.rougeos.TestSample on it. The image makes each app listed an override of its own. New test DL4.
+  - D is being read now: what a caller in a user namespace is to our own services, first.
+- 2026-12-23T09:58Z D, the three readings, before anything is built. Read in the code, and tried in the build machine's user manager (systemd 259; the image has 261).
+  - What our own services see of Files. os/peer takes the caller's user from the socket, holds the process by its descriptor and reads its control group's path. All three are the kernel's answers in the service's own view, so a user namespace that maps the person to themselves changes none. The unit's group stays app-com.rougeos.Files.service under the person's slice: Files is still the person's program, with no sandbox. os/peer never reads a caller's root or namespaces. The image test will ask the example service from such a unit.
+  - The other way round, a program with a private /tmp cannot read another process's root. In our code only the framework does that, and T661 changed it.
+  - TMPDIR stays as it is. A path under it means the same file to every program of the person, so an app can hand a temporary file to another program or to the document portal. A path under a private /tmp names nothing outside the app. TMPDIR is also what is kept apart per app under the session's memory folder. The private /tmp then only catches a path written in an app's code.
+  - What a child of Files inherits: the same private /tmp and the same user namespace, where the person is the only user.
+  - Files at this pin starts no program at all, so nothing a person does in it today depends on this.
+  - A nested sandbox (bwrap, which flatpak run uses) starts.
+  - sudo refuses: root's files look like nobody's there. pkexec should fail the same way (not tried).
+  - Rootless containers get one id and not their range: podman says so and goes on with a single mapping. So an app of the image that is a terminal or an editor could not have this setting as it is. None ships today.
+  - A unit started through the person's service manager is outside all of it: the system's /tmp, the ordinary ids. That is the way out for a command that needs the real /tmp.
+  - Seen in the trial: a literal /tmp path was in a folder of the unit's own, mode 700, gone after the stop.
+- 2026-12-23T10:41Z Run 51303258492 stopped at the build of delivery/repo.bst (B). Flatpak's export refuses the sample's icon: 'Format not recognized'. The SVG loaders are there now, so the likely cause is their own sandbox, which cannot start inside the build's; being read. No test ran, so nothing on A or C yet.
+- 2026-12-23T10:45Z The icon (B): found and fixed in a57d40bb6, pushed with D (a commit of its own, the last on the branch); a run with G7 and DL1 is on.
+  - The loader that reads an SVG starts a sandbox of its own. Inside the build's sandbox that one cannot start, and its words are not among those the loader takes for 'not allowed here', so it fails. Reproduced in the build machine with the same loader release (2.1.5), and the words read in a real build there. For the export alone the build now answers in words the loader knows; it then reads the icon without a sandbox of its own, inside the build's.
+  - D, something to weigh: the trial of a private /tmp left the build machine's rootless Podman broken for later commands, until it was put back. Podman's commands share one process that holds their namespaces, made by the first of them, and mine was made inside the private /tmp. So an app of the image that is the first to call Podman could break it for the person's whole session. The image test (G11) now checks this. If it is so on the image, D should wait or have an answer to it.
+  - The build machine: Podman there failed from about 01:57 to 03:00 local time on 2026-12-23 by that trial of mine. Its earlier process is back in use and a build ran after it.
+- 2026-12-23T10:45Z Correction to the last entry: Podman in the build machine failed from about 01:57 to about 02:43 local time, not 03:00.
+- 2026-12-23T10:45Z OS coordinator: ruled for the private /tmp: if a first call of Podman from such an app breaks Podman for the session on the image too, it goes only to apps we name (Files today), never to one that starts the person's commands; the shared setting keeps TMPDIR alone
+- 2026-12-23T10:45Z OS coordinator's ruling, on D, B and trials:
+  - D: if Podman breaks on the image when an app with a private /tmp calls it first, PrivateTmp goes only to apps named in one list, a line of reason each (Files today), and the shared drop-in keeps TMPDIR alone. An app that starts a person's commands is never on that list. If Files alone breaks something a person does, D is left out and T657 says why. If G11 passes, T657 says what makes the image differ, read and not guessed.
+  - B: the stand-in for bwrap is accepted. It stays inside the element, with its reason, and the build now checks that no exported commit holds a bwrap (committed, not pushed: a push would cancel run 51312656938).
+  - No trial of this task uses the shared machine's rootless Podman any more.
+- 2026-12-23T10:48Z On D: Podman's code read at the image's release, and why the image should differ from the build machine is written in T657. G11's result decides.

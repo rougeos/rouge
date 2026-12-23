@@ -5,7 +5,7 @@ status: queued
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:10Z
+updated: 2026-12-23T10:44Z
 ---
 
 ## Goal
@@ -84,3 +84,13 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 - 2026-12-23T10:10Z Ruled by the kit coordinator: the interface is settled as the author wrote it, and Preview may build on it (T710)
   - A question for the facts alone comes later, and only if Preview measures that the facts with the first picture come too late.
   - The package is still to be proposed with the written interface. The coordinator leans to a package of its own, beside @rouge-kit/fs.
+- 2026-12-23T10:44Z Ruled by the kit coordinator: one place in each process for the picture being looked at, over all Quick Look panels
+  - It is held in the library, not by a panel. The newest showing comes first.
+  - An item no longer shown is canceled at once, and its place is free only when its helper has ended. So a quick run of arrow keys decodes the item it stops on, and at most the one already running.
+  - Thumbnails keep their own two places in the background. No read-ahead for now.
+  - Its check: two panels, twenty quick changes, never two helpers for the panels, and the last item is shown.
+  - This replaces the author's proposal to let two panels decode at the same moment.
+- 2026-12-23T10:44Z Corrected by the kit coordinator: the rule in the entry before is taken back
+  - One picture being looked at means one for each panel shown. Panels do not know of each other, and the library keeps no shared place for them.
+  - A panel ends its earlier read when its item changes or it closes. Files does no canceling of its own for the panel; it says which item each view shows.
+  - The check is for one panel: twenty quick changes, never two helpers that both go on, and the last item is shown.

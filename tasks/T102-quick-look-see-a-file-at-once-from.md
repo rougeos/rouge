@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T10:16Z
+updated: 2026-12-23T10:54Z
 ---
 
 ## Goal
@@ -176,3 +176,13 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - snapshots: the centering of one sample's row. The first rename did not help; the sample has another name now, and the next job prints every row's reading.
   - first-frame: the thumbnail was decoded after the first frame while it was a file's bytes. It is decoded pixels now; the next job runs the part three times.
   - Pushed at c2c317997, with the panel on decoded pixels. Short job 20261223-101615-b74a is in line.
+- 2026-12-23T10:53Z Short job 20261223-101615-b74a at c2c317997 is green, and its pictures were looked at
+  - quick-look and snapshots: 0 failures. first-frame: green three times of three.
+  - The renamed sample's row reads the same as the rows around it: 0.24 to 0.27 pt at scale 1, 0.25 at scale 2.
+  - The samples as decoded pixels are right in light and dark.
+  - Not covered: arm64 and macOS at this head, the 100 ms bar, a file's picture through the confined decoder (T681).
+  - Next: main is merged once T706 and T690 are on it, then the head goes to the coordinator for the full run.
+- 2026-12-23T10:54Z Correction: the remote jobs ran on arm64, not on x86_64 as logged above
+  - The build machine is arm64 only (kit/docs/remote.md). This holds for all the remote jobs of this task.
+  - Not covered at c2c317997: x86_64 and macOS, which the full run checks.
+  - Waiting for T690, T706 and T707 on main; then one merge, and the head goes to the coordinator.

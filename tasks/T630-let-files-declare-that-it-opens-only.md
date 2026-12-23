@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:09Z
+updated: 2026-12-23T10:44Z
 parent: T594
 ---
 
@@ -79,3 +79,6 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
   - kit-react package (T656) refuses a field it does not know, so opensWithin is now in DECLARED_FIELDS. Without it Files could not have been packaged; main's own test of that list would have failed.
   - Its check, once T693's has ended, runs all of the cli's tests.
 - 2026-12-23T10:09Z main merged in again (T661's private /tmp, T642, T687, T530): d698c97a8. Its check is in line: 20261223-100918-a1e8
+- 2026-12-23T10:44Z The merged head d698c97a8 on the build machine: the cli's 53 tests and kit-core's 26 of opens pass; the whole launches part 143 PASS, 0 FAIL, 4 UNJUDGED (the container makes no other root).
+  - With the rule taken out 27 launches checks and 2 unit cases fail; with the kind read before the place, 1 unit case.
+  - Sent to the coordinator for the joint branch with Files (T632).

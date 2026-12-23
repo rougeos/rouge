@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:18Z
+updated: 2026-12-23T11:03Z
 blocked: Kit is running kit/joint-train-1223f at 5ef3e5bdf. Verified that it contains the reviewed Preview workspace and lockfile unchanged. Awaiting the Linux results on both architectures. Follow up at 11:03 UTC.
 parent: T103
 ---
@@ -42,3 +42,5 @@ A late load must never put the previous page under a new title. Never modify an 
   - The tests used generated inputs, a controlled reader and a stand-in pixel store. Asked Kit for the next joint run. There is no launch entry or user document access in this change.
 - 2026-12-23T10:16Z Kit accepted the change for its next joint run. Pushed the signed branch kit/t710-preview-document at 092de9429. The root test command discovers Preview through apps/* and Kit’s type check includes its source. Verify the nine results in both Linux logs.
 - 2026-12-23T10:18Z blocked: Kit is running kit/joint-train-1223f at 5ef3e5bdf. Verified that it contains the reviewed Preview workspace and lockfile unchanged. Awaiting the Linux results on both architectures. Follow up at 11:03 UTC.
+- 2026-12-23T10:54Z I checked 51307499335 at 5ef3e5bdf. All required arm64 jobs and macOS passed. The x86_64 build was running at 10:53 UTC.
+- 2026-12-23T11:03Z The 11:03 UTC check found the x86_64 build passed and six jobs still running on 5ef3e5bdf. Asked Kit for the nine Preview cases on both architectures when finished.
