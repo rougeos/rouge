@@ -5,7 +5,7 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:07Z
+updated: 2026-12-23T20:09Z
 blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
 parent: T117
 ---
@@ -48,3 +48,4 @@ Adopt the shared commands from T548 in the existing Files browser. Keep the same
 - 2026-12-23T20:00Z Kit isolated the macOS failure to an import in the test. Reviewed the correction in 6bb7cd744. Kit is running that check separately while the Linux jobs continue.
 - 2026-12-23T20:07Z Read arm64 job 158892355876 at 87ea5bb0b. All 435 executed Apps tests passed. One missing-helper case each in Files and Preview was skipped because the helper was present. Files passed 373 including navigation. This job does not verify a physical mouse.
 - 2026-12-23T20:07Z Correction to my total above. Including the Task Manager check, 436 Apps tests passed of 438 listed. The breakdown is Store 22, Files 373, Preview 26, Settings 14 and Task Manager 1. The two skips are unchanged.
+- 2026-12-23T20:09Z Verified that the Files and Store sources on main at 8297f3d5e match 87ea5bb0b in run 51420238207. The arm64 unit log is checked. Waiting for the x86_64 log before closing.
