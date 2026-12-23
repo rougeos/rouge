@@ -185,14 +185,18 @@ Each entry says what changed, and one of:
   ```tsx
   <Table … edit={editing && {
     row: editing.id, column: "name", label: t`Name`, text: editing.name,
-    initialSelection: { start: 0, end: stemEnd }, isInvalid, onChange, onCommit, onCancel,
+    initialSelection: { start: 0, end: stemEnd }, error, onChange, onCommit, onCancel,
   }} />
   ```
 
   - It lasts as long as you give it. `onCommit(text)` comes at Return and when the focus leaves the
     field (a press elsewhere, Tab); `onCancel` at Escape. To accept, give no `edit` any more: the
     table has the focus again. To refuse, keep giving it: the field keeps its draft, its caret and
-    the focus, and `isInvalid` marks it. The words that say why are yours.
+    the focus.
+  - `error` says why a name is refused, in your words: "Name already in use." (T887; it took the place
+    of `isInvalid` the same day). The field is marked, and the reason is drawn under it with a warning
+    sign, over the rows below, and said by a screen reader. Nothing moves. Take it away in `onChange`:
+    the table does not know when a name is right.
   - End it in `onCommit` itself when the write takes time, and open it again if the write is refused.
     An edit still given after a press on another row reads as refused, and that press selects nothing.
   - `onCommit` comes for an unchanged text too. A row that leaves `rows` takes its field with it, with

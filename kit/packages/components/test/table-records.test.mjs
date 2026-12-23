@@ -134,7 +134,7 @@ test("a name edited in its row reads no row again, and sends only what its selec
   assert.deepEqual((await sent({ rows, selected: ["b"], edit: edit() })).filter((r) => r.key !== "b"), []);
   // Another object at each render, as an app gives it; then a refused name.
   assert.deepEqual(await sent({ rows, selected: ["b"], edit: edit() }), []);
-  assert.deepEqual(await sent({ rows, selected: ["b"], edit: edit({ isInvalid: true }) }), []);
+  assert.deepEqual(await sent({ rows, selected: ["b"], edit: edit({ error: "Name already in use." }) }), []);
   await sent({ rows, selected: ["b"] });
   assert.equal(count.reads, 0);
 });

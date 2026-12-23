@@ -30,6 +30,19 @@ const ITEMS: readonly Item[] = [
   { id: "weekend", name: "Weekend notes.txt", kind: "Text" },
 ];
 
+// A folder as Files shows it at 680 by 360, with a "Projects" that a file is about to be named after.
+const HOME: readonly Item[] = [
+  { id: "desktop", name: "Desktop", kind: "Folder" },
+  { id: "documents", name: "Documents", kind: "Folder" },
+  { id: "downloads", name: "Downloads", kind: "Folder" },
+  { id: "projects", name: "Projects", kind: "Folder" },
+  { id: "books", name: "Book list.txt", kind: "Text" },
+  { id: "garden", name: "Garden plan.pdf", kind: "PDF" },
+  { id: "minutes", name: "Minutes of the spring meeting with the neighbors, second draft.txt", kind: "Text" },
+  { id: "packing", name: "Packing.txt", kind: "Text" },
+  { id: "weekend", name: "Weekend notes.txt", kind: "Text" },
+];
+
 const COLUMNS: readonly TableColumn<Item>[] = [
   {
     id: "name", title: "Name", value: item => item.name, isSortable: true, isIconFilled: true,
@@ -60,7 +73,19 @@ interface StillProps {
   readonly caption: string;
   readonly row: string;
   readonly text?: string;
-  readonly isInvalid?: boolean;
+  readonly error?: string;
+}
+
+interface RefusalProps {
+  readonly caption: string;
+  readonly row: string;
+  readonly text?: string;
+  readonly error: string;
+}
+
+interface EditSampleProps {
+  readonly initialItems: readonly Item[];
+  readonly testID: string;
 }
 
 interface RenameKeyProps {
@@ -99,15 +124,23 @@ const Caption = tiwi.text`
   text-secondary
 `;
 
-const Status = tiwi.text`
+const Hint = tiwi.text`
   h-5
+  text-secondary
+`;
 
-  ${{
-    tone: {
-      quiet: "text-secondary",
-      refused: "text-danger",
-    },
-  }}
+const Listing = tiwi(Column)`
+  h-[280px]
+`;
+
+const Refusals = tiwi(Column)`
+  gap-6
+`;
+
+const Note = tiwi.text`
+  w-[952px]
+  whitespace-normal
+  text-tertiary
 `;
 
 //
@@ -120,9 +153,10 @@ const RenameKey: FC<RenameKeyProps> = props => {
   return null;
 };
 
-const EditSample: FC = () => {
+const EditSample: FC<EditSampleProps> = props => {
+  const { initialItems, testID } = props;
   const registry = useCommandRegistry(KEYMAP);
-  const [items, setItems] = useState(ITEMS);
+  const [items, setItems] = useState(initialItems);
   const [selected, setSelected] = useState<readonly string[]>(["books"]);
   const [sort, setSort] = useState<TableSort>({ column: "name", direction: "ascending" });
   const [editing, setEditing] = useState<string | undefined>(undefined);
@@ -151,7 +185,7 @@ const EditSample: FC = () => {
     label: "Name",
     text: item.name,
     initialSelection: stem(item),
-    isInvalid: problem !== undefined,
+    error: problem,
     onChange: () => setProblem(undefined),
     onCommit: name => {
       const reason = problemOf(item, name);
@@ -171,22 +205,20 @@ const EditSample: FC = () => {
       <Sample>
         <Box>
           <Table label="Files" rows={rows} rowKey={rowKey} columns={COLUMNS} rowHeight={26} isFramed
-            selected={selected} sort={sort} edit={edit} testID="ten" onSelectionChange={setSelected} onSort={setSort} />
+            selected={selected} sort={sort} edit={edit} testID={testID} onSelectionChange={setSelected} onSort={setSort} />
         </Box>
-        <Status $tone={problem ? "refused" : "quiet"} testID="ten-status">
-          {problem ?? (edit ? "Return to rename, Escape to cancel." : "Select an item and press Return.")}
-        </Status>
+        <Hint testID={`${testID}-hint`}>{edit ? "Return to rename, Escape to cancel." : "Select an item and press Return."}</Hint>
       </Sample>
     </CommandWindow>
   );
 };
 
 const Still: FC<StillProps> = props => {
-  const { caption, row, text, isInvalid } = props;
+  const { caption, row, text, error } = props;
   const item = ITEMS.find(({ id }) => id === row)!;
   const rows = [ITEMS[0]!, item, ITEMS[3]!];
   const edit: TableEdit = {
-    row, column: "name", label: "Name", text: text ?? item.name, initialSelection: stem(item), isInvalid, onCommit: NOTHING, onCancel: NOTHING,
+    row, column: "name", label: "Name", text: text ?? item.name, initialSelection: stem(item), error, onCommit: NOTHING, onCancel: NOTHING,
   };
 
   return (
@@ -194,9 +226,26 @@ const Still: FC<StillProps> = props => {
       <Caption>{caption}</Caption>
       <StillBox>
         <Table label="Files" rows={rows} rowKey={rowKey} columns={COLUMNS} rowHeight={26} isFramed selected={[row]} edit={edit}
-          forceState={["focus"]} testID={`ten-still-${isInvalid ? "refused" : row}`} />
+          forceState={["focus"]} testID={`ten-still-${error ? "refused" : row}`} />
       </StillBox>
     </Column>
+  );
+};
+
+/** Files' listing with a name refused, held still. */
+const Refusal: FC<RefusalProps> = props => {
+  const { caption, row, text, error } = props;
+  const item = HOME.find(({ id }) => id === row)!;
+  const edit: TableEdit = { row, column: "name", label: "Name", text: text ?? item.name, error, onCommit: NOTHING, onCancel: NOTHING };
+
+  return (
+    <Sample>
+      <Caption>{caption}</Caption>
+      <Listing>
+        <Table label="Files" rows={HOME} rowKey={rowKey} columns={COLUMNS} rowHeight={26} isFramed selected={[row]} edit={edit}
+          forceState={["focus"]} testID={`ter-${row}`} />
+      </Listing>
+    </Sample>
   );
 };
 
@@ -206,13 +255,35 @@ const Still: FC<StillProps> = props => {
 
 export const TableEditName = entry("Table: a name edited in its row", () => (
   <Sides>
-    <EditSample />
+    <EditSample initialItems={ITEMS} testID="ten" />
     <Preview>
       <Stills>
         <Still caption="Open" row="books" />
-        <Still caption="A name that is taken" row="packing" text="Garden plan.pdf" isInvalid />
+        <Still caption="A name that is taken" row="packing" text="Garden plan.pdf" error="Name already in use." />
         <Still caption="A name longer than its column" row="minutes" />
       </Stills>
     </Preview>
   </Sides>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+export const TableEditRefused = entry("Table: why a name is refused", () => (
+  <Refusals>
+    <Note>The reason stands under the field, over the rows below, and moves none of them. It takes more lines when it is long, and presses go through it to the rows. Where the window ends under the row, it goes above the field.</Note>
+    <Preview>
+      <Sides>
+        <Refusal caption="A Short Reason" row="books" text="Projects" error="Name already in use." />
+        <Refusal caption="A Long Name, and a Reason of Two Lines" row="minutes" error="A file with this name is already in this folder. Choose another name." />
+      </Sides>
+    </Preview>
+    <Sides>
+      <Preview>
+        <Refusal caption="In Another Language, on the First Row" row="desktop" text="Dokumente"
+          error="Dieser Name wird in diesem Ordner bereits verwendet. Bitte w&auml;hlen Sie einen anderen Namen." />
+      </Preview>
+      <Sample>
+        <Caption>To Try: Press Return, Type Packing, Press Return</Caption>
+        <EditSample initialItems={HOME} testID="ter-live" />
+      </Sample>
+    </Sides>
+  </Refusals>
 ), { group: "Components/List and Table", size: "content", padding: 24 });

@@ -176,8 +176,11 @@ export interface TableEdit {
   readonly text: string;
   /** The part of the text selected as the field opens, as a text field's `initialSelection`. */
   readonly initialSelection?: { readonly start: number; readonly end: number };
-  /** The draft cannot be used: the field's border says so. The words are the app's. */
-  readonly isInvalid?: boolean;
+  /** Why the draft cannot be used: "Name already in use." The field is marked and the reason is
+   *  drawn under it, over the rows below, and said by assistive technology; nothing moves. It stays
+   *  as long as the app gives it: take it away in `onChange`, since only the app knows a name that
+   *  can be used. */
+  readonly error?: Text;
   readonly onChange?: (text: string) => void;
   /** Return, or the focus left the field (a press elsewhere, Tab). The app ends the edit by giving
    *  none; while it gives it, the field keeps its draft, its caret and the focus. */
@@ -843,10 +846,20 @@ export function Table<T>(props: TableProps<T>) {
     reported.current = keys;
     inView.current(keys);
   }, []);
+  // Whether the row being edited is scrolled out of view, all of it but the 8 pt of the inset.
+  const [isEditAway, setEditAway] = useState(false);
+  const editAt = useRef(editIndex);
+  editAt.current = editIndex;
+  const lookForEdit = useCallback(() => {
+    const at = editAt.current, r = range.current;
+    setEditAway(at >= 0 && !!r && (at < r[0] || at >= r[1]));
+  }, []);
   const onVisibleRange = useCallback((first: number, last: number) => {
     range.current = [first, last];
     reportInView();
+    lookForEdit();
   }, [reportInView]);
+  useLayoutEffect(lookForEdit, [editIndex]);
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
@@ -1066,7 +1079,8 @@ export function Table<T>(props: TableProps<T>) {
           label={editing.label}
           text={editing.text}
           initialSelection={editing.initialSelection}
-          isInvalid={editing.isInvalid}
+          error={editing.error}
+          isAway={isEditAway}
           isPreview={!!forced.forceState?.includes("focus")}
           metrics={m}
           height={rowHeight - 4}
