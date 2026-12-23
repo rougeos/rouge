@@ -5,7 +5,7 @@ status: in-progress
 owner: t1020-transfer-rates
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:27Z
+updated: 2026-12-23T20:29Z
 blocked: Waiting for the joint Linux checks, review and landing. The T797 design and the native window handoff in T856 remain separate.
 parent: T797
 ---
@@ -35,3 +35,4 @@ Read one set of progress observations. Update on queue changes and while a displ
   - Waiting for the coordinator’s workflow on Linux arm64 and x86_64 and integration review. The T797 design and T856 desktop work remain separate.
 - 2026-12-23T20:27Z Checked the shared clock, nested dismissal, per-view conflict state and focused log. Verified the signature and four-file diff for 7329f4630 and sent it to Kit for the two-target run.
 - 2026-12-23T20:27Z blocked: Waiting for the joint Linux checks, review and landing. The T797 design and the native window handoff in T856 remain separate.
+- 2026-12-23T20:29Z Verified that 49aac2eb6 and the four files in the joint branch at abc5c8ab6 match the signed transfer controller. Both Linux targets and the landing remain open.

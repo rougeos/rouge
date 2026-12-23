@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:23Z
+updated: 2026-12-23T20:29Z
 blocked: Waiting for joint Linux checks with T1001 and landing on main.
 parent: T118
 ---
@@ -37,3 +37,4 @@ The read-only Files window can select a file but cannot yet open it. Tell assist
   - Joint Linux checks on both targets and T1001 landing on main remain open. Real screen reader verification remains separate.
 - 2026-12-23T20:23Z blocked: Waiting for joint Linux checks with T1001 and landing on main.
 - 2026-12-23T20:23Z Verified 163f2709e against the reviewed two-file patch and checked the signature. Sent it to Kit to include after T1001. The joint candidate c2c449a1d passed the controlled row probe with this change added locally.
+- 2026-12-23T20:29Z Checked the Files patch a58cbbcfe against 163f2709e and both resulting files in the joint Kit branch at abc5c8ab6. They match. Awaiting both Linux targets and the landing with T1001.
