@@ -58,7 +58,7 @@ fn build(menu: &SystemMenu) -> (PopupMenu, Vec<String>) {
     (shown, values)
 }
 
-/// One menu of `of`, itself or a submenu. The system colours an icon as it does its item's title.
+/// One menu of `of`, itself or a submenu. The system colors an icon as it does its item's title.
 fn level(of: &SystemMenu, entries: &[MenuEntry], values: &mut Vec<String>) -> PopupMenu {
     let drawn = |g: &Glyph| icons::drawing(g, of.icon_stroke, false);
     entries.iter().fold(PopupMenu::new().min_width(of.min_width), |menu, e| match e {
