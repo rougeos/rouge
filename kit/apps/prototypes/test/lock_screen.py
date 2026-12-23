@@ -30,8 +30,6 @@ from behaviour import check, key, typed, click, node, walk, focused, bounds, fai
 # How long the flakes glide after locking, in seconds (the entry's settled value): the field has
 # the keyboard well before that.
 FLAKES = 3.0
-# How long the sign-in moves, in seconds (the entry's settled value): a lock within it is one at once.
-SIGN_IN = 1.0
 
 
 def lock_bar_checks(a):
@@ -222,23 +220,6 @@ def lock_move_checks(a):
         a.inspect.act("lock-sign-out", "press")
         return until(lambda: "lock-field" in focused(a), 8)
 
-    def lock_at_once():
-        # Locked while the sign-in moves. It is held half way until the desktop is drawn (on a slow
-        # machine its first frame takes longer than the whole move), then let go, and locked.
-        # Returns how long after the letting go the lock was answered, and the field's focus.
-        a.inspect.act("test-hold", "press")
-        typed("letmein")
-        key("Return")
-        if until(desktop, 8) is None:
-            return None, None
-        time.sleep(0.5)
-        desktop()
-        start = time.monotonic()
-        a.inspect.act("test-let-go", "press")
-        a.inspect.act("lock-sign-out", "press")
-        within = round(time.monotonic() - start, 2)
-        return within, until(lambda: "lock-field" in focused(a), 8)
-
     until(lambda: node(a, "lock-field"), 8)
     click(a, "lock-field")
     check("lock-move.starts-locked", "lock-field" in focused(a) and not desktop(), focused(a))
@@ -283,16 +264,17 @@ def lock_move_checks(a):
         check(f"lock-move.{name}.focus-stays", "lock-field" in focused(a), focused(a))
         kept = apart(drawn(), empty)
         check(f"lock-move.{name}.field-empty-after-the-lock", kept < 2, {"against empty, %": kept})
+        # The end of this sign-in is held (test/app/lockMove.tsx), so that the lock comes before it on
+        # a slow machine too.
+        a.inspect.act("test-hold", "press")
         took = sign_in()
         check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a)})
         if took is None:
             return
-        lock()
-        until(lambda: not desktop(), 4)
-        # The interface in place, and the entry done with the desktop (1.3 s).
-        time.sleep(1.8)
-        within, took = lock_at_once()
-        check(f"lock-move.{name}.locked-during-the-sign-in", within is not None and within < SIGN_IN, {"seconds after it moves": within})
+        held = lambda: (node(a, "test-hold") or {}).get("label")
+        until(lambda: held() == "Sign-In Held", 4)
+        check(f"lock-move.{name}.locked-during-the-sign-in", held() == "Sign-In Held", held())
+        took = lock()
         until(lambda: not desktop(), 4)
         # In place: the keyboard is still there, and nothing of the password that has just signed
         # in, not even its dots.
