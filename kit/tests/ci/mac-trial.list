@@ -1,0 +1,8 @@
+# What this branch tries: see mac-trial beside this file. T565: a window opens at the size the person left it.
+patches=()
+keep=()
+parts() {
+  local checks=kit/packages/components/test
+  bundle keptSize.tsx keptSize.mjs
+  part kept-size 120 python3 $checks/kept_size.py
+}
