@@ -79,6 +79,9 @@ Each entry says what changed, and one of:
   - In a unified window the list keeps 8 points under its last row at the end, so do not add them.
   - The owner, 2026-12-22: "we should scrollfade in all sidebars"; and 2026-12-23, on the Tasks app
     and the Files prototype: "Your defaults here look good. ship it."
+- **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
+  says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a
+  caller by its user, its control group and its name. A sandboxed app's launch is still refused.
 
 - **New. The person's Documents and Downloads: `folders.standard` in `@rouge-kit/system`** (T660,
   D407). Read with `useSystemValue(folders.standard)` in a controller of the app's: each folder's
