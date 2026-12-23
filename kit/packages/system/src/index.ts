@@ -1,5 +1,6 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
-// docs/proposals/system-values.md, the helper kit/system/README.md), and the app's own folders.
+// docs/proposals/system-values.md, the helper kit/system/README.md), the app's own folders, and calls
+// to the system's own services (T817).
 export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { apps, folders, mediaPositionAt, player, power, sound } from "./sources.ts";
@@ -14,3 +15,11 @@ export { useSystemWrite } from "./useSystemWrite.ts";
 export type { SystemRefusal, SystemWrite } from "./useSystemWrite.ts";
 export { current, watch, write } from "./family.ts";
 export type { WriteResult } from "./family.ts";
+export { callService, followService } from "./serviceCall.ts";
+export type {
+  CallOptions, FollowOptions, NotSentReason, ServiceAddress, ServiceMethod, ServiceResult, ServiceSocket, UnknownReason,
+} from "./serviceCall.ts";
+export { appsService, appsServiceError } from "./appsService.ts";
+export type {
+  AppCatalogue, AppExtra, AppsServiceError, AppSource, CatalogueRefresh, Given, InstalledApp, InstalledApps, OfferedApp,
+} from "./appsService.ts";
