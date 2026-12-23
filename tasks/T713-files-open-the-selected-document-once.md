@@ -2,11 +2,10 @@
 id: T713
 title: Files — Open the selected document once through Kit
 status: in-progress
-owner: Preview window agent
+owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:22Z
-blocked: Reviewed d29cae876. Waiting for T625 and Kit’s joint checks of the path-based API on both architectures.
+updated: 2026-12-23T11:44Z
 parent: T644
 ---
 
@@ -44,3 +43,9 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 - 2026-12-23T11:21Z OS accepted the installed-handler and user-font checks in T756. The proposed directory mapping is still under investigation.
 - 2026-12-23T11:22Z Kit found that the direct launch of another program can pass on the Files data and cache environment. TMPDIR is already filtered. OS will wait for Kit T625 before enabling the new variables for Files.
   - Check that an independent handler sees the session data and cache, no Files temporary directory and no forwarded host aliases. A helper working inside Files should retain its app environment. Exercise a second launch with Files already running.
+- 2026-12-23T11:22Z OS reproduced missing account handlers in a standalone GIO check when only the app-specific data location was set. Searching the session data directory first in XDG_DATA_DIRS restored those handlers. This was off the image. Actual dispatch, fonts and the environment received by the opened app remain for T756 after T625.
+- 2026-12-23T11:23Z Kit accepted the T625 change. If the environment supplies session data or cache locations under HOST_XDG names, the launched app receives those under their ordinary names. The host aliases and temporary directory stay out of that launch. No change is expected before the OS supplies the new variables. Code review and image proof are pending.
+- 2026-12-23T11:40Z Kit T714 plans to return com.rougeos.Launch.DidNotStart if an app ends during launch. Check the public Kit mapping once available. Keep the file selected and the error local to that request. Do not repeat the request automatically.
+- 2026-12-23T11:44Z unblocked: Kit T625 has a new candidate at 47c5fcae3. The Files actions agent is checking the T722 name rule for Open Once with the existing path API. The prior signed branch stays unchanged.
+- 2026-12-23T11:44Z assigned: Files actions agent
+- 2026-12-23T11:44Z Resuming the shared filename checks on a separate local integration of d29cae876 and 8c4ef6ee4. Kit T625 goes in an isolated copy for controlled calls only. Reviewing the public failure mapping in T714.

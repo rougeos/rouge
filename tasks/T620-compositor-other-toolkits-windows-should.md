@@ -5,7 +5,9 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:39Z
+updated: 2026-12-23T11:25Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -16,10 +18,33 @@ Our own framework's half is T590. This task is the other half: what our composit
 
 What is known (read in our compositor, not tried with a real app): a window is not shown before its first buffer, with no timeout, so an app that keeps its window unmapped until its content is ready is shown only then.
 
+## Choice
+
+Windows of apps that are not ours: should the desktop do something about those that open blank for a moment?
+
+What you hoped for Electron works here: an app can keep its window hidden until its page is ready, and until then our desktop has no window of it at all. One blank frame is left (about 18 ms) when the window has the system's title bar, and none when the app draws its own.
+
+What other apps show when started cold, measured:
+
+- GTK and Qt windows: their content, at once.
+- Chromium: an empty page for 19 ms. GNOME's text editor: 56 ms. Firefox: 191 ms. Their toolbars are there from the first frame; only the page below is empty.
+
+These were drawn without a graphics card, so the times will differ on a real machine.
+
+I recommend doing nothing for now. The one thing we could build (option 1) would remove only that last 18 ms frame of an Electron window. It would not help Firefox, Chromium or the text editor, whose toolbars are already drawn, and an app that is one color on purpose, such as a video player starting on black, would open up to 100 ms late each time.
+
+Windows of our own apps never open blank already (D230).
+
+1. Do nothing for now: each app decides what its window first shows
+2. Hold a new window back while it is entirely one color, for 100 ms at most (several days of work)
+3. Fade these apps' windows in over 100 to 150 ms: it softens the short blanks, not Firefox's, and goes against your rule of no entrance animations by default
+
+Lean: 1
+
 ## Done when
 
-- [ ] Tried on our compositor with real apps: an Electron app that keeps its window hidden until ready-to-show, a GTK 4 app, a Qt 6 app, a Chromium-based browser and an app under XWayland; for each, whether its first shown frame is blank, measured from frames, not by eye
-- [ ] A short note: what each toolkit offers an app's author to avoid a blank first frame, and what our compositor could do on its own (for example holding back a first buffer that is one flat color for a few frames), with the cost and the risk of each; nothing built
+- [x] Tried on our compositor with real apps: an Electron app that keeps its window hidden until ready-to-show, a GTK 4 app, a Qt 6 app, a Chromium-based browser and an app under XWayland; for each, whether its first shown frame is blank, measured from frames, not by eye
+- [x] A short note: what each toolkit offers an app's author to avoid a blank first frame, and what our compositor could do on its own (for example holding back a first buffer that is one flat color for a few frames), with the cost and the risk of each; nothing built
 - [ ] The owner is asked which, if any, the compositor does
 
 ## Log
@@ -34,3 +59,10 @@ What is known (read in our compositor, not tried with a real app): a window is n
   - Electron hidden until ready-to-show still shows one blank frame, about 18 ms: the event is sent at the page's first layout, before it is drawn.
   - Not proven: that the window stays hidden while a slow page loads. The script has the case; it needs a second short job, which is the coordinator's to allow.
 - 2026-12-23T10:39Z The coordinator allows one more remote job (#4944), with three additions: that a hidden window does not exist for the compositor while its slow page loads; whether an app's own sign after drawing gives a first frame with content; and what a hold would cost apps that are one color on purpose (a video player that starts black, an empty terminal).
+- 2026-12-23T11:24Z The second job ran (20261223-104001-235a) and ended failed: 24 of its starts gave no window.
+  - Proven: while a page takes 1 s, a hidden Electron window does not exist for the compositor; it comes 1 to 3 ms after the app's show().
+  - With the system's frame one blank frame is left, about 18 ms; with frame: false none, 6 of 6.
+  - Failed, my faults: the page's own sign waited for animation frames, which a hidden window did not get, so those windows never opened (15 starts); the video player lacked a library (9 starts). Both corrected in the script, not run again.
+- 2026-12-23T11:24Z checked: Tried on our compositor with real apps: an Electron app that keeps its window hidden until ready-to-show, a GTK 4 app, a Qt 6 app, a Chromium-based browser and an app under XWayland; for each, whether its first shown frame is blank, measured from frames, not by eye
+- 2026-12-23T11:24Z checked: A short note: what each toolkit offers an app's author to avoid a blank first frame, and what our compositor could do on its own (for example holding back a first buffer that is one flat color for a few frames), with the cost and the risk of each; nothing built
+- 2026-12-23T11:25Z asked: Windows of apps that are not ours: should the desktop do something about those that open blank for a moment? What you hoped for Electron works here: an app can keep its window hidden until its page is ready, and until then our desktop has no window of it at all. One blank frame is left (about 18 ms) when the window has the system's title bar, and none when the app draws its own. What other apps show when started cold, measured: - GTK and Qt windows: their content, at once. - Chromium: an empty page for 19 ms. GNOME's text editor: 56 ms. Firefox: 191 ms. Their toolbars are there from the first frame; only the page below is empty. These were drawn without a graphics card, so the times will differ on a real machine. I recommend doing nothing for now. The one thing we could build (option 1) would remove only that last 18 ms frame of an Electron window. It would not help Firefox, Chromium or the text editor, whose toolbars are already drawn, and an app that is one color on purpose, such as a video player starting on black, would open up to 100 ms late each time. Windows of our own apps never open blank already (D230). (1: Do nothing for now: each app decides what its window first shows; 2: Hold a new window back while it is entirely one color, for 100 ms at most (several days of work); 3: Fade these apps' windows in over 100 to 150 ms: it softens the short blanks, not Firefox's, and goes against your rule of no entrance animations by default)

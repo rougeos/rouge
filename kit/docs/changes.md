@@ -37,6 +37,27 @@ Each entry says what changed, and one of:
   - Such a list focused from the keyboard shows the focus on the selected row, not a blue ring
     around itself.
 
+- **Note. No blue ring around a menu or a web view after a key press** (T697). The renderer draws a
+  ring of its own, blue and 3 points wide, around an element that takes the focus and says nothing
+  about it. `Menu`, `ContextMenu`, `Select`, `MenuBar` and `WebView` had it; they draw none now.
+  - An element of your own that takes the focus (`focusable`, `onPress`, `tiwi(Pressable)`) still
+    gets it if its style says nothing. Give it `focus-visible:ring-2` and `ring-focus-ring`.
+
+- **New. An app can declare that it opens only what is in Home: `kit.opensWithin`** (T630;
+  [app-structure.md](app-structure.md), "Launches"). For Files, which shows Home and nothing else.
+  - In the app's `package.json`, beside `opens`: `"opensWithin": "home"`. Without it nothing changes.
+  - An open of a path outside Home, or of a link that leads out of it, is refused before any of the
+    app's code runs and brings no window forward, whether the app is running or not.
+  - The program that asked gets the error `com.rougeos.Launch.NotInHome`, "this app opens only what is
+    in Home". It names no path. `kit-react start --open` prints the same and ends with 1.
+  - A path in Home that is not there is still `com.rougeos.Launch.Unreadable`.
+  - Keep the app's own checks: a link can change after this one.
+
+- **Note. A web view that takes another's place is told its size** (T688; [web-view.md](web-view.md)).
+  Two `WebView`s that take turns in one place under one `testID`, as tabs do, left the second blank,
+  or at the size it last had, until the window was resized. It is now drawn at the box's size. An app
+  that gave each its own `testID` to get around it may go back to one.
+
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
   limit on its starts: three a minute with `kit.runsWithoutWindow`, five in 10 s for the others. The

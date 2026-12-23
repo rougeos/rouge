@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T10:54Z
+updated: 2026-12-23T11:12Z
 ---
 
 ## Goal
@@ -186,3 +186,8 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - The build machine is arm64 only (kit/docs/remote.md). This holds for all the remote jobs of this task.
   - Not covered at c2c317997: x86_64 and macOS, which the full run checks.
   - Waiting for T690, T706 and T707 on main; then one merge, and the head goes to the coordinator.
+- 2026-12-23T11:12Z The head for the full run is b68b1d7c6, on main with T690, T706 and T707
+  - The open file is now the type of @rouge-kit/fs; the panel's own code that runs is unchanged since the green short job.
+  - Type check clean, 174 Node tests pass, 21 need the native module. It merges and type-checks with the Files branch (T709).
+  - Seen, not of this task: early-close.test.mjs under StrictMode (T569) fails at times on a loaded machine; told to the coordinator.
+  - Not run on this head: anything native. The full run is the coordinator's to start.

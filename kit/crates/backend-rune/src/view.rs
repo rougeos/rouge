@@ -201,7 +201,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 })
                 .child(list)
         }
-        Kind::Surface => crate::surface::element(p.source.as_deref().unwrap_or("")),
+        Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4])),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
@@ -316,6 +316,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
         None if n.kind == Kind::Image => e = crate::image::paint(e, &st, dark),
         None => e = paint::apply(e, &st, dark),
+    }
+    // What a surface shows has a focus of its own (a web page its caret and links), so it draws no
+    // ring that the app did not give it: the renderer's default went around the whole page.
+    if n.kind == Kind::Surface && st.focus.is_none() && st.focus_visible.is_none() {
+        e = e.no_focus_ring()
     }
     // A window's own bar (window.rs): what moves the window, and where its controls go.
     if p.moves_window {
