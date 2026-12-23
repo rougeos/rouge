@@ -1,7 +1,7 @@
 # Several screens
 
-Design for task T985, accepted by the coordinator on 2026-12-23. Nothing here is built. It is the base that T121 (screens do not flash) and
-T122 (layouts remembered for each monitor) stand on.
+Design for task T985, accepted by the coordinator on 2026-12-23. Nothing here is built. It is the
+base that T121 (screens do not flash) and T122 (layouts remembered for each monitor) stand on.
 
 The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much as possible like
 macOS, where the connected monitors don't flash when plugging in a new one."
@@ -190,8 +190,8 @@ them to the next screen that comes.
 and the monitor becomes the main one. Whether the machine then stays awake is question 3.
 
 The owner's D172 asks for the principles of window placement to be agreed before they are built. So
-the return in this section waits for question 2 (section 10). The first half does not: without it a window would
-be lost.
+the return in this section waits for question 2 (section 10). The first half does not: without it a
+window would be lost.
 
 ## 7. The lock screen on all of them
 
