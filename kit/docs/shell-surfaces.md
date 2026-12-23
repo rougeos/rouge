@@ -216,15 +216,15 @@ would not wait for it at all, and the first windows could be placed before the p
 
 `feed = yes` is written from the declaration, not from a flag: an app that declares
 `"readsShellFeed": true` (with `hasWindow` false) gets the compositor's feed to the shell's
-pieces, below. The development strip, the background and the painter do not declare it, and so
-never have it.
+pieces, below. The background and the painter do not declare it, and so never have it.
 
 ## The compositor's feed
 
 The compositor tells the pieces that ask for it (`feed = yes`) what they cannot learn otherwise:
-today, which window has the focus (its app id and title; the format, its limits and who may read
-it are in desktop/compositor/README.md and T431). It hands the piece one end of a socket, named in
-`ROUGE_SHELL_FEED`, and writes JSON lines to it. An app reads it from the framework:
+today, which window has the focus (its app id and title) and which apps ask for attention. The
+format, its limits and who may read it are in desktop/compositor/README.md and T431. It hands the
+piece one end of a socket, named in `ROUGE_SHELL_FEED`, and writes JSON lines to it. An app reads
+it from the framework:
 
 ```tsx
 import { shellFeed } from "@rouge-kit/react";
@@ -236,6 +236,12 @@ Read it once in a controller, open it once (`new Socket({ fd, readable: true, wr
 from `node:net`) and keep it for the life of the process. What it says is the compositor's, but an
 app id and a title in it are the focused app's own claim: draw them as text that cannot change
 its neighbours' direction, and never act on them.
+
+While windows ask for attention (T511), the same line names their apps:
+`"attention":[{"app_id":"com.rougeos.Tasks"}]`. Such a window opened, or asked to come forward,
+without the person having asked for it, and may be covered whole. Each line with a `focus` is the
+whole state: with no `attention` in it, none asks. The development strip reads it in
+`apps/dev-strip/src/useAskingApps.ts`.
 
 The one piece that also declares `takesSystemKeys` (the menu bar; `keys = system` in its piece
 file, T555) gets more on the same feed: its state line says `"capsLock"` (true while Caps Lock is
@@ -386,7 +392,8 @@ Each is a present limit of what is built, not a principle:
   tree's refusal of a surface below the top (`cargo test -p kit-core`).
 - `packages/components/test/session_start.py`, the behaviour part `session-start` (second shard,
   against our compositor): the development strip's first commit, with no buffer, holds its zone,
-  and the usable area shrank before its first frame was presented.
+  and the usable area shrank before its first frame was presented. Then an app opens a window by
+  itself, and the strip names it until the window is gone (T511).
 - `packages/cli/test/declaration.test.mjs`: the id's rules, the namespace, what the launcher sets.
 - `packages/components/test/shell_feed.py`, the behaviour part `shell-feed`, under headless sway:
   a piece started as the compositor starts it, with an inheritable display connection and feed,

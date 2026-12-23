@@ -118,6 +118,9 @@ pub struct WinData {
     /// not ask for it (activation.rs). Until it has the keyboard, or is no
     /// longer shown.
     pub attention: bool,
+    /// It opened without the person having asked for it, and has not had the
+    /// keyboard since (activation.rs, `open_unasked`).
+    pub unasked: bool,
 }
 
 /// Whether nobody has moved or resized a window since the compositor
@@ -742,7 +745,7 @@ impl Comp {
             && self.popups.find_popup(&f).is_none()
         {
             let back = self.focus_return.take().and_then(|s| self.window_for_surface(&s)).filter(|w| self.space.element_location(w).is_some());
-            match back.or_else(|| self.space.elements().last().cloned()) {
+            match back.or_else(|| self.next_window()) {
                 Some(w) => self.focus_window(&w),
                 None => kb.set_focus(self, Option::<WlSurface>::None, smithay::utils::SERIAL_COUNTER.next_serial()),
             }
@@ -2098,9 +2101,9 @@ fn has_buffer(surface: &WlSurface) -> bool {
 }
 
 impl Comp {
-    /// A toplevel's first commit with a buffer: place it, show it, focus it.
-    /// (Taking the focus on map is what lets a window the user just opened
-    /// come to the front; README, "Security notes".)
+    /// A toplevel's first commit with a buffer: place it, show it, and give
+    /// it the keyboard if the person asked for it (activation.rs,
+    /// `opens_in_front`); else it goes under the window that has it.
     fn map_if_ready(&mut self, window: &Window) {
         let Some(idx) = self.unmapped.iter().position(|w| w == window) else { return };
         if window.geometry().size.w <= 0 {
@@ -2118,6 +2121,8 @@ impl Comp {
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().mapped = true;
         }
+        // Judged before it is shown, by who has the keyboard now.
+        let in_front = self.opens_in_front(window);
         self.space.map_element(window.clone(), loc, false);
         if self.frames.first_window_ms.is_none() {
             self.frames.first_window_ms = Some(self.ms_since_start());
@@ -2125,8 +2130,15 @@ impl Comp {
         // Not while a grab (a menu, a move) holds the input.
         let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
             || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
-        if !grabbed {
-            self.focus_window(window);
+        match in_front {
+            None => self.open_unasked(window),
+            Some(_) if grabbed => {}
+            Some(how) => {
+                if how == crate::activation::InFront::Follows {
+                    self.activation.presses.followed_by_one();
+                }
+                self.focus_window(window);
+            }
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
         self.feed_sync();
@@ -2178,8 +2190,10 @@ impl Comp {
             let mut d = d.borrow_mut();
             d.mapped = false;
             d.step = None;
-            d.attention = false;
+            (d.attention, d.unasked) = (false, false);
         }
+        // The mark goes with the picture.
+        self.feed_attention();
         self.unmapped.push(window.clone());
         self.focus_after_loss(window);
         self.refresh_pointer_focus();
@@ -2194,6 +2208,9 @@ impl Comp {
     fn focus_after_loss(&mut self, gone: &Window) {
         if !self.keyboard_on(gone) {
             return;
+        }
+        if let Some(c) = client_id(gone) {
+            self.activation.presses.closes(c, std::time::Instant::now());
         }
         let kb = self.seat.get_keyboard().unwrap();
         if kb.is_grabbed()
@@ -2225,12 +2242,21 @@ impl Comp {
         &root == tl.wl_surface()
     }
 
+    /// The window that gets the keyboard when the one that had it goes: the
+    /// topmost, but one that the person never asked for only when there is no
+    /// other. Such a one may lie right under a dialog, and would take the
+    /// keyboard from the app the person is in as the dialog closes.
+    fn next_window(&self) -> Option<Window> {
+        let is_asked = |w: &&Window| w.user_data().get::<RefCell<WinData>>().is_none_or(|d| !d.borrow().unasked);
+        self.space.elements().rfind(is_asked).or_else(|| self.space.elements().next_back()).cloned()
+    }
+
     /// The keyboard to where it goes when what had it went: an exclusive
-    /// layer surface, else the window on top, else nothing.
+    /// layer surface, else a window (`next_window`), else nothing.
     pub fn keyboard_to_top(&mut self) {
         if let Some(l) = self.exclusive_layer() {
             self.focus_layer(&l);
-        } else if let Some(next) = self.space.elements().last().cloned() {
+        } else if let Some(next) = self.next_window() {
             self.focus_window(&next);
         } else {
             let kb = self.seat.get_keyboard().unwrap();
@@ -2569,7 +2595,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None, attention: false }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None, attention: false, unasked: false }));
         self.unmapped.push(window);
     }
 
@@ -2596,6 +2622,7 @@ impl XdgShellHandler for Comp {
         self.unmapped.retain(|w| w.toplevel().is_some_and(|t| t != &surface));
         let Some(window) = window else { return };
         self.space.unmap_elem(&window);
+        self.feed_attention();
         self.end_move_resize(&window);
         self.focus_after_loss(&window);
         self.refresh_pointer_focus();
@@ -2916,8 +2943,10 @@ impl SeatHandler for Comp {
         if let Some(w) = focused.and_then(|f| self.window_of(f))
             && let Some(d) = w.user_data().get::<RefCell<WinData>>()
         {
-            d.borrow_mut().attention = false;
+            let mut d = d.borrow_mut();
+            (d.attention, d.unasked) = (false, false);
         }
+        self.feed_attention();
         self.feed_focus(focused);
     }
 }
