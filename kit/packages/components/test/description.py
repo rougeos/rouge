@@ -18,7 +18,8 @@ system's accessibility interface on macOS (macax.swift). The app is app/descript
   as they are typed.
 - `description.window-name`: the window has the name that the app declares (`kit.name`), in the
   inspect tree and as it is read from outside. For two apps: this one, and the same code under
-  another declaration.
+  another declaration. On Linux so does the application that holds the window (T981). On macOS that
+  name is the system's, taken from the program or its bundle: it is given in the line, not judged.
 
 It posts no input on macOS. UNJUDGED there where the system does not let the check read other apps.
 
@@ -44,6 +45,7 @@ LONG_BUTTON = "b" + "ö" * 300
 # A button's role as each reader gives it: AT-SPI's number for it, macOS's name.
 BUTTON = "AXButton" if IS_MAC else "43"
 WINDOW = "AXWindow" if IS_MAC else "23"
+APPLICATION = "AXApplication" if IS_MAC else "75"
 PASSWORD = "AXSecureTextField" if IS_MAC else "40"
 # What a field that can be typed in says: AT-SPI's editable, enabled and focusable.
 TYPED_IN = ["enabled"] if IS_MAC else [7, 8, 11]
@@ -133,10 +135,11 @@ def declared(folder, name):
 
 
 def window_names(a):
-    """The name of the app's window: in the inspect tree, and each one read from outside."""
+    """The name of the app's window in the inspect tree; and as they are read from outside, that of
+    each window and of the application."""
     read = (mac_reader if IS_MAC else linux_reader)(a.p.pid)
     seen = until(read, lambda s: any(e.role == WINDOW for e in s))
-    return a.tree().get("label"), [e.name for e in seen if e.role == WINDOW]
+    return a.tree().get("label"), *([e.name for e in seen if e.role == kind] for kind in (WINDOW, APPLICATION))
 
 
 def password(a, read):
@@ -211,7 +214,7 @@ def main():
                     names[name] = window_names(a)
                 finally:
                     a.stop()
-        check("description.window-name", all(got == (name, [name]) for name, got in names.items()), names)
+        check("description.window-name", all(got[:2] == (name, [name]) and (IS_MAC or got[2] == [name]) for name, got in names.items()), names)
     except Refused:
         not_judged("description.window-name", REFUSED, {})
     finally:

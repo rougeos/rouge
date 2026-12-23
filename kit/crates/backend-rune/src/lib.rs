@@ -322,6 +322,10 @@ fn run_loop(w: WindowSpec) {
     if let Some(id) = &w.app_id {
         rune::set_app_id(id.clone());
     }
+    // The application's own name for a screen reader, which else is the program file's: node, for
+    // every app of ours (T981).
+    #[cfg(target_os = "linux")]
+    rune::rune_a11y::linux::set_app_name(w.title.clone());
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
     // The smallest the window may be made: always kit's (min_size.rs), never the renderer's own
