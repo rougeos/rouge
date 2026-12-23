@@ -5,7 +5,8 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:19Z
+updated: 2026-12-23T05:20Z
+waiting: the owner
 preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
 ---
 
@@ -18,6 +19,23 @@ The font itself is not chosen yet (T131: the owner asked to see Noto 3D drawn in
 What it is: the system's way to find and insert an emoji into whatever text field has the keyboard, in our apps first. Behavior follows the classic macOS guidelines (D63): opened by a shortcut and from the Edit menu, at the caret, searchable at once, usable from the keyboard alone.
 
 Design first, with the owner, in the canvas (design rounds): research, a written proposal, then prototype entries. Nothing is built into the library or the compositor before the owner says the design is right.
+
+## Thread
+
+- 2026-12-23T05:20Z agent, iteration 1: The emoji picker, first look: seven entries, the picker at the caret in a message field first.
+  - Type to search: names and keywords, every word must match, the emoji you use most come first among equals.
+  - Arrows move the selection, Return inserts it and the field gets the keyboard back.
+  - Option-Return (or a press with Option) opens the selected emoji's skin tones; the button at the foot sets one default tone.
+  - Escape clears the search; a second Escape closes the picker.
+  - The emoji drawn here are the Mac's own font. They stand for whichever font is chosen (T131).
+  - Control-Command-Space may be taken by macOS itself in this preview, so the face button beside the field opens the picker too.
+  - Your turn, by trying it:
+  - The key: Control-Command-Space as here, and Super-period as well (as on Windows)?
+  - After an insert: close (as now), or stay open for another?
+  - Density: 8, 9 or 10 emoji a row? The density entry switches between them.
+  - Skin tones: one default tone, a tone for each emoji, or both (as now)?
+  - Categories: at the foot (as now), or under the search?
+  - With no text field focused, should the key open the picker to copy an emoji, or do nothing?
 
 ## Done when
 
@@ -49,3 +67,5 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Measured by the agent: search over 3,813 emoji in 0.24 ms a keystroke (median), 0.46 ms at the 95th percentile.
   - Owed by the coordinator: the question on the names' data set and its license, and on apps that have no text-input, with the security design of the compositor's half; and a spec row to correct (specs/03-app-model.md says the compositor already implements text-input, which it does not).
   - Not verified: live use in the canvas, Linux, the stand-ins in CI.
+- 2026-12-23T05:20Z Iteration 1 posted to the owner, after the coordinator looked at the pictures and set the preview.
+  - Follow-up pushed (7257e3cd5): the default-tone button has its tooltip; the library's gaps written in the proposal's last section.

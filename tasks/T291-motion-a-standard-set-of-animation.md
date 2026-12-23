@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T04:40Z
+updated: 2026-12-23T05:24Z
 waiting: the owner
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
@@ -198,3 +198,6 @@ Lean: 1
   - Appearing and leaving, the popover's exit: today (the core's 120 ms ease-in) gone by 161 ms; the standard (Appear's 0.2 s way out) by 276 ms; both start after the entry's 34 ms delay.
   - Not probed (no knob drives them): the popover's entrance, the drag's return, the notification column's new Motion option.
 - 2026-12-23T04:40Z preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
+- 2026-12-23T05:24Z The standard landed on main as 6bef165b, with D229 and its row in the decisions index: the tokens, the classes, kit/docs/motion.md, the inventory of every motion in the tree and four compare entries. Read on kit run 51248981920, green on both architectures, reference pictures unchanged.
+  - No control and no prototype changes its motion with it. Which places take it is the owner's answer in the thread, place by place.
+  - The apps coordinator is told. The transition-beside-a-spring fault is T614, next.
