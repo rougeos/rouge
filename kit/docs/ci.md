@@ -462,8 +462,8 @@ off, +30.9 to +62.3 MB (ten runs), and with a full collection in its place, +25.
 took 8 s on the remote build machine's container, with its 22 checks (13 s before its waits were
 cut; three pauses of 1.1 s remain, past the rate a caller is held to), and 13 s with T579's
 `handoff` (20261222-220124-6333, 27 checks), 20 s with its signal and drain checks and main's
-memory release at rest (20261222-222241-e04c, 31 checks), and 45 s with T558's 76
-(20261222-230730-65dc, its held ending's 1.5 s included; 52 s with 67 before the checks' hook shortened the quiet times of the
+memory release at rest (20261222-222241-e04c, 31 checks), and 45 s with T558's 78
+(20261222-233849-d2c8, its held ending's 1.5 s included; 52 s with 67 before the checks' hook shortened the quiet times of the
 starts by the bus that refused, from 30 s to 2 s and 300 ms: KIT_QUIET_FOR_MS, the `test-hooks`
 feature of the checks' build of the native module). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
