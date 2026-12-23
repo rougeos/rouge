@@ -640,9 +640,10 @@ pub enum Owner {
     Apps,
 }
 
-/// The app that brings an entry of [`Owner::Apps`]. Flatpak makes each a link into the app's own folder,
+/// The app that brings an entry of [`Owner::Apps`]. Flatpak exports each as a link that it makes itself,
 /// `../../../app/<id>/current/active/export/share/applications/<name>`, which says so before anything of the app's is
-/// read. None for any other file: no installed app can put one there, and it is not counted.
+/// read. An entry that is no such link is not counted: today no installed app can put one there, and were Flatpak to
+/// write another form, no app would lose an entry; only the bounds on a whole reading would be left.
 fn app_of(file: &Path) -> Option<String> {
     let target = std::fs::read_link(file).ok()?;
     let mut names = target.iter().skip_while(|name| *name == "..");
