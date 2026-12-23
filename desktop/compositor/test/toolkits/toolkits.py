@@ -321,6 +321,17 @@ def start_window(name, args, root, rt, work, url):
                 f.write(f'user_pref("{k}", {pref_value(v)});\n')
         binary = os.path.join(root, "usr/lib64/firefox/firefox")
         argv = [binary, "--no-remote", "--new-instance", "--profile", profile, "--width", "600", "--height", "500", url]
+    elif name == "electron":
+        # The project's own release, unpacked beside the packages (--electron), with an app of one window.
+        app = os.path.join(work, "electron-app")
+        os.makedirs(app, exist_ok=True)
+        with open(os.path.join(app, "package.json"), "w") as f:
+            json.dump({"name": "toolkit-page", "version": "1.0.0", "main": "main.js"}, f)
+        with open(os.path.join(app, "main.js"), "w") as f:
+            f.write('const { app, BrowserWindow } = require("electron");\n'
+                    'app.whenReady().then(() => new BrowserWindow({ width: 600, height: 500, title: "toolkit-page" })'
+                    f'.loadURL({json.dumps(url)}));\n')
+        argv = [args.electron, "--ozone-platform=wayland", "--no-sandbox", f"--user-data-dir={profile}"] + list(args.chromium_flag) + [app]
     else:
         binary = os.path.join(root, "usr/lib64/chromium-browser/chromium-browser")
         if args.chromium_wrapper:
@@ -341,7 +352,8 @@ def toolkit_of(pid):
     in them (/proc/PID/maps of it and its children): how a compositor could
     tell, from the client's pid alone, with no list of apps."""
     marks = {"libgtk-4.so": "gtk4", "libgtk-3.so": "gtk3", "libQt6Quick.so": "qt-quick", "libQt6Widgets.so": "qt-widgets",
-             "libQt6Gui.so": "qt", "libxul.so": "firefox", "chromium-browser": "chromium", "libelectron": "electron",
+             "libQt6Gui.so": "qt", "libxul.so": "firefox", "chromium-browser": "chromium",
+             "v8_context_snapshot": "chromium-engine", "icudtl.dat": "chromium-engine",
              "libwebkitgtk": "webkitgtk"}
     found = set()
     pids = [pid]
@@ -622,7 +634,7 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
 
 
 # Roughly each toolkit's points per protocol point, to move it far enough.
-FACTORS = {"gtk4": 2.5, "gtk3": 3.0, "qt-widgets": 6.0, "qt-quick": 1.0, "firefox": 4.0, "chromium": 12.0}
+FACTORS = {"gtk4": 2.5, "gtk3": 3.0, "qt-widgets": 6.0, "qt-quick": 1.0, "firefox": 4.0, "chromium": 12.0, "electron": 12.0}
 
 
 def look(ctl, positions, win, name, source):
@@ -705,6 +717,7 @@ def main():
     ap.add_argument("--chromium-flag", action="append", default=[])
     ap.add_argument("--firefox-pref", action="append", default=[])
     ap.add_argument("--env", action="append", default=[])
+    ap.add_argument("--electron", default="build/toolkits/electron/electron", help="the electron program")
     ap.add_argument("--chromium-wrapper", default=None, help="start Chromium through this script (a distribution's launcher)")
     ap.add_argument("--chromium-local-state", default=None, help="the profile's Local State file's text (chrome://flags)")
     ap.add_argument("--keep", action="store_true")

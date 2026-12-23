@@ -21,6 +21,6 @@ for line in sys.stdin:
     elif "error" in r:
         print(f"  ERROR {r['toolkit']} {r['error']} {r.get('log', '')[-600:]}", flush=True)
     elif "known_by_its_libraries" in r:
-        pass
+        print(f"  {r['toolkit']} maps {r['known_by_its_libraries']}", flush=True)
     else:
         print(line[:300], flush=True)
