@@ -525,6 +525,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(key) = &p.active_descendant {
         e = e.active_descendant(key.as_str())
     }
+    if p.reader_focus {
+        e = e.a11y_focused()
+    }
     if p.invalid {
         e = e.invalid(true)
     }
