@@ -646,8 +646,9 @@ the framework's names from it, so they are written in one place, which is not ou
 }
 ```
 
-- **Settled:** the folder the extension is mounted at (`/app/lib/kit`), its library folder and
-  its start program.
+- `directory` is below `/app`; `libraries` and `start` are below `directory`. The start program is
+  called as `/app/lib/kit/bin/kit-run <app's folder> [kit-react start options]`.
+- **Settled:** those three paths.
 - **Provisional:** the extension's name, until the base system's coordinator has read its design
   and the namespace is final (D227).
 - **For now only:** the branch rule. It ties every app to one build of the framework, so a fix to
