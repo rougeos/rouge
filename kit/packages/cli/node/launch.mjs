@@ -263,11 +263,8 @@ function workerEnv() {
  *  neither the app's code nor a program it starts (another app's launch among them) has it. */
 const TEST_SHOWS = "KIT_TEST_SHOW_BEFORE_CONTENT";
 
-/** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch).
- *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
- *  may be, for a window that is not an app's declared one (the agent canvas's stage, which may be
- *  any size); an app states its own in its declaration (`kit.minSize`). */
-export async function launch({ bundle, dev, css, size, single = false, thread, titleBar, windowless = false, fromBus = false, open = [], newInstance = false, minSize, backendArgs = [], devOptions = {} }) {
+/** `devOptions` pass through to dev mode (dev-worker.mjs: refreshDirs, bubble, plugins, watch). */
+export async function launch({ bundle, dev, css, size, single = false, thread, titleBar, windowless = false, fromBus = false, open = [], newInstance = false, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
@@ -312,7 +309,6 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   if (dev && decl.id) giveDevFolders(process.env, { id: process.env.KIT_APP_ID, home: homedir() });
   if (fromBus && (dev || isNewInstance || !decl.id)) throw new Error("--from-bus is for an installed app's own start by the session's bus: it needs an id, and no dev mode or second instance");
   claimInstance(host, decl, { open, windowless, isNewInstance, fromBus });
-  if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
   process.env.KIT_ADDON = addon; // the worker finds it here
   const title = process.env.KIT_TITLE ?? "kit";
   // Read by the native module when it opens the window (kit_core::backend::TitleBar).

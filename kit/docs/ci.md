@@ -658,6 +658,11 @@ app of `packages/components/test/app/lifetime.tsx` with its window said to stay,
 window's three buttons take a press, and presses close and minimize through the system. UNJUDGED
 where the session takes no posted input.
 
+A sixth, `window.min-prop` (T439; `packages/components/test/window_min_prop.py`), is the Linux
+part's own script (`min-prop`): the smallest size a window gives itself holds a drag of its corner,
+posted through the system, and a size asked. The drags are UNJUDGED where the session takes no
+posted input.
+
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer

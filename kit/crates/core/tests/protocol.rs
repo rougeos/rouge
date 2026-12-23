@@ -95,6 +95,19 @@ fn a_windows_content_size_is_given_taken_back_or_left_alone() {
 }
 
 #[test]
+fn a_windows_smallest_size_is_given_taken_back_or_left_alone() {
+    let size = |s: &str| decode_batch(&format!(r#"{{"seq": 1, "ops": []{s}}}"#)).unwrap().min_size;
+    assert_eq!(size(""), None, "nothing said");
+    assert_eq!(size(r#", "min_size": null"#), Some(None), "none any more");
+    assert_eq!(size(r#", "min_size": {"width": 700, "height": 500}"#), Some(Some((700.0, 500.0))));
+    assert_eq!(size(r#", "min_size": {"width": 0, "height": 500}"#), Some(None), "not a size");
+    for min_size in [Some(None), Some(Some((700.0, 500.0)))] {
+        let b = Batch { seq: 2, min_size, ..Default::default() };
+        assert_eq!(decode_batch(&encode_batch(&b)).unwrap(), b);
+    }
+}
+
+#[test]
 fn a_shared_value_set_by_the_interface_reaches_the_backend() {
     let mut t = kit_core::tree::Tree::default();
     let b = decode_batch(r#"{"seq": 1, "ops": [["sv", "table-1:size", 40]]}"#).unwrap();

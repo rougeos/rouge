@@ -165,6 +165,10 @@ pub struct Batch {
     /// sent when it changes; `Some(None)`: it gives none. The last one before the window is shown
     /// counts (docs/proposals/window-content-size.md).
     pub content_size: Option<Option<crate::backend::ContentSize>>,
+    /// The smallest the app's open window may be made (`<Window minSize>`), in points, sent when it
+    /// changes; `Some(None)`: the app gives none, and the one it declares counts
+    /// ([`crate::backend::window_min_size`]).
+    pub min_size: Option<Option<(f32, f32)>>,
     /// The interface runs in development: a `content_size` that comes too late to be used, or one
     /// used while the window's layout was still changing, is said in the app's log.
     pub tells_late_size: bool,
@@ -180,13 +184,19 @@ pub struct WindowControls {
     pub minimizable: bool,
 }
 
+/// `{"width": W, "height": H}`, both finite and above zero.
+fn size(v: &Value) -> Option<(f32, f32)> {
+    let side = |k: &str| v.get(k).and_then(Value::as_f64).map(|s| s as f32).filter(|s| s.is_finite() && *s > 0.0);
+    Some((side("width")?, side("height")?))
+}
+
 /// `{"width": W, "height": H, "is_proportional": bool}`, the last left out when false; anything
 /// that is not a size counts as none (the interface has said so already).
 fn content_size(v: &Value) -> Option<crate::backend::ContentSize> {
-    let side = |k: &str| v.get(k).and_then(Value::as_f64).map(|s| s as f32).filter(|s| s.is_finite() && *s > 0.0);
+    let (width, height) = size(v)?;
     Some(crate::backend::ContentSize {
-        width: side("width")?,
-        height: side("height")?,
+        width,
+        height,
         is_proportional: v.get("is_proportional").and_then(Value::as_bool).unwrap_or(false),
     })
 }
@@ -283,6 +293,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let loading = v.get("loading").and_then(Value::as_bool);
     let controls = v.get("controls").map(|c| serde_json::from_value(c.clone())).transpose().map_err(|e| format!("controls: {e}"))?;
     let content_size = v.get("content_size").map(content_size);
+    let min_size = v.get("min_size").map(size);
     let tells_late_size = v.get("tells_late_size").and_then(Value::as_bool).unwrap_or(false);
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let input = v.get("input").and_then(|i| {
@@ -345,7 +356,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
         });
     }
     let pixels = crate::image::named_in(&ops);
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, controls, content_size, tells_late_size, pixels })
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, controls, content_size, min_size, tells_late_size, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -394,6 +405,9 @@ pub fn encode_batch(b: &Batch) -> String {
             Some(s) => json!({"width": s.width, "height": s.height}),
             None => Value::Null,
         };
+    }
+    if let Some(size) = b.min_size {
+        v["min_size"] = size.map_or(Value::Null, |(width, height)| json!({"width": width, "height": height}));
     }
     if b.tells_late_size {
         v["tells_late_size"] = json!(true);

@@ -68,6 +68,11 @@ window shows its loading state ([proposals/first-content.md](proposals/first-con
 window is shown counts. With `tells_late_size: true` (development) one that comes later is said in
 the app's log, and so is one used while the window's layout was still changing.
 
+`min_size: {"width", "height"}` is the smallest the open window may be made, in points
+(`<Window minSize>`, T439), or null when the app gives none any more: the declared one then counts,
+or the framework's default. It is sent when it changes, in the batch of the commit that says it. A
+backend holds the window to it, whoever resizes it, and a window smaller than a new one grows to it.
+
 ## Motion
 
 What moves is decided per element, as CSS transitions do; whether anything moves at all is

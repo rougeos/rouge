@@ -50,6 +50,5 @@ pub(crate) fn window_size(content: ContentSize, window: (f32, f32), room: Option
     let area = |(width, height): &(f32, f32)| width * height;
     let laid_out = SIZES.with(|m| m.borrow().values().copied().min_by(|a, b| area(a).total_cmp(&area(b)))).unwrap_or(window);
     let around = ((window.0 - laid_out.0).max(0.0), (window.1 - laid_out.1).max(0.0));
-    let min = crate::MIN_SIZE.get().copied().unwrap_or((1.0, 1.0));
-    window_size_for(content, around, min, room)
+    window_size_for(content, around, crate::min_size::current(), room)
 }

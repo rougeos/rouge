@@ -183,6 +183,9 @@ impl Host {
         if let Some(c) = b.controls {
             crate::window::set_controls(c);
         }
+        if let Some(size) = b.min_size {
+            crate::min_size::give(size, self.env.get().map(|e| (e.width, e.height)), tx);
+        }
         // The window's first present waits for content (first_content.rs, T590).
         crate::first_content::applied(!self.tree.nodes.is_empty(), b.loading, b.content_size, b.tells_late_size);
         if b.notify {
