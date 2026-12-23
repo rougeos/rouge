@@ -1,10 +1,12 @@
 // The resize areas made visible, as the compositor's tint draws them (desktop/compositor/src/
-// grips_show.rs): each pixel asked of the rule (grips.ts, `grip`) at its centre, an edge's band
-// blue and a corner's diagonal orange; the pixels of a colour joined into rectangles, so that a
-// window's tint is a few hundred boxes rather than a hundred thousand. The window is a shaped
-// one (a kit app's: no bar of the compositor's, no buttons of its own), so nothing is left out
-// of the tint but what the rule leaves out. test/tint.test.mjs asks every pixel again.
-import { grip, type Grips } from "./grips.ts";
+// grips_show.rs): each pixel asked of the rule (cornerTips.ts, `windowPart`: grips.ts's `grip`,
+// with or without the corners' tips) at its centre, an edge's band blue and a corner's diagonal
+// orange; the pixels of a colour joined into rectangles, so that a window's tint is a few hundred
+// boxes rather than a hundred thousand. The window is a shaped one (a kit app's: no bar of the
+// compositor's, no buttons of its own), so nothing is left out of the tint but what the rule
+// leaves out. test/tint.test.mjs asks every pixel again.
+import { windowPart } from "./cornerTips.ts";
+import type { Grips } from "./grips.ts";
 
 //
 // Types.
@@ -28,8 +30,8 @@ export interface TintBox {
 
 /** What the compositor's tint draws at the pixel whose centre is (x, y), in points from the
  *  window's top-left corner (grips_show.rs, `color`). */
-export function tintAt(g: Grips, w: number, h: number, radius: number, x: number, y: number): TintKind | undefined {
-  const part = grip(g, { x: 0, y: 0, w, h }, radius, undefined, true, { x, y });
+export function tintAt(g: Grips, w: number, h: number, radius: number, hasTips: boolean, x: number, y: number): TintKind | undefined {
+  const part = windowPart(g, w, h, radius, hasTips, x, y);
   if (part?.kind !== "edges") {
     return undefined;
   }
@@ -41,7 +43,7 @@ export function tintAt(g: Grips, w: number, h: number, radius: number, x: number
  *  edges whole, and between them the columns along the sides, each as deep as any grip can be
  *  from its edge (grips_show.rs, `strips`); each row's runs of a kind, and a run the same as the
  *  one above it joined to it. */
-export function tintBoxes(g: Grips, w: number, h: number, radius: number, scale: number): TintBox[] {
+export function tintBoxes(g: Grips, w: number, h: number, radius: number, hasTips: boolean, scale: number): TintBox[] {
   if (w <= 0 || h <= 0) {
     return [];
   }
@@ -66,7 +68,7 @@ export function tintBoxes(g: Grips, w: number, h: number, radius: number, scale:
     for (const [from, to] of spans) {
       let run: { i: number; kind: TintKind } | undefined;
       for (let i = from; i <= to; i++) {
-        const kind = i < to ? tintAt(g, w, h, radius, centre(i), y) : undefined;
+        const kind = i < to ? tintAt(g, w, h, radius, hasTips, centre(i), y) : undefined;
         if (run && kind !== run.kind) {
           const key = `${run.i},${i},${run.kind}`;
           const above = growing.get(key);

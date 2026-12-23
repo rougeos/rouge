@@ -18,6 +18,8 @@ interface GripTintProps {
   readonly w: number;
   readonly h: number;
   readonly radius: number;
+  /** Its corners' areas have their square tips (cornerTips.ts). */
+  readonly hasTips: boolean;
 }
 
 //
@@ -39,9 +41,9 @@ const TintBox = tiwi.view`
 //
 
 export const GripTint: FC<GripTintProps> = props => {
-  const { grips, w, h, radius } = props;
+  const { grips, w, h, radius, hasTips } = props;
   // Kept while the window only moves: its boxes depend on its size and the values alone.
-  const boxes = useMemo(() => tintBoxes(grips, w, h, radius, TINT_SCALE), [grips, w, h, radius]);
+  const boxes = useMemo(() => tintBoxes(grips, w, h, radius, hasTips, TINT_SCALE), [grips, w, h, radius, hasTips]);
 
   return (
     <>

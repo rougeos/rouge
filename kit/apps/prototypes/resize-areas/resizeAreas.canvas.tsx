@@ -6,4 +6,4 @@ import { entry } from "@rouge-kit/canvas";
 import { ResizeAreas } from "./resizeAreas.tsx";
 
 export const WindowResizeAreas = entry("Window resize areas: try and tune", () => <ResizeAreas testID="resize-areas" />,
-  { group: "Prototypes/Windows", size: [1164, 720], padding: 24 });
+  { group: "Prototypes/Windows", size: [1164, 760], padding: 24 });

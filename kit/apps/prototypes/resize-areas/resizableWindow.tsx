@@ -14,7 +14,8 @@ import { native, type Cursor, type HostNode, type TrackEvent } from "@rouge-kit/
 import { tiwi } from "@rouge-kit/style";
 import { WindowFrame } from "@rouge-kit/components";
 import type { Text } from "@rouge-kit/intl";
-import { cursorFor, grip, type Grips, type Rect } from "./grips.ts";
+import { windowPart } from "./cornerTips.ts";
+import { cursorFor, type Grips, type Rect } from "./grips.ts";
 import { GripTint } from "./gripTint.tsx";
 import { WINDOW_RADIUS, moved, resized } from "./windows.ts";
 
@@ -34,6 +35,8 @@ interface ResizableWindowProps {
   /** Its place on the desk, in whole points. */
   readonly rect: Rect;
   readonly grips: Grips;
+  /** Its corners' areas have their square tips (cornerTips.ts). */
+  readonly hasTips: boolean;
   /** The height of its bar, which moves it. */
   readonly barHeight: number;
   readonly isActive: boolean;
@@ -68,7 +71,7 @@ const HitArea = tiwi.view`
 //
 
 export const ResizableWindow: FC<ResizableWindowProps> = props => {
-  const { title, rect, grips, barHeight, isActive, isShown, testID, toolbar, children, onPlace, onRaise } = props;
+  const { title, rect, grips, hasTips, barHeight, isActive, isShown, testID, toolbar, children, onPlace, onRaise } = props;
   const hit = useRef<HostNode | null>(null);
   const [cursor, setCursor] = useState<Cursor>("default");
   // Read by the next event at once, before any render.
@@ -77,7 +80,7 @@ export const ResizableWindow: FC<ResizableWindowProps> = props => {
   const [boxW, boxH] = [rect.w + 2 * out, rect.h + 2 * out];
 
   // What a point of the hit area (its own points) is, by the compositor's rule.
-  const partAt = (x: number, y: number) => grip(grips, { x: 0, y: 0, w: rect.w, h: rect.h }, WINDOW_RADIUS, undefined, true, { x: x - out, y: y - out });
+  const partAt = (x: number, y: number) => windowPart(grips, rect.w, rect.h, WINDOW_RADIUS, hasTips, x - out, y - out);
   // The canvas's zoom: the hit area as drawn, in the window's points, over its own size.
   const zoomOf = (w: number) => {
     const drawn = hit.current ? native.rect(hit.current) : undefined;
@@ -133,7 +136,7 @@ export const ResizableWindow: FC<ResizableWindowProps> = props => {
           {children}
         </WindowFrame>
       </FramePlace>
-      {isShown ? <GripTint grips={grips} w={rect.w} h={rect.h} radius={WINDOW_RADIUS} /> : undefined}
+      {isShown ? <GripTint grips={grips} w={rect.w} h={rect.h} radius={WINDOW_RADIUS} hasTips={hasTips} /> : undefined}
       <HitArea ref={hit} measure cursor={cursor} testID={`${testID}-hit`} style={{ abs: [0, 0], w: boxW, h: boxH }}
         onPointerMove={onPointerMove} onTrack={onTrack} />
     </Layout>

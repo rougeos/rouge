@@ -1,5 +1,5 @@
 // The resize areas' values to tune (T448), each within the compositor's own maximum (grips.rs):
-// the tint's switch, the five values, a reset to the defaults, and the values as one line for the
+// the tint's switch, the five values, the corners' tips (cornerTips.ts, a trial on the rule), a reset to the defaults, and the values as one line for the
 // compositor's control socket, to apply what is settled here to the real one word for word.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -15,10 +15,13 @@ import { WINDOW_RADIUS } from "./windows.ts";
 
 interface GripControlsProps {
   readonly grips: Grips;
+  /** The corners' areas have their square tips, as the compositor's have. */
+  readonly hasTips: boolean;
   /** The areas are tinted. */
   readonly isShown: boolean;
   readonly testID: string;
   readonly onGrips: (grips: Grips) => void;
+  readonly onTips: (hasTips: boolean) => void;
   readonly onShown: (isShown: boolean) => void;
   readonly onReset: () => void;
 }
@@ -78,7 +81,7 @@ const Line = tiwi.text`
 //
 
 export const GripControls: FC<GripControlsProps> = props => {
-  const { grips, isShown, testID, onGrips, onShown, onReset } = props;
+  const { grips, hasTips, isShown, testID, onGrips, onTips, onShown, onReset } = props;
   const isAlongCurve = grips.corner_reach === undefined;
   // With the curve's span, the reach the window's corner gets (grips.rs, `reach`, on a window
   // larger than three times it).
@@ -107,10 +110,15 @@ export const GripControls: FC<GripControlsProps> = props => {
         testID={`${testID}-corner-reach`} onChange={(reach) => onGrips({ ...grips, corner_reach: reach })} />
       <GripSlider name="corner_min" label={t`least reach`} value={grips.corner_min} max={REACH_MAX} isDisabled={!isAlongCurve}
         testID={`${testID}-corner-min`} onChange={(cornerMin) => onGrips({ ...grips, corner_min: cornerMin })} />
+      <SwitchRow>
+        <SwitchLabel><Tr>Square Corner Tips</Tr></SwitchLabel>
+        <Switch label={t`Square Corner Tips`} isChecked={hasTips} testID={`${testID}-tips`} onChange={onTips} />
+      </SwitchRow>
       <Button size="small" testID={`${testID}-reset`} onPress={onReset}><Tr>Reset to the Defaults</Tr></Button>
       <Divider />
       <LineTitle><Tr>For the compositor's control socket:</Tr></LineTitle>
       <Line testID={`${testID}-line`}>{setGripsLine(grips)}</Line>
+      {hasTips ? undefined : <LineTitle><Tr>Corners without tips are not one of these values: they need a change to the compositor's rule.</Tr></LineTitle>}
     </Layout>
   );
 };

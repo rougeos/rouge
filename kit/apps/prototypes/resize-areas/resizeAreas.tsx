@@ -86,7 +86,7 @@ const Controls = tiwi(Column)`
 
 export const ResizeAreas: FC<ResizeAreasProps> = props => {
   const { testID } = props;
-  const { grips, isShown, places, order, setGrips, resetGrips, setIsShown, place, raise } = useResizeAreas();
+  const { grips, hasTips, isShown, places, order, setGrips, setHasTips, reset, setIsShown, place, raise } = useResizeAreas();
   const front = order[order.length - 1];
 
   return (
@@ -100,7 +100,7 @@ export const ResizeAreas: FC<ResizeAreasProps> = props => {
         <Desk testID={`${testID}-desk`} style={{ w: DESK_W, h: DESK_H }}>
           <Poster w={DESK_W} h={DESK_H} seed={5} label="" />
           {order.map((id) => (
-            <ResizableWindow key={id} title={WINDOWS[id].title} rect={places[id]} grips={grips}
+            <ResizableWindow key={id} title={WINDOWS[id].title} rect={places[id]} grips={grips} hasTips={hasTips}
               barHeight={WINDOWS[id].hasToolbar ? TOOLBAR_BAR_H : TITLE_BAR_H} isActive={id === front} isShown={isShown} testID={`${testID}-${id}`}
               toolbar={WINDOWS[id].hasToolbar ? (
                 <Toolbar label={WINDOWS[id].title}>
@@ -115,7 +115,8 @@ export const ResizeAreas: FC<ResizeAreasProps> = props => {
           ))}
         </Desk>
         <Controls>
-          <GripControls grips={grips} isShown={isShown} testID={`${testID}-controls`} onGrips={setGrips} onShown={setIsShown} onReset={resetGrips} />
+          <GripControls grips={grips} hasTips={hasTips} isShown={isShown} testID={`${testID}-controls`}
+            onGrips={setGrips} onTips={setHasTips} onShown={setIsShown} onReset={reset} />
         </Controls>
       </Body>
     </Layout>

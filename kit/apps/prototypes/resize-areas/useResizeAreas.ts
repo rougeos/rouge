@@ -9,13 +9,16 @@ import { START_ORDER, START_PLACES, type WindowId } from "./windows.ts";
 
 export interface ResizeAreasController {
   readonly grips: Grips;
+  /** The corners' areas have their square tips, as the compositor's have (cornerTips.ts). */
+  readonly hasTips: boolean;
   readonly isShown: boolean;
   readonly places: Readonly<Record<WindowId, Rect>>;
   /** Back to front: the last is in front. */
   readonly order: readonly WindowId[];
   readonly setGrips: (grips: Grips) => void;
-  /** The values back to the compositor's defaults. */
-  readonly resetGrips: () => void;
+  readonly setHasTips: (hasTips: boolean) => void;
+  /** The values, and the tips, back to what the compositor does. */
+  readonly reset: () => void;
   readonly setIsShown: (isShown: boolean) => void;
   readonly place: (id: WindowId, rect: Rect) => void;
   /** Brings a window to the front, as a press on it does. */
@@ -24,11 +27,15 @@ export interface ResizeAreasController {
 
 export const useResizeAreas = controller(function useResizeAreas(): ResizeAreasController {
   const [grips, setGrips] = useState<Grips>(DEFAULT_GRIPS);
+  const [hasTips, setHasTips] = useState(true);
   const [isShown, setIsShown] = useState(false);
   const [places, setPlaces] = useState<Readonly<Record<WindowId, Rect>>>(START_PLACES);
   const [order, setOrder] = useState<readonly WindowId[]>(START_ORDER);
-  const resetGrips = () => setGrips(DEFAULT_GRIPS);
+  const reset = () => {
+    setGrips(DEFAULT_GRIPS);
+    setHasTips(true);
+  };
   const place = (id: WindowId, rect: Rect) => setPlaces((p) => ({ ...p, [id]: rect }));
   const raise = (id: WindowId) => setOrder((o) => (o[o.length - 1] === id ? o : [...o.filter((w) => w !== id), id]));
-  return { grips, isShown, places, order, setGrips, resetGrips, setIsShown, place, raise };
+  return { grips, hasTips, isShown, places, order, setGrips, setHasTips, reset, setIsShown, place, raise };
 });
