@@ -486,6 +486,45 @@ function withHost() {
   return { ...controls, work, quits: () => quits, question: () => controls.queue.snapshot().quit };
 }
 
+test("uncovered work and conflicts take priority over results that can be dismissed", async () => {
+  const { queue, calls, start, row, work } = withHost();
+  const reason = (...visible) => queue.windowReason(new Set(visible));
+  const failed = start("one", "move");
+  await calls[0].finish({ kind: "otherVolume" });
+  assert.equal(reason(), "result");
+  assert.equal(work.at(-1), undefined);
+  const active = start("two");
+  assert.equal(reason(), "work");
+  assert.equal(reason(active), "result");
+  assert.equal(reason(active, failed), undefined);
+  await calls[1].finish({ kind: "exists" });
+  assert.equal(reason(), "work");
+  assert.equal(work.at(-1).summary, "Copying 1 item");
+  queue.cancel(row(active));
+  assert.equal(reason(), "result");
+  assert.equal(work.at(-1), undefined);
+  queue.dismiss(row(failed));
+  assert.equal(reason(), undefined);
+});
+
+test("an uncertain move is a result, never a retry or a reason to hold Quit", async () => {
+  for (const destinationStatus of ["confirmed", "changed", "unverified"]) {
+    const { queue, calls, start, row, work, question } = withHost();
+    const id = start("one", "move");
+    const ask = work.at(-1).onQuitRequest;
+    await calls[0].finish({ kind: "moved", destinationStatus });
+    assert.equal(queue.windowReason(new Set()), destinationStatus === "confirmed" ? undefined : "result");
+    assert.equal(queue.windowReason(new Set([id])), undefined);
+    assert.equal(work.at(-1), undefined);
+    ask();
+    assert.equal(question(), undefined);
+    queue.retry(row(id));
+    assert.equal(calls.length, 1);
+    queue.end();
+    assert.equal(queue.windowReason(new Set()), undefined);
+  }
+});
+
 test("Quit reuses one question and only publishes the operation and count", async () => {
   const { queue, calls, start, work, quits, question } = withHost();
   start("private.pdf");
@@ -650,7 +689,7 @@ test("refusal before a batch starts none, later refusal retains the ids and a la
       assert.equal(row(ids[2]).phase, "canceled");
     }
     assert.equal(asks, allow + 1);
-    assert.equal(queue.hasUnfinishedExcept(new Set()), false);
+    assert.equal(queue.windowReason(new Set()), undefined);
     assert.equal(queue.snapshot().quit.phase, "ended");
   }
 });
@@ -672,6 +711,7 @@ test("a failed announcement leaves waiting jobs retryable without stopping an ac
     })));
     assert.equal(calls.length, Number(hasActive));
     assert.deepEqual(ids.map(id => row(id).phase), ["failed", "failed"]);
+    assert.equal(queue.windowReason(new Set()), hasActive ? "work" : "result");
     broken = false;
     queue.retry(row(ids[0]));
     assert.equal(calls.at(-1).request.id, ids[0]);
@@ -684,6 +724,8 @@ test("a failed announcement leaves waiting jobs retryable without stopping an ac
     await calls.at(-1).finish(copied(5));
     assert.equal(row(ids[0]).phase, "completed");
     assert.equal(row(ids[1]).phase, "failed");
+    assert.equal(queue.windowReason(new Set()), "result");
+    assert.equal(queue.windowReason(new Set([ids[1]])), undefined);
   }
 });
 

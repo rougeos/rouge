@@ -101,6 +101,8 @@ export interface QueueSnapshot extends TransferSnapshot {
   readonly transfers: readonly QueuedTransfer[];
 }
 
+export type TransferWindowReason = "work" | "result" | undefined;
+
 interface Job {
   readonly request: TransferAttempt;
   readonly binding: TransferBinding | undefined;
@@ -160,13 +162,21 @@ export class TransferQueue {
     return () => { this.listeners.delete(listener); };
   }
 
-  // The session can decide where work belongs without sampling the meter.
-  hasUnfinishedExcept(visible: ReadonlySet<string>): boolean {
-    if (this.quit?.phase === "ended") return false;
+  // Results can be dismissed. Keep looking for work that must stay visible
+  // even after finding a failure or a move that needs checking.
+  windowReason(visible: ReadonlySet<string>): TransferWindowReason {
+    if (this.quit?.phase === "ended") return;
+    let reason: TransferWindowReason;
     for (const job of this.jobs.values()) {
-      if (isUnfinished(job) && !visible.has(job.request.id)) return true;
+      if (visible.has(job.request.id)) continue;
+      if (isUnfinished(job)) return "work";
+      const { result } = job;
+      if (result && (resultPhase(result) === "failed"
+        || (result.kind === "moved" && result.destinationStatus !== "confirmed"))) {
+        reason = "result";
+      }
     }
-    return false;
+    return reason;
   }
 
   // Views read on changes and on their own clock ticks while showing rates.

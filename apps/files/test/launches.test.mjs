@@ -757,8 +757,8 @@ async function transferSession(t, windowless = true) {
   function Session({ browser, separate }) {
     // The initial Window can still be waiting for its Files content.
     const hasBrowser = !!browser?.props.children.props.children;
-    const { needsWindow } = useTransferWindow(queue, hasBrowser, separate);
-    useLayoutEffect(() => { commits.push(needsWindow); });
+    const { reason } = useTransferWindow(queue, hasBrowser, separate);
+    useLayoutEffect(() => { commits.push(reason); });
     return browser;
   }
   let separate = new Set();
@@ -784,27 +784,27 @@ test("one session reader follows live browsers and separate transfers through a 
   const { session, queue, windows, key, calls, commits, start, show } = await transferSession(t, false);
   const first = start("note");
   await show();
-  assert.deepEqual(commits, [true]);
+  assert.deepEqual(commits, ["work"]);
   await act(() => session.open(undefined, ["outside"]));
   assert.deepEqual(windows.keys(), [key]);
-  assert.equal(commits.at(-1), true);
+  assert.equal(commits.at(-1), "work");
   await show(first);
-  assert.equal(commits.at(-1), false);
+  assert.equal(commits.at(-1), undefined);
   let second;
   await act(() => { second = start("other"); });
-  assert.equal(commits.at(-1), true);
+  assert.equal(commits.at(-1), "work");
   await show(first, second);
-  assert.equal(commits.at(-1), false);
+  assert.equal(commits.at(-1), undefined);
   await act(() => { start("waiting"); });
-  assert.equal(commits.at(-1), true);
+  assert.equal(commits.at(-1), "work");
   const waiting = queue.snapshot().transfers[2];
   assert.equal(waiting.isQueued, true);
   await act(() => queue.cancel(waiting));
-  assert.equal(commits.at(-1), false);
+  assert.equal(commits.at(-1), undefined);
   await act(() => session.open());
   const close = host.close;
   await show(first);
-  assert.equal(commits.at(-1), false);
+  assert.equal(commits.at(-1), undefined);
   const count = commits.length;
   const snapshot = t.mock.method(queue, "snapshot");
   for (let completedBytes = 0; completedBytes < 8; completedBytes++) {
@@ -813,27 +813,55 @@ test("one session reader follows live browsers and separate transfers through a 
   assert.equal(commits.length, count);
   assert.equal(snapshot.mock.callCount(), 0);
   await act(() => close());
-  assert.deepEqual(commits.slice(count), [true]);
+  assert.deepEqual(commits.slice(count), ["work"]);
   await act(() => session.open());
   await act(() => close());
-  assert.equal(commits.at(-1), false);
+  assert.equal(commits.at(-1), undefined);
   await act(() => host.close());
-  assert.equal(commits.at(-1), true);
+  assert.equal(commits.at(-1), "work");
   const beforeFinalization = commits.length;
   await act(() => calls[1].onProgress({ phase: "finalizing", completedBytes: 8, totalBytes: 8 }));
   assert.equal(commits.length, beforeFinalization);
   assert.equal(snapshot.mock.callCount(), 0);
   await act(() => queue.cancel(queue.snapshot().transfers[1]));
-  assert.equal(commits.at(-1), true);
+  assert.equal(commits.at(-1), "work");
   await act(async () => calls[1].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
-  assert.equal(commits.at(-1), false);
+  assert.equal(commits.at(-1), undefined);
   await show();
-  assert.equal(commits.at(-1), true);
+  assert.equal(commits.at(-1), "work");
   await act(async () => calls[0].finish({ kind: "exists" }));
-  assert.equal(commits.at(-1), true);
+  assert.equal(commits.at(-1), "work");
   await act(() => queue.cancel(queue.snapshot().transfers[0]));
-  assert.equal(commits.at(-1), false);
+  assert.equal(commits.at(-1), undefined);
   assert.deepEqual(calls.map(call => call.request.id), [first, second]);
+});
+
+test("a rapid failure stays reachable across browser and separate views until a successful retry", async t => {
+  const { session, queue, calls, commits, start, show } = await transferSession(t);
+  await show();
+  let id;
+  await act(async () => {
+    id = start("note");
+    calls[0].finish({ kind: "noSpace", side: "to" });
+  });
+  assert.equal(commits.at(-1), "result");
+  await show(id);
+  assert.equal(commits.at(-1), undefined);
+  await show();
+  assert.equal(commits.at(-1), "result");
+  await act(() => session.open());
+  assert.equal(commits.at(-1), undefined);
+  await act(() => host.close());
+  assert.equal(commits.at(-1), "result");
+  assert.equal(calls.length, 1);
+
+  const failed = queue.snapshot().transfers[0];
+  await act(() => queue.retry(failed));
+  assert.equal(commits.at(-1), "work");
+  assert.equal(calls[1].request.id, id);
+  await act(() => calls[1].finish({ kind: "copied", isShared: false, completedBytes: 8 }));
+  assert.equal(commits.at(-1), undefined);
+  assert.equal(calls.length, 2);
 });
 
 for (const result of ["queued", "canceled", "staleListing"]) {
@@ -869,7 +897,7 @@ for (const result of ["queued", "canceled", "staleListing"]) {
     await act(() => host.close());
     assert.deepEqual(windows.keys(), [key]);
     assert.equal(chooser.get(), shown);
-    assert.ok(!commits.includes(true));
+    assert.ok(commits.every(reason => reason === undefined));
     assert.equal(calls.length, 0);
     if (result === "canceled") caller.abort();
     await act(async () => {
@@ -877,14 +905,14 @@ for (const result of ["queued", "canceled", "staleListing"]) {
       assert.equal((await pending).kind, result);
     });
     assert.equal(calls.length, result === "queued" ? 1 : 0);
-    assert.equal(commits.at(-1), result === "queued");
+    assert.equal(commits.at(-1), result === "queued" ? "work" : undefined);
     assert.equal(queue.snapshot().transfers.length, calls.length);
     await act(() => host.finish("ended"));
-    assert.equal(commits.at(-1), false);
+    assert.equal(commits.at(-1), undefined);
     if (calls.length) {
       assert.equal(calls[0].signal.aborted, true);
       await act(async () => calls[0].finish({ kind: "exists" }));
-      assert.equal(commits.at(-1), false);
+      assert.equal(commits.at(-1), undefined);
     }
   });
 }
