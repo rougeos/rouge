@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T10:09Z
+updated: 2026-12-23T11:32Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -202,3 +202,6 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - The caller must retain the selected item’s thumbnail while it is needed. Releasing on row removal would invalidate it. No panel or table was drawn.
 - 2026-12-23T10:09Z Kit proposed a maximum of two picture requests in Preview. Asked whether that also covers Files. If so, test the existing one-slot thumbnail queue with the remaining slot reserved for Quick Look.
 - 2026-12-23T10:09Z Kit clarified in #4816 that Preview and Files have separate budgets. Keep Files’ two background slots across all listings. Quick Look remains independent. Always mark thumbnail work as background.
+- 2026-12-23T10:24Z During the list integration, use the exact file key for icon classification. T718 found a label ending in a collision marker can hide the suffix. Retain the existing icon types and check a literal label beside its byte-name counterpart.
+- 2026-12-23T11:14Z The owner chose to keep thumbnails in the Files cache across sign-outs, excluded from file history and backups (T682). T758 will measure a 32 MiB trial including overhead and check that an old result is discarded when access or the source changes. T756 and T757 cover platform support.
+- 2026-12-23T11:32Z Updated only canvas panning for T674 on the registered worktree. Typecheck passed at local 81ba6ae47. The image sample is unchanged.

@@ -78,6 +78,21 @@ the page, agents do not.
 
 A branch made before T295 landed has no focused canvas: merge `main` into it first.
 
+**The canvas itself comes from `main`, before each iteration.** A preview runs the round's own branch, so
+a fix to the canvas (its zoom, its panning) does not reach the owner's window until the branch has it
+(2026-12-23: a fix had been on `main` for two hours, and all but two of the open rounds were without it;
+the owner: "It's slowing down my reviews."). Compare `kit/apps/canvas/src` with `main`'s, and take the
+commits that are missing:
+
+```sh
+git diff <commit>^ <commit> -- kit/apps/canvas/src | git apply --3way --index
+```
+
+It is TypeScript only: no merge of `main`, no native build. If the window is open, search its log
+(`build/kit-mac/preview-<ID>-<worktree>.log`) for `uncaught` afterwards: a change of a component's hooks
+blanks the page, while the log's last line still looks fine. `touch kit/apps/canvas/src/focusCanvas.tsx`
+brings it back without closing the window; its entry, zoom and look start again from their defaults.
+
 **Where a branch's build goes.** A worktree's native module is reused without a build when its
 Rust inputs are those of a module already built (`dev/addon-inputs` stamps each module with the
 files Cargo read for it, its features and its settings), on this machine or by main's own workflow

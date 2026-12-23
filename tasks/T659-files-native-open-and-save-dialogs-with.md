@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:33Z
+updated: 2026-12-23T11:33Z
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
@@ -135,3 +135,4 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T08:45Z Kit reproduced a launch problem on the lab image d2087c0bd (T693). Starting Files a fourth time within a minute can leave the caller waiting 120 seconds, even after clean quits.
   - Include a dialog-only start after repeated clean stops and after crash recovery in the installed check. Opening another window in a running Files process does not exercise this limit.
 - 2026-12-23T09:33Z T625 now asks about access from both Open and Files. In OS T701 the ordinary launch allowed writes to the chosen file. A separate grant for reading worked. The sample dialog has no real grants and the policy remains open.
+- 2026-12-23T11:33Z Applied the T674 panning fix to this preview at a78ca7bf9. Canvas sources match main and typecheck passed. The sample and prior Kit panel changes are unchanged. No gesture sent to the preview.

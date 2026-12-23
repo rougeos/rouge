@@ -1,13 +1,11 @@
 ---
 id: T607
 title: Review of Omarchy: what people love, and what we could bring
-status: in-progress
+status: done
 owner: research agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:36Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T11:02Z
 ---
 
 ## Goal
@@ -71,6 +69,10 @@ The coordinator's own lean: (1), (2), (4), (8) and (12), and (3) as an Appearanc
 3. Nothing for now; keep the review for later
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T10:58Z option 2: I pick: I answer with the numbers; 1. We will try not to disturb user's choices, but I would not make this a core principle. 2. One key shows shortcuts is nice to add to the framework. Having an app's menu items show in the quick launch is a nice add (let's try it!). 3. We might have some "look" packages like this, but not a requirement for launch. 4. Yes, let's have a comprehensive battery/power panel in settings. 5. We will need to have a system MCP that will expose some of this, but that will come with the agents app. 6. We had already planned system indicators for mic/camera and also screen recording and others, so yes, part of the same system. 7. Yes, but not in the critical path for launch. 8. Yes, like macOS. 9. We will need a comprehensive screenshotting tool. We can add these to the future task. We'll discuss the exact feature set when work starts on it. 10. We already planned on having tilling mode. So yes to quick switching between modes. Add to the spec for tilling/multi desktop. 11. We will try to have easy ways for people to test (VM on mac, bootable USB) but not in critical path. We will also ship our own tool to make bootable USB, made with our UI framework. 12. Yes eventually, not in the critical path for launch. Make a note of it. 13. Yes, we'll re-use the Studio system for the agent app. One more thing I'd like to do: offer load balancing between subscriptions (auto-switch when approaching limits). 14. Not for now. Might be part of the browser work at some point. 15. We will have quick modes to go into agent mode and even skydive mode (already mentioned in a file somewhere, find it). Let's also plan for maybe a quick new terminal and let's add more details about how Omarchy does it. 16. That would be great yes. Like I can use the keychain for SSH passwords. But will be part of dev envs. Background agents: openclaw lite, yes. Part of the agents app. Not in critical path. Settings as text files: already part of the plan. Shell plugins: not for now.
 
 ## Done when
 
@@ -154,3 +156,42 @@ Lean: 1
   - About 60 pages read, the project's own and independent ones; several sites refused automated reading and were not worked around, and no video was watched. Every figure about Omarchy is as those pages gave it.
   - Nothing was built. The question is put to the owner.
 - 2026-12-23T03:36Z asked: The review of Omarchy is in (the six log entries of this task, with sources). Which of these, if any, do you want pulled in as tasks? In brief. Omarchy is an opinionated Linux setup: a rolling distribution, a tiling compositor, its own shell, chosen apps, themes and key bindings. What people love most: minutes after install it is a finished, good-looking, keyboard-driven system, and any theme, setting or app is one key or one menu away. What they complain about most: hardware and update breakage, updates that change what they had set up, settings in text files, and security defaults. The list, best first (the order is the research agent's; the numbers are for your answer): (1) Updates never quietly change what a person chose: a changed value is never overwritten, a new default reaches an existing machine as one offer, an added app is announced. A rule for the base, the apps and Settings. Small as a rule. (2) One key shows every shortcut, searchable, and runs what is picked; search says where each thing lives in the menus. Our command system already holds what it needs. Small to medium, with the launcher. (3) A change of look is one action that reaches everything: accent, light or dark, wallpaper, other toolkits' colors, and the boot, sign-in and lock screens. Colors only, no restyled shapes. Medium. (4) A power panel that tells the truth: battery health, what the last sleep used, a day of history, a charge limit. You asked for the graph and the health already; this adds the sleep report and the limit. Medium. (5) Every desktop and Settings action reachable as a structured command, behind permissions, for agents and scripts. Large. (6) Always show a state that lowers protection (remote control, screen recording). Small each. (7) A hardware check anyone can run, and crashes that explain themselves. Medium. (8) Hotel and airport Wi-Fi sign-in in its own window, closed once online. Small to medium. (9) Screenshot extras: scrolling capture, text from a region, redaction. With the capture tool already decided. (10) A layout per workspace (tiling, scrolling, floating), one key to switch. Large; a data point for the tiling mode. (11) Try from the installer, install in seconds, set a machine up for someone else. Medium. (12) Clipboard history with pictures, skipping password fields. Medium. (13) Agent usage limits in one place, one instructions file for every harness. Medium. (14) A website installed as an app. Would reopen a decision. (15) A key that drops a terminal or agent console from the top of the screen, into a sandbox. Small. (16) SSH keys held by the machine's security chip. Medium. Considered and not to bring (reasons in the log): tiling and a blank desktop by default, settings as text files, a package manager, passwordless switches, agents with no stops, shell plugins that run code in the desktop. The coordinator's own lean: (1), (2), (4), (8) and (12), and (3) as an Appearance page in Settings. Each would become a task in its area; nothing is built from this answer alone. (1: The coordinator's lean: 1, 2, 3, 4, 8 and 12 become tasks; 2: I pick: I answer with the numbers; 3: Nothing for now; keep the review for later)
+- 2026-12-23T10:58Z answered: option 2 (I pick: I answer with the numbers); 1. We will try not to disturb user's choices, but I would not make this a core principle. 2. One key shows shortcuts is nice to add to the framework. Having an app's menu items show in the quick launch is a nice add (let's try it!). 3. We might have some "look" packages like this, but not a requirement for launch. 4. Yes, let's have a comprehensive battery/power panel in settings. 5. We will need to have a system MCP that will expose some of this, but that will come with the agents app. 6. We had already planned system indicators for mic/camera and also screen recording and others, so yes, part of the same system. 7. Yes, but not in the critical path for launch. 8. Yes, like macOS. 9. We will need a comprehensive screenshotting tool. We can add these to the future task. We'll discuss the exact feature set when work starts on it. 10. We already planned on having tilling mode. So yes to quick switching between modes. Add to the spec for tilling/multi desktop. 11. We will try to have easy ways for people to test (VM on mac, bootable USB) but not in critical path. We will also ship our own tool to make bootable USB, made with our UI framework. 12. Yes eventually, not in the critical path for launch. Make a note of it. 13. Yes, we'll re-use the Studio system for the agent app. One more thing I'd like to do: offer load balancing between subscriptions (auto-switch when approaching limits). 14. Not for now. Might be part of the browser work at some point. 15. We will have quick modes to go into agent mode and even skydive mode (already mentioned in a file somewhere, find it). Let's also plan for maybe a quick new terminal and let's add more details about how Omarchy does it. 16. That would be great yes. Like I can use the keychain for SSH passwords. But will be part of dev envs. Background agents: openclaw lite, yes. Part of the agents app. Not in critical path. Settings as text files: already part of the plan. Shell plugins: not for now.
+- 2026-12-23T11:00Z After the owner's answer (point 15): how Omarchy does the quick terminal, and where our agent mode is written down.
+  - Omarchy has four separate ways in, from its manual (version 4) and its 4.5 release post.
+  - The drop-down console: Super and the key above Tab. It comes down over a dimmed desktop, at half the screen's height, on whatever workspace the person is on.
+  - The first time, it starts the person's default agent, or asks them to pick one. The same key puts it away, and "your session is right where you left it".
+  - With one window it is a centered panel. With a second one it takes the full width and the two sit side by side. Adding Shift to the key sends the current window there.
+  - A new terminal: Super+Return. If a terminal has the focus, the new one starts in that terminal's folder (Starry Hope guide, 2026-09).
+  - A terminal that survives being closed: Super+Alt+Return opens a session named Work, and the same key returns to it.
+  - A scratchpad: Super+S lays a full-size extra workspace over the current one, for a terminal or controls to use quickly.
+  - Not found: the folder the console starts in, what it does with several monitors, and what changes its height.
+  - Our agent mode is D89, "SkyDive mode": the record in decisions/, spec 00 (vision), question Q204 and task T116 (queued). Still open there: which project the owner meant by "OpenSkydive".
+  - The quick terminal has no place of its own yet. The nearest are Terminal's open question (Q150, D502) and its tasks T458 and T507.
+  - Sources: https://raw.githubusercontent.com/omacom/omarchy/quattro/manual/08-navigation.md ; the same folder's 10-hotkeys.md, 25-terminal.md and 32-ai.md ; https://omarchy.org/news/2026/11/omarchy-4-5 ; https://www.starryhope.com/linux/omarchy-first-keys/
+- 2026-12-23T11:00Z After the owner's answer (point 13): what Omarchy does near a subscription's limit, beside the owner's wish for load balancing.
+  - The manual: a notice comes when the active account passes 95% of a limit (the figure can be changed). Pressing it switches to the account with the most room left, and "It never switches on its own."
+  - The 4.5 release post says otherwise: it can also move new sessions to that account by itself. The two disagree and I could not settle which is true today.
+  - What happens to a session already running differs by provider: Claude's moves at its next message; Codex, Grok and Gemini sessions stay on the account they started with.
+  - So switching by itself, as the owner asks, is at least not what Omarchy's manual describes, and a session under way is the hard part.
+  - Not checked: whether each provider's terms allow spreading work over several subscriptions. It should be read before this is designed.
+  - Two of my "not to bring" judgments are overruled by the owner's answer: settings as text files are already part of the plan, and background agents are wanted, in the agents app, later. The answer stands over entry 5 of 6.
+- 2026-12-23T11:00Z Correction to the entry above: on background agents I said the owner overruled my judgment, which goes further than the answer.
+  - The owner wrote: "Background agents: openclaw lite, yes. Part of the agents app. Not in critical path."
+  - That says background agents are wanted. It does not say whether they may run without asking, or reach config and apps, which was my objection. That part is still open.
+- 2026-12-23T11:02Z done
+
+## Result
+
+The review is done and answered. The owner picked point by point (2026-12-23, 10:58Z); their words are in the answer above.
+
+New on the desktop's side:
+- T741: one key shows every shortcut, and the quick launcher finds an app's menu items.
+- T742, later: one key into the agent mode, the skydive mode, and maybe a new terminal.
+- T743, later: a clipboard history.
+
+Added to what exists: T122 and T629 (a quick switch between tiling and floating, also in Q167 and the vision), T110 (screen recording and remote control in the same indicators), T372 (the battery and power page), T143, T116.
+
+Passed on with the owner's words: to the base system (Wi-Fi sign-in window, hardware check, ways to try it, SSH keys, the sleep report and charge limit) and to the apps (system MCP, screenshot tool, usage limits with automatic switching, background agents, the bootable USB tool).
+
+Not taken: a rule on updates and choices as a core principle; websites as apps, for now; shell plugins, for now.

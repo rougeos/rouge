@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T10:48Z
+updated: 2026-12-23T11:00Z
 parent: T115
 ---
 
@@ -406,3 +406,9 @@ Lean: 1
 - 2026-12-23T10:48Z Hosted run 51307388495 on 9413ca927 ended: arm64 and macOS pass but for the stored tree's one line (fixed, not pushed yet), behaviour-2 included. x86_64 did not start because of that line.
   - The desktop entry, looked at with step 2 and without: every element is at the same place in both; the only one gone is the "Dragging" switch, removed on purpose.
   - The job 20261223-101638-02c4 is running now.
+- 2026-12-23T11:00Z Ready for the joint run: kit/t135-adopt at 3606e7979, both steps, today's main merged, signed. Step 2 alone is 830f9c447, inside it.
+  - Remote run 20261223-101638-02c4 passed (Linux arm64, step 3 at 9413ca927, step 2 at 830f9c447): kit-core's tests, 583 Node tests, every drag, slider, corners, desktop and table check; those of the drags and the table also pinned at 2 and at 4 processors, twice each.
+  - The table's late-app check passes on the new table 5 times of 5, and fails on the table before step 3 (its columns up to 9 points behind the pointer in the frames printed).
+  - Pictures against the main that was merged (f264bc542): 104 the same; the only 2 that differ are the desktop entry without its "Dragging" switch, and the slider's compare entry is gone. Step 3 changes none of 106.
+  - Not run on 3606e7979 itself: anything but the type check and 10 Node tests. New in it since the run: the stored tree's line, and main's three commits of menus and checks, in files that T135 does not touch.
+  - Not run at all: x86_64.

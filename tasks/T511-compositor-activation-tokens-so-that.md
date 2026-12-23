@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T10:43Z
+updated: 2026-12-23T11:33Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -105,3 +105,12 @@ Lean: 1
   - The start's own token leaves the process's environment before any of the app's code runs, on whichever thread that is.
   - The part `launch-token` passes, 7 of 7 lines. Each new rule was then broken on purpose, and its own line failed: `held`, `first` and `start-only`.
   - The compositor's rules were broken the same way: 15 of 16 were caught. The one that was not (tokens counted whoever made them) has a new line in the activation step, being run now with the whole headless check.
+- 2026-12-23T11:26Z Landing 1 is pushed with the coordinator's ten rulings: 69e9e71c4 on `kit/t511-activation`.
+  - The activation step passes on both renderers, and the framework's `launch-token` (7 of 7 lines), `launches`, core, types and client checks pass.
+  - Every new rule was broken on purpose, 19 in all, and each is caught. The one that was missed at first has its own line now.
+  - The whole headless check was not green in one run: 3 lines failed on pixman and 4 on gles, none of them in the activation step, on a machine under heavy load.
+  - Six of the seven pass when their steps run alone.
+  - The seventh is a time bound (six server-framed windows, gles). It fails for `main`'s compositor too in the same conditions, so the hosted run decides it.
+  - Waiting for: the hosted `desktop` and `kit` runs, the outside reader on ruling 4, and the owner's answer on offering the protocol to every app.
+- 2026-12-23T11:33Z The coordinator accepted 69e9e71c4, with its three departures from the rulings, and starts the hosted `desktop` and `kit` runs and the reader on ruling 4.
+  - Settled: a helper that asks for a token with no press and exits at once leaves no mark ("a mark nobody can answer is worse than none", the coordinator).

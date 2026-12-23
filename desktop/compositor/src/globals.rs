@@ -1,0 +1,79 @@
+//! Who is offered what: one list of every global this compositor makes
+//! (docs/proposals/security-context.md, section 2).
+//!
+//! It is asked when a client is told of the globals and again when it binds
+//! one, so a client that guesses a hidden global's number is refused too. A
+//! global that is missing here is offered to the shell only: a new one is
+//! decided on before an app has it.
+
+use smithay::reexports::wayland_server::Client;
+
+use crate::{clients, shell};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Rule {
+    /// Every client.
+    All,
+    /// Every client but an app in a sandbox.
+    NotApps,
+    /// The shell's own pieces.
+    Shell,
+}
+use Rule::*;
+
+const TABLE: &[(&str, Rule)] = &[
+    // What a window is made of (D190).
+    ("wl_compositor", All),
+    ("wl_subcompositor", All),
+    ("wl_shm", All),
+    ("wl_seat", All),
+    ("xdg_wm_base", All),
+    ("zwp_linux_dmabuf_v1", All),
+    // The owner, T609.
+    ("rouge_material_manager_v1", All),
+    // Not ruled on for apps yet: as they were before there was a table.
+    ("wl_data_device_manager", All),
+    ("zwp_primary_selection_device_manager_v1", All),
+    ("zwp_pointer_gestures_v1", All),
+    ("wp_presentation", All),
+    ("wl_output", All),
+    ("zxdg_output_manager_v1", All),
+    ("wp_fractional_scale_manager_v1", All),
+    ("wp_viewporter", All),
+    ("wp_cursor_shape_manager_v1", All),
+    ("zxdg_decoration_manager_v1", All),
+    ("org_kde_kwin_server_decoration_manager", All),
+    ("rouge_window_shape_manager_v1", All),
+    // An app in a sandbox makes no sandbox: the protocol's own rule.
+    ("wp_security_context_manager_v1", NotApps),
+    // A surface above or below every window, and what the shell draws.
+    ("zwlr_layer_shell_v1", Shell),
+    ("rouge_painter_manager_v1", Shell),
+];
+
+fn rule(interface: &str) -> Rule {
+    TABLE.iter().find(|(name, _)| *name == interface).map_or(Shell, |(_, r)| *r)
+}
+
+/// Whether the client is offered the global of this interface.
+pub fn offered(interface: &str, client: &Client) -> bool {
+    match rule(interface) {
+        All => true,
+        NotApps => clients::app_of(client).is_none(),
+        Shell => shell::is_shell(client),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_global_is_listed_once_and_an_unknown_one_is_the_shells() {
+        for (i, (name, _)) in TABLE.iter().enumerate() {
+            assert!(!TABLE[..i].iter().any(|(n, _)| n == name), "{name} is listed twice");
+        }
+        assert_eq!(rule("not_a_global_of_ours"), Shell);
+        assert_eq!(rule("zwlr_layer_shell_v1"), Shell);
+    }
+}

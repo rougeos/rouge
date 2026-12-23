@@ -1,11 +1,11 @@
 ---
 id: T660
 title: Kit — Resolve the account’s Documents and Downloads folders for Files
-status: in-progress
+status: done
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:18Z
+updated: 2026-12-23T11:16Z
 parent: T658
 ---
 
@@ -20,7 +20,7 @@ Projects has no standard entry in the current design. Files recognizes it separa
 ## Done when
 
 - [x] Supply Files with the current account’s Documents and Downloads locations. Handle missing configuration, redirected folders including a nested one, and entries that resolve to Home or lie outside it.
-- [ ] Agree on the interface with Apps before binding it. Verify exact folder identity, fallback on an old account and behavior on a new account with OS T493. Keep the first Files listing independent of a slow read.
+- [x] Agree on the interface with Apps before binding it. Verify exact folder identity, fallback on an old account and behavior on a new account with OS T493. Keep the first Files listing independent of a slow read.
 
 ## Log
 
@@ -54,3 +54,9 @@ Projects has no standard entry in the current design. Files recognizes it separa
   - What is left here: Files read on a new account in that image, and the test that counted too many wakeups at rest, whose cause is being measured.
 - 2026-12-23T10:18Z Correction: the run of ef500617 on the build machine was on aarch64, not x86_64 as written above. That machine is arm64 only. So what that run did not show is x86_64.
   - The at-rest test on main can fail when the tests' output is written into the temporary folder: the test's fault, not the source's. Its replacement is e47d1cbd3; the measurements are in T689's log.
+- 2026-12-23T11:16Z checked: Agree on the interface with Apps before binding it. Verify exact folder identity, fallback on an old account and behavior on a new account with OS T493. Keep the first Files listing independent of a slow read.
+- 2026-12-23T11:16Z done
+
+## Result
+
+On main (the reader itself earlier, its tests' last branches as de4e7f92). An app reads the person's own Documents, Downloads and Projects folders, whatever they were renamed or moved to, without waiting for a slow disk. All 45 tests pass on both processors, and Files uses it (T716).

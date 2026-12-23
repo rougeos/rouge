@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:17Z
+updated: 2026-12-23T11:17Z
 ---
 
 ## Goal
@@ -58,3 +58,11 @@ Any app or wallpaper with a large gradient pays it, and an older laptop pays mor
   - The page now turns them by half, which both painters draw, and hides the scroll bars, which fade between two pictures.
   - The 12-degree boxes stay in the comparison of the old renderer with the new one; there they are the same on Linux, pixel for pixel.
   - The same run (today's, broken on purpose, patched) is queued again. The compile on the Mac waits for it.
+- 2026-12-23T10:57Z Second Linux run: the check now tells right from wrong, but the patched renderer was not built in it.
+  - Today's renderer passes gpu-pictures.gradients (at most 2 of 255 off the CPU painter, no pixel over the limit); the one broken on purpose fails it (2.1% of the pixels, at most 191).
+  - The patched one stopped before its build: the patch now carries a changelog file, and my script did not remove it between two builds. Corrected, and tried here twice in a row on a copy.
+  - A third run, with today's and the patched renderer only, is queued. The compile on the Mac still waits for it.
+- 2026-12-23T11:17Z Linux is green, so the one compile on the development Mac starts now (nice 15, behind the build lock, against a local copy of the patched renderer).
+  - Third run: gpu-pictures passes on today's renderer and on the patched one, the gradients entry included (at most 2 of 255 off the CPU painter).
+  - Today's and the patched GPU painter: 0 pixels different on all four pages.
+  - The timing runs wait until nobody is at the machine: it is in use now, with a load of 45 to 64.

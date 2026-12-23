@@ -271,6 +271,9 @@ This is argued from the kernel's and Flatpak's documentation. It was not tried.
 
 ## Running it
 
+(What these toolkits' windows hold in their first frame is another trial, `first_frame.py` beside this
+one: [proposals/first-frame.md](proposals/first-frame.md), T620.)
+
 ```sh
 sh desktop/compositor/test/toolkits/fetch.sh build/toolkits          # once: about 1 min, 1.4 GB
 python3 desktop/compositor/test/toolkits/toolkits.py --root build/toolkits/root \
