@@ -94,6 +94,10 @@ An overlay's motion is its own style, as any element's ([motion.md](motion.md)):
   when the overlay itself is what is removed. A submenu that goes with its menu fades with it.
 - **What is drawn over what.** Overlays are drawn in the order they opened, so a menu that fades is
   under the dialog, or the second context menu, that opened after it.
+- **What it is placed against.** A leaving overlay goes on following its anchor, and stays where it
+  was once the anchor is gone. A select's anchor is the place of its chosen row, which the choice
+  itself changes, so it is there only while the list is open: the list fades where it was (the
+  owner, 2026-12-23, T760: "let's not move the menu before it closes").
 - **Reduced motion:** the fade alone, in place.
 - **In a surface of its own** (below) an overlay goes at once: the popup holds the pointer and the
   keyboard until it is destroyed, so keeping it to fade would swallow the next press.
@@ -146,9 +150,9 @@ Checked by `packages/components/test/menu_exit.py`.
   A press on a title, a drag into its menu and a release on an item (choosing with one press, as
   AppKit allows) is not built: a press opens on its release today, and a pointer held down is
   captured by the title, which the modal menu then covers.
-- Select: over its trigger, as AppKit's pop-up button: a zero-size point inside the trigger, at
-  the place where the chosen row's top-start corner must go, is the anchor, with `side: end,
-  align: start, gap: 0`; the list then has the chosen row over the trigger, its label exactly on
+- Select: over its trigger, as AppKit's pop-up button: a zero-size point inside the trigger, there
+  while the list is open, at the place where the chosen row's top-start corner must go, is the
+  anchor, with `side: end, align: start, gap: 0`; the list then has the chosen row over the trigger, its label exactly on
   the trigger's label, and is as wide as the trigger plus the room to line the labels up. Near
   the window's top or bottom edge it shifts to stay 8 pt inside, and the chosen row is then no
   longer over the trigger, as AppKit moves a pop-up menu onto the screen (it scrolls one taller

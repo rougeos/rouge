@@ -8,6 +8,8 @@ KIT_WATCH_DRAWN, read through the inspect request `lists`).
   and a menu whose choice opens a dialog: whole in the first frame that draws it; once closed, gone from the tree at once while
   frames still draw it leaving, less and less opaque, shrinking toward 96%; then not drawn.
   Printed: how long after its first leaving frame it is at half strength, and gone.
+- `menu-exit.stays`: a select's list, closed by the choice of another row, is drawn where it was open
+  until it is gone, though the button's word and the row the next list lies by have changed.
 - `menu-exit.joined`: a menu and its submenu that leave together overlap in every frame.
 - `menu-exit.press-behind`: a row over a button is pressed, then the same place again at once: the
   second press reaches the button, while the menu is still drawn.
@@ -180,6 +182,16 @@ def close(w, ids, act):
     return frames, any(w.has(i) for i in ids)
 
 
+def stays(id, opened, closed):
+    """The middle of `id` is the same in every frame that draws it, open or leaving. The choice made
+    is another row, which the next list lies by."""
+    rows = [(n["rect"], n["exiting"]) for _, n in drawn(opened, id) + drawn(closed, id)]
+    middles = [(r[0] + r[2] / 2, r[1] + r[3] / 2) for r, _ in rows]
+    moved = max((abs(m[i] - middles[0][i]) for m in middles for i in (0, 1)), default=None)
+    print(f"MEASURE menu-exit.stays: {len([1 for _, is_leaving in rows if is_leaving])} leaving frames, moved by {moved} points at most", flush=True)
+    check("menu-exit.stays", any(is_leaving for _, is_leaving in rows) and moved <= 0.5, [[round(v, 2) for v in m] for m in middles])
+
+
 def fades(w):
     x, y = w.places["ctx-target"][:2]
     cases = [
@@ -194,6 +206,8 @@ def fades(w):
         opened, _ = w.record(open_, 0.3)
         closed, in_tree = close(w, [id], act)
         judge(f"menu-exit.fades.{name}", [id], opened, closed, in_tree)
+        if name == "select":
+            stays(id, opened, closed)
 
     w.settle()
     opened, _ = w.record(lambda: w.click("menu"), 0.3)
