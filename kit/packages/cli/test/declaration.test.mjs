@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { APP_ID_NAMESPACE, DEFAULT_SIZE, MAX_OPENS, appIdProblem, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
+import { APP_ID_NAMESPACE, DEFAULT_SIZE, MAX_OPENS, PLACES, appIdProblem, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
 
 test("ids follow Flatpak's rules for an application id", () => {
   for (const ok of ["com.rougeos.Dock", "com.rougeos.shell_background", "org.example.App-Name", "a.b.c"]) assert.equal(appIdProblem(ok), undefined, ok);
@@ -112,6 +112,20 @@ test("what an app opens is declared, and checked (T558)", () => {
   assert.equal(kindProblem(`text/${"a".repeat(127)}`), undefined);
 });
 
+test("the place an app opens files and folders in is declared by a word, and checked (T630)", () => {
+  const files = { id: "com.rougeos.Files", opens: ["inode/directory"] };
+  assert.equal(withApp({ ...files, opensWithin: "home" }, readDeclaration).opensWithin, "home");
+  assert.equal(withApp(files, readDeclaration).opensWithin, undefined);
+  for (const bad of ["Home", "", "~", "/home/user", "documents", ["home"], true, null]) {
+    assert.throws(() => withApp({ ...files, opensWithin: bad }, readDeclaration), /kit.opensWithin must be "home", not /, JSON.stringify(bad));
+  }
+  assert.throws(() => withApp({ opensWithin: "home" }, readDeclaration), /kit.opensWithin is for an app that opens files or folders/);
+  assert.throws(() => withApp({ opens: [], opensWithin: "home" }, readDeclaration), /kit.opensWithin is for an app that opens files or folders/);
+  // The native side knows every word of the launcher's.
+  const rust = readFileSync(new URL("../../../crates/core/src/opens.rs", import.meta.url), "utf8");
+  for (const place of PLACES) assert.match(rust, new RegExp(`^            "${place}" => Ok\\(Within\\(`, "m"), place);
+});
+
 test("the launcher's environment follows the declaration", () => {
   const saved = { ...process.env };
   try {
@@ -139,8 +153,12 @@ test("the launcher's environment follows the declaration", () => {
     assert.equal(process.env.KIT_OPENS, undefined);
     applyDeclaration({ id: "com.rougeos.Files", opens: ["inode/directory", "image/*"] });
     assert.equal(process.env.KIT_OPENS, "inode/directory,image/*");
+    assert.equal(process.env.KIT_OPENS_WITHIN, undefined);
+    applyDeclaration({ id: "com.rougeos.Files", opens: ["inode/directory"], opensWithin: "home" });
+    assert.equal(process.env.KIT_OPENS_WITHIN, "home");
     applyDeclaration({ id: "com.rougeos.Tasks" });
     assert.equal(process.env.KIT_OPENS, undefined);
+    assert.equal(process.env.KIT_OPENS_WITHIN, undefined);
   } finally {
     process.env = saved;
   }
