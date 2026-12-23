@@ -9,9 +9,9 @@
 //!
 //! ```json
 //! {"kind": "view", "props": {"tw": {...}, "role": "listitem"},
-//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E},
+//!  "bind": {"id": E, "label": E, "text": E, "checked": E, "selected": E, "expanded": E, "shown": E, "glyph": E, "filled": E, "pixels": E, "disabled": E},
 //!  "styles": [{"by": E, "cases": {"true": {...}, "false": {...}}}],
-//!  "on": {"press": 3, "longPress": 4},
+//!  "on": {"press": 3, "longPress": 4, "actions": [5]},
 //!  "children": [ ... ]}
 //! ```
 //!
@@ -274,11 +274,16 @@ pub struct TNode {
     pub bind_filled: Option<Expr>,
     /// An image's decoded pixels: a field that names them, `{"pixels": N}`; null for none.
     pub bind_pixels: Option<Expr>,
+    /// Whether the node is disabled: it takes no press, and assistive technology hears so.
+    pub bind_disabled: Option<Expr>,
     pub styles: Vec<StyleCase>,
     /// Action number to report when the node is pressed.
     pub on_press: Option<u32>,
     /// Action number to report when a press is held still on the node.
     pub on_long_press: Option<u32>,
+    /// Action numbers to report for the node's named actions, in the order of their names in
+    /// `props.actions`.
+    pub on_actions: Vec<u32>,
     pub children: Vec<TNode>,
 }
 
@@ -347,9 +352,11 @@ impl TNode {
             bind_glyph: b("glyph")?,
             bind_filled: b("filled")?,
             bind_pixels: b("pixels")?,
+            bind_disabled: b("disabled")?,
             styles,
             on_press: action("press"),
             on_long_press: action("longPress"),
+            on_actions: w.on.get("actions").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).map(|n| n as u32).collect(),
             children: w.children.iter().map(TNode::decode).collect::<Result<_, _>>()?,
         })
     }
@@ -382,6 +389,9 @@ impl TNode {
         }
         if let Some(e) = &self.bind_selected {
             p.selected = truthy(&e.eval(rec, now_ms));
+        }
+        if let Some(e) = &self.bind_disabled {
+            p.disabled = truthy(&e.eval(rec, now_ms));
         }
         if let Some(e) = &self.bind_expanded {
             // A field that is null or missing: the row does not expand (a leaf).

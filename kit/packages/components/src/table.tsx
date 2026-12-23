@@ -228,6 +228,7 @@ interface RowValues {
   readonly band: Rec["band"];
   readonly gi: GlyphInk;
   readonly hasNoPicture: boolean;
+  readonly isDisabled: boolean;
 }
 
 //
@@ -337,11 +338,14 @@ export interface TableProps<T> {
    *  on every move, in whole points. The app stores it and gives it back as the column's
    *  `width`; a width it does not give back is not drawn. */
   readonly onColumnResize?: (column: string, width: number) => void;
-  /** The selected rows were opened: a double press on a row (AppKit's double action). */
+  /** The selected rows were opened: a double press on a row (AppKit's double action), or a row's
+   *  action Open, which assistive technology is offered when this is given as the table appears.
+   *  Return is the window's (its default button, or a command), as is a key with the shortcut
+   *  modifier. */
   readonly onOpen?: (keys: string[]) => void;
   /** A key the table takes while it has the focus, before the table acts on it; return true to
-   *  say the app used it (the shortcut modifier with an arrow: Finder's open and enclosing
-   *  folder). */
+   *  say the app used it. A key with the shortcut modifier does not come here, but for Select All:
+   *  it goes to the window's commands. */
   readonly onKeyDown?: (e: KeyDownEvent) => boolean | void;
   /** The rows in view changed: their keys, in the order shown, for an app that does work only
    *  for them (a thumbnail). Every row at least partly in view is there, and at most two more
@@ -1042,10 +1046,12 @@ export function Table<T>(props: TableProps<T>) {
               role="row"
               testID={`${testID}-${r.key}`}
               aria-selected={r.isSelected}
+              aria-disabled={v.isDisabled}
               // A row is named by the texts in it; the one with a field keeps the name it had.
               aria-label={field ? cols.map((_, i) => r[CELLS[i]!]).filter(Boolean).join(" ") : undefined}
               focusable={false}
               style={text}
+              pressSelects
               onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
                 // The press that left the field, where the app kept the edit.
                 if (isEditing.current) {
@@ -1057,6 +1063,10 @@ export function Table<T>(props: TableProps<T>) {
                   open.current?.([String(r.key)]);
                 }
               }}
+              accessibleActions={onOpen ? [{ name: t`Open`, onInvoke: () => {
+                s.live.current(String(r.key), { shift: false, cmd: false, alt: false });
+                open.current?.([String(r.key)]);
+              } }] : undefined}
             >
               {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
               {cols.map((c, i) => {
@@ -1083,7 +1093,7 @@ export function Table<T>(props: TableProps<T>) {
   const edited = editing ? records[editIndex] : undefined;
   const editedRow = editing && edited ? {
     key: editing.row,
-    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null }, {
+    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null, isDisabled: edited.sel === "off" }, {
       column: editing.column,
       content: (
         <CellField
@@ -1224,7 +1234,7 @@ export function Table<T>(props: TableProps<T>) {
               testID={`${testID}-list`}
               reactRow={editedRow}
               row={(r) => drawRow({
-                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(),
+                record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(), isDisabled: r.sel.eq("off"),
               })}
             />
           </CutTextTooltip>
