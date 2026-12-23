@@ -571,7 +571,7 @@ type Launch =
   windowless delivers its own), and there is no visible start without one.
 - **What is checked first**, by the framework before any of the app's code sees a call
   (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
-  refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
+  refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 256
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
   escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
   `NotText`, since the paths an app is given are text); each path, in order, is in the place the

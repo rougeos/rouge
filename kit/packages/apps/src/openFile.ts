@@ -1,13 +1,6 @@
-import { loadHost } from "@rouge-kit/react/platform";
-import { pathBytes, type FilePath } from "./filePath.ts";
-import { resultOf, type OpenResult } from "./results.ts";
-
-export interface OpenOptions {
-  /** Gives the request up, for a caller that stops waiting. The promise settles at once:
-   *  `canceled` if nothing was handed over, which then never is, else `noAnswer`, the app having
-   *  or not having the file. */
-  readonly signal?: AbortSignal;
-}
+import type { FilePath } from "./filePath.ts";
+import { openFiles, openFilesWith, type OpenOptions } from "./openFiles.ts";
+import type { OpenResult } from "./results.ts";
 
 /**
  * Opens a file in the app that is the default for its kind: a double click, Open. Shows no
@@ -22,39 +15,13 @@ export interface OpenOptions {
  * that is missing or older than this package.
  */
 export async function openFile(path: FilePath, options?: OpenOptions): Promise<OpenResult> {
-  return open(path, undefined, options);
+  const [result] = await openFiles([path], options);
+  return result!;
 }
 
 /** Opens a file in this app, once: a line of the Open With menu. Changes no default. Its answers
  *  and its times are {@link openFile}'s. */
 export async function openFileWith(path: FilePath, appId: string, options?: OpenOptions): Promise<OpenResult> {
-  if (typeof appId !== "string") {
-    throw new TypeError("expected an app's id");
-  }
-  return open(path, appId, options);
-}
-
-async function open(path: FilePath, appId: string | undefined, options: OpenOptions | undefined): Promise<OpenResult> {
-  const bytes = pathBytes(path);
-  const host = loadHost();
-  if (!host.openFile || !host.OpenRequest) {
-    throw new Error("opening a file: the native module is older than @rouge-kit/apps; build it again");
-  }
-  const signal = options?.signal;
-  if (signal?.aborted) {
-    return { kind: "canceled" };
-  }
-  const request = new host.OpenRequest();
-  const asked = host.openFile(bytes, appId, request).then((answer) => resultOf(answer) as OpenResult);
-  if (!signal) {
-    return asked;
-  }
-  return new Promise((resolve, reject) => {
-    const giveUp = () => {
-      const app = request.giveUp();
-      resolve(app ? { kind: "noAnswer", app } : { kind: "canceled" });
-    };
-    signal.addEventListener("abort", giveUp, { once: true });
-    asked.then(resolve, reject).finally(() => signal.removeEventListener("abort", giveUp));
-  });
+  const [result] = await openFilesWith([path], appId, options);
+  return result!;
 }

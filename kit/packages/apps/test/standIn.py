@@ -2,6 +2,7 @@
 
     python3 standIn.py manager FILE [ANSWER ...]
     python3 standIn.py ending ID MS
+    python3 standIn.py taking ID FILE
 
 - `manager`: the person's service manager, for the one call that starts a program: it writes what it
   was asked to FILE, as JSON, starts the program as it was told, and says how that went once its
@@ -10,6 +11,7 @@
   a job that ends so, and `job` with one whose end is never told.
 - `ending`: an app that is asked to open a file as it ends. It answers so after MS milliseconds, and
   its name is free again.
+- `taking`: an app that takes every file. Each launch is a line of FILE: its addresses, as JSON.
 
 Prints "ready" once it owns its name. Built on GIO through ctypes, as tests/lib/fake_portal.py."""
 import ctypes, json, os, subprocess, sys, time
@@ -131,7 +133,18 @@ def ending(name, ms):
     serve(name, "/" + name.replace(".", "/"), APPLICATION, "org.freedesktop.Application", open_file)
 
 
+def taking(name, file):
+    def open_file(_conn, params, invocation):
+        with open(file, "a") as f:
+            f.write(json.dumps(value(child(params, 0))) + "\n")
+        answer(invocation, None)
+
+    serve(name, "/" + name.replace(".", "/"), APPLICATION, "org.freedesktop.Application", open_file)
+
+
 if sys.argv[1] == "manager":
     manager(sys.argv[2], sys.argv[3:])
+elif sys.argv[1] == "taking":
+    taking(sys.argv[2], sys.argv[3])
 else:
     ending(sys.argv[2], int(sys.argv[3]))

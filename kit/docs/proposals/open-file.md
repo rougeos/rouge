@@ -278,7 +278,7 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 - **Only shells are known by name.** An entry that gives the file's name to another program as its code
   (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
 
-## Several files in one call (T850, proposed, not built)
+## Several files in one call (T850, decided, not built)
 
 A person selects sixteen photographs and presses Return. The kit coordinator, 2026-12-23: that "is not a corner
 case".
@@ -324,18 +324,20 @@ export const MAX_FILES: number;
 - **`signal`** gives up the whole request. Each file is `canceled`, or `noAnswer` if it was on its way.
 - **`openFile(path)`** stays, and is the same code with one path.
 
-**To settle:**
+**Decided by the kit coordinator, 2026-12-23:**
 
-1. **How many.** A launch carries at most 64 files today (`MAX_URIS`), a bound against a flood from another
-   program. A person can select 200 photographs. Lean: 256 for both. A launch could then be about 3 MB at
-   worst instead of 0.8; how long 256 files take to judge is to be measured before the number is fixed.
-2. **Past the bound.** Lean: nothing opens, and every file's answer is `refused` with `tooMany`. Opening the first
-   256 would look like all of them. Files knows `MAX_FILES` and can say so before it asks.
-3. **Many starts.** An app that takes one file at a time is started once for each, as on every desktop; 256 starts
-   would fill the screen. Lean, with the apps coordinator: **at most 16 programs started by one call, all apps
-   together.** The apps are taken in the order of their first files. One whose files would need more starts
-   than are left opens none of them, each answered `tooMany`, and the apps after it that fit still go. A launch
-   on the bus is not counted: there is one for each app.
+1. **256 files,** for a call and for a launch, once it is measured what they cost to judge: on two processors,
+   and from a cold cache too. A launch carries at most 64 today (`MAX_URIS`), a bound against a flood from
+   another program; with 256 it could be about 3 MB at worst instead of 0.8.
+2. **Past the bound nothing opens,** and every file's answer is `refused` with `tooMany`. Opening the first 256
+   would look like all of them. Files knows `MAX_FILES` and can say so before it asks.
+3. **At most 16 programs started by one call, all apps together.** An app that takes one file at a time is
+   started once for each, as on every desktop; 256 starts would fill the screen. The apps are taken in the
+   order of their first files. One whose files would need more starts than are left opens none of them, each
+   answered `tooMany`, and the apps after it that fit still go. A launch on the bus is not counted: there is
+   one for each app.
+4. **One outside reader reads the code before its run,** because a launch that carries more files changes what a
+   program of ours accepts from others. The code begins once step 1 is on `main`.
 
 Added at the apps coordinator's word, 2026-12-23: `appsForFiles`, which tells "no app in common" from a file that
 is missing or cannot be read, and the bound on all starts together.

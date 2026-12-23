@@ -40,9 +40,9 @@ export interface AppsAnswer {
   readonly isTimedOut?: boolean;
 }
 
-/** One request to open a file, to give it up: the app that may have it already, if any. */
+/** One request to open files, to give it up: what became of each, in their order. */
 export interface NativeOpenRequest {
-  giveUp(): { readonly id: string; readonly name: string } | null | undefined;
+  giveUp(): AppsAnswer[];
 }
 
 /** A file the native module opened: closed by `close`, or when the object is collected. */
@@ -90,10 +90,11 @@ export interface NativeHost {
   painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
-  /** Opening a file in another app (`@rouge-kit/apps`; absent from older modules). */
-  OpenRequest?: new () => NativeOpenRequest;
-  openFile?(path: Uint8Array, appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer>;
-  appsForFile?(path: Uint8Array): Promise<AppsAnswer>;
+  /** Opening files in other apps (`@rouge-kit/apps`; absent from older modules). A request is made for as
+   *  many files as are then opened with it. One answer for each file, in their order. */
+  OpenRequest?: new (files: number) => NativeOpenRequest;
+  openFiles?(paths: Uint8Array[], appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer[]>;
+  appsForFiles?(paths: Uint8Array[]): Promise<AppsAnswer[]>;
   /** Renames an entry of an open directory only if its new name is free (`@rouge-kit/fs`; absent
    *  from older modules). `errno` is the system's own number, positive. */
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<

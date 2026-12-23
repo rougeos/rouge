@@ -15,9 +15,9 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadHost } from "@rouge-kit/react/platform";
-import { appsForFile, openFile, openFileWith } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, openFile, openFileWith, openFiles } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "kit-apps-test-"));
 const at = (...parts) => join(root, ...parts);
@@ -53,7 +53,7 @@ mkdirSync(at("home"));
 async function missing() {
   if (process.platform !== "linux") return "desktop entries are Linux's";
   try {
-    if (!loadHost().openFile) return "the native module is older than the operation";
+    if (!loadHost().openFiles) return "the native module is older than the operation";
   } catch (error) {
     return `no native module: ${error.message}`;
   }
@@ -308,6 +308,13 @@ test("with a user manager, a program is a service of the manager's and has nothi
     entry(id, `Exec=${at("bin/service")} %u`);
     assert.deepEqual(await openFile(notText), { kind: "nameNotCarried", app: { id, name: id } }, "its address is text, it is not");
     assert.ok(!existsSync(at("asked.json")));
+    // Several files in one start, but for one that cannot go.
+    entry(id, `Exec=${at("bin/service")} --new %F`);
+    const [first, second] = [file("z.kit").toString(), file("y.kit").toString()];
+    const results = await openFiles([first, notText, second]);
+    assert.deepEqual(results.map((r) => r.kind), ["delivered", "nameNotCarried", "delivered"]);
+    const { ExecStartEx } = JSON.parse(readFileSync(at("asked.json"), "utf8")).properties;
+    assert.deepEqual(ExecStartEx[0][1], [at("bin/service"), "--new", first, second]);
     entry(id, `Exec=${put(at("bin/bad"), "no program", 0o755)} %f`);
     assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } });
   } finally {
@@ -443,6 +450,77 @@ test("sixteen files opened at one moment all go to their app, on two processors"
   const given = () => (existsSync(at("bin/sixteen.files")) ? readFileSync(at("bin/sixteen.files"), "utf8").trim().split("\n") : []);
   await until(() => given().length === 16, "sixteen files");
   assert.deepEqual(given().sort(), [...paths].sort());
+});
+
+test("sixteen files of one request go to their app in one launch, in their order", options, async () => {
+  const id = "org.example.Taking";
+  entry(id, "DBusActivatable=true");
+  const app = await standIn("taking", id, at("taken.json"));
+  // Not the order of their names, and one name that an address has to escape.
+  const paths = Array.from({ length: 16 }, (_, i) => file(`one launch ${(i * 7) % 16} é%.kit`).toString());
+  inItsOwnProcess(
+    `import { openFiles } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    const kinds = (await openFiles(${JSON.stringify(paths)})).map((r) => r.kind);
+    if (kinds.length !== 16 || kinds.some((kind) => kind !== "delivered")) throw new Error(kinds.join());`,
+    { before: ["taskset", "-c", "0,1"] },
+  );
+  const launches = readFileSync(at("taken.json"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(launches.map((uris) => uris.map((uri) => fileURLToPath(uri))), [paths]);
+  app.kill("SIGKILL");
+});
+
+test("each file of a request is judged by itself, and goes with the others of its app", options, async () => {
+  const id = "org.example.Taking";
+  rmSync(at("taken.json"), { force: true });
+  entry(id, "DBusActivatable=true");
+  entry("org.example.Exec", `Exec=${program("several")} %F`, "x-kit/other");
+  const app = await standIn("taking", id, at("taken.json"));
+  const [a, one, none, two, b] = [file("a.kit"), file("1.other"), file("a.unknown"), file("2.other"), file("b.kit")].map(String);
+  const gone = at("files/gone.kit");
+  const results = await openFiles([b, one, gone, none, a, two]);
+  assert.deepEqual(results.map((r) => r.app?.id ?? r.kind), [id, "org.example.Exec", "fileMissing", "noApp", id, "org.example.Exec"]);
+  assert.deepEqual(results.map((r) => r.kind).filter((kind) => kind !== "fileMissing" && kind !== "noApp"), Array(4).fill("delivered"));
+  assert.deepEqual((await report("several")).slice(0, 2), [one, two]);
+  assert.deepEqual(readFileSync(at("taken.json"), "utf8").trim(), JSON.stringify([b, a].map((path) => pathToFileURL(path).href)).replace(",", ", "));
+  // The Open With menu of the same files: a kind each, and an app in common only without the others.
+  entry("org.example.Both", `Exec=${at("bin/several")} %F`, `${KIND};x-kit/other`);
+  const ids = async (...paths) => (await appsForFiles(paths)).common?.map((found) => found.id);
+  assert.deepEqual(await ids(a, b), ["org.example.Both", id]);
+  assert.deepEqual(await ids(a, one), ["org.example.Both"]);
+  assert.deepEqual(await ids(a, none), []);
+  assert.equal(await ids(a, gone), undefined);
+  app.kill("SIGKILL");
+});
+
+test("an app of ours takes as many files as a request holds, and one more opens nothing", options, async () => {
+  const id = "org.example.Ours";
+  entry(id, "DBusActivatable=true");
+  const ours = await running(id);
+  const paths = Array.from({ length: MAX_FILES }, (_, i) => file(`holds ${i}.kit`));
+  assert.deepEqual([...new Set((await openFiles(paths)).map((r) => r.kind))], ["delivered"]);
+  const more = await openFiles([...paths, paths[0]]);
+  assert.equal(more.length, MAX_FILES + 1);
+  for (const result of more) assert.deepEqual(result, { kind: "refused", reason: "tooMany" });
+  assert.equal((await appsForFiles(paths)).common.length, 1);
+  assert.deepEqual(await appsForFiles([...paths, paths[0]]), { kind: "tooMany" });
+  ours.kill("SIGKILL");
+});
+
+test("a file on a disk that does not answer keeps no other from its app", options, async () => {
+  entry("org.example.Exec", `Exec=${program("beside")} %F`);
+  const [slow, a, b] = [file("kit-slow.kit"), file("beside a.kit"), file("beside b.kit")].map(String);
+  process.env.KIT_TEST_SLOW_STAT_MS = "11000";
+  try {
+    const began = Date.now();
+    const results = await openFiles([slow, a, b]);
+    assert.deepEqual(results.map((r) => r.code ?? r.kind), ["ETIMEDOUT", "delivered", "delivered"]);
+    assert.ok(Date.now() - began < 10_900, `${Date.now() - began} ms`);
+    assert.deepEqual((await report("beside")).slice(0, 2), [a, b]);
+    // The read that was left ends: the next request finds every place free.
+    await sleep(1500);
+  } finally {
+    delete process.env.KIT_TEST_SLOW_STAT_MS;
+  }
 });
 
 test("no app, several, a choice that is gone, and no file", options, async () => {
@@ -613,5 +691,16 @@ test("an app that never answers is asked once, and can be given up", options, as
   assert.ok(Date.now() - began < 2000, "at once");
   assert.deepEqual(await both[0], { kind: "noAnswer", app });
   assert.ok(Date.now() - began < 16_000, `${Date.now() - began} ms`);
+  // Beside one that answers: that one has its files meanwhile, and keeps its answer.
+  rmSync(at("taken.json"), { force: true });
+  entry("org.example.Taking", "DBusActivatable=true", "x-kit/other");
+  const taking = await standIn("taking", "org.example.Taking", at("taken.json"));
+  const stopAll = new AbortController();
+  const asked = openFiles([path, file("beside.other")], { signal: stopAll.signal });
+  await until(() => existsSync(at("taken.json")), "launch of the app that answers", 5000);
+  await sleep(500);
+  stopAll.abort();
+  assert.deepEqual((await asked).map((r) => [r.kind, r.app.id]), [["noAnswer", id], ["delivered", "org.example.Taking"]]);
+  taking.kill("SIGKILL");
   hung.kill("SIGKILL");
 });

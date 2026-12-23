@@ -69,8 +69,9 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-/// The most URIs one open may carry.
-pub const MAX_URIS: usize = 64;
+/// The most URIs one open may carry: a selection of photographs, not a folder of them. How long they
+/// take to judge is measured in docs/proposals/open-file.md.
+pub const MAX_URIS: usize = 256;
 /// The longest path an open may name, in bytes, its escapes decoded (Linux's `PATH_MAX`).
 pub const MAX_PATH_BYTES: usize = 4096;
 /// The longest URI an open may carry, as sent: the longest path, every byte escaped as three, and

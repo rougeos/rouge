@@ -1234,7 +1234,7 @@ impl Deliver for Apps {
     /// to the process that then holds the name, checked as [`forward`] checks it, and never to the
     /// name: what is asked is what was checked. An entry of the image's without a unit of the image's
     /// is not used: there would be nothing to check the holder of the name by.
-    fn on_bus(&self, id: &str, is_image: bool, uri: &str, handing: &Handing) -> Handed {
+    fn on_bus(&self, id: &str, is_image: bool, uris: &[String], handing: &Handing) -> Handed {
         let not_started = |why: &str| {
             eprintln!("kit: {} was not opened with a file: {why}", launch::printable(id));
             Handed::NotStarted
@@ -1262,7 +1262,7 @@ impl Deliver for Apps {
             // No app in a sandbox comes this far.
             match checked_owner(&conn, id, unit.as_deref(), &Sandbox::None) {
                 Ok(owner) => {
-                    if let Some(reply) = open_in(&conn, &owner, &path, uri, handing) {
+                    if let Some(reply) = open_in(&conn, &owner, &path, uris, handing) {
                         return reply;
                     }
                     handing.did_not_arrive();
@@ -1427,16 +1427,16 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
     }
 }
 
-/// `Open` with one file, sent to `owner`. None when it is known not to have reached the app, which
+/// `Open` with `uris`, sent to `owner`. None when it is known not to have reached the app, which
 /// was ending: another process may take its name.
-fn open_in(conn: &Connection, owner: &str, path: &str, uri: &str, handing: &Handing) -> Option<Handed> {
+fn open_in(conn: &Connection, owner: &str, path: &str, uris: &[String], handing: &Handing) -> Option<Handed> {
     if !handing.may_go() {
         return Some(Handed::NotHanded);
     }
     let first_sent = Instant::now();
     loop {
         let within = FORWARD_OPEN_WITHIN.saturating_sub(first_sent.elapsed());
-        let answer: Result<(), _> = conn.call(Some(owner), path, Some(APPLICATION), "Open", &(vec![uri.to_string()], VarDict::new()), within);
+        let answer: Result<(), _> = conn.call(Some(owner), path, Some(APPLICATION), "Open", &(uris.to_vec(), VarDict::new()), within);
         let Err(e) = answer else { return Some(Handed::Taken) };
         let name = call_error(&e);
         match launch::after_call(name.as_deref()) {
