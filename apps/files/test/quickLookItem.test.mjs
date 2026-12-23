@@ -709,6 +709,38 @@ test("chooser thumbnails keep their retry through a filter change until the full
   assert.equal(read.mock.calls[1].arguments[1], read.mock.calls[0].arguments[1]);
 });
 
+test("Save retries a contradictory first read of a typed name without accepting Replace", async t => {
+  const { save, name, cache, pins, proof } = await choosers(t);
+  const { dialog } = save;
+  const reads = t.mock.method(cache, "observeSaveName");
+  const first = Promise.withResolvers();
+  reads.mock.mockImplementationOnce(() => first.promise);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await act(() => { dialog.update(dialog.get(), { name }); });
+  await act(() => { t.mock.timers.tick(300); });
+  await act(() => dialog.setFilter(dialog.get(), 1));
+  assert.equal(save.current.links.reviewDestination, undefined);
+  await act(async () => { first.resolve({ directory: proof("home"), entries: [{ kind: "missing" }] }); });
+  await act(() => { t.mock.timers.tick(1000); });
+  t.mock.timers.reset();
+  assert.equal(reads.mock.callCount(), 1);
+  assert.equal(typeof save.current.links.reviewDestination, "function");
+  assert.equal(dialog.get().filter, 1);
+  assert.equal(dialog.get().name, name);
+  assert(save.current.links.isDisabled(name));
+  const retry = save.current.links;
+  await act(retry.reviewDestination);
+  assert.equal(save.current.links.reviewDestination, undefined);
+  assert.equal(await retry.confirm(), undefined);
+  assert.equal(await save.current.links.confirm("replace"), undefined);
+  assert.equal(await save.current.links.confirm(), "askReplace");
+  assert.deepEqual(pins, []);
+  await act(() => save.current.links.confirm("replace"));
+  assert.deepEqual(await save.answer, { kind: "chosen", choice: {}, filter: 1 });
+  assert.equal(reads.mock.callCount(), 2);
+  assert.deepEqual(pins[0].items, [{ name: Buffer.from(name), identity: proof(name) }]);
+});
+
 test("Save review after another dialog creates a folder keeps the hidden conflict and the draft", {
   skip: process.platform !== "linux",
 }, async t => {

@@ -137,13 +137,22 @@ export function dialogRequest(
     if (previous?.snapshot && previous.name === next?.name) return;
     const destination = saveDestination(next);
     if (!destination) return;
-    const { name, path, snapshot } = destination;
+    const { name, path, snapshot, existingFile } = destination;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let answer: Promise<DirectoryIdentities | undefined> | undefined;
     const read = () => {
       clearTimeout(timer);
-      return answer ??= cache.observeSaveName(path, name, snapshot, controller.signal, check.identify).catch(() => undefined);
+      if (answer) return answer;
+      answer = cache.observeSaveName(path, name, snapshot, controller.signal, check.identify).catch(() => undefined);
+      void answer.then(result => {
+        // Retire only this draft. The unchanged name now needs an explicit review.
+        if (state && draft?.read === read && (!result || !validSaveEvidence(result, existingFile))) {
+          draft = undefined;
+          publish({ ...state });
+        }
+      });
+      return answer;
     };
     draft = { read, cancel: () => { clearTimeout(timer); controller.abort(); } };
     if (previous?.snapshot) timer = setTimeout(read, DRAFT_SETTLE_MS);
