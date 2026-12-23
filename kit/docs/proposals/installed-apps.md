@@ -1,6 +1,6 @@
 # The installed apps, and starting one by its id
 
-**Status: proposed, nothing built** (T773). For the launcher (T204), the dock (T780), the apps folder in Files (T771)
+**Status: approved by the framework's coordinator on 2026-12-23, nothing built yet** (T773). For the launcher (T204), the dock (T780), the apps folder in Files (T771)
 and Task Manager (T506). It adds to [app-names.md](app-names.md) (T613) and to the note on icons (T869), whose
 reader it uses, and to [open-file.md](open-file.md) (T625), whose way of reaching an app it uses.
 
@@ -9,10 +9,14 @@ reader it uses, and to [open-file.md](open-file.md) (T625), whose way of reachin
 - **The list is not made here.** The system helper's family `apps` reads the entries, follows what is installed and
   removed, and gives each app's name and icon. `@rouge-kit/system` already has its value. A second function with the
   same list would be a second list.
-- **The value gets two more facts about each app:** that its entry asks not to be listed, and that it is the system's own.
+- **The list is `apps.names`** (`AppNames`). It gets two more facts about each app: that its entry asks not to be
+  listed, and that it is the system's own.
 - **What is new is `startApp(id)`,** in `@rouge-kit/apps`: the running app comes forward, or the app is started.
 
 ## The two facts
+
+They are added with the icons (T869), so that the reader changes once. `apps` in the value has each app once, by its own
+id. A list of apps to start goes over `apps`, never over `names`, which holds the other ids of an app's windows too.
 
 | Field | From | Who needs it |
 | --- | --- | --- |
@@ -32,19 +36,19 @@ export function startApp(appId: string, options?: OpenOptions): Promise<StartRes
 
 export type StartResult =
   /** It ran, and was asked to come forward. */
-  | { readonly kind: "activated"; readonly app: InstalledApp }
+  | { readonly kind: "activated"; readonly app: TargetApp }
   /** It did not run, and has been started. */
-  | { readonly kind: "started"; readonly app: InstalledApp }
+  | { readonly kind: "started"; readonly app: TargetApp }
   /** Given up through the `signal` before anything was asked. */
   | { readonly kind: "canceled" }
   /** It is not installed any more, or is disabled. */
   | { readonly kind: "appMissing" }
   | { readonly kind: "refused"; readonly reason: "sandboxed" }
-  | { readonly kind: "refused"; readonly reason: "byApp"; readonly app: InstalledApp }
+  | { readonly kind: "refused"; readonly reason: "byApp"; readonly app: TargetApp }
   /** It was asked and did not answer in time. It may still open. */
-  | { readonly kind: "noAnswer"; readonly app: InstalledApp }
+  | { readonly kind: "noAnswer"; readonly app: TargetApp }
   /** It could not be started, or needs a terminal. */
-  | { readonly kind: "startFailed"; readonly app: InstalledApp };
+  | { readonly kind: "startFailed"; readonly app: TargetApp };
 ```
 
 - **An app of ours, and any other that is reached on the bus,** is asked with `Activate`, by the same steps and the
@@ -53,22 +57,42 @@ export type StartResult =
 - **An app with a command line only** is started by the user manager with its line, the places for files left out. It is
   `started` every time: whether another copy runs, and which window is its, only the compositor knows. So the dock
   brings the windows of a running app forward by itself, and calls this when there is none.
-- **Coming forward** needs the token of the person's press (T511). Until it is there, the app's window may
-  stay behind, as with a file.
+- **Coming forward.** `startApp` asks for the token of the press being handled (`launchEnvironment()`, T511) before
+  anything else, and passes it on: in the call to an app on the bus, in the environment of one that is started. Its
+  caller does nothing for it. So the app comes in front with the keyboard for a press in the dock or the launcher, and
+  stays where it is, asking for attention, when nobody pressed.
+  - From an ordinary window there is no token yet: the app opens all the same, maybe behind.
+  - `openFile` gets the same in this step.
 - **Same bounds as opening a file:** 10 seconds to start, 12 for the answer, and a `signal`.
 
-## To settle
+## Settled
 
-1. **The list stays in `@rouge-kit/system`,** and the task's `installedApps()` is not made. Recommended, for one list.
-2. **`activated` and `started` as two answers.** The task asks that the result says which. Recommended, with the limit
-   above for apps that have a command line only.
-3. **Which apps may read the list, and start another:** the owner's. What a person has installed is private. Until the
-   owner says otherwise, only the desktop's parts and the apps we ship have either. In a sandbox `startApp` answers
-   `sandboxed`, as opening a file does. Whether a sandboxed app can reach the helper's list has not been read for
-   this note; it is to be read, and closed if it can, before the list has a caller outside the desktop.
+By the framework's coordinator, 2026-12-23:
+
+1. **One list, in `@rouge-kit/system`.** The task's `installedApps()` is not made.
+2. **`activated` and `started` are two answers,** with the limit above for apps that have a command line only.
+3. **Only the desktop's parts and the apps we ship** have the list and `startApp`, until the owner says otherwise. What
+   a person has installed is private.
+
+## What a sandboxed app can reach
+
+Not the list. Read in our sources and Flatpak's, not tried on a running image.
+
+- **The helper** is left out of the framework's extension for sandboxed apps
+  ([framework.bst](../../../os/elements/delivery/framework.bst)). The value stays unknown there. An app that brings a
+  helper of its own runs it inside its own sandbox.
+- **The entries** are not in its files. It has its own `/app` and the Platform's `/usr`; Flatpak hides the person's
+  Flatpak folder, and the ceiling ([flatpak-ceiling.md](../../../os/docs/flatpak-ceiling.md)) gives no folder but
+  `~/user`.
+- **The apps service's socket** is under the person's runtime folder, where an app sees nothing without a grant.
+- **`startApp` answers `sandboxed`,** as opening a file does.
+
+A program outside a sandbox can read the entries itself. For those, the third ruling is a rule for what we write and
+offer, not something the system holds.
 
 ## Checks
 
-An app that runs, one that does not, one that is removed between the list and the press, one that never answers, one
-that refuses, one that needs a terminal, a line whose place for a file is left out, and a request given up. The time from
-the call to the first frame is measured, for a cold app and for one that runs.
+- An app that runs, one that does not, one that is removed between the list and the press, one that never answers, one
+  that refuses, one that needs a terminal, a line whose place for a file is left out, and a request given up.
+- For a press in the shell, the app is in front with the keyboard, running or not. With no press it stays behind.
+- The time from the call to the first frame is measured, for a cold app and for one that runs.
