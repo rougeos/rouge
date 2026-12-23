@@ -37,7 +37,7 @@ const EDGES: EdgeLook[] = ["today", "double"];
 const GROUNDS: Ground[] = [
   { name: t`On Warm`, wallpaper: "warm", hasWindow: false },
   { name: t`On Gray`, wallpaper: "gray", hasWindow: false },
-  { name: t`Over a light window`, wallpaper: "gray", hasWindow: true },
+  { name: t`Over another window`, wallpaper: "gray", hasWindow: true },
 ];
 const SCENE_W = 700, SCENE_H = 290;
 // The window behind, as wide as the Files example is: it runs past the scene's end edge.
