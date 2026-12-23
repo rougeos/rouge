@@ -4405,8 +4405,68 @@ def shapes(renderer, target, work):
         r1 = (byid(id5).get("shape") or {}).get("recomputes")
         check(r1 == r0 + 1, f"{name}: 10,000 sets then one commit: {r1 - r0} recompute (flood)")
 
+        # Buttons drawn disabled (T858): at the commit, at the place asked and in a server frame. The press
+        # on a disabled close still asks the client, which is what finds one that hangs; and one that
+        # does not answer has its buttons live again.
+        p6, id6 = new("55aa33")
+        for c in ("shape radius 10", "shape controls 10 20", "shape commit"):
+            p6(c)
+        w6 = byid(id6)
+        lit = (w6["x"] + 13, w6["y"] + 20)
+        disabled = lambda: (byid(id6).get("shape") or {}).get("disabled")
+        closes = lambda: int(p6("pings").split()[3])
+        was = wait_for(lambda: close(pixel(pic(), *lit), BUTTON), 5)
+        p6("shape disable 3")
+        held = disabled()
+        p6("shape commit")
+        dim = wait_for(lambda: close(pixel(pic(), *lit), DIMMED), 5)
+        check(was and held == [] and dim and disabled() == ["close", "minimize"],
+              f"{name}: set_disabled_controls: nothing before the commit ({held}), then close drawn disabled: {pixel(pic(), *lit)}, {disabled()} (disabled)")
+        c0 = closes()
+        click(*lit)
+        check(wait_for(lambda: closes() == c0 + 1, 3) and byid(id6), f"{name}: a press on a disabled close still asks the client, whose window stays (disabled)")
+        p6("decoration server")
+        p6("frame 300")
+        f6 = byid(id6)
+        bar = (f6["x"] + 8 + 3, f6["y"] - 14)
+        dim = wait_for(lambda: close(pixel(pic(), *bar), DIMMED), 5)
+        drawn = pixel(pic(), *bar)
+        c0 = closes()
+        click(*bar)
+        check(f6["decorated"] and dim and wait_for(lambda: closes() == c0 + 1, 3),
+              f"{name}: the same in a server frame: drawn {drawn}, and its press asks the client (disabled)")
+        time.sleep(1.1)
+        p6("freeze")
+        click(f6["x"] + 150, f6["y"] + 100)
+        stuck = wait_for(lambda: byid(id6).get("answering") is False, 3)
+        live = wait_for(lambda: not close(pixel(pic(), *bar), DIMMED), 3)
+        named = disabled()
+        p6("thaw")
+        back = wait_for(lambda: byid(id6).get("answering") and disabled() == ["close", "minimize"] and close(pixel(pic(), *bar), DIMMED), 3)
+        check(stuck and live and named == [] and back, f"{name}: while the client does not answer its close is drawn live: {named}, and disabled again once it does: {pixel(pic(), *bar)} (disabled)")
+        p6("shape disable 0")
+        p6("shape commit")
+        check(disabled() == [] and wait_for(lambda: close(pixel(pic(), *bar), BUTTON), 5), f"{name}: and live again when the client says so (disabled)")
+
+        # A window in our frame that asked for that alone, and then draws its own title bar: a shape with
+        # nothing in it, so no buttons, no drag region and square corners, but our resize band.
+        p7, id7 = new("5533aa")
+        beside = lambda: ask(ctl, {"cmd": "test_motion", "x": byid(id7)["x"] + 300 + 2, "y": byid(id7)["y"] + 100}).get("edges")
+        plain = beside()
+        for c in ("decoration server", "frame 300", "shape disable 1", "shape commit"):
+            p7(c)
+        framed = (byid(id7)["decorated"], (byid(id7).get("shape") or {}).get("disabled"))
+        for c in ("decoration", "frame 300"):
+            p7(c)
+        s7 = byid(id7)
+        own = s7.get("shape") or {}
+        check(plain == 0 and framed == (True, ["close"]) and not s7["decorated"] and beside() == 8
+              and [own.get(k) for k in ("radius", "drag", "controls", "disabled")] == [0, None, None, ["close"]],
+              f"{name}: a window in our frame that has a close disabled, then draws its own title bar: {framed} then {own}, its right edge {plain} then {beside()} (disabled)")
+
         # The bounds as protocol errors.
         for cmds, word in ((["shape radius 33"], "bad_radius"), (["shape drag-many 65"], "too_complex"),
+                           (["shape disable 4"], "bad_control"),
                            (["shape appearance 2"], "bad_appearance"), (["shape appearance 4294967295"], "bad_appearance"),
                            (["shape radius 1", "shape second"], "already_shaped")):
             pe, _ = new("777777", 100, 80)
@@ -8067,6 +8127,104 @@ def scale_after(renderer, target, work):
                       f"{name}: a window fitted at 1.5, a reserving piece added meanwhile and kept, back at 1: its size again, in the room left: {r2}, was {r0}, room {area} (T361 piece stays)")
             else:
                 check(r0 and r2 == r0, f"{name}: a window fitted at 1.5, a reserving piece added and gone meanwhile, back at 1: {r2}, was {r0} (T361 piece comes and goes)")
+        finally:
+            finish(comp, log, probes, sh)
+
+    # 7. T956: after a change every window lies whole in the usable part of
+    # the screen, or as much of it as its smallest size allows with its title
+    # bar in reach, and stays so once its client chooses its size again: a
+    # configure that asks for no size (the keyboard went to another window)
+    # makes one of our apps keep within its bounds, its smallest size first.
+    # A bar of 28 points at the top; at 2 the room is 640x372, a window's own
+    # bar included. Seen first as an app's window of 600x400 that ended at 584x400,
+    # 64 points of it below the screen.
+    BAR = 28
+    MIN, WIDE = "min=420x400", "min=700x200"
+
+    def whole(r, area):
+        """Its bar and its content inside the area."""
+        return bool(r) and inside((r[0], r[1] - BAR, r[2], r[3] + BAR), area)
+
+    def with_bar(scale="1"):
+        comp, ctl, cenv, log, sh = comp_at(("--scale", scale), shell=True)
+        sh(f"layer bar top 0 {BAR} cc0000 anchor=tlr exclusive={BAR}")
+        wait_for(lambda: usable(ctl)[1] == BAR, 5)
+        return comp, ctl, cenv, log, sh
+
+    def chosen_again(ctl, cenv, probes, pr, w):
+        """The window's size and place once its client has chosen again, and
+        the configure that made it."""
+        open_probe(ctl, cenv, probes, "toplevel 100 60 33aa55")
+        pr("frame 500")
+        said = pr("states")
+        return rect(byid(ctl, w["id"]) if w else None), said
+
+    # The window, how it was placed, and what is right at 2 (None: any place
+    # where it is whole, at its own size).
+    for what, size, flags, at, want in (
+            ("too tall for its smallest height", (640, 400), f" {MIN}", None, (0, 2 * BAR, 640, 400)),
+            ("too tall for its smallest height, moved by the person", (640, 400), f" {MIN}", (500, 300), (0, 2 * BAR, 640, 400)),
+            ("too wide for its smallest width", (800, 300), f" {WIDE}", None, (0, 2 * BAR + 8, 700, 300)),
+            ("as wide as the room, moved by the person", (640, 300), "", (500, 300), None),
+            ("a little narrower than the screen", (636, 300), "", None, None),
+            ("hung over the screen's corner by the person", (500, 300), "", (1000, 600), None)):
+        comp, ctl, cenv, log, sh = with_bar()
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel {size[0]} {size[1]} 3355aa server within{flags}")
+            pr("frame 500")
+            if at:
+                moved_to(ctl, w, *at)
+            r0 = rect(byid(ctl, w["id"]) if w else None)
+            scale_to(ctl, [pr], 2)
+            r1, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+            r2, said = chosen_again(ctl, cenv, probes, pr, w)
+            scale_to(ctl, [pr], 1)
+            r3 = rect(byid(ctl, w["id"]) if w else None)
+
+            def right(r):
+                return r == want if want else whole(r, area) and r[2:] == size
+            check(r0 and r0[2:] == size and (not at or r0[:2] == at) and right(r1),
+                  f"{name}: a window {what}, {r0} at 1, is at 2 {r1}, {want or 'whole, at its size'} is right, in {area} (T956 fitted)")
+            check(right(r2) and said.endswith("size 0 0"),
+                  f"{name}: the same window once its client has chosen its size again ({said}): {r2}, {want or 'whole, at its size'} is right, in {area} (T956 chosen again)")
+            check(r0 and r3 == r0, f"{name}: the same window back at 1: {r3}, was {r0} (T956 back)")
+        finally:
+            finish(comp, log, probes, sh)
+
+    # Taken out of a mode at 2, and opened at 2: the same. One that opened
+    # maximized has no size of its own to go back to: two thirds of the room,
+    # its smallest height, centered. One opened at 2 keeps within the room it
+    # is told from its first frame, as our apps do: 8 points in on each side.
+    tall, wide = ("tall for its smallest height", f"640 400 3355aa server within {MIN}"), ("wide for its smallest width", f"800 300 3355aa server within {WIDE}")
+    for (too, line), how, flags, want in (
+            (tall, "maximized at the change, taken out after it", "", (0, 2 * BAR, 640, 400)),
+            (wide, "maximized at the change, taken out after it", "", (0, 66, 700, 300)),
+            (tall, "always maximized until after it", " maximized", (107, 2 * BAR, 426, 400)),
+            (wide, "always maximized until after it", " maximized", (0, 90, 700, 248)),
+            (tall, "opened after it", " bounds", (8, 2 * BAR, 624, 400))):
+        opened = how.startswith("opened")
+        comp, ctl, cenv, log, sh = with_bar("2" if opened else "1")
+        probes = []
+        try:
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel {line}{flags}")
+            pr("frame 500")
+            r0 = rect(byid(ctl, w["id"]) if w else None)
+            if not opened:
+                if not flags:
+                    pr("maximize")
+                    pr("frame 500")
+                scale_to(ctl, [pr], 2)
+                pr("unmaximize")
+                pr("frame 500")
+            r1, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
+            r2, said = chosen_again(ctl, cenv, probes, pr, w)
+            check(r1 == want and r2 == want,
+                  f"{name}: a window too {too}, {how}: {r1}, and {r2} once its client has chosen its size again ({said}); {want} is right, in {area} (T956 {how.split()[0]})")
+            if not opened and not flags:
+                scale_to(ctl, [pr], 1)
+                r3 = rect(byid(ctl, w["id"]) if w else None)
+                check(r0 and r3 == r0, f"{name}: the same window back at 1: {r3}, was {r0} (T956 maximized, back)")
         finally:
             finish(comp, log, probes, sh)
 
@@ -16520,10 +16678,10 @@ STEP_SECONDS = {
     "modes": (138, 138), "painter": (49, 53), "painter_front": (11, 12), "stuck": (51, 51), "scale_follow": (31, 31),
     "scale_follow_review": (28, 28), "cursor_pictures": (50, 51), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (22, 23),
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
-    "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
+    "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (12, 13), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
+    "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (12, 12),
     # T879: on a hosted arm64 runner (gh-51373118699).
     "bar_menus": (20, 20),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,

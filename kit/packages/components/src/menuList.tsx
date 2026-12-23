@@ -506,6 +506,7 @@ export const MenuList: FC<MenuListProps> = props => {
     >
       <Rows
         focusable={!keysTo}
+        aria-activedescendant={hi !== null && !itemOf(hi)?.isDisabled ? `${lk}-${hi}` : undefined}
         keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
         onKeyDown={keysTo ? undefined : onKey}
       >

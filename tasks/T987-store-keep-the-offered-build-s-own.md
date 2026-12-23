@@ -5,7 +5,7 @@ status: in-progress
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:37Z
+updated: 2026-12-23T20:09Z
 blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
 parent: T508
 ---
@@ -42,3 +42,5 @@ Build the matching logic in the Store and check it with generated entries and th
 - 2026-12-23T19:21Z Kit confirmed inclusion in the joint D run with the Files changes. Read the Store checks on both Linux targets before closing.
 - 2026-12-23T19:37Z Verified the Files and Store sources in Kit 87ea5bb0b. The Files tree matches 3818613bc and the Store matches 756657790. Kit run 51420238207 is in progress. Check arm64 by 20:12 UTC and both targets by 20:44 UTC.
 - 2026-12-23T19:37Z blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
+- 2026-12-23T20:07Z Read arm64 job 158892355876 of 51420238207 at 87ea5bb0b. Store passed 22 of 22 including exact offered branch and conflicting matches. Awaiting x86_64 and landing.
+- 2026-12-23T20:09Z Verified that the Files and Store sources on main at 8297f3d5e match 87ea5bb0b in run 51420238207. The arm64 unit log is checked. Waiting for the x86_64 log before closing.

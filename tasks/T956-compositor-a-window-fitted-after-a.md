@@ -1,11 +1,11 @@
 ---
 id: T956
 title: Compositor: a window fitted after a change of scale hangs below the screen
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:58Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -46,3 +46,8 @@ Seen in a hosted check of T879: an output of 600 by 400 at scale 2, and the test
   - Not run on this base: the framework's own app (it was right on the earlier base, gh-51406280380), the whole headless check, and x86_64.
   - The step scale_after takes 14 to 15 s now; its entry among the measured times says 12.
   - Seen by reading only, and not changed: our renderer holds a window to its told room again at every configure without a size. So a window an app itself makes larger than that room would shrink when the keyboard leaves it, at any scale.
+- 2026-12-23T20:09Z done
+
+## Result
+
+On main in a21ca6ecb: after a change of the display's scale every window lies whole on the screen; kit run 51420238207 and desktop run 51420244117, read job by job (Linux arm64 and macOS).

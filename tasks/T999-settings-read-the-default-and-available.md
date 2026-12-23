@@ -1,11 +1,11 @@
 ---
 id: T999
 title: Settings — Read the default and available apps by file or link type
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:38Z
+updated: 2026-12-23T20:09Z
 parent: T645
 ---
 
@@ -19,3 +19,17 @@ Identify or provide the public read interface for the kinds Settings can list an
 
 - [ ] Tell Apps how to distinguish unknown, known with no handler, unreadable preferences and a missing saved app. Preserve explicit, system and single-app origin. Include file, web and mail types and exclude the Settings scheme.
 - [ ] Check agreement with Files for a known file type. Reading or following an invitation writes no preference and opens no document. Give Apps the proposed form early.
+
+## Log
+
+- 2026-12-23T19:38Z assigned: t625-default-apps
+- 2026-12-23T19:40Z started
+- 2026-12-23T19:40Z The form is sent to Apps and the kit coordinator: `appsForKind(kind)` and `openableKinds()`, one row type for both, over the resolver Files uses.
+  - A row has the canonical kind, its group (file, web, mail), its name in the session's language, its extensions, the apps, and the default with whose choice it is or why there is none.
+  - Beside 'unknown kind' there is 'unavailable': in a sandbox, or when the system's own files did not answer in time.
+  - The list holds what an installed app opens, what the person chose an app for, and always web and mail. No code yet: the points of the outside reader on T935 come first.
+- 2026-12-23T19:41Z Settings can use that list. Leave out kinds without a handler or a saved choice unless they are the browser or mail. Keep an individual known kind available by link even when it has no handlers. Browser covers both HTTP and HTTPS.
+- 2026-12-23T19:59Z Written, not compiled yet, on branch kit/t999-kinds: appsForKind and openableKinds over the resolver that answers for a file, with checks that a kind and a file of it agree field by field. A hosted job comes after T935's.
+- 2026-12-23T19:59Z The first compile and the checks run as hosted job gh-51425262913, arm64, on kit/t999-kinds at 41db2ce46.
+- 2026-12-23T20:09Z Compiled and checked on Linux arm64 at 41db2ce46 (hosted job gh-51425262913): core 295 of 295, the apps package 55 with 1 skipped, three times over.
+  - Next: its faults put back one at a time. Not checked: x86_64, the names of kinds on the image.

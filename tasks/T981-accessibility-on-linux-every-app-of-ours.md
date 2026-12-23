@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:30Z
+updated: 2026-12-23T20:10Z
 ---
 
 ## Goal
@@ -43,3 +43,5 @@ The name is given inside the renderer, so this is a patch for our fork, handed o
 - 2026-12-23T19:30Z checked: On Linux the application object above an app's window has the name the app declares, read over AT-SPI in two apps
 - 2026-12-23T19:30Z checked: The patch is in kit/patches/rune/proposed/ with its note, made from the fork's current head, and checked in a build with it
 - 2026-12-23T19:30Z checked: The stored accessibility trees have the new name
+- 2026-12-23T20:09Z A first sight of macOS, from tree D's run (51420238207): among the names read from outside there is one "node", with the app declared as Descriptions. That run's line does not say which object has it. This task's own line gives the application's name apart, and settles it in the run of the tree that takes it.
+- 2026-12-23T20:10Z On the main of tree D (8297f3d5e) with the two tasks beside it, as `kit/t996-on-d` at dcd3b4fa9: T984's commit met two changes there, and is settled by hand (an act on a popup now names its surface, T808; and the list of changes). T981's and T996's own changes are the same. A hosted job runs all three (gh-51427374754).

@@ -152,8 +152,9 @@ const result = await copyWithoutReplacing(
 | `finalizing` | All is written, and the disk is waited for. The copy can still fail. |
 
 `completedBytes` is what reached the disk, so on a slow stick it grows at the stick's speed, and
-`finalizing` is short. The count can stand still there for a second or more, at the beginning above
-all. In two places it is of what was written, and `finalizing` can last minutes:
+`finalizing` is short. The count moves in steps that follow the disk's speed: where the disk writes
+5 MB a second or more, it stands still for about half a second at most, and on a slower one for
+longer. In two places it is of what was written, and `finalizing` can last minutes:
 
 - on macOS;
 - in a container, for a folder of the container's own layers. A folder that is mounted into it counts

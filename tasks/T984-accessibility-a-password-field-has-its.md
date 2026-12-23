@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:25Z
+updated: 2026-12-23T20:10Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ A blind person who signs in has to hear what the field is for. Seen on 2026-12-1
 ## Done when
 
 - [ ] Read from outside the app, on Linux and macOS: the name, role and state of a password field, and what is said of its content (never the letters)
-- [ ] A password field has its name without a group around it, with a check that fails before; the lock screen's group goes if it is not needed
+- [x] A password field has its name without a group around it, with a check that fails before; the lock screen's group goes if it is not needed
 
 ## Log
 
@@ -31,3 +31,9 @@ A blind person who signs in has to hear what the field is for. Seen on 2026-12-1
   - What left the name out is the renderer's own dump of the tree, which our inspect interface and so our checks read. That is what the lock screen's check had seen.
   - The letters are nowhere: not in what is read, not in the inspect tree. But nothing at all is said of the content, neither how many letters nor that one was typed.
   - Changed, on kit/t984-password-name: the inspect tree has the name the app gave the field; the lock screen's group is gone, with its checks reading the field; the check covers the name, the role, the states and the letters. A hosted job runs it.
+- 2026-12-23T19:41Z Checked on Linux arm64 at 584a46856 (gh-51418457713): `description` three rounds, every line passes, the password field's two among them; `assistive`, `lock-screen` (39 checks) and `prototypes` (288, the lock screen's field by its own name) pass.
+  - Fails before: the inspect tree had no name for the field in today's code (gh-51416228164, null in place of "Password for Ada").
+  - `shell-menus` was not judged there: no compositor of ours on that machine. macOS and x86_64 have not run.
+  - Ready for a joint tree: the own diff is 3e81a710e..584a46856, two commits. It stands on T376's commit, whose check it extends.
+- 2026-12-23T19:41Z checked: A password field has its name without a group around it, with a check that fails before; the lock screen's group goes if it is not needed
+- 2026-12-23T20:10Z On the main of tree D (8297f3d5e) with the two tasks beside it, as `kit/t996-on-d` at dcd3b4fa9: T984's commit met two changes there, and is settled by hand (an act on a popup now names its surface, T808; and the list of changes). T981's and T996's own changes are the same. A hosted job runs all three (gh-51427374754).

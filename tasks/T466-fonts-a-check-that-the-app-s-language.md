@@ -1,11 +1,11 @@
 ---
 id: T466
 title: Fonts: a check that the app's language picks the Chinese, Japanese or Korean forms
-status: in-progress
+status: done
 owner: t251-fonts
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:06Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ No app can set such a language yet: the intl package has none of the three today
 
 - [x] In the image-fonts part, the language is set to Japanese, then Traditional Chinese, then Korean, and each time the same Han characters are required to match that language's forms (the ones drawn beside kana, bopomofo, Hangul). It fails first on a build that does not pass the language on.
 - [x] The probe's table keeps its weight 600 column for these languages (today the log line's length cuts it).
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -44,3 +44,9 @@ No app can set such a language yet: the intl package has none of the three today
   - Main is merged (b7f5ee7f6); the check runs once on x86_64 before I hand it over.
 - 2026-12-23T19:06Z x86_64 as well (gh-51413954775, at b7f5ee7f6): the whole part passes, 16 lines, and the three language lines fail on a build that does not pass the language on.
   - Ready for the coordinator: kit/t466-han-forms at b7f5ee7f6, five files, all of them tests or the font probe.
+- 2026-12-23T20:09Z checked: Checked by the coordinator and on main.
+- 2026-12-23T20:09Z done
+
+## Result
+
+On main in f67e62fe9: Japanese, Traditional Chinese and Korean each draw their own forms of the same characters, checked by pictures in every run; kit run 51420238207 and desktop run 51420244117, read job by job (Linux arm64 and macOS).

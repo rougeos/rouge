@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:21Z
+updated: 2026-12-23T19:49Z
 ---
 
 ## Goal
@@ -32,3 +32,7 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
 - 2026-12-23T19:21Z The coordinator has accepted the design. Added to the page, head 2c42deb2a of kit/d-several-screens: what happens when the call that lights a screen never comes back, the scale of a screenshot over two screens, and that the three questions are held.
   - Step 1 waits for tree E and an hour the coordinator gives; nothing of it is written until then. Next, after T980 and T983: the trials of section 5 on a virtual card, if the hosted runner's kernel has one.
 - 2026-12-23T19:21Z checked: A short design accepted by the coordinator: where a new screen goes, which one has the menu bar and the dock, a window over two screens at two scales, what happens to windows when a screen goes and comes back, frames and refresh for each screen, the lock screen on all of them, what an app is told
+- 2026-12-23T19:49Z The trial of section 5 on a virtual card is run (gh-51422680541; the hosted runner's kernel has one). Two screens at 60 Hz, the second switched on and off five times each way: the first missed no refresh.
+  - All on one thread: the call holds us 1.2 to 1.3 ms. Lit by a thread first: 17.9 to 18 ms, one refresh of the new screen, since the library's last call waits for it. So that call must be made not to wait, in step 3.
+  - It says nothing of a real monitor, which a virtual card does not have. That waits for the test machine; the same program can be used (branch kit/t985-virtual-card, not for landing). The page has the numbers.
+  - A first run (gh-51421924015) drew nothing, by a fault of the program, and counts for nothing.

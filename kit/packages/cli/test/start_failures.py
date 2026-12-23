@@ -19,6 +19,19 @@ The cases:
   interface thread;
 - `throws-after-render`: a bundle that throws after the test app's bundle, imported first, has
   loaded the renderer, connected to the window and rendered;
+- `awaits`: a bundle whose top-level `await` is rejected (T306: the demo on the first image, whose
+  database could not be opened);
+- `first-render`, `first-effect`: a bundle that loads, whose first render throws, or an effect of
+  it, in the worker model and on the interface thread (`-interface`); `first-start`: one whose own
+  start is rejected before it renders; `first-wait`: one that has rendered nothing yet when a timer
+  of its own throws; `first-exit`: one that ends itself before it renders, with the status it
+  gives, which the worker's own exit would lose. No window was ever shown for any of them, so a
+  process that went on would be one nobody sees (app/startFailure.tsx, T306);
+- `later-render`: a render that throws once the first frame is on screen does not end the app: its
+  window is there, for the person to close;
+- `kept.windowless-render`, `kept.later-render`: an app that runs without a window, whose first
+  render throws in a start with none, or a later one that takes its window with it: either way no
+  window is left, and its unit starts it again only once it has ended;
 - `dev`: a missing entry, and an entry that throws while loading, in dev mode.
 - `starts`: a bundle that loads starts, and is still running after the others' second.
 - `lone`: the launcher as the image has it, one file that esbuild bundled from cli.mjs with the
@@ -42,6 +55,7 @@ from behaviour import check, failures  # noqa: E402
 
 TEST_APP = os.path.join(KIT, "packages", "components", "test", "app")
 BUILT = os.path.join(TEST_APP, "dist", "app.mjs")
+FAILING = os.path.join(TEST_APP, "dist", "startFailure.mjs")
 WORK = os.path.join(RUN, "start-failures")
 # A start that has not ended by then hangs, as T384's did: it is stopped and the case fails.
 HANG_S = 20
@@ -50,10 +64,10 @@ LIMIT_S = 1.0
 FAILURE_LINE = re.compile(r"kit-react (start|dev): ")
 
 
-def start(name, args, cwd=WORK, cli=CLI, env=None):
-    """Runs the launcher with `args` until it ends (or HANG_S). Returns what was seen: its exit
-    code, its standard error, the seconds to its exit from the start, and from the first line of
-    the launcher's failure."""
+def start(name, args, cwd=WORK, cli=CLI, env=None, failure=FAILURE_LINE, hang_s=HANG_S):
+    """Runs the launcher with `args` until it ends (or `hang_s`). Returns what was seen: its exit
+    code, the end of its standard error, whether it said that its first frame was shown, and the
+    seconds to its exit from the start, and from the first line of its failure (`failure`)."""
     err_path = os.path.join(WORK, f"{name}.err")
     env = dict(os.environ, **PAINTER_ENV["cpu"], **(env or {}))
     env.pop("KIT_INSPECT", None)
@@ -62,8 +76,8 @@ def start(name, args, cwd=WORK, cli=CLI, env=None):
         p = subprocess.Popen([NODE, cli, *args, "--size", "400x300"], cwd=cwd, env=env,
                              stdout=subprocess.DEVNULL, stderr=err, start_new_session=True)
         failed_at = None
-        while p.poll() is None and time.monotonic() - t0 < HANG_S:
-            if failed_at is None and FAILURE_LINE.search(open(err_path, errors="replace").read()):
+        while p.poll() is None and time.monotonic() - t0 < hang_s:
+            if failed_at is None and failure.search(open(err_path, errors="replace").read()):
                 failed_at = time.monotonic()
             time.sleep(0.005)
         ended = p.poll() is not None
@@ -72,10 +86,11 @@ def start(name, args, cwd=WORK, cli=CLI, env=None):
             os.killpg(p.pid, 9)
             p.wait()
     text = open(err_path, errors="replace").read()
-    if failed_at is None and FAILURE_LINE.search(text):
+    if failed_at is None and failure.search(text):
         failed_at = t1
     return {"code": p.returncode if ended else "hung", "s": round(t1 - t0, 2),
-            "after_error_s": round(t1 - failed_at, 2) if failed_at else None, "stderr": text[-600:]}
+            "after_error_s": round(t1 - failed_at, 2) if failed_at else None,
+            "first_frame": '"event":"first-frame"' in text, "stderr": text[-600:]}
 
 
 def failed_loudly(name, args, path, window, cwd=WORK, cli=CLI, env=None):
@@ -86,6 +101,14 @@ def failed_loudly(name, args, path, window, cwd=WORK, cli=CLI, env=None):
     in_time = seen["s"] <= LIMIT_S if not window else seen["after_error_s"] is not None and seen["after_error_s"] <= LIMIT_S
     check(f"start-failures.{name}", isinstance(seen["code"], int) and seen["code"] != 0
           and path in seen["stderr"] and in_time, seen)
+
+
+def failed_unseen(name, fails, error, args=(), cwd=WORK, code=1):
+    """An app with no window on screen ends within the limit of its error, with a failing code (1,
+    or the app's own) and the error in what it printed."""
+    seen = start(name, ["start", "--bundle", FAILING, *args], cwd, env={"KIT_TEST_FAILS": fails}, failure=re.compile(re.escape(error)))
+    check(f"start-failures.{name}", seen["code"] == code
+          and seen["after_error_s"] is not None and seen["after_error_s"] <= LIMIT_S, seen)
 
 
 def write(path, text):
@@ -125,6 +148,32 @@ def main():
     after = os.path.join(WORK, "after-render.mjs")
     write(after, f'import {BUILT!r};\nthrow new Error("thrown after the app was drawn");\n')
     failed_loudly("throws-after-render", ["start", "--bundle", after], after, window=True)
+
+    awaits = os.path.join(WORK, "awaits.mjs")
+    write(awaits, 'await Promise.reject(new Error("rejected while loading"));\n')
+    failed_loudly("awaits", ["start", "--bundle", awaits], awaits, window=True)
+    failed_loudly("awaits-interface", ["start", "--bundle", awaits, "--interface"], awaits, window=True)
+
+    if os.path.exists(FAILING):
+        for thread, args in (("", ()), ("-interface", ("--interface",))):
+            failed_unseen(f"first-render{thread}", "render", "thrown in the first render", args)
+            failed_unseen(f"first-effect{thread}", "effect", "thrown in the first effect", args)
+            failed_unseen(f"first-start{thread}", "start", "rejected before the first render", args)
+            failed_unseen(f"first-wait{thread}", "wait", "thrown while it had nothing to show", args)
+        # On the interface thread this is Node's own exit, and prints nothing.
+        failed_unseen("first-exit", "exit", "ended before it drew anything, with status 3", code=3)
+        kept = os.path.join(WORK, "kept")
+        os.makedirs(kept)
+        write(os.path.join(kept, "package.json"), '{"name": "kept", "kit": {"id": "com.rougeos.test.KeptFailure", "runsWithoutWindow": true}}\n')
+        failed_unseen("kept.windowless-render", "render", "thrown in the first render", ("--windowless",), kept)
+        failed_unseen("kept.later-render", "update", "thrown in a later render", (), kept)
+        # On screen for a second, then its error, then well past the limit: still there.
+        seen = start("later-render", ["start", "--bundle", FAILING], env={"KIT_TEST_FAILS": "update"},
+                     failure=re.compile("thrown in a later render"), hang_s=6)
+        check("start-failures.later-render", seen["code"] == "hung" and seen["first_frame"]
+              and seen["after_error_s"] is not None and seen["after_error_s"] > LIMIT_S, seen)
+    else:
+        check("start-failures.built-failing", False, {"missing": FAILING, "hint": "behaviour.sh builds it first"})
 
     css = os.path.join(TEST_APP, "app.css")
     no_entry = os.path.join(WORK, "nowhere.tsx")
