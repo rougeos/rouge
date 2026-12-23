@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:33Z
+updated: 2026-12-23T06:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -107,3 +107,40 @@ Lean: 1
   - its check in the workflow's macOS job: os.mac.first-content.first-shown-holds-content (first_content_mac.py, macpointer watch): the window must not come on screen before its first frame, the first render kept back 1.5 s;
   - first-content.offscreen-not-held added; content defined as any node (ruled), with its limit written in the proposal.
   - The coordinator's way for hosted runs: once Linux passes on the build machine, they push the patch to a fork work branch and I pin it. The Linux job waits behind my queued T584 job.
+- 2026-12-23T05:51Z First build job 20261223-054117-efe2: the patch did not apply (no patch(1) on the machine, and a path dependency inside kit/ joined kit's workspace), so the parts ran on main's behaviour:
+  - as intended on main: holds, bound, first-commit-held fail on both painters; no-empty-frame and offscreen-not-held fail on the CPU painter (its frame of nothing);
+  - quit-during-hold was wrong: no app exports a quit action (UnknownAction); now the session's end (SIGTERM);
+  - lifetime all PASS on main, early-close included.
+  - Job fixed (git apply, the renderer under the repository's build/) and queued again: 20261223-055103-7ca6, with overlay-surfaces added.
+- 2026-12-23T06:03Z The trace lines landed on main as 96c35739 (kit run 51255036166 on 072ba44a, read by the coordinator: success on both architectures and macOS, 0 FAIL, no failed stage; the lines are printed in the launches parts, 18 and 7 times). With KIT_TRACE_LAUNCH an app prints first-commit and first-frame in milliseconds from the launcher's start. No check judges the figures: they are for the image's test on real graphics.
+- 2026-12-23T06:09Z First real run, build machine job 20261223-055103-7ca6 on 1655be5ac, the patch applied:
+  - first-content 36/36 PASS on both painters (20 FAIL on main);
+  - lifetime 29 PASS, 9 FAIL, all the early-close family (T569): the window is not shown before content, so the person's early close they stage cannot happen; reported to the coordinator unchanged;
+  - release to presented, from bound.*: CPU about 13 ms, GPU about 85 ms (the GPU's first-draw setup paid after the release); a warm-up draw while held proposed;
+  - overlay-surfaces and os UNJUDGED there (no compositor build).
+- 2026-12-23T06:10Z Merged main into the branch (3aaecf2b0): the landed first-commit and first-frame trace lines now sit beside the hold.
+  - A release line is added between them, and each line names the window's hold.
+  - first-content.bound reports release_to_first_frame_ms, measured, not judged.
+  - Job 20261223-061049-8a07 queued for it (first-content only).
+- 2026-12-23T06:15Z The renderer's half is on the fork's work branch first-present-hold (commit f5cda955, tagged), pushed by the coordinator after reading the patch's message and scanning its added lines; its macOS half is not yet built or run.
+  - Read from the build machine's job on the patched renderer (reported by the agent, not a hosted run): first-content 36 of 36 pass on both painters; lifetime 29 pass and 9 fail, all cases that stage a person closing a window before its content, which the hold makes impossible on our compositor and on macOS.
+  - The coordinator's ruling: those cases stay, run with the hold turned off by the test app (the path X11 and Windows keep); the no-flash case takes the stronger claim with the hold on (never mapped before its first render); one new case asks the app to close during the hold.
+  - No warm-up draw is built now: after a hold-2 release the GPU painter's first frame came about 85 ms later on software GL drivers, the CPU painter's about 13 ms. The figure that decides is a real GPU's, read at the laptop trial; a window that never marks itself loading pays nothing new (64 to 74 ms, as on main).
+- 2026-12-23T06:16Z Coordinator rulings (#3780) taken:
+  - the fork commit f5cda955 (tag first-present-hold-1) pinned in Cargo.toml and Cargo.lock; its tree checked equal to the patch;
+  - the early-close cases stay, run with the hold off by the test app (shape of the opt-out asked); null-first.no-flash gets a held form;
+  - no warm-up now: the 85 ms is software GL; the limit written in the proposal;
+  - close during the hold: our compositor's test close reaches only mapped windows; quit-during-hold covers it.
+- 2026-12-23T06:22Z Job 20261223-061049-8a07 on 3aaecf2b0: first-content 36/36 PASS.
+  - Release to first frame, from the trace lines: CPU 2 to 4 ms, GPU 16 to 17 ms (software GL), about one frame.
+  - The earlier 85 ms estimate was wrong (the bound counts from the first commit); the proposal corrected (d43614671).
+- 2026-12-23T06:26Z The early-close checks run with the hold off under KIT_TEST_SHOW_BEFORE_CONTENT, our checks' own variable, named .unheld; null-first.no-flash gets a held form (never mapped before its first render).
+  - The launcher keeps the variable from the app's code and its children.
+  - Commit d501dfa1f; job 20261223-062612-5106 on the pinned renderer queued.
+- 2026-12-23T06:30Z Job 20261223-062612-5106 on d501dfa1f, the renderer pinned at the fork: 71 PASS, 0 FAIL.
+  - first-content 36/36 on both painters; lifetime 35, its .unheld cases closing before the app connects, as T569 meant.
+  - null-first.no-flash held: mapped 12 ms after the first render; unheld: 1532 ms before it.
+  - Not judged there: lifetime.ours (no compositor build). overlay-surfaces was not in the job. The macOS half is not compiled yet.
+  - Ready for the hosted run on the coordinator's word; proposed after the T584 train lands, since the two conflict in changes.md and macpointer.swift.
+- 2026-12-23T06:31Z The coordinator started the macOS half alone on d501dfa1f (run 51266518582): its first build.
+  - The full run comes once the T584 train is on main and main is merged here.

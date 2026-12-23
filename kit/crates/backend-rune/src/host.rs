@@ -26,6 +26,9 @@ pub struct Host {
     pub reduced_motion_override: Option<bool>,
     /// The window is not the active one (the platform's window activation), for `inactive:`.
     pub window_inactive: bool,
+    /// Our compositor draws a blur of what is behind the window behind its material
+    /// (material.rs), for `translucent:`.
+    pub translucent: bool,
     /// The window has had the focus since it last lost it: only then does losing it close the
     /// open overlays (`overlay::window_left`), never in a window that starts without it.
     pub window_focused: bool,
@@ -116,6 +119,8 @@ impl Host {
         if b.animate {
             tx.animated();
         }
+        // A cold start's first content, and the frame that shows it (KIT_TRACE_LAUNCH).
+        crate::launches::first_content(tx, !self.tree.nodes.is_empty());
         if b.notify {
             let seq = b.seq;
             // A shell app's tree has no window to present it until a surface shows it: then the

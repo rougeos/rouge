@@ -5,7 +5,7 @@ status: done
 owner: Files delivery agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T19:09Z
+updated: 2026-12-23T06:11Z
 parent: T117
 ---
 
@@ -47,6 +47,8 @@ Keep build and runtime requirements in the app folder so Kit and OS can check th
 - 2026-12-22T19:09Z Read run 51137026675 at b8032ccc. All 19 jobs that ran passed, including both Linux architectures and macOS. The three Apps paths on main match f876c1c0 byte for byte.
   - Rechecked main b6e85e445 on a fresh archive. The lock checker and the image resolver linked all 21 workspaces. The only lock difference is the Settings workspace and its link.
 - 2026-12-22T19:09Z done
+- 2026-12-23T06:11Z Verified the development image now uses the Files element. The prototype line in the Apps README is stale. Correcting the instructions for the development strip.
+  - Reviewed the build inventory for OS. The retained Linux launch and light and dark appearance checks are separate from generated build outputs.
 
 ## Result
 

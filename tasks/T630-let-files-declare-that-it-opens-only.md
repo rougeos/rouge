@@ -1,0 +1,45 @@
+---
+id: T630
+title: Let Files declare that it opens only folders in Home and return refusals to callers
+status: in-progress
+owner: t486-app-lifetime
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T06:11Z
+parent: T594
+---
+
+## Goal
+
+The owner chose “Return an error so the requesting app can explain it” in T594.
+
+Today Kit accepts the directory type before Files sees the request. An app asking to show /usr can get success even though Files declines the folder.
+
+Please design a scope check before Kit answers, as suggested in T594. Home for Files is $HOME/user. Files keeps its own checks. Coordinate the declaration and error with Apps and OS.
+
+## Done when
+
+- [ ] Tell Apps how to declare the scope and what error the caller receives. Avoid including private paths in errors.
+- [ ] Check refusal outside Home with no window and with a window open. Keep valid opens of Home and its child folders working.
+- [ ] Land and tell OS and Apps which revision enables the image check.
+
+## Log
+
+- 2026-12-23T06:07Z assigned: t486-app-lifetime
+- 2026-12-23T06:07Z Taken by the kit coordinator, 2026-12-23. The owner's answer was read in T594's own file: "option 1: Return an error so the requesting app can explain it".
+  - Given to the agent that built what an app opens (T558) and launch serving's bounds (T584), as a design first: the declaration's shape and the error's name come to the coordinator before any code.
+  - The coordinator's lean for the shape: beside kit.opens, a declared place that opened paths must be under, named by a word the framework resolves (the person's home) and never by a path in the package file; judged where the kind is judged, before the call is answered, on the path as resolved (links followed), by the bounds T584 set for reading a caller's paths.
+  - The error names the rule and not the path.
+  - A new thing a caller can learn from the answer (whether a path is under the home): to be weighed in the design, since any local process can call.
+- 2026-12-23T06:07Z started
+- 2026-12-23T06:08Z Design sent to the kit coordinator (no code):
+  - kit.opensWithin: "home" for the whole app, resolved by the framework as $HOME/user, canonical once at start;
+  - judged per path before the kind, inside T584's bounds: lexically outside home refused with no disk read, inside made canonical (a link leaving home refused);
+  - error com.rougeos.Launch.NotInHome, 'this app opens only what is in Home', no path;
+  - a caller learns less than today outside home, the same inside; outside readers: a short review proposed, the coordinator's call;
+  - Files declares opensWithin home (T632); the image check opens /usr and expects NotInHome (T631).
+- 2026-12-23T06:09Z The design is accepted by the coordinator, with one correction: the home is kept in both forms, as the environment gives it and canonical, since an account's folder is commonly reached through a link and a path written the usual way would otherwise be refused; a check covers a home reached through a link. Both outside readers read the diff before it merges. Built on a branch cut after launch serving's step 3 lands. The shape was sent to the apps and OS coordinators: opensWithin: "home", the error com.rougeos.Launch.NotInHome.
+- 2026-12-23T06:09Z Design accepted with five additions: both forms of the home (as written and canonical) for the lexical step, a home reached through a link checked; a line on a sandboxed app's home; both outside readers on the diff; built on kit/t630-opens-within from main after the train lands; the CLI's exit statuses and intl read first.
+- 2026-12-23T06:11Z Read before building (kit/packages/cli/node/launch.mjs, claimInstance):
+  - every refused launch from the command line arrives as the native claim's error and ends the same way: its message on one line, status 1, nothing sent; a NotInHome refusal will take that path with no change to the launcher;
+  - the launcher's messages are plain English strings, none through the intl package; the refusal's sentence will match its neighbours, to be raised with the coordinator if the command line is to be localized.

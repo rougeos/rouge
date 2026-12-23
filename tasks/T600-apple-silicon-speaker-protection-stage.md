@@ -1,11 +1,11 @@
 ---
 id: T600
 title: Apple Silicon speaker protection Stage C1b, v2 lease, and Phase 2 tuning extraction (Rouge-native)
-status: queued
+status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:24Z
+updated: 2026-12-23T06:40Z
 ---
 
 ## Goal
@@ -28,3 +28,4 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
   - 'For the upstream aurora things we could benefit from: I don't want some of it, I want all of it. Everything that we can benefit from.'
   - 'And still priviledge our own solution. For things like the audio daemon, and auto brightness, we might want to just take inspiration rather than taking their code fully.'
   - 'But in many cases, it makes sense to just use their fixes/patches as is.'
+- 2026-12-23T06:40Z started

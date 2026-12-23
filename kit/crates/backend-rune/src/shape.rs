@@ -100,6 +100,11 @@ pub(crate) fn probe(shell: bool) -> bool {
     false
 }
 
+/// Whether the nodes being built are the window's (not an off-screen picture's).
+pub(crate) fn on_window_thread() -> bool {
+    WINDOW_THREAD.with(Cell::get)
+}
+
 /// The window's view is being built on this thread (window.rs).
 pub(crate) fn window_view() {
     WINDOW_THREAD.with(|w| w.set(true));
@@ -158,6 +163,11 @@ fn inside_mover(h: &Host, n: &Node) -> bool {
         at = up.parent;
     }
     false
+}
+
+/// The window's corner radius as told to the compositor, in whole points (0: square).
+pub(crate) fn radius() -> u32 {
+    RADIUS.with(Cell::get).map_or(0, |(_, r)| r.clamp(0.0, RADIUS_MAX).round() as u32)
 }
 
 /// After the window's tree is built: forget the nodes that left it.

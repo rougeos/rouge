@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import SESSION, App, InspectError, centre  # noqa: E402
+from kitapp import App, InspectError, centre, send_input  # noqa: E402
 from behaviour import check, failures, focused, node  # noqa: E402
 
 N = 15
@@ -84,8 +84,7 @@ def main():
         bars = {v: centre(a, f"b2b-bar-{v}") for v in "abc"}
 
         def send(text):
-            with open(os.path.join(SESSION, "vinput"), "w") as f:
-                f.write(text)
+            send_input(text)
 
         def clicks(gap, start):
             lost = first_lost = 0

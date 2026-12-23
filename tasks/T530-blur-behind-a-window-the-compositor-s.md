@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:16Z
+updated: 2026-12-23T06:29Z
 ---
 
 ## Goal
@@ -382,3 +382,12 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The check now waits for the compositor's frames, and a new line fails if the tint does not come on its own. A fixed pause in the jump case was replaced the same way. No bound was loosened.
   - Read by the coordinator; hosted run started on 2f721e59.
 - 2026-12-23T05:16Z The coordinator accepted the evidence and the check's change and started the hosted run on 2f721e593 (ci all). The header line on why an app's report can precede the screen by a frame is a local commit, d7938b039, unpushed while the run goes.
+- 2026-12-23T05:57Z Job 20261223-051524-ef9d on 2f721e593 (the jump's wait by frames): the material part 10 times pinned at 2 CPUs and 10 at 4, 20 runs, 0 with a failure; the old single-read baseline would have read the opaque fill in 5 of them at scale 1.
+- 2026-12-23T06:02Z Merged origin/main (104 commits) into the app half: 1df2215d5, and the header line on top, 04c6f4259, pushed with [skip ci].
+  - Two conflicts, both kept both sides: the Tasks check (material null in the expected report; drawnOn and main's inactive left to their own checks) and changes.md (the material's entry beside main's motion and player entries, under 2026-12-23).
+  - inspect.rs, lib.rs and view.rs merged by themselves; main's changes there (the window report's inactive, the overlay surfaces' hooks, the focus handler) touch nothing of the material's. The app half changes no file under desktop/.
+- 2026-12-23T06:04Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
+- 2026-12-23T06:05Z The app half's first full run read by the coordinator: kit run 51254540756 on 2f721e59, success on both architectures and macOS; 0 FAIL, no failed stage; behaviour-2 passes 588 lines on arm64. The agent's pinned runs of the material part: 60 at 2 and 4 CPUs, 0 failures (the old single read would have seen the opaque fill in 16 of them). Main had moved 104 commits with five files in common, so the branch was merged with main (04c6f425; two conflicts, both sides kept) and that tree is on its own run, 51261832421.
+- 2026-12-23T06:27Z Kit run 51261832421 on 04c6f425 (the blur's app half merged with main alone), read by the coordinator: every job passed but behaviour-2 on arm64, where one line failed, hold.edge.home (the scroll hold check: the list read at 10.3 points after the lift, 631 other lines of the part passing). Nothing in the branch touches scrolling, and the same check passed on the train's larger tree. It is filed as its own task and does not hold the landing, which rests on the train's run.
+- 2026-12-23T06:29Z The app half's hosted run 51261832421 on 04c6f4259: every job passed but one line in behaviour-2 on arm64, hold.edge.home (the scroll hold check, not this branch's; filed as T649), as read by the coordinator.
+  - The landing rests on the train's run 51262188453, in progress. Nothing is pushed until the coordinator says it has landed; then the scratch goes (the renderer copies).

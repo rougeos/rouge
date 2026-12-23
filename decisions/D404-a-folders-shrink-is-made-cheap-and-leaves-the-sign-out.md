@@ -75,6 +75,19 @@ The reason for the addition is in its words: a person should not wait at sign-ou
 - **A new state to design.** Between the sign-out's answer and the end of the giving back, the folder is neither in use nor yet closed. Who can reach it in that time, where its key is, how long that may last and what a power cut leaves are not decided here. They are the first thing T617 settles, read by the coordinator before any code, and the change is read by both outside harnesses before it merges, as every change to the account service is.
 - **Background tests that may lead nowhere.** T618 takes no build run and no agent from work that unblocks someone, and ends in a recommendation to the owner: replace the resizing, or stop testing.
 
+## What the experiments then showed (2026-12-23)
+
+T617's experiments, on the build machine and then on the lab PC, changed how this is met, not what was asked.
+
+- **The full shrink gives almost nothing beyond cutting the empty end.** On ten used folders of 10 GiB it gave nothing more. On two used folders of 100 GiB on the lab PC it gave back 0.1 and 1.3 GiB more, after writing 21 GB each and taking 17 to 19 s.
+- **Cutting the empty end is quick and moves nothing:** 0.03 s and under 1 MB written on those folders, and never refused in 41 tries on the two machines.
+
+So the coordinator ruled, on those folders, that the full shrink is dropped and the sign-out only cuts the empty end.
+
+**One case then showed that this is not enough (the same day).** A folder of 20 GiB that was filled and then mostly emptied, its files deleted here and there: the files left used 2.3 GiB, and after the cut the folder still held 20.6 GiB, because a few files kept a block at its end. The full shrink brought it to 3.5 GiB in 7 s, writing 3.2 GiB. Someone who deletes a large part of their files would leave the other people of the machine without that space until they sign in again.
+
+So the cut alone is the sign-out's part, and something has to move the last blocks down while the person is still signed in, in the background, only when it would give back much. How is being measured (T617); nothing is built. A folder is still closed when the screen says so. A used folder still keeps the free space inside its partly filled blocks (10 to 17 GiB on the two of 100 GiB) until its person signs in again.
+
 ## Not measured
 
 Folders of several hundred GiB, a year of real use where the tests had four sessions, and a power cut during a run of the quota design.

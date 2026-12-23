@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:15Z
+updated: 2026-12-23T06:05Z
 ---
 
 ## Goal
@@ -191,3 +191,12 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - a kept app's late call is an ordinary launch, decided under the same lock as the time (new check);
   - quiet-end is judged on the app's own clock, and what a person waits has its own line with argued bounds; the lock watch says UNJUDGED when no build watched.
   - Found sound. Hosted run started on a0cc4377 as overflow while the build machine's queue is five deep; it is the run to land on.
+- 2026-12-23T05:41Z Build machine job 20261223-050825-4925 on a0cc43775 passed: 10 PASS, 0 FAIL, 3 UNJUDGED (chroot lines, no root on the machine).
+- 2026-12-23T06:01Z Hosted run 51254391661 on a0cc43775 passed, every job green on arm64 and x86_64 (macos included).
+- 2026-12-23T06:01Z Step 3's hosted run read by the coordinator: kit run 51254391661 on a0cc4377, success on both architectures and macOS.
+  - 111 launches lines pass on each architecture; 0 FAIL, 0 tracebacks, no failed stage in any job.
+  - Unjudged, as expected: the three lines that need a caller with a root of its own (hosted runners let no process make one), and on x86_64 the parts under our compositor.
+  - Not landed yet: main has moved 110 commits since the branch last merged it, with five files in common (the backend's Cargo.toml, the patches' README, a CLI test, two docs). The branch is merged with main, and with the blur's app half since both move the renderer's pin, and that tree gets its own run before the landing.
+- 2026-12-23T06:03Z Merged main and the blur's head 04c6f4259 for the joint landing; pushed 013ffd6e1 [skip ci]: pin kept c1ac1d45 (every lock and manifest hunk differed only by the rev), changes.md keeps every entry, the final wording on top.
+- 2026-12-23T06:04Z Train merge for the joint run: pushed 723de628c [skip ci] with main b84653c30, t530 04c6f4259, t535 e95c9296f, t596 5aac5949c; one conflict, changes.md, entries kept in landing order; pin c1ac1d45.
+- 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
