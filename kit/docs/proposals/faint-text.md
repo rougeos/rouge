@@ -37,8 +37,9 @@ an empty folder, as the pictures give.
 5.1 / 6.2 in a table, 4.8 / 5.4 in a sidebar). What changes is the ink: the title, the toolbar's
 icons and the table's header go to the third gray.
 
-**Two places where secondary falls short in dark,** both 3.8 to 1: a menu over a pure white backdrop,
-and a button on the window's material. The library draws primary on that button already.
+**Two places where secondary falls short in dark:** a menu over a pure white backdrop (3.8 to 1), and
+a button on the window's material (3.9). The library draws primary on that button already; in an
+inactive window its icon would take secondary, and 3 to 1 is enough for an icon.
 
 **Disabled controls** fade to 40% in light and 65% in dark. Their labels are 2.4 to 2.7 to 1 in light,
 and 4.2 to 6.7 in dark, where secondary text is 6 to 7: in dark a disabled button looks like
