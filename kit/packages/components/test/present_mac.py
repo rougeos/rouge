@@ -12,9 +12,17 @@ again, `TIMES` times in each of these ways:
 - `after-change`: after the window's appearance was switched, so that there is something to draw;
 - `after-idle`: after the `idle` request, as a check's own steps go.
 
-Each way is a check, `os.mac.present.<painter>.<way>`: every request was answered. A request that
-was not says in its error what the window's frames came to since. The painters: `shipped`, what
-the renderer chooses, and `cpu`, its software painter forced.
+Each way is a check, `os.mac.present.<painter>.<way>`: every request was answered, so a frame was
+drawn for each. A request that was not says in its error what the window's frames came to since.
+"discarded" and "sent" are answers too: the workflow's runner gives no frame a time on screen. The
+painters: `shipped`, what the renderer chooses, and `cpu`, its software painter forced.
+
+- `os.mac.present.<painter>.still`: before the first request, the window, with nothing to draw,
+  draws nothing for `STILL_S`. A request to be told of a frame that is never answered (the app's own
+  `first-frame` is one) keeps it drawing.
+- `os.mac.present.cpu.confirmed`: the software painter's window gave its answers itself; none was
+  given for it at the limit (crates/backend-rune/src/present.rs, `UNCONFIRMED`). For `shipped` this
+  is only reported: it is the machine's display that confirms.
 
 macOS only, with a display. No input is posted.
 
@@ -34,9 +42,11 @@ BUNDLE = os.path.join(HERE, "app", "dist", "firstContent.mjs")
 TIMES = 12
 # Longer than a drawn frame keeps the display's ticks running, and than any timer of a still window.
 REST_S = 0.7
-# A frame takes a few refreshes; a request with no answer by then has none coming (the one seen
-# had none in 10 s).
-WAIT_S = 3
+STILL_S = 3
+# More than the time a frame may go unconfirmed before it is answered as sent (3 s), and time to
+# draw it. A request with no answer by then had no frame, or a very late one.
+WAIT_S = 10
+UNCONFIRMED = "kit: the display system did not confirm"
 # After this many without an answer in a row, the rest of a way would only repeat it.
 GIVE_UP = 3
 
@@ -94,10 +104,20 @@ def judge(painter):
         if a.p.poll() is not None or not find(a.tree(), "fc-content"):
             not_judged(f"os.mac.present.{painter}", "the app never showed its rows", {"log": open(a.err_path, errors="replace").read()[-1500:]})
             return False
+        # What the first content set off has ended by then.
+        time.sleep(1)
+        at = a.inspect.frames()
+        time.sleep(STILL_S)
+        drawn = a.inspect.frames() - at
+        check(f"os.mac.present.{painter}.still", drawn == 0, {"frames": drawn, "seconds": STILL_S})
         for way, before in WAYS.items():
             seen = ask(a, before)
-            n = sum(v for k, v in seen["answers"].items() if k != "discarded")
-            check(f"os.mac.present.{painter}.{way}", n == TIMES, seen)
+            check(f"os.mac.present.{painter}.{way}", sum(seen["answers"].values()) == TIMES, seen)
+        late = [line.strip() for line in open(a.err_path, errors="replace") if line.startswith(UNCONFIRMED)]
+        if painter == "cpu":
+            check("os.mac.present.cpu.confirmed", not late, {"log": late})
+        else:
+            report(f"os.mac.present.{painter}.confirmed", {"log": late})
     finally:
         a.stop()
         said = [line.strip()[:300] for line in open(a.err_path, errors="replace") if line.startswith("rune:") or '"first-frame"' in line]

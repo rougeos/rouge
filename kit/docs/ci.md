@@ -613,6 +613,12 @@ reveals the desktop, and the window does not always come back. UNJUDGED (exit 2)
 with its reason, as for the flick; what one part could not judge does not stop the others. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
 
+Another, `os.mac.present` (T843; `packages/components/test/present_mac.py`), asks a window that
+stands still for one more frame (the inspect request `present`) again and again, with the painter
+the renderer chooses and with its software one, and holds a still window to drawing nothing. A
+request fails when no frame was drawn for it. The runner's display gives no frame a time on screen,
+so its answers say `discarded`, or `sent` after 3 s, and both count.
+
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer

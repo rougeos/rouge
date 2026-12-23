@@ -7,14 +7,19 @@
 //! next frame has been shown. The frame hook (lib.rs) names the frame drawn for it. Where the
 //! display system confirms presentation (a Wayland compositor's presentation feedback, Metal's
 //! presented time), the answer says `"display"` with the time; where the renderer reports only
-//! that the frame was handed over, `"sent"`.
+//! that the frame was handed over, `"sent"`. So too where the display system says nothing of a
+//! frame for [`UNCONFIRMED`] after it was handed over: it may never (T843).
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Mutex, Once};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+
+/// How long the display system may take to confirm a frame that was handed over. From then on the
+/// answer is `"sent"`. A frame still to be drawn, on a machine however busy, does not count.
+const UNCONFIRMED: Duration = Duration::from_secs(3);
 
 /// The last batch applied on the interface thread (lib.rs, `submit`).
 static LAST_BATCH: AtomicU64 = AtomicU64::new(0);
@@ -28,7 +33,13 @@ struct Waiting {
     /// how many were drawn, and the others by what kept them from it.
     drawn: u32,
     undrawn: Vec<(String, u32)>,
-    reply: mpsc::Sender<Value>,
+    reply: mpsc::Sender<Reply>,
+}
+
+enum Reply {
+    /// The frame that carries the request was handed over.
+    Handed,
+    Answer(Value),
 }
 
 static WAITING: Mutex<Vec<Waiting>> = Mutex::new(Vec::new());
@@ -44,7 +55,10 @@ pub(crate) fn frame_ended(f: &rune::FrameEncoded) {
     let mut w = WAITING.lock().unwrap();
     for r in w.iter_mut() {
         if f.outcome() == rune::FrameOutcome::Drawn {
-            r.frame.get_or_insert(f.seq());
+            if r.frame.is_none() {
+                r.frame = Some(f.seq());
+                let _ = r.reply.send(Reply::Handed);
+            }
             r.drawn += 1;
             continue;
         }
@@ -72,21 +86,25 @@ fn unanswered(r: Option<Waiting>, timeout_s: f64) -> String {
     said
 }
 
+fn take(id: u64) -> Option<Waiting> {
+    let mut w = WAITING.lock().unwrap();
+    w.iter().position(|r| r.id == id).map(|i| w.remove(i))
+}
+
+fn sent(r: &Waiting) -> Value {
+    json!({"frame": r.frame, "batch": r.batch, "shown": "sent"})
+}
+
 fn answer(id: u64, outcome: rune::PresentedOutcome) {
-    let Some(r) = ({
-        let mut w = WAITING.lock().unwrap();
-        w.iter().position(|r| r.id == id).map(|i| w.remove(i))
-    }) else {
-        return;
-    };
+    let Some(r) = take(id) else { return };
     let v = match outcome {
         rune::PresentedOutcome::Presented(Some(at)) => {
             json!({"frame": r.frame, "batch": r.batch, "shown": "display", "shownAt": crate::drags::wall(at)})
         }
-        rune::PresentedOutcome::Presented(None) => json!({"frame": r.frame, "batch": r.batch, "shown": "sent"}),
+        rune::PresentedOutcome::Presented(None) => sent(&r),
         rune::PresentedOutcome::Discarded => json!({"frame": r.frame, "batch": r.batch, "discarded": true}),
     };
-    let _ = r.reply.send(v);
+    let _ = r.reply.send(Reply::Answer(v));
 }
 
 /// The request: waits up to `timeout_s` for the answer.
@@ -101,11 +119,35 @@ pub(crate) fn request(timeout_s: f64) -> Result<Value, String> {
         // to report its presentation.
         true
     });
-    let got = rx.recv_timeout(Duration::from_secs_f64(timeout_s));
-    got.map_err(|_| {
-        let mut w = WAITING.lock().unwrap();
-        let r = w.iter().position(|r| r.id == id).map(|i| w.remove(i));
-        drop(w);
-        unanswered(r, timeout_s)
-    })
+    let end = Instant::now() + Duration::from_secs_f64(timeout_s);
+    let mut unconfirmed = None;
+    loop {
+        let until = unconfirmed.map_or(end, |at: Instant| at.min(end));
+        match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(Reply::Handed) => unconfirmed = Some(Instant::now() + UNCONFIRMED),
+            Ok(Reply::Answer(v)) => return Ok(v),
+            Err(RecvTimeoutError::Timeout) if until < end => {
+                // None: the answer came just now, and is read next.
+                let Some(r) = take(id) else {
+                    unconfirmed = None;
+                    continue;
+                };
+                never_confirmed(&r);
+                return Ok(sent(&r));
+            }
+            Err(_) => return Err(unanswered(take(id), timeout_s)),
+        }
+    }
+}
+
+/// Once a process: a machine whose display system does not confirm frames is known by this line.
+fn never_confirmed(r: &Waiting) {
+    static SAID: Once = Once::new();
+    SAID.call_once(|| {
+        eprintln!(
+            "kit: the display system did not confirm frame {} within {} s of it being drawn; such a frame is answered as sent",
+            r.frame.unwrap_or_default(),
+            UNCONFIRMED.as_secs()
+        );
+    });
 }
