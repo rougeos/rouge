@@ -30,13 +30,28 @@ interface Rec {
 
 const ROW = 36;
 const HEADING = 28;
-/** Its usual height: the last row, cut, says that there is more. */
+/** Above the first row and below the last. */
+const EDGE = 4;
 const MOST = 268;
-/** The heading and a row and a half. With less room than this the dialog scrolls. */
+/** A heading and a row and a half. With less room than this the dialog scrolls. */
 const LEAST = 86;
 const TYPED_WITHIN_MS = 1000;
 const KEYS = ["ArrowDown", "ArrowUp", "*"];
 const TINTS = ["blue", "green", "red", "orange", "yellow", "purple", "pink", "teal", "indigo", "gray"] as const;
+
+/** The list's height for the room there is: all of it, or as many rows as fit with the last cut in half,
+ *  which says that there is more. */
+const heightFor = (rows: readonly Rec[], room: number) => {
+  let top = EDGE;
+  let cut = top;
+  for (const row of rows) {
+    if (row.kind === "app" && top + ROW / 2 <= room) {
+      cut = top + ROW / 2;
+    }
+    top += row.kind === "heading" ? HEADING : ROW;
+  }
+  return top + EDGE <= room ? top + EDGE : cut;
+};
 
 const heading = (key: string, title: string, note: string): Rec => ({ key, kind: "heading", title, note, icon: null, tint: "gray", isChosen: false });
 
@@ -48,7 +63,7 @@ interface AppChoiceListProps {
   readonly suggested: readonly LauncherApp[];
   readonly others: readonly LauncherApp[];
   readonly defaultId: string | undefined;
-  /** Beside the default's name: whose choice it is. */
+  /** Beside the default's name: whose choice it is. Empty: nobody's. */
   readonly defaultNote: string;
   readonly chosen: string | undefined;
   /** The height there is for it, in points: less than its usual height in a low window. */
@@ -158,6 +173,7 @@ const Mark = tiwi.text`
 
 export const AppChoiceList: FC<AppChoiceListProps> = props => {
   const { suggested, others, defaultId, defaultNote, chosen, room, testID, onChoose, onOpen } = props;
+  const frame = useRef<HostNode>(null);
   const list = useRef<HostNode>(null);
   const typed = useRef({ text: "", at: 0 });
   const apps = useMemo(() => [...suggested, ...others], [suggested, others]);
@@ -170,13 +186,27 @@ export const AppChoiceList: FC<AppChoiceListProps> = props => {
       ...(others.length > 0 ? [heading("h:others", t.string`Other Apps`, t.string`Open once only`), ...others.map(row)] : []),
     ];
   }, [suggested, others, defaultId, defaultNote, chosen]);
-  const height = rows.reduce((sum, r) => sum + (r.kind === "heading" ? HEADING : ROW), 8);
 
   useLayoutEffect(() => {
     if (list.current && chosen) {
       native.show(list.current, { visible: chosen });
     }
   }, [chosen]);
+
+  // A press also gives the list the keyboard, as the library's lists do.
+  const press = (id: string, count: number | undefined) => {
+    if (frame.current) {
+      native.focus(frame.current);
+    }
+    if (count === 2) {
+      onOpen(id);
+    } else {
+      onChoose(id);
+    }
+  };
+  // The row's handler is kept from the first render; it reaches the present choice through this.
+  const live = useRef(press);
+  live.current = press;
 
   const move = (e: KeyDownEvent) => {
     const at = apps.findIndex(a => a.id === chosen);
@@ -200,7 +230,17 @@ export const AppChoiceList: FC<AppChoiceListProps> = props => {
   };
 
   return (
-    <Frame role="listbox" aria-label={t`Apps`} focusable keys={KEYS} style={{ h: Math.min(height, MOST, Math.max(room, LEAST)) }} testID={testID} onKeyDown={move}>
+    <Frame
+      ref={frame}
+      role="listbox"
+      aria-label={t`Apps`}
+      focusable
+      autoFocus
+      keys={KEYS}
+      style={{ h: heightFor(rows, Math.min(MOST, Math.max(room, LEAST))) }}
+      testID={testID}
+      onKeyDown={move}
+    >
       <Rows
         items={rows}
         keyField="key"
@@ -226,7 +266,7 @@ export const AppChoiceList: FC<AppChoiceListProps> = props => {
                   focusable={false}
                   $chosen={r.isChosen}
                   testID={`${testID}-${r.key}`}
-                  onPress={(e: { count?: number }) => (e.count === 2 ? onOpen : onChoose)(String(r.key))}
+                  onPress={(e: { count?: number }) => live.current(String(r.key), e.count)}
                 >
                   <AppTile icon={r.icon} tint={r.tint.is(...TINTS)} />
                   <Name>{r.title}</Name>

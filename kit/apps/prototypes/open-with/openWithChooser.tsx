@@ -4,8 +4,8 @@
 // - The suggested apps are those that say they open the kind. The others come after them and can be
 //   tried once: "Always" is not offered for them.
 // - Nobody chose: nothing is chosen here either, and Open waits for a press.
-// - A default says whose choice it is. The person's own cannot be chosen again; the system's, and an app
-//   that is the only one, can be made theirs.
+// - A default says whose choice it is. The person's own cannot be chosen again; the system's can be made
+//   theirs, and so can an app that is the only one, which is not called a default.
 // - "Always" is off at first, and off again at each choice of another app.
 // - No app says it opens the kind: the way to the Store takes the place of "Always".
 import { useState, type FC } from "react";
@@ -103,6 +103,10 @@ export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
     }
   };
 
+  // "Always" was said of the app chosen, and goes with no other: a double press may name another row
+  // before that row is drawn as the choice.
+  const open = (id: string) => onOpen(id, isAlways && canBeAlways && id === chosen);
+
   return (
     <Dialog
       title={t`Open With`}
@@ -118,7 +122,7 @@ export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
         if (!hasApps) {
           onFindInStore();
         } else if (chosen) {
-          onOpen(chosen, isAlways && canBeAlways);
+          open(chosen);
         }
       }}
       onCancel={onCancel}
@@ -133,12 +137,12 @@ export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
             suggested={suggested}
             others={others}
             defaultId={defaultId}
-            defaultNote={defaultFrom === "onlyApp" ? t.string`Only app` : defaultFrom === "system" ? t.string`System default` : t.string`Default`}
+            defaultNote={defaultFrom === "onlyApp" ? "" : defaultFrom === "system" ? t.string`System default` : t.string`Default`}
             chosen={chosen}
             room={windowHeight - AROUND_LIST - (isDefaultGone || !hasSuggested ? DESCRIPTION_LINE : 0)}
             testID={`${testID}-apps`}
             onChoose={choose}
-            onOpen={id => onOpen(id, isAlways && canBeAlways)}
+            onOpen={open}
           />
         ) : undefined}
         {hasSuggested ? (

@@ -10,7 +10,7 @@ import { APP_SETS, type LauncherApp } from "../app-grid/apps.ts";
 /** What a chooser is asked about. */
 export interface Asked {
   readonly fileName: string;
-  /** The kind's name, as the system gives it: one thing, in the session's language. */
+  /** The kind's name, spelled as the Files window behind it spells it. */
   readonly fileType: string;
   /** The apps that say they open the kind, by name. */
   readonly suggested: readonly LauncherApp[];
@@ -46,7 +46,7 @@ const among = (ids: readonly string[], from: readonly LauncherApp[] = EVERYDAY) 
 export const LEASE_ROW = 279;
 
 /** Nobody chose an app for the kind, and three say they open it. */
-export const NO_DEFAULT: Asked = { fileName: "Lease.pdf", fileType: "PDF document", ...among(["preview", "books", "quill"]) };
+export const NO_DEFAULT: Asked = { fileName: "Lease.pdf", fileType: "PDF Document", ...among(["preview", "books", "quill"]) };
 
 /** The same file from Open With > Other: the person chose Preview before. */
 export const OTHER: Asked = { ...NO_DEFAULT, defaultId: "preview", defaultFrom: "person" };
@@ -62,7 +62,7 @@ export const UNREADABLE: Asked = { ...NO_DEFAULT, isUnreadable: true };
 /** An app whose name is longer than its row, and a file whose name is longer than its line. */
 export const LONG_NAMES: Asked = {
   fileName: "Quarterly Household Accounts, Final Version, Reviewed Twice and Corrected (2).ods",
-  fileType: "OpenDocument spreadsheet",
+  fileType: "OpenDocument Spreadsheet",
   ...among(["ledger", "budget"]),
   defaultId: "ledger",
   defaultFrom: "system",
@@ -71,13 +71,13 @@ export const LONG_NAMES: Asked = {
 /** Fourteen that say they open it, on a machine with a hundred and fifty. */
 export const MANY: Asked = {
   fileName: "Harbor at Dawn.png",
-  fileType: "PNG image",
+  fileType: "PNG Image",
   ...among(["preview", "photos", "darkroom", "sketchpad", "brushwork", "layers", "mosaic", "glyphs", "books", "browser", "atlas-painter", "ember-painter", "juniper-painter", "maple-painter"],
     [PREVIEW, ...APP_SETS.loaded.apps]),
 };
 
 /** No app says it opens the kind. */
-export const NO_APP: Asked = { fileName: "scan 0042.xcf", fileType: "GIMP image", ...among([]) };
+export const NO_APP: Asked = { fileName: "scan 0042.xcf", fileType: "GIMP Image", ...among([]) };
 
 /** The app that the person chose is gone, and no other says it opens the kind. */
 export const NO_OTHER_APP: Asked = { ...NO_APP, isDefaultGone: true };

@@ -13,6 +13,7 @@ import { OpenWithChooser } from "./openWithChooser.tsx";
 //
 
 type Situation = "noDefault" | "other" | "defaultGone" | "noOther" | "onlyOne" | "unreadable" | "noApp";
+type Size = "usual" | "smallest";
 type Outcome = "both" | "notSaved" | "notKnown" | "notOpened";
 
 interface Sent {
@@ -38,6 +39,17 @@ const SITUATIONS: { value: Situation; label: string }[] = [
   { value: "noApp", label: "No App at All" },
 ];
 
+const SIZES: { value: Size; label: string }[] = [
+  { value: "usual", label: "Usual Window" },
+  { value: "smallest", label: "Smallest Window" },
+];
+
+/** Files' own: as it opens, and the least it can be made. */
+const WINDOWS: Record<Size, { readonly width: number; readonly height: number }> = {
+  usual: { width: 980, height: 600 },
+  smallest: { width: 680, height: 360 },
+};
+
 const OUTCOMES: { value: Outcome; label: string }[] = [
   { value: "both", label: "Goes Well" },
   { value: "notOpened", label: "App Failed to Start" },
@@ -50,6 +62,7 @@ const OUTCOMES: { value: Outcome; label: string }[] = [
 //
 
 const Page = tiwi(Column)`
+  items-start
   gap-4
 `;
 
@@ -65,8 +78,6 @@ const Said = tiwi.text`
 
 const Behind = tiwi.view`
   relative
-  w-[980px]
-  h-[600px]
 `;
 
 // A window clips what it draws over itself to its own corners.
@@ -84,6 +95,7 @@ const Over = tiwi.view`
 
 export const OpenWithPlay: FC = () => {
   const [situation, setSituation] = useState<Situation>("noDefault");
+  const [size, setSize] = useState<Size>("usual");
   const [outcome, setOutcome] = useState<Outcome>("both");
   const [savedId, setSavedId] = useState<string | undefined>(undefined);
   const [sent, setSent] = useState<Sent | undefined>(undefined);
@@ -106,7 +118,7 @@ export const OpenWithPlay: FC = () => {
     if (outcome === "notOpened" || (isAlways && outcome !== "both")) {
       setShown("answers");
     } else {
-      close(isAlways ? `Opened in ${appName}, now the default` : `Opened once in ${appName}`);
+      close(isAlways ? `Sent to ${appName}, now the default` : `Sent to ${appName}, this once`);
     }
   };
 
@@ -125,11 +137,14 @@ export const OpenWithPlay: FC = () => {
           }}
         />
         <SegmentedControl label="What happens on Open" options={OUTCOMES} value={outcome} testID="play-outcome" onChange={setOutcome} />
+      </Knobs>
+      <Knobs>
+        <SegmentedControl label="Files window" options={SIZES} value={size} testID="play-size" onChange={setSize} />
         <Button testID="play-again" onPress={() => setShown("chooser")}>Ask Again</Button>
         {shown === "nothing" ? <Said>{said}</Said> : undefined}
       </Knobs>
-      <Behind>
-        <Files initialSelection={[LEASE_ROW]} testID="play-files" />
+      <Behind style={{ w: WINDOWS[size].width, h: WINDOWS[size].height }}>
+        <Files width={WINDOWS[size].width} height={WINDOWS[size].height} initialSelection={[LEASE_ROW]} testID="play-files" />
         {shown === "nothing" ? undefined : (
           <Preview><Over>
             {shown === "answers" && sent && outcome !== "both" ? (
@@ -139,16 +154,15 @@ export const OpenWithPlay: FC = () => {
                 fileType={asked.fileType}
                 appName={sent.appName}
                 isOnce={sent.isOnce}
-                hadDefault={!!asked.defaultId}
                 testID="play-answers"
-                onRepair={() => (outcome === "notOpened" ? setShown("chooser") : close(outcome === "notSaved" ? "Sent once more to be saved" : "Settings would open"))}
+                onRepair={() => (outcome === "notOpened" ? setShown("chooser") : close("Settings would open"))}
                 onClose={() => close("Closed")}
               />
             ) : (
               <OpenWithChooser
                 key={situation}
                 asked={asked}
-                windowHeight={600}
+                windowHeight={WINDOWS[size].height}
                 testID="play"
                 onOpen={open}
                 onFindInStore={() => close("The Store would open, given the file type only")}
