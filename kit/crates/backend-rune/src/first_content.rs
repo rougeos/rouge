@@ -8,8 +8,8 @@
 //! released when a batch says it no longer is, or 150 ms after that first batch, counted once,
 //! by a timer of its own that a busy JavaScript thread cannot stretch.
 //!
-//! What happens when a window has had no content for 1 s is one policy, [`AT_THE_EDGE`]: the
-//! owner's to choose. Either way the app's log says so, naming the app.
+//! A window with no content is never shown, however long (the owner's answer, 2026-12-23). After
+//! 1 s the app's log says that it is still held, naming the app.
 
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -17,20 +17,7 @@ use std::time::Duration;
 /// How long a loading window waits for its content past its first commit.
 const LOADING_WAIT: Duration = Duration::from_millis(150);
 /// When a window with no first commit is said to be still held.
-const EDGE: Duration = Duration::from_secs(1);
-
-/// What a window with no first commit 1 s after its making does.
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)]
-enum Edge {
-    /// It stays held until its content comes: it never shows blank.
-    KeepHolding,
-    /// It is shown with what it has.
-    Show,
-}
-
-/// Until the owner answers (T590): never shown before its content.
-const AT_THE_EDGE: Edge = Edge::KeepHolding;
+const STILL_HELD_AFTER: Duration = Duration::from_secs(1);
 
 /// The window open now, by its number: whether it was released, whether it said it loads, and
 /// whether its loading wait was started.
@@ -76,7 +63,7 @@ pub(crate) fn window_made() {
         s.window
     };
     let _ = std::thread::Builder::new().name("kit-first-content".into()).spawn(move || {
-        std::thread::sleep(EDGE);
+        std::thread::sleep(STILL_HELD_AFTER);
         let app_id = APP.get().cloned().flatten();
         let held = { let s = state(); s.window == window && !s.released };
         if !held || !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
@@ -84,9 +71,6 @@ pub(crate) fn window_made() {
         }
         let app = app_id.as_deref().unwrap_or("this app");
         eprintln!("kit: {app}: its window is still held: no first commit");
-        if AT_THE_EDGE == Edge::Show {
-            release(window);
-        }
     });
 }
 

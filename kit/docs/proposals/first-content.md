@@ -134,18 +134,23 @@ frame. Of course, for 3rd party apps that slightly out of our control. Though El
 decide to keep a window hidden until the content is ready. I hope the same thing will be possible
 for Electron apps on rouge." (A window of another toolkit is T620, not this task.)
 
-**What happens at hold 1's edge is the owner's** (put to them by the coordinator on T590: never
-shown until content; a frame the framework draws, with its close button, after 1 s; or empty after
-1 s as the one exception). Until they answer, it is one policy in one place in the backend:
+**An app that never draws anything** (the owner's answer on T590, 2026-12-23). They were asked what
+a start that hangs or crashes before its first content should show. The options were: nothing until
+there is content, however long; after 1 s, a frame the framework draws, with its close button; or
+after 1 s the empty window, as the one exception.
 
-- **Keep holding** (the default) or **show**.
+They chose the first, and added, word for word: "You're right that we need a mechanism to show an
+app that hangs in the dock."
+
+- The window stays held until it has content. Our backend gives the renderer no bound (its patch
+  also takes one, which nothing of ours uses).
 - At 1 s from the window's making, with no first commit, a line goes to the journal naming the
   app: "its window is still held: no first commit".
-- The checks are written for the default.
-- The renderer's patch takes no bound as well as a bound: our backend gives none while the policy
-  is to keep holding.
+- **What this leaves open:** until the dock and the bar show an app that is starting or not
+  responding, a start that hangs is invisible to the person. That mechanism is not built and is
+  not part of this task.
 
-The 1 s figures below are kept for whichever answer has a bound.
+The figures that were gathered for a bound:
 
 - **Measured:** the first commit came about 20 ms after the backend's start in the fixture (the
   first loading frame at 22 ms on the CPU painter).
@@ -155,8 +160,7 @@ The 1 s figures below are kept for whichever answer has a bound.
 - **Not measured:** a cold start of Files on the image.
 
 **What the edge costs (the coordinator's addition).** An app whose JavaScript hangs, or whose cold
-start is slower than 1 s to its first commit, shows nothing for a second (with a bound that shows),
-or nothing until it commits (keep holding). Today it shows an empty window at once.
+start is slow, shows nothing until it commits. On main it shows an empty window at once.
 
 **What hold 2 costs after its release (the coordinator's ruling, 2026-12-23).** A window held past
 its first commit is drawn when it is released: what the release costs is the time from the release
@@ -308,7 +312,7 @@ in `kit/patches/rune/README.md`, as the other patches' are.
 
 ### Ours
 
-- **The backend asks every window for the hold** (not a shell piece's surfaces), with the 1 s bound.
+- **The backend asks every window for the hold** (not a shell piece's surfaces), with no bound.
 - **On the first batch applied while the window is open that leaves content in the tree,** the
   backend releases the hold, unless the app's `<Window>` says it is loading. (As built: content,
   not a `<Window>`, since most of our test apps and some apps render no `<Window>`; an app whose
@@ -362,7 +366,7 @@ sway).
 
 - **Hold 1, no frame of nothing:** `first-content.no-empty-frame.*`. An app with no `isLoading`: the
   first presented frame holds its tree. It failed on main 12 of 12 on the CPU painter.
-- **Hold 1's edge, the default:** `first-content.first-commit-held.*`. An app whose first render
+- **Hold 1, however long:** `first-content.first-commit-held.*`. An app whose first render
   waits 3 s: no frame is presented until its first commit, whose frame is the first presented, and
   the journal has the line naming the app at about 1 s.
 - **Hold 2:** `first-content.holds.*`, `bound.*`, `stays.*` and `unasked.*`, as they are on the

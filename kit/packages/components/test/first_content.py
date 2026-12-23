@@ -22,11 +22,11 @@ painters, for an app that runs without a window and for one that does not:
   painter, which draws a frame of nothing first (12 starts of 12, T590's measurement).
 - `first-content.first-commit-held.*`: an app whose first render comes 3 s late (its JavaScript
   busy): nothing is presented until its first commit, whose frame is the first presented, and at
-  1 s the journal says the window is still held, naming the app (the default at hold 1's edge, until
-  the owner answers: docs/proposals/first-content.md). FAIL on main, where a frame of nothing is
+  1 s the journal says the window is still held, naming the app (the owner's answer:
+  docs/proposals/first-content.md). FAIL on main, where a frame of nothing is
   presented at once.
 - `first-content.offscreen-not-held.*`: an off-screen picture (`renderPicture`) asked before the
-  window's first render, while the window is held, comes back in well under the 1 s edge
+  window's first render, while the window is held, comes back in well under 1 s
   (`PICTURE_WITHIN_MS`), and the window's first drawn frame then holds content. Off-screen paths
   never see the hold.
 - `first-content.launch-during-hold.*`, `first-content.quit-during-hold.*`: an Activate sent while
@@ -214,7 +214,7 @@ def main():
             finally:
                 r.stop()
 
-            # Hold 1's edge, the default: the first render 3 s late, the window held until it.
+            # Hold 1, however long: the first render 3 s late, the window held until it.
             r = Run(work, f"late-{kind}-{painter}", {**kit, "id": kit["id"] + "Late"}, painter, {"FIRST_CONTENT_BLOCK_MS": str(BLOCK_MS)})
             try:
                 wait_for(lambda: any(k["held"] != "none" for k in r.keys()) or r.a.p.poll() is not None, BLOCK_MS / 1000 + 10, 0.02)
