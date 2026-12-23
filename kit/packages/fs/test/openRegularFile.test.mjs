@@ -121,14 +121,19 @@ test("a second close leaves a reused descriptor alone", { skip }, async (t) => {
   await file.close();
   assert.equal(file.fd, -1);
   assert.ok(!isOpenOn(fd, d.at("a")));
-  const reused = openSync(d.at("a"), "r");
-  assert.equal(reused, fd, "the number was not given again: nothing is checked");
+  // A new file gets the lowest free number: opened until that one is given again.
+  const others = [];
+  while (!others.includes(fd) && others.length < 200) {
+    others.push(openSync(d.at("a"), "r"));
+  }
+  assert.ok(others.includes(fd), "the number was not given again: nothing is checked");
   await Promise.all([file.close(), file.close()]);
-  assert.ok(isOpenOn(reused, d.at("a")));
-  closeSync(reused);
+  assert.ok(isOpenOn(fd, d.at("a")));
+  others.forEach(closeSync);
 });
 
-// As the race of the rename: the open and the swap both go to the thread pool.
+// The swap is two renames, and the opens go on one after the other meanwhile: some come before it,
+// some between the two, some after.
 test("an entry that changes meanwhile gives the right file or a refusal", { skip, timeout: 60_000 }, async (t) => {
   const d = await folder(t);
   d.write("entry", "right");
@@ -137,28 +142,31 @@ test("an entry that changes meanwhile gives the right file or a refusal", { skip
   mkdirSync(d.at("folder"));
   execFileSync("mkfifo", [d.at("pipe")]);
   const seen = { opened: 0, notRegular: 0, missing: 0 };
-  for (let round = 0; round < 1500; round++) {
+  for (let round = 0; round < 600; round++) {
     const other = ["link", "folder", "pipe"][round % 3];
     const swap = async () => {
       await rename(d.at("entry"), d.at("file"));
       await rename(d.at(other), d.at("entry"));
     };
-    const first = round % 2 ? swap() : undefined;
-    const calls = Array.from({ length: 3 }, () => openRegularFile(d.handle, "entry"));
-    const [results] = await Promise.all([Promise.all(calls), first ?? swap()]);
-    for (const result of results) {
-      assert.ok(result.kind in seen, JSON.stringify(result.kind));
-      seen[result.kind]++;
-      if (result.kind === "opened") {
-        assert.equal(readFileSync(result.file.fd, "utf8"), "right");
-        await result.file.close();
+    const openAll = async () => {
+      for (let i = 0; i < 5; i++) {
+        const result = await openRegularFile(d.handle, "entry");
+        assert.ok(result.kind in seen, JSON.stringify(result.kind));
+        seen[result.kind]++;
+        if (result.kind === "opened") {
+          assert.equal(readFileSync(result.file.fd, "utf8"), "right");
+          await result.file.close();
+        }
       }
-    }
+    };
+    const first = round % 2 ? swap() : undefined;
+    await Promise.all([openAll(), first ?? swap()]);
     await rename(d.at("entry"), d.at(other));
     await rename(d.at("file"), d.at("entry"));
   }
-  t.diagnostic(`1500 rounds: ${JSON.stringify(seen)}`);
-  assert.ok(seen.opened > 0 && seen.notRegular > 0, JSON.stringify(seen));
+  t.diagnostic(`600 rounds: ${JSON.stringify(seen)}`);
+  // Otherwise the two never met and little was checked.
+  assert.ok(seen.opened > 100 && seen.notRegular > 100, JSON.stringify(seen));
 });
 
 test("a file dropped without close is closed when it is collected, and said once", { skip }, async (t) => {
