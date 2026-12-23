@@ -8,7 +8,8 @@ gives out (xdg-foreign). The dialog is the only window of an app that runs witho
 display's protocol. The example (test/app/fileDialog.tsx) is a dialog as a file app writes it, used with
 real keys.
 
-`beside-its-own`: an app with an ordinary window and two dialogs over two apps' windows.
+`beside-its-own`: an app with an ordinary window and two dialogs over two apps' windows. Each has a parent,
+a mark and an end of its own.
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow,
@@ -37,10 +38,11 @@ FILES, ASKER = "com.rougeos.Files", "com.rougeos.test.Asker"
 KIT_SECTION = {"id": "com.rougeos.test.WindowParent", "runsWithoutWindow": True, "size": [420, 260], "titleBar": "hidden"}
 # Of the framework (crates/backend-rune/src/busy.rs) and of the fixture.
 LETS_GO_S, STUCK_S, LATER_S = 3.0, 6.0, 1.0
-TYPING_S = 1.0  # of the compositor (desktop/compositor/src/activation.rs, TYPING)
 ALONE = "a window is shown on its own"
+BOTH = [("one", True), ("two", True)]  # as `pairs` says it: a dialog over each, holding it
 NOBODY = "wayland:" + "Z" * 32
 DOWN, SPACE, RETURN, ESCAPE = 108, 57, 28, 1  # as the kernel numbers the keys
+ASKED_FIRST = ["set_parent_of", "set_modal"]  # what a modal dialog asks for before its first picture
 
 
 class Asker:
@@ -201,6 +203,14 @@ def stand(session, over):
             "held": bool(dialog and asker and asker["dialog"]["held_by"] == dialog["id"])}
 
 
+def pairs(session):
+    """Every dialog that is over a window of the asking app: that window's title, and whether the dialog holds
+    it."""
+    seen = {w["id"]: w for w in windows(session)}
+    over = [(w, seen.get(w["dialog"]["parent"])) for w in seen.values() if w["app_id"] != ASKER]
+    return sorted((parent["title"], parent["dialog"]["held_by"] == w["id"]) for w, parent in over if parent)
+
+
 def becomes(session, over, want, timeout=5.0):
     """Waits until it stands so; what it was at the end."""
     want = dict(zip(("shown", "over", "held"), want))
@@ -210,20 +220,30 @@ def becomes(session, over, want, timeout=5.0):
 
 
 def before_first_frame(log):
-    """What the app asked for its first window before that had a picture, of the three that count."""
-    asked, surface_of = [], {}
+    """What the app asked for each of its windows before that had a picture, of the two that count: a list a
+    window, in the order they were made. None for one that has had no picture."""
+    made, surface_of, window_of, dialog_of = [], {}, {}, {}
     for line in open(log, errors="replace"):
         m = REQUEST.search(line)
         if not m:
             continue
         kind, id_, what, args = m.groups()
-        if kind == "xdg_wm_base" and what == "get_xdg_surface":
-            surface_of = dict(OBJECT.findall(args))
-        elif (kind, what) in (("zxdg_imported_v2", "set_parent_of"), ("xdg_dialog_v1", "set_modal")):
-            asked.append(what)
-        elif kind == "wl_surface" and what == "attach" and id_ == surface_of.get("wl_surface") and not args.lstrip().startswith(("nil", "null", "None")):
-            return asked
-    return None
+        named = dict(OBJECT.findall(args))
+        if (kind, what) == ("xdg_wm_base", "get_xdg_surface"):
+            surface_of[named["xdg_surface"]] = named["wl_surface"]
+        elif (kind, what) == ("xdg_surface", "get_toplevel"):
+            window = {"asked": [], "has_picture": False}
+            made.append(window)
+            window_of[surface_of[id_]] = window_of[named["xdg_toplevel"]] = window
+        elif (kind, what) == ("xdg_wm_dialog_v1", "get_xdg_dialog"):
+            dialog_of[named["xdg_dialog_v1"]] = window_of.get(named["xdg_toplevel"])
+        elif kind == "wl_surface" and what == "attach" and id_ in window_of and not args.lstrip().startswith(("nil", "null", "None")):
+            window_of[id_]["has_picture"] = True
+        else:
+            window = {("zxdg_imported_v2", "set_parent_of"): window_of.get(named.get("wl_surface")), ("xdg_dialog_v1", "set_modal"): dialog_of.get(id_)}.get((kind, what))
+            if window and not window["has_picture"]:
+                window["asked"].append(what)
+    return [w["asked"] if w["has_picture"] else None for w in made]
 
 
 @contextlib.contextmanager
@@ -255,7 +275,7 @@ def over_a_window(work, session, asker, painter):
     with dialog(work, session, painter, PARENT=one["handle"], PARENT_MODAL="1", PARENT_NEXT=two["handle"]) as a:
         ok, seen = becomes(session, "one", (True, True, True), 30)
         first = before_first_frame(a.err_path)
-        check(name.format("first-frame"), ok and first == ["set_parent_of", "set_modal"], {**seen, "asked_before_the_first_frame": first, **({} if ok else {"stderr": said(a)})})
+        check(name.format("first-frame"), ok and first == [ASKED_FIRST], {**seen, "asked_before_the_first_frame": first, **({} if ok else {"stderr": said(a)})})
         press(a, "wp-modal")
         free = becomes(session, "one", (True, True, False))
         press(a, "wp-modal")
@@ -340,53 +360,71 @@ def on_its_own(work, session, asker):
 def two_at_once(work, session, asker):
     """Two apps' dialogs over two windows: neither changes the other's."""
     one, two = asker.window("one"), asker.window("two")
-
-    def pairs():
-        seen = {w["id"]: w for w in windows(session)}
-        return sorted((seen[w["dialog"]["parent"]]["title"], seen[w["dialog"]["parent"]]["dialog"]["held_by"] == w["id"])
-                      for w in seen.values() if w["app_id"] != ASKER and w["dialog"]["parent"] in seen)
-
     with dialog(work, session, n=0, PARENT=one["handle"], PARENT_MODAL="1") as a, dialog(work, session, n=1, PARENT=two["handle"], PARENT_MODAL="1"):
-        both = wait_for(lambda: pairs() == [("one", True), ("two", True)], 30) and pairs()
+        both = wait_for(lambda: pairs(session) == BOTH, 30)
+        before = pairs(session)
         press(a, "wp-close")
-        left = wait_for(lambda: pairs() == [("two", True)], 5) and pairs()
+        left = wait_for(lambda: pairs(session) == [("two", True)], 5)
         free = by_title(session, "one")["dialog"]["held_by"] is None
-        check("window-parent.two-at-once", bool(both) and bool(left) and free, {"both": both or pairs(), "after_one_closed": left or pairs(), "the_first_is_free": free})
+        check("window-parent.two-at-once", bool(both) and bool(left) and free, {"both": before, "after_one_closed": pairs(session), "the_first_is_free": free})
     asker.close_window(one)
     asker.close_window(two)
 
 
 def beside_its_own(work, session, asker):
-    """Two dialogs of one app, over two apps' windows, beside an ordinary window of its own: each holds its
-    own, the ordinary one is as it was, and it is what a launch brings forward."""
+    """An app's ordinary window, and two dialogs of the same app over two other apps' windows."""
     one, two = asker.window("one"), asker.window("two")
 
     def ordinary():
         w = by_title(session, "Ordinary")
         return w and {k: w[k] for k in ("x", "y", "width", "height", "dialog")}
 
-    def held():
-        seen = windows(session)
-        opened = {w["id"] for w in seen if w["title"] == "Open"}
-        return sorted(w["title"] for w in seen if w["app_id"] == ASKER and w["dialog"]["held_by"] in opened)
+    def becomes_pairs(want, timeout=5.0):
+        came = wait_for(lambda: pairs(session) == want, timeout, 0.05)
+        return bool(came), pairs(session)
 
     with dialog(work, session, PARENT=one["handle"], PARENT_NEXT=two["handle"], PARENT_BESIDE="1", KIT_NEW_INSTANCE=None) as a:
+        def own(id):
+            """A press in the ordinary window, whichever was used last."""
+            a.inspect.idle(5, surface="ordinary")
+            a.inspect.act(id, surface="ordinary")
+
         alone = wait_for(ordinary, 30)
-        press(a, "wp-ask")
-        both = wait_for(lambda: held() == ["one", "two"], 10)
-        a.inspect.idle(5, surface="ordinary")
-        a.inspect.act("wp-count", surface="ordinary")
+        own("wp-ask")
+        both = becomes_pairs(BOTH, 10)
+        own("wp-count")
         counted = wait_for(lambda: "pressed 1" in json.dumps(a.inspect.call("tree", surface="ordinary")), 5)
-        after = ordinary()
-        check("window-parent.beside-its-own", bool(alone) and bool(both) and bool(counted) and after == alone and after["dialog"]["held_by"] is None and after["dialog"]["parent"] is None,
-              {"held": held(), "before": alone, "after": after, "takes_a_press": bool(counted)})
+        after, first = ordinary(), before_first_frame(a.err_path)
+        belongs_to_none = bool(after) and after["dialog"]["held_by"] is None and after["dialog"]["parent"] is None
+        check("window-parent.beside-its-own", bool(alone) and both[0] and bool(counted) and after == alone and belongs_to_none and first == [[], ASKED_FIRST, ASKED_FIRST],
+              {"dialogs": both[1], "before": alone, "after": after, "takes_a_press": bool(counted), "asked_before_each_first_frame": first})
+        own("wp-second")
+        free = becomes_pairs([("one", True), ("two", False)])
+        own("wp-second")
+        held = becomes_pairs(BOTH)
+        check("window-parent.beside-its-own.mark", free[0] and held[0], {"the_second_not_modal": free[1], "again": held[1]})
+        own("wp-stuck")
+        at = time.monotonic()
+        let_go = becomes_pairs([("one", False), ("two", False)], STUCK_S - 0.5)
+        after_s = time.monotonic() - at
+        back = becomes_pairs(BOTH, STUCK_S)
+        check("window-parent.beside-its-own.stuck", let_go[0] and LETS_GO_S - 0.3 <= after_s <= LETS_GO_S + 1 and back[0],
+              {"let_go": let_go[1], "after_s": round(after_s, 2), "once_it_answers": back[1]})
         # No press of the person's led to it, so the window that comes forward for it asks for attention.
         code = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", KIT_SECTION["id"], "--object-path", "/" + KIT_SECTION["id"].replace(".", "/"),
                                "--method", "org.freedesktop.Application.Activate", "{}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        asks = lambda w: bool(w and (w["attention"] or w["focused"]))
-        came = wait_for(lambda: asks(by_title(session, "Ordinary")), 5)
-        check("window-parent.beside-its-own.launch", code.returncode == 0 and bool(came) and held() == ["one", "two"],
-              {"status": code.returncode, "the_ordinary_one_comes": bool(came), "held": held(), "error": code.stderr[-200:]})
+
+        def forward():
+            return [w["title"] for w in dialogs(session) if w["attention"] or w["focused"]]
+
+        came = wait_for(lambda: "Ordinary" in forward(), 5)
+        check("window-parent.beside-its-own.launch", code.returncode == 0 and bool(came) and pairs(session) == BOTH,
+              {"status": code.returncode, "forward": forward(), "dialogs": pairs(session), "error": code.stderr[-200:]})
+        own("wp-done")
+        left = becomes_pairs([("two", True)])
+        first, stays = by_title(session, "one"), ordinary()
+        check("window-parent.beside-its-own.one-lets-go", left[0] and first["dialog"]["held_by"] is None and stays == alone,
+              {"dialogs": left[1], "the_first": first["dialog"], "the_ordinary_one": stays})
     asker.close_window(one)
     asker.close_window(two)
 
@@ -478,10 +516,8 @@ def as_an_app_writes_it(files, session, asker, portal):
         check("window-parent.example.escape-one-at-a-time", bool(shown) and bool(dismissed) and all(still.values()) and not early and closed[0] and bool(said_so) and said_so["body"][0] == "canceled",
               {"panel_shown": bool(shown), "panel_dismissed": bool(dismissed), "then": still, "answered_early": early, "after_the_second": closed[1], "answered": said_so})
         free = by_title(session, "one")
-        # The app goes on without a window, and is asked again. The wait is for the compositor of today: two
-        # Escapes within a second are typing to it, and a dialog that opens then does not take the keyboard.
-        # It goes once Escape ends that count there, as Return does (T972): then this is asked at once.
-        time.sleep(TYPING_S + 0.2)
+        # The app goes on without a window, and is asked again at once. Two Escapes are no typing to the
+        # compositor, so the dialog that opens after them takes the keyboard.
         portal.choose(2, "Another", one["handle"])
         again = becomes(session, "one", (True, True, True))
         has_keyboard = next(iter(dialogs(session)), {}).get("focused")
