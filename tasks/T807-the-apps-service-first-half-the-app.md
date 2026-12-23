@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:19Z
+updated: 2026-12-23T15:44Z
 ---
 
 ## Goal
@@ -66,3 +66,12 @@ Then, each its own step: install, update and remove (B); the store as a sandboxe
   - Merged main (the slow package server's fix, T824) and pushed. Full run: 51359637895.
 - 2026-12-23T15:19Z The shape of what an app gets and what is refused is written, with the three examples, and sent to the coordinator, the shared client's agent and the apps coordinator. The code comes next.
   - Look needs no new network call for it.
+- 2026-12-23T15:36Z Found while giving Look and Access their permissions: a person's own unit with ProtectSystem= or ProtectHome= sees no file as root's.
+  - Its user namespace knows the person alone; every other account, root too, is "nobody". Flatpak's library takes the image's rules only from root's files, so every answer would have been rules-not-readable on the image.
+  - The question goes to a second unit, rouge-apps-rules, without those mounts. In their place it closes the person's files to itself with Landlock before it reads the question.
+  - Also waited over ten minutes for the short lock, five jobs in its queue.
+- 2026-12-23T15:44Z Interface closed for stage A, with permissions, the build each answer is about, and its branch.
+  - The reader for the apps has it (kit/t817-permissions, ad2c7b2fd) and lands first.
+  - First compile of the new code: 29 of 31 unit tests pass, the Landlock one among them. The two others were faults of the tests; fixed, second run waits in the short lock.
+  - Also fixed: with one app in two branches of a source, Look could show the name and version of the branch it does not offer.
+  - Waiting on the locks: the container with our Flatpak has been in the long queue for ten minutes. Nothing is pushed while run 51359637895 goes.

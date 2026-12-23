@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T15:02Z
+updated: 2026-12-23T15:35Z
 ---
 
 ## Goal
@@ -64,3 +64,9 @@ Placed behind the session's bar, dock and Settings app.
   - Both coordinators have the commit and the threat list. The program is ready for the two outside readings.
   - Found while checking the threat list: a memory limit in a unit ends nothing while swap is allowed. The unit now forbids swap too, and the kernel then ends the program at its limit (seen).
   - Still to see: the check's stricter flood limit failing on the one break it had missed, the unit started by a real service manager, x86_64.
+- 2026-12-23T15:35Z Both outside readings are done (run by the OS coordinator): nothing lets a caller write, read something private or hold up an answer. Seven small changes, all in f377f97fb, pushed.
+  - The main one: an app could read a value that was never signaled, when the file changed there and back quickly. Readers are now given the state whose signals have begun.
+  - The program ends with an error when it could no longer tell a change, and is started again.
+  - The unit was tried with a real service manager: ended twelve times in a row, it came back each time.
+  - The first hosted run (51363289789) had one red line, memory left after a flood: 37 MB against 30. Measured: it does not grow with the number of calls, it is freed memory the C library keeps. The bound is now less than one message, 64 MB.
+  - The second run, 51370531109, is started.

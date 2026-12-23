@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T15:21Z
+updated: 2026-12-23T15:40Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -155,3 +155,4 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T15:16Z OS and Kit confirmed that Look will distinguish granted and refused access, retain unknown kinds and separate the installation offer from current access. Asked to check the source and version in the examples before implementing the page.
 - 2026-12-23T15:17Z Kit confirmed that Look already includes source and commit. Requested the same on Access for the installed copy and optional offered version text for the app page. Omit the version label if unknown. Compare commits even when two builds show the same version.
 - 2026-12-23T15:21Z OS and Kit agreed in T807 and T817 to distinguish an unreadable set of rules from a refusal. The service will also say whether the app requested a right already granted by the image. The Store can now separate those two cases.
+- 2026-12-23T15:40Z OS confirmed that a listing is selected for the computer’s architecture. Choose the source’s default branch if available, then stable, then the first branch by name. Look supplies the final branch. T807 and T817 will expose it. T889 showed why matching the name alone fails.

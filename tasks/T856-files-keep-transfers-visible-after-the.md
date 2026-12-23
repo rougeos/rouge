@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:25Z
-blocked: The Linux delayed-start test needs 19cdaedfa. Actual window handover and Quit still depend on Kit T858.
+updated: 2026-12-23T15:34Z
+blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 parent: T797
 ---
 
@@ -54,3 +54,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T15:23Z blocked: Waiting for Apps review and Kit T858 before integrating real window and Quit behavior. The new delayed-start check still needs Linux.
 - 2026-12-23T15:25Z Reviewed and published 19cdaedfa for Kit’s next shared check. It includes 6cf86df4b and the fix for a transfer still preparing when Quit takes effect. No windows have changed.
 - 2026-12-23T15:25Z blocked: The Linux delayed-start test needs 19cdaedfa. Actual window handover and Quit still depend on Kit T858.
+- 2026-12-23T15:30Z Kit confirmed 19cdaedfa for the next joint run. T858 has verified disabled window controls on a hosted Mac. Its last-window and Quit work is a separate step.
+- 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.

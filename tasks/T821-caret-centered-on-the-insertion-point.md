@@ -1,11 +1,11 @@
 ---
 id: T821
 title: Caret: centered on the insertion point
-status: queued
-owner: no agent yet
+status: in-progress
+owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:53Z
+updated: 2026-12-23T15:36Z
 ---
 
 ## Goal
@@ -25,3 +25,8 @@ Found by the emoji picker's agent on 2026-12-23.
 ## Log
 
 - 2026-12-23T14:53Z From the emoji picker's work (T616): the same shift draws the caret over the first letter of a placeholder, in an empty focused field. Seen in 8x off-screen pictures, with and without a side padding. No task of its own: centering the caret is the fix to try first.
+- 2026-12-23T15:35Z started
+- 2026-12-23T15:36Z Started. Read in the renderer at our pin: the goal is only partly true.
+  - Inside a line the renderer already centers a caret whose width is not its default (1.5 pt); ours is 2 pt.
+  - At x = 0 (the start of a line, an empty field) it holds the caret's left edge at the text's edge, so there it stands 1 pt to the right. That fits the caret over a placeholder's first letter.
+  - Read, not yet seen in pictures: that is the next step.
