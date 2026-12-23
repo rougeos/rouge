@@ -120,18 +120,18 @@ impl Texts {
             return None;
         }
         let path = self.folder.join(domain).join(format!("{language}.json"));
-        let text = match std::fs::read_to_string(&path) {
+        let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(e) if e.kind() == ErrorKind::NotFound => return None,
             Err(e) => {
-                eprintln!("kit-intl: {} cannot be read: {e}", path.display());
+                eprintln!("kit-intl: the catalog {language} of {} cannot be read: {e}", shown(domain));
                 return None;
             }
         };
         match serde_json::from_str::<File>(&text) {
             Ok(file) => Some(file.messages),
             Err(e) => {
-                eprintln!("kit-intl: {} is not a catalog: {e}", path.display());
+                eprintln!("kit-intl: the catalog {language} of {} is not one: {e}", shown(domain));
                 None
             }
         }

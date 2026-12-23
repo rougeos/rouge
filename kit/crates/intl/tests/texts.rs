@@ -99,6 +99,7 @@ fn a_domain_names_a_folder_of_the_catalogs_and_nothing_else() {
     for domain in ["../outside", "..", ".", "", "./accounts", "accounts/../../outside", "accounts/", "outside"] {
         assert_eq!(text(domain), "This message cannot be shown.", "{domain}");
     }
+    assert_eq!(text(&"a".repeat(5000)), "This message cannot be shown.", "longer than a folder's name can be");
 }
 
 #[test]
