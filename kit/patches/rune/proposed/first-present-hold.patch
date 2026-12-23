@@ -3,6 +3,7 @@ Subject: [PATCH] window: hold a window's first present until the app releases it
 App::hold_first_present(bound) makes each native window the app opens present nothing until
 AppHandle::release_first_present, or until the bound when one is given: its frames are skipped at
 the frame gate, GPU and CPU, with a new reason, FrameSkip::Held, and run as a covered window's do.
+The release marks the window live again, as an uncovering does, so that its motion runs.
 A release with no window there is for the next window made.
 
 On Wayland the surface has no buffer until the release, so the compositor maps nothing: the
@@ -15,25 +16,25 @@ nothing yet.
 Tried under two Wayland compositors only; macOS through a hosted runner's check only. No unit case
 is added.
 ---
- crates/rune-host/src/app/handle.rs                 |  6 ++
- crates/rune-host/src/app/requests.rs               | 34 +++++++++++
- crates/rune-host/src/app/requests/shared.rs        |  1 +
- crates/rune-host/src/app/run.rs                    | 14 +++++
- .../rune-host/src/window/cpu_first/frame_host.rs   | 10 +++-
- .../src/window/cpu_first/frame_host/setup.rs       |  2 +-
- crates/rune-host/src/window/host/any_host.rs       |  1 +
- crates/rune-host/src/window/host/any_host/turn.rs  |  4 ++
- .../src/window/host/create/first_frame.rs          |  1 +
- crates/rune-host/src/window/host/create/mod.rs     | 69 +++++++++++++++++++++-
- crates/rune-host/src/window/host/create/plan.rs    | 10 +++-
- crates/rune-host/src/window/host/draw/frame.rs     |  6 ++
- crates/rune-host/src/window/host/draw/missed.rs    | 15 +++--
- .../rune-host/src/window/host/lifecycle/drain.rs   |  2 +
- crates/rune-host/src/window/host/lifecycle/show.rs |  3 +-
- crates/rune-host/src/window/state/first_frame.rs   | 17 +++++-
- crates/rune-present/src/timing/encoded.rs          |  2 +
- crates/rune-present/src/timing/stall.rs            |  3 +-
- 18 files changed, 188 insertions(+), 12 deletions(-)
+ crates/rune-host/src/app/handle.rs                        |  6 +++
+ crates/rune-host/src/app/requests.rs                      | 34 ++++++++++++++++
+ crates/rune-host/src/app/requests/shared.rs               |  1 +
+ crates/rune-host/src/app/run.rs                           | 14 +++++++
+ crates/rune-host/src/window/cpu_first/frame_host.rs       | 10 ++++-
+ crates/rune-host/src/window/cpu_first/frame_host/setup.rs |  2 +-
+ crates/rune-host/src/window/host/any_host.rs              |  1 +
+ crates/rune-host/src/window/host/any_host/turn.rs         |  4 ++
+ crates/rune-host/src/window/host/create/first_frame.rs    |  1 +
+ crates/rune-host/src/window/host/create/mod.rs            | 75 ++++++++++++++++++++++++++++++++++-
+ crates/rune-host/src/window/host/create/plan.rs           | 10 ++++-
+ crates/rune-host/src/window/host/draw/frame.rs            |  6 +++
+ crates/rune-host/src/window/host/draw/missed.rs           | 15 +++++--
+ crates/rune-host/src/window/host/lifecycle/drain.rs       |  2 +
+ crates/rune-host/src/window/host/lifecycle/show.rs        |  3 +-
+ crates/rune-host/src/window/state/first_frame.rs          | 17 +++++++-
+ crates/rune-present/src/timing/encoded.rs                 |  2 +
+ crates/rune-present/src/timing/stall.rs                   |  3 +-
+ 18 files changed, 194 insertions(+), 12 deletions(-)
 
 diff --git a/crates/rune-host/src/app/handle.rs b/crates/rune-host/src/app/handle.rs
 index 94e463cf..3183f39a 100644
@@ -222,7 +223,7 @@ index f19d1f70..9b219e42 100644
          {
              let presents = self.meter.totals().presents;
 diff --git a/crates/rune-host/src/window/host/create/mod.rs b/crates/rune-host/src/window/host/create/mod.rs
-index 2b6312ca..7c794edc 100644
+index 2b6312ca..e8db6bde 100644
 --- a/crates/rune-host/src/window/host/create/mod.rs
 +++ b/crates/rune-host/src/window/host/create/mod.rs
 @@ -99,6 +99,8 @@ impl Host {
@@ -253,7 +254,7 @@ index 2b6312ca..7c794edc 100644
              surface: Some(surface),
              config,
              surface_ok: true,
-@@ -786,3 +789,65 @@ impl Host {
+@@ -786,3 +789,71 @@ impl Host {
          Ok(())
      }
  }
@@ -286,6 +287,12 @@ index 2b6312ca..7c794edc 100644
 +        };
 +        if !w.first_frame.release() {
 +            return;
++        }
++        // Its held frames ran as a covered window's, which stops its motion (`unseen_frame`), and
++        // no uncovering follows to start it again. Nothing was drawn, so nothing settles: what
++        // the first frame starts plays from its start.
++        if self.life.uncovered() && !w.minimized() {
++            self.app.set_live_visible(true);
 +        }
 +        // On macOS the window was made ordered out: it comes front with its first frame.
 +        #[cfg(target_os = "macos")]

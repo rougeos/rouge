@@ -308,7 +308,9 @@ in `kit/patches/rune/README.md`, as the other patches' are.
   frame's presentation, give or take 100 ms.
 - Windows does nothing yet. On X11 a window is mapped at its making, so a held one shows the
   display's background there until released.
-- 18 files, 188 lines added and 12 removed.
+- The release marks the window live again (`set_live_visible`). A held frame runs as a covered
+  window's, which stops its motion, and on the CPU painter only an uncovering starts it again.
+- 18 files, 194 lines added and 12 removed.
 
 ### Ours
 

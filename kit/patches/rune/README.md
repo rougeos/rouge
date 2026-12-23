@@ -1863,13 +1863,15 @@ This is the renderer's part of the running list of patches that their own projec
 ### Window: a window's first present held until the app releases it (proposed, T590)
 
 `proposed/first-present-hold.patch`, on `c1ac1d45`: on the fork's work branch `first-present-hold`,
-commit `f5cda955` (tag `first-present-hold-1`), pinned by T590's branch; the file stays under
-`proposed/` until the commit is on the fork's main line. `App::hold_first_present(bound)`
+commit `f5cda955` (tag `first-present-hold-1`), without the release's marking live, which is a
+follow-up commit there; the file holds both and stays under `proposed/` until they are on the
+fork's main line. `App::hold_first_present(bound)`
 makes each native window present nothing until `AppHandle::release_first_present`, or until the
 bound when one is given. Each held frame is skipped at the two frame gates (GPU
 `window/host/draw/frame.rs`, CPU `window/cpu_first/frame_host.rs`) with a new reason,
-`FrameSkip::Held`, and runs as a covered window's does. On Wayland the surface has no buffer, so
-the compositor maps nothing until the release. On macOS the window is made ordered out and is
+`FrameSkip::Held`, and runs as a covered window's does. That marks the window not live, which
+stops its motion, so the release marks it live again: no uncovering follows it to do so. On
+Wayland the surface has no buffer, so the compositor maps nothing until the release. On macOS the window is made ordered out and is
 ordered front at the release with its first frame in the same Core Animation transaction, as a
 window's launch frame is (a launcher and a nonactivating panel are never held). A release with no
 window there is for the next one made.
@@ -1882,7 +1884,10 @@ window there is for the next one made.
   compositor (sway) only; on macOS through the hosted runner's check only.
 - Its proof: the behaviour part `first-content` (`first-content.*`) on Linux, and
   `os.mac.first-content.first-shown-holds-content` in the workflow's macOS job. No unit case of
-  the renderer's is written, as its suite is never run here.
+  the renderer's is written, as its suite is never run here. Those two do not see motion: a hold
+  that left it stopped passed them, and failed the parts `main`, `fade`, `table-columns`, `lists`
+  and `prototypes` and the conformance suite on the CPU painter. Run some of those too after any
+  change here.
 
 ## Open
 
