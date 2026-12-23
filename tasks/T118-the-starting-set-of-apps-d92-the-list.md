@@ -1,11 +1,11 @@
 ---
 id: T118
 title: The starting set of apps (D92): the list, for the apps coordinator
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-23T11:58Z
+updated: 2026-12-23T12:07Z
 ---
 
 ## Goal
@@ -126,3 +126,8 @@ Lean: 1
 - 2026-12-23T11:58Z The owner on 2026-12-23, “No need to restrict yourself to some apps. Let's do App Store, Task Manager, Notes, Settings and Onboarding all in parallel.”
   - App installation and management take priority. Start T508, T506, T496, T498 and T497 alongside ongoing Files work.
 - 2026-12-23T11:58Z checked: An order of building and a task per app, agreed with the owner.
+- 2026-12-23T12:07Z done
+
+## Result
+
+D515 records the order. App Store, Task Manager, Notes, Settings and Onboarding have started in parallel with Files. Shared library and adapter choices remain tracked in Q209.

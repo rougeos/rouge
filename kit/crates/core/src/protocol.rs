@@ -429,13 +429,13 @@ pub enum Event {
     /// typed (lower case when a command modifier is held), or a named key: `ArrowUp`,
     /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,
     /// `Home`, `End`, `PageUp`, `PageDown`. `cmd` is the platform's shortcut modifier (Command
-    /// on macOS, Control elsewhere).
+    /// on macOS, Control elsewhere). `repeat`: the key was held down and came again by itself.
     #[serde(rename = "key")]
-    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
-    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,
@@ -449,6 +449,14 @@ pub enum Event {
     /// `{"t":"launch","kind":"open","paths":[…]}`.
     #[serde(rename = "launch")]
     Launch(crate::launch::Launch),
+    /// The answer to [`Request::ActivationToken`], once for each: a token, or none where the
+    /// desktop gives none. A secret for a few seconds: never written to a log.
+    #[serde(rename = "activationtoken")]
+    ActivationToken {
+        req: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
@@ -556,6 +564,10 @@ pub enum Request {
     /// Opens a menu shown by the system, numbered `id` by the interface; answered by one
     /// [`Event::SystemMenuClosed`]. An error where the system shows none.
     SystemMenu { id: u64, menu: SystemMenu },
+    /// A token that lets a program the app starts now bring its window forward, for the person's
+    /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
+    /// [`Event::ActivationToken`] with the same number.
+    ActivationToken { req: u64 },
 }
 
 impl Request {
@@ -578,6 +590,9 @@ impl Request {
             "system-menu" => Request::SystemMenu {
                 id: v.get("id").and_then(Value::as_u64).ok_or("system-menu: `id` must be a number")?,
                 menu: SystemMenu::decode(&v)?,
+            },
+            "activationToken" => Request::ActivationToken {
+                req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
             },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");

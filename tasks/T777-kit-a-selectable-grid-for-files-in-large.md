@@ -5,8 +5,9 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:59Z
+updated: 2026-12-23T12:16Z
 parent: T775
+preview: canvas kit/t777-grid: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
 ---
 
 ## Goal
@@ -28,3 +29,15 @@ Use stable keys and the existing selection and activation conventions. Coordinat
   - Its interface follows the table's: a label, items, a key, a title, an icon or a picture, selected keys, reveal, onSelectionChange, onOpen, and the keys in view.
   - Not decided until the owner has seen it: the sizes, the space between the tiles, how a long name is cut, and how a selected tile looks.
 - 2026-12-23T11:59Z started
+- 2026-12-23T12:00Z The candidate's types are with the Files agent: IconGrid, its props named and meaning as the Table's.
+  - Found: nothing in the kit tells a component that its width changed, and a grid needs that to reflow; and the Table cuts a name at its end, nothing cuts in the middle.
+  - Started on kit/t777-grid, TypeScript only for the design round.
+- 2026-12-23T12:09Z preview: canvas kit/t777-grid: Icon grid; Icon grid: a selected item (compare); Icon grid: sizes (compare); Icon grid: widths and long names
+- 2026-12-23T12:09Z The candidate for the design round is pushed: 385b19004 on kit/t777-grid, no Rust in it.
+  - IconGrid takes what the table takes (items, keys, icons, pictures, selection, reveal, contentKey, items in view). A line of the grid is a row of a template list, so only the lines near the view are built.
+  - Arrows go in both directions, Shift and Command select as in the table, and typing selects by name. Home, End and the page keys scroll, as in the table. There is one selection model: selection.ts and useSelectable learned lines of several items.
+  - Checked: types clean; the 8 selection tests pass, 3 of them new, for the arrows in a grid; four canvas entries drawn off screen in light and dark, five of the eight pictures looked at.
+  - Not tried yet: a live window, so keys, pointer, scrolling and a change of width by hand. Their checks come after the owner's word on the look.
+  - Two limits. Nothing in the kit cuts a text in its middle (the table cuts at the end too); the entry shows a stand-in by a count of characters. No event tells a component its width changed, so a hidden list measures it and the lines follow a frame or two late.
+  - Later steps: laying out the lines in the core, which needs Rust; dragging a rectangle over items; a press on the empty area that clears the selection; more than 24 items a line.
+- 2026-12-23T12:16Z 6cc395e80: the grid's selection is in the accent while it has the focus, by default, as every list's now is; a disabled item's icon or picture fades with its name. Types clean, drawn off screen again.

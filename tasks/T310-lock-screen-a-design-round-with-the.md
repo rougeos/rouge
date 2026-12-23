@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T11:31Z
-waiting: the owner
+updated: 2026-12-23T13:33Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -298,6 +297,14 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - the same: in stills of three people's colors and the three kinds of light, at rest and mid sign-in, no pixel differs by more than 2 levels out of 255
   - measured off screen at the size your Mac draws it (2880 by 1800), not in your window: a frame has 16.7 ms at 60 Hz, so say if it still feels slow
   - waiting for: is it smooth now?
+- 2026-12-23T11:50Z owner: That's better! There are still slowdowns during signin/signout though. Anything we can do to improve that? Maybe improvements to the blur effect cost?
+- 2026-12-23T11:50Z agent, state: seen
+- 2026-12-23T11:50Z agent, state: working on it: measuring a sign-in and a lock, frame by frame, to see what the blur costs
+- 2026-12-23T12:17Z agent, state: found it: the desktop is built in the first frame of the sign-in, and the zoom redraws everything each frame (the blur is the smaller half). Both are being fixed; one rebuild to come
+- 2026-12-23T12:35Z agent, state: the slow part is found: every frame of the move draws the windows behind again from nothing (the blur alone is the smaller half). Trying the renderer's own way of moving one finished drawing; the look stays
+- 2026-12-23T12:45Z agent, state: one rebuild now, about 3 minutes, then the measurements
+- 2026-12-23T13:06Z agent, state: the first try was not faster; the cause is found, one last rebuild now, about 3 minutes, then the measurements
+- 2026-12-23T13:33Z agent, state: built and working, the still pictures are the same as before; the Mac is very busy right now, so the last pictures and times of the move wait a few minutes
 
 ## Done when
 
@@ -422,3 +429,31 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - Stills old against new, light and dark, at scale 2: no pixel differs by more than 2 levels in 255 (six stills; one is mid sign-in).
   - Not checked: the frame rate in the owner's own window; a crossing between the gold and a wallpaper was not drawn again after the veil moved; the scene's unit tests, with a new case for the veil, have not been run (they run on the remote machine in phase 2).
 - 2026-12-23T11:31Z The canvas's fix for panning a zoomed page (T674) is on this branch, taken from main as a patch: commit 60c192da4, pushed without a run. The preview was closed, so the next Open Preview has it, with iteration 31's faster gold. No native build is needed.
+- 2026-12-23T11:50Z Owner, 2026-12-23 11:50Z, in the thread: 'That's better! There are still slowdowns during signin/signout though. Anything we can do to improve that? Maybe improvements to the blur effect cost?'
+  - Iteration 31's faster gold is settled by the first sentence. Next: the cost of a sign-in and of locking, on the GPU and on the processor.
+- 2026-12-23T12:04Z Every frame of a sign-in measured off screen (KIT_SCENE_TIMES=each): at rest a frame every 16.7 ms; during the move one every 42 ms, about 24 a second.
+  - The GPU takes 24 ms of it (11 at rest, with other work on the machine), the processor about 20 ms a frame (1.5 at rest). So the blur is a part of it, and the processor's work each frame is as large. Next: what the processor does.
+- 2026-12-23T12:12Z What makes a sign-in's frames late, taken apart off screen (the Mac was busy with other builds, so the numbers are larger than when it is quiet; the shares are what counts):
+  - the start: the first two frames take about 100 ms each, because the whole desktop is mounted at that moment
+  - the zoom of the lock screen's interface: about 7 ms of processor a frame and 4 ms of GPU
+  - the blur: about 5 ms of GPU a frame
+  - the desktop behind, drawn under it: about 6 ms of each
+  - Next: the desktop mounted before the move, and the zoom and blur made cheaper, the look unchanged.
+- 2026-12-23T12:17Z The cures, agreed with the coordinator: the desktop stays mounted and hidden behind the lock screen; and Tailwind's own class will-change-transform, new in the library, draws a moving part once and moves the drawing. One native build for it, when the Mac's load is under 40.
+- 2026-12-23T12:18Z Correction: will-change-transform is not the cure and is taken out again, no build was run for it. The renderer never reuses a kept drawing that holds a password field, a frosted panel, an image or a bound blur. Next: the zoom through a composited layer, from TSX, with one small component stepping each frame.
+- 2026-12-23T12:25Z The new move split into its parts (off screen, six seconds each, one run): the two windows on the desktop behind cost about 12 ms of processor a frame although nothing in them changes; the lock screen alone, without a desktop, runs at 20 ms a frame. Next: where that time goes.
+- 2026-12-23T12:41Z Five versions of the sign-in timed in turn over four rounds, off screen at scale 2, load 51 to 59 (medians: frame, GPU, processor, ms).
+  - as it is now: 40.7, 24.8, 21.1
+  - desktop kept mounted: 40.4, 24.2, 20.8
+  - zoom through a layer, stepped from TSX: 41.9, 28.4, 14.4
+  - the renderer's own appear and leave path, no frosted panel inside: 27.6, 17.0, 12.6
+  - at rest: 16.6, 13.2, 1.5
+  - Next: that last path, which needs an effect with a chosen size and no fade (enter-zoom-N, exit-zoom-N). Asked the coordinator for the build.
+- 2026-12-23T13:06Z Sign-in and locking: the first build was no faster than today (38 ms a frame against 20 to 41).
+  - The renderer gives a leaving element the blur of its fade; an exit without a fade had no blur, was no layer, and was drawn again at every size.
+  - Now the move fades as it leaves: `enter-scale-N` and `exit-scale-N`, any whole number from 50 to 110, and `enter-zoom-N` without a fade. A trial with a fixed size, off screen at a load of 90: locking 43.8 to 32.2 ms a frame, sign-in 48.1 to 39.0.
+  - The second native build, approved by the coordinator, runs now.
+- 2026-12-23T13:33Z Sign-in and locking as one drawing, in the real files, not committed yet.
+  - Pictures at rest and held, old against new: identical in the 6 entries it could touch, and at both ends of the live entry's moves (only the caret's blink differs).
+  - Found on the way: removed too early, the desktop gave the keyboard focus to another control instead of the password field. It now leaves once the lock screen's interface has been drawn; the field has the focus about 0.2 s after locking begins (1.4 s before).
+  - The pictures of the middle of the move and the last frame times wait for the Mac: its load is about 200.

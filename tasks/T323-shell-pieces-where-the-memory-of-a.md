@@ -5,9 +5,7 @@ status: in-progress
 owner: memory agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T11:10Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T12:47Z
 ---
 
 ## Goal
@@ -48,12 +46,16 @@ In both cases I would also have the wallpaper drawn as a plain picture, with no 
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T12:20Z wrote: I would do one program for the desktop parts, and then have files be its own app (with file dialogs, copy dialogs, and quick look part of that process)
+
 ## Done when
 
 - [x] The breakdown of one idle shell piece on Linux: private against shared (proportional and unique set sizes), by kind: the JavaScript engine and its heap, the renderer and the GPU driver's mappings, fonts and text, our own code and data; on the software painter and on a GPU
 - [ ] The cost of the second, third and fifth piece measured (what is really shared), and of one process holding several surfaces
 - [x] A ranked list of cuts, each with its measured saving and its cost, and what is not ours to cut (a driver's mappings)
-- [ ] If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
+- [x] If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
 
 ## Log
 
@@ -200,3 +202,6 @@ Lean: 1
 - 2026-12-23T11:10Z asked: Should the parts of the desktop run as one program, to use less memory? You are right that 1 GB is too much. Here is where it goes, measured on the test PC right after sign-in: 1,090 MB. - About 480 MB should not count: a demo app, a development tool and Tasks, which only the test image starts by itself. - About 320 MB is the background (183) and the menu bar (137). - About 160 MB is Files, which stays ready so that its windows open at once. - About 130 MB is all the rest, the program that draws the windows included. So the desktop itself takes about 610 MB today. It is still a lot, for one reason: each part is a program of its own, and each brings its own copy of the same machinery (the engine that runs our interface code, the drawing code, the graphics driver's memory). That costs about 110 MB each time, even for a background that only draws a gradient. It will grow: the dock, the notifications and the launcher are still to come. My estimates with all five parts: - Each part its own program, as today: about 1 GB in all. - All five in one program: about 650 MB in all, since the machinery is there once. What we would give up: if that one program crashes, the bar, the dock and the others all vanish for under a second and come back. Your windows stay. Today only the part that crashed blinks. In both cases I would also have the wallpaper drawn as a plain picture, with no program of its own. It then cannot be animated on the desktop; the lock screen still can. (1: Yes, one program for the desktop's parts (my pick); 2: No, keep one program for each part, and accept the memory; 3: Decide later, when all five parts exist)
 - 2026-12-23T11:10Z The figures in the question, from what was logged at 04:10Z (proportional sizes, one reading, the test PC): the strip 199, the demo 135 and Tasks 150 are the test image's, 484 MB; the background 183 and the menu bar 137; Files 156; the compositor 52, the painter 32 and the 17 other processes about 46.
   - The totals with five parts are estimates: one program a part 680 to 830 MB, one program 350 to 365 MB, each with Files and the rest (about 286 MB) added. The figure of one shell process with several surfaces cannot be measured before the renderer allows it.
+- 2026-12-23T12:20Z answered: I would do one program for the desktop parts, and then have files be its own app (with file dialogs, copy dialogs, and quick look part of that process)
+- 2026-12-23T12:47Z checked: If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
+- 2026-12-23T12:47Z The owner's answer is D236: one program for the desktop's parts, Files an app of its own. The work is T810, T808 and T809. The cost of several surfaces in one process, still open here, is the first step of T808.
