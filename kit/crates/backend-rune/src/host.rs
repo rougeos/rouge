@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use kit_core::NodeId;
-use kit_core::protocol::{Batch, Event};
+use kit_core::protocol::{Batch, Event, Op};
 use kit_core::style::Env;
 use kit_core::tree::{Effect, Tree};
 use rune::{Spring, TextEdit, Tx};
@@ -33,6 +33,8 @@ pub struct Host {
     /// The window has had the focus since it last lost it: only then does losing it close the
     /// open overlays (`overlay::window_left`), never in a window that starts without it.
     pub window_focused: bool,
+    /// The open overlays by when they opened (overlay.rs).
+    pub overlays: crate::overlay::Opened,
     /// States and styles a review tool forces on elements (kit_core::overrides).
     pub overrides: kit_core::overrides::Overrides,
     /// The environment of the last view run, for the review requests.
@@ -91,10 +93,15 @@ impl Host {
         let n = b.ops.len() as u64;
         let mut changed = false;
         let had_nodes = !self.tree.nodes.is_empty();
+        self.overlays.batch();
         for op in b.ops {
+            let created = if let Op::Create { id, .. } = &op { Some(*id) } else { None };
             match self.tree.apply(op) {
                 Ok(c) => changed |= c,
                 Err(message) => emit(Event::Error { message }),
+            }
+            if let Some((id, n)) = created.and_then(|id| Some((id, self.tree.nodes.get(&id)?))) {
+                self.overlays.created(id, &n.props);
             }
         }
         if had_nodes && self.tree.nodes.is_empty() && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
@@ -235,7 +242,10 @@ impl Host {
             }
             // Before the view builds what is bound to the value it drives.
             Effect::Draggable(id) => crate::draggable::declared(id, self.tree.nodes.get(&id)),
-            Effect::Deleted(gone) => self.forget_deleted(&gone),
+            Effect::Deleted(gone) => {
+                self.overlays.deleted(&gone);
+                self.forget_deleted(&gone)
+            }
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}
             // What is bound to the value follows in this frame, laid out again with no view run
