@@ -180,7 +180,7 @@ interface Rec {
   gi: GlyphInk;
   /** Its picture, which takes the icon's place. */
   p0: DecodedImage | null;
-  /** The icon or the picture of an absent row at rest. */
+  /** The icon or the picture of a disabled row, or of an absent one at rest: it fades with the text. */
   isFaded: boolean;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
@@ -854,7 +854,7 @@ export function Table<T>(props: TableProps<T>) {
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
         key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
-        p0: picture, isFaded: sel === "absent",
+        p0: picture, isFaded: sel === "absent" || sel === "off",
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
