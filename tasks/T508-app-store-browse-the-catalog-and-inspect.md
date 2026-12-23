@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:28Z
+updated: 2026-12-23T14:31Z
 parent: T118
 preview: canvas kit/t508-app: App catalog
 ---
@@ -141,3 +141,5 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T14:15Z Starting a new discovery layout for a catalog with thousands of apps. Preserving the first draft separately, with no service or installation changes.
 - 2026-12-23T14:22Z First light and dark Discover drafts ready in scratch at 1024 × 724 and 640 × 360. Featured art, category navigation, app icons and illustrated collections use local vectors. Sent both sizes for critique before moving the preview.
 - 2026-12-23T14:28Z Reviewed ten revised drawings including 640 × 360. Discovery now shows labeled collections and an identifiable featured app. The search for audio returns 612 examples but repeats the same purpose and publisher pattern down the page. Vary them and give the empty and waiting states a purpose.
+- 2026-12-23T14:31Z The scratch catalog now has 4,901 listings and preserves the three local examples. Search by app, publisher, category or purpose. Compact Browse and All Apps lead to alternatives without a search term.
+  - In one offscreen draw, the audio query scrolled to Orchid Radio, opened its full permission details and returned to the same rows and query. The local fixture supplied the scroll and called the in-app selection and back handlers. No keyboard or live service check.

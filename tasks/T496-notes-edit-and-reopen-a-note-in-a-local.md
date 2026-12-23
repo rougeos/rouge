@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t496
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:25Z
+updated: 2026-12-23T14:29Z
 blocked: The local editing and restart checks passed. Waiting for the owner’s design feedback before visual verification.
 waiting: the owner
 parent: T118
@@ -51,3 +51,4 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T12:14Z Local commit 5a0258054 contains the Notes app and its two workspace lock entries. The preview loader from main stays separate in this worktree. No push or workflow run.
 - 2026-12-23T12:15Z blocked: The local editing and restart checks passed. Waiting for the owner’s design feedback before visual verification.
 - 2026-12-23T14:25Z The 860 × 550 sample leaves about 220 points of unused space under a 12-line text field. At 600 × 366, the same 228-point list takes 38% of the width. Try a writing surface that fills the available height, stronger title hierarchy, a compact library and a real long draft. Verify that errors stay reachable.
+- 2026-12-23T14:29Z The minimum drawing uses 600 × 390 in notes.canvas.tsx. The earlier height of 366 excluded part of the frame. The sidebar is 228 points at both sizes.
