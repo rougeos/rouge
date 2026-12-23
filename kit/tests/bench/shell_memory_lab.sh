@@ -7,7 +7,8 @@
 # with shell_memory_report.mjs beside it. It writes shell-memory-LABEL.json and shell-memory-LABEL.txt
 # in the current folder, and prints the second.
 #
-#   -l LABEL   what the files are named after and headed with (default: the image's version)
+#   -l LABEL   what the files are named after and headed with: the image's version, which the image itself
+#              does not tell a program (default: the date and time)
 #   -o DIR     where they go
 #   -n N       readings, 5 s apart; the one in the middle is told (default 3)
 #   -p PID     the compositor to read, where several run (tests/bench/shell_memory.py)
@@ -24,10 +25,7 @@ label=; out=.; readings=3; pid=
 while getopts l:o:n:p: o; do
   case $o in l) label=$OPTARG ;; o) out=$OPTARG ;; n) readings=$OPTARG ;; p) pid=$OPTARG ;; *) exit 2 ;; esac
 done
-if [ -z "$label" ]; then
-  label=$(. /etc/os-release && echo "${IMAGE_VERSION:-${OSTREE_VERSION:-${VERSION:-unknown}}}")
-fi
-label=$(printf %s "$label" | tr -c 'A-Za-z0-9._-' '-')
+label=$(printf %s "${label:-$(date +%Y%m%d-%H%M%S)}" | tr -c 'A-Za-z0-9._-' '-')
 
 # A field of /proc/PID/status, its first word.
 field() { while read -r k v _; do [ "$k" != "$2:" ] || { echo "$v"; return; }; done <"/proc/$1/status"; }
