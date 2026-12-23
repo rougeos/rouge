@@ -111,6 +111,11 @@ Each entry says what changed, and one of:
   `bytes` array share them. When one that had rendered more than once was removed, the other lost
   them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
   another panel with the same one, or a row's after the panel closed and the row changed size.
+- **Note. No blue ring around a menu or a web view after a key press** (T697). The renderer draws a
+  ring of its own, blue and 3 points wide, around an element that takes the focus and says nothing
+  about it. `Menu`, `ContextMenu`, `Select`, `MenuBar` and `WebView` had it; they draw none now.
+  - An element of your own that takes the focus (`focusable`, `onPress`, `tiwi(Pressable)`) still
+    gets it if its style says nothing. Give it `focus-visible:ring-2` and `ring-focus-ring`.
 
 - **Act. Every Sidebar has the scroll fade, and its `scrollFade` prop is gone** (T539;
   `packages/components/src/sidebar.tsx`). The rows fade out toward the list's top and bottom
