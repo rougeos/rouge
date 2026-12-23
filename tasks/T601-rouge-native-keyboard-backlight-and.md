@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T13:58Z
+updated: 2026-12-23T14:49Z
 ---
 
 ## Goal
@@ -69,3 +69,5 @@ Stage 1 drives keyboard backlight and optional display auto-brightness from the 
   - iio-sensor-proxy sees the light sensor (it reads nothing until the sensor's calibration is there), and only the active session may ask for it.
   - The login service's SetBrightness moves both the screen's and the keyboard's light.
   - Next (after T477 and T600): write 1-page design doc + combined owner question on visible defaults, then both outside readings.
+- 2026-12-23T14:49Z OS coordinator: the design page is accepted with six changes: one behavior for a key press instead of a setting, the lid read from the login service, what happens for a person not in front, which program restores the light at a start, and lights only in stage 1.
+  - The question for the owner goes on this task. Code that no answer changes may start on a branch.
