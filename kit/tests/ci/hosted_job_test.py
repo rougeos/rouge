@@ -2,7 +2,7 @@
 """The hosted side of tests/tools/remote (kit/docs/remote.md, "On a hosted runner"), with a stand-in
 for GitHub: a start is given once, a failed call is never an end, a command's exit status comes
 through, and what may not be public is refused. Reads no network."""
-import base64, contextlib, gzip, importlib.machinery, importlib.util, io, json, os, sys, tarfile, tempfile, unittest
+import base64, contextlib, gzip, importlib.machinery, importlib.util, io, json, os, shlex, sys, tarfile, tempfile, unittest
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -98,6 +98,24 @@ class Hosted(unittest.TestCase):
             self.assertEqual(f.read(), "x")
         self.assertFalse(os.path.lexists(os.path.join(self.dir.name, "build/hosted-jobs/gh-7/files/out")))
         self.assertIn("job-files/out", err.getvalue())
+
+    def test_a_command_of_several_words_keeps_each_whole_on_both_places(self):
+        given = []
+        for name, value in {"hosted_start": lambda branch, command, o: given.append(command) or "gh-7",
+                            "start": lambda cfg, branch, command, proof=False: given.append(command) or "id",
+                            "config": dict}.items():
+            self.addCleanup(setattr, remote, name, getattr(remote, name))
+            setattr(remote, name, value)
+        self.addCleanup(setattr, sys, "argv", sys.argv)
+        script = "set -uo pipefail\necho \"a  b\" 'c'"
+        for place in (["--hosted"], []):
+            for words, wanted in (([script], script), (["npm", "test"], "npm test"),
+                                  (["bash", "-c", script], ["bash", "-c", script])):
+                sys.argv = ["remote", "start", *place, "kit/t1-x", "--", *words]
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(remote.main(), 0)
+                got = given.pop()
+                self.assertEqual(shlex.split(got) if isinstance(wanted, list) else got, wanted)
 
     def test_a_command_that_compiles_the_framework_is_seen(self):
         for command, rust in (("crates/node-host/build-addon.sh", True), ("cargo test --locked -p kit-core", True),

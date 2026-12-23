@@ -36,6 +36,10 @@ kit/tests/tools/remote stop "$id"
 kit/tests/tools/remote run --hosted kit/t061-menu-keys -- '...'   # start and wait in one
 ```
 
+- Give the command as one quoted string, with no `bash -c` in front. Given as several words, it is a
+  program and its arguments, each kept whole. (Until 2026-12-23 the words were joined without their
+  quotes, on both places: `bash -c "$(cat job.sh)"` ran only the script's first word, and a lone `set`
+  printed the container's variables.)
 - The command runs as on the build machine: from `kit/`, as the user `ci`, in the same container,
   with the workspace's packages installed. The runner has 4 processors, and the command 45 minutes.
 - **The built modules.** The job takes the native module, the system helper, `vinput`,
