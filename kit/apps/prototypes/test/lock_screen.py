@@ -179,8 +179,8 @@ def lock_move_checks(a):
     screen's field is gone. Locking: the password field is empty and has the keyboard before the
     flakes' glide ends (the owner: "It should be as soon as the UI animation is done, not the full
     animation."), the desktop is gone, and what is typed at once signs in again; locked at once,
-    while the sign-in still moves, the field has the keyboard too. Then the same over the person's
-    own wallpaper, where the desktop leaves another way."""
+    while the sign-in still moves, the field has the keyboard and is empty too. Then the same over
+    the person's own wallpaper, where the desktop leaves another way."""
     def until(pred, limit):
         # Seconds until `pred` holds, or None after `limit`.
         start = time.monotonic()
@@ -211,10 +211,10 @@ def lock_move_checks(a):
         far = [max(abs(m - n) for m, n in zip(i, j)) > 40 for i, j in zip(p.getdata(), q.getdata())]
         return round(100 * sum(far) / len(far), 1) if p.size == q.size else 100.0
 
-    def sign_in():
+    def sign_in(done=lambda: desktop() and not node(a, "lock-field")):
         typed("letmein")
         key("Return")
-        return until(lambda: desktop() and not node(a, "lock-field"), 8)
+        return until(done, 8)
 
     def lock():
         a.inspect.act("lock-sign-out", "press")
@@ -264,7 +264,9 @@ def lock_move_checks(a):
         check(f"lock-move.{name}.focus-stays", "lock-field" in focused(a), focused(a))
         kept = apart(drawn(), empty)
         check(f"lock-move.{name}.field-empty-after-the-lock", kept < 2, {"against empty, %": kept})
-        took = sign_in()
+        # Accepted once "Lock again" is there. Waiting for the desktop would be too long on a slow
+        # machine: the sign-in's move (1 s) would be over, and the lock below one at rest.
+        took = sign_in(lambda: node(a, "lock-sign-out"))
         check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a)})
         if took is None:
             return
@@ -272,6 +274,10 @@ def lock_move_checks(a):
         took = lock()
         check(f"lock-move.{name}.field-focused-when-locked-at-once", took is not None and took < FLAKES, {"seconds": took, "focused": focused(a)})
         until(lambda: not desktop(), 4)
+        # In place, and empty: not even dots of the password that has just signed in.
+        time.sleep(1.2)
+        kept = apart(drawn(), empty)
+        check(f"lock-move.{name}.field-empty-when-locked-at-once", kept < 2, {"against empty, %": kept})
 
 
 def lock_move():
