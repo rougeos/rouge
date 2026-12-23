@@ -72,7 +72,7 @@
 //
 // Pictures (T642): a column with `picture` shows a row's picture where its icon is, for the rows
 // that have one (Files: an image file's thumbnail). The picture is fitted whole in the icon's 16 pt
-// box at its own shape, centred where the icon was, so neither the row's height nor the text moves;
+// box at its own shape, centered where the icon was, so neither the row's height nor the text moves;
 // it takes no ink, and keeps its colors on a selected row. It comes as decoded pixels
 // (`decodedImage`), drawn by the frame that is given them: the icon stays until then, and there is
 // no frame with neither. Both are parts of the row's template, one shown by the record's `p0`, so a

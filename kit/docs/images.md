@@ -165,11 +165,11 @@ memory after a collection, the app's array let go):
 | A picture of | Its pixels | Held | Shown |
 | --- | --- | --- | --- |
 | 2000 by 3000 | 24 MB | once, in the core | twice (1.8 to 2.05 times): the core's and the painter's, which is the texture on a GPU and a page of the CPU painter's without one. Taken away and released, it leaves nothing. |
-| 32 by 32 | 4 KiB | SMALL | a table's row takes the same pixels again in the page that the window's small images share. 60 rows in view are under 1 MB. |
+| 32 by 32 | 4 KiB | once, in the core, with about 480 bytes of objects (2,000 of them; the process grows by 9 KiB each while they are made, the holes the app's arrays leave) | a table's row takes the same pixels again in the page that the window's small images share. 60 rows in view are under 1 MB. |
 
 While `decodedImage` runs, and until the app's array is collected, the array is one more. 200 pictures
-of 4 MiB made and dropped one after another, 800 MiB with no `release()`, never held more than about
-40 MiB at once. The allocator may keep up to 64 MiB of free room after such a run, and uses it for the
+of 4 MiB made and dropped one after another, 800 MiB with no `release()`, never held more than
+48 MiB at once. The allocator may keep up to 64 MiB of free room after such a run, and uses it for the
 next.
 
 ## Formats

@@ -479,6 +479,10 @@ Rust); where cargo is and no helper was handed over (the remote machine, a devel
 build makes one, 10 to 11 s on the remote machine with the crates fetched; with neither, one FAIL
 line, `menubar.system-helper`, says so.
 
+`table-in-view`, `table-pictures` and `decoded-pixels` (T642: the rows in view a table reports, the
+pictures in its rows, and pixels decoded elsewhere with what they cost) took 26 s, 6 s and 15 s on
+the remote machine (20261223-065715-26d9 and 20261223-064723-66dd); they are in shard 1.
+
 `overlay-surfaces` (T535: a menu at a small window's edge, in the window and in a popup of its
 own, under our compositor on the CPU painter, 5 opens a path and the behaviors of each) took
 30 s on the remote machine's container at 2 CPUs and at 4, with the compositor of T583 (run
