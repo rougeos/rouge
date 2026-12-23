@@ -148,13 +148,14 @@ export class FolderCache {
   // Never let a delayed watch turn the replacement at a selected name
   // into the proof for the original. Check the accepted listing before
   // the batch and reopen its path after it, including every ancestor.
-  async observeSelection(
-    { path, selected }: WindowState, signal: AbortSignal, identify: typeof identifyEntries,
+  private async readSelection(
+    { path, selected }: WindowState, signal: AbortSignal, identify: typeof identifyEntries, shown?: FolderSnapshot,
   ) {
     const folder = this.folders.get(path);
     const listing = folder?.snapshot;
     const stamp = folder?.stamp;
     if (!folder || !listing || !stamp || listing.error || !selected.length) return;
+    if (shown && listing !== shown) return;
     // Mounting the first view resubscribes after prepareForOpen. Without a
     // watch that triggers another read, even for an unchanged directory.
     // Wait at most once for that read. Never accept a new listing or stamp.
@@ -178,15 +179,26 @@ export class FolderCache {
       // Let the opening view prepare its index during the directory read.
       listed = folderIndex(listing);
       const names = selected.filter(name => listed.has(name));
-      if (!names.length) return;
+      if (!names.length || (shown && names.length !== selected.length)) return;
       result = await identify(parent, names.map(name => name.startsWith("\0") ? nameBytes(name) : name));
-      if (result.directory.kind !== "identified" || !result.directory.identity.length
-        || result.entries.length !== names.length) return;
+      if (result.entries.length !== names.length) return;
+      // Restoration needs a proven parent. A chooser also needs to know why
+      // the parent is unproven, after the same stamp and path checks.
+      if (!shown && (result.directory.kind !== "identified" || !result.directory.identity.length)) return;
       if (!await current() || await this.currentStamp(path, parent) !== stamp) return;
     } finally {
       await parent.close();
     }
     if (!await current()) return;
+    return { listed, result };
+  }
+
+  async observeSelection(state: WindowState, signal: AbortSignal, identify: typeof identifyEntries) {
+    const read = await this.readSelection(state, signal, identify);
+    if (!read || signal.aborted) return;
+    const { listed, result } = read;
+    if (result.directory.kind !== "identified") return;
+    const { selected } = state;
     let index = 0;
     // Only requested names consume answers. Keep the original positions
     // even if one name disappeared or another points to the same item.
@@ -196,6 +208,11 @@ export class FolderCache {
       return entry?.kind === "identified" ? entry.identity : undefined;
     });
     return { parent: result.directory.identity, items };
+  }
+
+  async observeChoice(state: WindowState, shown: FolderSnapshot, signal: AbortSignal, identify: typeof identifyEntries) {
+    const read = await this.readSelection(state, signal, identify, shown);
+    return signal.aborted ? undefined : read?.result;
   }
 
   // The caller cancels this preparation when its selection or visit changes.

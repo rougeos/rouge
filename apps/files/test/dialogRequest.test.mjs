@@ -16,6 +16,15 @@ const several = { kind: "open", picks: "files", allowsSeveral: true };
 const folder = { kind: "open", picks: "folders", allowsSeveral: false };
 const save = { kind: "save", name: "Draft.txt" };
 
+function withoutWatch(t) {
+  t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+}
+
 async function fixture(t) {
   const build = process.env.FILES_TEST_ROOT ?? fileURLToPath(new URL("../../../build/", import.meta.url));
   await mkdir(build, { recursive: true });
@@ -209,12 +218,7 @@ test("Replace must be confirmed again after a different file takes the same name
   await writeFile(join(home, "Work", "incoming"), "replacement");
   // Force distinct directory stamps and withhold all watcher notifications.
   await utimes(home, 1, 1);
-  t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
-  syncBuiltinESMExports();
-  t.after(() => {
-    t.mock.restoreAll();
-    syncBuiltinESMExports();
-  });
+  withoutWatch(t);
   const request = dialogRequest(cache, { kind: "save", name: "note.txt" }, new AbortController().signal);
   const prompt = await listed(request);
   await rename(join(home, "Work", "incoming"), join(home, "note.txt"));
@@ -511,4 +515,91 @@ test("Open refuses a hidden row until the person switches to All Files", async t
   request.setFilter(hidden, undefined);
   await request.confirm(request.get());
   assert.deepEqual(await request.result, { kind: "confirmed", target: "photo" });
+});
+
+test("a narrower filter keeps the original evidence in selection order, even during the read", async t => {
+  withoutWatch(t);
+  const { cache, home } = await fixture(t);
+  await writeFile(join(home, "a.png"), "");
+  await writeFile(join(home, "b.png"), "");
+  const match = async names => ({
+    kind: "matched", matches: { fits: (row, filter) => filter === 0 || names[row].endsWith(".png") },
+  });
+  const began = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  const directory = { kind: "identified", identity: Uint8Array.of(9) };
+  const entries = [1, 2, 3].map(value => ({ kind: "identified", identity: Uint8Array.of(value) }));
+  const identify = t.mock.fn(async (_, names) => {
+    began.resolve(names);
+    await gate.promise;
+    return { directory, entries };
+  });
+  const check = t.mock.fn(async () => true);
+  const request = dialogRequest(cache, { ...several, filters, filter: 1 }, new AbortController().signal,
+    match, { identify, check });
+  const ordered = ["b.png", "photo", "a.png"];
+  request.update(await listed(request), { selected: ordered });
+  await request.confirm(request.get());
+  assert.equal(identify.mock.callCount(), 0);
+  assert.equal(check.mock.callCount(), 0);
+  request.setFilter(request.get(), 0);
+  request.update(request.get(), { selected: ordered });
+  assert.deepEqual(await began.promise, ordered);
+  const old = request.confirm(request.get());
+  request.setFilter(request.get(), 1);
+  const names = ["b.png", "a.png"];
+  assert.deepEqual(request.get().selected, names);
+  const current = request.confirm(request.get());
+  gate.resolve();
+  await Promise.all([old, current]);
+  assert.equal(identify.mock.callCount(), 1);
+  assert.equal(check.mock.callCount(), 1);
+  assert.deepEqual(check.mock.calls[0].arguments[0], {
+    path: "", names, identities: { directory, entries: [entries[0], entries[2]] },
+  });
+  assert.deepEqual(await request.result, { kind: "confirmed", targets: names, filter: 1 });
+});
+
+test("a filter change during refresh cannot take new evidence for a replacement", async t => {
+  withoutWatch(t);
+  const { cache, home } = await fixture(t);
+  await writeFile(join(home, "a.png"), "");
+  await writeFile(join(home, "b.png"), "");
+  await utimes(home, 1, 1);
+  const gate = Promise.withResolvers();
+  let slow = false;
+  const match = async names => {
+    if (slow) await gate.promise;
+    return { kind: "matched", matches: { fits: (row, filter) => filter === 0 || names[row].endsWith(".png") } };
+  };
+  const unavailable = { kind: "unavailable", reason: "fileSystem" };
+  const identify = t.mock.fn(async (_, names) => ({ directory: unavailable, entries: names.map(() => unavailable) }));
+  const check = t.mock.fn(async () => false);
+  const request = dialogRequest(cache, { ...several, filters }, new AbortController().signal,
+    match, { identify, check });
+  const ordered = ["b.png", "photo", "a.png"];
+  request.update(await listed(request), { selected: ordered });
+  await request.confirm(request.get());
+  assert.equal(check.mock.callCount(), 1);
+
+  slow = true;
+  await rename(join(home, "Work", "note"), join(home, "a.png"));
+  await cache.prepareForOpen("");
+  assert.ok(request.get().isMatching);
+  request.setFilter(request.get(), undefined);
+  request.setFilter(request.get(), 1);
+  assert.deepEqual(request.get().selected, ordered);
+  gate.resolve();
+  const refreshed = await listed(request);
+  assert.deepEqual(refreshed.selected, ["b.png", "a.png"]);
+  await request.confirm(refreshed);
+  request.setFilter(request.get(), 0);
+  await request.confirm(request.get());
+  assert.equal(identify.mock.callCount(), 1);
+  assert.equal(check.mock.callCount(), 1);
+  request.update(request.get(), { selected: ["a.png"] });
+  await request.confirm(request.get());
+  assert.equal(identify.mock.callCount(), 2);
+  assert.equal(check.mock.callCount(), 2);
+  request.cancel();
 });

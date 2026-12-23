@@ -1,4 +1,5 @@
 import { MAX_NAMES, matchFilters, type FileFilter, type FilterMatches } from "@rouge-kit/apps";
+import type { DirectoryIdentities, identifyEntries } from "@rouge-kit/fs";
 import { isTextName, nameBytes } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import { folderIndex } from "./folderRows.ts";
@@ -49,9 +50,23 @@ export type DialogResult =
   | { readonly kind: "unsupported" }
   | { readonly kind: "failed" };
 
+// This check runs inside the still-open request. Neither the evidence nor
+// a folder handle belongs in the dialog result.
+export type CheckChoice = (
+  choice: { readonly path: string; readonly names: readonly string[]; readonly identities: DirectoryIdentities },
+  signal: AbortSignal,
+) => Promise<boolean>;
+
+interface OpenCheck {
+  readonly identify: typeof identifyEntries;
+  readonly check: CheckChoice;
+}
+
 // One transient view of the shared cache. The Files view owns its own Back,
 // Forward and search. Dialogs never acquire a saved browser window key.
-export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortSignal, match = matchFilters) {
+export function dialogRequest(
+  cache: FolderCache, dialog: Dialog, caller: AbortSignal, match = matchFilters, open?: OpenCheck,
+) {
   const isSaving = dialog.kind === "save";
   const allowsSeveral = !isSaving && dialog.allowsSeveral;
   const expected = !isSaving && dialog.picks === "folders" ? "directory" : "file";
@@ -77,8 +92,32 @@ export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortS
     return Object.freeze({ entries: Object.freeze(entries) });
   }
 
-  function publish(next: DialogState | undefined) {
+  let selection: { controller: AbortController; read: Promise<DirectoryIdentities | undefined> } | undefined;
+  let checking: AbortController | undefined;
+
+  function canChoose({ selected, visible }: DialogState) {
+    if (!visible || visible.error || !selected.length || selected.length > MAX_CHOICES
+      || (!allowsSeveral && selected.length !== 1) || new Set(selected).size !== selected.length) return false;
+    const rows = folderIndex(visible);
+    return selected.every(name => rows.get(name)?.kind === expected);
+  }
+
+  function publish(next: DialogState | undefined, didSelect = false) {
+    const previous = state;
     state = next && Object.freeze(next);
+    // A refresh or a filter switch must never take new evidence for an
+    // existing name. Only an explicit selection in the shown list can.
+    if (open && (didSelect || !next?.selected.length || next.snapshot !== previous?.snapshot)) {
+      selection?.controller.abort();
+      selection = undefined;
+      if (didSelect && next?.snapshot && canChoose(next)) {
+        const controller = new AbortController();
+        const read = cache.observeChoice(next, next.snapshot, controller.signal, open.identify).catch(() => undefined);
+        selection = { controller, read };
+      }
+    }
+    // An abort listener can immediately confirm the new selection.
+    checking?.abort();
     listeners.forEach(notify => notify());
   }
 
@@ -90,6 +129,15 @@ export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortS
     const selected = applyOnMatch || !visible || filter === undefined
       ? current.selected
       : Object.freeze(current.selected.filter(name => folderIndex(visible).has(name)));
+    if (selection && selected.length && selected.length < current.selected.length) {
+      // Project a pending or completed batch in the same order as the rows.
+      const kept = new Set(selected);
+      const names = current.selected;
+      selection.read = selection.read.then(answer => answer && {
+        directory: answer.directory,
+        entries: answer.entries.filter((_, index) => kept.has(names[index])),
+      });
+    }
     publish({ ...current, filter, visible, selected });
   }
 
@@ -191,7 +239,7 @@ export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortS
   state = Object.freeze(isSaving ? { ...initial, name: dialog.name } : initial);
   if (caller.aborted) {
     cancel();
-  } else if (!supported(dialog)) {
+  } else if (!supported(dialog) || (open && isSaving)) {
     finish({ kind: "unsupported" });
   } else {
     caller.addEventListener("abort", cancel, { once: true });
@@ -236,7 +284,7 @@ export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortS
         void visit(path);
       }
       if (state === shown) {
-        publish(updated);
+        publish(updated, change.selected !== undefined);
       }
     },
     async confirm(shown: DialogState, replace?: "replace") {
@@ -253,27 +301,36 @@ export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortS
         if (replace ? existing?.kind !== "file" : existing) return;
         choice = { kind: "confirmed", target: target(name) };
       } else {
-        if (!shown.visible) return;
-        const rows = folderIndex(shown.visible);
+        if (!canChoose(shown)) return;
         const { selected } = shown;
-        if (!selected.length || selected.length > MAX_CHOICES || (!allowsSeveral && selected.length !== 1)
-          || new Set(selected).size !== selected.length
-          || selected.some(name => rows.get(name)?.kind !== expected)) return;
         choice = allowsSeveral
           ? { kind: "confirmed", targets: selected.map(target) }
           : { kind: "confirmed", target: target(selected[0]) };
       }
       // The watch may not have delivered a change yet. A changed choice
       // or listing invalidates an outstanding confirmation, including Replace.
+      let attempt: AbortController | undefined;
       try {
+        if (open) {
+          const previous = checking;
+          attempt = new AbortController();
+          checking = attempt;
+          previous?.abort();
+          const identities = await selection?.read;
+          if (state !== shown || attempt.signal.aborted || !identities || cache.get(shown.path) !== snapshot) return;
+          const picked = { path: shown.path, names: shown.selected, identities };
+          if (!await open.check(picked, attempt.signal) || attempt.signal.aborted) return;
+        }
         await cache.prepareForOpen(shown.path);
       } catch {
-        if (state === shown) {
+        if (state === shown && !attempt?.signal.aborted) {
           dispose();
         }
         return;
       }
-      if (state === shown && cache.get(shown.path) === snapshot) {
+      if (!attempt?.signal.aborted && state === shown && cache.get(shown.path) === snapshot) {
+        // Closing a confirmed dialog must not cancel its accepted check.
+        checking = undefined;
         finish(shown.filter === undefined ? choice : { ...choice, filter: shown.filter });
       }
     },
