@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::NodeId;
@@ -145,8 +145,19 @@ pub struct Batch {
     /// changes: the window's first present waits a little more for its content while it does
     /// (docs/proposals/first-content.md).
     pub loading: Option<bool>,
+    /// What the person may do with the app's open window (`<Window isClosable isMinimizable>`),
+    /// sent when it changes; both, until then.
+    pub controls: Option<WindowControls>,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
     pub pixels: Vec<Arc<crate::image::Pixels>>,
+}
+
+/// What the person may do with a window: close it, minimize it. The app says so for a window that
+/// has to stay (docs/app-structure.md, "A window that stays").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowControls {
+    pub closable: bool,
+    pub minimizable: bool,
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
@@ -237,6 +248,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
     let answers = v.get("answers").and_then(Value::as_u64);
     let loading = v.get("loading").and_then(Value::as_bool);
+    let controls = v.get("controls").map(|c| serde_json::from_value(c.clone())).transpose().map_err(|e| format!("controls: {e}"))?;
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let input = v.get("input").and_then(|i| {
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
@@ -295,7 +307,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
         });
     }
     let pixels = crate::image::named_in(&ops);
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, pixels })
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, controls, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -331,6 +343,9 @@ pub fn encode_batch(b: &Batch) -> String {
     }
     if let Some(l) = b.loading {
         v["loading"] = json!(l);
+    }
+    if let Some(c) = b.controls {
+        v["controls"] = json!(c);
     }
     if let Some(i) = &b.input {
         v["input"] = json!({"n": i.n, "received": i.received, "handled": i.handled, "committing": i.committing, "sent": i.sent});

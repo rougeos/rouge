@@ -66,9 +66,15 @@ export interface WindowFrameProps {
   readonly isActive?: boolean;
   /** The frame is the app's own window, filling it (see the top of this file): no drawn edge,
    *  shadow or size, no drawn lights, the window's own controls in their place, and a bar that
-   *  moves the window. `isActive`, `width`, `height`, `controls` and the handlers of the drawn
-   *  lights are for drawn frames only. */
+   *  moves the window. `isActive`, `isClosable`, `isMinimizable`, `width`, `height`, `controls`
+   *  and the handlers of the drawn lights are for drawn frames only. */
   readonly isAppWindow?: boolean;
+  /** The window may be closed; default true. False: its close control is drawn disabled and takes no
+   *  press. For a drawn frame; the app's own window says it on its `<Window>`, and its controls
+   *  follow. */
+  readonly isClosable?: boolean;
+  /** The window may be minimized; default true, as `isClosable`. */
+  readonly isMinimizable?: boolean;
   /** Previews only: show the glyphs, as when the pointer is over the controls. */
   readonly shouldShowGlyphs?: boolean;
   /** `divided` (the default): a line under the bar, the content on the window's own background.
@@ -251,7 +257,7 @@ const Body = tiwi.view`
 
 export const WindowFrame: FC<WindowFrameProps> = props => {
   const {
-    title, isActive = true, isAppWindow, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
+    title, isActive = true, isAppWindow, isClosable = true, isMinimizable = true, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
     toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, closeLabel = t`Close`, minimizeLabel = t`Minimize`,
     zoomLabel = t`Zoom`, controlsLabel = t`Window Controls`, testID, toolbar, menuBar, children, onClose, onMinimize, onZoom,
   } = props;
@@ -271,12 +277,12 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
     : toolbar
     ? { h: bar.height + (layout === "divided" ? 1 : 0), ...(controls === "start" ? { pl: bar.lightCentre - 6, pr: TOOLBAR_INSET } : { pl: TOOLBAR_INSET, pr: bar.lightCentre - 6 }) }
     : undefined;
-  const light = (kind: "close" | "minimize" | "zoom", label: Text, onPress?: () => void) => (
-    <WindowControl key={kind} kind={kind} isOff={!isActive && !hasGlyphs} hasGlyph={hasGlyphs} label={label}
+  const light = (kind: "close" | "minimize" | "zoom", label: Text, onPress?: () => void, isDisabled = false) => (
+    <WindowControl key={kind} kind={kind} isDisabled={isDisabled} isOff={!isActive && !hasGlyphs} hasGlyph={hasGlyphs} label={label}
       testID={testID && `${testID}-${kind}`} onPress={onPress} />
   );
   // Close outermost: first at the start, last at the end.
-  const order = [light("close", closeLabel, onClose), light("minimize", minimizeLabel, onMinimize), light("zoom", zoomLabel, onZoom)];
+  const order = [light("close", closeLabel, onClose, !isClosable), light("minimize", minimizeLabel, onMinimize, !isMinimizable), light("zoom", zoomLabel, onZoom)];
   const lights = isAppWindow ? (
     // The window's own controls, where the drawn lights would be: their start edge and center
     // line, from the window's top-start corner, which the bar's is.

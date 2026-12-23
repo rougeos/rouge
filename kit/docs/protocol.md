@@ -55,6 +55,11 @@ ops, so a frame waiting for rows learns that nothing more is coming), and `trace
 timings the interface measured for the commit, for diagnostics only; a backend may record or
 ignore it.
 
+`controls: {"closable": false, "minimizable": true}` says what the person may do with the window
+(`<Window isClosable isMinimizable>`, T858). It comes in the batch of the commit that says it, and
+only when it changes; until the first, both are true. A backend refuses the close itself, without an
+event, and gives the app no say while it does not answer.
+
 ## Motion
 
 What moves is decided per element, as CSS transitions do; whether anything moves at all is

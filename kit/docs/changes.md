@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A window that may not be closed or minimized: `<Window isClosable={false}
+  isMinimizable={false}>`** (T858; [app-structure.md](app-structure.md), "A window that stays"). For the
+  one window that shows work under way.
+  - The person's close does nothing and `onClose` is not called, until the app says true again. A quit
+    and the session's end go past it.
+  - An app that has stopped answering has no say: its window can be closed.
+  - On a Mac the buttons are grey. Our compositor still draws them live; that comes later.
+  - A drawn `WindowFrame` takes the same two props and shows the two controls disabled.
+
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
   2px more."). The pair stays centered on the controls' line, and a title alone does not move.

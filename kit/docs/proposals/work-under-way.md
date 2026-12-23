@@ -1,8 +1,8 @@
 # Work under way: a window that stays, a question before the app quits, and one before the session ends (T858)
 
-**Status: a proposal, nothing built.** It is for the apps coordinator (Files: T799, T856, D524) and
-the OS coordinator (T859, spec 34 section 5) to agree on before any code. It holds only the
-interface, what each side does, and the steps.
+**Status: agreed on 2026-12-23** by the coordinators of the apps (Files: T799, T856, D524), of the OS
+(T859, spec 34 section 5) and of Kit; their answers are under each one's points below. Step 1 is
+written. It holds only the interface, what each side does, and the steps.
 
 How claims are marked: **(R)** read in our code or the renderer's at our pin; **(S)** read in the
 login service's source, systemd 261, not tried; **(A)** assumed.
@@ -68,9 +68,16 @@ setUnfinishedWork(undefined);
   is called as always, and the app opens another window if it needs one.
 - **It never holds the person.** The window can be moved, covered and left. When an app has stopped
   answering, the compositor no longer honors what it said.
-- **Files' handover needs nothing more.** The last browser window closes and its `onClose` is
-  called. Files takes that `<Window>` away and renders another, its transfer window. No second window
-  at once is needed (T820). Between the two there is a moment with no window on screen.
+- **From the last browser window to the transfer window, something stays on screen the whole time**
+  (the apps coordinator's correction). With one window an app, two can not overlap, so the window
+  itself carries over. It needs nothing new from an app:
+  - While work is set (step 2), the close of the last window of an app that runs without one is held:
+    `onClose` is called as always, and the window stays on screen meanwhile.
+  - If the app's answer renders another `<Window>`, that content is shown in the same window. Files
+    takes its browser's `<Window>` away and renders its transfer window's, in one commit.
+  - If the answer renders none, the window closes then. An app that does not answer within 500 ms
+    loses the window as today.
+  - Its size stays the browser's. A window of its own size comes with two windows at once (T820).
 
 ### How a disabled control looks
 
@@ -126,6 +133,12 @@ What T859 settled stands. The parts, with who does each:
 
 ## Points for the OS coordinator
 
+**Agreed; steps 1 to 3 need nothing of the OS.** The text is public, and the guide says so (1). Another
+account's line does stop a restart (2), so signing out, restarting and shutting down become one call
+of a service of the OS's own, and the desktop never asks the login service itself (5). A line taken
+from `app-<id>.service` works with no password and goes when the unit stops: tried (3). The memory
+guard is not built; the point is noted on its task (4).
+
 1. **The text is public.** **(S)** Any program of any account may call `ListInhibitors`, and gets every
    line's text with its account. Hence the rule above against names. Please say it in the guide for
    apps too. The desktop leaving out other accounts' text does not hide it from a program.
@@ -143,6 +156,12 @@ What T859 settled stands. The parts, with who does each:
    call of yours that takes the choice.
 
 ## Points for the apps coordinator
+
+**Agreed.** One value for the entire queue: conflicts, preparing, finalizing and safe stops still pending
+(1). 200 ms are enough (2). Close and minimize are both refused while the window is the only way to see
+the work (3). Quit stays out of Files' menus, and the close of the last browser window is a handover,
+never a quit (4). The text is the operation and the count only (5). A second Quit reuses the question
+that is open. The memory guard must never take the queue for idle.
 
 1. Is one value for the whole app right for Files, set from the queue?
 2. Are 200 ms enough to stop a copy safely at SIGTERM? A copy must survive a power cut in any case,
@@ -168,8 +187,8 @@ each rule is seen to fail once with its code taken out.
 | 4 | The line in the login service's list, against a stand-in; the real one is the image's check (T859) | no |
 | 5 | The desktop's dialog: a design round with the owner first, then the build in the desktop's program | no |
 
-On a Mac, the renderer sets a window's buttons only as it is made **(R)**, so step 1 needs a small
-patch or a call of our own on the window. Which one is found as it is built.
+On a Mac, the renderer sets a window's buttons only as it is made **(R)**, so step 1 sets them with a
+call of our own on the window, and needs no patch.
 
 ## Open
 

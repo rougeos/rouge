@@ -34,6 +34,12 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
 - **gone** (T809): the app's thread ends by an error nothing catches. With no window the process
   ends with status 1, so that its unit starts it again; under an open window it stays, the window
   drawn busy, and ends with status 1 once the person closes it.
+- **stays** (T858): with `isClosable={false}` and `isMinimizable={false}`, said from the first
+  commit, the person's close leaves the window up and tells the app nothing (no `onClose`, no
+  `closing`), for a kept app and for one that is not (`.plain`); once the app says it may, the
+  close is as any other. An app that does not answer has no say (`.stuck`): the first close it
+  refuses finds it so, and the next one closes the window. Nor has one whose thread has ended
+  (`.gone`). The close is seen to reach the window by the backend's trace.
 - **windowless**: started with `--windowless`, it has no window until it renders one.
 - **refused**: `--windowless` for an app that does not declare it, and the interface thread for
   one that does: the start ends with status 1 and one line saying why.
@@ -114,6 +120,8 @@ KEPT_PRIVATE_KB = 48 * 1024
 KEPT_WAIT_S = 1.0
 OURS_CLOSES = 8
 OURS_CLOSED_S = 0.5
+# How long the app of `stays.stuck` holds its thread: past the busy limit (1 s) and the closes.
+STUCK_MS = 6000
 # The kept memory is read once it is steady: two reads STEADY_GAP_S apart within STEADY_WITHIN of
 # each other, for at most STEADY_FOR_S. Not the renderer's idle: that is asked of a window, and
 # here the app has closed its window on purpose. The renderer keeps the closed window's host, and
@@ -668,6 +676,68 @@ def gone_on_sway(work):
         s.stop()
 
 
+def refused_close(s, n=1):
+    """The person's close, waited for until the backend has refused it `n` times in all."""
+    sway_close(s.pid)
+    return bool(wait_for(lambda: sum("close-refused" in t for t in traced(s.a.err_path)) >= n, 5, 0.02))
+
+
+def may(s):
+    w = s.a.inspect.call("window")
+    return [w["closable"], w["minimizable"]]
+
+
+def stays_on_sway(work):
+    for name, kit in (("stays", KEPT), ("stays.plain", PLAIN)):
+        s = Started(work, "sway-" + name.replace(".", "-"), kit, env={"LIFETIME_STAYS": "1", "KIT_TRACE_WINDOW": "1"})
+        try:
+            seen = {"at_first": may(s), "refused": refused_close(s)}
+            time.sleep(KEPT_WAIT_S)
+            stayed = s.alive() and window_rect(s.pid) is not None
+            seen.update(stayed=stayed, told=s.cmd("state")["closes"] if stayed else None, closing=s.closings())
+            ok = seen["at_first"] == [False, False] and seen["refused"] and stayed and seen["told"] == 0 and seen["closing"] == []
+            if ok:
+                s.cmd("free")
+                ok = bool(wait_for(lambda: may(s) == [True, True], 5, 0.02))
+                seen["freed"] = ok
+                sway_close(s.pid)
+                if kit is KEPT:
+                    gone = bool(wait_for(lambda: window_rect(s.pid) is None, 5, 0.02))
+                    told = bool(wait_for(lambda: s.cmd("state")["closes"] == 1, 5, 0.02))
+                    seen["then"] = {"closed": gone, "told": told, "alive": s.alive(), "closing": s.closings()}
+                    ok = ok and gone and told and s.alive() and s.closings() == []
+                else:
+                    code = s.ended()
+                    seen["then"] = {"status": code, "closing": s.closings()}
+                    ok = ok and code == 0 and s.closings() == ["closed"]
+            check(f"lifetime.sway.{name}", ok, seen)
+        finally:
+            s.stop()
+    s = Started(work, "sway-stays-stuck", KEPT, env={"LIFETIME_STAYS": "1", "LIFETIME_BLOCK_MS": str(STUCK_MS), "KIT_TRACE_WINDOW": "1"})
+    try:
+        s.cmd("block")
+        blocked = time.monotonic()
+        seen = {"refused": refused_close(s)}
+        seen["found_busy"] = bool(wait_for(lambda: s.a.inspect.call("busy")["shown"], 4, 0.02))
+        up = window_rect(s.pid) is not None
+        sway_close(s.pid)
+        closed = bool(wait_for(lambda: window_rect(s.pid) is None, 2, 0.02))
+        seen.update(up_until_then=up, closed=closed, after_s=round(time.monotonic() - blocked, 1),
+                    still_stuck=not any(e.get("event") == "unblocked" for e in s.events()), alive=s.alive())
+        check("lifetime.sway.stays.stuck", all((seen["refused"], seen["found_busy"], up, closed, seen["still_stuck"], seen["alive"])), seen)
+    finally:
+        s.stop()
+    s = Started(work, "sway-stays-gone", KEPT, env={"LIFETIME_STAYS": "1"})
+    try:
+        s.cmd("throw")
+        gone = bool(wait_for(lambda: s.a.inspect.call("busy")["gone"], 5, 0.02))
+        sway_close(s.pid)
+        code = s.ended()
+        check("lifetime.sway.stays.gone", gone and code == 1, {"thread_gone": gone, "status": code})
+    finally:
+        s.stop()
+
+
 def settled_kb(s):
     """The kept process's private memory with no window, after two forced collections (the app's
     `memory` command) and the allocator's release (RELEASE_WAIT_S), once steady; with the
@@ -989,6 +1059,7 @@ def main():
         kept_cold = kept_on_sway(work)
         ends_on_sway(work)
         gone_on_sway(work)
+        stays_on_sway(work)
         windowless_on_sway(work)
         declared_on_sway(work)
         early_close(work, "sway", {}, lambda e: sway_windows(e.pid), lambda e, w: sway_close(e.pid))

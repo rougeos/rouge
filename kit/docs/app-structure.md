@@ -431,6 +431,29 @@ content already in it ([proposals/first-content.md](proposals/first-content.md),
 - `isLoading` is for the first showing only. A window that is on screen is never hidden by it.
 - On X11 the window is on screen from its making, and on Windows nothing is held yet.
 
+## A window that stays
+
+A window that is the one place to see work under way can say that it may not be closed (T858;
+[proposals/work-under-way.md](proposals/work-under-way.md)):
+
+```tsx
+<Window isClosable={!transfers.isUnderWay} isMinimizable={!transfers.isUnderWay} onClose={onClose}>
+```
+
+- **The close is refused, not announced.** A press on the close control, the window's menu or a key
+  does nothing, and `onClose` is not called. Say true again, or remove the `<Window>`, as soon as the
+  work is over: the next close is then as any other.
+- **It holds from the commit that says it.** A close that came just before is a close.
+- **It is about this window only.** A quit, a force quit and the session's end go past it, so an app
+  still has to stop safely (`onClosing`).
+- **It never holds the person.** An app that does not answer has no say. A refused close asks the app
+  whether it is there; if it has not answered within the busy limit (1 s), the window is drawn busy
+  and the next close closes it.
+- **How it looks.** On a Mac the two buttons are grey and take no press. Our compositor does not draw
+  this yet: the control looks live there and does nothing.
+- **In a drawn frame** (the canvas, a prototype) `WindowFrame` takes the same two props. The app's own
+  frame (`isAppWindow`) takes nothing: its `<Window>` says it.
+
 ## An app that runs without a window
 
 An app may keep its process, and all it holds, when the person closes its window, so that its next

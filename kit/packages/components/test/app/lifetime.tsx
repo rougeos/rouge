@@ -8,6 +8,9 @@
 //   {"cmd":"close"}  removes it
 //   {"cmd":"quit"}   asks the app to quit, as its Quit command would
 //   {"cmd":"throw"}  throws an error nothing catches, which ends the app's thread (T809)
+//   {"cmd":"stay"}   the window may not be closed or minimized (`isClosable`, `isMinimizable`;
+//                    from the start with LIFETIME_STAYS=1); {"cmd":"free"}: it may again
+//   {"cmd":"block"}  holds the app's thread LIFETIME_BLOCK_MS, once it has answered
 //   {"cmd":"state"}  whether the window is rendered, and how many times the person closed it
 //   {"cmd":"memory"} after two forced collections: the JavaScript heap (in use, its pages, what
 //                    it holds outside), the reconciler's
@@ -125,6 +128,7 @@ const RowText = tiwi.text`
 //
 
 let setOpenFromSocket: (isOpen: boolean) => void = () => {};
+let setStaysFromSocket: (stays: boolean) => void = () => {};
 let closes = 0;
 let isRendered = false;
 let launches = 0;
@@ -133,8 +137,11 @@ const App: FC = () => {
   const [isOpen, setOpen] = useState(!isWindowlessStart());
   const [isShown, setShown] = useState(!HIDDEN_START);
 
+  const [stays, setStays] = useState(process.env.LIFETIME_STAYS === "1");
+
   useEffect(() => {
     setOpenFromSocket = setOpen;
+    setStaysFromSocket = setStays;
   }, []);
 
   // Registered once the app is mounted, as an app's controller registers it: the start's own
@@ -157,6 +164,8 @@ const App: FC = () => {
 
   return (
     <Window
+      isClosable={!stays}
+      isMinimizable={!stays}
       isShown={isShown}
       onClose={() => {
         closes++;
@@ -216,6 +225,14 @@ if (SOCK) {
         createRequire(import.meta.url)(process.env.KIT_ADDON ?? "").quit();
       } else if (cmd === "throw") {
         c.end("{}\n", () => { throw new Error("on purpose"); });
+      } else if (cmd === "stay" || cmd === "free") {
+        setStaysFromSocket(cmd === "stay");
+        answer({});
+      } else if (cmd === "block") {
+        c.end("{}\n", () => {
+          for (const from = Date.now(); Date.now() - from < Number(process.env.LIFETIME_BLOCK_MS ?? 0); );
+          note({ event: "unblocked" });
+        });
       } else if (cmd === "state") {
         answer({ isRendered, closes });
       } else if (cmd === "memory") {
