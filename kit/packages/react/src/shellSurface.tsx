@@ -5,8 +5,9 @@
 // change it while it is shown. Its size is its content's on the axes the display does not decide,
 // or its declared thickness across its edge (docs/shell-surfaces.md). Only the desktop's own processes get one: elsewhere the app exits with
 // status 69 and one line saying why.
-import type { FC, ReactNode } from "react";
+import { useContext, useLayoutEffect, type FC, type ReactNode } from "react";
 import type { CompiledStyle } from "./elements.ts";
+import { ReservedSurfaces, type ReservedSurface } from "./reservedSurfaces.ts";
 
 //
 // Props.
@@ -67,6 +68,18 @@ export const ShellSurface: FC<ShellSurfaceProps> = props => {
   // Only what is given goes on the wire: the core takes a missing field as its default.
   const given = { edge, align, offset, reserves: isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display };
   const shell = { name, level, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) };
+
+  // The part it is in keeps its space while the part is away (part.tsx).
+  const reserved = useContext(ReservedSurfaces);
+  const kept = isSpaceReserved ? JSON.stringify(shell) : undefined;
+  useLayoutEffect(() => {
+    if (!reserved || !kept) return;
+    const key = {};
+    reserved.set(key, JSON.parse(kept) as ReservedSurface);
+    return () => {
+      reserved.delete(key);
+    };
+  }, [reserved, kept]);
 
   return (
     <shell_surface shell={shell} onDismiss={onClose} testID={testID} className={className} style={style}>

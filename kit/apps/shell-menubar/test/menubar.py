@@ -1,5 +1,5 @@
-"""The menu bar (T430), started as it ships, from its own declaration (apps/shell-menubar), under the
-headless session's compositor (sway), with an ordinary window beside it (the shell part's test
+"""The menu bar (T430), started as it ships, in the desktop's one program (apps/shell, T809) and from
+its declaration, under the headless session's compositor (sway), with an ordinary window beside it (the shell part's test
 window, test/app/shell.tsx in the components' tests):
 
 - it is shown along the top of the display, as wide as the display and 28 high, drawn black,
@@ -44,8 +44,8 @@ window, test/app/shell.tsx in the components' tests):
 The words are read from the inspect interface's tree, which holds a shell surface's content
 (docs/backend.md, "The inspect interface").
 
-The bar's bundle is apps/shell-menubar/dist/app.mjs, the system helper the build job's (beside the
-native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of the bar with
+The program's bundle is apps/shell/dist/app.mjs, the system helper the build job's (beside the
+native module) or kit/system's release build (`cargo build --release` there), and MENUBAR_BUNDLE (a build of it with
 another keyboard mode, to show that the keyboard's check fails when it should). Linux, in the
 headless session:
 
@@ -63,7 +63,7 @@ from kitapp import CLI, NODE, App, centre, find, pointer  # noqa: E402
 from behaviour import check, failures, typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
-BAR = os.path.join(KIT, "apps", "shell-menubar")
+PROGRAM = os.path.join(KIT, "apps", "shell")
 # The apps the image ships with a window (os/elements/apps/files.bst, os/elements/kit/play.bst),
 # by their folder. The bar shows each by the name its declaration gives (T613).
 REPO = os.path.dirname(KIT)
@@ -73,7 +73,7 @@ SHIPPED = [
     os.path.join(KIT, "apps", "demo"),
     os.path.join(KIT, "apps", "prototypes", "messages"),
 ]
-BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(BAR, "dist", "app.mjs")
+BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(PROGRAM, "dist", "app.mjs")
 HEIGHT = 28
 # The surface: the bar and, under it, the room for what grows out of its middle (src/overlay.ts).
 SURFACE = HEIGHT + 8 + 90
@@ -143,7 +143,7 @@ def entry(root, app_id, name):
 
 
 def start_bar(feed, zone, n, power, sound, image):
-    """The bar from its own folder, in `zone`, reading its battery from `power`, its sound from the
+    """The program from its own folder, in `zone`, reading its battery from `power`, its sound from the
     stand-in server whose state is `sound` and the apps' names from `image`, handed `feed` (one end
     of a socket pair, or None) inheritable, as the compositor hands it."""
     env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER or HELPERS[-1], "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound,
@@ -151,7 +151,7 @@ def start_bar(feed, zone, n, power, sound, image):
     if feed is not None:
         fcntl.fcntl(feed, fcntl.F_SETFD, 0)
         env["ROUGE_SHELL_FEED"] = str(feed)
-    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=BAR, pass_fds=(feed,) if feed is not None else (), env=env,
+    return App(bundle=BUNDLE, painter="shipped", n=n, cwd=PROGRAM, pass_fds=(feed,) if feed is not None else (), env=env,
                args=("--power-supply", power))
 
 
@@ -229,7 +229,7 @@ def no_display_check():
     env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "ROUGE_SHELL_FEED")}
     starts = []
     for _ in range(5):
-        p = subprocess.run([NODE, CLI, "start", "--app", BAR, "--bundle", BUNDLE], env=env, capture_output=True, text=True, timeout=60)
+        p = subprocess.run([NODE, CLI, "start", "--app", PROGRAM, "--bundle", BUNDLE], env=env, capture_output=True, text=True, timeout=60)
         starts.append([p.returncode, p.stdout, [l for l in p.stderr.splitlines() if l.strip()]])
     check("menubar.no-display",
           all(code == 69 and out == "" and len(said) == 1 and said[0].startswith("kit: no shell surface: ") for code, out, said in starts),
