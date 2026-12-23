@@ -36,7 +36,6 @@ Each entry says what changed, and one of:
   - A field in it still takes the focus. It does not place the view, draw it above others, handle
     Escape or close it, and it is not modal.
 
-
 - **Note. `kit-react package` refuses an id of ours that has not exactly three parts** (T656, T661):
   `com.rougeos.<Name>`. Another installed app could take the bus name of a longer one. Starting such
   an app is as before, and so is packaging another author's app.
@@ -97,7 +96,6 @@ Each entry says what changed, and one of:
   - **Note** for a table with an `onKeyDown` of its own: it now sees Space too, before the table does.
   - `passKey(e)` of `@rouge-kit/react` is the call behind it, for an app's own element that takes a
     key only at times.
-
 
 - **Act. Every Sidebar has the scroll fade, and its `scrollFade` prop is gone** (T539;
   `packages/components/src/sidebar.tsx`). The rows fade out toward the list's top and bottom
