@@ -171,7 +171,7 @@ The asking app is told the same for all that end it. The log says which one it w
 
 - What Files sent open is a folder, has not been deleted, and the path leads to it.
 - The item is a plain file, or a folder where folders were asked for, with the device and inode that Files gave, if it gave any. For a new name: nothing is there.
-- The person can read it. For a save, the person can write the file that is replaced, or add a file to the folder if the name is new. This is asked through the open folder: this service's own view of the home folder is read-only. That it gives the right answer there, also for a file the person may use only through a group, is **to be tried on the image** before the unit is changed.
+- The person can read it. For a save, the person can write the file that is replaced, or add a file to the folder if the name is new. This is asked through the open folder: this service's own view of the home folder is read-only. It gives the right answer there, also for a file the person may use only through a group (section 10); on the image it is **still to be seen**.
 - The number of items fits the request.
 
 If one of these fails, the whole request ends with an error. An answer is never given in part.

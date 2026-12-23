@@ -8,7 +8,7 @@ front end. The step `through` has the real front end, and an app before it.
 Needs what check.py needs. The steps run side by side, each with a bus and a program of its own:
 some of them wait for two minutes.
 """
-import argparse, contextlib, itertools, os, signal, statistics, subprocess, sys, tempfile, threading, time, traceback
+import argparse, contextlib, itertools, json, os, signal, statistics, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 from urllib.parse import quote_from_bytes
 
@@ -80,6 +80,7 @@ class Files:
     def __init__(self, desk, shows=True, is_silent=False, refusal=None, error=None):
         self.shows, self.is_silent, self.refusal, self.error = shows, is_silent, refusal, error
         self.dialogs, self.closed, self.heard, self.waiting, self.lost = [], [], [], [], set()
+        self.misses_close = False
         self.connection = desk.bus.connect()
         self.connection.register_object(FILES_PATH, DIALOGS, self.take, None, None)
         self.call("RequestName", GLib.Variant("(su)", (FILES, 4)))
@@ -107,6 +108,9 @@ class Files:
             invocation.return_value(GLib.Variant("(a(sb))", (listed,)))
         elif method == "Close":
             closed, = arguments.unpack()
+            if self.misses_close:
+                self.misses_close = False
+                return invocation.return_value(None)
             self.closed.append(closed)
             for dialog in self.dialogs:
                 if dialog.id == closed:
@@ -157,9 +161,9 @@ class Asked:
 class Desk:
     """A bus with the program on it, a folder with files, and this check around them."""
 
-    def __init__(self, work, program, front_end):
+    def __init__(self, work, program, front_end, files=None):
         self.work, self.starts, self.started = work, work / "starts", 0
-        self.bus = Bus(work, program, front_end, (SETTINGS, CHOOSER), {FILES: f"(echo >>{self.starts})"})
+        self.bus = Bus(work, program, front_end, (SETTINGS, CHOOSER), {FILES: f"exec env {files}" if files else f"(echo >>{self.starts})"})
         # What the bus gets when it starts Files. None: nothing ever comes.
         self.files, self.next = None, lambda: Files(self)
         self.folder = work / "home/Documents"
@@ -617,8 +621,14 @@ def loses(desk):
     desk.files.lost.add(dialog.id)
     check("a request that Files does not list any more: an error", desk.ended(lost, 25) == ENDED and 14.5 < lost.seconds < 22, f"{lost.seconds} s")
     check("the other goes on", kept.result is None and other.is_open)
+    desk.files.misses_close = True
+    closed, dialog = desk.show()
+    closed.close()
+    desk.wait(0.3)
+    is_left = dialog.is_open
+    check("a Close that was lost: said again once Files lists the dialog", is_left and desk.until(lambda: not dialog.is_open, 6) and desk.files.closed.count(dialog.id) == 1, (is_left, desk.files.closed))
     other.choose(desk.folder, "one.txt")
-    check("and gets its file", desk.ended(kept) == DONE)
+    check("and the request beside it gets its file", desk.ended(kept) == DONE)
 
 
 def starts_slowly(desk):
@@ -748,6 +758,15 @@ def disks(desk):
             asked, _ = choose(number)
             check(f"disk {number} answers again, and is served", desk.ended(asked) == DONE, asked.result)
         is_served("all well again")
+
+        # Files sees another folder there than this program does: here one that something is mounted on.
+        under = desk.folder / "under"
+        under.mkdir()
+        opened.append(os.open(under, os.O_PATH))
+        places.append(Disk(under, names))
+        asked, dialog = desk.show("SaveFile")
+        dialog.end("chosen", {"items": GLib.Variant("a(uayutt)", [(0, b"new", 0, 0, 0)])}, [opened[-1]])
+        check("a folder whose path leads to another one: an error", desk.ended(asked) == ENDED, asked.result)
 
         # The folder of the person's own apps is on a dead one.
         entries = Disk(desk.work / "home/.local/share", names)
@@ -890,13 +909,106 @@ def through(desk):
     check("the next front end is served", seen[0] == DONE and seen[1]["uris"] == desk.uri("three.txt"), seen)
 
 
-STEPS = [gives, tells, refuses, closes, looks, disks, goes, hangs, loses, starts_slowly, shows_nothing, lasts, flooded, through]
+def framework(desk):
+    """The real half of Files, in the framework, with no display and with the person's part said in
+    each request's title (kit/packages/apps/test/files.mjs)."""
+    folder = {"current_folder": GLib.Variant("ay", os.fsencode(desk.folder) + b"\0")}
+    asks = lambda title, method="OpenFile", **options: Asked(desk, method, {**folder, **options}, title=title)
+    names = lambda *names: json.dumps(names)
+
+    def lines():
+        """What it has written so far."""
+        return [json.loads(line) for line in desk.log().splitlines() if line.startswith("{")]
+
+    def shown(asked):
+        """The id it has for the newest request, once there is one more."""
+        requests = lambda: [line["request"]["id"] for line in lines() if "request" in line]
+        desk.until(lambda: len(requests()) > len(seen), 20)
+        seen[:] = requests()
+        return seen[-1]
+
+    seen = []
+    ends = lambda dialog: [line["ended"] for line in lines() if line.get("id") == dialog and "ended" in line]
+    asked = asks(names("two.txt", "one.txt"), multiple=GLib.Variant("b", True))
+    check("two files, in the order chosen", desk.ended(asked, 20) == DONE and asked.result[1]["uris"] == desk.uri("two.txt", "one.txt"), (asked.result, f"{asked.seconds} s with its start"))
+    shown(asked)
+    asked = asks(names("one.txt"))
+    check("one more", desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("one.txt"), "writable": True}, (asked.result, asked.seconds))
+    shown(asked)
+    asked = asks(names("new.txt"), "SaveFile")
+    check("a save under a new name", desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("new.txt")}, asked.result)
+    shown(asked)
+    asked = asks(names("one.txt"), "SaveFile")
+    check("a save over a file", desk.ended(asked) == DONE and asked.result[1] == {"uris": desk.uri("one.txt")}, asked.result)
+    shown(asked)
+    odd = os.path.join(os.fsencode(desk.folder), b"a \xff%20#?")
+    os.mkdir(odd)
+    Path(os.fsdecode(os.path.join(odd, "é %.txt".encode()))).touch()
+    filters = [("All\u200f", [(0, "*")]), ("Text", [(1, "text/plain"), (0, "*.txt")])]
+    asked = Asked(desk, options={"current_folder": GLib.Variant("ay", odd + b"\0"), "filters": GLib.Variant("a(sa(us))", filters), "current_filter": GLib.Variant("(sa(us))", filters[1])}, title=names("é %.txt"))
+    check("a folder whose name is no text, and a filter", desk.ended(asked) == DONE and asked.result[1]["uris"] == desk.uri("é %.txt", folder=odd) and asked.result[1].get("current_filter") == filters[1], asked.result)
+    shown(asked)
+    asked = asks("cancel")
+    check("canceled: 1", desk.ended(asked) == CANCELED, asked.result)
+    shown(asked)
+    asked = asks("wait")
+    dialog = shown(asked)
+    asked.close()
+    check("closed: the code that has the dialog is told", desk.until(lambda: ends(dialog) == ["by the desktop"]) and desk.ended(asked) == ENDED, ends(dialog))
+    asked = Asked(desk, options={"directory": GLib.Variant("b", True)}, title="wait")
+    check("a folder asked for: an error, and it hears nothing", desk.ended(asked) == ENDED and len([line for line in lines() if "request" in line]) == len(seen), asked.result)
+
+    # The file is replaced once Files has compared it, and before this program looks.
+    waiting = asks("wait")
+    held = shown(waiting)
+    files, program = desk.bus.pid(FILES), desk.bus.pid()
+    os.kill(files, signal.SIGSTOP)
+    asked = asks(names("three.txt"))
+    desk.wait(0.5)
+    os.kill(program, signal.SIGSTOP)
+    os.kill(files, signal.SIGCONT)
+    dialog = shown(asked)
+    is_pinned = desk.until(lambda: [line for line in lines() if line.get("id") == dialog and line.get("pin") == "pinned"])
+    (desk.folder / "another").write_text("another")
+    (desk.folder / "another").rename(desk.folder / "three.txt")
+    os.kill(program, signal.SIGCONT)
+    check("a file replaced after Files has compared it: an error", desk.ended(asked) == ENDED and bool(is_pinned), (is_pinned, asked.result))
+
+    beside = asks("wait")
+    other = shown(beside)
+    desk.bus.stop()
+    check("this program ends: the dialogs end, and their code is told", desk.until(lambda: ends(held) == ends(other) == ["by the desktop"]), (ends(held), ends(other)))
+    asked = asks(names("one.txt"))
+    check("started again, it is served by the same Files", desk.ended(asked) == DONE, asked.result)
+    shown(asked)
+
+    asked = asks("wait")
+    shown(asked)
+    os.kill(files, signal.SIGSTOP)
+    check("Files stands still: an error", desk.ended(asked, 25) == ENDED and 14 < asked.seconds < 22, asked.seconds)
+    asked = asks(names("one.txt"))
+    check("the next request ends after two seconds", desk.ended(asked) == ENDED and asked.seconds < 3, asked.seconds)
+    os.kill(files, signal.SIGCONT)
+    desk.wait(1)
+    asked = asks(names("two.txt"))
+    check("it goes on: the next one is served", desk.ended(asked) == DONE, asked.result)
+    desk.wait(0.5)
+    shown(asked)
+    asked = asks("wait")
+    shown(asked)
+    os.kill(files, signal.SIGKILL)
+    check("Files is killed: an error at once", desk.ended(asked, AT_ONCE) == ENDED, asked.result)
+    asked = asks(names("one.txt"))
+    check("and the next one starts it again", desk.ended(asked, 20) == DONE and desk.bus.pid(FILES) != files, asked.result)
 
 
-def run(step, program, front_end):
+STEPS = [framework, gives, tells, refuses, closes, looks, disks, goes, hangs, loses, starts_slowly, shows_nothing, lasts, flooded, through]
+
+
+def run(step, program, front_end, files):
     """One step in this process."""
     with tempfile.TemporaryDirectory(prefix="rouge-portal-check-") as work:
-        desk = Desk(Path(work).resolve(), program, front_end if step is through else None)
+        desk = Desk(Path(work).resolve(), program, front_end if step is through else None, files if step is framework else None)
         try:
             step(desk)
             # Nothing of any request is left: no descriptor, no thread, no dialog.
@@ -920,16 +1032,17 @@ def main():
     parser.add_argument("--program", required=True, type=Path)
     parser.add_argument("--only", action="append", choices=[step.__name__ for step in STEPS])
     parser.add_argument("--no-front-end", action="store_true")
+    parser.add_argument("--files", help="the command that starts the framework's half without a display: for the step `framework`")
     parser.add_argument("--here", action="store_true", help=argparse.SUPPRESS)
     options = parser.parse_args()
     front_end = None if options.no_front_end else next((path for path in FRONT_ENDS if os.access(path, os.X_OK)), None)
     if not front_end and not options.no_front_end:
         sys.exit("no xdg-desktop-portal here (--no-front-end if that is known)")
-    steps = [step for step in STEPS if (not options.only or step.__name__ in options.only) and (front_end or step is not through)]
+    steps = [step for step in STEPS if (not options.only or step.__name__ in options.only) and (front_end or step is not through) and (options.files or step is not framework)]
     if options.here:
-        run(steps[0], options.program.resolve(), front_end)
+        run(steps[0], options.program.resolve(), front_end, options.files)
         sys.exit(bool(failures))
-    more = ["--no-front-end"] if options.no_front_end else []
+    more = [*(["--no-front-end"] if options.no_front_end else []), *(["--files", options.files] if options.files else [])]
     began = [(step, time.monotonic(), subprocess.Popen([sys.executable, "-I", __file__, "--program", str(options.program), "--here", "--only", step.__name__, *more],
                                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="backslashreplace")) for step in steps]
     failed = 0

@@ -98,9 +98,10 @@ impl Choice {
     /// The kernel's own path of the open folder. It is taken only if it leads there.
     fn path(&self) -> Result<PathBuf, &'static str> {
         let open = rustix::fs::fstat(&self.folder).map_err(|_| "the folder cannot be read")?;
-        if FileType::from_raw_mode(open.st_mode) != FileType::Directory || open.st_nlink == 0 {
-            return Err("what Files sent open is no folder, or a deleted one");
+        if FileType::from_raw_mode(open.st_mode) != FileType::Directory {
+            return Err("what Files sent open is no folder");
         }
+        // Of a folder that is deleted, the kernel gives one that leads nowhere.
         let path = std::fs::read_link(link(&self.folder)).map_err(|_| "the folder has no path")?;
         let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
         let there = rustix::fs::open(&path, flags, Mode::empty()).and_then(rustix::fs::fstat).map_err(|_| "the folder's path leads nowhere")?;
@@ -115,7 +116,6 @@ impl Choice {
     fn is_writable(&self, name: &[u8], there: There) -> Result<bool, &'static str> {
         let flags = OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC;
         let item = match rustix::fs::openat(&self.folder, OsStr::from_bytes(name), flags, Mode::empty()) {
-            Ok(_) if there == There::Nothing => return Err("a file has come to where a new one was to be saved"),
             Ok(item) => item,
             Err(Errno::NOENT) if there == There::Nothing => {
                 let access = Access::WRITE_OK | Access::EXEC_OK;
@@ -130,7 +130,7 @@ impl Choice {
         match there {
             There::Item { device, inode } if (device, inode) == (found.st_dev, found.st_ino) => {}
             There::Unnumbered if !has_lasting_numbers(&item) => {}
-            _ => return Err("a chosen file is another one now"),
+            _ => return Err("a chosen file is another one now, or a new name is taken"),
         }
         let is_writable = rustix::fs::access(link(&item), Access::WRITE_OK).is_ok();
         match self.is_save {
@@ -208,7 +208,11 @@ mod tests {
 
     impl Folder {
         fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!("rouge-portal-{}-{name}", std::process::id()));
+            Self::at(&std::env::temp_dir(), name)
+        }
+
+        fn at(place: &Path, name: &str) -> Self {
+            let path = place.join(format!("rouge-portal-{}-{name}", std::process::id()));
             fs::create_dir(&path).expect("a new folder");
             Self(path.canonicalize().expect("its path"))
         }
@@ -280,6 +284,15 @@ mod tests {
         assert!(folder.look(Kind::Open, &[(b"gone", other)]).is_err());
         // One of two that is wrong takes the other with it.
         assert!(folder.look(Kind::Open, &[(b"file", there(&file)), (b"gone", other)]).is_err());
+    }
+
+    #[test]
+    fn a_file_system_with_lasting_numbers_has_them_said() {
+        let folder = Folder::at(Path::new("/dev/shm"), "numbers");
+        let file = folder.file("file");
+        assert!(folder.look(Kind::Open, &[(b"file", there(&file))]).is_ok());
+        assert!(folder.look(Kind::Open, &[(b"file", There::Unnumbered)]).is_err());
+        assert!(!has_lasting_numbers(&rustix::fs::open("/proc/self/status", OFlags::PATH, Mode::empty()).expect("a file")));
     }
 
     #[test]
