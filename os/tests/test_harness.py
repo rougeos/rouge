@@ -31,6 +31,7 @@ guest = load("accounts_guest", "accounts-guest.py")
 host = load("accounts_host", "accounts.py")
 sys.path.insert(0, HERE)  # integrity.py imports integrity_groups from its own folder
 integ = load("integrity_host", "integrity.py")
+vmtest = load("vmtest_host", "../tools/vmtest.py")
 
 
 class Replies(unittest.TestCase):
@@ -64,6 +65,26 @@ class Replies(unittest.TestCase):
         r = guest.parse_reply('{"ok": true, "seconds": 1.2}', 0)
         self.assertTrue(r.get("parsed"))
         self.assertFalse(guest.wrong_password(r))
+
+
+class Answers(unittest.TestCase):
+    """How a command's answer is cut out of the console (vmtest.answer)."""
+
+    def test_the_prompt_before_the_end_marker(self):
+        self.assertEqual(vmtest.answer("sid=c3\r\nName=s1\r\n$ \r\n__END20__ 0\r\n", "__END20__"), "sid=c3\nName=s1")
+
+    def test_a_late_prompt_of_the_command_before(self):
+        # Base run 51338353759: G3 read "$ sid=c3" and had no session.
+        for late in ("$ ", "\r\n$ "):
+            text = late + "sid=c3\r\nName=s1\r\n$ \r\n__END20__ 0\r\n"
+            self.assertEqual(vmtest.answer(text, "__END20__"), "sid=c3\nName=s1")
+
+    def test_no_output(self):
+        for text in ("$ \r\n__END20__ 0", "$ $ \r\n__END20__ 0"):
+            self.assertEqual(vmtest.answer(text, "__END20__"), "")
+
+    def test_a_dollar_inside_the_output_stays(self):
+        self.assertEqual(vmtest.answer("a\r\n$ b\r\n$ \r\n__END20__ 0", "__END20__"), "a\n$ b")
 
 
 class NoTpmWaits(unittest.TestCase):
