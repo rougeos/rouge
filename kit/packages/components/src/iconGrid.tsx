@@ -350,7 +350,7 @@ const Empty = tiwi.text`
 export function IconGrid<T>(props: IconGridProps<T>) {
   const {
     label, items, itemKey, title, icon, isIconFilled = false, iconTone, picture, isDisabled, iconSize = 64, selectionMode = "multiple",
-    selected, defaultSelected, look: ownLook = "fill", selectedLook = "item", emptyText = t`No Items`, shouldAutoFocus, reveal, contentKey,
+    selected, defaultSelected, look: ownLook = "accent", selectedLook = "item", emptyText = t`No Items`, shouldAutoFocus, reveal, contentKey,
     forceState, className, testID = "grid", onSelectionChange, onOpen, onKeyDown, onItemsInView,
   } = props;
   const forced = useForced(forceState);
