@@ -410,6 +410,11 @@ def with_source(frames, source, v120=False):
     return out
 
 
+def slow(sign):
+    """100 points in 25 movements over a quarter second."""
+    return [((i + 1) * 0.010, {"dy": sign * 4.0}) for i in range(25)]
+
+
 def zeros(n=3, dt=FRAME):
     return [((i + 1) * dt, {"dy": 0.0}) for i in range(n)]
 
@@ -507,6 +512,27 @@ def cases(sign):
                                 0.3, [(0.0, {"hold": "end"})]),
         "stop-then-hold": chain(flick(s), glide(s, cut=0.25), 0.001, stops("together"), 0.002, [(0.0, {"hold": "begin"})],
                                 0.3, [(0.0, {"hold": "end"})]),
+        # The stop at once and the hold right behind it, as a design would send them: with
+        # nothing between them; a touch that lifts again after 30 ms; one finger; and the
+        # fingers moving on 50 ms later (the hold ends, cancelled, and 100 points follow at a
+        # slow speed), which must go as far as they would have without the catch.
+        "stop-hold-0": chain(flick(s), glide(s, cut=0.25), 0.001, stops("together"), [(0.0, {"hold": "begin"})],
+                             0.3, [(0.0, {"hold": "end"})]),
+        "stop-hold-tap": chain(flick(s), glide(s, cut=0.25), 0.001, stops("together"), [(0.0, {"hold": "begin"})],
+                               0.03, [(0.0, {"hold": "end"})]),
+        "stop-hold-1-finger": chain(flick(s), glide(s, cut=0.25), 0.001, stops("together"), [(0.0, {"hold": "begin", "fingers": 1})],
+                                    0.3, [(0.0, {"hold": "end"})]),
+        "stop-hold-scroll": chain(flick(s), glide(s, cut=0.25), 0.001, stops("together"), [(0.0, {"hold": "begin"})],
+                                  0.05, [(0.0, {"hold": "end", "cancelled": True})], slow(s), 0.4, stops("together")),
+        # The stop time-stamped ahead, and the fingers moving on 50 ms later at the real time:
+        # to the app, a scroll from before the stop.
+        "stop-timed-scroll": chain(flick(s), glide(s, cut=0.25), 0.001, [(0.0, {"stop_x": True, "stop_y": True, "t_shift": 0.3})],
+                                   0.05, slow(s), 0.4, stops("together")),
+        # Both: the stop time-stamped ahead and the hold.
+        "stop-timed-hold": chain(flick(s), glide(s, cut=0.25), 0.001, [(0.0, {"stop_x": True, "stop_y": True, "t_shift": 0.3})],
+                                 [(0.0, {"hold": "begin"})], 0.3, [(0.0, {"hold": "end"})]),
+        # The wait as designed, with the fingers moving on inside it: one scroll that goes on.
+        "gap-scroll": chain(flick(s), glide(s, cut=0.25), 0.05, slow(s), 0.4, stops("together")),
         # How far 100 points go from a wheel, with its high-resolution value.
         "distance-wheel": chain([(i * 0.010, {"dy": s * 4.0, "v120_y": s * 32.0, "source": "wheel"}) for i in range(25)], 0.4),
         # The same 100 points with a wheel's high-resolution value on each frame (8 120ths a point,
@@ -536,7 +562,7 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
         if "hold" in frame:
             req = {"cmd": "test_hold", "phase": frame["hold"]}
             if frame["hold"] == "begin":
-                req["fingers"] = 2
+                req["fingers"] = frame.get("fingers", 2)
             else:
                 req["cancelled"] = bool(frame.get("cancelled"))
         else:

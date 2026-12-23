@@ -15,7 +15,7 @@ for line in sys.stdin:
     elif "case" in r:
         f = r.get("follow") or {}
         print(f"  {r['toolkit']:10} {r['case']:20} #{r.get('rep', 0)} sent {r['sent']:9} during {r['during']:9} "
-              f"after {r['after']:9} ratio {f.get('ratio')} lag {f.get('lag_ms')}", flush=True)
+              f"after {r['after']:9} till_ms {r.get('after_last_ms')} ratio {f.get('ratio')} lag {f.get('lag_ms')}", flush=True)
     elif "version" in r:
         print(f"  {r['toolkit']} {r['version']}", flush=True)
     elif "error" in r:
