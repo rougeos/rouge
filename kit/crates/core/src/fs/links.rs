@@ -404,8 +404,12 @@ mod tests {
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::{Path, PathBuf};
-    use std::sync::{Mutex, mpsc};
+    use std::sync::{Mutex, PoisonError, mpsc};
     use std::time::{Duration, Instant};
+
+    /// Held by a check that measures how long a mount is waited for. Calls take turns, so two such
+    /// checks at once would measure each other's wait.
+    static MEASURED: Mutex<()> = Mutex::new(());
 
     fn open(path: &Path) -> OwnedFd {
         File::open(path).expect("the folder opens").into()
@@ -689,6 +693,7 @@ mod tests {
     /// held until the check lets go. The outer folder is the root, so that it is inside.
     #[test]
     fn a_mount_that_does_not_answer_holds_one_thread_and_nothing_else() {
+        let _alone = MEASURED.lock().unwrap_or_else(PoisonError::into_inner);
         let [home, _] = homes();
         home.link("on it", "/proc/sys/kernel");
         home.link("on it too", "/proc/sys/fs");
@@ -737,6 +742,7 @@ mod tests {
             eprintln!("skipped: no mount that does not answer (KIT_FS_HANGS)");
             return;
         };
+        let _alone = MEASURED.lock().unwrap_or_else(PoisonError::into_inner);
         let home = Home::new(&std::env::temp_dir());
         let within = hangs.parent().unwrap();
         let elsewhere = folder(home.path.join("Work").strip_prefix(within).unwrap().to_str().unwrap());

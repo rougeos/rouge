@@ -99,7 +99,7 @@ for fs in btrfs ext4; do
       if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" fs:: --nocapture; fi
     done; echo "no test program of kit-core"; exit 1' 2>&1) && ok=yes || ok=no
   grep -E "^/v/.*(numbers|names in|identities)|^Way |^full in|^on a (stick|disk|mount)|skipped" <<<"$out" || true
-  [ $ok = yes ] || echo "$out" | tail -60
+  [ $ok = yes ] || { grep -A3 'panicked at' <<<"$out" || true; tail -60 <<<"$out"; }
   check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
 done
 echo "fs-volumes.sh: $((SECONDS - t0)) s, $failed failed"
