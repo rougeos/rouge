@@ -710,14 +710,24 @@ def disks(desk):
         places[1].delay = 0.012
         asked, start = choose(1, 1000, several)
         check("a thousand files on a slow disk: all of them", desk.ended(asked, 35) == DONE and len(asked.result[1]["uris"]) == 1000 and time.monotonic() - start > 6, f"{time.monotonic() - start:.1f} s")
+        long, start = choose(1, 600, several)
+        short, _ = choose(1)
+        desk.wait(1)
+        is_served("a slow disk")
+        check("a second choice on the slow disk waits its turn, and is given", desk.ended(short, 20) == DONE and long.response == DONE, (short.result, long.response, f"{time.monotonic() - start:.1f} s"))
+        long, _ = choose(1, 600, several)
+        short, start = choose(1)
+        long.close()
+        check("the one before it is closed: its turn comes at once", desk.ended(short) == DONE and time.monotonic() - start < AT_ONCE, short.result)
         places[1].delay = 0
 
         places[0].die()
         first, start = choose(0)
+        desk.wait(2)
         second, again = choose(0)
-        check("a second look at a dead disk: an error at once", desk.ended(second) == ENDED and time.monotonic() - again < AT_ONCE, second.result)
         is_served("one dead disk")
-        check("the first look: an error after 5 s", desk.ended(first, 9) == ENDED and 4.9 < time.monotonic() - start < 7.5, f"{time.monotonic() - start:.1f} s")
+        check("a dead disk: an error after 5 s", desk.ended(first, 9) == ENDED and 4.9 < time.monotonic() - start < 7.5, f"{time.monotonic() - start:.1f} s")
+        check("and with it for the one that waited its turn", desk.ended(second, AT_ONCE) == ENDED, second.result)
         third, again = choose(0)
         check("the next one, with the first still stuck: at once", desk.ended(third) == ENDED and time.monotonic() - again < AT_ONCE, third.result)
         for place in places[1:]:

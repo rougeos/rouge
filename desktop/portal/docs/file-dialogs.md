@@ -162,7 +162,7 @@ The asking app is told the same for all that end it. The log says which one it w
 
 - **What has changed is never part of a choice.** `pinChoice` gives a choice only when nothing changed. Otherwise it says what did, and gives none. To go on with what is there now, Files asks for its identity again and calls once more. So a changed item cannot slip through because nobody looked at the list. *(A change to T625's types.)*
 - **A new name that is there by now** counts as changed.
-- **`pinChoice` has 5 seconds** and one try at a time for one mount, as the look below. Past them the dialog says that the folder does not answer, and stays.
+- **`pinChoice` has 5 seconds.** One try at a time for one mount, and the next waits its turn, as with the look below: two dialogs confirmed at the same moment on one disk are no fault. Past the 5 seconds the dialog says that the folder does not answer, and stays.
 - **One choice for a request at a time.** `pinChoice` belongs to its request. A second attempt closes the folder of the first at once, though the dialog stays open, and a result that comes late never takes the place of a newer one. Files can also give a choice back without a new one.
 - **Where nothing proves which file it is** (FAT, exFAT, network folders, FUSE), the choice goes on: "cannot tell" is not "changed" (decided, the kit coordinator). Stopping would refuse every file on a USB stick.
 - **From the selection on, and not before** (decided, the kit coordinator): what a person chose is what they selected, not what was drawn before that. Taking the identity of every row as the folder is listed would cover that time too. It is done only if a folder of 10,000 rows shows that it costs nothing one can see.
@@ -186,8 +186,8 @@ If one of these fails, the whole request ends with an error. An answer is never 
 
 - **It runs on a thread of its own,** and so does every other question to a disk. If no thread can be had, the request ends with an error; nothing else does.
 - **It ends after 5 seconds in which no item was done,** and after 30 in all. So 1,000 files on a slow network folder have their time, and a dead one is found out. When the request ends, the look stops before its next item.
-- **One look at a time for one mount or device,** and four in all. Both numbers are read without asking the disk (to be tried). While one is stuck, the next for the same disk ends at once with an error.
-- **When all four are stuck, every further look ends at once with an error,** also for a good disk, until one of the dead ones answers. A thread that waits for a disk cannot be taken back. This is accepted: it takes four dead disks at the same time, and the settings portal goes on.
+- **One look at a time for one mount,** and four in all. The mount's number is read from the kernel, without asking the disk. The next one waits its turn, as long as the one before it gets on; its own 30 seconds run meanwhile. When that one stands still for 5 seconds, what waits behind it ends too, and from then on every further look there ends at once with an error, until the disk answers.
+- **When all four stand still, every further look ends at once with an error,** also for a good disk, until one of the dead ones answers. A thread that waits for a disk cannot be taken back. This is accepted: it takes four dead disks at the same time, and the settings portal goes on.
 - **`writable`** is yes when the person can write every chosen file, unless the app says that it only shows files (D239). That word (`X-Rouge-OpensReadOnly`) is in the app's installed entry. The service reads it as the request begins, off the main thread and with the same limits. No entry: the app has not said it. An entry that cannot be read, or not by the time of the answer: reading only.
 
 **Folders are off at first,** until the owner has said what an app may do with one (section 11). When they come, some are never given to an app, whatever the answer (decided, the kit coordinator): `/`, the home folder and every folder above it, compared as folders and not as text; the system's own folders; and every hidden folder in the home folder with all that is in it, where settings and keys are. The service refuses them, and Files shows them disabled.
@@ -223,7 +223,7 @@ The service keeps one record for each request, in one place, changed by one task
 | **Files ends** | error, unless it is the old one that was ending | error | error | goes on: the folder is held open |
 | **No answer to `Alive` for 15 s** | | error, for all requests of this Files | the same | goes on |
 | **`Alive` answers without it for 15 s** | | error, for this one alone | the same | goes on |
-| **No free place for the look** | | | | error, at once |
+| **The look before it at the same disk stands still** | | | | error, at once |
 | **Too long** | 30 s from the request to the shown dialog, in all: error | the same; 10 s when it hands over a choice | never: the person may take an hour | 5 s with no item done, 30 s in all: error |
 
 **When a request ends, all of it goes:** the front end's call is answered, the waiting `Choose` is given up, descriptors are closed, and the request's path is free again. If Files had it and did not end it itself, Files gets `Close`.
@@ -324,18 +324,21 @@ The service keeps one record for each request, in one place, changed by one task
 - A USB stick (FAT), where the numbers may change with nothing changed: open and save both work.
 - A Files that is quitting as the request comes: the next one gets it, and only that one. A Files that ends as it starts.
 - A caller that is not the front end, for a request and for its `Close`. Every limit of section 4, one past it.
-- **Dead mounts:** one, with a good one beside it: the first look ends after 5 seconds, a second one there at once, the good one is served all along. Four at the same time, and a fifth, good one. One that holds the app's entry. Then they answer again, and are served.
+- **Dead mounts:** one, with a good one beside it: the first look ends after 5 seconds, one that waited behind it at the same moment, a later one at once, the good one is served all along. A slow disk: the second look there waits its turn, and is given its file. Four at the same time, and a fifth, good one. One that holds the app's entry. Then they answer again, and are served.
 - 1,000 files in a folder that answers slowly: they arrive.
 - **A flood,** in the real unit: messages of 50 MB, and requests that are closed at once, as fast as they go. Another app's request goes through, and memory, threads and descriptors stay within the unit's limits.
 - A request that stays open past 25 seconds, and past two minutes.
 - The settings portal answers as fast as before during all of it. No descriptor, no open call and no thread is left at the end, but for a look at a disk that is still dead.
 - Each check is seen to fail with its cause put in.
 
-**Not covered yet:** folders and several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; a file the person may use only through a group; FAT itself (the stand-in's disk has no lasting numbers either); the flood in the real unit. The last three belong on the image.
+**Not covered yet:** folders and several names, which are not served; a second choice in one dialog and a changed item, which are `pinChoice`'s; FAT itself (the stand-in's disk has no lasting numbers either). By hand and not in the check: a file the person may use only through a group, and the flood within the unit's limits.
 
 **With the real Files, on the image:** a GTK app, a Qt app, Firefox and a sandboxed app each open and save a file; the sandboxed one cannot reach the file next to it. The cases of the older page's section 9 for the asking window come with T664.
 
-**On the image, before the unit is changed:** what the service sees through a folder that Files has opened (the path, the rights, a group's file, a disk mounted in the home folder after the service started), and how many descriptors the bus carries.
+**On the image, before the dialogs are offered:** what the service sees through a folder that Files has opened (the path, the rights, a group's file, a disk mounted in the home folder after the service started), and how many descriptors the bus carries. Tried in a Linux machine of ours, not yet on the image, with the program confined by its unit's lines (2026-12-23):
+
+- The path and the rights are the person's: what they can write is found writable, though the service's own view of the home folder is read-only. A file they may use only through a group, too, and one mounted after the service started.
+- **With `PrivateTmp=yes` no file in `/tmp` could be given:** the service has another folder of that name. So the line is out of the unit. The folder is still read-only for the service.
 
 **To measure, each part by itself** (decided, the kit coordinator): starting Files, preparing the dialog, handing over, the look, the front end's part, the delivery. For 1, 100, 1,000 and 3,000 files. A photo app's whole folder and Mail with five drafts are the cases for the limits. And what one waiting request costs at rest.
 

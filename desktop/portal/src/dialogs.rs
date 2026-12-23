@@ -20,7 +20,7 @@ use zbus::names::OwnedUniqueName;
 use zbus::zvariant::{DynamicType, Value};
 use zbus::{Connection, Message};
 
-use self::look::{Answer, Choice, Found, Place, Places, Progress};
+use self::look::{Answer, Choice, Found, Progress};
 use self::request::{Kind, Request};
 use crate::bus::{BUS, Concerns, is_answer, is_from_bus};
 use crate::{PATH, say};
@@ -55,9 +55,12 @@ const UNTIL_GONE: Duration = Duration::from_secs(5);
 const SILENCE: Duration = Duration::from_secs(15);
 /// What a new request has while Files is known to hang.
 const WHILE_HANGING: Duration = Duration::from_secs(2);
-/// How long a look may stand still, and how long it may take.
+/// How long a look may stand still, and how long it may take, the wait for its turn included.
 const LOOK_STILL: Duration = Duration::from_secs(5);
 const LOOK: Duration = Duration::from_secs(30);
+/// All looks at the same time, one for a mount. Each has a thread, and one at a dead disk has it
+/// until the disk answers.
+const MAX_LOOKS: usize = 4;
 /// How often it is asked how far it is.
 const BETWEEN_LOOKS: Duration = Duration::from_secs(1);
 
@@ -137,7 +140,24 @@ enum Stage {
     /// Files is not ready.
     Waiting,
     Asked(Asked),
-    Looking { progress: Arc<Progress>, end: Instant, done: u32, since: Instant },
+    /// Files has answered. The choice is here until it is its turn.
+    Looking { choice: Option<Choice>, end: Instant },
+}
+
+/// A thread that looks at a disk, also when nobody waits for it any more.
+#[derive(Debug)]
+struct Look {
+    mount: u64,
+    progress: Arc<Progress>,
+    /// How far it was, and since when.
+    done: u32,
+    since: Instant,
+}
+
+impl Look {
+    fn is_stuck(&self, now: Instant) -> bool {
+        after(self.since, LOOK_STILL) <= now
+    }
 }
 
 /// Files has the request.
@@ -184,7 +204,8 @@ pub struct Dialogs {
     calls: HashMap<u32, (Call, String)>,
     out: Vec<Message>,
     apps: Apps,
-    places: Places,
+    /// By the request each is for.
+    looks: HashMap<u64, Look>,
     entries: Vec<PathBuf>,
     entries_read: Arc<()>,
     said: HashMap<&'static str, Instant>,
@@ -207,7 +228,7 @@ impl Dialogs {
             calls: HashMap::new(),
             out: Vec::new(),
             apps: Apps::default(),
-            places: Places::default(),
+            looks: HashMap::new(),
             entries: entry::folders(),
             entries_read: Arc::new(()),
             said: HashMap::new(),
@@ -449,16 +470,12 @@ impl Dialogs {
             Ok(choice) => choice,
             Err(reason) => return self.drop_with(id, reason, now),
         };
-        let Some(place) = self.places.take(&choice) else { return self.drop_with(id, look::BUSY, now) };
-        let progress = Arc::new(Progress::default());
-        open.stage = Stage::Looking { progress: progress.clone(), end: after(now, LOOK), done: 0, since: now };
-        if look_at(id, choice, progress, place, self.tell.clone()).is_err() {
-            return self.drop_with(id, "there is no thread for the look", now);
-        }
+        open.stage = Stage::Looking { choice: Some(choice), end: after(now, LOOK) };
         Ok(())
     }
 
     fn looked(&mut self, id: u64, found: Result<Found, &'static str>) -> zbus::Result<()> {
+        self.looks.remove(&id);
         // A request that ended meanwhile has nobody to tell.
         let Some(open) = self.requests.get(&id) else { return Ok(()) };
         match found {
@@ -513,8 +530,31 @@ impl Dialogs {
 
     // ---- What follows from all of it.
 
-    /// Starts Files, asks it, and hands it the requests that wait.
     fn go_on(&mut self, now: Instant) -> Result<(), Failure> {
+        self.begin_looks(now)?;
+        self.begin_dialogs(now)?;
+        Ok(())
+    }
+
+    /// The looks whose turn it is. What waits behind one that gets on waits, and `run_out` ends what
+    /// waits behind one that does not.
+    fn begin_looks(&mut self, now: Instant) -> zbus::Result<()> {
+        let mut waiting: Vec<u64> = self.requests.iter().filter(|(_, open)| matches!(open.stage, Stage::Looking { choice: Some(_), .. })).map(|(id, _)| *id).collect();
+        waiting.sort_unstable();
+        for id in waiting {
+            let Some(Open { stage: Stage::Looking { choice: slot, .. }, .. }) = self.requests.get_mut(&id) else { continue };
+            let Some(choice) = slot.take_if(|choice| self.looks.len() < MAX_LOOKS && !self.looks.values().any(|look| look.mount == choice.mount)) else { continue };
+            let look = Look { mount: choice.mount, progress: Arc::default(), done: 0, since: now };
+            match look_at(id, choice, look.progress.clone(), self.tell.clone()) {
+                Ok(()) => drop(self.looks.insert(id, look)),
+                Err(_) => self.drop_with(id, "there is no thread for the look", now)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Starts Files, asks it, and hands it the requests that wait.
+    fn begin_dialogs(&mut self, now: Instant) -> zbus::Result<()> {
         let mut waiting: Vec<u64> = self.requests.iter().filter(|(_, open)| matches!(open.stage, Stage::Waiting)).map(|(id, _)| *id).collect();
         if waiting.is_empty() {
             return Ok(());
@@ -541,8 +581,7 @@ impl Dialogs {
             }
         }
         // Behind the requests: its answer is the first that can name them.
-        self.ask_files(now)?;
-        Ok(())
+        self.ask_files(now)
     }
 
     /// One question at a time. It has no limit of its own: its answer, however late, says that Files
@@ -593,6 +632,13 @@ impl Dialogs {
         if is_asked && self.files.answered.is_none_or(|answered| after(answered, BETWEEN_QUESTIONS) <= now) {
             self.ask_files(now)?;
         }
+        for look in self.looks.values_mut() {
+            let steps = look.progress.done();
+            if steps != look.done {
+                (look.done, look.since) = (steps, now);
+            }
+        }
+        let is_full = self.looks.len() >= MAX_LOOKS && self.looks.values().all(|look| look.is_stuck(now));
         let hangs = self.files.hangs(now);
         let (mut failed, mut has_last_question) = (Vec::new(), false);
         for (id, open) in &mut self.requests {
@@ -607,13 +653,13 @@ impl Dialogs {
                         (asked.is_last, asked.until, has_last_question) = (true, after(now, LAST_QUESTION), true);
                     }
                 }
-                Stage::Looking { progress, end, done, since } => {
-                    let steps = progress.done();
-                    if steps != *done {
-                        (*done, *since) = (steps, now);
-                    }
-                    if after(*since, LOOK_STILL) <= now || *end <= now {
+                Stage::Looking { choice, end } => {
+                    // Its own look, or the one it waits for.
+                    let is_stuck = self.looks.iter().any(|(other, look)| look.is_stuck(now) && choice.as_ref().map_or(other == id, |choice| choice.mount == look.mount));
+                    if is_stuck || *end <= now {
                         failed.push((*id, "the disk with the chosen files does not answer"));
+                    } else if is_full && choice.is_some() {
+                        failed.push((*id, "too many disks do not answer"));
                     }
                 }
                 _ => {}
@@ -655,8 +701,8 @@ impl Dialogs {
     /// The one end of every request: all that it held goes with it.
     fn finish(&mut self, id: u64, response: u32, results: HashMap<&'static str, Value<'static>>) -> zbus::Result<()> {
         let Some(open) = self.requests.remove(&id) else { return Ok(()) };
-        if let Stage::Looking { progress, .. } = &open.stage {
-            progress.stop();
+        if let Some(look) = self.looks.get(&id) {
+            look.progress.stop();
         }
         self.calls.retain(|_, (call, _)| *call != Call::Choose(id));
         self.out.push(open.answer.build(&(response, results))?);
@@ -731,11 +777,9 @@ fn thread(name: &str) -> std::thread::Builder {
     std::thread::Builder::new().name(name.into()).stack_size(256 * 1024)
 }
 
-fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, place: Place, tell: mpsc::Sender<Event>) -> std::io::Result<()> {
+fn look_at(id: u64, choice: Choice, progress: Arc<Progress>, tell: mpsc::Sender<Event>) -> std::io::Result<()> {
     thread("look").spawn(move || {
-        let found = choice.look(&progress, &place);
-        // The next look there may begin before this one is told of.
-        drop(place);
+        let found = choice.look(&progress);
         let _ = tell.blocking_send(Event::Looked(id, found));
     })?;
     Ok(())

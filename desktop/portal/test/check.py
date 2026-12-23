@@ -387,12 +387,13 @@ def asked(bus):
 
 
 def flooded(bus):
-    """Four callers that never stop, two that send the longest lists and two the longest messages a
-    bus carries: another caller, and the file, are still served."""
+    """Callers that never stop, with small questions, the longest lists and messages a bus carries,
+    and lists just short enough to be kept: another caller, and the file, are still served."""
     bus.clear()
     until(lambda: bus.read_all() == DEFAULTS)
     stop, counts = threading.Event(), []
     small, list_, message = GLib.Variant("(as)", ([],)), GLib.Variant("(as)", ([LONGEST],)), GLib.Variant("(ss)", (LONGEST, LONGEST))
+    kept = GLib.Variant("(as)", (["a" * 255] * 2000,))
 
     def call_again(method, arguments):
         connection, count = bus.connect(), 0
@@ -402,7 +403,7 @@ def flooded(bus):
             count += 1
         counts.append(count)
 
-    threads = [threading.Thread(target=call_again, args=call) for call in [("ReadAll", small), ("ReadAll", small), ("ReadAll", list_), ("Read", message)] * 2]
+    threads = [threading.Thread(target=call_again, args=call) for call in [("ReadAll", small), ("ReadAll", small), ("ReadAll", list_), ("Read", message), ("ReadAll", kept)] * 2]
     for thread in threads:
         thread.start()
     times, end, heard = [], time.monotonic() + 4, Heard(bus)
@@ -420,12 +421,12 @@ def flooded(bus):
             thread.join()
     middle = statistics.median(times)
     peak, first = bus.status("VmHWM") / 1024, bus.status("VmRSS") / 1024
-    # The last message is given back after its answer was sent, and 128 MB take the kernel a moment.
+    # The last message is given back after its answer was sent.
     seconds = timed(lambda: until(lambda: bus.status("VmRSS") / 1024 < 30))
     resting = bus.status("VmRSS") / 1024
     check("flooded: another caller is answered", max(times) < 3 and middle < 0.1, f"{sum(counts)} calls beside {len(times)}; median {middle * 1000:.1f} ms, longest {max(times) * 1000:.0f} ms")
     check("flooded: a change of the file is signaled", seen == {(APPEARANCE, "color-scheme"): 1}, seen)
-    check("flooded: its memory stays under three such messages, and is given back", peak < 300 and resting < 30, f"peak {peak:.0f} MB; {first:.0f} MB at the last answer, {resting:.0f} MB after {seconds * 1000:.0f} ms")
+    check("flooded: its memory stays small, and is given back", peak < 64 and resting < 30, f"peak {peak:.0f} MB; {first:.0f} MB at the last answer, {resting:.0f} MB after {seconds * 1000:.0f} ms")
 
 
 def rests(bus):
