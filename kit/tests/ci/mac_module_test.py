@@ -103,7 +103,7 @@ class Case(unittest.TestCase):
         """main's workflow keeps the module of the repository as it is; each argument changes one thing."""
         commit = commit or self.git("rev-parse", "HEAD")
         folder = os.path.join(self.dir, "made")
-        module, p = self.module(folder)
+        module, p = self.module(folder, GITHUB_ACTIONS="true", GITHUB_RUN_ID="5")
         self.assertEqual(p.returncode, 0, p.stderr)
         p = self.run_("addon-prebuilt", "pack", self.top, module, os.path.join(self.dir, "packed"))
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -338,6 +338,139 @@ class Fetch(Case):
         self.assertEqual(ask(), 0)
         self.kept(by={"head_repository_id": ELSEWHERE})
         self.assertEqual(ask(), 1)
+
+
+STUBS = {
+    "uname": "echo Darwin",
+    # lockf -k FILE COMMAND...
+    "lockf": 'shift; f=$1; shift; exec flock "$f" "$@"',
+    "shasum": 'shift 2; exec sha256sum "$@"',
+    "npm": 'mkdir -p node_modules; echo npm >> "$ANSWERS/ran"',
+    "cargo": '''[ "$1" = build ] || exit 0
+echo cargo >> "$ANSWERS/ran"; mkdir -p "$CARGO_TARGET_DIR/release"; top=$(git rev-parse --show-toplevel); c=$top/kit/crates
+echo "built from $(cat "$c/core/src/lib.rs")" > "$CARGO_TARGET_DIR/release/libkit_node_host.dylib"
+echo "x: $c/core/src/lib.rs $c/node-host/src/lib.rs $top/kit/design/theme.css" > "$CARGO_TARGET_DIR/release/libkit_node_host.d"''',
+}
+
+
+class BuildMac(Case):
+    """The whole of dev/build-mac, with stand-ins for macOS's own commands, npm and cargo."""
+    def setUp(self):
+        super().setUp()
+        for name, body in STUBS.items():
+            path = os.path.join(self.dir, "bin", name)
+            with open(path, "w") as f:
+                f.write("#!/usr/bin/env bash\n" + body + "\n")
+            os.chmod(path, 0o755)
+        dev = os.path.join(self.top, "kit/apps/canvas/dev")
+        shutil.copytree(DEV, dev)
+        shutil.copy(os.path.join(KIT, "crates/node-host/build-addon.sh"), os.path.join(self.top, "kit/crates/node-host"))
+        self.write("package-lock.json", "{}\n")
+        self.write(".gitignore", "/build/\nnode_modules/\n__pycache__/\n")
+        self.commit("the scripts")
+        self.git("push", "-q", "origin", "main")
+        del self.env["KIT_MAC_BUILD"]
+        self.build = os.path.join(self.top, "build/kit-mac")
+        self.main, self.wt = self.top, os.path.join(self.dir, "wt")
+        self.git("worktree", "add", "-q", "-b", "mine", self.wt)
+
+    def build_mac(self, top=None, timeout=60, **env):
+        top = top or self.wt
+        p = subprocess.run([os.path.join(top, "kit/apps/canvas/dev/build-mac")], capture_output=True, text=True, timeout=timeout,
+                           env={**self.env, "KIT_ADDON_REUSE": "1", **env})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stderr
+
+    def ran(self):
+        path = os.path.join(self.answers, "ran")
+        said = open(path).read().split() if os.path.exists(path) else []
+        if said:
+            os.unlink(path)
+        return said
+
+    def placed(self, name="wt"):
+        folder = "target-main/addon-main" if name == "main" else f"target/addon-{name}"
+        return os.path.join(self.build, folder, NODE)
+
+    def test_build_takes_mains_without_a_compile(self):
+        self.kept()
+        # Another worktree compiles meanwhile: this one does not wait for it.
+        os.makedirs(os.path.join(self.build, "target"))
+        lock = os.path.join(self.build, "target/.addon.lock")
+        held = subprocess.Popen(["flock", lock, "sleep", "60"])
+        self.addCleanup(held.wait)
+        self.addCleanup(held.kill)
+        said = self.build_mac(timeout=30)
+        self.assertIn("made by main's workflow", said)
+        self.assertEqual(self.ran(), ["npm"])
+        self.assertEqual(open(self.placed(), "rb").read(), b"module")
+        self.assertIn("native module current", self.build_mac(timeout=30))
+        self.assertEqual(self.ran(), [])
+
+    def test_build_compiles_when_none_is_kept(self):
+        said = self.build_mac()
+        self.assertIn("no module of main's to use", said)
+        self.assertIn("no module is made of this checkout's Rust yet: a build of about", said)
+        self.assertEqual(self.ran(), ["npm", "cargo"])
+        self.assertIn("native module current", self.build_mac())
+        self.assertEqual(self.ran(), [])
+
+    def test_build_compiles_its_own_rust(self):
+        self.kept()
+        with open(os.path.join(self.wt, "kit/crates/core/src/lib.rs"), "w") as f:
+            f.write("fn mine() {}\n")
+        self.build_mac()
+        self.assertEqual(self.ran(), ["npm", "cargo"])
+        self.assertIn("fn mine", open(self.placed()).read())
+
+    def test_build_compiles_its_own_features(self):
+        self.kept()
+        self.build_mac()
+        self.ran()
+        with open(os.path.join(self.wt, "kit/crates/node-host/Cargo.toml"), "a") as f:
+            f.write("more = []\n")
+        self.build_mac()
+        self.assertEqual(self.ran(), ["cargo"])
+
+    def test_build_takes_another_worktrees(self):
+        self.git("worktree", "add", "-q", "-b", "other", os.path.join(self.dir, "other"))
+        self.build_mac(os.path.join(self.dir, "other"))
+        self.ran()
+        self.assertIn("native module from addon-other", self.build_mac())
+        self.assertEqual(self.ran(), ["npm"])
+
+    def test_build_main_checkout_takes_none_the_workflow_made(self):
+        self.kept()
+        self.build_mac()
+        self.ran()
+        # Neither from GitHub nor from the worktree that has it.
+        asked = len(self.asked())
+        self.build_mac(self.main)
+        self.assertEqual(self.ran(), ["npm", "cargo"])
+        self.assertEqual(len(self.asked()), asked)
+        self.assertIn("built from", open(self.placed("main")).read())
+
+    def test_build_without_reuse_asks_cargo(self):
+        self.kept()
+        self.build_mac(KIT_ADDON_REUSE="")
+        self.assertEqual((self.ran(), self.asked()), (["npm", "cargo"], []))
+
+    def test_build_says_what_it_waits_for(self):
+        os.makedirs(os.path.join(self.build, "target"))
+        lock = os.path.join(self.build, "target/.addon.lock")
+        # As builds look in the Mac's process list, whatever the age of their scripts.
+        ps = os.path.join(self.dir, "bin/ps")
+        with open(ps, "w") as f:
+            f.write(f"""#!/usr/bin/env bash
+echo "  100     1       12:30 lockf -k {lock} /x/worktrees/t1/kit/apps/canvas/dev/build-mac"
+echo "  101   100       02:10 bash /x/worktrees/t1/kit/apps/canvas/dev/build-mac"
+echo "  102     1       01:00 lockf -k {lock} /x/worktrees/t2/kit/apps/canvas/dev/build-mac"
+echo "  103     1    1-02:00:00 lockf -k /elsewhere/.addon.lock /x/worktrees/t3/kit/apps/canvas/dev/build-mac"
+""")
+        os.chmod(ps, 0o755)
+        said = self.build_mac()
+        self.assertIn("it waits for 2 builds", said)
+        self.assertIn("t1 (compiling, asked 12 min ago), t2 (waiting, asked 1 min ago)", said)
 
 
 class Workflow(unittest.TestCase):
