@@ -1196,6 +1196,11 @@ fn main() {
                         let o = m.unwrap();
                         for i in 0..n.parse::<u32>().unwrap() {
                             o.set_fill(i.wrapping_mul(0x9e37_79b9));
+                            // What the compositor has not read yet stays within the socket: past
+                            // it the client's own library gives up. An error comes again below.
+                            if i % 2000 == 1999 {
+                                let _ = cx.queue.roundtrip(&mut cx.state);
+                            }
                         }
                     }
                     ["gone"] => m.unwrap().set_rects(bytes(&[0, 0, 10, 10, 0])),

@@ -1664,11 +1664,14 @@ Then the material's fill (task T816, `fills`), on three compositors (scale 1, 2 
 same kind of background. The client paints nothing and tells a color; light and dark, with no tint
 and with two, the picture is the tone the design's own code gives, over the blur, within 3. A fill
 is the same picture as a client painting that color itself, within 2 of 255, and within 24 in the
-corners (printed, not judged, on pixman). No hole: the blur off, every blur failing, 34 windows
-where 32 blurs are admitted, maximized, fullscreen, a popup, a layer surface. A stopped client's
-window takes a new tint. The fill is pending until the commit, and can be taken back; at rest, no
-frame. Sixteen round parts with a new color at each frame, then 20,000 colors, leave the compositor
-answering (its times printed). A killed client leaves no fill.
+corners (printed, not judged, on pixman, and so are the outermost pixels at 1.5, where pixman fades
+a client's stretched buffer). The fill's own outermost pixels are the whole color. No hole: the
+blur off, every blur failing, 34 windows where 32 blurs are admitted (the two left out seen),
+maximized, fullscreen, a popup, a layer surface. A stopped client's window takes a new tint. The
+fill is pending until the commit, and can be taken back; at rest, no frame. Eleven round parts one
+over the other fill each of their pixels once, and none beside them. Sixteen round parts with a new
+color at each frame, then 20,000 colors, leave the compositor answering (its times printed). A
+killed client leaves no fill.
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the

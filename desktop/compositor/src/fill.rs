@@ -36,7 +36,7 @@ use smithay::{
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size},
 };
 
-use crate::blur::{MaterialDraw, PxPart, clip, cpu, cut_to, disjoint, edges, guard_of, inside};
+use crate::blur::{MaterialDraw, PxPart, clip, corners, cpu, cut_to, disjoint, guard_of, inside, rects};
 use crate::render::{OutElem, OutElems, RoundDraw};
 use crate::state::Comp;
 
@@ -233,7 +233,7 @@ where
         // Each pixel once (it is blended). From `dst`'s top-left, as every piece here is.
         let whole = Rectangle::from_size(dst.size);
         let damage: Vec<Rect> = damage.iter().filter_map(|r| clip(*r, whole)).collect();
-        let damage = disjoint(damage.iter().copied()).unwrap_or(damage);
+        let damage = disjoint(damage.iter().copied()).unwrap_or_else(|| rows(&damage));
         let seen = |v: &[Rect]| -> Vec<Rect> { v.iter().flat_map(|r| damage.iter().filter_map(move |d| clip(*d, *r))).collect() };
         let color = Color32F::from(self.tone.map(|v| f32::from(v) / 255.0));
         let inside = seen(&self.inside);
@@ -322,6 +322,37 @@ pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRendere
     });
 }
 
+/// Where a fill is drawn plain, and where it is cut: each pixel of its parts in one of these
+/// rectangles, once (its color is blended), and no other pixel. Past the bound of the usual cut
+/// (many round parts one over the other), all of it is cut, in rows.
+fn pieces(parts: &[PxPart], outline: Option<&PxPart>) -> (Vec<Rect>, Vec<Rect>) {
+    let usual = inside(parts, outline).and_then(|i| corners(parts, outline, &i).map(|c| (i, c)));
+    usual.unwrap_or_else(|| (Vec::new(), rows(&rects(parts, outline))))
+}
+
+/// The union of `rects`, disjoint, whatever they are: a row between each two of their tops and
+/// bottoms. Of a material's sixteen parts, at most 31 rows of 16.
+fn rows(rects: &[Rect]) -> Vec<Rect> {
+    let (right, bottom) = (|r: &Rect| r.loc.x.saturating_add(r.size.w), |r: &Rect| r.loc.y.saturating_add(r.size.h));
+    let mut ys: Vec<i32> = rects.iter().flat_map(|r| [r.loc.y, bottom(r)]).collect();
+    ys.sort_unstable();
+    ys.dedup();
+    let mut out = Vec::new();
+    for (y0, y1) in ys.iter().zip(ys.iter().skip(1)) {
+        let mut spans: Vec<(i32, i32)> = rects.iter().filter(|r| r.loc.y <= *y0 && bottom(r) >= *y1 && r.size.w > 0).map(|r| (r.loc.x, right(r))).collect();
+        spans.sort_unstable();
+        let mut joined: Vec<(i32, i32)> = Vec::new();
+        for (x0, x1) in spans {
+            match joined.last_mut() {
+                Some(last) if x0 <= last.1 => last.1 = last.1.max(x1),
+                _ => joined.push((x0, x1)),
+            }
+        }
+        out.extend(joined.into_iter().map(|(x0, x1)| Rect::new((x0, *y0).into(), (x1.saturating_sub(x0), y1.saturating_sub(*y0)).into())));
+    }
+    out
+}
+
 /// The picture of `at` (from the fill's top-left): its color, premultiplied, by the coverage rule.
 fn corner(look: &Look, inside: &[Rect], at: Rect) -> Vec<u8> {
     let cover = cpu::Cover { parts: &look.parts, outline: look.outline.as_ref(), inside: Some(inside) };
@@ -361,11 +392,10 @@ fn prepass<R>(
         let look = f.look();
         let known = cache.entries.get(&f.key).is_some_and(|e| e.look == look);
         if !known {
-            let ins = inside(&look.parts, look.outline.as_ref());
-            let edges = edges(&look.parts, look.outline.as_ref(), ins.as_deref());
+            let (inside, edges) = pieces(&look.parts, look.outline.as_ref());
             let (id, mut commit) = cache.entries.remove(&f.key).map_or_else(|| (Id::new(), CommitCounter::default()), |e| (e.id, e.commit));
             commit.increment();
-            let entry = Entry { id, commit, look, inside: ins.unwrap_or_default(), edges, pics: Vec::new(), owed: true };
+            let entry = Entry { id, commit, look, inside, edges, pics: Vec::new(), owed: true };
             cache.entries.insert(f.key.clone(), entry);
         }
         let Some(e) = cache.entries.get_mut(&f.key) else { continue };
@@ -440,8 +470,7 @@ mod tests {
         let whole = rect(0, 0, 240, 160);
         let parts = vec![PxPart::new(whole, [0.0; 4])];
         let look = Look { tone: [0xcc; 4], size: whole.size, parts, outline: Some(PxPart::new(whole, [18.0; 4])) };
-        let ins = inside(&look.parts, look.outline.as_ref()).unwrap();
-        let around = edges(&look.parts, look.outline.as_ref(), Some(&ins));
+        let (ins, around) = pieces(&look.parts, look.outline.as_ref());
         assert_eq!(around.len(), 4);
         let area = |v: &[Rect]| v.iter().map(|r| r.size.w * r.size.h).sum::<i32>();
         assert_eq!(area(&ins) + area(&around), 240 * 160);
@@ -449,5 +478,43 @@ mod tests {
         let px = corner(&look, &ins, at);
         assert_eq!(&px[..4], &[0; 4], "outside the curve");
         assert_eq!(&px[px.len() - 4..], &[0xcc; 4], "past the curve");
+    }
+
+    /// Whatever parts a client sets, each of their pixels is drawn once and no other is, past
+    /// the bounds of the usual cut too (T816: the parts were drawn over their inside again, and
+    /// past the next bound their box was).
+    #[test]
+    fn any_parts_are_drawn_once_and_nothing_else_is() {
+        const N: i32 = 200;
+        let mut seed = 1u32;
+        let mut next = |n: i32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) as i32 % n
+        };
+        let mut past = 0;
+        for _ in 0..400 {
+            let parts: Vec<PxPart> = (0..=next(16))
+                .map(|_| {
+                    let (w, h) = (4 + next(N - 4), 4 + next(N - 4));
+                    PxPart::new(rect(next(N - w + 1), next(N - h + 1), w, h), [[0.0, 4.0, 12.0, 32.0][next(4) as usize]; 4])
+                })
+                .collect();
+            let (ins, around) = pieces(&parts, None);
+            past += usize::from(ins.is_empty() && !around.is_empty());
+            let mut drawn = vec![0u8; (N * N) as usize];
+            for r in ins.iter().chain(&around) {
+                for y in r.loc.y..r.loc.y + r.size.h {
+                    for x in r.loc.x..r.loc.x + r.size.w {
+                        drawn[(y * N + x) as usize] += 1;
+                    }
+                }
+            }
+            for (i, n) in drawn.iter().enumerate() {
+                let at = rect(i as i32 % N, i as i32 / N, 1, 1);
+                let marked = parts.iter().any(|p| clip(p.rect, at).is_some());
+                assert_eq!(*n, u8::from(marked), "{at:?} of {parts:?}");
+            }
+        }
+        assert!(past > 20, "{past} sets past the usual cut: too few to say");
     }
 }

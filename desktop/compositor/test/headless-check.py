@@ -12315,7 +12315,8 @@ def fills(renderer, target, work):
             return png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
 
         def px(x, y):
-            return pixel(rows(), round(x * scale), round(y * scale))
+            at = [round(x * scale), round(y * scale), 1, 1]
+            return pixel(png_rgba(ask(ctl, {"cmd": "picture", "rect": at}, timeout=30)["png"])[2], 0, 0)
 
         def becomes(x, y, want, timeout=3, tol=3):
             got = [None]
@@ -12387,16 +12388,29 @@ def fills(renderer, target, work):
                 gone(p)
             corner = round(26 * scale)
             h, wd = len(shots[0]), len(shots[0][0])
-            most = {"corners": 0, "rest": 0}
+            left, top, right, bottom = (int(v * scale + 0.5) - o for v, o in ((w["x"], x0), (w["y"], y0), (w["x"] + 240, x0), (w["y"] + 160, y0)))
+            want = over("ffffff", "cc", sat)
+            most, worst, edge = {"corners": 0, "edge": 0, "rest": 0}, {}, []
             for y in range(h):
                 for x in range(wd):
                     d = max(abs(a - b) for a, b in zip(shots[0][y][x], shots[1][y][x]))
-                    at = "corners" if min(x, wd - 1 - x) < corner and min(y, h - 1 - y) < corner else "rest"
-                    most[at] = max(most[at], d)
-            seen = f"{name}: a fill against the client painting it: at most {most['rest']} of 255 apart, {most['corners']} in the corners (same)"
+                    at = "rest"
+                    if min(x, wd - 1 - x) < corner and min(y, h - 1 - y) < corner:
+                        at = "corners"
+                    elif left <= x < right and top <= y < bottom and (x in (left, right - 1) or y in (top, bottom - 1)):
+                        at = "edge"
+                        edge.append(shots[1][y][x])
+                    if d > most[at]:
+                        most[at], worst[at] = d, ((x - left, y - top), shots[0][y][x], shots[1][y][x])
+            seen = f"{name}: a fill against the client painting it: at most {most['rest']} of 255 apart, {most['edge']} in the outermost pixels, {most['corners']} in the corners: {worst} (same)"
             # pixman takes a client's corners through the painter's mask, resampled at any scale but
-            # 1 (T563): the fill's corners are the design's curve itself, so only the rest is judged.
-            check(most["rest"] <= 2 and (most["corners"] <= 24 or renderer == "pixman"), seen)
+            # 1 (T563), and a client's buffer, stretched, fades in its outermost pixels: it blends
+            # them with nothing. The fill's are the design's curve and the whole color, so there it
+            # is judged against its tone and not against the client's.
+            fades = renderer == "pixman" and scale != int(scale)
+            check(most["rest"] <= 2 and (most["edge"] <= 2 or fades) and (most["corners"] <= 24 or renderer == "pixman"), seen)
+            off = [e for e in edge if not close(e, want)]
+            check(len(edge) > 400 and not off, f"{name}: the fill's {len(edge)} outermost pixels are the whole color {want}: {off[:3]} (same)")
 
             # No client is asked for anything: a stopped one's window takes the new tint.
             p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", "material win fill ffffffcc", "material win commit")
@@ -12463,31 +12477,58 @@ def fills(renderer, target, work):
             ok, got = becomes(cx, cy, over("ffffff", "cc", sat), timeout=6)
             check(ok, f"{name}: the blur back under it: {got} (failing)")
             gone(p)
-            # Past the blur's caps: 34 windows (32 are admitted), each its own color, each drawn.
+            # Past the blur's caps: 34 windows (32 are admitted), each its own color, each drawn. The
+            # first two, behind the others and so the ones left out, are large: seen around them.
             made = []
             for k in range(34):
                 rgb = f"{40 + 6 * k:02x}{240 - 6 * k:02x}80"
-                p, wid = new(f"toplevel 80 40 {CLEAR}", "material win rects 0 0 80 40 0", f"material win fill {rgb}fe", "material win commit")
-                made.append((wid, rgb))
+                bw, bh = {0: (720, 500), 1: (520, 360)}.get(k, (80, 40))
+                p, wid = new(f"toplevel {bw} {bh} {CLEAR}", f"material win rects 0 0 {bw} {bh} 0", f"material win fill {rgb}fe", "material win commit")
+                made.append((wid, rgb, bw, bh))
             wait_for(lambda: told()["fills"] == 34, 5)
             time.sleep(0.3)
-            r, ws, holes, looked = rows(), {w["id"]: w for w in windows()}, [], 0
-            order = [i for i, _ in made]
-            for k, (wid, rgb) in enumerate(made):
+            r, ws, holes, looked = rows(), {w["id"]: w for w in windows()}, [], []
+            for k, (wid, rgb, bw, bh) in enumerate(made):
                 w = ws[wid]
-                in_front = [ws[i] for i in order[k + 1:]]
-                at = next(((x, y) for y in range(w["y"] + 2, w["y"] + 38, 3) for x in range(w["x"] + 2, w["x"] + 78, 3)
-                           if not any(o["x"] <= x < o["x"] + 80 and o["y"] <= y < o["y"] + 40 for o in in_front)), None)
+                in_front = [(ws[i], ow, oh) for i, _, ow, oh in made[k + 1:]]
+                at = next(((x, y) for y in range(w["y"] + 2, w["y"] + bh - 2, 3) for x in range(w["x"] + 2, w["x"] + bw - 2, 3)
+                           if 0 <= x < size0[0] and 0 <= y < size0[1] and not any(o["x"] <= x < o["x"] + ow and o["y"] <= y < o["y"] + oh for o, ow, oh in in_front)), None)
                 if at is None:
                     continue
-                looked += 1
+                looked.append(k)
                 if not close(pixel(r, *at), over(rgb, "fe", BG), 4):
                     holes.append((k, at, pixel(r, *at), rgb))
             st = told()["stats"]
-            check(looked >= 20 and not holes and st["materials"] == 34,
-                  f"{name}: 34 windows with a fill, {st['admitted']} blurs admitted: {looked} seen, each its own color, but {holes} (caps)")
+            check(looked[:2] == [0, 1] and len(looked) > 4 and not holes and st["materials"] == 34 and st["admitted"] == 32,
+                  f"{name}: {st['materials']} windows with a fill, {st['admitted']} blurs admitted: {looked} seen, each its own color, but {holes} (caps)")
             for p in list(probes):
                 gone(p)
+            # Round parts one over the other, past the usual cut's bound (fill.rs, `pieces`): each
+            # pixel of them is filled once (the color is translucent: twice, it is another), and
+            # none beside them. The blur off: the fill over the background.
+            many = [(0, 0, 191, 199, 4), (4, 30, 120, 148, 12), (11, 27, 184, 74, 12), (179, 24, 19, 67, 12), (137, 1, 48, 197, 12), (28, 4, 46, 173, 12),
+                    (69, 34, 24, 21, 0), (117, 5, 67, 190, 32), (1, 20, 199, 144, 4), (29, 6, 166, 167, 32), (24, 88, 85, 75, 12)]
+            ask(ctl, {"cmd": "set_material", "on": False})
+            p, wid = new(f"toplevel 200 200 {CLEAR}", "material win rects " + " ".join(str(v) for m in many for v in m), "material win fill ffffff80", "material win commit")
+            w = byid(wid)
+            want = over("ffffff", "80", BG)
+            becomes(w["x"] + 100, w["y"] + 100, want)
+            time.sleep(0.2)
+            r, wrong, judged = rows(), [], {"in": 0, "out": 0}
+            for y in range(1, 199):
+                for x in range(1, 199):
+                    in_ = [m for m in many if m[0] <= x < m[0] + m[2] and m[1] <= y < m[1] + m[3]]
+                    far = lambda m: min(x - m[0], m[0] + m[2] - 1 - x) > 1.25 * m[4] + 2 or min(y - m[1], m[1] + m[3] - 1 - y) > 1.25 * m[4] + 2
+                    if in_ and not any(far(m) for m in in_):
+                        continue  # In a corner's curve.
+                    judged["in" if in_ else "out"] += 1
+                    got = pixel(r, w["x"] + x, w["y"] + y)
+                    if not close(got, want if in_ else BG, 2):
+                        wrong.append(((x, y), got))
+            check(judged["in"] > 30000 and judged["out"] > 50 and not wrong,
+                  f"{name}: eleven round parts one over the other, each pixel filled once and none beside them: {judged} judged, {len(wrong)} wrong, {wrong[:3]}, want {want} (once)")
+            ask(ctl, {"cmd": "set_material", "on": True})
+            gone(p)
             # What a client can cost: sixteen round parts of its whole window, a new color at each
             # frame, and a flood of colors; the compositor answers all the while.
             p, wid = new(f"toplevel 600 400 {CLEAR}", *shaped)
@@ -12908,7 +12949,8 @@ STEP_SECONDS = {
     # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
     # compositors, 20 pictures), one and a half times that for a runner.
     "materials": (25, 23),
-    # T816: not yet measured.
+    # T816: 49.9 s pixman, 41.9 s gles on a runner, over half of it whole pictures decoded for a
+    # pixel; since then a pixel is asked for alone, and this is what was left.
     "fills": (25, 25),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),

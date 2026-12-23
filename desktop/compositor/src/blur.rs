@@ -307,15 +307,26 @@ pub fn inside(parts: &[PxPart], outline: Option<&PxPart>) -> Option<Vec<Rect>> {
 /// too. With `inside`, these and the inside cover the parts: a pixel of a part not in a corner
 /// square is in the inside.
 pub fn edges(parts: &[PxPart], outline: Option<&PxPart>, inside: Option<&[Rect]>) -> Vec<Rect> {
-    let rects: Vec<Rect> = parts.iter().filter_map(|p| within(p, outline)).collect();
-    let whole = || disjoint(rects.iter().copied()).unwrap_or_else(|| rects.iter().copied().reduce(merge).into_iter().collect());
-    let Some(inside) = inside else { return whole() };
+    let whole = || {
+        let rects = rects(parts, outline);
+        disjoint(rects.iter().copied()).unwrap_or_else(|| rects.into_iter().reduce(merge).into_iter().collect())
+    };
+    inside.and_then(|i| corners(parts, outline, i)).unwrap_or_else(whole)
+}
+
+/// The parts, each cut to the outline's rectangle.
+pub(crate) fn rects(parts: &[PxPart], outline: Option<&PxPart>) -> Vec<Rect> {
+    parts.iter().filter_map(|p| within(p, outline)).collect()
+}
+
+/// The parts' corners' and the outline's squares within the parts, less `inside`: disjoint, and
+/// from it too. None past the bound.
+pub(crate) fn corners(parts: &[PxPart], outline: Option<&PxPart>, inside: &[Rect]) -> Option<Vec<Rect>> {
     let mut near = Vec::new();
     for (p, r) in parts.iter().filter_map(|p| within(p, outline).map(|r| (p, r))) {
         near.extend(p.squares().into_iter().chain(outline.map(|o| o.squares()).unwrap_or_default()).filter_map(|s| clip(s, r)));
     }
-    let Some(near) = disjoint(near) else { return whole() };
-    subtract_capped(near, inside.iter().copied(), PIECES_MAX).unwrap_or_else(whole)
+    subtract_capped(disjoint(near)?, inside.iter().copied(), PIECES_MAX)
 }
 
 /// Parts and their outline cut to `guard` (`guard_of`), and the box of what is left, if any.
