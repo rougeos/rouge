@@ -315,6 +315,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
         None => e = paint::apply(e, &st, dark),
     }
+    // What a surface shows has a focus of its own (a web page its caret and links), so it draws no
+    // ring that the app did not give it: the renderer's default went around the whole page.
+    if n.kind == Kind::Surface && st.focus.is_none() && st.focus_visible.is_none() {
+        e = e.no_focus_ring()
+    }
     // A window's own bar (window.rs): what moves the window, and where its controls go.
     if p.moves_window {
         e = crate::window::mover(e)

@@ -1,7 +1,7 @@
 // Lists, tables and sidebars in each selection look, for the focus ring rule (test/focusring.py,
 // T164): the accent look draws no ring while a row is selected, the gray look does, and an accent
 // list with nothing selected keeps the ring around itself. Each has its second row selected (none
-// for `fl-none`).
+// for `fl-none`). And a surface, as a web view is one, with no producer behind it: no ring.
 import type { FC } from "react";
 import { render } from "@rouge-kit/react";
 import { fileText, folder } from "@rouge-kit/icons";
@@ -62,6 +62,7 @@ const App: FC = () => {
         <Case><List testID="fl-fill" label="Gray list" items={ITEMS} look="fill" defaultSelected={["r1"]} /></Case>
         <Case><List testID="fl-accent" label="Accent list" items={ITEMS} look="accent" defaultSelected={["r1"]} /></Case>
         <Case><List testID="fl-none" label="Accent list, nothing selected" items={ITEMS} look="accent" /></Case>
+        <Case><surface source="none" focusable aria-label="Surface" testID="fw" style={{ w: "full", h: "full" }} /></Case>
       </Cases>
       <Cases>
         <Case><Table testID="ft-fill" label="Gray table" rows={ROWS} rowKey={(r) => r.id} columns={COLUMNS} look="fill" defaultSelected={["r1"]} /></Case>
