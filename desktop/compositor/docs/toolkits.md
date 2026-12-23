@@ -1,7 +1,9 @@
 # Other toolkits under our compositor: the glide and the scroll distance
 
-Stage 2 of the touchpad pipeline (T479; `docs/proposals/touchpad.md`, section 7.4; D222). It is a
-test only, before anything is built on it. Two questions:
+Stages 2 and 3 of the touchpad pipeline (`docs/proposals/touchpad.md`, section 7.4; D222). Stage 2
+(T479) was a test only, before anything was built on it. Stage 3 (T755) built what it found:
+`src/toolkit.rs` and `src/glide.rs`, tried on the same toolkits in
+[the last part of this page](#the-compositors-own-glide-and-distance-on-these-toolkits). Two questions:
 
 - **The glide.** The compositor's own glide is meant for apps of other toolkits. It is sent as more
   finger movement, with the protocol's stop held back until it ends. Does each toolkit follow
@@ -198,7 +200,7 @@ pushed past its top:
 | Solution | What it fixes | What it breaks or leaves | What it costs to keep |
 | --- | --- | --- | --- |
 | **A correction by the compositor, by toolkit**: finger values divided by the toolkit's factor for that client | Tried with 100 points sent: GTK 4, Qt Widgets' scroll area, Firefox and Chromium each moved 100 points, within 0.2%. Qt Widgets keeps the fractions. It reaches every app, Flatpak included, with nothing changed in the app. | Qt Widgets has no single factor: 2 × the app's wheel lines × the widget's step (6 for a scroll area, 5.1 by whole rows for a list). GTK 3 depends on the page's size. A process that mixes toolkits gets one factor for all: a Qt app with a web view, a GTK app with WebKitGTK. An unknown toolkit gets none. | A table of about five factors, checked at each toolkit release by this check. How the toolkit is known (below). |
-| **How the toolkit is known**, without a list of apps | From the client's pid (the socket's credentials), the files its process maps: `libgtk-4`, `libgtk-3`, `libQt6Widgets` or `libQt6Quick`, `libxul`, and for Chromium and Electron the engine's `chrome_100_percent.pak` (below). Right for all seven here. The browsers also map GTK 3, so a browser's mark wins. | Not tried inside a Flatpak sandbox, whose process the compositor would have to read the same way. A toolkit's library name can change. | Reading a file at a client's start. |
+| **How the toolkit is known**, without a list of apps | From the client's pid (the socket's credentials), the files its process maps: `libgtk-4`, `libgtk-3`, `libQt6Widgets` or `libQt6Quick`, `libxul`, and for Chromium and Electron the engine's `chrome_100_percent.pak` (below). Right for all seven here, and with each in a sandbox made as Flatpak makes its own (below). The browsers also map GTK 3, so a browser's mark wins. | Not tried with Flatpak itself. A toolkit's library name can change. | Reading a file at a client's start. |
 | **A client that maps none of them** | | It gets the protocol's plain values, as every client does today. | |
 | **The high-resolution value** (`axis_value120`) on finger frames | Nothing. | It changes GTK 4 (2.5 → 4.2), Qt Widgets (6 → 4) and Chromium (12 → 8), and the protocol gives it to wheels only. | |
 | **A setting the toolkit reads** | See the next section: only Firefox's gives exactly our distance. | GTK has none. Firefox's and Qt's change a mouse wheel's distance too. | One default per way an app is installed. |
@@ -249,7 +251,10 @@ Reading a process's list took 0.4 to 1.0 ms, for 32 to 173 KB.
 
 ## Knowing a sandboxed app's toolkit
 
-This is argued from the kernel's and Flatpak's documentation. It was not tried.
+This is argued from the kernel's and Flatpak's documentation. It was then tried on 2026-12-23 (T755,
+`--sandbox`) with bwrap, the program Flatpak makes its sandboxes with: process, user and mount
+namespaces of their own, and the toolkit's files under another path. All seven toolkits were known.
+Flatpak itself, its proxies and its runtimes were not run.
 
 - **The pid.** The compositor would take it from the Wayland socket's credentials (`SO_PEERCRED`,
   or `SO_PEERPIDFD` since Linux 6.5). A Flatpak app runs in a pid namespace of its own, but the
@@ -269,6 +274,54 @@ This is argued from the kernel's and Flatpak's documentation. It was not tried.
   **The worst case is a wrong scroll factor for that one client, nothing else**: nothing is
   executed or trusted from the file, and it is read once per client.
 
+## The compositor's own glide and distance on these toolkits
+
+Stage 3 (T755, 2026-12-23), on the arm64 build machine, which other work was using. A finger's scroll
+goes in as from a touchpad (`--fingers`), through the feel, the division by the toolkit's factor and
+the compositor's glide. Each window reports its own scroll position, as before.
+
+**The distance**, for a stroke that should move the content 100 points:
+
+| GTK 4 | GTK 3 | Qt Widgets | Qt Quick | Firefox | Chromium | Electron |
+| --- | --- | --- | --- | --- | --- | --- |
+| 100 | 100, at window heights of 200, 350, 500 and 700 points | 100 | 88: it drops the first three frames | 100 | 100 | 100 |
+
+In the sandbox the distances are the same.
+
+**The glide**, after a flick at 3,000 points a second. Our own apps' content would go 1,041.5 points
+if nothing ends it. The others are ended 0.25 s after the lift. Each cell is how far the content went
+past the point where our glide ended, the least and the most of the tries. Three tries or more each;
+eight or more for GTK 3 and Firefox where a glide is ended, but three in the cells marked with a star.
+
+| The ending | GTK 4 | GTK 3 | Qt Widgets | Firefox | Chromium | Electron |
+| --- | --- | --- | --- | --- | --- | --- |
+| it runs out | 2 to 5 | 0 | -1 to 1 | 0 | -1 | -1 |
+| two fingers rest | -17 to 0 | -22 to 51 | -12 to 4 | -28 to 60 | 0 to 6 | 0 to 11 |
+| a key | -9 to 2 | -10 to -1 * | -11 to -4 | -57 to -18 * | -18 to -8 | -15 to 1 |
+| one finger rests for 0.3 s (ends nothing) | 4 | 0 | -2 to 1 | 0 | -1 | -1 |
+| one finger rests, then moves the pointer over the window (ends nothing) | 3 to 5 | 0 | -2 to 1 | 0 | -1 | -1 |
+| a mouse moves over the window (ends nothing) | 4 | 0 * | -1 to 1 | 0 * | -1 | 1 |
+| a mouse moves the pointer off the window | -9 to -3 | -62 to 1 | -10 to 0 | -17 to 52 | 1 to 15 | 3 to 16 |
+
+- **Two fingers stop it, and one does not**, as in our own apps (kit/docs/scrolling.md, "Fingers that
+  rest"). The app is told of the one finger in the middle of our glide, and follows the glide on.
+- **No toolkit adds a glide of its own**, in any ending. The ones seen before this were of 400 points
+  or more.
+- At the cut one frame of the glide is about 20 points, so a few points either way are the frame in
+  progress. The larger ones came in tries where the busy machine held the app or the trial back.
+- Left out: one touch in Firefox, where the machine held the whole stroke back so that the touch came
+  with it.
+- GTK 4 takes about a second over its last 2 to 5 points, after the stop.
+- Qt Quick follows the same way and ends 70 to 150 points short, as it drops the first three frames.
+- A lift too slow to glide adds nothing in GTK 3 and Firefox (8 tries each).
+
+**What it changed in the rules.** The first try told every toolkit but GTK 3 of a touch by the hold
+event, as the table further up suggests. Firefox then glided on by itself in 2 of 9 tries, by 526 and
+1,105 points, although it had not in 12 when the events were sent by hand. Why was not found. It now
+gets the wait of 300 ms, as GTK 3 does. For both, when the pointer leaves the window, there is no stop
+at all: a stop at once set GTK 3 gliding by 407 to 445 points (3 of 3), and later the app no longer has
+the pointer.
+
 ## Running it
 
 (What these toolkits' windows hold in their first frame is another trial, `first_frame.py` beside this
@@ -280,8 +333,12 @@ python3 desktop/compositor/test/toolkits/toolkits.py --root build/toolkits/root 
     [--only gtk4,gtk3,qt-widgets,qt-quick,firefox,chromium,electron] \
     [--cases distance,lift,held,caught,stop-hold-0,...] \
     [--repeat N] [--correct gtk4=2.5 ...] [--firefox-pref K=V] [--chromium-flag F] [--env K=V] \
-    [--mapped]
+    [--mapped] [--fingers] [--sandbox]
 ```
+
+With `--fingers` the scrolls go in as a touchpad's, so the compositor corrects them and glides, and
+the cases are `distance`, `own`, `own-slow`, `own-touch`, `own-one`, `own-pointed`, `own-key`,
+`own-mouse` and `own-mouse-away`. `brief.py` beside it prints the lines short.
 
 Run it from the repository's root, with the compositor built at `desktop/compositor/target/release/`.
 Each case prints one JSON line:
@@ -291,10 +348,14 @@ Each case prints one JSON line:
 - `after`: its travel in the 2.5 s after the stop;
 - `follow`: the ratio and the best-fitting delay.
 
-It is not in the desktop workflow: 456 MB and about two minutes on every run, for a path nothing is
-built on yet (the coordinator, 2026-12-22). It is run by hand, on the remote build machine
-(`kit/tests/tools/remote`). Run it at a release of one of these toolkits, and with any change to
-how the compositor scrolls other toolkits' windows (the touchpad work's stage 3 and later).
+`dialogs.py` beside it asks a third question of the same programs (T664): what their modal dialogs do
+once the compositor offers `xdg-foreign` and `xdg-dialog`, in a sandbox too. How to run it is
+in its header, its results in [proposals/foreign-dialogs.md](proposals/foreign-dialogs.md), section 8.
+
+It is not in the desktop workflow: 456 MB and about two minutes on every run (the coordinator,
+2026-12-22). The workflow runs the `toolkits` and `glides` steps of the headless check, with stand-ins.
+This one is run by hand, on a build machine. Run it at a release of one of these toolkits, and with any
+change to `src/toolkit.rs`, `src/glide.rs` or how the compositor scrolls other toolkits' windows.
 
 `activation.py` beside it asks another question of the same programs (T511): what each does with the
 activation token it is started with. How to run it is in its header, its results in `activation.md`.

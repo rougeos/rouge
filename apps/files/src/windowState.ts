@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { LiveDb } from "@rouge-kit/live-query";
-import type { ClosingReason } from "@rouge-kit/react";
+import { tellReaders, type LiveDb } from "@rouge-kit/live-query";
+import type { ClosingReason, WindowSize } from "@rouge-kit/react";
 import { isNameKey } from "./byteNames.ts";
 import type { FolderCache } from "./folderCache.ts";
 import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
@@ -21,8 +21,21 @@ interface WindowRow {
   readonly direction: string;
 }
 
+interface SidebarLayout {
+  readonly width: number;
+  readonly isCollapsed: boolean;
+}
+
 const TABLES = ["open_windows"];
 const READ = "SELECT path, selected, direction FROM open_windows WHERE window_key = ?";
+
+// A navigation subscriber can cancel a pending desktop open. A layout
+// change must not publish a new visit, even for the same window.
+const READ_SIDEBAR = "SELECT sidebar_width, sidebar_hidden FROM open_windows WHERE window_key = ?";
+
+function isSide(value: number | null): value is number {
+  return value !== null && Number.isFinite(value) && value > 0;
+}
 
 function storedPath(path: string) {
   return path.includes("\0") ? "/" + JSON.stringify(path) : path;
@@ -76,7 +89,21 @@ export class FilesWindows {
           END;
           PRAGMA user_version = 2;
         `);
-      } else if (version !== 2) {
+      }
+      if (version === 0 || version === 1 || version === 2) {
+        db.raw.exec(`
+          ALTER TABLE open_windows ADD COLUMN sidebar_width INTEGER NOT NULL DEFAULT 200 CHECK (sidebar_width > 0);
+          ALTER TABLE open_windows ADD COLUMN sidebar_hidden INTEGER NOT NULL DEFAULT 0 CHECK (sidebar_hidden IN (0, 1));
+          PRAGMA user_version = 3;
+        `);
+      }
+      if (version === 0 || version === 1 || version === 2 || version === 3) {
+        db.raw.exec(`
+          ALTER TABLE open_windows ADD COLUMN window_width REAL;
+          ALTER TABLE open_windows ADD COLUMN window_height REAL;
+          PRAGMA user_version = 4;
+        `);
+      } else if (version !== 4) {
         throw new Error("Unsupported Files database version");
       }
     });
@@ -84,9 +111,9 @@ export class FilesWindows {
 
   // Check while holding the write transaction. Another process may
   // have upgraded this database since this connection opened it.
-  private write(sql: string, values: (string | null)[]) {
+  private write(sql: string, values: (string | number | null)[]) {
     return this.db.transaction(() => {
-      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 2) {
+      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 4) {
         throw new Error("Unsupported Files database version");
       }
       return this.db.run(sql, values, TABLES);
@@ -125,34 +152,63 @@ export class FilesWindows {
     };
     // Keep the entry live through async preload, before React subscribes.
     const listeners = new Set<() => void>();
+    let revision = 0;
     // A visit away and back can leave identical values in SQLite. Observe
     // each committed change while following the result of a file operation.
     let following: { readonly row: WindowRow } | undefined;
     const stop = this.db.subscribe(entry, () => {
-      if (following) {
-        const row = this.db.current(entry)[0];
-        if (row?.path !== following.row.path || row.selected !== following.row.selected) {
+      revision++;
+      try {
+        if (following) {
+          // A failed read may hide a visit away. Keep following only after
+          // confirming that the path and selection still match.
+          const operation = following;
           following = undefined;
+          const row = this.db.current(entry)[0];
+          if (row?.path === operation.row.path && row.selected === operation.row.selected) {
+            following = operation;
+          }
         }
+      } finally {
+        tellReaders(listeners);
       }
-      listeners.forEach(notify => notify());
     });
     let finished = false;
+    const sidebar = this.db.entry(READ_SIDEBAR, [key], TABLES);
+    const sidebarListeners = new Set<() => void>();
+    const stopSidebar = this.db.subscribe(sidebar, () => tellReaders(sidebarListeners));
+    let layout: SidebarLayout | undefined;
+    const getSidebar = () => {
+      const row = this.db.current(sidebar)[0];
+      if (!row) {
+        throw new Error("Unknown Files window");
+      }
+      const width = row.sidebar_width;
+      const isCollapsed = row.sidebar_hidden === 1;
+      if (!layout || layout.width !== width || layout.isCollapsed !== isCollapsed) {
+        layout = Object.freeze({ width, isCollapsed });
+      }
+      return layout;
+    };
     let pending = new AbortController();
     const restore = async (signal: AbortSignal) => {
       if (!visible || !observe) return;
-      const row = this.db.get<{ selection_proof: string | null }>(
-        "SELECT selection_proof FROM open_windows WHERE window_key = ?", [key],
-      );
-      const proof = row?.selection_proof;
-      if (!proof) return;
-      const confirmed = await confirmedSelection(initial, proof, observe, signal);
-      if (signal.aborted || !confirmed.length || !sameSelection(saved()) || !this.db.get(
-        "SELECT 1 FROM open_windows WHERE window_key = ? AND selection_proof = ?", [key, proof],
-      )) return;
-      visible = confirmed;
-      shown = undefined;
-      listeners.forEach(notify => notify());
+      try {
+        const row = this.db.get<{ selection_proof: string | null }>(
+          "SELECT selection_proof FROM open_windows WHERE window_key = ?", [key],
+        );
+        const proof = row?.selection_proof;
+        if (!proof) return;
+        const confirmed = await confirmedSelection(initial, proof, observe, signal);
+        if (signal.aborted || !confirmed.length || !sameSelection(saved()) || !this.db.get(
+          "SELECT 1 FROM open_windows WHERE window_key = ? AND selection_proof = ?", [key, proof],
+        )) return;
+        visible = confirmed;
+        shown = undefined;
+      } catch {
+        return; // Keep unconfirmed names hidden.
+      }
+      tellReaders(listeners);
     };
     const update = (change: Partial<WindowState>) => {
       if (finished) {
@@ -165,7 +221,7 @@ export class FilesWindows {
         return;
       }
       following = undefined;
-      const original = saved();
+      const beforeWrite = revision;
       const before = get();
       const next = { ...before, ...change };
       if (next.path !== before.path && !change.selected) next.selected = [];
@@ -185,9 +241,9 @@ export class FilesWindows {
         throw error;
       }
       prior.abort();
-      // Saving the same names while they were hidden changes only
-      // the view. No live query change will publish that choice.
-      if (masked && original === saved()) listeners.forEach(notify => notify());
+      // Saving the same hidden names may change only the view. Check for
+      // a notification instead of reading a possibly failed refresh.
+      if (masked && beforeWrite === revision) tellReaders(listeners);
       if (capture.aborted || !observe || !marker) return;
       const remember = async () => {
         const current = saved();
@@ -200,7 +256,7 @@ export class FilesWindows {
       void remember().catch(() => { /* Keeping the marker cannot restore a selection. */ });
     };
     return {
-      restored: restore(pending.signal).catch(() => { /* Keep unconfirmed names hidden. */ }),
+      restored: restore(pending.signal),
       key,
       get,
       cancelRestore() {
@@ -211,6 +267,26 @@ export class FilesWindows {
         return () => { listeners.delete(notify); };
       },
       update,
+      sidebar: {
+        get: getSidebar,
+        subscribe(notify: () => void) {
+          sidebarListeners.add(notify);
+          return () => { sidebarListeners.delete(notify); };
+        },
+        // Compare in SQLite. Inside a transaction the live result still
+        // shows the last commit, even after an earlier resize in that batch.
+        resize: (width: number) => {
+          if (finished || !Number.isSafeInteger(width) || width <= 0) return;
+          this.write("UPDATE open_windows SET sidebar_width = ? WHERE window_key = ? AND sidebar_width <> ?",
+            [width, key, width]);
+        },
+        setCollapsed: (isCollapsed: boolean) => {
+          if (finished) return;
+          const hidden = isCollapsed ? 1 : 0;
+          this.write("UPDATE open_windows SET sidebar_hidden = ? WHERE window_key = ? AND sidebar_hidden <> ?",
+            [hidden, key, hidden]);
+        },
+      },
       // Keep file errors intact. Once the change succeeds, a
       // selection write failure must never invite repeating the operation.
       edit: async (
@@ -255,12 +331,29 @@ export class FilesWindows {
         following = undefined;
         pending.abort();
         stop();
+        stopSidebar();
         listeners.clear();
+        sidebarListeners.clear();
         if (reason === "closed") {
           this.retire(key);
         }
       },
     };
+  }
+
+  // The very first render needs the preferred size, before the folder is ready.
+  // A resize must not notify navigation or change the sidebar's saved width.
+  size(key: string): WindowSize | undefined {
+    const row = this.db.get<{ width: number | null; height: number | null }>(
+      "SELECT window_width AS width, window_height AS height FROM open_windows WHERE window_key = ?", [key],
+    );
+    if (!row || !isSide(row.width) || !isSide(row.height)) return undefined;
+    return { width: row.width, height: row.height };
+  }
+
+  resize(key: string, { width, height }: WindowSize): void {
+    if (!isSide(width) || !isSide(height)) return;
+    this.write("UPDATE open_windows SET window_width = ?, window_height = ? WHERE window_key = ?", [width, height, key]);
   }
 
   keys(): string[] {

@@ -1,0 +1,106 @@
+Subject: [PATCH] text: the single-character emoji of Unicode 18.0 draw from the emoji font
+
+A character goes to the emoji font when it is Emoji_Presentation in our Unicode data, which is
+17.0.0. The nine characters that Emoji 18.0 added are not in it, so each drew as a missing glyph,
+although the font has it. (Followed by a skin tone or U+FE0F they drew: those ask for the font.)
+
+The table generator now adds the nine, with the values that 18.0.0's own files give them. They end
+with exactly the properties of U+1F600, and the two thumbs with those of U+1F44D. The tables stay
+the same size (65,842 bytes, 2 fewer) and a lookup does the same work.
+
+Why not all of 18.0.0: it adds 13,007 characters, two scripts that need names in `Script`, and
+changes line breaking for six characters in use, U+00AD, U+00B7 and U+2013 among them. That is a
+move of its own, and drops this list.
+
+The generated tables are NOT in this file: they are derived from the Unicode Character Database,
+under Unicode's license, and belong on the fork, which has their notice. After applying it, make them:
+
+    for f in UnicodeData Scripts EastAsianWidth LineBreak extracted/DerivedBidiClass \
+             auxiliary/GraphemeBreakProperty auxiliary/WordBreakProperty emoji/emoji-data PropList \
+             DerivedCoreProperties ScriptExtensions BidiMirroring BidiBrackets CompositionExclusions; do
+      curl -sfL --create-dirs -o ucd/$f.txt https://www.unicode.org/Public/17.0.0/ucd/$f.txt; done
+    python3 tools/gen-unicode-tables.py --ucd-dir ucd
+    git checkout crates/rune-unicode/src/tables/scripts.rs; rm -r ucd
+
+Three files change: bmp.rs, stage2.rs, supp.rs, 56 lines. scripts.rs is put back because the file on
+the fork was not made from 17.0.0's final ScriptExtensions.txt, with or without this patch.
+
+Tests: a case in rune-unicode's ucd_conformance.rs, not run by us. In the framework: `new-emoji`.
+---
+diff --git a/changelog/unreleased/2026-12-23-unicode-18-emoji.md b/changelog/unreleased/2026-12-23-unicode-18-emoji.md
+new file mode 100644
+index 00000000..a7559eb0
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-unicode-18-emoji.md
+@@ -0,0 +1 @@
++- **The nine single-character emoji of Unicode 18.0 draw from the emoji font (`rune-unicode`).** Lighthouse, meteor, eraser, net with handle, monarch butterfly, pickle, cracking face and the two sideways thumbs were not `Emoji_Presentation` in the 17.0 tables, so a font that has them was not asked and a missing glyph was drawn. They now have the properties of 😀 and 👍. Nothing else in the tables changes: the rest of Unicode 18.0 comes with the tables' own move.
+diff --git a/crates/rune-unicode/src/lib.rs b/crates/rune-unicode/src/lib.rs
+index 50660400..38b8aac7 100644
+--- a/crates/rune-unicode/src/lib.rs
++++ b/crates/rune-unicode/src/lib.rs
+@@ -9,6 +9,7 @@
+ //! Database (UCD) 17.0.0 (`Copyright © 1991-2025 Unicode, Inc.`) and are distributed under
+ //! the Unicode License v3 (`SPDX-License-Identifier: Unicode-3.0`,
+ //! <https://www.unicode.org/license.txt>); each generated file carries the full notice.
++//! The nine single-character emoji of UCD 18.0.0 are in them too (`NEWER_EMOJI` in the generator).
+ 
+ #![no_std]
+ #![forbid(unsafe_code)]
+diff --git a/crates/rune-unicode/tests/ucd_conformance.rs b/crates/rune-unicode/tests/ucd_conformance.rs
+index 47aabe64..19e4cbc4 100644
+--- a/crates/rune-unicode/tests/ucd_conformance.rs
++++ b/crates/rune-unicode/tests/ucd_conformance.rs
+@@ -167,6 +167,12 @@ fn emoji_and_identifier_flags() {
+     assert!(!is_emoji_presentation('#'));
+     assert!(is_emoji_modifier('\u{1F3FB}'));
+     assert!(is_emoji_modifier_base('\u{1F44B}'));
++    // Unicode 18.0's single-character emoji, ahead of the tables' own version.
++    for ch in "\u{1F6D9}\u{1FA8B}\u{1FA8C}\u{1FA8D}\u{1FACC}\u{1FADD}\u{1FAEB}\u{1FAF9}\u{1FAFA}".chars() {
++        assert!(is_emoji(ch) && is_emoji_presentation(ch) && is_extended_pictographic(ch), "U+{:04X}", ch as u32);
++        assert_eq!(is_emoji_modifier_base(ch), matches!(ch, '\u{1FAF9}' | '\u{1FAFA}'));
++        assert_eq!(east_asian_width(ch), EastAsianWidth::Wide);
++    }
+     assert!(is_variation_selector('\u{FE0F}'));
+     assert!(is_regional_indicator('\u{1F1FA}'));
+     assert_eq!(indic_conjunct_break('क'), IndicConjunctBreak::Consonant);
+diff --git a/tools/gen-unicode-tables.py b/tools/gen-unicode-tables.py
+index a3c12797..19ef279d 100644
+--- a/tools/gen-unicode-tables.py
++++ b/tools/gen-unicode-tables.py
+@@ -350,6 +350,19 @@ def resolve_ucd_file(ucd_dir: Path, *candidates: str, required: bool = True) ->
+         raise FileNotFoundError(f"Missing required UCD file (tried: {tried})")
+     return None
+ 
++# The single-character emoji of Unicode 18.0.0, ahead of the tables' move to it: without
++# `Emoji_Presentation` such a character is not given the emoji font and draws as a missing glyph.
++# Values from 18.0.0's UnicodeData, EastAsianWidth, LineBreak and emoji-data files. Drop this when
++# `--ucd-dir` is 18.0.0 or later. (first, last, Line_Break, Emoji_Modifier_Base)
++NEWER_EMOJI = [
++    (0x1F6D9, 0x1F6D9, "ID", False),
++    (0x1FA8B, 0x1FA8D, "ID", False),
++    (0x1FACC, 0x1FACC, "ID", False),
++    (0x1FADD, 0x1FADD, "ID", False),
++    (0x1FAEB, 0x1FAEB, "ID", False),
++    (0x1FAF9, 0x1FAFA, "EB", True),
++]
++
+ SCRIPT_IDENT = {d: ident for d, ident, _, _ in SCRIPTS}
+ SCRIPT_BY_SHORT = {iso: d for d, _, iso, _ in SCRIPTS}
+ SCRIPT_BY_NAME = {}
+@@ -535,6 +548,16 @@ def load_ucd(ucd_dir: Path) -> dict:
+         for cp in range(lo, hi + 1):
+             excl.add(cp)
+ 
++    # Emoji newer than the tables, with their properties from the newer version's files.
++    for lo, hi, line_break, modifier_base in NEWER_EMOJI:
++        fill_range(script, lo, hi, SCRIPT_BY_SHORT["Zyyy"])
++        fill_range(gc, lo, hi, prop_id(GC_MAP, "So"))
++        fill_range(eaw, lo, hi, prop_id(EAW_MAP, "W"))
++        fill_range(bidi, lo, hi, prop_id(BIDI_MAP, "ON"))
++        fill_range(lb, lo, hi, prop_id(LB_MAP, line_break))
++        bits = emoji_bits["Emoji"] | emoji_bits["Emoji_Presentation"] | emoji_bits["Extended_Pictographic"]
++        fill_range(flags, lo, hi, bits | (emoji_bits["Emoji_Modifier_Base"] if modifier_base else 0))
++
+     return dict(
+         script=script, gc=gc, eaw=eaw, bidi=bidi, incb=incb, mirrored=mirrored,
+         gcb=gcb, wb=wb, lb=lb, ccc=ccc, flags=flags, id_flags=id_flags,

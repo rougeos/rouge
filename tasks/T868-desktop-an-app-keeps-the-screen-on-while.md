@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:35Z
+updated: 2026-12-23T18:08Z
 waiting: the owner
 preview: canvas kit/t868-sign: Screen kept on: what to choose; Screen kept on: to try
 ---
@@ -96,3 +96,31 @@ A closed lid, or choosing Sleep, always wins.
 - 2026-12-23T15:35Z Hosted desktop run 51367761400 on ad1654ecb read: green in all four compositor parts and the touchpad part, 3,554 lines pass and none fails, lint included.
   - kept_awake takes 6.5 s with each renderer there; 48 lines of the run are this task's.
   - The coordinator has read awake.rs and started the two outside readers on ad1654ecb. The code stays as it is until their answers, except for what the 12 breaks show (still queued on the build machine).
+- 2026-12-23T15:53Z Both outside readers have answered on ad1654ecb; the coordinator's rulings are built on kit/t868-awake, head 4c8f14805 (main merged).
+  - A stop has one rule for its end: no program of the app connected, no sandbox of its open, nothing running in the units it was seen in.
+  - The bar counts as told once it has read its first state, and no more when it leaves its feed unread for 5 s.
+  - The step kept_awake has new checks for each, and the older ones that could pass for nothing are corrected.
+  - First compile and checks run on a hosted runner now; the breaks are written again for this head.
+- 2026-12-23T16:17Z Head d424ab116: hosted desktop run 51376409943 is green: 3,572 lines of the checks pass and none fails (66 of them this task's), 227 unit tests of the compositor, lint clean. kept_awake takes 12.4 s with each renderer.
+  - 29 faults put in on purpose (hosted jobs gh-51376367183, gh-51376381222, gh-51376400867): 28 are found by the line meant for them.
+  - One was not: that a unit the app started later is remembered. A connected program now holds the stop by itself, so the old check could pass without it.
+  - Head 68684824b: the check has a unit started later that runs with nobody connected; that fault is being run again. The README says when a unit has ended.
+- 2026-12-23T16:22Z Head 68684824b: the 29th fault is found too (hosted job gh-51379616392), so each of the 29 is. kept_awake passes there on both renderers.
+  - Sent to the coordinator to read; then one outside reader looks at the end of a stop. The desktop run to land on comes after that, with main merged.
+- 2026-12-23T16:35Z The coordinator's ruling after a third reading: a stop ends when the last connection of the app to the desktop has gone. Units and slices are no longer looked at for it. An app that closes everything and comes back is in the menu bar again, with its Stop.
+- 2026-12-23T16:37Z The coordinator questioned the rule for a stop's end after its third review and made a new one: a stop ends when the app's last connection to the desktop has gone. Nothing else is looked at.
+  - Built at b1107ddd1, with main merged: units, control-group numbers and the sandbox's state are out of it; a stop is an id, and one walk over the connections after some have gone decides.
+  - The checks: a stop outlives a new window, a second connection and the first one's going; it ends with the last; another app's going changes nothing. A state awaited between two checks is now a failure when it does not come.
+  - First compile and checks run on a hosted runner; then the faults again and the desktop run.
+- 2026-12-23T16:46Z The sign in the menu bar, written late (these did not reach this file when they happened):
+  - 15:29Z: its menus pressed on Linux, on e3b9bb1f5, over made-up apps: stop one app, allow it again, stop all; one app and three; both menus. Each press changed the sign as it should.
+  - 15:29Z: the design round is posted in the thread, iteration 1. It waits for the owner's answer.
+  - 16:22Z, for when the sign is connected to the feed (kit/t868-awake): the first state always says that no app keeps the screen on, and a list follows within about a tenth of a second.
+  - A bar that leaves its feed unread for 5 s does not count until it has read all of it.
+  - A line back that is not one of the two agreed, or over 512 bytes, ends what the bar can say until it starts again.
+- 2026-12-23T16:53Z Head 3465ebef1 for the joint tree of tonight's batch: main merged at 829a6291c, both sides of three conflicts kept.
+  - A short hosted job checks this head, and 24 faults run on the head before it. The coordinator starts the full run on the joint tree.
+- 2026-12-23T17:06Z Head 3465ebef1 is ready for the joint tree. Hosted job gh-51387230085 on it passes: build, lint, 257 unit tests, and the steps kept_awake, sandboxed, connections, activation, pieces and focus_feed on both renderers.
+  - 24 faults put in on purpose on the head before the merge (a92c9601d) are each found (hosted jobs gh-51386520852, gh-51386531552, gh-51386549384).
+  - Not done: a full desktop run of the new rule. The coordinator starts it on the joint tree.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.

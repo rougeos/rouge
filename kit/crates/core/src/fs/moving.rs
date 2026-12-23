@@ -3,8 +3,10 @@
 //! (`fs.rs`), given two directories. It never copies and deletes: between two volumes it answers
 //! [`MoveError::OtherVolume`], and the rest is the app's.
 //!
-//! Nothing is looked at before the call. After a refusal whose error has two meanings, a look at
-//! the directories tells which one it was:
+//! Nothing is looked at before the call, but the entry's identity where the app says which item it
+//! means. The system moves by name, so an item that takes the name between that look and the call is
+//! moved. After a refusal whose error has two meanings, a look at the directories tells which one it
+//! was:
 //!
 //! - `EINVAL`: a folder moved into itself, or on Linux a file system that does not take the flag.
 //! - `ENOENT`: no such entry, or a destination directory that was itself removed.
@@ -21,7 +23,7 @@ use std::fmt;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
 
-use super::{Which, entry_name, stat_at, sys};
+use super::{Identity, IdentityError, Which, entry_name, identify_entries, stat_at, sys};
 
 /// Why an entry was not moved. Nothing was changed in each case.
 #[derive(Debug)]
@@ -30,6 +32,8 @@ pub enum MoveError {
     Exists,
     /// The source has no entry of that name (or the source directory itself was removed).
     Missing,
+    /// The entry of that name is not the item asked for, or nothing proves that it is.
+    OtherItem,
     /// The two directories are not on one volume, or not reached through one mount.
     OtherVolume,
     /// The entry is a folder, and the destination is that folder or inside it.
@@ -48,6 +52,7 @@ impl fmt::Display for MoveError {
         match self {
             MoveError::Exists => f.write_str("the destination has an item with that name"),
             MoveError::Missing => f.write_str("the item to move is not there"),
+            MoveError::OtherItem => f.write_str("the item of that name is another one"),
             MoveError::OtherVolume => f.write_str("the destination is on another volume"),
             MoveError::IntoItself => f.write_str("a folder cannot be moved into itself"),
             MoveError::Unsupported => f.write_str("this file system cannot promise a move that does not replace"),
@@ -69,17 +74,33 @@ impl std::error::Error for MoveError {
 
 /// Moves the entry `from` of `from_directory` to `to_directory`, as `to`, only if no entry is named
 /// `to` there; one call of the system's, so that no item can appear under `to` between a check and
-/// the move. Both names are single entries, compared and passed as their bytes.
+/// the move. Both names are single entries, compared and passed as their bytes. Given `item`, only if
+/// `from` is still the item of that identity just before the call.
 pub fn move_without_replacing(
     from_directory: BorrowedFd<'_>,
     from: &OsStr,
+    item: Option<&[u8]>,
     to_directory: BorrowedFd<'_>,
     to: &OsStr,
 ) -> Result<(), MoveError> {
+    let name = from;
     let from = entry_name(from).ok_or(MoveError::InvalidName(Which::Source))?;
     let to = entry_name(to).ok_or(MoveError::InvalidName(Which::Destination))?;
+    if item.is_some() {
+        is_item(&identify_entries(from_directory, [name]).entries.pop().expect("one answer for one name"), item)?;
+    }
     let (from_directory, to_directory) = (from_directory.as_raw_fd(), to_directory.as_raw_fd());
     sys::rename(from_directory, &from, to_directory, &to).map_err(|e| reason(e, from_directory, &from, to_directory))
+}
+
+/// Refuses an entry that is not there and, given `item`, one that is not proven to be it.
+pub(super) fn is_item(found: &Result<Identity, IdentityError>, item: Option<&[u8]>) -> Result<(), MoveError> {
+    match (found, item) {
+        (Err(IdentityError::Missing), _) => Err(MoveError::Missing),
+        (_, None) => Ok(()),
+        (Ok(found), Some(item)) if found.as_bytes() == item => Ok(()),
+        _ => Err(MoveError::OtherItem),
+    }
 }
 
 /// What a system error from the call means.
@@ -132,7 +153,7 @@ mod tests {
     }
 
     fn move_entry(s: &Scratch, from: &[u8], d: &Scratch, to: &[u8]) -> Result<(), MoveError> {
-        move_without_replacing(s.dir().as_fd(), OsStr::from_bytes(from), d.dir().as_fd(), OsStr::from_bytes(to))
+        move_without_replacing(s.dir().as_fd(), OsStr::from_bytes(from), None, d.dir().as_fd(), OsStr::from_bytes(to))
     }
 
     #[test]
@@ -183,7 +204,7 @@ mod tests {
         let (work, archive) = folders("move-race");
         let (from, to) = (work.dir(), archive.dir());
         race(&work, &archive, || {
-            match move_without_replacing(from.as_fd(), OsStr::new("src"), to.as_fd(), OsStr::new("dst")) {
+            match move_without_replacing(from.as_fd(), OsStr::new("src"), None, to.as_fd(), OsStr::new("dst")) {
                 Ok(()) => Ok(true),
                 Err(MoveError::Exists) => Ok(false),
                 Err(e) => Err(e.to_string()),
@@ -214,7 +235,7 @@ mod tests {
         fs::create_dir(s.path(b"beside")).unwrap();
         for below in ["", "b", "b/c"] {
             let to = File::open(s.path(b"a").join(below)).unwrap();
-            let result = move_without_replacing(s.dir().as_fd(), OsStr::new("a"), to.as_fd(), OsStr::new("new"));
+            let result = move_without_replacing(s.dir().as_fd(), OsStr::new("a"), None, to.as_fd(), OsStr::new("new"));
             assert!(matches!(result, Err(MoveError::IntoItself)), "{below}: {result:?}");
         }
         assert_eq!(s.names(), vec![b"a".to_vec(), b"beside".to_vec()]);
@@ -222,7 +243,7 @@ mod tests {
         assert!(s.path(b"a").join("b/c").is_dir());
         // A folder beside it is no part of it, whatever its name begins with.
         let beside = File::open(s.path(b"beside")).unwrap();
-        move_without_replacing(s.dir().as_fd(), OsStr::new("a"), beside.as_fd(), OsStr::new("a")).unwrap();
+        move_without_replacing(s.dir().as_fd(), OsStr::new("a"), None, beside.as_fd(), OsStr::new("a")).unwrap();
         assert!(s.path(b"beside").join("a/b/c").is_dir());
     }
 
@@ -239,12 +260,47 @@ mod tests {
         fs::create_dir(archive.path(b"removed")).unwrap();
         let removed = File::open(archive.path(b"removed")).unwrap();
         fs::remove_dir(archive.path(b"removed")).unwrap();
-        match move_without_replacing(work.dir().as_fd(), OsStr::new("a"), removed.as_fd(), OsStr::new("a")) {
+        match move_without_replacing(work.dir().as_fd(), OsStr::new("a"), None, removed.as_fd(), OsStr::new("a")) {
             Err(MoveError::Other(e)) => assert_eq!(e.raw_os_error(), Some(libc::ENOENT)),
             other => panic!("{other:?}"),
         }
         assert_eq!(work.read(b"a").as_deref(), Some("a"));
         assert_eq!(archive.names(), vec![b"taken".to_vec()]);
+    }
+
+    /// In the temporary folder and, where there is one, the memory file system: in a container only
+    /// the second gives identities.
+    #[test]
+    fn only_the_item_that_is_meant_is_moved() {
+        for place in [std::env::temp_dir(), "/dev/shm".into()].iter().filter(|p| p.is_dir()) {
+            let (work, archive) = (Scratch::within(place, "meant-work"), Scratch::within(place, "meant-archive"));
+            let (from, to) = (work.dir(), archive.dir());
+            let go = |item: &[u8]| move_without_replacing(from.as_fd(), OsStr::new("a"), Some(item), to.as_fd(), OsStr::new("b"));
+            let identity = || identify_entries(from.as_fd(), ["a"]).entries.pop().unwrap().ok().map(|i| i.as_bytes().to_vec());
+            work.write(b"a", "seen");
+            let result = go(b"any");
+            assert!(matches!(result, Err(MoveError::OtherItem)), "{result:?}");
+            let Some(seen) = identity() else {
+                println!("{}: nothing proves an item here", place.display());
+                continue;
+            };
+            // A save that replaces the file.
+            work.write(b"new", "saved since");
+            fs::rename(work.path(b"new"), work.path(b"a")).unwrap();
+            let result = go(&seen);
+            assert!(matches!(result, Err(MoveError::OtherItem)), "{result:?}");
+            assert_eq!(work.read(b"a").as_deref(), Some("saved since"));
+            assert!(archive.names().is_empty());
+            let present = identity().unwrap();
+            archive.write(b"b", "theirs");
+            let result = go(&present);
+            assert!(matches!(result, Err(MoveError::Exists)), "{result:?}");
+            fs::remove_file(archive.path(b"b")).unwrap();
+            go(&present).unwrap();
+            assert_eq!(archive.read(b"b").as_deref(), Some("saved since"));
+            let result = go(&present);
+            assert!(matches!(result, Err(MoveError::Missing)), "{result:?}");
+        }
     }
 
     #[test]

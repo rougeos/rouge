@@ -26,6 +26,12 @@
 //!   that the kernel gave for the peer (`SO_PEERPIDFD`): root, a system
 //!   unit, a user's own process, or a process of a Flatpak sandbox of that
 //!   user (and then the app's id).
+//! - Whether its mounts say the same (`/proc/PID/mountinfo`): inside a
+//!   Flatpak sandbox `/.flatpak-info` is a mount, and an app can neither
+//!   make nor remove one. A caller with one sign and not the other is
+//!   refused. The file itself is not read: `/proc/PID/root` is closed to a
+//!   service with a user of its own, and to a user unit hardened as the
+//!   skeleton's (measured, T807); the mount list is open to both.
 //!
 //! # What it cannot tell
 //!
@@ -49,15 +55,13 @@
 //! - Anything about root: root can be anywhere and claim anything.
 //! - A process that `flatpak-spawn --host` started outside its sandbox runs
 //!   as the user's own, and is one.
-//! - **A sandbox is known only from its scope's name.** Flatpak puts an app
-//!   in its scope through the user's service manager. Our Flatpak does not
-//!   start an app that got none (T686; upstream's runs it in the control
+//! - **An app's id is known only from its scope's name.** Flatpak puts an
+//!   app in its scope through the user's service manager. Our Flatpak does
+//!   not start an app that got none (T686; upstream's runs it in the control
 //!   group of whoever started it, seen on 2026-12-19, T213). A sandbox
-//!   without a scope is [`Sandbox::None`], the person's own: `flatpak
-//!   build`, or a Flatpak the person brought themselves. Only the person, or
-//!   what runs as them unsandboxed, starts those, so this gives nothing they
-//!   did not have; it is one more reason that a sandbox may only take rights
-//!   away.
+//!   without a scope is refused, whoever made it: its mounts say sandbox and
+//!   its control group does not. That is `flatpak build`, or a Flatpak the
+//!   person brought themselves.
 //! - A person's rootless container into which a service's socket is shared
 //!   runs as that person (its user namespace maps them to themselves) and
 //!   is [`Sandbox::None`]; a process of a subordinate ID is refused (no slice
@@ -86,6 +90,9 @@ use std::os::fd::BorrowedFd;
 
 /// The longest `/proc/PID/cgroup` read; a real one is a few hundred bytes.
 pub const CGROUP_MAX: usize = 4096;
+
+/// The longest `/proc/PID/mountinfo` read; a real one is 10 to 20 KB.
+pub const MOUNTS_MAX: usize = 1 << 20;
 
 /// A checked caller. Made only by [`caller`]: a service cannot make one
 /// from a number it read somewhere else, so it cannot take a [`Slot`] for a
@@ -185,8 +192,20 @@ pub(crate) fn refuse(why: impl Into<String>) -> Refused {
 /// Check the peer of a connected Unix socket. Call it first on accept,
 /// before reading anything from the connection or taking a slot for it.
 pub fn caller(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {
-    let k = sys::Real;
-    decide(&k, sys::peer_cred(sock), sys::peer_pidfd(sock))
+    let c = first(sock)?;
+    second(sock, &c)?;
+    Ok(c)
+}
+
+/// The first sign alone (a few small reads): what [`serve`] asks on its
+/// accepting thread, to know whose slot a connection takes.
+pub(crate) fn first(sock: BorrowedFd<'_>) -> Result<Caller, Refused> {
+    decide(&sys::Real, sys::peer_cred(sock), sys::peer_pidfd(sock))
+}
+
+/// The second: the whole mount list, about half a millisecond.
+pub(crate) fn second(sock: BorrowedFd<'_>, c: &Caller) -> Result<(), Refused> {
+    confirm(&sys::Real, sys::peer_pidfd(sock), c)
 }
 
 /// What the kernel says about a process, through its pidfd.
@@ -213,14 +232,21 @@ pub(crate) trait Kernel {
     fn info(&self, pidfd: &Self::Pidfd) -> io::Result<Info>;
     /// `/proc/PID/cgroup`, at most `max` bytes (an error if longer).
     fn read_cgroup(&self, pid: i32, max: usize) -> io::Result<Vec<u8>>;
+    /// `/proc/PID/mountinfo`, at most `max` bytes (an error if longer).
+    fn read_mounts(&self, pid: i32, max: usize) -> io::Result<Vec<u8>>;
     /// The ID of the control group at `path` (its inode in cgroupfs).
     fn cgroup_id(&self, path: &str) -> io::Result<u64>;
 }
 
+/// The kernel's overflow user, `nobody` (/proc/sys/kernel/overflowuid).
+const OVERFLOW: u32 = 65534;
+
 pub(crate) fn decide<K: Kernel>(k: &K, cred: io::Result<Cred>, pidfd: io::Result<K::Pidfd>) -> Result<Caller, Refused> {
     let cred = cred.map_err(|e| refuse(format!("no peer credentials ({e})")))?;
-    // The kernel's "no user" (overflow, or not recorded): never a user.
-    if cred.uid == u32::MAX {
+    // The kernel's "no user" (not recorded), and the overflow user: in a user
+    // namespace, every account that the namespace does not know, root among
+    // them, has that one number. Neither says who it is.
+    if matches!(cred.uid, u32::MAX | OVERFLOW) {
         return Err(refuse("the peer has no user ID"));
     }
     // No pidfd, no answer: a process number alone may name another process.
@@ -246,6 +272,30 @@ pub(crate) fn decide<K: Kernel>(k: &K, cred: io::Result<Cred>, pidfd: io::Result
     }
     let kind = rule::classify(path, cred.uid)?;
     Ok(Caller { uid: cred.uid, kind })
+}
+
+/// The second sign: the caller's mounts must agree with its control group.
+/// In an app's scope and in a sandbox is the app; in neither is what the
+/// first check found; one without the other is refused. The pidfd is asked
+/// for again (it is of the process that connected, whenever it is asked).
+pub(crate) fn confirm<K: Kernel>(k: &K, pidfd: io::Result<K::Pidfd>, c: &Caller) -> Result<(), Refused> {
+    let pidfd = pidfd.map_err(|e| refuse(format!("the kernel gave no pidfd for the peer ({e})")))?;
+    let a = k.info(&pidfd).map_err(|e| refuse(format!("the caller has ended or cannot be seen ({e})")))?;
+    if a.pid <= 0 || a.euid != c.uid {
+        return Err(refuse("the caller changed after its first check"));
+    }
+    let list = k.read_mounts(a.pid, MOUNTS_MAX).map_err(|e| refuse(format!("the caller's mounts could not be read ({e})")))?;
+    let mark = rule::has_flatpak_mark(&list).ok_or_else(|| refuse("the caller's mounts could not be parsed"))?;
+    // The list was read by number: the process must still be the same.
+    let b = k.info(&pidfd).map_err(|e| refuse(format!("could not repeat the caller check ({e})")))?;
+    if (b.pid, b.euid) != (a.pid, a.euid) {
+        return Err(refuse("the caller changed while it was checked"));
+    }
+    match (c.is_sandboxed(), mark) {
+        (true, false) => Err(refuse("in an app's scope and in no app's sandbox")),
+        (false, true) => Err(refuse("in an app's sandbox and in no app's scope")),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:35Z
-blocked: The combined T775 design awaits owner review. Live checks and integration need that agreement and a compatible Kit T777 grid.
+updated: 2026-12-23T16:40Z
+blocked: The combined T775 design awaits owner approval. Keyboard and focus behavior, navigation through changed folders, rendering and both Linux checks remain open.
 parent: T775
 ---
 
@@ -48,3 +48,8 @@ Keep every column tied to the same directory and navigation model as list and ic
 - 2026-12-23T16:32Z blocked: The combined T775 design awaits owner review. Live checks and integration need that agreement and a compatible Kit T777 grid.
 - 2026-12-23T16:32Z Reviewed the column draft and asked Kit for a current IconGrid that keeps Space available for Quick Look and preserves the shared cursor behavior. The current sample remains unchanged.
 - 2026-12-23T16:35Z Kit supplied 985fe5e3f on kit/t777-grid-main, against 107c9540d. Its changes are confined to the components package. The independent sample can now try all three modes with the current cursor and Space handling. Keep the accent selection across views.
+- 2026-12-23T16:39Z unblocked
+- 2026-12-23T16:39Z Resuming only the isolated sample typecheck against T777 at 985fe5e3f. Keeping the signed sample and its registration intact.
+- 2026-12-23T16:40Z The current T777 candidate 985fe5e3f on 107c9540d resolved both type errors. The complete generated canvas and its imports passed strict TypeScript with the existing two scratch diffs applied unchanged.
+  - IconGrid, Table and List explicitly request accent selection. Grid arrows and neighboring column keys live in separate view branches. No rendering or behavior checks, no changes to the registered sample.
+- 2026-12-23T16:40Z blocked: The combined T775 design awaits owner approval. Keyboard and focus behavior, navigation through changed folders, rendering and both Linux checks remain open.

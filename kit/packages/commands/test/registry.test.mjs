@@ -5,18 +5,16 @@ import { command, input } from "../src/command.ts";
 import { defineShortcuts } from "../src/shortcuts.ts";
 import { CommandRegistry } from "../src/registry.ts";
 import { item, role, separator, submenu } from "../src/menu.ts";
-import { Copy, STANDARD_COMMANDS, STANDARD_SHORTCUTS } from "../src/standard.ts";
+import { Back, CloseWindow, Copy, Forward, Quit, STANDARD_COMMANDS, STANDARD_SHORTCUTS } from "../src/standard.ts";
 
 const NewFile = command("file.new", { title: "New" });
-const Back = command("go.back", { title: "Back" });
 const OpenTab = command("view.openTab", { title: "Open Tab", input: input() });
 const Rename = command("file.rename", { title: "Rename" });
 const Unlisted = command("file.unlisted", { title: "Unlisted" });
 
-const KEYMAP = defineShortcuts([...STANDARD_COMMANDS, NewFile, Back, OpenTab, Rename], {
+const KEYMAP = defineShortcuts([...STANDARD_COMMANDS, NewFile, OpenTab, Rename], {
   ...STANDARD_SHORTCUTS,
   "file.new": "Mod+N",
-  "go.back": "Mod+[",
   "view.openTab": "none",
   // The same stroke as file.new: only one of them may be able to run where the key is pressed.
   "file.rename": { default: "Mod+N", mac: "Enter" },
@@ -414,4 +412,59 @@ test("focus scopes with disabled and modal scopes, nested panels, and a panel th
   r.detach(left);
   r.key(cmd("c"));
   assert.deepEqual(ran.at(-1), "inner2");
+});
+
+test("Quit and Close Window: the platform's own action where the app has no handler", () => {
+  const ran = [];
+  const menus = [{ title: "File", items: [submenu("More", [role("close")])] }];
+  const r = new CommandRegistry({ keymap: KEYMAP, platform: "mac", menus, onError: (e) => assert.fail(e.message) });
+  const quit = { key: "q", cmd: true, shift: false, alt: false, ctrl: false };
+  const close = { ...quit, key: "w" };
+  assert.equal(r.stateOf(CloseWindow).isEnabled, false, "none until the window gives them");
+  r.setWindowActions({ quit: () => ran.push("quit"), close: () => ran.push("close") });
+  // From outside, only what the menu bar has: an app with no Quit has no key for it either.
+  assert.deepEqual([r.key(close), r.key(quit)], [true, false]);
+  assert.deepEqual([r.stateOf(CloseWindow).isEnabled, r.stateOf(Quit).isEnabled], [true, false]);
+  assert.equal(r.resolveMenu(menus[0].items)[0].items[0].isEnabled, true);
+  // From a control, which names what it draws.
+  assert.equal(r.invokeMenuItem([role("quit")], "app.quit", r.root), true);
+  assert.deepEqual(ran, ["close", "quit"]);
+  // The app's own handler, a disabled one included, or one behind a modal scope.
+  const own = r.register(r.root, CloseWindow, () => ran.push("own"), { isEnabled: false });
+  assert.equal(r.key(close), false);
+  own.update(() => ran.push("own"), { isEnabled: true });
+  assert.equal(r.key(close), true);
+  const dialog = r.createScope(r.root, "dialog");
+  r.updateScope(dialog, { isDisabled: false, isModal: true });
+  assert.equal(r.key(close), false);
+  assert.deepEqual(ran, ["close", "quit", "own"]);
+  own.remove();
+  r.setWindowActions(undefined);
+  assert.equal(r.stateOf(CloseWindow, r.root).isEnabled, false);
+});
+
+test("the mouse's back and forward buttons run Back and Forward, from outside, as their keys do", () => {
+  const { r, errors } = make();
+  const ran = [];
+  const back = r.register(r.root, Back, () => ran.push("back"), on);
+  r.register(r.root, Forward, () => ran.push("forward"), on);
+  assert.equal(r.navigate("back"), true);
+  assert.equal(r.navigate("forward"), true);
+  assert.deepEqual(ran, ["back", "forward"]);
+  back.update(() => ran.push("back"), off);
+  assert.equal(r.navigate("back"), false, "nowhere to go back to");
+  const dialog = r.createScope(r.root, "dialog");
+  r.updateScope(dialog, { isDisabled: false, isModal: true });
+  assert.equal(r.navigate("forward"), false, "a dialog with no Forward of its own");
+  r.register(dialog, Back, () => ran.push("dialog"), on);
+  assert.equal(r.navigate("back"), true);
+  assert.deepEqual(ran, ["back", "forward", "dialog"]);
+  assert.deepEqual(errors, []);
+});
+
+test("in a window without Back, the back button does nothing and is no error", () => {
+  const errors = [];
+  const r = new CommandRegistry({ keymap: defineShortcuts([NewFile], { "file.new": "Mod+N" }), platform: "mac", onError: (e) => errors.push(e) });
+  assert.equal(r.navigate("back"), false);
+  assert.deepEqual(errors, []);
 });

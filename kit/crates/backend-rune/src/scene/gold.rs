@@ -65,6 +65,26 @@ fn lch(l: f32, c: f32, h: f32) -> [f32; 3] {
     at(lo).map(|x| x.clamp(0.0, 1.0))
 }
 
+/// Between two colors (linear sRGB) at `t`, 0 to 1, in Oklch: lightness and chroma straight, the
+/// hue the short way round, so that a change from one person's color to another's never passes
+/// through gray (T310).
+pub(super) fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    let (x, y) = (oklab(a), oklab(b));
+    let (ca, cb) = ((x[1] * x[1] + x[2] * x[2]).sqrt(), (y[1] * y[1] + y[2] * y[2]).sqrt());
+    let (mut ha, mut hb) = (x[2].atan2(x[1]), y[2].atan2(y[1]));
+    // A gray has no hue: it takes the other's.
+    if ca < 1.0e-4 {
+        ha = hb;
+    }
+    if cb < 1.0e-4 {
+        hb = ha;
+    }
+    let tau = std::f32::consts::TAU;
+    let dh = (hb - ha + std::f32::consts::PI).rem_euclid(tau) - std::f32::consts::PI;
+    let (l, c, h) = (x[0] + (y[0] - x[0]) * t, ca + (cb - ca) * t, ha + dh * t);
+    from_oklab([l, c * h.cos(), c * h.sin()]).map(|v| v.clamp(0.0, 1.0))
+}
+
 /// The scene's colors, linear sRGB, from one color (the chosen person's).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
@@ -113,6 +133,8 @@ pub struct Pipes {
     compose: HashMap<(bool, wgpu::TextureFormat), wgpu::RenderPipeline>,
     dummy_float: wgpu::TextureView,
     dummy_mask: wgpu::TextureView,
+    /// Between a target's pixels: the quarter targets drawn at full size, and the bloom's means.
+    sampler: wgpu::Sampler,
 }
 
 impl Pipes {
@@ -127,10 +149,12 @@ impl Pipes {
         let texture_at = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+            ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
             count: None,
         };
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("kit scene gold"), entries: &[uniform, texture_at(1), texture_at(2), texture_at(3), texture_at(4)] });
+        let linear = wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("kit scene gold"), entries: &[uniform, texture_at(1), texture_at(2), texture_at(3), texture_at(4), linear] });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("kit scene gold"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let add = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
         let additive = Some(wgpu::BlendState { color: add, alpha: add });
         let full = |label, fs| pipeline(device, label, &layout, &module, "vs_full", fs, GRAIN_FORMAT, None);
@@ -145,6 +169,7 @@ impl Pipes {
             compose: HashMap::new(),
             dummy_float: texture(device, "kit scene gold none", [1, 1], GRAIN_FORMAT),
             dummy_mask: texture(device, "kit scene gold none", [1, 1], MASK_FORMAT),
+            sampler,
             module,
             layout,
         }
@@ -179,6 +204,7 @@ impl Pipes {
                     wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(glow) },
                     wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(shafts) },
                     wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(mask) },
+                    wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                 ],
             })
         };
@@ -302,8 +328,10 @@ impl Slot {
         }
         let mask = self.mask.as_ref().unwrap();
         f.draw_scaled_range_with(&scaled, &mask.view, MASK_FORMAT, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), scaled.instance_range(), &mut |_, _| {});
-        // Whole pixels, so that the mask's pixels fall on the target's.
-        self.shape_rect = [(bbox[0] - sb[0] - rect[0]).round(), (bbox[1] - sb[1] - rect[1]).round(), msize[0] as f32, msize[1] as f32];
+        // Where it stands to a fraction of a pixel: the front layer samples the mask between its
+        // pixels, so that a shape that moves or grows slowly glides instead of stepping a pixel at a
+        // time (T310: "the time text appears to be animated in full pixels only").
+        self.shape_rect = [bbox[0] - sb[0] - rect[0], bbox[1] - sb[1] - rect[1], msize[0] as f32, msize[1] as f32];
         self.signature = signature;
         self.generation += 1;
         self.generation
@@ -319,7 +347,9 @@ impl Slot {
             return None;
         }
         let start = *self.enter_start.get_or_insert(clock);
-        Some((((clock - start) as f32) / p.enter_length).clamp(0.0, 1.0))
+        let x = (((clock - start) as f32) / p.enter_length).clamp(0.0, 1.0);
+        let gone = p.enter_curve.map_or(x, |c| bezier_at(c, x));
+        Some(if p.enter_reverse { 1.0 - gone } else { gone })
     }
 
     /// The gold's part of the uniforms (gold.wgsl's `U`).
@@ -328,20 +358,44 @@ impl Slot {
     }
 
     /// The passes before the interface's: the shafts, the flakes, the bloom.
-    pub fn draw(&mut self, encoder: &mut wgpu::CommandEncoder, pipes: &Pipes, view: &wgpu::TextureView, count: u32) {
-        full_pass(encoder, "kit scene gold shafts", &self.sa, &pipes.shafts, &self.shafts_group);
-        full_pass(encoder, "kit scene gold shafts", &self.sb, &pipes.shafts_h, &self.shafts_h_group);
-        full_pass(encoder, "kit scene gold shafts", &self.sa, &pipes.shafts_v, &self.shafts_v_group);
+    pub fn draw(&mut self, encoder: &mut wgpu::CommandEncoder, times: &mut Option<super::times::Times>, pipes: &Pipes, view: &wgpu::TextureView, count: u32) {
+        full_pass(encoder, times, "kit scene gold shafts", &self.sa, &pipes.shafts, &self.shafts_group);
+        full_pass(encoder, times, "kit scene gold shafts", &self.sb, &pipes.shafts_h, &self.shafts_h_group);
+        full_pass(encoder, times, "kit scene gold shafts", &self.sa, &pipes.shafts_v, &self.shafts_v_group);
         {
-            let mut p = pass(encoder, "kit scene gold flakes", view);
+            let mut p = pass(encoder, times, "kit scene gold flakes", view);
             p.set_pipeline(&pipes.flakes);
             p.set_bind_group(0, &self.flakes_group, &[]);
             p.draw(0..6, 0..count + NEAR);
         }
-        full_pass(encoder, "kit scene gold down", &self.a, &pipes.down, &self.down_group);
-        full_pass(encoder, "kit scene gold blur", &self.b, &pipes.blur_h, &self.h_group);
-        full_pass(encoder, "kit scene gold blur", &self.a, &pipes.blur_v, &self.v_group);
+        full_pass(encoder, times, "kit scene gold down", &self.a, &pipes.down, &self.down_group);
+        full_pass(encoder, times, "kit scene gold blur", &self.b, &pipes.blur_h, &self.h_group);
+        full_pass(encoder, times, "kit scene gold blur", &self.a, &pipes.blur_v, &self.v_group);
     }
+}
+
+/// Where a CSS cubic Bézier stands at `x` (0 to 1) of its time: its x solved by Newton's method
+/// (then bisection where the slope is flat), then its y.
+fn bezier_at([x1, y1, x2, y2]: [f32; 4], x: f32) -> f32 {
+    let at = |a: f32, b: f32, t: f32| 3.0 * a * t * (1.0 - t) * (1.0 - t) + 3.0 * b * t * t * (1.0 - t) + t * t * t;
+    let slope = |a: f32, b: f32, t: f32| 3.0 * a * (1.0 - t) * (1.0 - t) + 6.0 * (b - a) * t * (1.0 - t) + 3.0 * (1.0 - b) * t * t;
+    let mut t = x;
+    for _ in 0..8 {
+        let d = slope(x1, x2, t);
+        if d.abs() < 1e-5 {
+            break;
+        }
+        t = (t - (at(x1, x2, t) - x) / d).clamp(0.0, 1.0);
+    }
+    let (mut lo, mut hi) = (0.0f32, 1.0f32);
+    for _ in 0..20 {
+        if (at(x1, x2, t) - x).abs() < 1e-4 {
+            break;
+        }
+        if at(x1, x2, t) < x { lo = t } else { hi = t }
+        t = 0.5 * (lo + hi);
+    }
+    at(y1, y2, t)
 }
 
 /// The gold's part of the uniforms, apart from a slot (the tests read it).
@@ -371,10 +425,23 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     u[42] = 1.0;
     u[44] = progress.unwrap_or(0.0);
     u[45] = p.travel;
+    u[47] = p.time_blur;
+    u[38] = p.corner_radius;
+    u[36] = p.streak;
+    u[51] = p.lens_fade;
+    // The progress is already on the interface's curve: the shader takes it as it is.
+    u[37] = if p.enter_curve.is_some() { 1.0 } else { 0.0 };
     u[48..51].copy_from_slice(&pal.ground);
     u[52..55].copy_from_slice(&pal.flare);
+    u[55] = p.veil;
     u[56..59].copy_from_slice(&pal.accent);
     u[60] = p.only as f32;
+    // How the shape is lit (gold.wgsl, fs_front).
+    u[61] = p.shape_look.tint;
+    u[62] = p.shape_look.shade;
+    u[63] = p.shape_look.light;
+    u[43] = p.shape_look.glow;
+    u[46] = p.shape_look.contrast;
 }
 
 #[cfg(test)]
@@ -438,6 +505,63 @@ mod tests {
                 assert!((back[i] - c[i]).abs() < 1.0e-4, "{c:?} -> {back:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_curve_is_css_cubic_bezier() {
+        // The ends are the ends, a straight curve is the identity, and CSS's own curves give the
+        // values a browser gives (ease at half its time: 0.8024; ease-in-out: 0.5).
+        for c in [[0.5, 0.0, 0.1, 1.0], [0.42, 0.0, 0.58, 1.0], [0.25, 0.1, 0.25, 1.0], [0.76, 0.0, 0.24, 1.0]] {
+            assert!(bezier_at(c, 0.0).abs() < 1e-3 && (bezier_at(c, 1.0) - 1.0).abs() < 1e-3, "{c:?}");
+            let mut last = 0.0;
+            for i in 1..=100 {
+                let y = bezier_at(c, i as f32 / 100.0);
+                assert!(y >= last - 1e-4, "{c:?} goes back at {i}: {last} then {y}");
+                last = y;
+            }
+        }
+        for i in 0..=10 {
+            let x = i as f32 / 10.0;
+            assert!((bezier_at([0.0, 0.0, 1.0, 1.0], x) - x).abs() < 1e-3, "linear at {x}");
+        }
+        assert!((bezier_at([0.25, 0.1, 0.25, 1.0], 0.5) - 0.8024).abs() < 2e-3, "{}", bezier_at([0.25, 0.1, 0.25, 1.0], 0.5));
+        assert!((bezier_at([0.42, 0.0, 0.58, 1.0], 0.5) - 0.5).abs() < 1e-3);
+        // The lock screen's soft landing (T310): most of the way is done by mid-time, the end slow.
+        let c = [0.5, 0.0, 0.1, 1.0];
+        assert!(bezier_at(c, 0.5) > 0.78 && bezier_at(c, 0.9) > 0.99 && bezier_at(c, 0.1) < 0.05);
+    }
+
+    #[test]
+    fn the_move_takes_its_curve_and_its_corners() {
+        // With a curve, the shader is told the progress is already eased (field.y); the corner
+        // radius is field.z, in points; neither reaches the flakes' numbers.
+        let m = |pairs: &[(&str, f32)]| pairs.iter().map(|(k, v)| (k.to_string(), *v)).collect::<std::collections::BTreeMap<_, _>>();
+        let plain = Params::read(super::super::Kind::Gold, None);
+        let curved = Params::read(super::super::Kind::Gold, Some(&m(&[("enterX1", 0.5), ("enterY1", 0.0), ("enterX2", 0.1), ("enterY2", 1.0), ("cornerRadius", 16.0)])));
+        assert_eq!(curved.enter_curve, Some([0.5, 0.0, 0.1, 1.0]));
+        assert_eq!((plain.enter_curve, plain.corner_radius), (None, 0.0));
+        // All four numbers or none.
+        assert_eq!(Params::read(super::super::Kind::Gold, Some(&m(&[("enterX1", 0.5), ("enterY1", 0.0)]))).enter_curve, None);
+        assert_eq!(Params::read(super::super::Kind::Gold, Some(&m(&[("cornerRadius", 400.0)]))).corner_radius, 64.0);
+        let (mut a, mut b) = ([0.0; 64], [0.0; 64]);
+        fill_uniform(&mut a, &plain, Some(0.5), [10, 10], None);
+        fill_uniform(&mut b, &curved, Some(0.5), [10, 10], None);
+        assert_eq!((a[37], a[38]), (0.0, 0.0));
+        assert_eq!((b[37], b[38]), (1.0, 16.0));
+        let differ: Vec<usize> = (0..64).filter(|&i| a[i] != b[i]).collect();
+        assert_eq!(differ, vec![37, 38]);
+        // The fade at the lens (locking): ground.w, apart from the ground's color.
+        let faded = Params::read(super::super::Kind::Gold, Some(&m(&[("lensFade", 0.6)])));
+        let mut c = [0.0; 64];
+        fill_uniform(&mut c, &faded, Some(0.5), [10, 10], None);
+        assert_eq!((a[51], c[51]), (0.0, 0.6));
+        assert_eq!((0..64).filter(|&i| a[i] != c[i]).collect::<Vec<_>>(), vec![51]);
+        // The veil: flare.w, apart from the flare's color.
+        let veiled = Params::read(super::super::Kind::Gold, Some(&m(&[("veil", 0.3)])));
+        let mut d = [0.0; 64];
+        fill_uniform(&mut d, &veiled, Some(0.5), [10, 10], None);
+        assert_eq!((a[55], d[55]), (0.0, 0.3));
+        assert_eq!((0..64).filter(|&i| a[i] != d[i]).collect::<Vec<_>>(), vec![55]);
     }
 
     #[test]

@@ -16,7 +16,8 @@
 //   its own back, re-run if a write to its tables came after its run (T396).
 // - A query that fails when it re-runs after a write keeps its last result and gives its error
 //   to its own readers (`current`, and so `useLiveQuery`); the write and the other readers are
-//   not affected (T394).
+//   not affected (T394). The same for a reader that throws when it is told: it is reported on
+//   standard error (T514).
 // - A query run inside a write transaction reads what the transaction wrote so far. When that is
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
@@ -205,7 +206,8 @@ export class LiveDb {
     });
   }
 
-  /** The one write path. `tables` are those the statement changes. */
+  /** The one write path. `tables` are those the statement changes. What it throws outside a
+   *  transaction, and the one error that comes after the write was saved: see `transaction`. */
   run(sql: string, params: Param[], tables: string[]) {
     const r = this.raw.run(sql, params);
     if (r.changes > 0) {
@@ -225,9 +227,13 @@ export class LiveDb {
 
   /** Runs `fn` in one write transaction, published once after its commit. A failure before or
    *  at the commit rolls back, publishes nothing and throws; after the commit, `fn`'s value is
-   *  returned whatever the queries do when they re-run. A transaction inside another is a
-   *  savepoint of it: if it throws, its own writes are undone and the error goes on to the
-   *  outer one, which may catch it and commit the rest. */
+   *  returned whatever the queries do when they re-run and the readers when they are told. A
+   *  transaction inside another is a savepoint of it: if it throws, its own writes are undone
+   *  and the error goes on to the outer one, which may catch it and commit the rest.
+   *
+   *  One error comes after the write was saved: the one that ends writes that go round without
+   *  end, as an effect that writes each time its component is drawn (React's "Maximum update
+   *  depth exceeded", or the stack's overflow). Correct the effect; do not write again. */
   transaction<T>(fn: () => T): T {
     if (this.depth > 0) {
       return this.savepoint(fn);
@@ -254,7 +260,7 @@ export class LiveDb {
         for (const e of this.reread(1)) {
           notify.add(e);
         }
-        this.tell(notify, true);
+        this.tell(notify);
       } catch (late) {
         report(late);
       } finally {
@@ -356,22 +362,9 @@ export class LiveDb {
     return notify;
   }
 
-  /** Calls the readers of `entries`. A reader that throws stops the rest and throws to the
-   *  writer, as after a commit; or, after a rollback (`isUndo`), the rest are still told and
-   *  its exception is reported, so that the writer gets its own error. */
-  private tell(entries: Iterable<Entry>, isUndo = false) {
+  private tell(entries: Iterable<Entry>) {
     for (const e of entries) {
-      for (const l of e.listeners) {
-        if (!isUndo) {
-          l();
-          continue;
-        }
-        try {
-          l();
-        } catch (late) {
-          report(late);
-        }
-      }
+      tellReaders(e.listeners);
     }
   }
 
@@ -393,7 +386,9 @@ export class LiveDb {
       this.written.set(t, this.revision);
     }
     const notify = new Set<Entry>();
-    // One read transaction: a commit by another process cannot land between two queries.
+    // One read transaction: a commit by another process cannot land between two queries. It is not
+    // guarded, so if it could not begin or end, a saved write would throw: with a rollback journal
+    // another connection's lock does that, but every database the framework opens is in WAL.
     this.raw.exec("BEGIN");
     try {
       // Read first: a commit by another process after it moves it again, and is published then.
@@ -513,6 +508,31 @@ function followCommits(wal: string, check: () => void): () => void {
     clearTimeout(timer);
     stopWatch?.();
   };
+}
+
+/** Tells `readers` of a change, as `LiveDb` tells those of a query: each is called, and one that throws is
+ *  written to standard error once and does not reach the caller, whose change stands whatever its readers
+ *  do. For an app that keeps readers of its own, of a change that no query shows. One error does go to the
+ *  caller, and the readers after it are not told: the one that ends a round without end (`transaction`). */
+export function tellReaders(readers: Iterable<() => void>) {
+  for (const reader of readers) {
+    try {
+      reader();
+    } catch (error) {
+      if (isEndless(error)) {
+        throw error;
+      }
+      console.error("[live-query] a reader threw when told of a change:", error);
+    }
+  }
+}
+
+/** Whether an exception ends a round of writes that has no other end: a component that writes each time
+ *  it is drawn (React's error, and the same in its production build), or readers that write when they
+ *  are told. It is the writer's own mistake and goes to the writer: kept from it, the round would go on
+ *  and the app would hang. */
+function isEndless(error: unknown) {
+  return error instanceof Error && /^Maximum (update depth|call stack size) exceeded|^Minified React error #185;/.test(error.message);
 }
 
 /** An exception that came after a rollback, where the transaction's own error is the one thrown. */

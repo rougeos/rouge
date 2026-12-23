@@ -1,0 +1,623 @@
+#!/usr/bin/env python3
+"""F14: the App Store's service, rouge-apps (task T807, os/docs/apps-service.md),
+inside the booted TEST image, as root, after the Flatpak tests of the same
+part, whose signed repository and helpers it uses (/run/fg/repo-dir;
+flatpak-guest.py as fg.py beside this file).
+
+    apps-service-guest.py USER
+
+USER is signed in and has none of the repository's apps. The machine has no
+network to the outside. The image is not written to: the folder of the
+sources it names, and later its ceiling, are stood in for with a bind mount.
+
+Beside this file, would-get.json holds the examples of os/tests/flatpak-would-get
+as the service answers them: {"all.at-install": {"gets": …, "refused": …}, …}.
+
+Its last line is JSON: {"checks": {name: bool}, "evidence": text}.
+"""
+import json
+import os
+import re
+import sys
+import time
+import traceback
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fg  # noqa: E402
+
+WORK = "/run/as"
+REPO = "/run/fg/repo-dir"
+APP, OTHER = "org.rouge.Test", "org.rouge.Test.Ask.None"
+SOURCE, PORT = "rouge-test", 8012
+REMOTES = "/usr/share/rouge/flatpak/remotes"
+UNIT = "rouge-apps.service"
+# The lines of rouge-apps-rules: a unit for each question.
+RULES_LOG = "SYSLOG_IDENTIFIER=rouge-apps"
+EXAMPLES = {"all": "GetsAll", "part": "GetsPart", "none": "GetsNone", "every": "GetsEvery"}
+BIG, MANY = "org.rouge.Test.Ceil.Big", "org.rouge.Test.Ceil.Many"
+CLIENT = r"""
+import json, socket, sys, time
+path, method, parameters, more = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), len(sys.argv) > 4
+s = socket.socket(socket.AF_UNIX); s.connect(path)
+answers, rest, start = [], b"", time.time()
+try:
+    s.sendall(json.dumps({"method": "io.rouge.Apps." + method, "parameters": parameters, **({"more": True} if more else {})}).encode() + b"\0")
+    while piece := s.recv(65536):
+        rest += piece
+except OSError as e:
+    answers.append({"closed": str(e)})
+answers = [json.loads(a) for a in rest.split(b"\0") if a] + answers
+print(json.dumps({"answers": answers, "seconds": round(time.time() - start, 1)}))
+"""
+# Asks the program of rouge-apps-rules itself, as its socket would: whatever
+# unit this runs in is the unit that the question is answered in.
+RULES = r"""
+import json, os, socket, subprocess, sys
+ours, its = socket.socketpair()
+p = subprocess.Popen(["/usr/libexec/rouge-apps/rouge-apps", "--rules"], stdin=its, stderr=subprocess.PIPE, text=True); its.close()
+ours.sendall(json.dumps({"id": sys.argv[1], "metadata": "[Application]\nname=" + sys.argv[1] + "\n\n[Context]\nshared=network;\n"}).encode() + b"\0")
+rest = b""
+while piece := ours.recv(65536):
+    rest += piece
+print(json.dumps({"root": os.stat("/usr").st_uid, "said": json.loads(rest.rstrip(b"\0") or "null"), "words": p.communicate()[1]}))
+"""
+# A catalogue whose one app has a name of 200 MB, in 200 KB; and a List again
+# and again while six Looks read it. Shows each answer on a line.
+HOSTILE = r"""
+import gzip, sys
+with gzip.open(sys.argv[1], "wb", 1) as f:
+    f.write(f'<components><component><bundle type="flatpak">{sys.argv[2]}</bundle><name>'.encode())
+    for _ in range(200):
+        f.write(b"a" * (1 << 20))
+    f.write(b"</name></component></components>")
+"""
+# Run by the rules' unit in the place of its program (`FILE`): what each call
+# that changes a file without opening it says there, and two that reach what
+# is shared with the person's other programs. `ask SOCKET` shows its answer.
+CHANGES = r"""
+import ctypes, errno, json, os, platform, socket, sys
+if sys.argv[1] == "ask":
+    s, said = socket.socket(socket.AF_UNIX), b""
+    s.connect(sys.argv[2])
+    while piece := s.recv(65536):
+        said += piece
+    sys.exit(print(said.decode()))
+path = sys.argv[1]
+name, c, here = path.encode(), ctypes.CDLL(None, use_errno=True), -100
+fd = os.open(path, os.O_RDONLY)
+keyctl = {"x86_64": 250, "aarch64": 219}[platform.machine()]
+calls = {
+    "chmod": lambda: c.chmod(name, 0o640), "fchmod": lambda: c.fchmod(fd, 0o640), "fchmodat": lambda: c.fchmodat(here, name, 0o640, 0),
+    "fchmodat2": lambda: c.syscall(452, here, name, 0o640, 0), "chown": lambda: c.chown(name, os.getuid(), -1),
+    "utimensat": lambda: c.utimensat(here, name, None, 0), "futimens": lambda: c.futimens(fd, None),
+    "setxattr": lambda: c.setxattr(name, b"user.a", b"x", 1, 0), "removexattr": lambda: c.removexattr(name, b"user.a"),
+    "lsetxattr": lambda: c.lsetxattr(name, b"user.a", b"x", 1, 0), "lremovexattr": lambda: c.lremovexattr(name, b"user.a"),
+    "fsetxattr": lambda: c.fsetxattr(fd, b"user.a", b"x", 1, 0), "fremovexattr": lambda: c.fremovexattr(fd, b"user.a"),
+    "setxattrat": lambda: c.syscall(463, here, name, 0, b"user.a", None, 0), "removexattrat": lambda: c.syscall(466, here, name, 0, b"user.a"),
+    "file_setattr": lambda: c.syscall(469, here, name, None, 0, 0),
+    "shmget": lambda: c.shmctl(c.shmget(0, 4096, 0o1600), 0, None), "keyctl": lambda: c.syscall(keyctl, 0, -4, 0),
+}
+said = {}
+for call, do in calls.items():
+    ctypes.set_errno(0)
+    said[call] = "done" if do() >= 0 else errno.errorcode.get(ctypes.get_errno(), "?")
+os.write(0, json.dumps(said).encode())
+"""
+# Kills the service six times, and each time calls it; the same with the
+# rules' unit, which is killed while it waits for a question. Then 300
+# connections at once to the rules' socket, far past its places.
+KILLED = r"""
+import json, socket, subprocess, sys, time
+def connect(path):
+    s = socket.socket(socket.AF_UNIX); s.settimeout(30); s.connect(path)
+    return s
+def ask(path, message):
+    said = b""
+    try:
+        s = connect(path); s.sendall(message + b"\0")
+        while piece := s.recv(65536):
+            said += piece
+    except OSError as e:
+        said = said or str(e).encode()
+    return said[:12].decode()
+def kill(units):
+    subprocess.run(["systemctl", "--user", "kill", "-s", "KILL", units], check=True)
+apps, rules = sys.argv[1:]
+call, question = b'{"method":"io.rouge.Apps.List"}', b'{"id":"org.example.X","metadata":""}'
+said, start = {"apps": [], "rules": []}, time.time()
+for _ in range(6):
+    kill("rouge-apps.service"); said["apps"].append(ask(apps, call))
+said["seconds"] = round(time.time() - start, 1)
+for _ in range(6):
+    waits = connect(rules); time.sleep(0.2)
+    kill("rouge-apps-rules@*.service"); said["rules"].append(ask(rules, question))
+many = [connect(rules) for _ in range(300)]
+for s in many:
+    s.close()
+for _ in range(20):
+    said["after 300"] = ask(rules, question)
+    if said["after 300"].startswith('{"Ok"'):
+        break
+    time.sleep(0.5)
+print(json.dumps(said))
+"""
+# How long the rules' unit takes for an app that asks for as much as the most
+# demanding of Flathub's 4,224 does (43 things, December 2026), and for one at
+# the service's limit.
+TIMES = r"""
+import json, socket, sys, time
+names = "".join(f"org.example.N{i}={'own' if i % 2 else 'talk'}\n" for i in range(34))
+cases = {"asks for 43": "shared=ipc;network;\nsockets=fallback-x11;wayland;\ndevices=dri;\nfilesystems=xdg-run/a:ro;xdg-config/b:ro;~/.c:create;\n\n"
+                        "[Session Bus Policy]\n" + names + "\n[System Bus Policy]\norg.freedesktop.NetworkManager=talk\n",
+         "asks for 500": "shared=network;\nfilesystems=" + "".join(f"/x/{i};" for i in range(499)) + "\n"}
+for name, asks in cases.items():
+    took = []
+    for _ in range(5):
+        s, rest, start = socket.socket(socket.AF_UNIX), b"", time.time()
+        s.connect(sys.argv[1]); s.sendall(json.dumps({"id": "org.example.X", "metadata": "[Context]\n" + asks}).encode() + b"\0")
+        while piece := s.recv(65536):
+            rest += piece
+        took.append(round((time.time() - start) * 1000))
+    said = json.loads(rest.rstrip(b"\0") or "null")
+    said = {k: len(v) for k, v in said["Ok"].items()} if said and "Ok" in said else said
+    print(f"{name}: {sorted(took)} ms, {len(rest)} bytes, {said}")
+"""
+# Connects to the rules' socket, asks nothing, and shows who waits for it.
+WAITS = r"""
+import socket, subprocess, sys, time
+s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); time.sleep(1)
+found = subprocess.run(["pgrep", "-f", "^/usr/libexec/rouge-apps/rouge-apps --rules"], capture_output=True, text=True).stdout.split()
+print(len(found), "process"); print(open(f"/proc/{found[0]}/status").read())
+"""
+# A runtime whose translations are an extension of their own, and an app on
+# it, added to the test's repository; and two apps past the service's limits:
+# one asks for 501 folders, the other brings 70 KB of settings.
+WORDS = r"""
+dir=$1 repo=$2/repo arch=$(flatpak --default-arch) r=org.rouge.Test.WordsRt
+sign=(--gpg-sign="$(gpg --homedir "$2/gnupg" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')" --gpg-homedir="$2/gnupg")
+put() { # ID METADATA BRANCH OPTIONS...
+  mkdir -p "$dir/$1/files" "$dir/$1/export"; head -c 100000 /dev/urandom > "$dir/$1/files/data"; printf "$2" > "$dir/$1/metadata"
+  flatpak build-export "${@:4}" "${sign[@]}" "$repo" "$dir/$1" "$3" >/dev/null
+}
+put $r "[Runtime]\nname=$r\nruntime=$r/$arch/1\nsdk=$r/$arch/1\n\n[Extension $r.Locale]\ndirectory=share/locale\nversion=1\nlocale-subset=true\n" 1 --runtime --files=files
+put $r.Locale "[Runtime]\nname=$r.Locale\n\n[ExtensionOf]\nref=runtime/$r/$arch/1\n" 1 --runtime --files=files
+put org.rouge.Test.Words "[Application]\nname=org.rouge.Test.Words\nruntime=$r/$arch/1\nsdk=$r/$arch/1\ncommand=x\n" stable
+p=org.rouge.Test.Platform/$arch/1 many="" big=$(printf '%070000d' 0)
+for ((i = 0; i < 501; i++)); do many+="~/user/$i;"; done
+put $3 "[Application]\nname=$3\nruntime=$p\nsdk=$p\ncommand=x\n\n[Context]\nfilesystems=$many\n" stable
+put $4 "[Application]\nname=$4\nruntime=$p\nsdk=$p\ncommand=x\n\n[Environment]\nBIG=$big\n" stable
+flatpak build-update-repo "${sign[@]}" "$repo" >/dev/null
+chmod -R a+rX "$repo"
+"""
+checks, evidence = {}, []
+
+
+def note(name, ok, seen):
+    checks[name] = bool(ok)
+    evidence.append(f"--- {name}: {'ok' if ok else 'NOT AS IT MUST BE'}\n{str(seen)[-1500:]}")
+
+
+class Service:
+    def __init__(self, user):
+        self.user, self.uid = user, fg.uid_of(user)
+        self.folder = f"/run/user/{self.uid}/rouge-apps"
+        self.socket, self.rules = f"{self.folder}/apps", f"{self.folder}/rules"
+
+    def client(self, method, parameters=None, more=False, socket=None):
+        return f"python3 -I {WORK}/client.py {socket or self.socket} {method} '{json.dumps(parameters or {})}'" + (" more" if more else "")
+
+    def read(self, result):
+        try:
+            return json.loads(result[1].splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"answers": [], "seconds": 0, "raw": result}
+
+    def ask(self, method, parameters=None, more=False):
+        """A call of the person's own: every answer, and how long it took."""
+        return self.read(fg.as_user(self.user, self.client(method, parameters, more), timeout=180))
+
+    def one(self, method, parameters=None):
+        a = self.ask(method, parameters)["answers"]
+        return (a[0].get("parameters") or {}, a[0].get("error")) if len(a) == 1 else ({}, f"{len(a)} answers")
+
+    def show(self, what):
+        return fg.as_user(self.user, f"systemctl --user show -P {what} {UNIT}")[1].strip()
+
+    def restart(self):
+        """The refusals that are logged are the first and one in a hundred."""
+        fg.as_user(self.user, f"systemctl --user stop {UNIT}")
+        self.mark = time.time()
+
+    def logged(self, words, where=f"_SYSTEMD_USER_UNIT={UNIT}"):
+        for _ in range(20):
+            _, out = fg.sh(f"journalctl -q -o cat --since=@{int(self.mark)} _UID={self.uid} {where}")
+            if words in out:
+                return True, out
+            time.sleep(0.5)
+        return False, out
+
+
+def typed(gets, refused):
+    """What Flatpak prints of an app, as the service says it, but for `from`,
+    `asked` and `part`: written apart from the service's own reading."""
+    kinds = {"shared": "share", "sockets": "socket", "devices": "device", "features": "feature", "filesystems": "folder"}
+    buses = {"Session Bus Policy": "session_name", "System Bus Policy": "system_name"}
+
+    def read(text):
+        out, group = set(), ""
+        for line in text.splitlines():
+            key, sep, value = line.partition("=")
+            if line.startswith("["):
+                group = line.strip("[]")
+            elif sep and group in buses:
+                out.add((buses[group], key, value))
+            elif sep and group == "Context" and key in kinds:
+                for v in filter(None, value.split(";")):
+                    name, _, mode = v.partition(":") if key == "filesystems" else (v, "", "")
+                    level = {"": "write", "ro": "read", "create": "create"}[mode] if key == "filesystems" else None
+                    out.add((kinds[key], name, level))
+        return sorted(out, key=str)
+    return read(gets), read(refused)
+
+
+def said(permissions):
+    """The same three of each, out of the service's answer."""
+    def plain(entries):
+        return sorted(((e["what"]["kind"], e["what"]["name"], e["what"].get("level")) for e in entries), key=str)
+    return plain(permissions["gets"]), plain(permissions["refused"])
+
+
+def grant(app, line):
+    """Grants an app one thing, as root does; gives what takes it back."""
+    made = [d for d in (os.path.dirname(fg.CEIL_GRANTS), fg.CEIL_GRANTS) if not os.path.isdir(d)]
+    os.makedirs(fg.CEIL_GRANTS, exist_ok=True)
+    path = f"{fg.CEIL_GRANTS}/{app}"
+    with open(path, "w") as f:
+        f.write(f"rouge-flatpak-grant 1\n{line}\n")
+    os.chmod(path, 0o644)
+
+    def back():
+        os.unlink(path)
+        for d in reversed(made):
+            os.rmdir(d)
+    return back
+
+
+def refused(result):
+    """Told so, or closed with part of it or nothing said."""
+    a = result.get("answers")
+    return "raw" not in result and all(x.get("error") == "io.rouge.Apps.NotAllowed" or "closed" in x for x in a)
+
+
+def permissions(s, test):
+    """What an app gets here: the service's answer is what Flatpak prints,
+    under the image's own ceiling and under a strict one, before the install
+    and after it, and with a grant."""
+    user, share = s.user, f"{WORK}/share"
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "would-get.json")) as f:
+        examples = json.load(f)
+    apps = {name: f"org.rouge.Test.Ceil.{app}" for name, app in EXAMPLES.items()}
+    answers, unlike = {}, []
+
+    def compare(when):
+        """Every example, by the service and by Flatpak."""
+        look = when.startswith("before")
+        for name, app in apps.items():
+            method, field, command = (("Look", "permissions", f"flatpak remote-info --user {SOURCE}") if look
+                                      else ("Access", "access", "flatpak info --user"))
+            answer = s.one(method, {"id": app, **(test if look else {})})[0].get(field)
+            printed = [fg.as_user(user, f"{command} --show-{o} {app}") for o in ("permissions", "refused")]
+            answers[f"{when} {name}"] = answer
+            if any(rc for rc, _ in printed) or not answer or said(answer) != typed(*(text for _, text in printed)):
+                unlike.append((when, name, answer, printed))
+
+    compare("before, image")
+    fg.sh(f"mkdir -p {share} && cp -a {fg.CEIL_SHARE}/. {share}/")
+    with open(f"{share}/ceiling", "w") as f:
+        f.write(fg.CEIL_STRICT)
+    mounted = fg.sh(f"chmod 644 {share}/ceiling && mount --bind {share} {fg.CEIL_SHARE}")
+    s.restart()
+    compare("before, strict")
+    put = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {' '.join(apps.values())}", timeout=900)
+    compare("after, strict")
+    ungrant = grant(apps["part"], "device all")
+    compare("after, granted")
+    note("what the service says an app gets is what Flatpak prints", len(answers) == 16 and not unlike, unlike or answers)
+    want = {f"{when}, strict {name}": examples[f"{name}.at-install"] for when in ("before", "after") for name in apps}
+    want["after, granted part"] = examples["part.installed-with-grant"]
+    note("the examples are what it answers, word for word", len(want) == 9 and all(answers[k] == v for k, v in want.items()),
+         {k: (answers[k], v) for k, v in want.items() if answers[k] != v})
+
+    # Past the limits there is no answer, never a part of one.
+    many = s.one("Look", {"id": MANY, **test})[0], s.one("Look", {"id": BIG, **test})[0]
+    note("an app that asks for too much is told as such", all(
+        x.get("permissions_missing") == "too-many" and "permissions" not in x and x.get("can") == "yes" for x in many), many)
+
+    # The same question of the same program, in a unit like rouge-apps-rules
+    # and in one that is shut in as rouge-apps is: there no file is root's,
+    # so the rules cannot be read. This is why there are two units; if it ever
+    # answers, they can be one.
+    with open(f"{WORK}/rules.py", "w") as f:
+        f.write(RULES)
+    asked = {}
+    for how, options in (("open", ""), ("shut in", "-p ProtectSystem=strict")):
+        asked[how] = fg.as_user(user, f"systemd-run --user --pipe --wait -q -E FLATPAK_USER_DIR=/home/{user}/config/flatpak "
+                                      f"{options} python3 -I {WORK}/rules.py {apps['all']}")
+    got = {how: s.read(out) for how, out in asked.items()}
+    note("shut in like the service, the same program cannot read the rules", "Ok" in (got["open"].get("said") or {}) and got["open"].get("root") == 0
+         and got["shut in"].get("root") == 65534 and got["shut in"].get("said") == {"Err": "rules-not-readable"}, asked)
+
+    # A file of the person's that is not one of the rules is closed to it: the
+    # app's override, a link out of its folder, is followed by Flatpak's own
+    # program and not by the service. And while it waits for a question:
+    out_of = f"/home/{user}/user/as-override"
+    link = f"/home/{user}/config/flatpak/overrides/{apps['all']}"
+    fg.as_user(user, f"mkdir -p $(dirname {link}) && printf '[Context]\\nshared=!network;\\n' > {out_of} && ln -s {out_of} {link}")
+    followed = fg.as_user(user, f"flatpak info --user --show-permissions {apps['all']}")
+    closed = s.one("Access", {"id": apps["all"]})[0]
+    fg.as_user(user, f"rm {link} && cp {out_of} {link}")
+    read = s.one("Access", {"id": apps["all"]})[0].get("access") or {"gets": []}
+    fg.as_user(user, f"rm {link} {out_of}")
+    note("its rules' unit cannot open the person's other files", followed[0] == 0 and "network" not in followed[1]
+         and closed.get("access_missing") == "rules-not-readable" and "access" not in closed
+         and read["gets"] and "network" not in [g["what"]["name"] for g in read["gets"]], (followed, closed, read))
+    with open(f"{WORK}/waits.py", "w") as f:
+        f.write(WAITS)
+    waits = fg.as_user(user, f"python3 -I {WORK}/waits.py {s.rules}")
+    note("its rules' unit is hardened too, and one process", "NoNewPrivs:\t1" in waits[1] and "Seccomp:\t2" in waits[1] and "Threads:\t1" in waits[1]
+         and waits[1].startswith("1 process\n"), waits)
+
+    # Landlock does not look at a change of a file's mode, times or
+    # attributes: the unit's filter does. The unit itself runs the probe, and
+    # once more with nothing but its filter taken away.
+    with open(f"{WORK}/changes.py", "w") as f:
+        f.write(CHANGES)
+    drop, target = f"/run/user/{s.uid}/systemd/user/rouge-apps-rules@.service.d", f"/home/{user}/user/to-change"
+    fg.as_user(user, f"mkdir -p {drop}; echo mine > {target}")
+    changes, modes = {}, {}
+    for how, line in (("its filter", ""), ("no filter", "SystemCallFilter=\\n")):
+        out = fg.as_user(user, f"chmod 600 {target}; printf '[Service]\\n{line}ExecStart=\\nExecStart=/usr/bin/python3 -I {WORK}/changes.py {target}\\n' > {drop}/probe.conf; "
+                               f"systemctl --user daemon-reload; python3 -I {WORK}/changes.py ask {s.rules}")
+        changes[how] = s.read(out)
+        modes[how] = fg.sh(f"stat -c %a {target}")[1]
+    fg.as_user(user, f"rm {drop}/probe.conf {target}; rmdir --ignore-fail-on-non-empty {drop}; systemctl --user daemon-reload")
+    known = fg.sh("systemd-analyze --no-pager syscall-filter @file-system")[1].split()
+    allowed = fg.as_user(user, "systemctl --user show -P SystemCallFilter rouge-apps-rules@probe.service")[1].split()
+    missed = [n for n in known if n in allowed and re.search("chmod|chown|utime|setattr|setxattr|removexattr", n)]
+    note("its rules' unit cannot change a file by its name", len(changes["its filter"]) == 18 and set(changes["its filter"].values()) == {"EPERM"}
+         and len(changes["no filter"]) == 18 and "EPERM" not in changes["no filter"].values() and changes["no filter"]["chmod"] == "done"
+         and modes == {"its filter": "600", "no filter": "640"} and "openat" in allowed and "chmod" in known and not missed, (changes, modes, missed, len(allowed)))
+
+    with open(f"{WORK}/times.py", "w") as f:
+        f.write(TIMES)
+    evidence.append("--- how long its rules' unit takes (recorded, not judged)\n" + fg.as_user(user, f"python3 -I {WORK}/times.py {s.rules}", timeout=180)[1])
+
+    # Rules that cannot be read are this computer's fault, not the app's.
+    broken = {}
+    for how, command in (("broken", f"echo nonsense >> {share}/ceiling"), ("missing", f"rm {share}/ceiling")):
+        fg.sh(command)
+        broken[how] = (s.one("Look", {"id": apps["all"], **test})[0], s.one("Access", {"id": apps["all"]})[0])
+    note("with no rules to read, it does not say that all is refused", all(
+        look.get("permissions_missing") == access.get("access_missing") == "rules-not-readable" and "permissions" not in look and "access" not in access
+        for look, access in broken.values()), broken)
+
+    ungrant()
+    evidence.append("--- the ceiling as it was\n" + str([mounted, put, fg.sh(f"umount {fg.CEIL_SHARE}"), fg.as_user(
+        user, f"flatpak uninstall --user -y --noninteractive --delete-data {' '.join(apps.values())}")]))
+    s.restart()
+
+
+def run(user):
+    s = Service(user)
+    os.makedirs(WORK, exist_ok=True)
+    with open(f"{WORK}/client.py", "w") as f:
+        f.write(CLIENT)
+    home = f"/home/{user}"
+
+    # Its socket is the person's alone, and starts it.
+    modes = fg.sh(f"stat -c '%U %a %F' {s.folder} {s.socket} {s.rules}")
+    note("the sockets are the person's alone", modes[1].splitlines() == [f"{user} 700 directory"] + [f"{user} 600 socket"] * 2, modes)
+    before = s.show("ActiveState")
+    first = s.one("List")
+    note("the first call starts it", before == "inactive" and s.show("ActiveState") == "active" and first[1] is None, (before, first))
+    sources = {x["name"]: x for x in first[0].get("sources", [])}
+    note("List names the image's sources", sources.get("flathub", {}).get("state") == "on"
+         and sources["flathub"].get("catalogue_missing") == "never-fetched" and first[0].get("shared_disk") == 0, first)
+
+    # What it sees of the person's: Flatpak's folder, which it may write, and
+    # the one that names the open apps.
+    pid = s.show("MainPID")
+    with open(f"/proc/{pid}/status") as f:
+        status = dict(line.rstrip("\n").split(":\t", 1) for line in f if ":\t" in line)
+    with open(f"/proc/{pid}/mountinfo") as f:
+        mounts = {x.split()[4]: x.split()[5].split(",") for x in f}
+
+    def writable(path):
+        while path not in mounts:
+            path = os.path.dirname(path)
+        return "rw" in mounts[path]
+    can = {p: writable(p) for p in (f"{home}/config/flatpak", home, f"/run/user/{s.uid}/.flatpak", "/etc", "/usr")}
+    sees = {p: os.listdir(f"/proc/{pid}/root{p}") for p in ("/home", home, f"{home}/config", f"/run/user/{s.uid}")}
+    note("it runs hardened, and can write in Flatpak's folder only",
+         status.get("NoNewPrivs") == "1" and status.get("Seccomp") == "2" and can.pop(f"{home}/config/flatpak") and not any(can.values()),
+         (status.get("NoNewPrivs"), status.get("Seccomp"), can))
+    with open(f"/proc/{pid}/environ") as f:
+        env = dict(x.split("=", 1) for x in f.read().split("\0") if "=" in x)
+    note("it has the image's language", env.get("LANG", "").startswith("en_US"), env.get("LANG"))
+    note("it sees nothing else of the person's", [sorted(x) for x in sees.values()] == [[user], ["config"], ["flatpak"], [".flatpak", "rouge-apps"]], sees)
+
+    # Root's own manager has no person's folder: the socket is left out, and
+    # that is no failure.
+    fg.sh("systemctl start user@0.service")
+    m = "systemctl --user -M root@.host"
+    shown = fg.sh(f"{m} show -P ActiveState -P ConditionResult -P Result rouge-apps.socket; {m} show -P Wants default.target | tr ' ' '\\n' | grep -x rouge-apps.socket; "
+                  f"ls -d /run/user/0/rouge-apps; {m} --failed --plain --no-legend list-units 'rouge-apps*'")
+    note("a manager with no person's folder has no socket, and nothing failed",
+         shown[1].splitlines() == ["inactive", "no", "success", "rouge-apps.socket", "ls: cannot access '/run/user/0/rouge-apps': No such file or directory"], shown)
+
+    # A source of the test's: named by the image (in its place), and there in
+    # the account with its checks on.
+    fg.sh(f"mkdir -p {WORK}/remotes && cp {REMOTES}/*.flatpakrepo {WORK}/remotes/")
+    with open(f"{WORK}/remotes/{SOURCE}.flatpakrepo", "w") as f:
+        f.write("[Flatpak Repo]\nTitle=The test\n")
+    web = fg.sh(f"systemd-run --unit=as-web python3 -m http.server {PORT} --bind 127.0.0.1 -d {REPO}/repo && mount --bind {WORK}/remotes {REMOTES}")
+    s.restart()
+    added = fg.as_user(user, f"flatpak remote-add --user --gpg-import={REPO}/key.gpg {SOURCE} http://127.0.0.1:{PORT}/")
+    evidence.append(f"--- set up\n{web}\n{added}")
+    test = {"source": SOURCE}
+
+    look = s.one("Look", {"id": APP, **test})
+    note("Look says what an install would bring", look[1] is None and look[0].get("can") == "yes" and look[0].get("branch") == "stable" and len(look[0].get("commit", "")) == 64
+         and look[0].get("download", 0) > 0 and [b["id"] for b in look[0].get("brings", [])] == ["org.rouge.Test.Platform"]
+         and "permissions" in look[0] and "version" not in look[0] and look[0].get("version_missing") == "no-catalogue", look)
+    note("an unknown app is UnknownApp", s.one("Look", {"id": "org.rouge.Nothing", **test})[1] == "io.rouge.Apps.UnknownApp", "")
+    note("a source the image does not name is UnknownSource", s.one("Look", {"id": APP, "source": "elsewhere"})[1] == "io.rouge.Apps.UnknownSource", "")
+
+    # Translations: a runtime with its languages apart, as Flathub's are.
+    words = fg.sh(["bash", "-euc", WORDS, "words", f"{WORK}/words", REPO, MANY, BIG], timeout=120)
+    translated = s.one("Look", {"id": "org.rouge.Test.Words", **test})[0]
+    brings = {b["id"]: b.get("partial", False) for b in translated.get("brings", [])}
+    note("Look says that translations come in part", brings == {"org.rouge.Test.WordsRt": False, "org.rouge.Test.WordsRt.Locale": True}, (words, translated))
+
+    r = s.ask("Refresh", test, more=True)
+    steps = [a.get("parameters", {}).get("step") for a in r["answers"]]
+    note("Refresh fetches the catalogue, step by step", r["answers"] and r["answers"][-1] == {"parameters": {"step": "done", "changed": True}}
+         and all(a.get("continues") for a in r["answers"][:-1]) and set(steps[:-1]) <= {"waiting", "asking", "fetching"}, r)
+    path = {x["name"]: x for x in s.one("List")[0].get("sources", [])}.get(SOURCE, {}).get("catalogue", {}).get("path", "")
+    note("List says where the catalogue is", path.startswith(f"{home}/config/flatpak/appstream/") and os.path.exists(f"{path}/appstream.xml.gz"), path)
+
+    # The source falls silent in a refresh, and the service is killed in it:
+    # nothing of it is left, and the next one finds the catalogue whole.
+    def workers():
+        return fg.sh(f"pgrep -u {user} -f '^/usr/libexec/rouge-apps/'")[1].split()
+    fg.sh("systemctl kill -s STOP as-web")
+    fg.as_user(user, f"systemd-run --user --quiet --unit=as-refresh {s.client('Refresh', test)}")
+    time.sleep(3)
+    during, main = workers(), s.show("MainPID")
+    fg.sh(f"kill -9 {main}")
+    time.sleep(3)
+    left = [p for p in workers() if p in during]
+    fg.sh("systemctl kill -s CONT as-web")
+    after = {x["name"]: x for x in s.one("List")[0].get("sources", [])}.get(SOURCE, {}).get("catalogue", {}).get("path", "")
+    again = s.one("Refresh", test)
+    note("the service killed in a refresh leaves no process and the catalogue whole", main in during and len(during) == 2 and not left
+         and after == path and os.path.exists(f"{after}/appstream.xml.gz") and again == ({"step": "done", "changed": False}, None),
+         (during, main, left, after, again))
+
+    # A hostile catalogue costs its own app its name, and nobody else a call.
+    with open(f"{WORK}/hostile.py", "w") as f:
+        f.write(HOSTILE)
+    file, main = f"{path}/appstream.xml.gz", s.show("MainPID")
+    hostile = fg.as_user(user, f"mv {file} {file}.whole; python3 -I {WORK}/hostile.py {file} app/{APP}/$(flatpak --default-arch)/stable; stat -c %s {file}; t=$(mktemp -d); "
+                               f"for i in 1 2 3 4 5 6; do {s.client('Look', {'id': APP, **test})} > $t/$i & done; "
+                               f"for i in 1 2 3 4 5 6 7 8; do {s.client('List')}; done; wait; cat $t/*; rm -r $t; mv {file}.whole {file}", timeout=300)
+    said_all = [json.loads(line)["answers"] for line in hostile[1].splitlines()[1:]]
+    lists, looks = said_all[:8], said_all[8:]
+    note("a hostile catalogue costs its app the name, and nobody a call", len(lists) == 8 and all("apps" in (a[0].get("parameters") or {}) for a in lists)
+         and len(looks) == 6 and all((a[0].get("parameters") or {}).get("name_missing") == "not-listed" for a in looks)
+         and s.show("MainPID") == main and s.show("OOMPolicy") == "continue", (hostile, main, s.show("MainPID"), s.show("Result")))
+
+    installed = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {APP}", timeout=900)
+    listed = s.one("List")[0]
+    app = {a["id"]: a for a in listed.get("apps", [])}.get(APP, {})
+    note("List has an app once it is installed", installed[0] == 0 and app.get("source") == SOURCE and app.get("place") == "account"
+         and app.get("in_image") is False and app.get("update") is False and app.get("commit") == look[0].get("commit")
+         and listed.get("shared_disk", 0) > 0, listed)
+    # The runtime has bash and no sleep: it waits for a line that never comes.
+    fg.as_user(user, f"systemd-run --user --quiet --unit=as-open sh -c \"sleep 600 | flatpak run --command=bash {APP} -c 'read x'\"")
+    for _ in range(20):
+        opened = {a["id"]: a.get("running") for a in s.one("List")[0].get("apps", [])}
+        if opened.get(APP):
+            break
+        time.sleep(0.5)
+    closed = fg.as_user(user, f"flatpak kill {APP}; systemctl --user stop as-open; sleep 1")
+    after = {a["id"]: a.get("running") for a in s.one("List")[0].get("apps", [])}
+    note("List says whether an app is open", app.get("running") is False and opened.get(APP) is True and after.get(APP) is False, (opened, closed, after))
+    note("Look knows it is installed", s.one("Look", {"id": APP, **test})[0].get("can") == "AlreadyInstalled", "")
+    access = s.one("Access", {"id": APP}), s.one("Access", {"id": OTHER})
+    note("Access answers for an installed app only", access[0][1] is None and "access" in access[0][0]
+         and {k: access[0][0].get(k) for k in ("id", "place", "source", "branch", "commit")}
+         == {"id": APP, "place": "account", "source": SOURCE, "branch": "stable", "commit": look[0].get("commit")}
+         and access[1][1] == "io.rouge.Apps.UnknownApp", access)
+    permissions(s, test)
+
+    # Flathub: a network with nothing behind it, then none at all.
+    out = {"id": "org.gnome.Maps", "source": "flathub"}
+    r = s.ask("Look", out)
+    note("a source that does not answer is SourceDown, in time", [a.get("error") for a in r["answers"]] == ["io.rouge.Apps.SourceDown"] and r["seconds"] < 31, r)
+    routes = fg.sh("ip -4 route show default; ip -6 route show default")
+    gone = fg.sh("while ip -4 route del default 2>/dev/null; do :; done; while ip -6 route del default 2>/dev/null; do :; done; ip -4 route show default; ip -6 route show default")
+    r = s.ask("Look", out)
+    note("no network is Offline", routes[1] != "" and gone[1] == "" and [a.get("error") for a in r["answers"]] == ["io.rouge.Apps.Offline"] and r["seconds"] < 31, (routes, gone, r))
+    for line in routes[1].splitlines():
+        fg.sh(f"ip {'-6' if ':' in line else '-4'} route replace {line}")
+
+    # Who may not call. Each on a service just started: the first refusal is
+    # logged.
+    s.restart()
+    r = s.read(fg.sh(s.client("List")))
+    # The unit has a user namespace of its own, where every account but its
+    # person's is "nobody": root is refused as no account at all.
+    log = s.logged("caller refused: the peer has no user ID")
+    note("root is refused", refused(r) and log[0], (r, log))
+    r = s.read(fg.sh(s.client("List", socket=s.rules)))
+    # It has no namespace of its own, and knows root for what it is.
+    log = s.logged("rules: uid 0 (root) refused", RULES_LOG)
+    note("its rules' unit refuses root", refused(r) and log[0], (r, log))
+
+    s.restart()
+    r = s.read(fg.as_user(user, f"systemd-run --user --scope --quiet --unit=app-flatpak-org.rouge.Fake-4242.scope {s.client('List')}"))
+    log = s.logged("in an app's scope and in no app's sandbox")
+    note("an app's scope with no sandbox is refused", refused(r) and log[0], (r, log))
+
+    s.restart()
+    box = ("bwrap --tmpfs / --ro-bind /usr /usr --ro-bind /etc /etc --ro-bind /run /run --symlink usr/bin /bin --symlink usr/lib /lib "
+           "--symlink usr/lib64 /lib64 --proc /proc --dev /dev --ro-bind-data 9 /.flatpak-info")
+    r = s.read(fg.as_user(user, f"echo '[Application]' | {box} {s.client('List')} 9<&0"))
+    log = s.logged("in an app's sandbox and in no app's scope")
+    note("a sandbox with no scope is refused", refused(r) and log[0], (r, log))
+
+    # A real app sees neither the sockets nor which apps are installed, the
+    # account's or the image's (T773); the same look outside a sandbox finds
+    # each of them, so no path here is wrong. Given the sockets' folder by
+    # root's grant, it is refused as itself.
+    entries = f"{home}/config/flatpak/exports/share/applications"
+    hidden = [s.socket, s.rules, f"{entries}/{APP}.desktop", entries, f"{home}/config/flatpak/app/{APP}", "/usr/share/applications/rouge-not-opened.desktop"]
+    probe = "for p in " + " ".join(hidden) + "; do [ -e $p ] && echo $p; done; echo end"
+    outside = fg.as_user(user, f"bash -c '{probe}'")
+    within = fg.as_user(user, f"flatpak run --command=bash {APP} -c '{probe}'")
+    note("an app sees neither the sockets nor the installed apps", outside[1].splitlines() == [*hidden, "end"] and within[1].splitlines() == ["end"],
+         (outside, within))
+    inside = "; ".join(f"[ -S {x} ] && echo seen; busctl --address=unix:path={x} status >/dev/null 2>&1; echo rc=$?" for x in (s.socket, s.rules))
+    ungrant = grant(APP, "filesystem xdg-run/rouge-apps")
+    s.restart()
+    given = fg.as_user(user, f"flatpak run --filesystem=xdg-run/rouge-apps --command=bash {APP} -c '{inside}'")
+    log = s.logged(f"uid {s.uid} (sandbox) refused")
+    rules_log = s.logged(f"rules: uid {s.uid} (sandbox) refused", RULES_LOG)
+    ungrant()
+    note("an app that was given it is refused", given[1].splitlines() == ["seen", "rc=1"] * 2 and log[0] and rules_log[0], (given, log, rules_log))
+    note("the person is still answered", s.one("List")[1] is None, "")
+
+    evidence.append(f"--- what it took (recorded, not judged)\nmemory now {s.show('MemoryCurrent')}, peak {s.show('MemoryPeak')}, tasks {s.show('TasksCurrent')}\n"
+                    + fg.sh(f"journalctl -q -o cat _UID={s.uid} _SYSTEMD_USER_UNIT={UNIT} | tail -40")[1])
+    with open(f"{WORK}/killed.py", "w") as f:
+        f.write(KILLED)
+    out = fg.as_user(user, f"python3 -I {WORK}/killed.py {s.socket} {s.rules}", timeout=180)
+    killed, sockets = s.read(out), fg.as_user(user, f"systemctl --user show -P ActiveState {UNIT.replace('.service', '.socket')} rouge-apps-rules.socket")[1].split()
+    note("killed six times in a row, each is there for the next call", killed.get("apps") == ['{"parameters'] * 6 and killed.get("rules") == ['{"Ok":{"gets'] * 6
+         and killed.get("after 300") == '{"Ok":{"gets' and sockets == ["active"] * 2, (out, sockets))
+    evidence.append("--- left as it was\n" + str([
+        fg.as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {APP}; flatpak uninstall --user -y --noninteractive --unused; "
+                         f"flatpak remote-delete --user --force {SOURCE}; systemctl --user stop {UNIT}"),
+        fg.sh(f"umount {REMOTES}; systemctl stop as-web")]))
+
+
+if __name__ == "__main__":
+    try:
+        run(sys.argv[1])
+    except Exception:  # noqa: BLE001 - a check not reached is a failure, with its reason
+        note("the test ran to its end", False, traceback.format_exc())
+    # There is room for a part of it: what failed first, then what is only
+    # recorded, then the rest.
+    evidence.sort(key=lambda e: (": NOT AS IT MUST BE" not in e.split("\n")[0], e.split("\n")[0].endswith(": ok")))
+    print(json.dumps({"checks": checks, "evidence": "\n".join(evidence)[:14000]}))

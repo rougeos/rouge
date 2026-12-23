@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_popup_exit_v1">
+  <copyright>SPDX-License-Identifier: MIT</copyright>
+
+  <interface name="rouge_popup_exit_manager_v1" version="1">
+    <description summary="how a popup leaves once it has gone">
+      Offered to every client but an app in a sandbox, whose popups go at once.
+      A popup that is destroyed is off the screen in the next frame. A client
+      that asks here has the compositor show its last picture for a moment more,
+      leaving by the desktop's standard exit.
+
+      Only the picture stays. The popup itself is gone as ever: its grab has
+      ended, and the next press and the next key go where they would without
+      this. So a client destroys its popup at once, and never keeps one for the
+      time of an animation.
+
+      How long it takes, on what curve and to what size are the compositor's,
+      the same for every client: nothing here names them.
+
+      What a hostile client can do with it, and what it gets:
+      - Keep a picture on the screen after its popup: for a fixed part of a
+        second, in its own window's place in the order, where a popup of its own
+        was on the screen, and showing what that popup last had. It moves with
+        the window and goes with it.
+      - Make the compositor draw and hold pictures: in any quarter of a second
+        at most 16, and together at most one output's worth of pixels, whatever
+        becomes of its windows. A popup past that goes at once.
+    </description>
+    <enum name="error">
+      <entry name="bad_exit" value="0" summary="an exit that is not in the enum"/>
+    </enum>
+    <enum name="exit">
+      <entry name="none" value="0" summary="it goes at once (the default)"/>
+      <entry name="standard" value="1" summary="it fades as it shrinks a little, about its middle"/>
+      <entry name="fade" value="2" summary="it fades in place, for a person who asked for less motion"/>
+    </enum>
+    <request name="destroy" type="destructor">
+      <description summary="the manager goes; what was asked stays asked"/>
+    </request>
+    <request name="set_exit">
+      <description summary="how this surface's popup leaves">
+        What was asked last holds when the popup goes: when its xdg_popup is
+        destroyed, or before that when the compositor dismisses it (popup_done).
+        It applies at once, not with a commit, and may be asked at any time in
+        the surface's life. A client asks for it when it opens the popup, since
+        one may be dismissed at any time, and takes it back (none) before a
+        close that must show nothing in between: a menu that another replaces.
+
+        It is for an xdg_popup whose root is an xdg_toplevel. On any other
+        surface it is kept and does nothing in this version.
+
+        The popup goes at once all the same when there is nothing to show: the
+        last frame did not have it, its window is gone, or its picture is past
+        the bounds above.
+      </description>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="exit" type="uint" enum="exit"/>
+    </request>
+  </interface>
+</protocol>
