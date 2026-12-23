@@ -13,7 +13,7 @@ import { Text } from "./text.tsx";
 
 interface PairProps {
   readonly name: string;
-  readonly layout: "column" | "row" | "placed" | "least" | "most" | "bordered" | "wrapped" | "shaped";
+  readonly layout: "column" | "row" | "placed" | "least" | "most" | "bordered" | "wrapped" | "shaped" | "floating" | "squeezed";
   /** The box's content, its ids starting with `id`. */
   readonly children: (id: string) => ReactNode;
 }
@@ -46,6 +46,13 @@ const Plate = tiwi.view`
   w-[340px]
   overflow-hidden
   bg-[#808080]
+
+  ${{
+    layout: {
+      floating: "h-[220px]",
+      squeezed: "h-[180px]",
+    },
+  }}
 `;
 
 const Box = tiwi.view`
@@ -111,6 +118,22 @@ const Box = tiwi.view`
         w-full
         aspect-video
       `,
+      floating: `
+        absolute
+        start-[60px]
+        top-[60px]
+        flex
+        flex-col
+        w-[180px]
+        p-2
+      `,
+      squeezed: `
+        flex
+        flex-col
+        shrink
+        gap-2
+        w-[180px]
+      `,
     },
   }}
 `;
@@ -165,11 +188,12 @@ const EndCorner = tiwi.view`
 
 const ClippedPair: FC<PairProps> = props => {
   const { name, layout, children } = props;
+  const plate = layout === "floating" || layout === "squeezed" ? layout : undefined;
 
   return (
     <Pair>
-      <Plate testID={`${name}-cast-plate`}><Box $shadow $layout={layout} testID={`${name}-cast`}>{children(`${name}-cast`)}</Box></Plate>
-      <Plate testID={`${name}-plain-plate`}><Box $layout={layout} testID={`${name}-plain`}>{children(`${name}-plain`)}</Box></Plate>
+      <Plate $layout={plate} testID={`${name}-cast-plate`}><Box $shadow $layout={layout} testID={`${name}-cast`}>{children(`${name}-cast`)}</Box></Plate>
+      <Plate $layout={plate} testID={`${name}-plain-plate`}><Box $layout={layout} testID={`${name}-plain`}>{children(`${name}-plain`)}</Box></Plate>
     </Pair>
   );
 };
@@ -184,5 +208,7 @@ export const ClippedShadow = entry("Shadows: on boxes that clip their content", 
     <ClippedPair name="bordered" layout="bordered">{id => <><Red $size="whole" testID={`${id}-1`} /><EndCorner testID={`${id}-2`} /></>}</ClippedPair>
     <ClippedPair name="wrapped" layout="wrapped">{id => [1, 2, 3].map(i => <Red key={i} $size="small" testID={`${id}-${i}`} />)}</ClippedPair>
     <ClippedPair name="shaped" layout="shaped">{id => <Red $size="half" testID={`${id}-1`} />}</ClippedPair>
+    <ClippedPair name="floating" layout="floating">{id => <><Red $size="small" testID={`${id}-1`} /><Text testID={`${id}-2`}>As high as these lines, which wrap at its width</Text></>}</ClippedPair>
+    <ClippedPair name="squeezed" layout="squeezed">{id => [1, 2, 3].map(i => <Red key={i} $size="small" testID={`${id}-${i}`} />)}</ClippedPair>
   </Pairs>
 ), { group: "Lab/Fixtures", size: "content" });
