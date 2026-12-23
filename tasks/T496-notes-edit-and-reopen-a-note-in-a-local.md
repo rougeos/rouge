@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t496
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T18:43Z
+updated: 2026-12-23T18:48Z
 blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
 waiting: the owner
 parent: T118
@@ -83,3 +83,5 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T18:40Z T969 found a recovery failure with two mounted readers sharing one library. A write was rejected in one reader, then the other selected a different note. The first reader still showed the draft but could no longer save it.
   - Testing a separate SQLite connection and the single-reader case. The current design preview opens only one reader.
 - 2026-12-23T18:43Z A single Notes reader kept editing after a real SQLite lock cleared. With two readers sharing a connection, a selection change could leave the first draft stuck. A separate connection reached Save a Copy as intended. T970 covers recovery while the preview stays unchanged.
+- 2026-12-23T18:48Z T970 is reviewed and signed separately as 6dd77e8ca on 8874f63db. Include it when integrating Notes after the design round. The preview still points to the original branch.
+  - Both readers retained their text after recovery into a copy. The controller ignores repeated recovery and events from a closed editor. Unsaved text is lost on quit if the database still rejects writes.

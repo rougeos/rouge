@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:52Z
+updated: 2026-12-23T18:50Z
 blocked: The nonvisual trial is complete. Waiting for Apps and Kit to review folder-link activation and the T659 design before production work.
 parent: T659
 ---
@@ -38,3 +38,5 @@ Files currently knows that a row is a link. The row alone does not say what it p
   - The trial kept all links out of the selection. Confirm the production behavior once Kit reports what Table does for each activation.
 - 2026-12-23T17:49Z The table uses the dialog default button for Return. A screen reader press selects a row. The separate Open action is with Kit T947. Exclude disabled file links in the Files Select All command too, since its handler currently collects all row keys. T936 checks each row’s kind again at confirmation.
 - 2026-12-23T17:52Z Kit checked with an actual Linux assistive client. A press selects, a double press opens and Return invokes the default button. The named Open action and reporting disabled and selectable rows are Kit work. The Files pattern is unchanged.
+- 2026-12-23T18:50Z Kit T947 confirmed that a press selects and the accessible Open action selects then activates. Supply onOpen at the first render. Use the same rule for Return through the default button. A single folder link navigates, mixed links cannot confirm, and Files must omit disabled rows in its own Select All.
+  - The Linux check used the Kit example. The actual Files chooser and design review remain open.

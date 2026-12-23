@@ -5,8 +5,8 @@ status: in-progress
 owner: Apps measurement agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:43Z
-blocked: Waiting for Kit and OS on the interval check and controlled T853 workloads. The generated check cannot verify a signed-in image.
+updated: 2026-12-23T18:50Z
+blocked: OS has the comparison. Waiting for T853 and independent timing of the controlled workloads on the installed image.
 parent: T506
 ---
 
@@ -19,7 +19,7 @@ Only report counts, differences and timing. Keep app identities and private info
 ## Done when
 
 - [x] Show a known idle interval, two busy units of one app, a restart and a missing reading through the real controller. Determine whether a difference comes from the sampling interval or an incorrect calculation.
-- [ ] Give OS a bounded read-only check that works without a window or a new service. Exercise it with generated inputs first and record the comparison method. Identify any needed Kit or image support.
+- [x] Give OS a bounded read-only check that works without a window or a new service. Exercise it with generated inputs first and record the comparison method. Identify any needed Kit or image support.
 - [ ] Review the result with OS. Record the actual image readings when available. Keep installed window and account isolation checks in T853.
 
 ## Log
@@ -37,3 +37,13 @@ Only report counts, differences and timing. Keep app identities and private info
   - Asked OS and Kit how to bound a steady workload on the T853 image. Keep ambiguous intervals inconclusive. The 103 portable checks use generated inputs only.
 - 2026-12-23T18:25Z blocked: Waiting for Kit and OS on the interval check and controlled T853 workloads. The generated check cannot verify a signed-in image.
 - 2026-12-23T18:43Z Kit confirmed the memory fields and proposed a second clock during T853. Asked OS to capture usage_usec for the two units every 100 ms with a monotonic timestamp. Bound the possible CPU rates by readings on either side of each endpoint, accounting for multiple cores and restarted units.
+- 2026-12-23T18:45Z unblocked
+- 2026-12-23T18:45Z Preparing an independent monotonic reference for two generated app units and a bounded comparison before the OS handoff.
+- 2026-12-23T18:46Z The image already carries Node for the system apps. Using only its built-in readers and monotonic clock. Each CPU read is bracketed separately. A comparison needs independent bounds for both Kit endpoints. A receipt time alone cannot supply them. Memory observations can show nearby differences but cannot bound a changing gauge.
+- 2026-12-23T18:47Z The first bounded run sampled two generated units 28 times apiece at a nominal 100 ms. The synthetic observation of 2.3209 cores fit the 2.0888 to 2.5531 range. Adding two cores exceeded it by 1.7678. The memory comparison caught an extra 8192 bytes. Eleven missing, reset, stale or unalignable cases were inconclusive.
+- 2026-12-23T18:48Z Three bounded Linux arm64 runs each sampled 28 pairs. Largest delay 11.147 ms, longest single-unit read span 378 microseconds. Both known differences were detected each time. Truncated input and excessive duration were refused without exposing any text.
+  - The two standalone scripts and clock guidance are ready for Apps review. Each bracket must enclose the Kit timestamp and counter read. Process-relative timestamps need independent conversion to the reference clock. No installed agreement follows from public notification times.
+- 2026-12-23T18:48Z blocked: Awaiting Apps review before OS handoff. Image measurements and interval evidence remain with T853.
+- 2026-12-23T18:50Z Reviewed the standalone sampler, bounds and three generated traces. Sent the reference and comparison to OS for T853. CPU units must be aligned to the reference clock and include both the sample time and counter read. Neighboring memory readings cannot establish the exact value between samples.
+- 2026-12-23T18:50Z blocked: OS has the comparison. Waiting for T853 and independent timing of the controlled workloads on the installed image.
+- 2026-12-23T18:50Z checked: Give OS a bounded read-only check that works without a window or a new service. Exercise it with generated inputs first and record the comparison method. Identify any needed Kit or image support.

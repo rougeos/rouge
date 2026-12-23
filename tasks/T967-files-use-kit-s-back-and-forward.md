@@ -5,8 +5,8 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:43Z
-blocked: Waiting for the shared alternate shortcuts and Kit checks on both Linux targets.
+updated: 2026-12-23T18:45Z
+blocked: Waiting for the joint workflow with the shared shortcuts. Test the physical mouse separately with the installed app.
 parent: T117
 ---
 
@@ -32,3 +32,11 @@ Adopt the shared commands from T548 in the existing Files browser. Keep the same
 - 2026-12-23T18:34Z blocked: Waiting on joint checks and Kit’s integration of common alternate keys. Live mouse behavior in Files remains unverified.
 - 2026-12-23T18:43Z Verified that Kit included the reviewed patch at 887430210 in kit/base-d. Kit plans to add the alternate arrows once the shared commands pass their checks.
 - 2026-12-23T18:43Z blocked: Waiting for the shared alternate shortcuts and Kit checks on both Linux targets.
+- 2026-12-23T18:44Z The T548 alternate shortcuts are available on 1b68b3563 with our earlier Files change. Rechecking the two shared alternates on that tree. The existing Mod shortcuts remain.
+- 2026-12-23T18:44Z unblocked
+- 2026-12-23T18:44Z The Kit joint tree now includes both primary changes. Verifying the approved Alt arrow follow-up on that exact base.
+- 2026-12-23T18:45Z Signed 1703eb1dfd4a81ba6e86e74938124dadc4394c3d on joint 1b68b3563 after checking the exact approved hash. Only commands.ts changed. Committed diff matched byte for byte.
+  - Both headless keymaps, navigation callbacks, disabled history, toolbar, type check and build passed. The Mac test set passed 44 with four Linux-only skips. No push.
+- 2026-12-23T18:45Z blocked: Awaiting Kit joint checks and coordinator landing.
+- 2026-12-23T18:45Z Verified the signed commit 1703eb1df against the approved change. The two alternate arrow keys use Kit on Linux. The macOS bindings stay as before. Sent to Kit for the next joint run.
+- 2026-12-23T18:45Z blocked: Waiting for the joint workflow with the shared shortcuts. Test the physical mouse separately with the installed app.
