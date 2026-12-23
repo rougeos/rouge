@@ -29,6 +29,34 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
+  [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
+  `motion-appear enter-scale enter-delay-40`. For content that follows something else that moves.
+  - The renderer keeps the time, so it is not late when the app is busy. Use it where you mount
+    something from a timer so that it comes in a little later.
+  - The element takes its place at once, is not seen while it waits, and can take the focus.
+  - An exit has no delay, and `delay-*` is still an error.
+
+- **Note. A table that is rendered again with nothing changed prepares no row again** (T734). Every
+  render of a `Table` went over all its rows, three times as a folder of Files opened. It now does so
+  only when `rows`, `rowKey`, `columns` or `isDisabled` is another object, or the selection or a
+  picture differs.
+  - Keep `rowKey`, `columns` and `isDisabled` outside the component, or in `useCallback` and
+    `useMemo`: written in the JSX they are new at each render.
+  - `selected` may be a new array each time: the same keys are the same selection. `picture` is read
+    at each render as before, so a picture that arrives shows though `columns` is the same.
+
+- **New. The picture of the song playing: `player.artwork` in `@rouge-kit/system`** (T677). Read with
+  `useSystemValue(player.artwork)`, beside `player.current`: 128 by 128 pixels as `decodedImage` takes
+  them, or `undefined`.
+  - `player.current` has a new field, `track`, the song's number. Show a picture only when its own
+    `track` is that one: it comes after the song.
+  - Watch it only where it is drawn: each new song then starts a program.
+  - The program that finds it is not in the image yet (T675): until it is, no song has a picture.
+    First it takes one that a player sends inside its message, and a file of a sandboxed app's own;
+    not a web address ([packages/system/README.md](../packages/system/README.md),
+    "`player.artwork`").
+
 - **New. A cell of a Table edited in its row: `edit`** (T754; `packages/components/src/table.tsx`,
   `TableEdit`). For a name changed where it stands, as Files' Rename:
 

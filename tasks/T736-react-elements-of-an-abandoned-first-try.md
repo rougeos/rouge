@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:27Z
+updated: 2026-12-23T12:16Z
 ---
 
 ## Goal
@@ -25,3 +25,16 @@ Not known yet: whether other abandoned renders (an interrupted transition, an er
 ## Log
 
 - 2026-12-23T11:27Z started
+- 2026-12-23T11:50Z The cause, counted before any repair (test/abandoned.test.mjs, 50 times each, a panel of 20 rows and a picture).
+  - React makes elements while it renders, and never tells the renderer when it gives a render up. We register each element and send it to the host as it is made, so it stays on both sides.
+  - Left after 50, here and in the host alike: a boundary that waits at its first showing 1,100; a transition that waits and is replaced 1,100; a transition interrupted by a press 1,100; an error that a boundary catches 2,250 (React tries twice).
+  - Pictures' bytes stay too: 49 to 98 of them.
+  - Plan: an element is made known only when React commits it, so what is given up was never sent. No timer.
+- 2026-12-23T12:09Z Repaired on kit/t736-abandoned-elements. An element is registered and sent when a commit first places it, or hides it; until then only React holds it. No timer.
+  - After 50 of each case nothing is left, here or in the host, and no picture's bytes; without the repair 1,100 to 2,250 elements stay per case.
+  - The collection at rest comes after a window in which a boundary waited (new case in release.test.mjs; it fails without the repair).
+  - What the host is told is the same: 1,200 random updates on the old and the new code gave the same tree at every step, and the same operations wherever nothing was given up.
+  - Cost: the commit takes 0.8 to 1.3 ms for 5,000 new elements, the whole update no longer than before (6.8 against 6.7 ms).
+  - forget.test.mjs waits for the count it expects, not 30 ms by the clock.
+  - Type check and the package's suite pass (88 of 88). A loaded series is running.
+- 2026-12-23T12:16Z Waiting since 12:09Z for the machine's slot for short jobs (build/locks/light): the loaded series is queued behind another agent's job. Everything else is done and pushed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:37Z
+updated: 2026-12-23T12:10Z
 ---
 
 ## Goal
@@ -47,3 +47,13 @@ It holds up the desktop's pin in the image (T704): the bar there is a first fram
   - It holds for CpuFirst::Only too (the coordinator agrees). So the checks that ask for the CPU painter on our compositor move from the software GPU to the painter: shape, material, held-bar, lifetime, compositor-gone and others; the run below says whether any result changes.
   - A new check, see-through-start: the first frame is not the GPU's, and at most 60 ms after an opaque window's.
   - One run is queued on the build machine: first frames of Files and a small app before and after (12 rounds), what in them needs the GPU, the handover counted in pixels, then those checks. For the handover alone, a switch that is not in the patch makes the software GPU count as a real one.
+- 2026-12-23T11:56Z First run on the build machine, the pin against the pin with the patch (median of 12 rounds each, mixed order, software drawing, our compositor, scale 1).
+  - First frame of Files: 125 ms before (116 to 137), 68 after (67 to 88). A small see-through app: 97 before (96 to 104), 35 after (34 to 45). An opaque one: 32.
+  - Nothing in Files' first frame needs the GPU: it stayed on the painter in every round, material included.
+  - The handover, with a test-only switch that counts the software GPU as a real one: 0 pixels different between the painter's last frame and the GPU's first in 9 of 9 rounds, and no change of the screen's picture after the switch.
+  - The new check fails without the patch and passes with it. Its margin of 60 ms is too wide and will be tightened.
+  - Open: with the patch, the part lifetime stops at its half under our compositor, where the app no longer answers after its window is closed. A second run looks at whether the patch does that.
+- 2026-12-23T12:10Z A fault with the patch, found by the part lifetime: an app that keeps running without its window dies (segmentation fault) when its see-through window is closed while the CPU painter draws it.
+  - 5 of 8 closes with the patch; none of 40 others (the pin without the patch in every painter setting, opaque windows, the GPU asked for by name).
+  - The patch must not be carried until this is explained and fixed. A job that catches the crash's backtrace is in the build machine's line.
+  - Not from the patch: the window's shadow comes one picture after the window, about 21 ms later, with and without it. Our shape is told after the first drawn frame and applies with the next one.

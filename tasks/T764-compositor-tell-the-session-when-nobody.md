@@ -5,7 +5,8 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:38Z
+updated: 2026-12-23T12:05Z
+waiting: the owner
 ---
 
 ## Goal
@@ -13,6 +14,22 @@ updated: 2026-12-23T11:38Z
 Our compositor tells no client when nobody has used the machine for a while. The automatic brightness (T601) needs it to dim the screen and the keyboard's light, and to bring them back at the first touch; the automatic lock and sleep will need the same.
 
 The compositor offers the standard protocol for it, ext-idle-notify-v1, to the session's own programs. How long a person has been away is private, so by default no app gets it (D184).
+
+## Choice
+
+May apps that are not ours keep the screen on?
+
+A video, a call or a slide show asks the system not to dim, lock or sleep while it runs. Until you answer, no app can.
+
+Your answer holds for every way an app has to ask for it.
+
+A closed lid, or choosing Sleep, always puts the machine to sleep, whatever you pick here.
+
+1. Yes, while the app's window can be seen. The menu bar shows which app does it, with a way to stop it. (my pick)
+2. Only after the person has said yes, once for each app.
+3. No, only Rouge's own apps. A video in another browser would dim.
+
+Lean: 1
 
 ## Done when
 
@@ -28,3 +45,32 @@ The compositor offers the standard protocol for it, ext-idle-notify-v1, to the s
 - 2026-12-23T11:38Z Read first, nothing written yet.
   - Keeping awake today: we offer zwp_idle_inhibit_manager_v1 to nobody, and ext-idle-notify-v1 to nobody. Neither name is in the compositor.
   - A finding for T601: kit-system is not a client of the compositor. Apps start it, so by T609's table it would be refused. The part that dims must be started by the compositor as one of the shell's pieces, which gives it the private connection the table asks for.
+- 2026-12-23T11:38Z The design, sent to the coordinator before any code.
+  - Offered: ext-idle-notify-v1 (version 2) and zwp_idle_inhibit_manager_v1, both to the shell's own pieces only, in globals.rs. No app gets either until the owner has answered.
+  - The notices are our own code, one file. The library's module does not fit: a keep-awake that starts when the machine is already idle sends 'resumed' at once, so it could light the screen in an empty room; the protocol says it must not. It also never sends 'resumed' to a program that has released its seat. For keeping awake, the library's module fits.
+  - Counts as use: every event of every device (keys, buttons, movement, scrolling, gestures, touch, pens), the lid opening, and the person coming back from another console. Keys the compositor keeps for itself (volume, console switch) count too: a person pressed them.
+  - Does not count: a held key's repeat, a device plugged in or out, the lid closing, a window moving under the pointer. No program can move the pointer today.
+  - Keeping awake counts only while the surface was on screen in the last frame. It holds, it never wakes. When it ends, each timeout starts from there.
+  - Timers: one for all requests. Input only writes down the time. The timer wakes at most once per timeout while someone types, and not at all once every program has been told.
+  - Sleep: the clock stands still while the machine sleeps, and waking tells programs nothing. The first input after it, the lid included, tells them. A machine that wakes with nobody there stays idle.
+  - Who keeps it awake is not in either protocol. The menu bar would get it on the shell's feed; that comes with the owner's answer.
+  - Checks: the rule in unit tests with a made-up clock; a headless step with short timeouts; a line for each kind of client (a piece, an app, a sandboxed app).
+  - Not known: whether the power button reaches the compositor as a key when it wakes the machine. If it does not, the screen stays dimmed until something is touched.
+- 2026-12-23T11:38Z blocked: Waiting for the coordinator's word on the design, before the code.
+- 2026-12-23T11:39Z What T601 needs, from mac-coordinator (message 5317): one timeout for the keyboard's light, 30 s by default, from 5 s to 3600 s, or none; to be told at once when someone is back; and whether anything keeps the machine awake, not which program.
+  - The protocol has all of it. It has two kinds of request: one that respects a keep-awake and one that looks at input alone. The keyboard's light can use the second, so that it goes out during a film; the screen the first. No extra signal is needed.
+  - Still asked: os-coordinator, for lock and sleep.
+- 2026-12-23T11:39Z What lock and sleep need, from os-coordinator (message 5319), and how the design has it:
+  - any timeout, from seconds to an hour, changed while it runs: a request is destroyed and made again. No length is fixed in the compositor.
+  - input alone, whatever keeps the machine awake: the protocol's second kind of request
+  - 'no input since the wake for N seconds' (D166): a new request made at the wake, since its time counts from then. The compositor does not have to notice the sleep.
+  - a wake is not a person: as designed, waking tells nobody anything
+  - which app keeps it awake, by its app id, and the process behind it: in neither protocol. For the shell's feed, later.
+  - For the owner's question: a closed lid always sleeps (D135), whatever the answer. That an app may hold off idle sleep is so far only spec 22's proposal (section 3), not a decision.
+- 2026-12-23T11:45Z asked: May apps that are not ours keep the screen on? A video, a call or a slide show asks the system not to dim, lock or sleep while it runs. Until you answer, no app can. Your answer holds for every way an app has to ask for it. A closed lid, or choosing Sleep, always puts the machine to sleep, whatever you pick here. (1: Yes, while the app's window can be seen. The menu bar shows which app does it, with a way to stop it. (my pick); 2: Only after the person has said yes, once for each app.; 3: No, only Rouge's own apps. A video in another browser would dim.)
+- 2026-12-23T11:45Z unblocked
+- 2026-12-23T11:45Z The coordinator accepted the design (message 5350): our own code for the notices, the library's module for keeping awake, both only for programs the compositor starts. The owner has been asked about other apps. Which app keeps the machine awake goes on the shell's feed later: a place is left for it, nothing is built.
+- 2026-12-23T11:52Z The code is written and pushed (d7f2d72fc on kit/t764-idle): src/idle.rs with its rule tested on a clock moved by hand, both globals for the shell's pieces only, the step nobody_there, and more lines in sandboxed. Not built yet: one job on the build machine is started, with three breaks made on purpose that the check must catch.
+- 2026-12-23T11:53Z Pushed 36c82bf30: the README, the upstream list's row, T586's owed line, and a fix found by reading (a lid's event was read through the wrong type and would not have built). The build machine's line has seven jobs; mine is 20261223-115340-6b10, last in it. The outside readers' prompt is ready (87 KB, masked) and is sent once the job has passed.
+- 2026-12-23T12:05Z The first job (20261223-115340-6b10) says passed and is not: the build stopped on one borrow error in src/idle.rs, and the older steps ran on a binary an earlier build had left. None of it counts.
+  - Fixed in a7d9ba2f3. The job now removes the old binary, stops when the build fails, and ends with a failure if any step fails or a break made on purpose is not caught. It runs as 20261223-120536-47dc.

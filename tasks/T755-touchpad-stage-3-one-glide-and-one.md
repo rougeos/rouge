@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:18Z
+updated: 2026-12-23T11:45Z
 ---
 
 ## Goal
@@ -37,3 +37,16 @@ The engine takes its input from one small type, so that our own reading of the t
   - The check had recognized Chromium by its program's path, which holds the app's name, not by a library. Chromium's engine is linked into the program, so there is no library to go by, and every Electron app names that program differently. What was recognized for Electron was not recorded.
   - So 'the toolkit is known from its libraries' holds for GTK, Qt and Firefox, and is not shown for Chromium and Electron, whose distance is the furthest off (12).
   - One remote job now lists what each program has mapped, with Electron's program renamed. It also tries what 7.4 left open: a glide ended by a key or by the pointer moving, one that runs out in GTK 3 and Electron, and GTK 3's factor at four window heights.
+- 2026-12-23T11:42Z Section 7.4 and the write-up are on kit/t479-toolkits (46f5114fa, [skip ci]), ready to land, with new measurements from the arm64 build machine. No product code yet: how a toolkit is known is proposed to the coordinator.
+  - Chromium and Electron map the engine's own data file (chrome_100_percent.pak), also with Electron's program renamed. So no app's name is needed. This corrects stage 2, whose check had matched Chromium's program by its path.
+  - Our glide ended by a key: with the stop at once every toolkit but Qt glides on by itself; with the stop after 300 ms none does (4 tries each).
+  - Ended by the pointer moving during those 300 ms: Chromium and Electron still glide (4 of 4), the others do not. Open for a mouse.
+  - A glide that runs out: GTK 3 and Electron add nothing to speak of (18 points at most).
+  - GTK 3's factor follows the height of what scrolls: 3.4, 5.0, 6.3 and 7.9 at 200, 350, 500 and 700 points.
+  - Not run on the remote machine: it had 14 GB free and a run needs 15.
+- 2026-12-23T11:45Z The coordinator said yes to how a toolkit is known, with conditions; the code starts on kit/t755-one-scroll.
+  - The files a client's process has mapped are read once, on a thread of its own, at its first window. That window's first configure waits 100 ms at most; a late answer means unknown for good. The mark is a file's name, never its folder.
+  - To show: what this costs the first window of our own apps against today, and one app in a sandbox whose files are under other paths. Beside the rule: an app can only lie about itself, and only its own scrolling changes.
+  - An unknown toolkit, and an app with both Qt libraries, stay exactly as today.
+  - GTK 3's factor by the window's height, held between the two ends measured (3.4 and 7.9).
+  - A glide ends as at a touch when the touchpad itself moves the pointer. For a mouse, endings are tried on Chromium first.
