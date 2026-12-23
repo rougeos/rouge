@@ -1,11 +1,11 @@
 ---
 id: T733
 title: React: a transition or a late Suspense boundary ends the app
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:48Z
+updated: 2026-12-23T13:01Z
 ---
 
 ## Goal
@@ -38,3 +38,8 @@ Nothing in the framework or in our apps uses either today. Both are ordinary Rea
 - 2026-12-23T11:07Z Pushed with T731 on kit/t731-chance-failures, head f92ac7dc, main merged in. The type check and the React package's whole suite pass (75 of 75). Each new test passed 200 of 200 under load.
 - 2026-12-23T12:47Z Waiting on the joint run 1223r, which holds this branch (f3407fec9). Nothing is left to do here before its result.
 - 2026-12-23T12:48Z Its verdict is the joint run 1223o: green on arm64, the x86_64 half is running. It lands with T731 when that is read.
+- 2026-12-23T13:01Z done
+
+## Result
+
+On main as 012c0c6a5: React's transitions, deferred values and late Suspense data work in our apps, and a test names every function React may call on our renderer, so that the next version shows a missing one at once. Green on arm64, x86_64 and macOS.

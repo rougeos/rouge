@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T12:27Z
+updated: 2026-12-23T13:01Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -406,3 +406,7 @@ Lean: 1
 - 2026-12-23T12:27Z From T291: once its adoption (kit/t291-adopt) is on main, an element with no spring class appears in 0.25 s and leaves in 0.2 s by default, an entrance's delay included.
   - Then motion-appear goes from the column's panel, and its content leaves in 0.2 s again. Nothing else of that element is animated: its size and place change only with the screen or a switch, and may land at once.
   - Not before: main's default is still 0.15 and 0.12 s.
+- 2026-12-23T13:01Z From the coordinator: the menu bar's Wi-Fi icon is in the icon set on main (dd8f95933, T676).
+  - At the next merge of main, the branch drops its copy of the Wi-Fi fan in barGlyphs.ts and takes the set's, in the bar and on the Wi-Fi tile.
+  - The battery glyph is not part of that change, so its copy stays for now.
+  - Planned as one merge with T291's adoption (the exit at 0.2 s), when that is on main.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:53Z
+updated: 2026-12-23T13:01Z
 ---
 
 ## Goal
@@ -49,3 +49,6 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
   - What T810 keeps for it: one number for each display, the mean of the whole picture, averaged in linear light and held as sRGB, the same for light and dark; the gradient's too. Drawing with it is T816's.
 - 2026-12-23T12:53Z started
 - 2026-12-23T12:53Z Started, brought forward for the tint, which the owner wants shipped (T612). In two parts, each landing by itself: first the gradient drawn by the compositor, with its mean color, and the background program gone; then a chosen picture through the painter and the picture helper.
+- 2026-12-23T13:01Z Part 1 is written, f0233ede9 on kit/t810-wallpaper, not built yet: src/wallpaper.rs (the gradient, its mean color, the renderer's one kept copy), the scene's lowest element in every pass, --wallpaper gradient|none, the control socket's wallpaper, a step of the check on both renderers at 1, 1.75 and the shrink way, the README.
+  - The check's other steps run with no wallpaper, so that one known color is behind their windows.
+  - The mean color worked out separately is #5f5064.

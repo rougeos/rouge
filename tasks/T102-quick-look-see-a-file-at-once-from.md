@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T12:30Z
+updated: 2026-12-23T13:00Z
 ---
 
 ## Goal
@@ -196,3 +196,16 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - On the joined code 270 Node tests pass and the type check is clean.
   - A fault found: with an app that answers late, a quick Down and Up leaves the app on the wrong row, and the next Down does nothing.
   - Reported to the coordinator and to T763's agent, with a suggested fix; nothing changed yet.
+- 2026-12-23T12:58Z The owner's words on the motion (T650, 12:56Z) read, and the Files agent answered; nothing changed here.
+  - By reading: the design branch still gives the panel a picture file's bytes, which are decoded only after the panel is mounted. Decoded pixels are drawn in the first frame.
+  - Closing: the framework's exit classes draw a removed panel until its exit ends, so the interface can stay as it is.
+  - Not checked anywhere yet: a picture in a leaving panel, and an exit on an overlay in a real window.
+  - The landing of this task does not wait for the new round.
+- 2026-12-23T12:59Z The coordinator's word on the new motion round (12:59Z), for after the owner says the motion is right:
+  - This task writes the waiting rule and two checks in a real window: a picture inside a leaving panel, and a first frame that is never empty.
+  - If the owner keeps a start smaller than 96%, this task adds the scale as a value of the panel, not as a new class.
+  - The first frame shows the picture or its thumbnail. Waiting at most 200 ms and then showing the icon is a proposal to feel, not settled.
+  - Until then nothing changes here.
+- 2026-12-23T13:00Z The Files agent's trial of the motion was looked at, in two still pictures from the canvas: the picture stays whole in the panel, opening and leaving.
+  - The preview runs an older framework, where the exit shrinks to 85%; on main it is 96%. The Files agent is asked to record both sizes with the owner's answer, so that what is approved is what lands.
+  - Not shown yet: the exit on an overlay in a real window.

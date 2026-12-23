@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:58Z
+updated: 2026-12-23T13:00Z
 parent: T508
 ---
 
@@ -93,3 +93,6 @@ The current service contract allows 4096 UTF-8 request bytes before a zero termi
   - changed on a waiting step: passed over, as any field that has no meaning there. It cannot reach the app: only a done step has hasChanged.
   - Refused means the result `unknown`, `unreadable`.
   - To keep the two readers the same, there should be one: I suggest that the Store drops its own and reads through appsService. If T508 finds a case that the shared reader gets wrong, send it to me and it goes into the package's tests.
+- 2026-12-23T13:00Z An empty text from the apps service now reads as none (`not-known`), as the types promise; found by T508's generated cases.
+  - The head is `ec81df9d1`, with `main` merged in. On the Mac: types clean, 19 tests of the calls and readers pass, one of them against the service's current interface file.
+  - Remote job `20261223-130017-6e4e` is in line on that head: the full-queue trial, and the package's tests on Linux. It replaces two queued jobs on older heads, stopped before they started. The landing waits for it.
