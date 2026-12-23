@@ -1,8 +1,8 @@
 # A window whose first size comes from its document
 
-**Status: a design note for T668, 2026-12-23.** Nothing of it is built. It is for the kit
-coordinator to rule on and for the apps side to agree with. Code waits until T590 (a window's first
-presentation waits for its first content) is on main.
+**Status: the design for T668, 2026-12-23.** The kit coordinator has ruled on it and the apps side
+agrees (section 9). Nothing of it is built: code waits until T590 (a window's first presentation
+waits for its first content) is on main.
 
 **How claims are marked.** **(R)** read in our code, on main or on T590's branch, and not run.
 **(P)** proposed here. **(C)** conjecture, to be tried when the code is written.
@@ -287,16 +287,20 @@ For the kit coordinator; nothing here shows in what an app writes. All of it was
 In order: the prop and the size on Linux with the fork's patch and the first checks; macOS;
 `useDisplayScale`; then T565's kept size and T681's early size as they land.
 
-## 9. Open
+## 9. Ruled, agreed and open
 
-For the kit coordinator:
+**Ruled by the kit coordinator** (2026-12-23):
 
-1. The name `initialContentSize`, and `--size` before it.
-2. `isProportional`, against the brief's lean (section 2).
-3. The 8 points at the edge of the room, told by the compositor to every app.
-4. `useDisplayScale` as part of T668, or a task of its own.
-5. The two requests to other tasks: T565 reports only sizes the person set; T681 gives the size
-   before the pixels.
+1. The name `initialContentSize`, with `--size` before it.
+2. `isProportional` is built: the owner allows space around a picture only at the minimum size, and
+   the app cannot compute it.
+3. The 8 points at the edge of the room are told to every app by the compositor, as its own commit.
+4. `useDisplayScale` is designed here, and built only if the owner's answer on T685 is screen
+   pixels. It is then its own commit in T668.
+5. T565 reports only sizes the person set. T681's early size is an optional step.
+6. The measured layout during T590's hold is tried first, since the rest leans on it. If it does not
+   work, that comes back for a ruling before any size is added up by hand.
+7. The fork's patch comes with a check that fails without it.
 
 **Agreed with the apps side** (2026-12-23):
 
@@ -306,6 +310,6 @@ For the kit coordinator:
 - With no size at 150 ms, the window opens at `kit.size` with its loading state, and the picture is
   then fitted with no visible resize.
 
-The owner's, already asked by the apps side in T685: a point or a screen pixel, a window for each
+**Open.** The owner's, already asked by the apps side in T685: a point or a screen pixel, a window for each
 document or one that is reused, and a PDF's first size. For a PDF kept at 920 × 620, Preview leaves
 the prop out and `kit.size` applies.
