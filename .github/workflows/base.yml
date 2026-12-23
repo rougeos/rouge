@@ -25,7 +25,7 @@ on:
   # its own name here, on that branch only. A push that changes only
   # Markdown under os/ starts no run (the pattern with `!`).
   push:
-    branches: [main]
+    branches: [main, base/ci-get-artifact]
     paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
@@ -154,6 +154,9 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Self-test of os/tools/ci-plan
       run: python3 -I os/tools/ci-plan self-test
+    # Every job that boots or lints an image fetches it with this one.
+    - name: Self-test of os/tools/ci-get-artifact
+      run: python3 -I os/tools/ci-get-artifact self-test
     # The version of this run's commit (D194, task T325): 1.<its committer
     # date in UTC>.<the commits reachable from it>, given to the jobs that
     # seal an image for publishing (the label bootc shows) and to the tag
@@ -1487,22 +1490,23 @@ jobs:
         command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: image-${{ matrix.arch }}
-        path: in
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: image-product-${{ matrix.arch }}
-        path: in
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+    - name: Fetch image-${{ matrix.arch }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact image-${{ matrix.arch }} in
+    - name: Fetch image-product-${{ matrix.arch }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact image-product-${{ matrix.arch }} in
+    - name: Fetch image-nvidia-${{ matrix.arch }}
       if: env.NVIDIA_IMAGE != ''
-      with:
-        name: image-nvidia-${{ matrix.arch }}
-        path: in
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact image-nvidia-${{ matrix.arch }} in
     # archives-ARCH.txt: each archive's sha256 and size, as the image job
     # wrote it.
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      timeout-minutes: 10
       with:
         name: report-image-${{ matrix.arch }}
         path: in/report
@@ -1510,6 +1514,7 @@ jobs:
     # (task T320).
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       if: matrix.arch == 'x86_64'
+      timeout-minutes: 10
       with:
         name: report-image-products-${{ matrix.arch }}
         path: in/report-products
@@ -2082,20 +2087,19 @@ jobs:
         { echo "## The dev image, commit $SHA"; echo; if [ "$PUBLISH" = true ]; then echo "Main: ghcr.io/rougeos/rouge-dev and the Release rouge-dev."; else echo "A rehearsal ($GITHUB_REF): a registry on this runner; nothing is published, the Release and the pruning are plans."; fi; echo; } > $S
     # The Release's files: the x86_64 disk as its job made it, the aarch64
     # one made again at a stronger level (dev.yml, release-aarch64).
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: dev-disk-x86_64
-        path: release
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: dev-release-aarch64
-        path: release
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+    - name: Fetch dev-disk-x86_64
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact dev-disk-x86_64 release
+    - name: Fetch dev-release-aarch64
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: os/tools/ci-get-artifact dev-release-aarch64 release
+    - name: Fetch dev-rehearsal-image-x86_64 and -aarch64
       if: env.PUBLISH != 'true'
-      with:
-        pattern: dev-rehearsal-image-*
-        path: image
-        merge-multiple: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: for a in x86_64 aarch64; do os/tools/ci-get-artifact dev-rehearsal-image-$a image; done
     - name: The images in the runner's registry (rehearsal)
       if: env.PUBLISH != 'true'
       run: |

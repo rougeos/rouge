@@ -54,12 +54,18 @@ FAILED, USAGE, MISSING = 1, 2, 3
 
 @dataclasses.dataclass
 class Rules:
+    # Measured on the TEST image, 3.5 GB, twice each (run 51363753618,
+    # x86_64): the ready-made step 112 and 140 s; this over 1 connection
+    # 147 s, over 4 38 and 26, over 8 19 and 19, over 16 18 and 18.
     connections: int = 8
     part: int = 64 << 20
     # A connection with no byte for this long is dead; its speed is judged
     # over the same time.
     silence: float = 30
-    # Bytes a second under which a connection is given up.
+    # Bytes a second under which a connection is given up. The slowest whole
+    # download that ended well made 7 MB/s; the two that cost a run (task
+    # T877) under 0.8. At the floor a part takes about as long as `silence`,
+    # so a slow connection never costs much more than that.
     floor: float = 2 * MB
     # The whole, unpacking included. The longest download seen over one
     # connection took 8 minutes (five runs, 2026-12-23); past twice that,
@@ -232,7 +238,7 @@ class Download:
                 except IndexError:
                     break
                 pause = self.rules.pause
-                while self.have[n] < self.length(n):
+                while self.have[n] < self.length(n) and not self.failed:
                     before = self.have[n]
                     try:
                         if address is None:
@@ -244,6 +250,8 @@ class Download:
                         if conn:
                             conn.close()
                         conn = None
+                        if self.failed:
+                            break
                         with self.changed:
                             self.again += 1
                             self.last_fault = reason(e)
@@ -353,6 +361,7 @@ def get(github, name, dest, run, rules):
     if not done:
         text = f"{name}: given up after {rules.limit / 60:.0f} minutes"
         if download:
+            download.failed = Stop("the limit has passed")  # Ends its threads.
             text += (f", with {sum(download.have):,} of {download.size:,} bytes and {download.again} parts started again; "
                      f"the last fault: {download.last_fault or 'none'}")
         raise Stop(text)
@@ -394,7 +403,9 @@ def self_test():
             self.lock = threading.Lock()
             self.over = threading.Event()
 
-    case = None
+    # Each under a path of its own: a thread that a failed case leaves behind
+    # never asks the next one's questions.
+    cases = []
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -411,11 +422,12 @@ def self_test():
             self.wfile.write(body)
 
         def do_GET(self):
-            c = case
+            number, _, self.path = self.path[1:].partition("/")
+            c = cases[int(number)]
             with contextlib.suppress(OSError):
-                self.blob(c) if self.path.startswith("/blob") else self.api(c)
+                self.blob(c) if self.path.startswith("blob") else self.api(c, number)
 
-        def api(self, c):
+        def api(self, c, number):
             with c.lock:
                 c.api_asked += 1
                 fault = c.api_fault(c.api_asked)
@@ -423,12 +435,12 @@ def self_test():
                 return self.answer(401)
             if fault:
                 return self.answer(fault)
-            if self.path == "/repos/o/r/actions/runs/7/artifacts?per_page=100&name=image":
+            if self.path == "repos/o/r/actions/runs/7/artifacts?per_page=100&name=image":
                 return self.answer(200, json.dumps({"artifacts": c.listed}).encode())
-            if self.path == "/repos/o/r/actions/artifacts/5/zip":
+            if self.path == "repos/o/r/actions/artifacts/5/zip":
                 with c.lock:
                     c.signed += 1
-                    return self.answer(302, Location=f"http://127.0.0.1:{self.server.server_port}/blob?sig={SIGNED}{c.signed}")
+                    return self.answer(302, Location=f"http://127.0.0.1:{self.server.server_port}/{number}/blob?sig={SIGNED}{c.signed}")
             self.answer(404)
 
         def blob(self, c):
@@ -469,8 +481,8 @@ def self_test():
     def expect(what, c, text=None, again=0, status=FAILED, limit=20, check=lambda dest: True):
         """`text` None: the artifact arrives whole, with `again` parts
         started again. Else the error's text, and DEST stays empty."""
-        nonlocal case, fails
-        case = c
+        nonlocal fails
+        cases.append(c)
         rules = Rules(connections=4, part=64 << 10, silence=0.4, floor=20_000, limit=limit, pause=0.05)
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as top:
@@ -478,7 +490,7 @@ def self_test():
             t0 = time.monotonic()
             try:
                 with contextlib.redirect_stdout(out):
-                    get(GitHub(f"http://127.0.0.1:{server.server_port}", "o/r", TOKEN, rules), "image", dest, 7, rules)
+                    get(GitHub(f"http://127.0.0.1:{server.server_port}/{len(cases) - 1}", "o/r", TOKEN, rules), "image", dest, 7, rules)
                 said, code = out.getvalue().strip().splitlines()[-1], 0
             except Stop as e:
                 said, code = str(e), e.status
