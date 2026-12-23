@@ -35,8 +35,10 @@ What is opaque (the window opens with alpha on our compositor, and says what is 
   shows a stale or dark pixel where it lands, and its rectangle is told with that frame.
 
 A window opened again: an app that runs without a window has its window closed and opened again,
-KEPT_CLOSES times in one process, and each window is shaped and blurred as the first (matched by
-its address alone, a new window was sometimes taken for the closed one, whose objects are dead).
+KEPT_CLOSES times in one process, and each window is shaped and blurred as the first. The backend
+matches its objects to the window by the surface's address and by the surface being alive, since an
+address may be used again; matched by address alone, this case passed too (12 closes), so it does
+not show that fault.
 
 Then the same app in the session's compositor, which has no such protocol: nothing is asked
 (`window`'s `material` is null) and the frame is the opaque form.
