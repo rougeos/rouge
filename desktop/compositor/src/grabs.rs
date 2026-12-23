@@ -7,9 +7,11 @@
 use std::cell::RefCell;
 
 use smithay::{
+    backend::input::{InputTime, KeyState, Keycode},
     desktop::Window,
     input::{
         Seat,
+        keyboard::{self, KeyboardGrab, KeyboardInnerHandle, ModifiersState},
         pointer::{
             AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
             GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
@@ -473,4 +475,33 @@ pub fn resize_commit(state: &mut Comp, surface: &WlSurface) {
     if moved {
         state.space.relocate_element(&window, loc);
     }
+}
+
+/// Test only (`test_keys_held`): a hold of the keyboard that is no menu's. The
+/// keys and the focus stay with the client that has them.
+pub struct HeldKeys(pub keyboard::GrabStartData<Comp>);
+
+impl KeyboardGrab<Comp> for HeldKeys {
+    fn input(
+        &mut self,
+        data: &mut Comp,
+        handle: &mut KeyboardInnerHandle<'_, Comp>,
+        keycode: Keycode,
+        state: KeyState,
+        modifiers: Option<ModifiersState>,
+        serial: Serial,
+        time: InputTime,
+    ) {
+        handle.input(data, keycode, state, modifiers, serial, time);
+    }
+    fn input_repeat(&mut self, data: &mut Comp, handle: &mut KeyboardInnerHandle<'_, Comp>, keycode: Keycode, serial: Serial, time: InputTime) {
+        handle.input_repeat(data, keycode, serial, time);
+    }
+    fn set_focus(&mut self, data: &mut Comp, handle: &mut KeyboardInnerHandle<'_, Comp>, focus: Option<WlSurface>, serial: Serial) {
+        handle.set_focus(data, focus, serial);
+    }
+    fn start_data(&self) -> &keyboard::GrabStartData<Comp> {
+        &self.0
+    }
+    fn unset(&mut self, _data: &mut Comp) {}
 }

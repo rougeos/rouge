@@ -29,6 +29,10 @@ interface SecretFieldProps {
   /** Seconds before the field opens again, while `check` is `locked`. */
   readonly wait: number;
   readonly isCapsLockOn?: boolean;
+  /** A quiet line in the message's place while there is nothing else to say ("Signed in"). */
+  readonly note?: string;
+  /** The note appears and leaves with a blur fade (once a person has been chosen: lockScreen.tsx). */
+  readonly isNoteFading?: boolean;
   /** At 1% (as good as not drawn) but focused: the screen at rest, where a key brings it. Not 0:
    *  the renderer leaves a field drawn at 0 out of the focus, and the key would go nowhere. */
   readonly isHidden?: boolean;
@@ -58,9 +62,14 @@ const FieldRow = tiwi(Row)`
   items-center
 `;
 
+// As wide as the field, its content centered: the line's box never moves when its content comes or
+// goes, so a leaving note fades where it stood (T310; a row as wide as its content re-centered
+// as the note left, and the leaving note, drawn in its row, slid with it).
 const Message = tiwi(Row)`
+  w-full
   h-5
   items-center
+  justify-center
   gap-1.5
   text-white
 `;
@@ -71,12 +80,27 @@ const MessageText = tiwi.text`
   text-white
 `;
 
+const Note = tiwi.text`
+  text-sm
+  text-white/70
+
+  ${{
+    fades: `
+      enter-fade
+      exit-fade
+      blur-fade
+      duration-300
+      ease-out
+    `,
+  }}
+`;
+
 //
 // Component.
 //
 
 export const SecretField: FC<SecretFieldProps> = props => {
-  const { name, value, check, wait, isCapsLockOn, isHidden, onChange, onSubmit, onCancel, onArrow } = props;
+  const { name, value, check, wait, isCapsLockOn, note, isNoteFading, isHidden, onChange, onSubmit, onCancel, onArrow } = props;
   // Closed while too many attempts wait out their time. Not while checking: a disabled field loses
   // the focus, and the keys would then go nowhere when the check comes back.
   const isClosed = check === "locked";
@@ -104,7 +128,7 @@ export const SecretField: FC<SecretFieldProps> = props => {
       </FieldRow>
       <Message role="status" aria-label={message} testID="lock-message">
         {message !== "" && check === "idle" ? <Icon icon={arrowBigUpDash} size={14} stroke={2} /> : null}
-        <MessageText role="none">{message}</MessageText>
+        {message === "" && note ? <Note role="none" $fades={isNoteFading}>{note}</Note> : <MessageText role="none">{message}</MessageText>}
       </Message>
     </Layout>
   );

@@ -1,4 +1,6 @@
 // @rouge-kit/fs: what Node's own calls cannot do safely with a person's files (D505).
+export { copyWithoutReplacing } from "./copyWithoutReplacing.ts";
+export type { CopyOptions, CopyProgress, CopyResult } from "./copyWithoutReplacing.ts";
 export type { EntryName, ItemOptions } from "./entry.ts";
 export { identifyEntries } from "./identifyEntries.ts";
 export type { DirectoryIdentities, EntryIdentity, Identity } from "./identifyEntries.ts";

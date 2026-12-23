@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T16:22Z
+updated: 2026-12-23T16:27Z
 ---
 
 ## Goal
@@ -43,3 +43,6 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - Why it stopped ending: the processor a job happens to get makes it 1.4 to 1.9 times slower, and Node and the framework's module were added since.
   - First a trial with the kernel alone, which must also turn red on a planted difference.
 - 2026-12-23T16:22Z The proposal is taken: one more build of each group, compared with main's own artifact. The trial first, on base/repro-split: the kernel alone, and the mechanism on a small element.
+- 2026-12-23T16:27Z A tool, os/tools/build-again: it keeps main's artifact, deletes it, builds again and compares everything the artifact holds. Pushed to base/repro-split with a workflow of that branch only.
+  - Read in BuildStream's source: an artifact keeps no date and no file mode but the executable bit, so only an archive (an image's layers) can differ in those; there the entries are compared one by one.
+  - First run: two small elements, then one made to differ each time, which must turn the job red.
