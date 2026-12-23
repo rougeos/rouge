@@ -1,14 +1,14 @@
 import { fstat } from "node:fs";
-import type { FileHandle } from "node:fs/promises";
 import { promisify } from "node:util";
 import { useLayoutEffect, useMemo, useState } from "react";
+import type { FileFacts, OpenFile } from "@rouge-kit/fs";
 import { controller, type DecodedImage } from "@rouge-kit/react";
+import { sameDocument } from "./documentSource.ts";
 
 // Private until Kit publishes the T681 types. The source supplies a new
 // read-only handle per request. A new selection gets a new source, even
 // when the previous document had the same name.
-type OpenFile = Pick<FileHandle, "fd" | "close">;
-type OpenDocument = (signal: AbortSignal) => Promise<OpenFile>;
+type OpenDocument = (signal: AbortSignal) => Promise<OpenFile & { readonly facts?: FileFacts }>;
 type Size = { readonly width: number; readonly height: number };
 const formats = ["jpeg", "png", "webp", "avif", "gif", "jxl", "tiff", "bmp", "svg", "pdf"] as const;
 type PictureFormat = typeof formats[number];
@@ -64,7 +64,7 @@ export const useDocument = controller(function useDocument(
       const file = await request.open(signal);
       try {
         signal.throwIfAborted();
-        const before = await stat(file.fd, { bigint: true });
+        const before = file.facts ?? await stat(file.fd, { bigint: true });
         signal.throwIfAborted();
         const result = await request.readPicture({
           file, size: { width: request.width, height: request.height }, fit: "contain",
@@ -74,9 +74,7 @@ export const useDocument = controller(function useDocument(
           image = result.image;
           signal.throwIfAborted();
           const after = await stat(file.fd, { bigint: true });
-          if (before.dev !== after.dev || before.ino !== after.ino || before.size !== after.size
-            || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs
-            || result.page !== request.page) {
+          if (!sameDocument(before, after) || result.page !== request.page) {
             return { kind: "failed" };
           }
         }

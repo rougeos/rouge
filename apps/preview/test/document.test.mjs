@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { fstatSync } from "node:fs";
+import { mkdir, mkdtemp, open, rename, rm, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
+import { documentSource } from "../src/documentSource.ts";
 
 // Exercise the real controller and decodedImage. Only the picture reader
 // and the host holding its generated pixels are stand-ins.
@@ -256,4 +258,134 @@ test("a file error carries no prior page or raw error detail", async t => {
   await view.show(1, async () => { throw new Error("private detail"); });
   await until(() => view.current.kind === "failed");
   assert.deepEqual(view.current, { kind: "failed" });
+});
+
+// Keep Kit's byte conversion and file ownership. Only the native host is
+// replaced. It accepts exactly the named generated fixtures.
+async function generatedFiles(t, paths, hold) {
+  const allowed = new Map();
+  for (const path of paths) {
+    const { ino } = await stat(dirname(path), { bigint: true });
+    allowed.set(ino, path);
+  }
+  const calls = [];
+  const host = globalThis.__kitHost;
+  host.openRegularFile = async (directory, bytes) => {
+    const path = allowed.get(fstatSync(directory, { bigint: true }).ino);
+    assert.ok(path);
+    assert.deepEqual(Buffer.from(bytes), Buffer.from(basename(path)));
+    const file = await open(path, "r");
+    const facts = await file.stat({ bigint: true });
+    const close = t.mock.fn(() => file.close());
+    const call = { file, close, path };
+    calls.push(call);
+    await hold?.(calls.length);
+    return { get fd() { return file.fd; }, facts, close };
+  };
+  t.after(() => {
+    delete host.openRegularFile;
+    for (const { file, close } of calls) {
+      assert.equal(close.mock.callCount(), 1);
+      assert.equal(file.fd, -1);
+    }
+  });
+  return calls;
+}
+
+test("two documents keep their own page identity through a same-name replacement and close", async t => {
+  const { view, viewer, calls } = await fixture(t);
+  const second = viewer();
+  const name = "Été #1 %25.pdf";
+  const paths = ["one", "two"].map(id => join(dir, "doc", id, name));
+  for (const path of paths) {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, "generated fixture");
+  }
+  const files = await generatedFiles(t, paths);
+  const [left, right] = paths.map(documentSource);
+  await view.show(1, left);
+  await second.show(1, right);
+  await until(() => calls.length === 2);
+  assert.deepEqual(files.map(f => f.path).sort(), paths);
+  for (const call of calls) call.resolve(picture(1));
+  await until(() => view.current.kind === "picture" && second.current.kind === "picture");
+  await view.show(2, left);
+  await until(() => calls.length === 3);
+  calls[2].resolve(picture(2));
+  await until(() => view.current.page === 2);
+  const fresh = join(dir, "replacement");
+  await writeFile(fresh, "generated fixture");
+  await rename(fresh, paths[0]);
+  await view.show(3, left);
+  await until(() => view.current.kind === "failed");
+  assert.equal(calls.length, 3);
+  assert.equal(second.current.page, 1);
+  await second.show(2, right);
+  await until(() => calls.length === 4);
+  await second.close();
+  assert.equal(calls[3].signal.aborted, true);
+  assert.ok(calls[3].file.fd >= 0);
+  calls[3].resolve(picture(2));
+  await until(() => files.length === 5 && files.every(f => f.file.fd === -1));
+  assert.equal(second.history.some(result => result.page === 2), false);
+  assert.equal(pixels.at(-1).releases, 1);
+});
+
+test("two early opens agree on one version and a cancelled open cannot choose it", async t => {
+  const folder = await mkdtemp(join(dir, "overlap-"));
+  const path = join(folder, "Image.jpg");
+  await writeFile(path, "original");
+  const held = new Map();
+  const files = await generatedFiles(t, [path], n => held.get(n)?.promise);
+  const live = new AbortController().signal;
+  for (const cancel of [true, false]) {
+    const source = documentSource(path);
+    const start = files.length;
+    const gate = Promise.withResolvers();
+    held.set(start + 1, gate);
+    const abandoned = new AbortController();
+    const first = source(abandoned.signal);
+    await until(() => files.length === start + 1);
+    const next = join(folder, "replacement");
+    await writeFile(next, "new file");
+    await rename(next, path);
+    if (cancel) {
+      abandoned.abort();
+      gate.resolve();
+      await assert.rejects(first, { name: "AbortError" });
+    }
+    const shown = await source(live);
+    if (!cancel) {
+      gate.resolve();
+      await assert.rejects(first, /Changed document/);
+    }
+    assert.equal(files[start].file.fd, -1);
+    await shown.close();
+    const again = await source(live);
+    assert.equal(again.facts.ino, shown.facts.ino);
+    await again.close();
+  }
+  assert.equal(files.length, 6);
+});
+
+test("an unavailable document, an invalid path and cancellation never fall back to another name", async () => {
+  const live = new AbortController().signal;
+  const path = join(dir, "literal %2F #.pdf");
+  const calls = [];
+  const host = globalThis.__kitHost;
+  host.openRegularFile = async (_, bytes) => {
+    calls.push(Buffer.from(bytes).toString());
+    return { kind: "missing" };
+  };
+  try {
+    for (const invalid of ["relative.pdf", dir + "/", dir + "/.", path + "\0", path + "\ud800"]) {
+      await assert.rejects(documentSource(invalid)(live));
+    }
+    await assert.rejects(documentSource(path)(AbortSignal.abort()), { name: "AbortError" });
+    assert.deepEqual(calls, []);
+    await assert.rejects(documentSource(path)(live));
+    assert.deepEqual(calls, ["literal %2F #.pdf"]);
+  } finally {
+    delete host.openRegularFile;
+  }
 });
