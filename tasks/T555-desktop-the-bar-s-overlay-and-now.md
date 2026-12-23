@@ -5,7 +5,8 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:32Z
+updated: 2026-12-23T03:43Z
+preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
 ---
 
 ## Goal
@@ -220,3 +221,9 @@ What is not known yet and comes first, as a short written design: where each val
   - Proposed for each: the placeholder square, the player's name in the panel's lower row, the level left out until step 4, and quieter unpressable buttons. All go behind a compare entry.
   - Also proposed: the media keys act on the shown player.
   - Waiting for the coordinator's rulings.
+- 2026-12-23T03:42Z Step 3, components over fakes pushed for the design round: kit/t555-now-playing at 9b1b8ca1 [skip ci].
+  - The item and its panel ported from the prototype (T313, T194 values unchanged), in kit/apps/shell-menubar/src: nowPlayingItem, nowPlayingExpanded, nowPlayingPanel, nowPlayingTitle, nowPlayingPosition, nowPlayingSource, nowPlayingArtwork; useNowPlaying (player.current, the writes, the media keys); useNowPlayingHover; useBarCenter takes the panel's inputs.
+  - The coordinator's rulings built: the artwork's place (plain square, disc outline); no level until step 4; the position row against T610's fields, the player's name where length or position is unknown; title alone with no artist; a button the player cannot use quieter, no press, named unavailable.
+  - Canvas entries: Menu bar: now playing; Menu bar: now playing panel; Menu bar: now playing, real data (the prototype's item and panel beside the bar's, same track). The laptop entry has a Now playing switch.
+  - Checked: type check clean; off-screen pictures at scale 2, light and dark, read. Not checked: the motion live, the writes and the keys against a player (that is the checks, after the owner's word).
+- 2026-12-23T03:43Z preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen

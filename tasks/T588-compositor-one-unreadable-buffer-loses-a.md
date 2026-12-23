@@ -5,8 +5,7 @@ status: in-progress
 owner: blur agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T00:50Z
-blocked: Parked: the T530 cut goes first (coordinator).
+updated: 2026-12-23T03:43Z
 ---
 
 ## Goal
@@ -46,3 +45,8 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
   - Job 20261223-003401-58b4: on pixman 100 of 100 frames still lost; the redraw path never ran, because the ended client's surfaces still read as alive when the frame fails.
   - Next, when it comes back: not looking for the dead client at all, but drawing the frame again once in the same turn without the element whose draw failed, as the coordinator suggests.
 - 2026-12-23T00:50Z blocked: Parked: the T530 cut goes first (coordinator).
+- 2026-12-23T03:43Z Resumed after the T530 app half went to the coordinator (#3541), with the coordinator's hint: a frame that fails on an element's draw is drawn again once in the same turn without that element.
+  - Merged origin/main into the branch locally (7c7c6b41b): the check's list keeps unreadable with main's steps; the probe takes main's format rule.
+  - The plan: a thin wrapper over the frame's elements notes which one is being drawn; a failed draw leaves its id; the frame is drawn again at once without it, whole (age 0), since the failed attempt may have left part of the target drawn.
+  - Job 20261223-034312-62c9 reads the library: where the damage tracker writes its state, the element traits' methods, and the screen path's errors.
+- 2026-12-23T03:43Z unblocked
