@@ -18,7 +18,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 16fe7d764885de7e9744d425e0d22bac701ae343
+  ref: 96c357391872812f7f0b0e98b432d77d0bd8a704
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -54,14 +54,16 @@ config:
       exit 1
     fi
     echo "painter and module both at commit $h"
-  - node os-launcher/node-modules.mjs kit "%{kitbuild}/node_modules"
+  # The npm workspace is the repository's root (T244): its package.json
+  # lists the framework's packages and apps by folder, and apps/* (none yet).
+  - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
   - |
     set -eu
     cd kit/apps/shell-painter
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
     node -e '
       const d = JSON.parse(require("fs").readFileSync("package.json", "utf8")).kit || {};
-      if (d.id !== "io.rouge.Painter" || d.hasWindow !== false || d.hasSurfaces !== false) {
+      if (d.id !== "com.rougeos.Painter" || d.hasWindow !== false || d.hasSurfaces !== false) {
         console.error("shell-painter declares", d); process.exit(1); }'
     node ../../packages/cli/node/cli.mjs shell-piece --name painter --installed "%{appsdir}/painter" \
       --order 5 --out ../../../painter.shell

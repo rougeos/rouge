@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { act, create } from "react-test-renderer";
+
+// Replace only the launch boundary and the view. Use the real Files startup,
+// controller subscriptions, directory reads and SQLite writes.
+const app = fileURLToPath(new URL("..", import.meta.url));
+const root = join(app, "../../build");
+await mkdir(root, { recursive: true });
+const dir = await mkdtemp(join(root, "files-launch-"));
+after(() => rm(dir, { recursive: true, force: true }));
+const bundle = join(dir, "launch.mjs");
+await build({
+  stdin: {
+    contents: `
+      export { startFiles } from "./src/startFiles.tsx";
+      export { openFilesDb } from "./src/openFilesDb.ts";
+      export { FilesWindows } from "./src/windowState.ts";
+      export { host } from "test-host";
+    `,
+    resolveDir: app,
+  },
+  outfile: bundle,
+  platform: "node",
+  format: "esm",
+  jsx: "automatic",
+  bundle: true,
+  external: ["react", "react/*", "bun:*"],
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  plugins: [{
+    name: "files-launch",
+    setup(b) {
+      b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/files\.tsx)$/ }, ({ path, importer }) =>
+        path === "test-host" || importer.endsWith("/startFiles.tsx") ? { path: "host", namespace: "test" } : undefined);
+      b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
+        resolveDir: app,
+        contents: `
+          import { useLayoutEffect } from "react";
+          import { useFolder } from "./src/useFolder.ts";
+          import { useWindowState } from "./src/useWindowState.ts";
+          export const host = {};
+          export const onLaunch = fn => { host.launch = fn; return () => {}; };
+          export const onClosing = fn => { host.finish = fn; return () => {}; };
+          export const isWindowlessStart = () => host.windowless ?? false;
+          export const render = element => host.render(element);
+          export const log = () => {};
+          export const Window = ({ children, onClose }) => { host.close = onClose; return children; };
+          export function Files() {
+            const { state } = useWindowState();
+            useFolder(state.path);
+            useLayoutEffect(() => { host.onMount?.(); }, []);
+            return null;
+          }
+        `,
+      }));
+    },
+  }],
+});
+const { host, startFiles, openFilesDb, FilesWindows } = await import(pathToFileURL(bundle).href);
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const activate = { kind: "activate" };
+for (const [name, launches, expected] of [
+  ["outside then activate", ["outside", activate], ""],
+  ["missing then activate", ["missing", activate], ""],
+  ["activate then outside", [activate, "outside"], ""],
+  ["folder then outside", ["Work", "outside"], "Work"],
+  ["restore interrupted by close", [activate, "close"], undefined],
+  ["restore interrupted by session end", [activate, "ended"], "Work"],
+  ["restore interrupted by quit", [activate, "quit"], "Work"],
+]) {
+  test(name, async () => {
+    const home = await mkdtemp(join(dir, "home-"));
+    const user = join(home, "user");
+    await mkdir(join(user, "Work"), { recursive: true });
+    const db = await openFilesDb(home);
+    const windows = new FilesWindows(db);
+    const key = name.startsWith("restore") ? windows.create("Work") : undefined;
+    let renderer;
+    let ended = false;
+    await act(async () => {
+      renderer = create(null);
+      host.render = element => renderer.update(element);
+      await startFiles(user, db, key);
+    });
+    await act(async () => {
+      for (const event of launches) {
+        if (event === "close") host.close();
+        else if (event === "ended" || event === "quit") {
+          host.finish(event);
+          ended = true;
+        } else if (event === activate) host.launch(event);
+        else host.launch({ kind: "open", paths: [event === "outside" ? home : join(user, event)] });
+      }
+    });
+    if (!ended && expected !== undefined) {
+      await act(async () => {
+        for (let i = 0; !windows.keys().length && i < 100; i++) {
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+      });
+    }
+    await act(() => renderer.unmount());
+    if (!ended) host.finish("ended");
+    const reopened = await openFilesDb(home);
+    try {
+      const saved = new FilesWindows(reopened);
+      assert.deepEqual(saved.keys().map(id => saved.get(id).path), expected === undefined ? [] : [expected]);
+      if (key && ended) assert.deepEqual(saved.keys(), [key]);
+    } finally {
+      reopened.raw.close();
+    }
+  });
+}
+
+test("session ends after opening a folder but before React subscribes", async () => {
+  const home = await mkdtemp(join(dir, "home-"));
+  const user = join(home, "user");
+  const work = join(user, "Work");
+  await mkdir(work, { recursive: true });
+  const db = await openFilesDb(home);
+  let renderer;
+  let key;
+  await act(async () => {
+    renderer = create(null);
+    host.render = element => renderer.update(element);
+    host.onMount = () => {
+      [key] = new FilesWindows(db).keys();
+      host.finish("ended");
+    };
+    const session = await startFiles(user, db);
+    await session.open(undefined, [work]);
+  });
+  delete host.onMount;
+  await act(() => renderer.unmount());
+  const reopened = await openFilesDb(home);
+  try {
+    const saved = new FilesWindows(reopened);
+    assert.deepEqual(saved.keys(), [key]);
+    assert.equal(saved.get(key).path, "Work");
+  } finally {
+    reopened.raw.close();
+  }
+});
+
+async function windowlessSession(t) {
+  const home = await mkdtemp(join(dir, "dialog-"));
+  const user = join(home, "user");
+  await mkdir(join(user, "Work"), { recursive: true });
+  await writeFile(join(user, "note"), "original");
+  const db = await openFilesDb(home);
+  const windows = new FilesWindows(db);
+  let renderer;
+  let session;
+  host.windowless = true;
+  await act(async () => {
+    renderer = create(null);
+    host.render = element => renderer.update(element);
+    session = await startFiles(user, db);
+  });
+  t.after(async () => {
+    delete host.windowless;
+    await act(() => renderer.unmount());
+    host.finish("ended");
+  });
+  return { session, windows };
+}
+
+async function listed(request) {
+  const { promise, resolve } = Promise.withResolvers();
+  const ready = () => {
+    if (request.get()?.snapshot) resolve(request.get());
+  };
+  const stop = request.subscribe(ready);
+  ready();
+  return promise.finally(stop);
+}
+
+test("dialog-only requests share Home without claiming the next activation or closing with the browser", async t => {
+  const { session, windows } = await windowlessSession(t);
+  const lost = new AbortController();
+  const kept = new AbortController();
+  const open = session.requestDialog({ kind: "open" }, lost.signal);
+  const save = session.requestDialog({ kind: "save", name: "first" }, kept.signal);
+  const [a, b] = await Promise.all([listed(open), listed(save)]);
+  assert.equal(a.snapshot, b.snapshot);
+  assert.equal(a.snapshot, session.cache.get(""));
+  save.update(b, { path: "Work", name: "Draft.txt" });
+  const draft = await listed(save);
+  assert.deepEqual(windows.keys(), []);
+
+  await act(async () => {
+    host.launch(activate);
+    for (let i = 0; !windows.keys().length && i < 100; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  });
+  assert.equal(windows.keys().length, 1);
+  assert.equal(windows.get(windows.keys()[0]).path, "");
+  await act(() => host.close());
+  assert.deepEqual(windows.keys(), []);
+  assert.equal(open.get(), a);
+  lost.abort();
+  assert.deepEqual(await open.result, { kind: "cancelled" });
+  assert.equal(save.get(), draft);
+  await save.confirm(draft);
+  assert.deepEqual(await save.result, { kind: "confirmed", target: "Work/Draft.txt" });
+  assert.deepEqual(windows.keys(), []);
+});
+
+test("ending the session fails a pending read and confirmation once and keeps settled results", async t => {
+  const { session, windows } = await windowlessSession(t);
+  const caller = new AbortController();
+  const add = () => session.requestDialog({ kind: "open" }, caller.signal);
+  const active = new Set();
+  const subscribe = session.cache.subscribe.bind(session.cache);
+  t.mock.method(session.cache, "subscribe", (path, notify) => {
+    const stop = subscribe(path, notify);
+    active.add(stop);
+    return () => { assert.ok(active.delete(stop)); stop(); };
+  });
+  const cancelled = add();
+  cancelled.cancel();
+  const confirmed = add();
+  confirmed.update(await listed(confirmed), { selected: ["note"] });
+  await confirmed.confirm(confirmed.get());
+  const open = add();
+  open.update(await listed(open), { selected: ["note"] });
+  const shown = open.get();
+  const gate = Promise.withResolvers();
+  const prepare = t.mock.method(session.cache, "prepareForOpen", () => gate.promise);
+  const pending = open.confirm(shown);
+  const save = session.requestDialog({ kind: "save", name: "draft" }, caller.signal);
+  assert.equal(prepare.mock.callCount(), 2);
+  assert.equal(save.get().snapshot, undefined);
+  assert.equal(active.size, 2);
+  assert.deepEqual(windows.keys(), []);
+  const ended = [];
+  open.subscribe(() => {
+    ended.push(open.get());
+    throw new Error("a failed listener cannot strand the other request");
+  });
+  save.subscribe(() => ended.push(save.get()));
+  host.finish("quit");
+  assert.equal(active.size, 0);
+  assert.equal(getEventListeners(caller.signal, "abort").length, 0);
+  assert.deepEqual(ended, [undefined, undefined]);
+  assert.throws(add, /Files session ended/);
+  gate.resolve();
+  await pending;
+  caller.abort();
+  host.finish("ended");
+  await open.confirm(shown);
+  assert.deepEqual(await open.result, { kind: "failed" });
+  assert.deepEqual(await save.result, { kind: "failed" });
+  assert.deepEqual(await cancelled.result, { kind: "cancelled" });
+  assert.deepEqual(await confirmed.result, { kind: "confirmed", target: "note" });
+  assert.deepEqual(ended, [undefined, undefined]);
+});

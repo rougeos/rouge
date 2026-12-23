@@ -1,10 +1,10 @@
 75 name="node" states= ifaces=Accessible,Application
-  23 name="Demo" states=1,8,11,12,24,25,30 ifaces=Accessible,Component
+  23 name="Demo" states=1,8,12,24,25,30 ifaces=Accessible,Collection,Component
     39 name="" states=8,24,25,30 ifaces=Accessible,Component
       39 name="" states=8,24,25,30 ifaces=Accessible,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
-            55 name="Files" states=8,11,18,24,25,30 ifaces=Accessible,Component,Selection
+            55 name="Files" states=8,11,18,24,25,30 ifaces=Accessible,Component,Selection,Table
               90 name="Name Size" states=8,24,25,30 ifaces=Accessible,Component
                 10 name="Name" states=8,24,25,30 ifaces=Accessible,Action,Component
                   29 name="Name" states=8,24,25,30 ifaces=Accessible,Component
@@ -12,7 +12,7 @@
                 10 name="Size" states=8,24,25,30 ifaces=Accessible,Action,Component
                   29 name="Size" states=8,24,25,30 ifaces=Accessible,Component
               39 name="" states=8,24,25,30 ifaces=Accessible,Component
-                39 name="" states=8,24,25,30 ifaces=Accessible,Component
+                39 name="" states=8,24,25,30 ifaces=Accessible,Collection,Component
                   39 name="" states=8,24,25,30 ifaces=Accessible,Component
                     90 name="Apple 0 0 KB" states=8,24,25,30 ifaces=Accessible,Action,Component
                       56 name="Apple 0" states=8,24,25,30 ifaces=Accessible,Component
@@ -79,27 +79,21 @@
                         29 name="Apple 10" states=8,24,25,30 ifaces=Accessible,Component
                       56 name="370 KB" states=8,24,25,30 ifaces=Accessible,Component
                         29 name="370 KB" states=8,24,25,30 ifaces=Accessible,Component
-                  39 name="" states=8,24,25,30 ifaces=Accessible,Component
-                    90 name="Banana 11 407 KB" states=8,24,25,30 ifaces=Accessible,Action,Component
-                      56 name="Banana 11" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="Banana 11" states=8,24,25,30 ifaces=Accessible,Component
-                      56 name="407 KB" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="407 KB" states=8,24,25,30 ifaces=Accessible,Component
-                  39 name="" states=8,24,25,30 ifaces=Accessible,Component
-                    90 name="Cherry 12 444 KB" states=8,24,25,30 ifaces=Accessible,Action,Component
-                      56 name="Cherry 12" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="Cherry 12" states=8,24,25,30 ifaces=Accessible,Component
-                      56 name="444 KB" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="444 KB" states=8,24,25,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,30 ifaces=Accessible,Component
+                    90 name="Banana 11 407 KB" states=8,24,30 ifaces=Accessible,Action,Component
+                      56 name="Banana 11" states=8,24,30 ifaces=Accessible,Component
+                        29 name="Banana 11" states=8,24,30 ifaces=Accessible,Component
+                      56 name="407 KB" states=8,24,30 ifaces=Accessible,Component
+                        29 name="407 KB" states=8,24,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
-            55 name="Many" states=8,11,18,24,25,30 ifaces=Accessible,Component,Selection
+            55 name="Many" states=8,11,18,24,25,30 ifaces=Accessible,Component,Selection,Table
               90 name="Name Size" states=8,24,25,30 ifaces=Accessible,Component
                 10 name="Name" states=8,24,25,30 ifaces=Accessible,Component
                   29 name="Name" states=8,24,25,30 ifaces=Accessible,Component
                 10 name="Size" states=8,24,25,30 ifaces=Accessible,Component
                   29 name="Size" states=8,24,25,30 ifaces=Accessible,Component
               39 name="" states=8,24,25,30 ifaces=Accessible,Component
-                39 name="" states=8,24,25,30 ifaces=Accessible,Component
+                39 name="" states=8,24,25,30 ifaces=Accessible,Collection,Component
                   39 name="" states=8,24,25,30 ifaces=Accessible,Component
                     90 name="Apple 0 0 KB" states=8,24,25,30 ifaces=Accessible,Action,Component
                       56 name="Apple 0" states=8,24,25,30 ifaces=Accessible,Component
@@ -166,23 +160,17 @@
                         29 name="Apple 10" states=8,24,25,30 ifaces=Accessible,Component
                       56 name="370 KB" states=8,24,25,30 ifaces=Accessible,Component
                         29 name="370 KB" states=8,24,25,30 ifaces=Accessible,Component
-                  39 name="" states=8,24,25,30 ifaces=Accessible,Component
-                    90 name="Banana 11 407 KB" states=8,24,25,30 ifaces=Accessible,Action,Component
-                      56 name="Banana 11" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="Banana 11" states=8,24,25,30 ifaces=Accessible,Component
-                      56 name="407 KB" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="407 KB" states=8,24,25,30 ifaces=Accessible,Component
-                  39 name="" states=8,24,25,30 ifaces=Accessible,Component
-                    90 name="Cherry 12 444 KB" states=8,24,25,30 ifaces=Accessible,Action,Component
-                      56 name="Cherry 12" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="Cherry 12" states=8,24,25,30 ifaces=Accessible,Component
-                      56 name="444 KB" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="444 KB" states=8,24,25,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,30 ifaces=Accessible,Component
+                    90 name="Banana 11 407 KB" states=8,24,30 ifaces=Accessible,Action,Component
+                      56 name="Banana 11" states=8,24,30 ifaces=Accessible,Component
+                        29 name="Banana 11" states=8,24,30 ifaces=Accessible,Component
+                      56 name="407 KB" states=8,24,30 ifaces=Accessible,Component
+                        29 name="407 KB" states=8,24,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
             39 name="" states=8,24,25,30 ifaces=Accessible,Component
               98 name="Things" states=8,11,24,25,29,30 ifaces=Accessible,Component,Selection
                 39 name="" states=8,24,25,30 ifaces=Accessible,Component
-                  39 name="" states=8,24,25,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,25,30 ifaces=Accessible,Collection,Component
                     39 name="" states=8,24,25,30 ifaces=Accessible,Component
                       32 name="Alpha" states=8,22,24,25,30 ifaces=Accessible,Action,Component
                         29 name="3" states=8,24,25,30 ifaces=Accessible,Component
@@ -196,9 +184,10 @@
             54 name="out-sort=name:ascending" states=8,24,25,30 ifaces=Accessible,Component
             54 name="out-long=" states=8,24,25,30 ifaces=Accessible,Component
             54 name="out-lsel=" states=8,24,25,30 ifaces=Accessible,Component
+            54 name="out-space=0" states=8,24,25,30 ifaces=Accessible,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
-            55 name="Documents" states=8,11,18,24,25,30 ifaces=Accessible,Component,Selection
+            55 name="Documents" states=8,11,18,24,25,30 ifaces=Accessible,Component,Selection,Table
               90 name="Name Date Modified Size Kind" states=8,24,25,30 ifaces=Accessible,Component
                 10 name="Name" states=8,24,25,30 ifaces=Accessible,Action,Component
                   29 name="Name" states=8,24,25,30 ifaces=Accessible,Component
@@ -213,7 +202,7 @@
                   50 name="Size Width" states=8,24,25,30 ifaces=Accessible,Component,Value value=80/36/120
                   29 name="Kind" states=8,24,25,30 ifaces=Accessible,Component
               39 name="" states=8,24,25,30 ifaces=Accessible,Component
-                39 name="" states=8,24,25,30 ifaces=Accessible,Component
+                39 name="" states=8,24,25,30 ifaces=Accessible,Collection,Component
                   39 name="" states=8,24,25,30 ifaces=Accessible,Component
                     90 name="Apple 0 Dec 1, 2026 0 KB Folder" states=8,24,25,30 ifaces=Accessible,Action,Component
                       56 name="Apple 0" states=8,24,25,30 ifaces=Accessible,Component
@@ -304,19 +293,20 @@
                         29 name="424 KB" states=8,24,25,30 ifaces=Accessible,Component
                       56 name="Document" states=8,24,25,30 ifaces=Accessible,Component
                         29 name="Document" states=8,24,25,30 ifaces=Accessible,Component
-                  39 name="" states=8,24,25,30 ifaces=Accessible,Component
-                    90 name="Invoice 9 Dec 10, 2026 477 KB Folder" states=8,24,25,30 ifaces=Accessible,Action,Component
-                      56 name="Invoice 9" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="Invoice 9" states=8,24,25,30 ifaces=Accessible,Component
-                      56 name="Dec 10, 2026" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="Dec 10, 2026" states=8,24,25,30 ifaces=Accessible,Component
-                      56 name="477 KB" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="477 KB" states=8,24,25,30 ifaces=Accessible,Component
-                      56 name="Folder" states=8,24,25,30 ifaces=Accessible,Component
-                        29 name="Folder" states=8,24,25,30 ifaces=Accessible,Component
+                  39 name="" states=8,24,30 ifaces=Accessible,Component
+                    90 name="Invoice 9 Dec 10, 2026 477 KB Folder" states=8,24,30 ifaces=Accessible,Action,Component
+                      56 name="Invoice 9" states=8,24,30 ifaces=Accessible,Component
+                        29 name="Invoice 9" states=8,24,30 ifaces=Accessible,Component
+                      56 name="Dec 10, 2026" states=8,24,30 ifaces=Accessible,Component
+                        29 name="Dec 10, 2026" states=8,24,30 ifaces=Accessible,Component
+                      56 name="477 KB" states=8,24,30 ifaces=Accessible,Component
+                        29 name="477 KB" states=8,24,30 ifaces=Accessible,Component
+                      56 name="Folder" states=8,24,30 ifaces=Accessible,Component
+                        29 name="Folder" states=8,24,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
             54 name="out-docsort=name:ascending" states=8,24,25,30 ifaces=Accessible,Component
             54 name="out-widths=150,130,80" states=8,24,25,30 ifaces=Accessible,Component
             43 name="Remount" states=8,11,24,25,30 ifaces=Accessible,Action,Component
+            43 name="Slow Widths" states=8,24,30 ifaces=Accessible,Action,Component
       39 name="" states=8,24,25,30 ifaces=Accessible,Component
     54 name="" states=8,24,25,30 ifaces=Accessible,Component

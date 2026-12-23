@@ -8,12 +8,20 @@ it (and integrity.py runs the groups' tests, in this order, when run alone).
 Adding a test is one entry in GROUPS (and in NEEDS if it needs a disk that
 not every job makes; in NO_TEST_DISK if it does not need the TEST disk).
 
-    integrity_groups.py plan [--only T1,T2]
+    integrity_groups.py plan [--only T1,T2] [--half all|test|product]
         Print the job matrix (JSON) for the tests asked for (all by default).
-    integrity_groups.py merge --out DIR [--only T1,T2] GROUPDIR...
+    integrity_groups.py merge --out DIR [--only T1,T2] [--half ...] GROUPDIR...
         Merge the groups' results into DIR/results.json and DIR/results.md;
         exit non-zero if a test asked for was run by no group or by two, or
         if any result is not pass or recorded.
+
+A base run calls integrity.yml twice (task T320): the groups that boot only
+the TEST image (half "test") as soon as the TEST image exists, and the
+groups that also need a product image (half "product": a test of theirs
+NEEDS product or nvidia) once the job that composes the product images has
+ended. --half keeps the groups of one half; the default, all, keeps every
+group (a run by hand). The once-per-run checks go to one group of the whole
+selection, so to one half only.
 
 Group times measured on base runs of 2026-12-17 (seconds of tests; each job
 also spends about 10 minutes preparing the runner, sealing and installing).
@@ -32,17 +40,22 @@ GROUPS = {
     "boot": ["B0", "S1", "E1", "T10", "U1", "SL1", "SL2", "S2"],  # plus the image B disk; 342 s + 274 s; S2 (S3, S4): three starts and a reset, 114 s in run 50810699013 (T308)
     # An update from main's image, and the machine area's migration (T260):
     # its own job, as it seals and installs main's image too.
-    "machine": ["U3", "MS1", "MS2"],
+    "machine": ["U3", "MS1", "MS2", "MS3"],  # MS3: one boot, a crash with and without machine-secret (T362)
     "product": ["P0", "PN", "PD"],                           # the product images only, no TEST disk; 157 s, job 793 s (before PD)
     "tamper-1": ["T1", "T4", "T2", "T8", "V1"],              # 989 s, job 1310 s
     "tamper-2": ["T3", "T7", "T5", "T6", "SL3"],             # plus the sealing determinism check; 762 s
-    "graphics": ["G1", "G3", "G6", "G7"],                    # anvil and the test clients on a virtual screen (G1, G2); a user's session with ours (G3, G4, G5); anvil in it by option (G6); the play set and the painter (G7)
-    "memory": ["M1", "D1", "D3", "N1", "PC"],                       # one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image; D3: four starts with no TPM (T260); PC (records PC, PA, PE): five starts of TEST, eight of the product; N1: one boot, Node (T231)
+    "graphics": ["G1", "G3", "G6", "G7"],                    # anvil and the test clients on a virtual screen (G1, G2); a user's session with ours (G3, G4, G5); anvil in it by option (G6); the play set and the painter (G7), and Files in that session (G8, T519), and kit-system in it (G9, T571), and a sandboxed app's launch to Files in its second session (G10, T591), and the picture helper in its first (G11, T675)
+    "memory": ["M1", "D1", "D3", "N1", "F1", "DL1"],               # F1: the font preferences (T373); one boot of a 4 GiB machine, a few minutes; D1: two starts of the dev image; D3: four starts with no TPM (T260); N1: one boot, Node (T231); DL1 to DL3: one boot, an app of ours from a signed repository (T245)
+    # PC (records PC, PA, PE): five starts of TEST, eight of the product, 295 s
+    # in base run 50915238670. A group of its own since T320: it needs the
+    # product image, which comes later than the TEST image, and in memory it
+    # held that whole group back.
+    "credentials": ["PC"],
 }
 
 # What a test needs beyond the sealed, installed TEST disk; the job makes it
 # only when a test of its group needs it.
-NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold"}
+NEEDS = {"P0": "product", "PN": "nvidia", "PD": "product", "PC": "product", "U1": "imageb", "U3": "imageb imageold", "DL1": "apprepo"}
 
 # Tests that boot only the product images (with P0, P1 and P2): a group made
 # only of these does not seal or install the TEST image (task T084).
@@ -52,6 +65,15 @@ NO_TEST_DISK = {"P0", "PN", "PD"}
 # determinism, lint of the sealed image, the disk layout); if it is not asked
 # for, the first group asked for that has a TEST disk.
 ONCE = "tamper-2"
+
+HALVES = ("all", "test", "product")
+
+
+def half_of(group):
+    """The half of a base run whose integrity call runs this group: product
+    when a test of it needs a product image, else test."""
+    needs = {n for t in GROUPS[group] for n in NEEDS.get(t, "").split()}
+    return "product" if needs & {"product", "nvidia"} else "test"
 
 
 def order():
@@ -77,7 +99,7 @@ def selected(only):
     return [t for t in order() if t in asked]
 
 
-def plan(only):
+def plan(only, half="all"):
     from integrity import TESTS
     errors = check(list(TESTS))
     if errors:
@@ -97,11 +119,24 @@ def plan(only):
                 next((i for i in include if i["testdisk"]), include[0]))
     once["once"] = True
     once["testdisk"] = True
+    if half != "all":
+        include = [i for i in include if half_of(i["group"]) == half]
+        if not include:
+            sys.exit(f"no test of the {half} half selected")
     return {"include": include}
 
 
-def merge(out, only, dirs):
-    want = selected(only)
+def tests_of(only, half="all"):
+    """The tests asked for that the groups of this half run."""
+    return [t for t in selected(only) if half == "all" or half_of(group_of(t)) == half]
+
+
+def group_of(test):
+    return next(g for g, ts in GROUPS.items() if test in ts)
+
+
+def merge(out, only, dirs, half="all"):
+    want = tests_of(only, half)
     runs = {}      # test -> [(group dir, seconds, number of results)]
     results = []
     for d in dirs:
@@ -158,15 +193,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("command", choices=["plan", "merge"])
     ap.add_argument("--only", default="")
+    ap.add_argument("--half", default="all", choices=HALVES)
     ap.add_argument("--out")
     ap.add_argument("dirs", nargs="*")
     a = ap.parse_intermixed_args()
     if a.command == "plan":
-        print(json.dumps(plan(a.only)))
+        print(json.dumps(plan(a.only, a.half)))
         return 0
     if not a.out:
         sys.exit("merge needs --out")
-    return merge(a.out, a.only, a.dirs)
+    return merge(a.out, a.only, a.dirs, a.half)
 
 
 if __name__ == "__main__":

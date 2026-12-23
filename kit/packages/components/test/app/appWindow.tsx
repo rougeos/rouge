@@ -3,10 +3,10 @@
 // search field, and in the content a switch between the toolbar's control sizes, so one window
 // shows where the window's own controls go at each size.
 import { useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { render, Window } from "@rouge-kit/react";
 import { squarePen } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import { IconButton, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ControlSize } from "../../src/index.ts";
+import { Column, IconButton, Row, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ControlSize } from "../../src/index.ts";
 
 //
 // Constants.
@@ -36,6 +36,78 @@ const SearchBox = tiwi.view`
   shrink
 `;
 
+// The material check's window (material.py, APP_WINDOW_LAYOUT=jump): opaque but for a panel of
+// material, 200 by 120 points at (40, 195), which jumps 200 points to the right at each press of
+// the button and back. The panel lies beside opaque parts, never over one: the compositor's blur
+// is behind the whole window, so anything opaque of the window's under the panel would hide it.
+const JumpRoot = tiwi(Column)`
+  w-full
+  h-full
+`;
+
+const JumpTop = tiwi(Row)`
+  h-[195px]
+  items-start
+  p-4
+  bg-surface-1
+`;
+
+const JumpBand = tiwi(Row)`
+  h-[120px]
+`;
+
+const JumpEdge = tiwi.view`
+  w-[40px]
+  bg-surface-1
+`;
+
+const JumpPanel = tiwi.view`
+  w-[200px]
+  bg-chrome
+  translucent:bg-material
+`;
+
+const JumpContent = tiwi.view`
+  w-[200px]
+  bg-surface-1
+`;
+
+const JumpRest = tiwi.view`
+  flex-1
+  bg-surface-1
+`;
+
+// The window behind the others in the material check (material.py, APP_WINDOW_LAYOUT=colors): two
+// halves of a flat color each, so that what a material in front of it must show is known.
+const ColorsRoot = tiwi(Row)`
+  w-full
+  h-full
+`;
+
+const ColorsStart = tiwi.view`
+  flex-1
+  bg-[#c02040]
+`;
+
+const ColorsEnd = tiwi.view`
+  flex-1
+  bg-[#2040c0]
+`;
+
+// How long the kept app's window stays closed before it opens again (KeptWindow).
+const REOPEN_MS = 100;
+
+// A window that marks a panel (JumpPanel) and paints nothing else (APP_WINDOW_LAYOUT=bare): the
+// framework's own background is beside it.
+const BareRoot = tiwi(Column)`
+  pl-[40px]
+  pt-[195px]
+`;
+
+const BarePanel = tiwi(JumpPanel)`
+  h-[120px]
+`;
+
 const Readout = tiwi.text`
   text-xs
   text-secondary
@@ -45,13 +117,54 @@ const Readout = tiwi.text`
 // Component.
 //
 
+// A check's choice (material.py): the divided layout, whose frame is not the window's material;
+// `jump`, the window with a panel of material that jumps (JumpRoot); `colors`, the window behind
+// (ColorsRoot); `bare`, a panel of material and nothing else painted (BareRoot).
+const MODE = process.env.APP_WINDOW_LAYOUT ?? "unified";
+const LAYOUT = MODE === "divided" ? "divided" : "unified";
+
 const AppWindow: FC = () => {
   const [size, setSize] = useState<ControlSize>("large");
   const [presses, setPresses] = useState(0);
   const [search, setSearch] = useState("");
 
+  if (MODE === "colors") {
+    return (
+      <ColorsRoot>
+        <ColorsStart />
+        <ColorsEnd />
+      </ColorsRoot>
+    );
+  }
+
+  if (MODE === "bare") {
+    return (
+      <BareRoot>
+        <BarePanel isWindowMaterial />
+      </BareRoot>
+    );
+  }
+
+  if (MODE === "jump") {
+    const isLeft = presses % 2 === 0;
+    return (
+      <JumpRoot>
+        <JumpTop>
+          <IconButton icon={squarePen} label="New" onPress={() => setPresses((n) => n + 1)} testID="win-new" />
+        </JumpTop>
+        <JumpBand>
+          <JumpEdge />
+          {isLeft ? <JumpPanel isWindowMaterial testID="jump" /> : <JumpContent />}
+          {isLeft ? <JumpContent /> : <JumpPanel isWindowMaterial testID="jump" />}
+          <JumpRest />
+        </JumpBand>
+        <JumpRest />
+      </JumpRoot>
+    );
+  }
+
   return (
-    <WindowFrame title="Window" isAppWindow layout="unified" toolbarSize={size} testID="win"
+    <WindowFrame title="Window" isAppWindow layout={LAYOUT} toolbarSize={size} testID="win"
       toolbar={
         <Toolbar label="Window" testID="win-toolbar">
           <IconButton icon={squarePen} label="New" onPress={() => setPresses((n) => n + 1)} testID="win-new" />
@@ -71,4 +184,23 @@ const AppWindow: FC = () => {
   );
 };
 
-render(<AppWindow />);
+// The window of an app that runs without one, opened again a moment after each close (material.py,
+// APP_WINDOW_LAYOUT=kept, started in a folder whose package.json declares `kit.runsWithoutWindow`).
+const KeptWindow: FC = () => {
+  const [isOpen, setOpen] = useState(true);
+
+  if (!isOpen) return null;
+
+  return (
+    <Window
+      onClose={() => {
+        setOpen(false);
+        setTimeout(() => setOpen(true), REOPEN_MS);
+      }}
+    >
+      <AppWindow />
+    </Window>
+  );
+};
+
+render(MODE === "kept" ? <KeptWindow /> : <AppWindow />);

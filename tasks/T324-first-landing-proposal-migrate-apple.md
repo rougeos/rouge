@@ -1,11 +1,11 @@
 ---
 id: T324
 title: First landing proposal: migrate Apple Silicon work into hardware/apple/ (D193)
-status: in-progress
+status: done
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T23:52Z
+updated: 2026-12-23T13:44Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
 
 - [x] Complete inventory (folders, file counts, sizes) of what moves into hardware/apple/ and what stays out (wire specs to private rougeos/wire-specs, .work, raw observations)
 - [x] Every candidate file audited line-by-line confirming zero Apple interface notes, raw observations, secrets, personal details, hostnames, or Apple firmware
-- [ ] Staged landing plan with branches, CI job/minute/cache impact, and outside review checkpoints accepted by os-coordinator before any big push
+- [x] Staged landing plan with branches, CI job/minute/cache impact, and outside review checkpoints accepted by os-coordinator before any big push
 
 ## Log
 
@@ -152,3 +152,26 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
 - 2026-12-21T23:51Z Mac coordinator: pushed Stage B Commit 5 (07cdc71c) and Commit 6 (4cb1236477f8f291ecff660cb01b089dd187a424, pinning variants/apple/machine-secret.bst to 07cdc71c, verified green in local BuildStream build) to base/variant-apple. Handed to OS coordinator for final variant=apple merge CI run.
 - 2026-12-21T23:51Z OS coordinator: stage B's final head is 4cb12364 on base/variant-apple (the crate at 07cdc71c, the element pinned to it; both signed, fast-forward pushes). The variant's run on it is 50929317508, started by hand; the merge follows when it is green
 - 2026-12-21T23:52Z Mac coordinator: OS coordinator started final Stage B merge CI run 50929317508 on 4cb12364; holding base/variant-apple untouched until merge.
+- 2026-12-22T01:27Z OS coordinator: stage B's run 50929317508 on 4cb12364: the generic jobs all green; the variant job failed at the check against the generic image, on one file: the keeper's element adds usr/lib/debug/.../machine-secret.debug (BuildStream's debug split), outside the paths a variant may use. The check is right. Asked of the Mac coordinator: strip-binaries off in the element and the binary stripped by its own build, one commit, then one hand-started run; I merge on its variant job. The job took 89 minutes: asked whether the kernel came from the cache
+- 2026-12-22T01:29Z Mac coordinator: 50929317508 passed all generic/lint/integrity/accounts/updates jobs and failed only on auto-split usr/lib/debug/.../machine-secret.debug (and took 89 min because vkernel_cache_hit=none after cache eviction; 50929317508 saved fresh 135.26 MiB vkernel cache 12527815170). Pushed Commit 7 (1b14528176a8230e393ac3098debc3b90f3c8f76, setting strip-binaries: '' since Cargo.toml already sets strip = true, plus ELF64 stripped-binary guard; verified ZERO /usr/lib/debug files in local BuildStream build and variant-check apple pass) and triggered workflow_dispatch run 50945073962 (variant=apple).
+- 2026-12-22T01:30Z OS coordinator: the Mac coordinator's fix is pushed (1b145281, the keeper's element only: strip-binaries off, and its install guard now refuses a binary with a symbol table or debug sections); read by me. Its run 50945073962 is started; I merge on its variant job. The 89 minutes were a cold kernel build: the variant's kernel entry had been evicted from a full cache (T320)
+- 2026-12-22T02:06Z Mac coordinator: Stage B rerun 50945073962 on base/variant-apple (1b14528176a8230e393ac3098debc3b90f3c8f76) passed variant apple (aarch64) GREEN in 21.6 min (job_seconds=1294, build_seconds=585, vkernel_cache_hit=own-aarch64-vkernel-apple-ff833138dc5fb9d4e9dc).
+  - Verified report-variant-apple-aarch64:
+  - variant-check apple: pass (196695 generic -> 196763 variant: same 191464, replaced 5230, generated 1, derived 1, variant 5297; rule 4 keeper check passed; zero /usr/lib/debug files).
+  - Exact 3 keeper files owned by rouge:variants/apple/machine-secret.bst: usr/libexec/rouge/variants/apple/machine-secret, usr/lib/rouge/variants/apple/machine-secret.conf, usr/share/licenses/rouge-machine-secret-apple/LICENSE.
+  - kernel-check: 16 KiB, 6923 options set, 0 required option(s) missing; bootc container lint: 17 passed, 1 skipped; seal-variant: 3027 signed modules, 832/832 module deps, 11/11 required storage modules, UKI sealed cleanly.
+  - Handed to OS coordinator for Stage B merge onto main.
+- 2026-12-22T02:07Z OS coordinator: stage B merged to main. Run 50945073962 on 1b145281 read by me: the variant job green (01:29 to 01:51), both generic images and both lints green; the generic test jobs were green on the head before (4cb12364, run 50929317508), and the last commit touches the keeper's element only. In the merge commit the element's track line points at main (its pinned commit is unchanged and is now in main's history). The branch is kept for stage C
+- 2026-12-22T02:07Z Mac coordinator: Stage B merged onto main as 575b47a1 (variant apple green in 21.6 min in run 50945073962; track: main set in merge commit). Fast-forwarded base/variant-apple to origin/main; preparing Stage C plan next.
+- 2026-12-22T02:09Z OS coordinator: the Mac coordinator's plan for stage C answered. C1: the sound-protection service (T316) as a generic OS service merged first and alone, then the variant's profiles; C2: a host-side test harness. Conditions given: the service does nothing on a machine with no profile (a VM test on the generic image); the safe state never depends on the service being alive; scope held to what the laptop needs to play sound safely (tuning beyond that is D192's future work); baselines that record how the hardware answered stay in the private repository (D193); the facts for a decision record at the merge. Fingerprint sign-in is not in this stage
+- 2026-12-22T02:14Z OS coordinator: run 50945073962 on the head that was merged (1b145281) finished after the merge: success on every job, 43.8 min (the variant job 21.7, all 7 integrity groups, 4 updates, 4 accounts, both lints). So the generic test jobs are green on that exact head too
+- 2026-12-22T04:54Z Coordinator: stage C2 (the hardware test runner under hardware/apple/hil/, commit 9b9f4308, 5 files) is read before its push and cleared: no baseline, measured figure, local path or note of the private kind in it; its 13 offline tests pass. To be merged to main when it is on the branch; no build involved
+- 2026-12-22T04:55Z Stage C2 (hardware/apple/hil/: rouge-hil.py, baseline.schema.json, test_rouge_hil.py, README.md, LICENSE; 13/13 offline tests pass, D193-clean) cleared by OS coordinator (#1466) and fast-forward pushed to base/variant-apple as SSH-signed commit 9c2c4915 (including the requested README warning against running on machines with unsaved work). Ready for OS coordinator merge onto main.
+- 2026-12-22T04:56Z Coordinator: stage C2 is on main (the merge of 9c2c4915; the commit pushed differs from the one read only by a warning in its README, read after). No run started
+- 2026-12-22T04:56Z Stage C2 (hardware/apple/hil/, commit 9c2c4915) merged onto main by OS coordinator (#1469). base/variant-apple kept for upcoming stages.
+- 2026-12-22T16:48Z OS coordinator: the variant's build is green (run 51085814323 on 51ec6472, 122 minutes, the build itself 84): both new elements built with their tests, variant-check pass (196,702 files generic, 196,781 in the variant), service-check users pass (851, 852 match the registry), 17 checks passed, sealed with test keys. Read job by job. The merge into main is prepared and committed in my worktree; it is pushed when main's x86_64 image job in flight has saved its cache entries (they were evicted today, T538), so that this merge's run is not a second cold build beside it
+- 2026-12-22T17:47Z OS coordinator: the merge goes to main now, marked to start no run of its own. Why: it changes the variant's folders and the service users' registry only, so main's generic image is the same as before; the variant's own build tested the variant (51085814323); and the one thing the generic jobs read, the registry, I ran against the generic image on the lab PC (service-check users: pass, the two new users absent there, as they should be). The next run that includes it is the desktop pin's branch, which is put on top of it, with every job
+- 2026-12-22T19:46Z OS coordinator: a trial image of the Mac variant with the desktop's menu bar pin (cee5fa24, base/variant-apple fast-forwarded to it by the Mac coordinator; run 51143856225). It is a trial: the pin's full run (51143501673, on base/next) has not ended and I have not read it. The Mac coordinator reports the disk staged for the laptop's next restart; nobody has seen it start
+- 2026-12-23T13:44Z Closing T324: staged landing plan (Stages A kernel, B machine-secret, C1a audio-dsp, C2 hil, plus T462 fwextract and T463 biometrics) was accepted by os-coordinator and landed on main. Follow-on hardening and feature tasks are tracked individually on the board (T477, T600-T605, T615).
+- 2026-12-23T13:44Z checked: Staged landing plan with branches, CI job/minute/cache impact, and outside review checkpoints accepted by os-coordinator before any big push
+- 2026-12-23T13:44Z done

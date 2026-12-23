@@ -1,0 +1,181 @@
+"""Run the shipped Files bundle against generated folders in Kit's headless Linux session."""
+from pathlib import Path
+import json
+import os
+import shlex
+import sys
+import tempfile
+import time
+
+from PIL import Image, ImageStat
+
+APP = Path(__file__).resolve().parents[1]
+KIT = APP.parents[1] / "kit"
+sys.path.insert(0, str(KIT / "tests/lib"))
+sys.path.insert(0, str(KIT / "packages/components/test"))
+from kitapp import App, centre, pointer, window_rect
+from behaviour import check, click, failures, node, typed, wait_for, walk
+
+
+MANIFEST = json.loads((APP / "package.json").read_text())
+SIZE = MANIFEST["kit"]["size"]
+
+
+def check_size(app, name):
+    rect = window_rect(app.p.pid)
+    check(name, rect and [rect["width"], rect["height"]] == SIZE, rect)
+
+
+def rows(app):
+    listing = node(app, "files-table-list")
+    return [item["id"].removeprefix("files-table-") for item in walk(listing) if item.get("role") == "row"]
+
+
+def exercise(app, home):
+    app.wait_first_frame()
+    app.wait_sockets()
+    app.inspect.idle(5)
+    check_size(app, "files-home.window-size")
+    # The sidebar's list, and with it its fade and its scroll bar, starts on the content card's top line (T539).
+    ids = ("files-sidebar-list", "files-content")
+    drawn = app.inspect.call("drawn", ids=list(ids)) or {}
+    tops = [((drawn.get(i) or {}).get("bounds") or [None, None])[1] for i in ids]
+    check("files-home.sidebar-top", None not in tops and abs(tops[0] - tops[1]) < 0.5, dict(zip(ids, tops)))
+    ascending = ["Documents", "Music", "Pictures", ".profile", "A.txt", "Z.txt"]
+    descending = ["Pictures", "Music", "Documents", "Z.txt", "A.txt", ".profile"]
+    check("files-home.contents", rows(app) == ascending, rows(app))
+    for dark in (True, False):
+        app.inspect.call("appearance", dark=dark)
+        app.inspect.idle(5)
+        app.inspect.present()
+        mode = "dark" if dark else "light"
+        picture = KIT / f"tests/results/files-home-{mode}.png"
+        app.inspect.snapshot(str(picture))
+        # The empty part of the table fills most of this window. Check the
+        # rendered appearance as well as the rows in the accessibility tree.
+        with Image.open(picture) as image:
+            luma = ImageStat.Stat(image.convert("L")).median[0]
+        check(f"files-home.{mode}", (luma < 128) == dark and rows(app) == ascending,
+              {"median_luma": luma, "rows": rows(app)})
+
+    click(app, "files-table-h-name")
+    check("files-home.descending", rows(app) == descending, rows(app))
+    click(app, "files-table-h-name")
+    check("files-home.ascending", rows(app) == ascending, rows(app))
+
+    # A first click hints the child. Record every frame through the open, including
+    # the old selection. The first different set of rows must be the entire child.
+    click(app, "files-table-Documents")
+    states = node(app, "files-table-Documents").get("states", [])
+    check("files-home.select", "selected" in states, states)
+    # Let the selection click expire so the next two presses form a double click.
+    time.sleep(0.6)
+    child = [".private", "Guide.md"]
+    app.inspect.call("lists", record=True)
+    pointer("click")
+    pointer("click")
+    wait_for(lambda: rows(app) == child)
+    app.inspect.idle(5)
+    app.inspect.present()
+    trace = app.inspect.call("lists", record=False)
+    frames = trace["drawn"]
+    # The renderer returns an unordered map. Reconstruct the order of the
+    # fixture's row IDs from their painted positions and reject a partial frame.
+    ids = {"files-table-" + name: name for name in ascending + child}
+    seen = []
+    for frame in frames:
+        positions = sorted((n["rect"][1], ids[key]) for key, n in frame["nodes"].items()
+                           if key in ids and n["opacity"] >= 0.99 and not n["exiting"])
+        seen.append([name for _, name in positions])
+    first = next((i for i, frame in enumerate(seen) if frame != ascending), len(seen))
+    presses = [event["at"] for event in trace["buttons"] if event["down"]]
+    elapsed = frames[first]["at"] - presses[1] if first < len(seen) and len(presses) == 2 else None
+    check("files-home.first-changed-frame", elapsed is not None and elapsed >= 0
+          and all(frame == child for frame in seen[first:]),
+          {"second_press_to_first_changed_draw_ms": elapsed, "rows": seen[first:first + 4]})
+    check("files-home.child-order", rows(app) == child, rows(app))
+
+    added = home / "Documents" / "Plan.md"
+    added.touch()
+    check("files-home.add", wait_for(lambda: rows(app) == child + ["Plan.md"]), rows(app))
+    added.unlink()
+    check("files-home.remove", wait_for(lambda: rows(app) == child), rows(app))
+    click(app, "files-toolbar-back")
+    check("files-home.back", rows(app) == ascending and "selected" in
+          node(app, "files-table-Documents").get("states", []), rows(app))
+    click(app, "files-toolbar-forward")
+    check("files-home.forward", rows(app) == child, rows(app))
+    click(app, "files-toolbar-search")
+    typed("guide")
+    check("files-home.search", rows(app) == ["Guide.md"], rows(app))
+
+    # Linux permits names with undecodable bytes. Identify the rendered
+    # rows by their labels, independently of the app's internal key format.
+    click(app, "files-toolbar-back")
+    names = [
+        (b"Note-\xff", r"Note-\xFF ⟨/FF⟩"),
+        (b"Note-\xfe", r"Note-\xFE"),
+        ("Note-�".encode(), "Note-�"),
+        (br"Note-\xFF", r"Note-\xFF"),
+    ]
+    for index, (raw, _) in enumerate(names):
+        folder = home / os.fsdecode(raw)
+        folder.mkdir()
+        (folder / f"marker-{index}").touch()
+
+    def byte_rows():
+        return [item for item in walk(node(app, "files-table-list")) if item.get("role") == "row"
+                and "Note-" in (item.get("label") or "")]
+
+    wait_for(lambda: len(byte_rows()) == len(names))
+    entries = byte_rows()
+    labels = [item["label"] for item in entries]
+    check("files-home.byte-rows", len(set(labels)) == len(names)
+          and len({item["id"] for item in entries}) == len(names), labels)
+    for index, (_, label) in enumerate(names):
+        matches = [item["id"] for item in entries if label in item["label"]
+                   and ("⟨/" in label) == ("⟨/" in item["label"])]
+        check(f"files-home.label-{index}", len(matches) == 1, labels)
+        if len(matches) != 1:
+            continue
+        row = matches[0]
+        x, y = centre(app, row)
+        pointer("move", int(x), int(y))
+        pointer("click")
+        pointer("click")
+        marker = [f"marker-{index}"]
+        check(f"files-home.open-{index}", wait_for(lambda: rows(app) == marker), rows(app))
+        click(app, "files-toolbar-back")
+        states = node(app, row).get("states", [])
+        check(f"files-home.selected-{index}", "selected" in states, states)
+
+
+def main():
+    kit = MANIFEST["kit"]
+    scripts = MANIFEST["scripts"]
+    overrides = [flag for name in ("dev", "start") for flag in shlex.split(scripts[name])
+                 if flag in ("--size", "--title-bar")]
+    check("files-home.window-defaults", SIZE == [980, 600] and kit["titleBar"] == "hidden"
+          and kit["minSize"] == [680, 360] and not overrides, {"kit": kit, "overrides": overrides})
+    args = shlex.split(scripts["start"])
+    # A Mac-backed Linux mount can transcode undecodable filenames.
+    output = Path(os.environ.get("FILES_TEST_ROOT", KIT.parent / "build"))
+    output.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output, prefix="files-home-") as root:
+        home = Path(root) / "user"
+        for folder in ("Documents", "Pictures", "Music"):
+            (home / folder).mkdir(parents=True)
+        for name in (".profile", "A.txt", "Z.txt", "Documents/.private", "Documents/Guide.md"):
+            (home / name).touch()
+        app = App(bundle=str(APP / args[args.index("--bundle") + 1]), cwd=APP, size=None,
+                  args=args[args.index("--bundle") + 2:],
+                  env={"HOME": root, "KIT_WATCH_DRAWN": "files-table-*"})
+        try:
+            exercise(app, home)
+        finally:
+            app.stop()
+
+
+if __name__ == "__main__":
+    main()
+    sys.exit(len(failures))

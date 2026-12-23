@@ -45,7 +45,10 @@
 set -u
 die() { echo "rouge-session: $*" >&2; exit 1; }
 
-[ $# -ge 2 ] || { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
+# -h or --help anywhere is a request for this text, never a user's name.
+for a in "$@"; do case "$a" in -h | --help) usage ;; esac; done
+[ $# -ge 2 ] || usage
 cmd=$1; user=$2; shift 2
 uid=$(id -u "$user" 2>/dev/null) || die "no user $user"
 unit="rouge-session@$user.service"

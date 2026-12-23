@@ -6,9 +6,14 @@
   "license": "MIT",
   "description": "The task board (specs/14-task-board.md): watches a folder of task files and shows them grouped by status, with the selected task's details",
   "kit": {
-    "id": "io.rouge.Tasks",
+    "id": "com.rougeos.Tasks",
     "name": "Tasks",
-    "hasWindow": true
+    "hasWindow": true,
+    "size": [
+      1100,
+      720
+    ],
+    "titleBar": "hidden"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
@@ -20,6 +25,7 @@
     "@rouge-kit/commands": "*",
     "@rouge-kit/components": "*",
     "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
     "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
     "@rouge-kit/style": "*"

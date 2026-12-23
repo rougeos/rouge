@@ -6,7 +6,7 @@ date: 2026-12-17
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D500, D502]
 specs:
   - specs/17-first-party-apps.md
 ---
@@ -58,6 +58,30 @@ Not weighed yet. What the list already asks for, as the coordinator reads it:
 ## Refinement, 2026-12-18: an app store
 
 The owner added one app to the list: "Other app to add to the list: app store." Nothing more was said about it. What is already decided around it: apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model, its permissions and its updates are in `specs/03-app-model.md`. The store is the first-party app through which a user finds, installs, updates and removes apps.
+
+## Refinement on 2026-12-21
+
+[D500](D500-account-providers-and-protocol-adapters.md) places reusable mail protocols behind an interface selected by account. Apple and Google have separate account packages.
+
+## Addition on 2026-12-22
+
+[D502](D502-terminal-and-development-images.md) adds Terminal to the list. Only development images may provide a system terminal. The product's Terminal is planned with development sandboxes.
+
+## Onboarding added on 2026-12-22
+
+The owner added Onboarding as a first-party app (T461).
+
+> Other app we'll need: onboarding flow.
+
+[D501](D501-restoring-work-in-apps.md) already covers resuming from saved answers. The example in [spec 10](../specs/10-reactive-data.md#onboarding-without-a-step-counter) illustrates that behavior. The actual questions and the point at which Onboarding runs remain open (Q502).
+
+## Task manager added on 2026-12-22
+
+The owner added a task manager to the list (T464).
+
+> To add too: task manager type app.
+
+Task Manager is a working title. The owner left the feature set open (Q503).
 
 ## Open
 

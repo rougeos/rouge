@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T12:52Z
+updated: 2026-12-23T06:47Z
 ---
 
 ## Goal
@@ -124,3 +124,9 @@ What is missing:
   - Not yet seen with a real press: the next Open Preview is the proof.
 - 2026-12-21T12:05Z Tool gap seen again (T291's round): a snapshot from a fresh worktree run without KIT_ADDON_REUSE=1 compiled the workspace's crates (86 s) though the main checkout's module matched. The reuse should be the default for snapshot-mac from a worktree, as it is for the preview.
 - 2026-12-21T12:52Z Tool fix landed on main (7dc75aff, found by the pill-end round's agent): the Mac build's local renderer override now patches every renderer crate the workspace pins, where patching one gave two copies of the renderer's crates and a failed build. Read by the coordinator; a build without the override is untouched.
+- 2026-12-22T15:34Z A fault found and fixed, 2026-12-22: the owner pressed Open Preview on several tasks and nothing happened ("Did we break the tasks app? Clicking open preview doesn't work anymore.").
+  - Cause, reproduced by the coordinator by running the launcher by hand: its first line read the first worktree with a pipeline that ends early, under pipefail; once the list of worktrees outgrew a pipe (211 worktrees), the script ended with status 141 before doing anything, and the Tasks app discards the script's output, so nothing was shown.
+  - Fixed on main in the launcher and in the Tasks app's two start scripts, which had the same line. Still open: a launcher that ends before writing its state shows nothing in the app, and 211 worktrees is itself a leftover to clear.
+- 2026-12-23T06:47Z Apps measured T650 on 2026-12-23 with a worktree whose own native module already matched. With KIT_ADDON_REUSE=1, snapshot-mac queued on the shared build lock and completed in just under seven minutes. No rebuild was needed.
+  - The snapshot report shows 2,314 ms for both appearances and no error. Open Preview calls the same build helper. Its wait was not timed.
+  - Please check whether a verified matching module in the current worktree can be used before taking the shared build lock. Keep the checks for changed inputs and a concurrent replacement.

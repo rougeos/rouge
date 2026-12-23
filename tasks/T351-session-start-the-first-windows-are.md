@@ -5,7 +5,8 @@ status: in-progress
 owner: t253-shell-pieces
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:01Z
+updated: 2026-12-22T02:09Z
+blocked: the coordinator: the fix is on main; what is left is the coordinator's look on the booted play image (the first windows placed clear of the strip), which comes with the image whose pins are moving now
 ---
 
 ## Goal
@@ -104,3 +105,6 @@ The coordinator's design: the compositor reports the session ready only when eve
 - 2026-12-22T00:00Z 2026-12-22: the same case failed the image's check in the workflow (base/kit-pins, run 50917466374, one line of G7: the strip's zone came after the 2,000 ms bound on the x86_64 test machine, which draws in software; everything else in G1 to G7 passed). Ruled by the coordinator, with the OS coordinator's agreement: no longer bound; a window placed before a reserving piece's zone arrived is placed again when it does (built on T361's mechanism, landed with it). The play image's pin move waits on that.
 - 2026-12-22T00:01Z G7's first-windows line now waits for ours' 'the usable area is now' line (the strip's zone, bounded 60 s) and for the two windows to stay still 2 s, before reading them (local commit on base/kit-pins, not pushed).
   - It goes out with the pin move to the re-placement fix, pushed with no job named.
+- 2026-12-22T00:29Z checked: A check, written first and seen to fail: with a shell process that gives its zone late, the session is reported ready only after it; with one that never comes, at the bound
+- 2026-12-22T00:29Z The late panel is handled on main (a56036dd, with T361): the first windows are placed again once when the strip's zone arrives, whatever the delay. The READY rule and its 2 s bound are unchanged. To be seen on the next play image and on the laptop's cold start.
+- 2026-12-22T02:09Z blocked: the coordinator: the fix is on main; what is left is the coordinator's look on the booted play image (the first windows placed clear of the strip), which comes with the image whose pins are moving now

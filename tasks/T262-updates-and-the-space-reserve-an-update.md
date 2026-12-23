@@ -1,11 +1,11 @@
 ---
 id: T262
 title: Updates and the space reserve: an update asks the account service for the room it needs
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-21T23:55Z
+updated: 2026-12-22T03:57Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ D155 already says a system update that needs more than the reserve gets it when 
 - [x] Before an update is staged, the room it needs is asked of the account service, which takes it back from open folders (D155), and the update goes on;
   - a test: a 16 GiB disk with a person signed in updates
 - [ ] The reserve has a floor that follows what an update of the running image needs, so that a small update needs no taking back; the rule and its numbers are in spec 31
-- [ ] What bootc requires against what it fetches is written down with the measurement, and whether asking only for what it will fetch is something to raise upstream is put to the owner (we do not file it ourselves)
+- [x] What bootc requires against what it fetches is written down with the measurement, and whether asking only for what it will fetch is something to raise upstream is put to the owner (we do not file it ourselves)
 - [x] The update test's disk goes back to a size chosen for a reason, and each update case's free space before the update is in its evidence
 
 ## Log
@@ -221,3 +221,18 @@ D155 already says a system update that needs more than the reserve gets it when 
   - R1 the grow-back after a shrink is capped at what the shrink took; R2 a shrink stopped or out of its time is Busy for the take-back, at both places that take back; R3 the third pass is 'exhausted' only if it took something; R4 the wait after SIGKILL ends after 10 s and says so
   - the full run on it is green, every job, 65.9 minutes (50918034405)
   - merged to main with: the passage in spec 31, the refinement in D155, the updater's space check in os/docs/upstream.md as an observation, the plan's line; the VM tool's fix for two makes of one run rides along
+- 2026-12-22T00:55Z Coordinator: main's run 50929931264 on the merge (334f503d) is green, every job, 57.6 min (image x86_64 18.4, aarch64 22.3; the lab and dev tags moved). Before it, the lab PC ran the dev image of the earlier run with no rouge-update in it; its power settings read On / Disabled / LanOnly and the plug answers. The lab PC is being updated to this image now (the old way, since the running image predates the command); rouge-update itself is then run there with dev signed in
+- 2026-12-22T00:56Z checked: What bootc requires against what it fetches is written down with the measurement, and whether asking only for what it will fetch is something to raise upstream is put to the owner (we do not file it ourselves)
+- 2026-12-22T00:56Z Coordinator: the lab PC is on the merge's image (digest 89e46be7..., staged in 4 s from 58 MiB received, back 28 s after the restart, no failed units, the earlier image kept as the way back; that update went through bootc directly, the image before it having no rouge-update).
+  - On the new image, rouge-update run as root with dev's folder open: it read the image the machine follows, computed what it needs (2,281,166,394 bytes: 2,012,730,938 for the layers and 256 MiB kept) and ended with 'This computer already runs this version ...; there is nothing to update', exit 0. So the target and new-version steps are seen on hardware; the room and stage steps are not yet (no newer image exists): I run it again at main's next image, and mark the task done then.
+  - Item 3 checked: the measurement is in os/docs/upstream.md ('Observed, no patch'), the running list the owner asked for; reporting it is the owner's call, said to the owner in my report.
+  - Item 2 as written (a reserve floor that follows the running image) was not built, and I think it is not needed in that form: the reserve stays fixed (4 GiB on a disk of 32 GiB or more), today's requirement (2.3 GB) fits inside it with no taking back, and an image that outgrows it gets its room from the request. The floor that exists is the one held while an update runs.
+  - base/update-room and its two cache entries (2.0 GB) are deleted, after checking it had no commit main lacks
+- 2026-12-22T03:06Z Coordinator: main's run on the Mac keeper merge (50950952178) is green in 51.4 min, but its dev image is the same as the one the lab machine runs (sha256:89e46be7…): that merge added files of the variant only, and the generic image is rebuilt identical. rouge-update on the lab machine said so and staged nothing. The room and stage steps on hardware therefore wait for the image of 5b85fe66 (fonts), the first that differs
+- 2026-12-22T03:57Z Coordinator: seen on real hardware (the lab machine, an RTX 5080 PC, a 1 TB disk, the dev account's folder open), on main's image of 5b85fe66, after the dev tag's job was run again:
+  - rouge-update said the image needs 2281169154 bytes free (2012733698 for its layers, 268435456 more kept) and asked for 4797086276; 4.33 GB were free;
+  - the account service took the room back from the open folder (dev: 964891 -> 964336 MiB, 555 MiB) and 4923838464 bytes were free;
+  - the update was staged; the whole command took 4.9 s, exit 0.
+  - Restart from the OS: back in 26 s on sha256:c7a557fb…, the earlier image kept as the way back, 0 failed units, 'running'; the folder is back at its size (942.3 G); the fonts of T373 answer (system-ui Noto Sans, Japanese Noto Sans CJK JP).
+  - The second item (a floor of the reserve that follows the image) stays unbuilt on purpose: taking the room back took under five seconds with a person's folder open, so a floor would only make an existing brick better. If the reserve is revisited, it is with T322 (the image's size)
+- 2026-12-22T03:57Z done

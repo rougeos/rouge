@@ -10,6 +10,17 @@
 /* The design's named springs (theme.css, --spring-*): growing, collapsing. */
 @utility spring-expand { --ui-spring: 0.35 0.25; }
 @utility spring-settle { --ui-spring: 0.35 0.15; }
+/* The standard motion (D229, docs/motion.md): a purpose's spring, no bounce, its duration the
+   token of the same name in theme.css (--motion-*); -out for the way away. */
+@utility motion-appear { --ui-spring: 0.25 0; }
+@utility motion-appear-out { --ui-spring: 0.2 0; }
+@utility motion-move { --ui-spring: 0.4 0; }
+@utility motion-move-out { --ui-spring: 0.3 0; }
+@utility motion-resize { --ui-spring: 0.3 0; }
+@utility motion-state { --ui-spring: 0.2 0; }
+@utility motion-follow { --ui-spring: 0.3 0; }
+@utility motion-dismiss { --ui-spring: 0.4 0; }
+@utility motion-dismiss-out { --ui-spring: 0.25 0; }
 
 /* Enter and exit transitions: played when the element mounts or unmounts. */
 @utility enter-fade { --ui-enter: fade; }
@@ -21,6 +32,10 @@
 @utility enter-blur { --ui-enter: blur; }
 @utility enter-roll-up { --ui-enter: roll-up; }
 @utility enter-roll-down { --ui-enter: roll-down; }
+/* How long after it mounts an element's entrance starts, on the renderer's clock: enter-delay-40
+   is 40 milliseconds, as duration-* counts them. It takes its place at once, is not seen while it
+   waits, then plays the whole entrance on its own motion. Nothing without an enter-* above. */
+@utility enter-delay-* { --ui-enter-delay: calc(--value(integer) * 1ms); --ui-enter-delay: --value([*]); }
 @utility exit-fade { --ui-exit: fade; }
 @utility exit-scale { --ui-exit: scale; }
 @utility exit-slide-up { --ui-exit: slide-up; }
@@ -75,6 +90,10 @@
    circular arcs, the default. */
 @utility corner-continuous { --ui-corner: continuous; }
 @utility corner-circular { --ui-corner: circular; }
+/* A pill's longer, smoother end, from the theme's corner smoothing values
+   (corner-smoothing-bar-pill): with corner-continuous on a pill, each end runs 1 + s times the
+   half height and eases into the straight edge. Theme values only. */
+@utility corner-smoothing-* { --ui-corner-smoothing: --value(--corner-smoothing-*); }
 
 /* A scrolling element's scroll bar: room its track leaves at each end, from the element's edge
    (a bar laid over the list, a rounded corner), as a scroll indicator inset does, and how much
@@ -166,3 +185,7 @@
 /* The window is not the active one (or the element is inside one drawn inactive): resolved by
    the backend from the window's activation, as dark: is from the appearance. */
 @custom-variant inactive (&:where([data-inactive] *, [data-inactive]));
+/* The platform draws a blur of what is behind the window behind its material (an element marked
+   isWindowMaterial; on Linux, our compositor): resolved by the backend from the compositor's
+   answer, as inactive: is from the window's activation. */
+@custom-variant translucent (&:where([data-translucent] *, [data-translucent]));

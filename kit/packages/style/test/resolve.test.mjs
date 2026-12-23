@@ -79,6 +79,29 @@ test("an interaction state carries only what is painted without a rebuild", () =
   assert.match(issues[0].message, /cannot change on hover/);
 });
 
+test("the standard motion: each purpose's class is its token's spring, with no bounce (D229)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../../../design/theme.css", import.meta.url), "utf8");
+  const tokens = [...css.matchAll(/--motion-(appear|move|resize|state|follow|dismiss)(-out)?:\s*(\d+)ms;/g)];
+  assert.deepEqual(tokens.map((m) => `${m[1]}${m[2] ?? ""}`), [
+    "appear", "appear-out", "move", "move-out", "resize", "state", "follow", "dismiss", "dismiss-out",
+  ]);
+  for (const [, purpose, out = "", ms] of tokens) {
+    const { style, issues } = design.resolveClasses([`motion-${purpose}${out}`]);
+    assert.deepEqual(issues, [], `motion-${purpose}${out}`);
+    assert.deepEqual(style.motion, { d: Number(ms) / 1000, b: 0 }, `motion-${purpose}${out}`);
+  }
+  // The values the owner chose (set A, 2026-12-23), in seconds: in, and out where it differs.
+  const value = (name) => Number(tokens.find((m) => `${m[1]}${m[2] ?? ""}` === name)[3]) / 1000;
+  assert.deepEqual(
+    ["appear", "appear-out", "move", "move-out", "resize", "state", "follow", "dismiss", "dismiss-out"].map(value),
+    [0.25, 0.2, 0.4, 0.3, 0.3, 0.2, 0.3, 0.4, 0.25],
+  );
+  // The switch keeps its own motion: the owner, 2026-12-23: "Don't update the current switch animation".
+  assert.match(css, /--motion-toggle: 250ms;/);
+  assert.match(css, /--ease-overshoot: cubic-bezier\(0\.34, 1\.4, 0\.64, 1\);/);
+});
+
 test("motion: transitions become springs, our utilities map", () => {
   assert.deepEqual(resolve("transition duration-300").style.motion, { d: 0.3, b: 0 });
   assert.deepEqual(resolve("transition-all ease-out").style.motion, { d: 0.15, b: 0 });
@@ -100,6 +123,16 @@ test("motion: transitions become springs, our utilities map", () => {
   assert.deepEqual(resolve("animate-spin").style.loop, { k: "spin", p: 1 });
   assert.equal(resolve("hover-group").style.group, true);
   assert.equal(resolve("group").style.group, true);
+});
+
+test("an entrance's delay is a time, in milliseconds or in brackets (T744)", () => {
+  assert.deepEqual(resolve("motion-appear enter-scale enter-delay-40"), { style: { motion: { d: 0.25, b: 0 }, enter: "scale", enter_delay: 0.04 }, issues: [] });
+  assert.equal(resolve("enter-delay-[40ms]").style.enter_delay, 0.04);
+  assert.equal(resolve("enter-delay-[0.04s]").style.enter_delay, 0.04);
+  assert.equal(resolve("enter-delay-40 enter-delay-0").style.enter_delay, 0, "the later one wins, and 0 is none");
+  for (const c of ["enter-delay", "enter-delay-1.5", "-enter-delay-40", "enter-delay-[-40ms]", "enter-delay-[40]", "enter-delay-[soon]", "exit-delay-40"]) {
+    assert.deepEqual(errorsOf(c), [c]);
+  }
 });
 
 test("a curve that leaves 0..1 plays exactly, not as a spring (defect 3, T147)", () => {
@@ -174,6 +207,11 @@ test("borders: sides, hairlines, dashes; continuous corners", () => {
   assert.deepEqual(resolve("border").style, { bw: 1 });
   assert.deepEqual(resolve("border border-dashed").style, { bw: 1, bstyle: "dashed" });
   assert.deepEqual(resolve("rounded-xl corner-continuous").style, { radius: 12, curve: "continuous" });
+  // A pill's longer, smoother end: theme values only (T347).
+  const smoothing = (s) => design.resolveClasses(s.split(" "));
+  assert.deepEqual(smoothing("rounded-full corner-continuous corner-smoothing-bar-pill").style, { radius: 9999, curve: "continuous", cornerSmoothing: 0.25 });
+  assert.deepEqual(smoothing("corner-smoothing-nope").issues.map((i) => i.cls), ["corner-smoothing-nope"]);
+  assert.deepEqual(smoothing("corner-smoothing-[0.25]").issues.map((i) => i.cls), ["corner-smoothing-[0.25]"]);
   assert.deepEqual(resolve("rounded-t-xl").style.corners, [12, 12, 0, 0]);
   assert.deepEqual(resolve("scroll-bar-inset-t-[52px] scroll-bar-inset-b-2").style, { bar_top: 52, bar_bottom: 8 });
   assert.deepEqual(resolve("scroll-bar-inset-x-1 scroll-bar-edge-[2px]").style, { bar_start: 4, bar_end: 4, bar_edge: 2 });

@@ -1,0 +1,51 @@
+{
+  "name": "@rouge-apps/files",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Browse folders in Home",
+  "kit": {
+    "id": "com.rougeos.Files",
+    "name": "Files",
+    "summary": "Browse folders in Home",
+    "description": "Shows the folders in Home, and filters the one that is open by name.",
+    "icon": "icon.svg",
+    "hasWindow": true,
+    "runsWithoutWindow": true,
+    "opens": ["inode/directory"],
+    "opensWithin": "home",
+    "size": [
+      980,
+      600
+    ],
+    "titleBar": "hidden",
+    "minSize": [
+      680,
+      360
+    ]
+  },
+  "scripts": {
+    "dev": "kit-react dev",
+    "build": "kit-react build",
+    "test": "node --test test/*.test.mjs",
+    "start": "kit-react start --bundle dist/app.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/commands": "*",
+    "@rouge-kit/components": "*",
+    "@rouge-kit/fs": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/live-query": "*",
+    "@rouge-kit/pictures": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "*",
+    "react-test-renderer": "19.3.1"
+  }
+}

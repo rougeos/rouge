@@ -28,9 +28,10 @@ use std::collections::BTreeMap;
 /// The smoothing radius away from the neck: a fillet where the pill's ends cross the bar's edge.
 pub const FILLET: f32 = 6.0;
 
-/// The exponent of the pill's ends: the superellipse that `corner-continuous` draws on a pill
-/// (`2^1.1`, kit/design/tokens.md, "Continuous corners"), so the scene's pill is the interface's.
-pub const PILL_EXPONENT: f32 = 2.143_547;
+/// The pill's ends are the bar's black pills' (`corner-smoothing-bar-pill`,
+/// [`crate::theme::bar_pill_end`], T347): each runs that many times the half height along the
+/// long edge and leaves it with that exponent, so the scene's pill is the interface's.
+pub use crate::theme::bar_pill_end as pill_end;
 
 /// The element's numbers (docs/scenes.md), in points and seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]

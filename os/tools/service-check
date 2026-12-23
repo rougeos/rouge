@@ -43,7 +43,10 @@ merges. So it keeps what a service may install small, and reads little.
         once, no name outside the registry with a number of the range, each
         registered name with its number, no home folder and no login shell,
         and in no member list; every rouge-* unit of the image belongs to a
-        registered or a reserved name.
+        registered or a reserved name; a kernel module's option that gives
+        a power to a user number (its name ends in _uid) is one of
+        MODULE_UIDS below, set once, with the number of the service named
+        there, and that service's unit is in the image.
 
 Patterns: `*` is any run of characters but `/`, `**` any run at all,
 `{name}` the service's name. Exit status 0 when everything passes, 1
@@ -193,13 +196,22 @@ def folder(name):
 
 
 def check_element(name, element, where, bad):
-    """ELEMENT is a .bst file of the service's own folder, and exists."""
+    """ELEMENT is a .bst file of the service's own folder, and exists. The
+    folder is services/<name>/, or, for the service of a hardware variant
+    (os/docs/hardware-variant.md), variants/<variant>/ when the user's name
+    is rouge-<variant>-<more>: the name is what puts the service's units
+    and files inside the variant's own bound (os/tools/variant-check)."""
     d = folder(name)
     parts = element.split("/")
     full = os.path.join(ELEMENTS, element)
-    if d is None or parts[:2] != ["services", d] or len(parts) < 3 or ".." in parts \
-            or "" in parts or "." in parts or not element.endswith(".bst"):
-        bad.append(f"{where}: {element} is not an element in services/{d or '<name>'}/ (for {name})")
+    clean = len(parts) >= 3 and ".." not in parts and "" not in parts and "." not in parts \
+        and element.endswith(".bst")
+    own = d is not None and parts[:2] == ["services", d]
+    variant = d is not None and parts[0] == "variants" and len(parts) >= 3 \
+        and re.fullmatch(r"[a-z0-9]+", parts[1]) is not None and d.startswith(parts[1] + "-")
+    if not clean or not (own or variant):
+        bad.append(f"{where}: {element} is not an element in services/{d or '<name>'}/ (for {name}), "
+                   "nor in variants/<variant>/ for a user named rouge-<variant>-<more>")
     elif os.path.islink(full):
         bad.append(f"{where}: {element} is a link, not an element")
     elif not os.path.isfile(full):
@@ -578,6 +590,57 @@ def check_accounts(root, users, bad):
         print(f"  {name}: registry {num}, image {':'.join(uid[2:4]) if uid[0] else 'absent'}")
 
 
+# A module's option that gives a user number a power, and the service it is
+# for. A new one is added here once it is ruled on, never by its own author.
+MODULE_UIDS = {
+    "snd_soc_macaudio.speaker_protection_uid": "rouge-audio-dsp",  # D405
+}
+
+
+def module_uids(root, bad):
+    """[(where, module.option, value)] of each option named *_uid, in
+    modprobe.d and on the kernel's command line (bootc's kargs.d)."""
+    out = []
+    norm = lambda m: m.replace("-", "_")
+    for d in ("usr/lib/modprobe.d", "etc/modprobe.d", "usr/local/lib/modprobe.d", "usr/lib/bootc/kargs.d"):
+        for path in sorted(glob.glob(os.path.join(root, d, "*"))):
+            rel = os.path.relpath(path, root)
+            try:
+                text = open(path, encoding="utf-8", errors="replace").read()
+            except OSError as e:
+                bad.append(f"{rel}: {e}")
+                continue
+            if d.endswith("kargs.d"):
+                lines = [x.split("#", 1)[0] for x in text.splitlines()]
+                found = re.findall(r"([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]*uid)=([^\s\"',\]]*)", "\n".join(lines))
+                out += [(rel, f"{norm(m)}.{norm(o)}", v) for m, o, v in found if norm(o).endswith("_uid")]
+                continue
+            for line in text.replace("\\\n", " ").splitlines():
+                f = line.split()
+                if len(f) > 2 and f[0] == "options":
+                    for word in f[2:]:
+                        o, eq, v = word.partition("=")
+                        if norm(o).endswith("_uid"):
+                            out.append((rel, f"{norm(f[1])}.{norm(o)}", v.strip("\"'")))
+    return out
+
+
+def check_module_uids(root, users, bad):
+    seen = {}
+    for where, option, value in module_uids(root, bad):
+        owner = MODULE_UIDS.get(option)
+        if owner is None:
+            bad.append(f"{where}: {option} gives a power to a user number and is not in MODULE_UIDS (os/tools/service-check)")
+            continue
+        if option in seen:
+            bad.append(f"{where}: {option} is set a second time (first in {seen[option]})")
+        seen.setdefault(option, where)
+        if owner not in users or value != str(users[owner][0]):
+            bad.append(f"{where}: {option} is {value or 'empty'}, and {owner} is {users[owner][0] if owner in users else 'not in the registry'}")
+        if not os.path.isfile(os.path.join(root, "usr/lib/systemd/system", f"{owner}.service")):
+            bad.append(f"{where}: {option} gives a power to {owner}, whose unit is not in the image")
+
+
 def check_base_units(root, users, reserved, bad):
     """Every rouge-* unit in the image is a registered service's or a
     reserved name's, so the reserved list cannot fall behind."""
@@ -606,6 +669,7 @@ def cmd_users(root):
                 check_other_sysusers(path, users, bad)
         check_accounts(root, users, bad)
         check_base_units(root, users, reserved, bad)
+        check_module_uids(root, users, bad)
     return report(bad)
 
 

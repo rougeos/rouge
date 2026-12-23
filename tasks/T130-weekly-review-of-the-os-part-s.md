@@ -1,11 +1,11 @@
 ---
 id: T130
 title: Weekly review of the OS part's organization: week of 2026-12-14
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T02:33Z
+updated: 2026-12-22T04:30Z
 ---
 
 ## Goal
@@ -43,8 +43,8 @@ Lean: 1
 
 ## Done when
 
-- [ ] A ranked list of what is out of place, with a plan in small stages, read by the coordinator
-- [ ] The stages worth doing are tasks, or done
+- [x] A ranked list of what is out of place, with a plan in small stages, read by the coordinator
+- [x] The stages worth doing are tasks, or done
 
 ## Log
 
@@ -81,3 +81,7 @@ Lean: 1
 - 2026-12-18T02:32Z answered: option 1 (Yes, delete these eleven, and delete merged OS branches from now on without asking)
 - 2026-12-18T02:33Z Owner's answer handled: the eleven merged branches deleted on GitHub (each re-checked: no commit that main lacks), and base/os-docs with them; their cache entries deleted;
   - the standing rule is in AGENTS.md (Coordinator responsibilities). Five OS branches remain, all in flight: accounts-space, ci-fast, flatpak, image-diet, memory
+- 2026-12-22T04:30Z Coordinator: closed. The first review's findings were read again by the second weekly review (T411), which found its top one fixed and carried the rest into its own plan; what is left of both is T428
+- 2026-12-22T04:30Z checked: A ranked list of what is out of place, with a plan in small stages, read by the coordinator
+- 2026-12-22T04:30Z checked: The stages worth doing are tasks, or done
+- 2026-12-22T04:30Z done

@@ -1,5 +1,5 @@
 {
-  "_": "Each architecture's runners at the fixed workload (tests/lib/speed.mjs), as they ran on the morning of 2026-12-19, when canvas.switch's slowest entry (Panning) rendered in 27.09 ms (arm64) and 25.02 ms (x86_64). Derived from run 50484093883 (12:00 UTC): its workload figure times the morning's Panning render over that run's (arm64 19.89 x 27.09 / 44.09; x86_64 13.36 x 25.02 / 32.74). One run each: refine at the weekly performance review (docs/ci.md, Unjudged by speed).",
-  "arm64": { "reactMs": 12.2 },
-  "x86_64": { "reactMs": 10.2 }
+  "_": "Each architecture's runners at the fixed workload (tests/lib/speed.mjs) on a normal day, by the method of docs/ci.md (Unjudged by speed): a conformance job's workload figure times the 2026-12-19 morning's Panning render (panningMs) over that job's Panning render. reactMs is the steady figure (T438: sixteen runs to warm up, then the median of fifteen), from run 50995637932: arm64 5.73 x 27.09 / 26.2 = 5.92; x86_64 6.83 x 25.02 / 28.7 = 5.95. reactColdMs is the figure as the gauge took it before T438 (runs 3 to 9 of the render), re-derived on 2026-12-22 from eleven jobs (T389, T418): arm64 median 12.0, x86_64 10.3. arm64 is judged by the steady ratio; x86_64 by the larger of the two (tests/conformance/speed.py).",
+  "arm64": { "reactMs": 5.9, "reactColdMs": 12.0, "panningMs": 27.09 },
+  "x86_64": { "reactMs": 6.0, "reactColdMs": 10.3, "panningMs": 25.02 }
 }

@@ -11,8 +11,11 @@ import type { Previewer } from "./preview.ts";
 import type { Replier } from "./thread.ts";
 import { NewTaskDialog } from "./newTaskDialog.tsx";
 import type { View } from "./store.ts";
-import { strings } from "./strings.ts";
+import { t, Tr } from "@rouge-kit/intl";
 import { TaskList } from "./taskList.tsx";
+import { ReportDay } from "./reportDay.tsx";
+import { ReportDays } from "./reportDays.tsx";
+import type { TaskLinks } from "./markdown.tsx";
 import { sectionsOf, type Panels, type TasksState } from "./tasks-state.ts";
 
 //
@@ -38,6 +41,10 @@ interface TasksBodyProps {
 // Style.
 //
 
+// The task list's first row below the panels' top line, in points: the list pane's pt-1 and the
+// list's own 3 pt content inset. The sidebar's first row is level with it (owner, T150).
+const FIRST_ROW = 7;
+
 const Body = tiwi(Row)`
   relative
   w-full
@@ -46,14 +53,14 @@ const Body = tiwi(Row)`
 `;
 
 // The sidebar on the window's background, as the Files prototype's (no background or edge of its
-// own). Its first row level with the first row inside the panels, not with the panels' top edge
-// (owner, T150): 7 pt down, as the task list's first row is (the list pane's pt-1 and the list's
-// own 3 pt content inset). The check tasks.sidebar-level-with-first-row holds the two together.
+// own). The sidebar starts on the panels' top line, where its scroll fade begins (T539), and its
+// first row is level with the first row inside the panels (owner, T150): FIRST_ROW is the room
+// inside the sidebar, not padding here. The check tasks.sidebar-level-with-first-row holds the two
+// together.
 const Lists = tiwi(Column)`
   w-[200px]
   shrink-0
   h-full
-  pt-[7px]
 `;
 
 // The panels (owner, T150: "let's try to have the list and the details be two different panels
@@ -132,10 +139,20 @@ const DetailsScroll = tiwi.scroll`
 export const TasksBody: FC<TasksBodyProps> = props => {
   const { s, folder, now, offset, panels, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
   const isEmpty = s.total === 0;
+  const isReports = s.view === "reports";
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
-  const listEmpty = isEmpty ? "" : s.search ? strings.noMatches : s.view === "inbox" ? strings.inboxEmpty : strings.noTasks;
+  // In a report, the id of a task the board has opens it.
+  const taskLinks = useMemo<TaskLinks>(() => {
+    const known = new Set(s.files.map((f) => f.tid));
+    return { isKnown: (tid) => known.has(tid), onOpen: s.openTask };
+  }, [s.files]);
+  const listEmpty = isEmpty ? "" : s.search ? t`No Matches` : s.view === "inbox" ? t`Nothing Waiting on You` : t`No Tasks`;
   // The task list, then the details: in their own cards, or both in one card.
-  const list = (
+  const list = isReports ? (
+    <ListPane role="none" $panels={panels}>
+      <ReportDays days={s.days} areas={s.areas} selected={s.day} now={now} offset={offset} testID={`${testID}-days`} onSelect={s.setDay} />
+    </ListPane>
+  ) : (
     <ListPane role="none" $panels={panels}>
       <TaskList
         rows={s.rows}
@@ -149,15 +166,29 @@ export const TasksBody: FC<TasksBodyProps> = props => {
       />
     </ListPane>
   );
-  const details = (
+  const details = isReports ? (
+    <Main role="none">
+      {s.day == null ? (
+        <Empty role="status" aria-label={t`No Reports Yet`} testID={`${testID}-no-reports`}>
+          <EmptyTitle><Tr>No Reports Yet</Tr></EmptyTitle>
+          <EmptyText><Tr>At the end of each day, each area’s coordinator writes a report of the day in the reports folder, beside the tasks. They show here as they are written.</Tr></EmptyText>
+        </Empty>
+      ) : (
+        <DetailsScroll key={s.day} testID={`${testID}-report-scroll`}>
+          <ReportDay folder={folder} day={s.day} areas={s.areas} area={s.reportArea} now={now} offset={offset} taskLinks={taskLinks}
+            testID={`${testID}-report`} onPickArea={s.setReportArea} />
+        </DetailsScroll>
+      )}
+    </Main>
+  ) : (
     <Main role="none">
       {isEmpty ? (
-        <Empty role="status" testID={`${testID}-empty`}>
-          <EmptyTitle>{strings.noTasks}</EmptyTitle>
-          <EmptyText>{strings.noTasksDetail}</EmptyText>
+        <Empty role="status" aria-label={t`No Tasks`} testID={`${testID}-empty`}>
+          <EmptyTitle><Tr>No Tasks</Tr></EmptyTitle>
+          <EmptyText><Tr>Task files in this folder show here as they are written.</Tr></EmptyText>
         </Empty>
       ) : s.shown == null ? (
-        <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
+        <Empty role="status" testID={`${testID}-none`}><EmptyTitle><Tr>No Task Selected</Tr></EmptyTitle></Empty>
       ) : (
         <DetailsScroll key={s.shown} testID={`${testID}-details-scroll`}>
           <Details folder={folder} file={s.shown} now={now} offset={offset} testID={`${testID}-details`} onSelect={s.select} onAnswer={onAnswer} onReply={onReply} onPreview={onPreview} />
@@ -168,7 +199,7 @@ export const TasksBody: FC<TasksBodyProps> = props => {
   return (
     <Body role="none">
       <Lists role="none">
-        <Sidebar label={strings.sidebar} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
+        <Sidebar label={t`Lists`} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} topInset={FIRST_ROW} testID={`${testID}-sidebar`} />
       </Lists>
       {panels === "two" ? (
         <>

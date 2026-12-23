@@ -25,7 +25,7 @@ Then the same app in the session's compositor, which has no such protocol: nothi
 (the inspect interface's `window`: not shaped, not frameless).
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
-target/compositor/rouge-compositor; without one an UNJUDGED line, except on main, where a missing
+target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow, where a missing
 one is a FAIL.
 
 Linux:
@@ -33,7 +33,7 @@ Linux:
     python3 packages/components/test/shape.py     # after building test/app/appWindow.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import array, json, os, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import array, json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -69,7 +69,7 @@ def start(scale, work, name):
     log = open(log_path, "w")
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{OUTPUT[0] * scale}x{OUTPUT[1] * scale}", "--scale", str(scale),
-         "--renderer", "pixman", "--socket", name, "--control", "--no-shell-folders"],
+         "--renderer", "pixman", "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none"],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, name + ".control")
     if not wait_for(lambda: os.path.exists(ctl), 15):
@@ -89,9 +89,9 @@ def stop(comp, log, log_path, saved_as):
     shutil.copy(log_path, os.path.join(saved, saved_as))
 
 
-def open_app(n, rt, display, extra_env=None):
+def open_app(n, rt, display, extra_env=None, size=APP_SIZE, cwd=KIT):
     env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, **(extra_env or {}))
-    a = App(bundle=BUNDLE, size=APP_SIZE, n=n, painter="cpu", env=env, cwd=KIT, args=("--title-bar", "hidden"))
+    a = App(bundle=BUNDLE, size=size, n=n, painter="cpu", env=env, cwd=cwd, args=("--title-bar", "hidden"))
     a.wait_first_frame(30)
     a.wait_sockets()
     return a
@@ -100,6 +100,38 @@ def open_app(n, rt, display, extra_env=None):
 def the_window(ctl):
     ws = [w for w in ask(ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
     return ws[0] if len(ws) == 1 else None
+
+
+# A request as either of the libraries' own tracing writes it: `wl_surface#23.commit()`, `wl_surface@23.commit()`.
+REQUEST = re.compile(r"->\s+(\w+)[@#](\d+)\.(\w+)\s*\(([^\n]*)\)")
+OBJECT = re.compile(r"(\w+)[@#](\d+)")
+
+
+def outlived(log):
+    """What an app told our compositor for its windows, from its own requests (WAYLAND_DEBUG=client):
+    how many shape and material objects it made, those it still had as their window was destroyed,
+    and what it asked of a surface that was gone. The last two are empty in an app that is right."""
+    made, of, gone, kept, late = {"rouge_window_shape_v1": 0, "rouge_material_v1": 0}, {}, set(), [], []
+    for line in open(log, errors="replace"):
+        m = REQUEST.search(line)
+        if not m:
+            continue
+        kind, id_, what, args = m.groups()
+        named = OBJECT.findall(args)
+        if what in ("get_window_shape", "get_material") and len(named) == 2:
+            of[named[0]] = named[1]
+            made[named[0][0]] += 1
+        elif what == "create_surface" and named:
+            gone.discard(named[0])
+        elif (kind, id_) in gone:
+            late.append(f"{kind}.{what}")
+        elif what == "destroy":
+            of.pop((kind, id_), None)
+            kept += [o[0] for o, window in of.items() if window == (kind, id_)]
+            of = {o: window for o, window in of.items() if window != (kind, id_)}
+            if kind == "wl_surface":
+                gone.add((kind, id_))
+    return {"made": made, "kept": kept, "late": late}
 
 
 def cells(rects):
@@ -273,18 +305,39 @@ def run(scale, work):
 class Proxy:
     """A socket in front of the compositor's: with `hold_first`, the first connection is accepted
     and never answered; every other is forwarded both ways, file descriptors included. Notes when
-    each connection opens and closes."""
+    each connection opens and closes, in the client's order (T348).
+
+    The order is the list's, not the threads': a connection's close is read by its own thread and
+    the next one's open by the accepting thread, and when the app closes one and opens the next
+    within microseconds, either thread may note first (seen twice: "2 open" before "1 closed" in
+    the same millisecond). So when a connection is accepted, every earlier one whose client has
+    already hung up is noted closed first: the kernel holds that hang-up from the client's close,
+    which came before its connect, whichever thread has read it yet. A close is noted once."""
 
     def __init__(self, path, target, hold_first):
         self.path, self.target, self.hold_first = path, target, hold_first
-        self.events = []  # (time, n, "open" | "closed")
+        self.events = []  # (time, n, "open" | "closed"), in the client's order
+        self.lock = threading.Lock()
+        self.clients = {}  # n: the client's end of connection n
+        self.closed = set()  # the connections noted closed
+        self.ours = set()  # the connections whose client's end we shut down ourselves
         self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.srv.bind(path)
         self.srv.listen(8)
         threading.Thread(target=self.accept, daemon=True).start()
 
     def note(self, n, what):
+        # With the lock held.
+        if what == "closed":
+            if n in self.closed:
+                return
+            self.closed.add(n)
         self.events.append((time.monotonic(), n, what))
+
+    def hung_up(self, s):
+        p = select.poll()
+        p.register(s, select.POLLRDHUP)
+        return any(ev & (select.POLLRDHUP | select.POLLHUP) for _, ev in p.poll(0))
 
     def accept(self):
         n = 0
@@ -294,7 +347,12 @@ class Proxy:
             except OSError:
                 return
             n += 1
-            self.note(n, "open")
+            with self.lock:
+                for m, s in self.clients.items():
+                    if m not in self.closed and m not in self.ours and self.hung_up(s):
+                        self.note(m, "closed")
+                self.clients[n] = c
+                self.note(n, "open")
             if n == 1 and self.hold_first:
                 threading.Thread(target=self.hold, args=(c, n), daemon=True).start()
                 continue
@@ -311,7 +369,8 @@ class Proxy:
                     break
             except OSError:
                 break
-        self.note(n, "closed")
+        with self.lock:
+            self.note(n, "closed")
 
     def pump(self, src, dst, n, from_client):
         size = socket.CMSG_SPACE(28 * array.array("i").itemsize)
@@ -336,13 +395,17 @@ class Proxy:
             finally:
                 for f in fds:
                     os.close(f)
-        if from_client:
-            self.note(n, "closed")
-        for s in (src, dst):
-            try:
-                s.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+        with self.lock:
+            if from_client:
+                self.note(n, "closed")
+            else:
+                # The compositor's end closed first: the hang-up that follows is ours.
+                self.ours.add(n)
+            for s in (src, dst):
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
 
     def close(self):
         self.srv.close()
@@ -365,9 +428,12 @@ def run_probe(work):
                 a.inspect.idle(3)
                 w = wait_for(lambda: the_window(ctl), 5)
                 lines = [l.strip() for l in open(a.err_path, errors="replace") if "shape probe" in l]
-                closes = [t for t, n, what in proxy.events if n == 1 and what == "closed"]
-                second = [t for t, n, what in proxy.events if n == 2 and what == "open"]
-                order = bool(closes and second and closes[0] <= second[0])
+                with proxy.lock:
+                    events = list(proxy.events)
+                # By place in the list, which is the client's order; times can tie.
+                closes = [i for i, (_, n, what) in enumerate(events) if n == 1 and what == "closed"]
+                second = [i for i, (_, n, what) in enumerate(events) if n == 2 and what == "open"]
+                order = bool(closes and second and closes[0] < second[0])
                 if hold:
                     waited = None
                     if len(lines) == 1:
@@ -381,7 +447,7 @@ def run_probe(work):
                 else:
                     check(f"{tag}.answered.shaped", w is not None and not w.get("decorated") and ((w.get("shape") or {}).get("radius")) == RADIUS,
                           {"decorated": w and w.get("decorated"), "shape": w and w.get("shape"), "lines": lines})
-                check(f"{tag}.{mode}.closed-before-window", order, {"events": [(round(t - t0, 3), n, what) for t, n, what in proxy.events]})
+                check(f"{tag}.{mode}.closed-before-window", order, {"events": [(round(t - t0, 3), n, what) for t, n, what in events]})
             finally:
                 if a:
                     a.stop()
@@ -415,9 +481,9 @@ def main():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("shape.compositor", False, f"no compositor at {where}, and this run must have one (main)")
+            check("shape.compositor", False, f"no compositor at {where}, and this run must have one (arm64 in the workflow)")
             return len(failures)
-        print(f"UNJUDGED shape: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the workflow's compositor job builds it on main and on runs that touch the painter or the shape, or with `ci painter`)")
+        print(f"UNJUDGED shape: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)")
         return 0
     if not os.path.exists(BUNDLE):
         check("shape.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")

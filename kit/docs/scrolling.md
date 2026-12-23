@@ -187,9 +187,9 @@ deltas, with the physics an `NSScrollView` draws by itself, from kit/docs/macos-
   glide that reaches an end starts that return from the edge with its speed there: deepest
   `0.31 u / (12.5 e) = 0.00912 u`. Fingers that lift past an end while still pulling carry 0.273
   of their speed, not 0.31: `(s0 + 0.273 u t) e^(-12.5 t)`, a native list's ("A lift past an
-  end", T331). The earlier 0.31 stays a switch away in the "Glide and stretch" entry
-  (`{"op":"lift-return","lift":"native"|"earlier"}`; core `LiftReturn`, default `Native`; the
-  backend's `with_lift`, the renderer's `ScrollPhysics::lift_carry`).
+  end", T331; the renderer's `ScrollPhysics::lift_carry`, set in its native list's preset). The
+  earlier 0.31 had a switch in the "Glide and stretch" entry until the owner chose the native one
+  (2026-12-22: "The native setting feels right: remove the switch").
 - **Mouse wheel on macOS:** AppKit's line, 10 points, at once (the system has already
   accelerated the line count). Elsewhere the renderer's own wheel (120 points a line on Linux,
   eased) until the wheel is designed with our compositor.
@@ -318,8 +318,8 @@ those native lifts in 10 runs (`tests/data/scroll-edge/native-lifts.json`, made 
 `tests/bench/scroll_edge_lifts.py`, numbers only) through `scroll_trace` over a list as tall as
 the native one: the deepest stretch after each lift must be within 4% of the native list's at
 the median and 10% for every lift, and every run within 2 points rms of what it drew.
-`scroll.edge.lifts.earlier` holds that the switch's other side still goes deeper (median at least
-1.05).
+A second check held the switch's other side (still at least 5% deeper at the median); it went
+with the switch.
 
 Not measured:
 
@@ -334,6 +334,41 @@ Not measured:
   formula gives 11; "Bounce when the content fits"). A flick there, and any real trackpad, are
   not measured; ours treats it as any end.
 
+### Fingers that rest (Linux)
+
+On our desktop, two fingers put down on the touchpad during a glide stop it where it is (T449,
+owner, on the laptop: "when stopping the scroll by bringing my fingers down on the trackpad after
+a flick, it should stop instantly"). The path, with nothing in an app's code:
+
+- The input library reports fingers down and still as a hold gesture, 40 to 45 ms after they
+  land (measured on an emulated touchpad of the laptop's size, with tap to click on and off, and
+  right after a flick). Our compositor forwards it as the pointer-gestures protocol's hold, with
+  its finger count, to the surface under the pointer only (`desktop/compositor`, README).
+- The renderer's Wayland seat takes a two-finger hold as the start of a touchpad scroll that has
+  not moved yet: the same event macOS's may-begin phase becomes. So both platforms reach one
+  place, the trackpad's catch, which holds a glide where it is. The hold's end, when the fingers
+  lift or start another gesture, is that scroll cancelled. If the fingers start to scroll, the
+  scroll's own events go on from the caught place, as on macOS. The seat's change is a patch on
+  the fork (`kit/patches/rune/`, `wayland-hold-stops-glide.patch`).
+- One finger is not a scroll and stops nothing: the input library also reports a one-finger hold,
+  as when the pointer is about to move. Three or more fingers stop nothing either; on our desktop
+  they are not scrolling. A hold while nothing glides changes nothing visible.
+- Under a compositor without the protocol's hold (version 3), nothing changes. sway offers it, but
+  its headless backend in our checks has no input device to make one.
+
+**Past an end.** Fingers put down while a list springs back from past an end hold the stretch
+where it is, and the return goes on from there when they lift or move. That is what a macOS
+may-begin does in our scrolling too. It differs from a native Mac list, which, by the paragraph
+on the catch below, stops a glide at the touch but leaves a return past an end alone. Matching it
+would be a rule of the catch itself, in the trackpad's state machine, for both platforms at once:
+a touch that catches a return lets it go on. It is not built; the owner's to ask for.
+
+**Checks.** `--only hold` (packages/components/test/hold.py), under our compositor only: a pull
+past the top held while two fingers rest and home after the lift; a flick stopped by two fingers,
+its travel after the hold at most two frames at the speed it had, still while they rest and after
+they lift; the same flick going on as far as without a hold under one finger. The compositor's own
+check (`scrolling`) has the hold reaching the surface under the pointer and nothing else.
+
 ### A plain list against AppKit, under the owner's fingers
 
 The review of 2026-12-21 (T220), phase by phase, ours against a native list on the owner's own
@@ -346,7 +381,7 @@ how much a hand feels it:
 | | Ours | AppKit | |
 |---|---|---|---|
 | 1. A stroke that slows to a stop under the fingers | glided on: 190 of 868 lifts, median 27 pt, up to 204 | stays | fixed, "When a lift glides" |
-| 2. Fingers that touch during a glide | it goes on until their next event (began or may-begin), 41 to 110 ms later, median about 60: a median 3 pt further, up to 40 (12 catches in our drawn frames; about 35 pt at 650 pt/s) | stops on the system's momentum-end event, which macOS sends at the touch | not fixed: "Follow-up" |
+| 2. Fingers that touch during a glide | it goes on until their next event (began or may-begin), 41 to 110 ms later, median about 60: a median 3 pt further, up to 40 (12 catches in our drawn frames; about 35 pt at 650 pt/s) | stops on the system's momentum-end event, which macOS sends at the touch | not fixed on macOS: "Follow-up"; on Linux the glide stops at the input library's hold (T449, "Fingers that rest") |
 | 3. Delay from an event to the screen (the sidebar's recording) | median 43.3 ms, p90 57; 18% of frames reach the screen two or more refreshes after the one aimed at | median 43.6 ms to its display link's frame | not fixed: the presenter's pacing, not scrolling; the stage's recordings are at 59 to 62 ms |
 | 4. A vertical stroke whose first movement is horizontal | the whole stroke scrolls nothing over a vertical list (the axis is picked from the first movement, and the cross axis is inert): 7 of 2,447 vertical strokes | not measured | reported |
 
@@ -368,7 +403,8 @@ event; our backend drops the system's momentum events (`crates/backend-rune/src/
 Stopping on it means passing that one event to the renderer as a touch that stops a glide in
 range and leaves a return past an end alone; at a natural end of the momentum the list has
 already stopped, so the same handling is harmless there. On Linux the touch has no such event
-at all: it is our compositor's to send (D200). Not in T220: see "Follow-up" at the end.
+at all: our compositor sends the input library's hold instead (D200, T449, "Fingers that rest").
+Not in T220: see "Follow-up" at the end.
 
 **Checks.** `--only mac-list` (tests/conformance/mac_list.py): headless, through scroll_trace at 1000
 frames a second, against the formulas: 15 flicks from the owner's recording (300 to 4,700 pt/s
@@ -395,9 +431,22 @@ without a check saying so.
 system's scroll acceleration, and the fitted launch above is fitted to such deltas; on Linux libinput
 passes touchpad scrolling without acceleration, so the same hand would launch shorter glides.
 Three ways: accept the raw deltas (glides shorter than on a Mac for the same hand); give our
-compositor an acceleration curve for touchpad scrolling (a starting point is the open-source
-macOS HID event system's scroll acceleration tables); or add a gain to the launch in the
-physics. This is the owner's to decide; nothing here implements any of them.
+compositor a curve for touchpad scrolling; or add a gain to the launch in the physics. The
+second is what was built (T369, below): the compositor owns the mapping. Its values come from
+behavior seen from outside only (our own recordings of what our apps received, the measurement
+on Linux, public documents, the owner's trial on the hardware), never from another system's own
+tables (the owner's direction on T271: clean room).
+
+Measured since (T369): libinput gives a laptop's touchpad about 10.5 units a millimeter of finger
+travel, the same at every speed, and a finger's `wl_pointer.axis` is in surface points. The
+renderer multiplied it by 12 until the pin of 2026-12-22 (pin-2026-12-22a), so our apps moved about
+126 points a millimeter, which is what the owner felt as far too sensitive; they now move by the
+points the compositor sends. The compositor owns the mapping from finger travel to points (D200):
+`desktop/compositor/src/scroll.rs`, by default T404's curve (slow strokes damped, half the gain
+at 130 units a second; fast ones growing toward 2.5 times, half of that at 5000), linear before
+it, its values changed on a running session (the compositor's README, "Scrolling"). The checks that drive two
+fingers through a session's virtual pointer send 12 times what they sent before, so that the
+content travels what it did when they were written.
 
 **History.** Until the owner's choice (T020, 2026-12-17) this was list D of a canvas comparison
 of four, beside the classic physics (A: a stretch fitted to AppKit's drawn pulls, `c x / (1 +
@@ -408,6 +457,73 @@ the renderer's `ScrollPhysics::system_momentum`) and the platform's own (C: the 
 momentum, stopping dead at the ends). The inspect request that switched them
 (`{op: "scrolling"}`), `KIT_PLATFORM_SCROLLING` and the classic physics were removed with the
 choice (T080). The measurements made with them stay above and below, marked.
+
+## The system's momentum on macOS
+
+After a flick on a trackpad, macOS sends its own momentum: a begin a few milliseconds after the
+fingers lift (6 ms median, 17 at p90, in the owner's recordings), then about one event a frame
+until its end. We drop all of it, on every window, in `crates/backend-rune/src/platform.rs`
+(`on_scroll_event`, which tells it apart by the event's momentum phase), and the glide after the
+lift is our own, from the fingers' speed and our physics ("As a native Mac list"). The physics
+also tells the renderer so (`ScrollPhysics::own_glide`, our patch): its macOS host otherwise
+chooses the system's momentum over its own glide, and with that momentum dropped a flick stopped
+where the fingers left it, which is what the owner met on 2026-12-22 after the move to upstream's
+head (T457). `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job)
+posts a flick through the system with its momentum after the lift and fails if the list does not
+go on by our glide's distance for the launch the window measured (within 5%), or if any momentum
+event is not dropped; where the machine's session does not take posted input it says UNJUDGED,
+and the fork's gate runs it in the macOS test VM instead (`patches/rune/README.md`, step 5).
+
+Against the older pin (before the move to upstream's head), for the same strokes: in the owner's
+recording at that pin (2026-12-21), each fast lift went on, until the next touch, by what our
+physics gives for the movements the window took (within 10% for 11 lifts of 1,600 to 3,400 pt/s;
+less where the list's end came first), and the fixed window matches that physics within a point.
+Replayed through a real window in the macOS test VM, the owner's strokes of 2026-12-22 glide 250
+to 1,650 pt past the fingers at the fixed pin and 0 at the port's pin without the patch. A replay
+is not an exact copy: the system merges and re-times posted events, which changes the speed a
+stroke is measured at, so a few replayed lifts went much further than the recording's.
+
+## Under Reduce Motion
+
+A flick glides as usual when the system asks for reduced motion (T469). The owner, 2026-12-22:
+"Glide as usual: the glide is the person's own gesture, not an animation we start".
+
+What runs as it does without the setting, on a touchpad, a mouse that scrolls with phases, and a
+touch screen alike (the touch screen shares the path, and the same switch covers it):
+
+- the stretch past an end while the fingers pull;
+- the glide after they lift;
+- the return from past an end;
+- the settle onto a snap point where that gesture ends.
+
+What Reduce Motion still removes, each jumping at once:
+
+- a scroll asked by code (inspect's `scroll`, `Tx::scroll_to_glide`), key paging with it;
+- a scroll into view (focus, a reveal);
+- a wheel click's smooth step;
+- a fling asked by code (`Tx::fling`, unless it asks to keep its glide);
+- stick to bottom;
+- the re-snap after a touch halts a snap's glide;
+- a glide toward an end that shrank under it (left as it was, the coordinator's call).
+
+Where it lives: the renderer, which stopped all of it under the setting by its own design. Our
+patch adds `ScrollPhysics::glide_under_reduced_motion` (off in every preset; `patches/rune/README.md`),
+and kit sets it beside `own_glide` (`crates/backend-rune/src/platform.rs`, `scroll_physics`).
+
+The checks force reduced motion through the hook the renderer reads for the system's setting
+(inspect's `reduced_motion` in our apps, `Cx::reduced_motion`), never through a system setting:
+
+- `flick.NAME.reduced-motion` (`packages/components/test/flick.py`, under our compositor): each
+  paced flick travels within 3% of its travel with the setting off. Without the switch they went
+  370, 405 and 244 points against 4,570, 3,178 and 843.
+- `flick.code-scroll.jumps`: a scroll asked by code has jumped 120 ms after it was asked, where
+  without the setting it is still under way (`flick.code-scroll.glides`).
+- `scroll.mac-flick.glides-reduced-motion` (`tests/conformance/mac_flick.py`, the macOS job): the
+  flick through the system glides by the same formula with the window asking for reduced motion.
+
+GitHub's macOS runners have Reduce Motion on, and the workflow turns it off before the flick
+check. No macOS check ever judged the path without a glide: under the setting, the flick check
+said UNJUDGED.
 
 ## The system's glide events (history)
 
@@ -468,7 +584,7 @@ AppKit's numbers above:
 | Shown | on the frame that moves the list, at full strength (Linux: 35 to 47 ms after the wheel event, the first picture taken) | the same |
 | After a wheel notch | the fade starts 0.55 s after the content's last move | about 0.65 s after the event |
 | After a slow drag | the fade starts 0.55 s after the fingers lift (2.86 s into the drag against AppKit's 2.87; held through 0.4 s of resting fingers on Linux) | 0.55 s after the lift |
-| After a flick | the fade starts 0.7 s after our glide stops (0.63 to 0.66 s on Linux) | 0.70 s after the content stops; AppKit's glide stops a second sooner in this flick (1.05 s against our 2.01 s), so its bar goes sooner: the glide's length, not the bar |
+| After a flick | the fade starts 0.7 s after our glide stops (Linux: between 0.68 and 0.80 s by the closest of 15 readings); a flick that runs past an end and springs back is no glide's stop, and is held the plain 0.55 s (between 0.51 and 0.63 s) | 0.70 s after the content stops; AppKit's glide stops a second sooner in this flick (1.05 s against our 2.01 s), so its bar goes sooner: the glide's length, not the bar |
 | Pointer over the edge, hidden | nothing | nothing |
 | Pointer over the strip, shown | the knob widens to 11 points (a 0.085 s spring) over an 11 point pill track at 0.05 (0.053 measured), held while the pointer is there | the same; the track at once |
 | Pointer leaves | full for 0.8 s, then the fade: gone 0.99 s after (Linux) | full for 0.80 s, gone 1.02 s after |
@@ -518,10 +634,14 @@ otherwise the content inset; otherwise 0. An end that a frame's rounded corner c
 rounded too (a thumb cut by a frame's corner is a fault):
 that end is written where the frame is known, at the corner's clearance (below, "Corners of a
 frame"). The written insets that cleared corners not the element's own kept their places (the
-sidebar's, 4.5; the canvas stage's bottom, 10.5); the table's, under its header, is now at its
+sidebar's, 4.5, since T539 at its bottom only and outside the unified layout,
+`packages/components/src/sidebar-ends.ts`; the canvas stage's bottom, 10.5); the table's, under its header, is now at its
 bottom only; the one under a bar laid over a list now starts on the bar's edge (44). Held by
 `scroll_bar::tests` in the backend, the `scroll-bar.*` conformance checks (`scroll-bar.corner.*`
-among them) and `fade.edges.*`.
+among them) and `fade.edges.*`. One written inset is a look, not a clearance: a sidebar in
+the unified layout ends its bar 2 points inside the content card's top and bottom lines (T298;
+the owner chose it from pictures of the bar at both ends, since a thumb on the lines read as
+running past the card's rounded corner; design/components.md, "Scroll edge treatments").
 
 AppKit, measured on a 400 by 600 point list (macOS 27 test VM, every window style it has: titled,
 with a toolbar, full-size content, an expanded toolbar, a utility and a HUD panel; the window's
@@ -547,9 +667,8 @@ is not aligned with the first item in the list"): the track starts at the inset,
 with the first row; the List puts its rows 3 points in from both ends (`py-[3px]` on its rows),
 so its knob is 3 points in, level with them. AppKit puts its knob 3 points beyond a content inset; we put it level
 with the content, by the owner's request. Held by `messages.thread-bar-starts-with-first-row`
-and `-ends-with-last-row` (a 44 point inset under the header, 12 at the bottom) and
-`list.bar-starts-with-first-row` and `-ends-with-last-row` (the List), in the prototypes'
-behaviour checks; the rule's arithmetic by `scroll_bar::tests` in the backend.
+and `-ends-with-last-row` (a 44 point inset under the header, 12 at the bottom), in the prototypes'
+behaviour checks, and `fade.edges.plain-list` (the List); the rule's arithmetic by `scroll_bar::tests` in the backend.
 
 **The corner's clearance.** A scrolling element whose own corners are rounded keeps its knob
 clear of them without being told, at the ends on the bar's side (top right and bottom right for
@@ -566,7 +685,7 @@ AppKit's could be measured (every window has 16), so the gap is a choice fitted 
 **Corners of a frame.** Corners drawn by a frame that clips the element are not its own, and the
 bar does not find them: set the inset for those, at the same clearance, at the ends the frame's
 corners meet (the canvas's stage sets `scroll-bar-inset-b-[10.5px]` for the window's 16 point
-corner, the sidebar `scroll-bar-inset-y-[4.5px]` for its 10 point list, the table
+corner, a sidebar 4.5 at its bottom for its 10 point list, outside the unified layout, the table
 `scroll-bar-inset-b-[4.5px]` when framed or in the window's card, the materials entry
 `scroll-bar-inset-y-[6.5px]` for its 12 point window). The backend cannot find them for itself:
 it sets the bar's track when it builds the element, before layout, and whether a clipping
@@ -609,7 +728,7 @@ ends is all of it). Details:
   stretched 12 points down and 15 up with `automatic`, 11 and 15 with `allowed`, and not at
   all with `none`.
 
-The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers drag 80 points
+The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers drag 960 points
 over a five-row list with `bounce-always-y`, the same list without it, and a 100 row list at its
 top, down and then up. The first stretches as far as the long list at its top, within 15%, both
 ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does
@@ -821,11 +940,14 @@ conformance check covers the first two rows on macOS and Linux.
 What T220's review of a plain list against AppKit found and left (2026-12-21), each to be placed
 as its own task:
 
-- **Fingers that touch during a glide.** Ours stops 41 to 110 ms later than AppKit (median about
-  60), so the list runs a median 3 pt further, up to 40. It needs the system's momentum-end event
-  passed through the backend (today `crates/backend-rune/src/platform.rs`, `on_scroll_event`,
-  drops it) to a renderer entry point that stops a glide in range and leaves a return past an end
-  alone. On our OS the event is the compositor's to send (D200).
+- **Fingers that touch during a glide, on macOS.** Ours stops 41 to 110 ms later than AppKit
+  (median about 60), so the list runs a median 3 pt further, up to 40. On Linux it is done
+  ("Fingers that rest", T449): a two-finger hold reaches the trackpad's catch. On macOS the same
+  catch could take the system's momentum-end event, which the backend drops today
+  (`crates/backend-rune/src/platform.rs`, `on_scroll_event`): in the renderer's macOS view, a
+  momentum phase that ends becoming a scroll start and its cancel, as the hold does. The risk to
+  measure first: the system's momentum also ends on its own, and if our glide outlasts it, that
+  end would stop ours early.
 - **The delay from an event to the screen.** Its median matches AppKit's (43.3 against 43.6 ms),
   but 18% of our frames reach the screen two or more refreshes after the one aimed at: the
   presenter's pacing, not scrolling. For the weekly performance review.

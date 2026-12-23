@@ -6,9 +6,16 @@ rouge/nodejs.bst      # Node (T231): whether the product carries it is the deskt
 rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a deliberate change
 kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
 services/example/example.bst  # the skeleton of a service (T213): TEST/dev image only, copied, never shipped
+services/audio-dsp/audio-dsp.bst  # speaker protection service (T316, T324 C1a): TEST/dev image only until reviewed and binary size weighed
 kit/launcher.bst      # the framework's launcher and the background app (T257): TEST/dev image only for now
+kit/system.bst        # the framework's helper for system values, kit-system (T571): TEST/dev image only, with the framework
+rouge/picture-helper.bst  # the picture helper (T675): TEST/dev image only for now, with the framework and Files, which use it
 kit/painter.bst       # the desktop's painter (T258, T299): TEST/dev image only for now
 kit/play.bst          # the play set and the development strip (T299): dev/TEST image only, never shipped
+apps/files.bst        # Files (T519): on the framework, so TEST/dev image only for now, as kit/launcher.bst
+delivery/framework.bst  # the framework as a Flatpak extension (T245): in no image, it is what an app installs
+delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
+delivery/repo.bst       # the two in a repository, not signed (T245): in no image
 test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
 test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #open and #yes blocks are TEST only
 test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only

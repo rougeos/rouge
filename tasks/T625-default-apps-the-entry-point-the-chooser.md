@@ -1,0 +1,230 @@
+---
+id: T625
+title: Default apps: the entry point, the chooser, and the portal's chooser backend
+status: in-progress
+owner: t625-default-apps
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T14:09Z
+---
+
+## Goal
+
+Build what kit/docs/proposals/default-apps.md designs: one entry point that opens a file or a link in the right app, the chooser (Open With), the writer of the person's choice, and the portal's chooser backend.
+
+Why it moved up, read on the image by the OS coordinator on 2026-12-23: with no backend, a sandboxed app's request to open a link or a file in another app fails outright. So today a link pressed in any Flatpak (a browser, a mail app) opens nothing.
+
+Also read that day: an installed Flatpak can make itself GIO's default for programs through its own MIME package. Our entry point is safe only if it counts the kinds an entry declares and never asks GIO which apps are registered; that is a rule with a check here.
+
+## Choice
+
+When you give an app a file, may the app also save changes to that file?
+
+You give an app a file in two ways: you pick it in an Open dialog, or you open it from Files with a double click or Open With. This is about apps in a sandbox, which see none of your files until you do that.
+
+- If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it.
+- If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this.
+
+A file opened from Files can already be changed by the app today. The app format we use always gives both rights there, but we can give reading only.
+
+What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick.
+
+My pick is the first, for both ways. You chose that file for that app, and the file history we plan would let you go back. An app that only shows files, such as Preview, would say so itself and then get reading only.
+
+1. Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick)
+2. Yes, read and save, with a "read only" checkbox in the Open dialog, as the GTK one has
+3. No, reading only, both ways: the app has to ask again to save
+
+Lean: 1
+
+## Answer
+
+- 2026-12-23T13:53Z option 1: Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick)
+
+## Done when
+
+- [ ] Step 1, the entry point and its outcomes, as the proposal's steps say, with the check that an entry reaching a kind only through sub-class-of or an alias is neither offered nor opened
+- [ ] Step 2, the chooser and the writer of the person's choice (the platform's tool, started with checked arguments)
+- [ ] Step 3, the portal's chooser backend: its design, with its bus names and what it asks of the session, read by the OS coordinator and by both outside readers before it is built; then built, and a sandboxed test app opens a link and a file through it on the image
+- [ ] The apps coordinator told at each step; Files calls the entry point
+
+## Log
+
+- 2026-12-23T06:24Z assigned: t625-default-apps
+- 2026-12-23T06:29Z started
+- 2026-12-23T06:36Z The refusing entry and the rule that derives its kinds are in the design, on kit/t625-default-apps at 7c75fb6d2 (documents only).
+  - The entry is rouge-not-opened.desktop, a name with no dot, so that no installed app can ship one of the same name.
+  - The rule gives 20 kinds over the public database at the image's version (its 351 aliases match the count read on the image). Everything below the three program kinds would have been 51, JSON and notebooks among them, so text kinds are left off.
+  - Uncovered, and written there: scripts, ordinary kinds and links, which an installed app can still take in the platform library's readers when no app declares them. Four readings are asked of the base system.
+  - Read in public sources and computed, not tried on the image.
+- 2026-12-23T06:44Z The entry point's interface for apps is written, on kit/t625-default-apps at 3931151fc: kit/docs/proposals/open-file.md (a document only, no code).
+  - Three calls: open in the default app, open with a named app once, list the apps for a file. A path is text or exact bytes, and each outcome has its own name.
+  - It runs in the calling app, with no new dependency and no service. Starting an app by its command line is designed, not tried.
+  - Five choices went to the kit coordinator: where the reader of desktop entries runs, the package's name, text files, names that are not text in our own apps, and the outside readers. Waiting for the word before writing code.
+- 2026-12-23T06:54Z The kit coordinator read the interface (on main) and gave the word to build step 1: the shared reader first with its hostile cases, then the bus call, then the binding and the package. The two untried points are tried first, in one job on the build machine.
+- 2026-12-23T07:00Z OS coordinator: the transient scope works in a real session on the lab PC: the held program moves to its own scope, outlives the caller's unit, and the scope is gone when it ends. Not tried yet: from Files' own unit, and with flatpak run
+- 2026-12-23T07:02Z Read on the image by the OS coordinator: a program held before it runs, given a scope of its own by the user manager, moves out of its caller's unit and goes on after that unit is stopped. Nothing refused it, and the scope went when the program ended.
+  - Not covered by that reading: Files' own unit as the caller, and a Flatpak, which is expected to make a scope of its own. Both are to be tried with the real code.
+  - The other half, our bus client asking for the scope and the held start, is a trial that waits for a slot on the build machine (run 20261223-065836-4f06).
+  - The apps coordinator asks for two checks more: a stale saved choice with no other app, and with one other. In step 2, a way to choose a new default even when the present one works.
+- 2026-12-23T07:05Z The shared reader of desktop entries and default lists, and the rules for which app opens a file, are written in the core with their tests, hostile files included. Not compiled or run yet: they wait for the build machine, after the first trial.
+  - Three choices made in the reader, for the coordinator to read: a command line with a file code inside quotes is refused, since a shell would read the file name as a command; an entry with no place for a file is not offered; an entry that needs a terminal is not offered yet.
+- 2026-12-23T07:07Z For the file dialogs (step 2): the portal, at the version of the image, never gives up on a backend that does not answer. It does tell the asking app when the backend dies. Read in its source, not tried.
+  - So a small forwarder of ours is needed for a Files that hangs. Its design comes after the open-file call.
+- 2026-12-23T07:13Z The trial of starting an app by its Exec line has run on the build machine. Both untried points work.
+  - Our bus client writes the scope request correctly: another program on the bus read it back as the user manager expects it.
+  - The app is held in under 0.3 ms and runs about 1 ms after the request. It gets its exact argument bytes, none of our open files, and goes on after the caller ends.
+  - Refused, or with no such program: nothing runs, and the reason comes back.
+  - A real user manager could not run in the container. The base system's coordinator tried that half on the image earlier, with a held process.
+  - Found by it: a system with the user manager's bus file but no manager running gives another error than expected. The app is now started without a scope there too.
+- 2026-12-23T07:17Z Two cases found on the image by T576 are answered in one proposal, sent to the kit coordinator. Read in the sources and computed, not tried yet.
+  - An app that declares only plain text loses 36 of 37 text kinds in GIO's readers. Proposal: keep the list, and ship one small MIME package that puts plain text first among those kinds' parents. Computed: all 37 then open in the editor, and nothing else changes.
+  - One package can make pdf stop opening from sandboxed apps. Proposal: accept it and write it down. A shorter list does not help.
+  - The code of step 1 is on the branch at ab8f59eae: the reader, the bus call, the start by an Exec line, the binding and the package. Its first compile and test run waits on the build machine.
+- 2026-12-23T07:18Z The kit coordinator decided both cases of T576; they are written in default-apps.md.
+  - The image gets a MIME package of ours that puts plain text first for 37 text kinds, if a trial with the real tools holds. The base system builds it.
+  - One installed package can stop an ordinary kind from opening in sandboxed apps: a known limit, accepted, with a filter at install as later work.
+  - The remote job was restarted at 10a6e97a6 with that trial added: it compiles the code, runs its tests, and asks GIO about all 1,038 kinds with and without our package.
+  - The package has its README, and open-file.md says what is built.
+- 2026-12-23T07:22Z While the job waits in the build machine's line, three faults found by rereading the code are fixed, on the branch at 9b404ba0c.
+  - An entry whose program is the file itself is refused: a click could have run the file.
+  - An argument of a command line has a bound of 128 KB.
+  - A program that begins late is now told as "no answer", since it may still take the file.
+  - The outside readers' prompt is prepared from the sources; it goes to the coordinator once the code compiles and its tests pass.
+  - A draft of step 2 is written, kit/docs/proposals/file-dialogs.md: who answers the portal for Open, Save and Open With, and how a hung Files is told from a slow person. A trial with the real portal is written and waits for the machine.
+- 2026-12-23T07:23Z Waiting on the build machine: the job that compiles step 1 and runs its tests was queued at 07:18Z and is fifth of ten in the line.
+  - Nothing of step 1 has been compiled yet. The branch is at 51d651c70, two rounds of fixes ahead of the queued job, so a second job follows it.
+  - The step 2 draft is in the index of kit/docs and says that nothing in it was tried.
+- 2026-12-23T07:35Z Step 2, the file dialogs: the design has one rule for a request's life (it ends when Files has not listed it for 15 s; no limit on a person's choice), ids of the service's own, and a section on the dialog above the asking window (T664).
+  - The trial with the real portal now holds the three cases the coordinators asked for: a cold start, a late confirmation, and one dialog of two closing. It has not run yet.
+  - The full readings of T576 agree with default-apps.md; two causes there are now marked as found by reading.
+- 2026-12-23T07:37Z Step 2: the design now says how the dialog holds the window that asked (T664), as the kit coordinator ruled; the owner sees it in the dialogs' design round.
+  - The hold belongs to the request, so a hung Files frees the window after 15 s at most.
+  - A window that its app closes gives its request up; a handle that only expires does not.
+  - T576's trial of the text package holds with the real tools: 37 of 37 text kinds reach an editor, a program stays refused. Written in default-apps.md.
+  - The trial with the real portal, and the compile of step 1, still wait for the build machine.
+- 2026-12-23T07:39Z Step 2: the hold on the window that asked is rewritten to the kit coordinator's rule. It follows the dialog on the screen, with the standard protocols only (xdg-foreign, xdg-dialog); the compositor's library has both at our pin.
+  - Two gaps found and marked open: the compositor's ping does not see an app whose JavaScript alone is stuck, and the compositor cannot tell what was typed since the request.
+  - Step 1's compile job is second of nine in the build machine's line.
+- 2026-12-23T07:41Z Step 1 is compiled and run for the first time (the build machine, on the commit before the last fixes): 11 of the 12 package tests pass, and all of the shared reader's, the hostile ones included.
+  - The failing test found a real fault: a program started for a file had its two outputs closed, since Node marks them so. The first file such a program opened could have received what it prints. Fixed at 42b49418a.
+  - Hostile files: a file at the size bound is read in under 4 ms, 8,192 entries in 24 ms, 500 ordinary entries in 2.3 ms.
+  - The second reading of the text package's trial agrees with T576's: with an editor every text kind reaches it, a program stays refused; with none, all are refused.
+  - A second job runs on the head, with the trial of the real portal.
+- 2026-12-23T08:12Z Step 1 passes on Linux at 42b49418a: the shared reader's tests, the hostile ones included, and all 12 package tests, with real programs and a real session bus. The branch is at dc486652a.
+  - The outside readers' prompt is with the coordinator, who starts them.
+  - Not run yet: a real user manager, a real Flatpak, Files' own unit as the caller, x86_64, and the kit workflow.
+  - The trial with the real portal gave no result: a fault in its stand-in for Files. It is corrected and waits in the build machine's line.
+- 2026-12-23T08:19Z First outside reader of step 1: it declined the security part and gave one finding, that entries marked NoDisplay are offered in Open With.
+  - By the Desktop Entry Specification that is right: the mark keeps an entry out of menus and is meant for entries that only open files. The note in the code says otherwise and will be corrected, with a test.
+  - Nothing is changed until the second reader has answered.
+- 2026-12-23T08:31Z Both outside readers have read step 1's code. The coordinator judged the second one's 15 findings against the code.
+  - 13 are fixed in one round, each with a check that fails without it where one can be written.
+  - 2 are written down as known limits.
+  - The fixed parts go back to that reader before a landing.
+- 2026-12-23T08:31Z The second outside reader of step 1 has answered, the security part included: 15 findings. The coordinator read each against the code: 13 to fix in one round, two written as known limits.
+  - Fixing them now, each with a check that fails without it where one can be written.
+- 2026-12-23T08:35Z The trial with a real portal has run and agrees with the file dialogs design
+  - A hung Files ends a request within the bound when the service is between, and never when Files answers the portal itself.
+  - One gap found and closed in the design: a Close that reaches Files before its dialog is up.
+  - The owner's two questions are with the kit coordinator.
+- 2026-12-23T08:36Z asked: When you pick a file in an Open dialog, may the app also save changes to that file? This is about apps in a sandbox: they see none of your files until you pick one. Our Files app will draw the Open dialog for all of them. - If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it. - If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this. What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick. My pick is the first. You chose that file for that app, and the file history we plan would let you go back. (1: Yes, the app may read and save the file you picked (my pick); 2: Yes, with a "read only" checkbox in the dialog, as the GTK one has; 3: No, reading only: the app has to ask again to save)
+- 2026-12-23T08:36Z The coordinator decided the other question of the trial: the desktop's one portal service (T340) answers for Open and Save, as already agreed there, and Files draws the dialogs (D509). A hung Files then ends only the requests that wait on it.
+- 2026-12-23T08:43Z The fix round of the second outside review is written and pushed, not yet compiled
+  - All 13 fixes are in, with checks for those that can have one; the two known limits are in open-file.md.
+  - Its one job (form, tests, module, package, and real desktop entries through the stricter reader) waits on the build machine.
+- 2026-12-23T08:59Z Found while reading what landed for T657: a program started from Files would have inherited Files' own temporary folder, which is removed when Files stops
+  - TMPDIR is now kept back, like the other folders a unit gives its app. It goes with the fixes of the job that is waiting.
+- 2026-12-23T09:08Z The fix round compiles and its checks pass: all core and hostile tests, and the package's 17 with real programs and a real bus (arm64)
+  - The stricter reader was run over 2,117 real desktop entries: of 449 that declare a kind, 7 are refused, none of them a loss for files.
+  - A second job, on the head with the coordinator's three rulings (whose choice the default is, choices that cannot be read, the text kinds), waits on the build machine.
+- 2026-12-23T09:33Z A file opened from Files in a sandboxed app can be changed by that app, tried by the OS coordinator (T701): the same question as for the Open dialog
+  - The kit coordinator is asked to widen the owner's question to both before it is answered.
+  - Written as a known limit in open-file.md; step 1 does not wait for it.
+- 2026-12-23T09:33Z reworded: When you give an app a file, may the app also save changes to that file? You give an app a file in two ways: you pick it in an Open dialog, or you open it from Files with a double click or Open With. This is about apps in a sandbox, which see none of your files until you do that. - If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it. - If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this. A file opened from Files can already be changed by the app today. The app format we use always gives both rights there, but we can give reading only. What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick. My pick is the first, for both ways. You chose that file for that app, and the file history we plan would let you go back. An app that only shows files, such as Preview, would say so itself and then get reading only. (1: Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick); 2: Yes, read and save, with a "read only" checkbox in the Open dialog, as the GTK one has; 3: No, reading only, both ways: the app has to ask again to save)
+- 2026-12-23T10:09Z The checks of the fix round, second look, and main merged (branch at 49c6d908e).
+  - The check for a process without its own input and output let its fix be taken out unseen: the native module took the two numbers first. It now loads the module before it closes them, and looks at where the program's output goes.
+  - Six other checks had failed with the fixes taken out only because a failed check left its app for the next ones. Each now clears its own.
+  - One limit found in the merge and written in open-file.md: a program that an app with a private /tmp starts would inherit that app's namespaces (T657). No app of the image has a private /tmp today.
+  - One remote job queued on the merged head: 20261223-100913-59b4, twelfth in the line.
+- 2026-12-23T10:46Z Remote job 20261223-100913-59b4 on the merged head read: 16 of 17 package tests pass, and each of the five fixes in the native module, taken out alone, is held by its check.
+  - One check fails, the one made stricter today. A program started from a process that closed its own input and output has a pipe as its output, where /dev/null was expected. What holds that number is not known yet: an experiment is queued (20261223-104528-537e). The head is not sent until it is.
+  - Two weaknesses of the tests were found and fixed (91332f66b): a failed one left its image entry for the next, and signals 32 and 33, the C library's own, are ignored in anything started by timeout.
+  - The type check complains on the build machine about main's DecodedImage, read there under two paths. On the Mac the same head has no type error.
+- 2026-12-23T11:15Z The pipe is found, and it was a real fault in the code, not in the check.
+  - The first of the two forks was the ordinary one, which runs the handlers of every library in the new process. Node's event loop has one that makes a pipe there, with the first numbers that are free.
+  - In a process that had closed its own output, the started program had that pipe as its output, read by nobody: it would have ended by a signal as it printed. An app that keeps its input and output open was never concerned.
+  - Both forks are now the one that runs no handler. The same check now also holds the second reader's finding on the second fork, which had none.
+- 2026-12-23T11:15Z The proof of the fix (8988c0ef7) waits: the build machine refuses new runs, 14 GB free where a run needs 15. It is asked again every 3 minutes for an hour at most; the coordinator is told.
+- 2026-12-23T11:23Z The owner's choice of folders of its own for each app (T682, T756, T757) touches the entry point: an app opened from Files would inherit Files' data and cache folders.
+  - Flatpak also works out some permissions from those variables: the opened app would get Files' private folder where the person's was meant. So the base sets them for Files only once this is handled here.
+  - Written, not committed and not run: an opened app gets the session's own values, which the base gives beside the app's (HOST_XDG_DATA_HOME and the others). The person's list of defaults and entries are read from the session's folders too. The coordinator is asked whether it goes into this round.
+  - The proof of 8988c0ef7 still waits for room on the build machine.
+- 2026-12-23T11:30Z The change for an app's own folders is in this round, on the coordinator's word (#5181): 47c5fcae3, with a unit test and an end-to-end one. One remote job runs on that head: 20261223-112452-cc88.
+  - The OS coordinator read on the image what a private /tmp does to a program started from Files: a sandboxed app starts with no permission at all. No app of the image gets a private /tmp until opened apps are started through the user manager, which open-file.md names as the next step.
+- 2026-12-23T11:55Z The head for the second reader is sent to the coordinator: df2106785, main merged.
+  - Run on arm64: the core's tests and all 18 package tests pass (20261223-114048-af9e). At 47c5fcae3 each fix in the native module, and the change for an app's own folders, was taken out alone: only its own check failed each time (20261223-112452-cc88).
+  - In the merge the opener took main's rule for starting a unit again (T693): less and less often, not every 200 ms.
+  - Not run: x86_64, the kit workflow, a real user manager, a real Flatpak, Files' own unit as the caller. Formatting is unchecked.
+  - Next: main's T630 is merged while the reader reads.
+- 2026-12-23T12:01Z main merged into the branch: the check of who holds an app's name now follows main's rule for sandboxed copies (T661).
+  - Then the coordinator's four points: `notInHome` is a reason of its own; T661's NotACopy stays 'refused by the app', held by a check; the README says that 39 of 449 real entries have no place for a file; an entry whose shell would run the file's name (`sh -c %f`) is left out.
+  - Next: one remote job, with the count of the shell forms over the real entries.
+- 2026-12-23T12:18Z The second reader's answer is judged, point by point, and sent to the coordinator.
+  - Eleven of its twelve faults are real and will be fixed; the twelfth (a descriptor's number) is safe today and is made explicit.
+  - The largest: an app started by its command line becomes a service of the person's manager, no longer a process forked from the caller. That part goes to a reader again.
+- 2026-12-23T12:24Z The coordinator agreed to both leans: a name that is not text answers nameNotCarried, and an opened app gets the service manager's own environment.
+  - The fixes are written, each with a check where one can be written; the remote job runs them, and takes each fix out in turn.
+  - The base's coordinator extends the limit on an app's processes to the new units before this lands.
+- 2026-12-23T12:25Z Waiting for the build machine: the job on 9562e83b6 is tenth in its line (two run at once).
+  - Nothing of this head has been compiled yet. The next reader's prompt is written meanwhile, and is made again from the head that passes.
+- 2026-12-23T12:47Z Found, on the coordinator's rule about binaries left in a build slot: my mutation jobs left the last native module they built, with one fix taken out, in the slot (slot 2 from 10:42Z, slot 1 from 11:39Z, each until the next build there).
+  - The script now deletes it. The job in the queue was sent before that and will leave one more: told to the coordinator.
+- 2026-12-23T12:47Z Correction to the entry before: slot 1 held such a module from 10:05Z as well, until the next build there, and again from 11:39Z.
+- 2026-12-23T12:49Z The coordinator started a kit run with x86_64 on 9562e83b6: run 51336124569. It is the first compile of this head; I read it myself. The job on the build machine stays for what only it shows: each fix taken out, and whether a real user manager and namespaces work there.
+- 2026-12-23T13:11Z 9562e83b6 compiles on arm64 and macOS. Two checks were red, both faults of the checks or of a name; d643384a7 fixes them, not run yet.
+  - The test of a manager that does not answer waited for a file left by the test before it.
+  - The result "cancelled" is now "canceled": names a developer writes are in American spelling. The spelling check now reads this package, and each type to its end.
+  - Fixes taken out one at a time: 15 of 16 caught; the last one has its assertion now.
+  - Not proven yet: that a started app is in none of the caller's namespaces. The test is skipped on the build machine and on the hosted runner, which let no process make one, and neither has a real user manager. It has to be read on the image.
+  - Waiting: a new run on d643384a7 (the coordinator's), and room on the build machine, which has 14 GB free and needs 15.
+- 2026-12-23T13:14Z d643384a7: the coordinator started the kit run (both architectures and macOS) and the outside reader. My short job on the build machine is 20261223-131203-8e56.
+  - Asked the OS coordinator for the reading of the namespaces on the image, with a script that needs none of our code. Nothing else waits for it.
+- 2026-12-23T13:15Z OS coordinator: the namespace check ran on the lab PC with main's image: a program started through the person's service manager is in none of the caller's namespaces, does not see its /tmp, has its variable unset and its own TMPDIR, and leaves nothing behind. Files itself is read once T625 is in an image.
+- 2026-12-23T13:15Z Read on the image by the OS coordinator (x86_64, main's image of 2026-12-23, in a person's session), with the script that asks the manager for exactly what our code asks:
+  - The caller had PrivateTmp=yes and a mount and a user namespace of its own. The started program had the ordinary service's two, not the caller's.
+  - It did not see the caller's /tmp and did not have the caller's variable. Its TMPDIR was the image's folder for that unit, its group app.slice/app-ns.check@1.service, and nothing was left behind.
+  - It stands for one start of a shell. Files itself, with our code, is read once this is in an image.
+- 2026-12-23T13:24Z The outside reader answered on d643384a7: 13 findings, and it confirms the way of starting against systemd's source. The coordinator ruled on each; there is no third reading, the coordinator reads the repairs.
+  - To fix: what counts as not started, a path that is another file for the started app, a manager absent for a moment, waits without an end, names that are not text on every path, kinds resolved each by itself, a missing program of an entry that takes no file, --files=%F.
+  - Small: Restart=no is sent, a failure report survives an interrupted send. In words only: what giving a request up promises.
+  - Then main is taken in, and one hosted run with Files' f3e504532.
+- 2026-12-23T13:28Z The outside reader's second look is in, 13 findings; the rulings are with the agent. The main one: a canceled start is not proof that the program never ran, so it is told as no answer.
+- 2026-12-23T13:33Z The rulings on the reader's 13 findings are written, on top of main: 3a5e68807, pushed, not compiled or run yet. Job 20261223-133313-ddea is in line.
+  - New for callers: a file in /tmp or /var/tmp is given to no app, refused with the reason temporaryFolder. An app can have a private folder under those names, and the same path is then another file.
+  - A start is said to have failed only when the manager's answer proves it; else noAnswer.
+  - Not held by any check: the ends of three waits and of one interrupted message, which need a process stopped between two system calls.
+  - Waiting on the coordinator: its reading, and the hosted run with Files' branch.
+- 2026-12-23T13:53Z answered: option 1 (Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick))
+- 2026-12-23T13:53Z The owner chose the desktop's shared portal service for the dialogs (T692, D521), told by the apps coordinator. It is what the design has (file-dialogs.md, section 2); the paragraph now says so, to be committed with the next test results.
+  - Still not built: the portal's backend waits for the coordinator's word and for both outside readers of its design.
+- 2026-12-23T13:54Z The owner's answer of 13:53Z is D239 on main: an app reads and saves the file it is given, through a dialog and from Files; an app that says it only shows files gets reading only.
+  - What is built already gives both rights from Files, so nothing changes in what lands now.
+  - How an app says that it only shows files is designed next: one word in its declaration, read by both ways.
+- 2026-12-23T13:54Z The base system's coordinator confirmed the split for the dialogs' service: Kit owns the service, its routing and the parent window (T340, T664); the base system owns its place in the image and the image's tests (T341).
+  - Step 1 waits on three things: the coordinator's reading of the repairs (3a5e68807), the joint hosted run, and the build machine, where the job is tenth in line.
+- 2026-12-23T13:57Z The owner's ruling on saving (D239) is in the designs, with a proposed form for how an app says that it only shows files: `opensReadOnly` beside the kinds it opens, written into its desktop entry (open-file.md, 31164137e, documents only).
+  - From Files, our code gives the document with the right to read alone; in an Open dialog, the portal's backend answers so. Both read the installed entry.
+  - Sent to the coordinator for its word on the spelling and on apps that are not ours. Not built.
+  - Found by reading the portal's source: when a sandboxed app has a file opened in another app, the asking app decides about writing. D239 does not name that way; it matters once OpenURI is served.
+- 2026-12-23T13:58Z Answered the apps coordinator on T845, from the dialogs' design: each request has a cancellation, also during startup. Files registers a request before any async work and lists it from then on.
+  - Proposed, for the coordinator: a request canceled before Files is up is never sent, and Kit gives Files an AbortSignal for each request. Neither is in the design yet.
+- 2026-12-23T14:01Z The coordinator settled three things: the word `opensReadOnly`, also for apps that are not ours; a dialog request canceled before Files is up is never sent; Files gets one AbortSignal for each request.
+  - They are in the designs (ea911088b, documents only), with a draft of the typed interface Files gets, sent to the coordinator and to Apps for T845. Its types compile by themselves; nothing of it is built.
+- 2026-12-23T14:02Z The coordinator settled two points of the dialogs' interface: it lives in `@rouge-kit/apps`, and the extra menus an app may ask for inside a dialog are left out at first, answered with the values the app sent.
+  - Waiting for Apps on two: whether the draft fits Files' module (T845), and whether the first version can save several files into one folder.
+- 2026-12-23T14:03Z Apps confirmed that the dialogs' interface fits Files' module (T845). Added to the design: a request that Files cannot draw yet fails and is never answered in part, at first the save of several files into one folder. Documents only; nothing of the dialogs is built.
+- 2026-12-23T14:06Z The coordinator read and accepted 3a5e68807; in the joint run it compiled, and all of mine passed but two tests that had not followed the change.
+  - Found a fault of mine in the older run (51340931841, unit-pictures on x86_64): with more than four files opened at the same moment, a healthy one can be answered as unreadable. The cap on reads stuck on a dead disk also counts healthy ones in progress. Being fixed; told the coordinator before the joint run decides.
+- 2026-12-23T14:09Z The fix is pushed (85f827ec8): files opened at one moment wait their turn to be read, and one is refused at once only when all four places are held by reads that do not answer. New tests: sixteen files at one moment on two processors, 64 looks, eight files to one app.
+  - The hosted run 51352112081, with x86_64, is on it, started at the coordinator's word. Opening several files in one call is T850, next after this step.

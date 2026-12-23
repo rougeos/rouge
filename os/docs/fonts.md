@@ -1,0 +1,34 @@
+# Fonts in the image
+
+Task T373. Which fonts each image carries, where the preferences that choose among them live, and how to check them.
+
+## What is where
+
+- **The fonts** are freedesktop-sdk's, unchanged. Every image has those of freedesktop-sdk's platform (DejaVu, Liberation, GNU FreeFont and TeX Gyre among them; the lint job records how many each image has). The TEST/dev image adds Noto, Noto CJK and Noto Color Emoji (`oci/test/stack.bst`, T231); the product images do not carry them yet.
+- **The preferences** are one fontconfig file of ours, `os/files/fonts/52-rouge-fonts.conf`, written by the desktop side (T251) and installed by `rouge/fonts.bst` in every image. It gives Noto for sans-serif, serif, monospace and emoji, Noto for Arabic, Hebrew, Thai and Devanagari, and the Noto CJK variant of the text's language for Han (Japanese, Korean, Simplified, Traditional, Hong Kong; Simplified for bare `zh`). A family that an image lacks is passed over, so in the product images the platform's fonts still answer.
+- **In the image** the file is `/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf`, under `/usr` so that it is verified with the rest of the system. The link `/etc/fonts/conf.d/52-rouge-fonts.conf` points at it; fontconfig reads that folder. `/etc` is made again from the image at every start, so an update brings the link with it.
+- **Its number**, 52, puts it after `50-user.conf` and `51-local.conf`: a person's own preferences (`fontconfig/fonts.conf` in their configuration folder) and the machine's `/etc/fonts/local.conf` come before ours, as long as they bind their families as strongly as ours does (`binding="same"` or `"strong"`). A plain `<alias><prefer>` binds weakly and loses to ours.
+- **The font caches** are built when the image is made (`include/oci-image.yml`), against the folder times that the image keeps, so no program builds its own at its first call.
+
+## Checking them
+
+On a running TEST/dev image (`os/tools/mac-vm`, [mac-vm.md](mac-vm.md)):
+
+```sh
+fc-conflist | grep rouge                                # "+ /etc/fonts/conf.d/52-rouge-fonts.conf: Rouge: ..." when read
+fc-match -f '%{family[0]}\n' sans-serif                 # Noto Sans
+fc-match -f '%{family[0]}\n' 'sans-serif:lang=ja:charset=76f4'   # Noto Sans CJK JP: a Han character, in Japanese
+```
+
+A Han or script case needs one of its characters (`:charset=`), as a program drawing that text asks: with a family and a language alone, fontconfig answers with Noto Sans, the first family of the list.
+
+To try a change to the file without building an image, copy it over the link on the VM (`/etc` is writable there, and the change is gone at the next start): `cp 52-rouge-fonts.conf /etc/fonts/conf.d/52-rouge-fonts.conf`.
+
+Integration test F1 (`os/tests/integrity.py`, memory group; its guest side is `os/tests/fonts-guest.sh`) asks fc-match for every generic family, for a Han character in ja, ko, zh-cn, zh-tw, zh-hk and bare zh under each generic, and for an Arabic, Hebrew, Thai and Devanagari letter, and compares with what the file means. It also checks the link, that fontconfig writes nothing on stderr or in the journal, and that a first call builds no cache. `base.yml`'s lint job checks the link, a clean read and the caches in every image, the product images included.
+
+## Known limits
+
+- Han text with no language at all, in a pattern with no family, gets the Korean variant: fontconfig's own `65-nonlatin.conf` puts it before the file's Simplified floor (F1 records the case; T251).
+- An emoji with no family is drawn by DejaVu Sans, which has monochrome emoji, before Noto Color Emoji (F1 records it).
+- Inter, the desktop's interface font, is not in a folder fontconfig reads, so `system-ui` gives Noto Sans. Which family `system-ui` gives first is the owner's choice (T251).
+- Apps on the app framework choose their fallback fonts through their renderer, not through this file (the desktop's T371).

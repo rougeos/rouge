@@ -5,6 +5,7 @@
 //!   test-painter [--set NAME] [--color RRGGBB] [--wait MS] [--slow MS]
 //!                [--mode MODE] [--back NAME] [--count N] [--rebind MS]
 //!                [--exit-on-error CODE] [--first-delay MS] [--shadow-reach PT]
+//!                [--no-shadow] [--design-shadow]
 //!
 //! --styled: each kind and state its own color (a bar's `--color` when
 //! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
@@ -18,9 +19,16 @@
 //! round, opaque, reaching 24 points outside its window when active (or
 //! `--shadow-reach`) and 12 when inactive (black, and gray 0x606060), clear
 //! inside (a reach the picture cannot hold is answered as failed, with the
-//! reason kit's painter gives, `badNumbers`); a corner mask is
-//! a hard-edged quarter disc; a spinner's sheet, each of its 116 cells a
-//! dark disc with a white arc a third of a turn long, turned by its phase.
+//! reason kit's painter gives, `badNumbers`); a corner mask is the
+//! design's continuous corner, anti-aliased (`sd_continuous`); a spinner's
+//! sheet, each of its 116 cells a dark disc with a white arc a third of a
+//! turn long, turned by its phase.
+//!
+//! --design-shadow: a shadow as the design states it for a window (light;
+//! T155): black, 0 18 41 at 42% active, 0 7 17 at 24% inactive (offset
+//! down, CSS blur), around the continuous corner, the window's edge
+//! `SHADOW_REACH_MAX` (59 points) in from the picture's. For pictures that
+//! should read as the product's without kit's painter.
 //!
 //! A cursor is its box in a color of its name's own (FNV-1a of the name,
 //! each channel 64 to 191), its hot spot a quarter of the way in on each
@@ -129,6 +137,68 @@ fn buffer(shm: &WlShm, qh: &QueueHandle<State>, w: i32, h: i32, px: impl Fn(i32,
     (b, file)
 }
 
+/// The design's continuous corner (kit/design/tokens.md, "Continuous
+/// corners"; the renderer's `sd_continuous`, and the compositor's shader,
+/// frames.rs): the signed distance, in pixels, from `p` (from the box's
+/// center) to a box of half-size `half` whose corners have the nominal
+/// radius `r`: a quarter of |x|^n + |y|^n = 1, n = 2^1.5, spanning 1.25 r
+/// of each edge (a pill: its half, n = 2^1.1). Negative inside.
+fn sd_continuous(p: (f64, f64), half: (f64, f64), r: f64) -> f64 {
+    let m = half.0.min(half.1);
+    let r = r.min(m);
+    let pill = r >= m;
+    let e = if pill { m } else { (1.25 * r).min(m) };
+    let n = if pill { 2f64.powf(1.1) } else { 2f64.powf(1.5) };
+    let q = (half.0 - p.0.abs(), half.1 - p.1.abs());
+    let v = (e - q.0, e - q.1);
+    if v.0 <= 0.0 || v.1 <= 0.0 || e <= 0.0 {
+        return (-q.0).max(-q.1);
+    }
+    let a = (v.0 / e, v.1 / e);
+    let f = (a.0.powf(n) + a.1.powf(n)).powf(1.0 / n);
+    let g = ((a.0 / f).powf(n - 1.0), (a.1 / f).powf(n - 1.0));
+    e * (f - 1.0) / g.0.hypot(g.1).max(1e-6)
+}
+
+/// --design-shadow: the alpha of a window's shadow piece, `n` pixels a side,
+/// the window's edge `b` in from the picture's, corners of radius `r`: its
+/// coverage moved down `off` and blurred by a Gaussian of deviation `sigma`
+/// (CSS: half the blur length), times `alpha`. Separable, in f32.
+fn design_shadow(n: i32, b: i32, r: f64, off: f64, sigma: f64, alpha: f64) -> Vec<u8> {
+    let (nu, c) = (n as usize, n as f64 / 2.0);
+    let half = (c - b as f64, c - b as f64);
+    let mut cov = vec![0f32; nu * nu];
+    for y in 0..nu {
+        for x in 0..nu {
+            let d = sd_continuous((x as f64 + 0.5 - c, y as f64 + 0.5 - c - off), half, r);
+            cov[y * nu + x] = (0.5 - d).clamp(0.0, 1.0) as f32;
+        }
+    }
+    let k = (3.0 * sigma).ceil().max(1.0) as i32;
+    let mut w: Vec<f32> = (-k..=k).map(|i| (-(i * i) as f64 / (2.0 * sigma * sigma)).exp() as f32).collect();
+    let sum: f32 = w.iter().sum();
+    w.iter_mut().for_each(|v| *v /= sum);
+    let pass = |src: &[f32], horizontal: bool| -> Vec<f32> {
+        let mut out = vec![0f32; nu * nu];
+        for y in 0..n {
+            for x in 0..n {
+                let mut acc = 0f32;
+                for (j, wv) in w.iter().enumerate() {
+                    let t = j as i32 - k;
+                    let (sx, sy) = if horizontal { (x + t, y) } else { (x, y + t) };
+                    if (0..n).contains(&sx) && (0..n).contains(&sy) {
+                        acc += wv * src[(sy * n + sx) as usize];
+                    }
+                }
+                out[(y * n + x) as usize] = acc;
+            }
+        }
+        out
+    };
+    let blurred = pass(&pass(&cov, true), false);
+    blurred.iter().map(|v| (*v as f64 * alpha * 255.0).round().clamp(0.0, 255.0) as u8).collect()
+}
+
 /// --styled: a color for each kind and state (RGB).
 /// A cursor's stand-in color, from its name (FNV-1a), each channel from 64
 /// to 191: the check computes the same.
@@ -171,6 +241,8 @@ fn main() {
     let color = u32::from_str_radix(&opt("--color").unwrap_or_else(|| "3366cc".into()), 16).expect("--color RRGGBB");
     let [_, r, g, b] = color.to_be_bytes();
     let mode = opt("--mode").unwrap_or_else(|| "normal".into());
+    let no_shadow = args.iter().any(|a| a == "--no-shadow");
+    let design = args.iter().any(|a| a == "--design-shadow");
     let shadow_reach: u32 = opt("--shadow-reach").map_or(24, |v| v.parse().expect("--shadow-reach PT"));
     let styled = args.iter().any(|a| a == "--styled");
     let line = args.iter().any(|a| a == "--line");
@@ -242,12 +314,15 @@ fn main() {
             answered += 1;
             // A shadow whose reach the picture cannot hold: refused on the
             // painter's side, as kit's painter refuses it.
-            let too_far = p.kind == SHADOW && p.state & 1 == 0 && {
+            // --no-shadow: every shadow refused, so the compositor draws its
+            // own (frames.rs, made in code) and the corners still come from here.
+            let too_far = p.kind == SHADOW && (no_shadow || p.state & 1 == 0 && {
                 let px = |pt: u32| ((pt * p.scale) as f64 / 120.0).round() as i32;
                 px(shadow_reach) + px(p.state >> 1) > (p.width - 1) / 2
-            };
+            });
             if too_far {
-                painter.failed(p.serial, "badNumbers: the shadow reaches further than the picture's corner".into());
+                let why = if no_shadow { "test-painter: no shadows (--no-shadow)" } else { "badNumbers: the shadow reaches further than the picture's corner" };
+                painter.failed(p.serial, why.into());
                 conn.flush().ok();
                 continue;
             }
@@ -265,6 +340,16 @@ fn main() {
             }
             let px = |pt: u32| ((pt * p.scale) as f64 / 120.0).round() as i32;
             let (buf, file, a, bb) = match p.kind {
+                SHADOW if design => {
+                    let inactive = p.state & 1 == 1;
+                    let radius = px(p.state >> 1);
+                    let b = px(59);
+                    let f = |pt: f64| pt * p.scale as f64 / 120.0;
+                    let (off, blur, alpha) = if inactive { (7.0, 17.0, 0.24) } else { (18.0, 41.0, 0.42) };
+                    let a = design_shadow(w, b, radius as f64, f(off), f(blur) / 2.0, alpha);
+                    let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| [0, 0, 0, a[(y * w + x) as usize]]);
+                    (buf, file, b + radius, b)
+                }
                 SHADOW => {
                     let inactive = p.state & 1 == 1;
                     let e = px(if inactive { 12 } else { shadow_reach });
@@ -310,11 +395,17 @@ fn main() {
                     });
                     (buf, file, hx, hy)
                 }
+                // The top-left corner of a box four times the piece, its
+                // radius the state at the piece's scale: the design's
+                // continuous corner, anti-aliased, as kit's painter draws
+                // it (`corner-continuous`; T377).
                 CORNER_MASK => {
                     let n = w as f64;
+                    let r = p.state as f64 * p.scale as f64 / 120.0;
                     let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
-                        let d = ((n - x as f64 - 0.5).powi(2) + (n - y as f64 - 0.5).powi(2)).sqrt();
-                        if d <= n { [255, 255, 255, 255] } else { [0, 0, 0, 0] }
+                        let d = sd_continuous((x as f64 + 0.5 - 2.0 * n, y as f64 + 0.5 - 2.0 * n), (2.0 * n, 2.0 * n), r);
+                        let a = ((0.5 - d).clamp(0.0, 1.0) * 255.0).round() as u8;
+                        [a, a, a, a]
                     });
                     (buf, file, 0, 0)
                 }

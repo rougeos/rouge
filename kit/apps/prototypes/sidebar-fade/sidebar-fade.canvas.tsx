@@ -1,32 +1,20 @@
-// Sidebar: scroll fade (compare), T149. The owner (2026-12-18): "a scroll-fade effect like we
-// have in [the reference app] for a window sidebar". The sidebar's rows fade to transparent toward
-// its top and bottom instead of meeting a hard edge: an alpha fade of the rows themselves, so over
-// a translucent sidebar what is behind the window shows through the faded part. Beside each, the
-// same window as it is today. On the opaque sidebar (the unified layout's chrome tone) and on a
-// translucent sidebar material (the desktop example's material A, T127) over a colorful backdrop;
-// light and dark follow the canvas's appearance.
-//
-// The live switches set the fade's sizes for the faded windows (the Sidebar's `scrollFade` prop);
-// the entry's knobs set the same (`kit-canvas knobs fade=off length=... min=... reveal=...`).
-import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
+// Sidebar: scroll fade, T149 and T539. The owner (2026-12-18): "a scroll-fade effect like we
+// have in [the reference app] for a window sidebar", and (2026-12-22): "we should scrollfade in all
+// sidebars". The sidebar's rows fade to transparent toward its top and bottom instead of meeting a
+// hard edge: an alpha fade of the rows themselves, so over a translucent sidebar what is behind the
+// window shows through the faded part. On the opaque sidebar (the unified layout's chrome tone) and
+// on a translucent sidebar material (the desktop example's material A, T127) over a colorful
+// backdrop; light and dark follow the canvas's appearance.
+import { entry } from "@rouge-kit/canvas";
 import type { ScrollPlace } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import type { FC } from "react";
 import {
   archive, clock, cloud, download, fileText, folder, hardDrive, house, image, inbox, send, star, trash,
 } from "@rouge-kit/icons";
-import {
-  SegmentedControl, Sidebar, WindowChromeContext, WindowContent, WindowFrame,
-  type ScrollFadeSizes, type SidebarSection,
-} from "@rouge-kit/components";
+import { Sidebar, WindowChromeContext, WindowContent, WindowFrame, type SidebarSection } from "@rouge-kit/components";
 import { Poster } from "../materials/poster.tsx";
-import { chromeMaterial } from "../materials/desktop.ts";
-
-//
-// Types.
-//
-
-type Length = "12% to 40" | "12% to 24" | "20% to 60" | "40 flat";
+import { MATERIAL } from "../materials/material.ts";
 
 //
 // Constants.
@@ -44,32 +32,17 @@ export const FADE_SECTIONS: SidebarSection[] = NAMES.map((title, s) => ({
   items: Array.from({ length: 7 }, (_, i) => ({ id: `s${s}-r${i}`, label: `${title} ${i + 1}`, icon: ICONS[(s * 7 + i) % ICONS.length]! })),
 }));
 
-const LENGTHS: Record<Length, Pick<ScrollFadeSizes, "length" | "share">> = {
-  "12% to 40": { length: 40, share: 0.12 },
-  "12% to 24": { length: 24, share: 0.12 },
-  "20% to 60": { length: 60, share: 0.2 },
-  "40 flat": { length: 40, share: 1 },
-};
-
 //
 // Props.
 //
 
 interface WinProps {
-  readonly fade: ScrollFadeSizes | false;
   readonly testID: string;
-  readonly title: string;
   readonly at?: ScrollPlace;
 }
 
-interface PairProps {
-  readonly fade: ScrollFadeSizes | false;
-  readonly id: string;
-  readonly at?: ScrollPlace;
-}
-
-interface CompareProps {
-  /** Where every list starts scrolled to. */
+interface FadesProps {
+  /** Where both lists start scrolled to. */
   readonly at?: ScrollPlace;
 }
 
@@ -90,20 +63,6 @@ const Caption = tiwi.text`
   text-secondary
 `;
 
-const Line = tiwi.view`
-  flex
-  flex-row
-  items-center
-  gap-2
-`;
-
-const Label = tiwi.text`
-  w-24
-  shrink-0
-  text-xs
-  text-secondary
-`;
-
 const Body = tiwi.view`
   flex
   flex-row
@@ -112,21 +71,14 @@ const Body = tiwi.view`
   min-h-0
 `;
 
-// The pane: 4 points of room above the sidebar today; a faded sidebar takes that room inside its
-// list (a content inset), so its pane has none and the list starts on the panel's top (T167).
+// The pane gives the sidebar no room above: its list starts on the panel's top, its rows on that
+// line (T167, T298).
 const SidePane = tiwi.view`
   flex
   flex-col
   w-[200px]
   shrink-0
   h-full
-
-  ${{
-    fade: {
-      off: "pt-1",
-      on: "",
-    },
-  }}
 `;
 
 const Placeholder = tiwi.text`
@@ -136,7 +88,7 @@ const Placeholder = tiwi.text`
   whitespace-normal
 `;
 
-const PairRow = tiwi.view`
+const Pair = tiwi.view`
   flex
   flex-row
   gap-6
@@ -154,12 +106,6 @@ const Page = tiwi.view`
   gap-4
 `;
 
-const Controls = tiwi.view`
-  flex
-  flex-row
-  gap-8
-`;
-
 const Backdrop = tiwi.view`
   relative
   p-6
@@ -172,67 +118,43 @@ const Backdrop = tiwi.view`
 //
 
 const Win: FC<WinProps> = props => {
-  const { fade, testID, title, at } = props;
+  const { testID, at } = props;
   return (
-    <WindowFrame title={title} layout="unified" width={W} height={H} testID={testID}>
+    <WindowFrame title="Scroll fade" layout="unified" width={W} height={H} testID={testID}>
       <Body role="none">
-        <SidePane role="none" $fade={fade ? "on" : "off"}>
-          <Sidebar label={title} sections={FADE_SECTIONS} defaultSelected="s2-r3" scrollFade={fade} initialScroll={at} testID={`${testID}-sidebar`} />
+        <SidePane role="none">
+          <Sidebar label="Scroll fade" sections={FADE_SECTIONS} defaultSelected="s2-r3" initialScroll={at} testID={`${testID}-sidebar`} />
         </SidePane>
-        <WindowContent testID={`${testID}-content`}><Placeholder>{fade ? "Scroll fade" : "Today"}</Placeholder></WindowContent>
+        <WindowContent testID={`${testID}-content`}><Placeholder>The content panel</Placeholder></WindowContent>
       </Body>
     </WindowFrame>
   );
 };
 
-const Pair: FC<PairProps> = props => {
-  const { fade, id, at } = props;
-  return (
-    <PairRow>
-      <Stack><Caption>Today</Caption><Win fade={false} testID={`${id}-today`} title="Today" at={at} /></Stack>
-      <Stack><Caption>Scroll fade</Caption><Win fade={fade} testID={`${id}-fade`} title="Scroll fade" at={at} /></Stack>
-    </PairRow>
-  );
-};
-
-// The page, with every list starting at `at`: the three entries below show the fade at the top,
-// in the middle and at the end without scrolling by hand (an off-screen render shows them too).
-const Compare: FC<CompareProps> = props => {
+// Both sidebars, starting at `at`: the three entries below show the fade at the top, in the middle
+// and at the end without scrolling by hand (an off-screen render shows them too).
+const Fades: FC<FadesProps> = props => {
   const { at } = props;
-  const k = useKnobs({
-    fade: knob<"on" | "off">("on", ["on", "off"]),
-    length: knob<Length>("12% to 40", ["12% to 40", "12% to 24", "20% to 60", "40 flat"]),
-    min: knob<number>(4, [0, 2, 4, 8]),
-    reveal: knob<number>(96, [48, 96, 160]),
-  });
-  const fade: ScrollFadeSizes | false = k.fade === "on" ? { ...LENGTHS[k.length], min: k.min, reveal: k.reveal } : false;
   return (
     <Page>
-      <Controls>
+      <Note>Every sidebar's scroll fade. At each end the full fade is 12% of the list's height, at most 40 pt; resting at an end, the fade there is 4 pt; scrolled away from it, the fade grows to full over the first 96 pt, on an ease-in-out curve of the offset, and the far end shrinks back to 4 pt over its last 96 pt. It follows the scroll frame for frame and never moves on its own. The rows themselves fade to transparent (an alpha mask, not a color laid over them): on the translucent sidebar, the backdrop shows through the faded rows. The scroll bar is not faded; it ends 2 pt inside the content panel's top and bottom lines. A row the keyboard moves to stops clear of the full fade. The rows start on the panel's top line, so a selected first row with no title above it has the top 4 pt of its highlight softened at rest.</Note>
+      <Pair>
+        <Stack><Caption>Opaque sidebar</Caption><Win testID="sf-opaque" at={at} /></Stack>
         <Stack>
-          <Line><Label>Fade</Label><SegmentedControl options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} value={k.fade} onChange={(v) => setKnobs({ fade: v })} label="Fade" size="small" testID="sf-on" /></Line>
-          <Line><Label>Full length</Label><SegmentedControl options={(Object.keys(LENGTHS) as Length[]).map((v) => ({ value: v, label: v }))} value={k.length} onChange={(v) => setKnobs({ length: v })} label="Full length" size="small" testID="sf-length" /></Line>
+          <Caption>Translucent sidebar over a backdrop</Caption>
+          <Backdrop style={{ w: W + 48, h: H + 48 }}>
+            <Poster w={W + 48} h={H + 48} seed={3} label="Scroll fade" />
+            <WindowChromeContext.Provider value={{ material: MATERIAL }}>
+              <Win testID="sf-material" at={at} />
+            </WindowChromeContext.Provider>
+          </Backdrop>
         </Stack>
-        <Stack>
-          <Line><Label>At rest</Label><SegmentedControl options={[0, 2, 4, 8].map((v) => ({ value: `${v}`, label: `${v}` }))} value={`${k.min}`} onChange={(v) => setKnobs({ min: Number(v) })} label="At rest" size="small" testID="sf-min" /></Line>
-          <Line><Label>Grows over</Label><SegmentedControl options={[48, 96, 160].map((v) => ({ value: `${v}`, label: `${v}` }))} value={`${k.reveal}`} onChange={(v) => setKnobs({ reveal: Number(v) })} label="Grows over" size="small" testID="sf-reveal" /></Line>
-        </Stack>
-      </Controls>
-      <Note>The reference app's numbers, the defaults: at each end the full fade is 12% of the list's height, at most 40 pt; resting at an end, the fade there is 4 pt (the first row is not visibly faded); scrolled away from it, the fade grows to full over the first 96 pt, on an ease-in-out curve of the offset, and the far end shrinks back to 4 pt over its last 96 pt. It follows the scroll frame for frame and never moves on its own. The rows themselves fade to transparent (an alpha mask, not a color laid over them): on the translucent sidebar, the backdrop shows through the faded rows. The scroll bar is not faded. A row the keyboard moves to stops clear of the full fade. Cost, measured on the software painter: nothing while still (no frame is drawn); while scrolling, about 0.2 ms more processor time per frame at scale 1 (1.74 against 1.55 ms) and about 1 ms more at scale 2 (2.38 against 1.40 ms), beside the same list without the fade. On the GPU the ramp is a few instructions per pixel in the clip the shader already runs, with no extra layer or pass.</Note>
-      <Caption>Opaque sidebar</Caption>
-      <Pair fade={fade} id="sf-opaque" at={at} />
-      <Caption>Translucent sidebar over a backdrop</Caption>
-      <Backdrop style={{ w: 2 * W + 24 + 48, h: H + 48 + 24 }}>
-        <Poster w={2 * W + 24 + 48} h={H + 48 + 24} seed={3} label="Scroll fade" />
-        <WindowChromeContext.Provider value={{ material: chromeMaterial("a") }}>
-          <Pair fade={fade} id="sf-material" at={at} />
-        </WindowChromeContext.Provider>
-      </Backdrop>
+      </Pair>
     </Page>
   );
 };
 
-const SIZE: [number, number] = [2 * W + 24 + 96, 2 * H + 420];
-export const SidebarScrollFade = entry("Sidebar: scroll fade (compare)", () => <Compare />, { group: GROUP, size: SIZE });
-export const SidebarScrollFadeMiddle = entry("Sidebar: scroll fade, scrolled to the middle", () => <Compare at={{ row: "s3-r0" }} />, { group: GROUP, size: SIZE });
-export const SidebarScrollFadeEnd = entry("Sidebar: scroll fade, scrolled to the end", () => <Compare at="end" />, { group: GROUP, size: SIZE });
+const SIZE: [number, number] = [2 * W + 24 + 96, H + 220];
+export const SidebarScrollFade = entry("Sidebar: scroll fade", () => <Fades />, { group: GROUP, size: SIZE });
+export const SidebarScrollFadeMiddle = entry("Sidebar: scroll fade, scrolled to the middle", () => <Fades at={{ row: "s3-r0" }} />, { group: GROUP, size: SIZE });
+export const SidebarScrollFadeEnd = entry("Sidebar: scroll fade, scrolled to the end", () => <Fades at="end" />, { group: GROUP, size: SIZE });

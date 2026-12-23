@@ -36,8 +36,8 @@ import { useCallback, useMemo, useRef, useState, type FC } from "react";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { useKeepInView } from "./selectable.ts";
 import { ROW_INKS, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
-import { strings as defaultStrings } from "./strings.ts";
-import { TOOLBAR_INSET, useWindowLayout } from "./window-context.ts";
+import { useSidebarEnds } from "./sidebar-ends.ts";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -45,7 +45,7 @@ import { TOOLBAR_INSET, useWindowLayout } from "./window-context.ts";
 
 export interface SidebarItem {
   readonly id: string;
-  readonly label: string;
+  readonly label: Text;
   readonly icon?: IconData;
   /** A count or short text at the end of the row (unread messages, items). */
   readonly badge?: string | number;
@@ -58,32 +58,18 @@ export interface SidebarItem {
 export interface SidebarSection {
   readonly id: string;
   /** The header; a section without one follows the previous section directly. */
-  readonly title?: string;
+  readonly title?: Text;
   readonly items: SidebarItem[];
 }
 
 export interface SidebarAction {
   readonly id: string;
   /** Announced; the button draws only its icon. */
-  readonly label: string;
+  readonly label: Text;
   readonly icon: IconData;
 }
 
 export type SidebarRowHeight = 24 | 28 | 32;
-
-/** A scroll fade's sizes, in points; what is left out is the tokens'. */
-export interface ScrollFadeSizes {
-  /** The full fade's cap. */
-  readonly length?: number;
-  /** The full fade as a share of the list's height, 0 to 1. */
-  readonly share?: number;
-  /** The fade at rest at an end. */
-  readonly min?: number;
-  /** How far the list scrolls from an end before that end's fade is full. */
-  readonly reveal?: number;
-  /** How far above the bottom edge the bottom fade ends (something pinned there). */
-  readonly insetEnd?: number;
-}
 
 type Depth = (typeof DEPTHS)[number];
 type Tone = "rest" | "selected" | "focused" | "tint" | "disabled";
@@ -133,19 +119,11 @@ const TONES = ["rest", "selected", "focused", "tint", "disabled"] as const;
 const ICON = { w: 16, h: 16, shrink: 0 } as const;
 const SMALL = { w: 12, h: 12, shrink: 0 } as const;
 const ACTION_ICON = { w: 14, h: 14, shrink: 0 } as const;
-
-/** The inline style that asks a scrolling element for a fade of `sizes` (the same properties
- *  the scroll-fade-* classes set). */
-export function scrollFadeStyle(sizes: ScrollFadeSizes | true): Record<string, unknown> {
-  const s = sizes === true ? {} : sizes;
-  const st: Record<string, unknown> = { fade: true };
-  if (s.length != null) { st.fade_s = s.length; st.fade_e = s.length; }
-  if (s.share != null) st.fade_share = s.share;
-  if (s.min != null) { st.fade_min_s = s.min; st.fade_min_e = s.min; }
-  if (s.reveal != null) { st.fade_reveal_s = s.reveal; st.fade_reveal_e = s.reveal; }
-  if (s.insetEnd != null) st.fade_inset_e = s.insetEnd;
-  return st;
-}
+// The list on the content panel's lines (T167, T176, T298). Its room above its first row: none, so
+// the first section's title starts on the list's top edge, the panel's top line (the owner,
+// 2026-12-22: "Let's do 0 for now"; it was 4). Measured against that line: the title's letters
+// 6.5 pt below it. `topInset` is the exception. Its other ends are in sidebar-ends.ts.
+const TOP_INSET = 0;
 
 function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>): Flat[] {
   const out: Flat[] = [];
@@ -156,7 +134,7 @@ function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>)
     }
   };
   for (const s of sections) {
-    if (s.title) out.push({ key: `section:${s.id}`, title: s.title, depth: 0, parent: null });
+    if (s.title) out.push({ key: `section:${s.id}`, title: String(s.title), depth: 0, parent: null });
     walk(s.items, 0, null);
   }
   return out;
@@ -168,7 +146,7 @@ function flatten(sections: readonly SidebarSection[], open: ReadonlySet<string>)
 
 export interface SidebarProps {
   /** The list's accessible name. */
-  readonly label: string;
+  readonly label: Text;
   readonly sections: SidebarSection[];
   /** The selected row's id (controlled); `null` for none. */
   readonly selected?: string | null;
@@ -194,21 +172,13 @@ export interface SidebarProps {
   /** Where a row that expands shows its chevron, when the row is hovered or the keyboard's: at
    *  the row's end (the default), or in the icon's place. */
   readonly chevron?: "end" | "icon";
-  /** The rows fade toward the list's top and bottom instead of meeting a hard edge: small at rest
-   *  at an end, growing as the list scrolls away from it (`scroll-fade`, the tokens'
-   *  --scroll-fade-* sizes; packages/style/README.md, "Scroll fade"). `true` for the tokens' sizes,
-   *  or the sizes to use. Off by default: put to the owner to try (T149). With it, the list
-   *  meets the content panel's lines (T167, T176; design/components.md, "Scroll edge
-   *  treatments"): its rows start 4 points in from its top (a content inset; the pane gives it no
-   *  padding of its own) and its bar's thumb starts on its top edge; in the unified layout it runs
-   *  to the pane's bottom, its last row resting the toolbar inset above it (a content inset) and
-   *  its bar ending there, on the card's bottom line. */
-  readonly scrollFade?: boolean | ScrollFadeSizes;
+  /** The room above the first row, inside the list, in points; none by default. For a sidebar whose
+   *  first row is level with another list's first row (the Tasks app, T150), in place of a padding
+   *  of the pane's, which would move the list and its fade off the content panel's top line. */
+  readonly topInset?: number;
   /** Where the list starts scrolled to when it first appears (`"start"`, `"end"`, a row's key);
    *  read once. */
   readonly initialScroll?: ScrollPlace;
-  /** The disclosure button's names (strings.ts; `{name}` is the row's label). */
-  readonly strings?: { expand: string; collapse: string };
   readonly className?: string;
   readonly testID?: string;
   /** Previews only: `focus` draws the list as keyboard-focused. */
@@ -241,12 +211,14 @@ const List = tiwi.view`
   }}
 `;
 
-// Its bar clears the list's rounded corners (rounded-lg, 10 points; kit/docs/scrolling.md).
+// The rows fade toward the list's top and bottom instead of meeting a hard edge, in every sidebar
+// (the owner, 2026-12-22, T539: "we should scrollfade in all sidebars"; packages/style/README.md,
+// "Scroll fade"). Its insets are the component's (`insets`).
 const Rows = tiwi(TemplateList<Rec>)`
   grow
   min-h-0
   w-full
-  scroll-bar-inset-y-[4.5px]
+  scroll-fade
 
   ${{
     bounce: "bounce-always-y",
@@ -435,7 +407,7 @@ export const Sidebar: FC<SidebarProps> = props => {
   const {
     label, sections, selected: selectedProp, defaultSelected = null, expanded: expandedProp, defaultExpanded = [], actions = [],
     actionsShown = "selected", rowHeight = SIDEBAR_ROW_HEIGHT, look: ownLook = "fill", shouldBounce = true, chevron: chevronAt = "end",
-    scrollFade, initialScroll, strings: strs = defaultStrings, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
+    topInset = TOP_INSET, initialScroll, className, testID = "sidebar", forceState, shouldRevealChevrons = false,
     onSelect, onExpandedChange, onAction,
   } = props;
   const forced = useForced(forceState);
@@ -453,19 +425,21 @@ export const Sidebar: FC<SidebarProps> = props => {
   const records = useMemo<Rec[]>(() => flat.map((f) => {
     const it = f.item;
     const isSel = !!it && it.id === sel;
+    // Rows are data the core draws: their text is made now (formatting in the core is a later stage).
+    const name = String(it?.label ?? "");
     const acts = actions.map((a) => !!it && !it.isDisabled && (actionsShown === "always" || isSel) && (!it.actions || it.actions.includes(a.id)));
     return {
-      key: f.key, isHeader: !it, isItem: !!it, label: it?.label ?? f.title ?? "", glyph: it?.icon ?? null,
+      key: f.key, isHeader: !it, isItem: !!it, label: String(it?.label ?? f.title ?? ""), glyph: it?.icon ?? null,
       badge: it?.badge != null ? String(it.badge) : "", hasBadge: it?.badge != null && it.badge !== "",
       depth: DEPTHS[Math.min(f.depth, 4)]!, isExpandable: !!it?.children?.length, hasLeafIcon: !it?.children?.length,
       isExpanded: it?.children?.length ? open.has(it.id) : null,
       chevron: it && open.has(it.id) ? chevronDown : chevronRight,
-      disclose: (it && open.has(it.id) ? strs.collapse : strs.expand).replace("{name}", it?.label ?? ""), isSelected: isSel,
+      disclose: it && open.has(it.id) ? t.string`Collapse ${name}` : t.string`Expand ${name}`, isSelected: isSel,
       tone: it?.isDisabled ? "disabled" : isSel ? (look === "tint" ? "tint" : look === "accent" && isFocused ? "focused" : "selected") : "rest",
       ink: !it || !isSel ? "none" : look === "tint" ? "primary" : isFocused && look === "accent" ? "contrast" : "none",
       hasAction0: !!acts[0], hasAction1: !!acts[1], hasAction2: !!acts[2], hasAction3: !!acts[3],
     };
-  }), [flat, sel, open, actions, actionsShown, look, isFocused, strs]);
+  }), [flat, sel, open, actions, actionsShown, look, isFocused]);
 
   const listRef = useRef<HostNode>(null);
   const wrapRef = useRef<HostNode>(null);
@@ -533,19 +507,13 @@ export const Sidebar: FC<SidebarProps> = props => {
     ty.at = now;
     const from = at + (ty.text.length === 1 ? 1 : 0);
     const order = [...rows.slice(from), ...rows.slice(0, from)];
-    go(order.find((f) => f.item!.label.toLowerCase().startsWith(ty.text))?.key);
+    go(order.find((f) => String(f.item!.label).toLowerCase().startsWith(ty.text))?.key);
   };
 
-  const fadeKey = JSON.stringify(scrollFade ?? false);
-  // A faded list on the content panel's lines (T167, T176): the rows' 4 points at the top are a
-  // content inset and the thumb starts on the list's top edge (no inset there); in the unified
-  // layout the list runs to the pane's bottom, the fade touching it, with the toolbar inset (the
-  // card's mb-2) inside it as a content inset and as the bar's room at that end.
-  const isUnified = useWindowLayout() === "unified";
-  const fadeStyle = useMemo(
-    () => (scrollFade ? { ...scrollFadeStyle(scrollFade), pt: 4, bar_top: 0, ...(isUnified ? { pb: TOOLBAR_INSET, bar_bottom: TOOLBAR_INSET } : {}) } : undefined),
-    [fadeKey, isUnified],
-  );
+  // The list on the content panel's lines (T167, T176, T298; design/components.md, "Scroll edge
+  // treatments"): its rows start on its top edge; the rest is every sidebar's (sidebar-ends.ts).
+  const ends = useSidebarEnds();
+  const insets = useMemo(() => ({ pt: topInset, ...ends }), [topInset, ends]);
 
   const n = Math.min(actions.length, 4);
   const acts = actions.slice(0, n);
@@ -571,7 +539,7 @@ export const Sidebar: FC<SidebarProps> = props => {
         keyField="key"
         rowHeight={rowHeight}
         listRef={listRef}
-        style={fadeStyle}
+        style={insets}
         initialScroll={initialScroll}
         testID={`${testID}-list`}
         row={(r) => {

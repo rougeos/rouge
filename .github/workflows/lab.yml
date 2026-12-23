@@ -21,6 +21,9 @@ on:
   workflow_call:
     inputs:
       run-id: {type: string, required: true}
+      # The version of the run's commit (D194, task T325; base.yml's plan
+      # job): the image's version label, set by seal-image.
+      version: {type: string, required: true}
     outputs:
       # The manifest digest pushed as rouge-lab:<sha> by this run: what
       # base.yml's lab-tag job points the moving tag at (task T214).
@@ -52,8 +55,7 @@ jobs:
     - name: Prepare runner
       run: |
         CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
-        os/tools/ci-apt-update
-        sudo apt-get install -y -q btrfs-progs dosfstools fsverity skopeo zstd efitools
+        os/tools/ci-apt-install btrfs-progs dosfstools fsverity skopeo zstd efitools
         mkdir -p out lab-out/disk lab-out/keys
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
@@ -92,14 +94,16 @@ jobs:
     - name: Seal the test image with the lab key, twice
       run: |
         k="$RUNNER_TEMP/lab-keys"
-        sudo SEAL_OUT=out/seal-lab os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:lab "$k" 2>&1 | tee out/seal-lab.log
+        sudo SEAL_VERSION="${{ inputs.version }}" SEAL_OUT=out/seal-lab os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:lab "$k" 2>&1 | tee out/seal-lab.log
         # Sealing must be deterministic for a fixed key: the same input
-        # sealed again gives the same digest and the same signed files.
-        sudo SEAL_OUT=out/seal-lab-again os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:lab-again "$k" 2>&1 | tee out/seal-lab-again.log
+        # sealed again gives the same digest and the same signed files, and
+        # with the same version the same config and manifest (image.txt).
+        sudo SEAL_VERSION="${{ inputs.version }}" SEAL_OUT=out/seal-lab-again os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:lab-again "$k" 2>&1 | tee out/seal-lab-again.log
         sudo podman rmi localhost/rouge-test:lab-again >/dev/null
         sudo chown -R "$(id -u)" out
-        if diff out/seal-lab/seal-summary.txt out/seal-lab-again/seal-summary.txt; then
+        if diff out/seal-lab/seal-summary.txt out/seal-lab-again/seal-summary.txt && diff out/seal-lab/image.txt out/seal-lab-again/image.txt; then
           echo "sealing with the lab key is deterministic: same digest and same signed files" | tee out/seal-determinism.txt
+          cat out/seal-lab/image.txt | tee -a out/seal-determinism.txt
         else
           echo "sealing twice with the lab key gave DIFFERENT results" | tee out/seal-determinism.txt
         fi
@@ -174,7 +178,7 @@ jobs:
         stat -c '%s' out/lab.raw > "$d/rouge-test-lab-x86_64.raw.size"
         sha256sum out/lab.raw | sed 's| .*|  rouge-test-lab-x86_64.raw|' > "$d/rouge-test-lab-x86_64.raw.sha256"
         zstd -q -T0 -3 --rm out/lab.raw -o "$d/rouge-test-lab-x86_64.raw.zst"
-        cp out/seal-lab/seal-summary.txt out/seal-lab/uki-cmdline.txt out/layout-lab.txt out/seal-determinism.txt out/lab-key-fingerprints.txt "$d/"
+        cp out/seal-lab/seal-summary.txt out/seal-lab/image.txt out/seal-lab/uki-cmdline.txt out/layout-lab.txt out/seal-determinism.txt out/lab-key-fingerprints.txt "$d/"
         # The certificate a lab machine appends to its firmware db, as PEM,
         # DER and an EFI signature list with the lab's owner GUID. Public only.
         cp lab/keys/db.crt "$c/"

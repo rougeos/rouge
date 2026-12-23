@@ -31,7 +31,7 @@ while (( $# )); do
   esac
 done
 if [[ -z $dir ]]; then
-  main=$(git -C "$KIT" worktree list --porcelain | sed -n 's/^worktree //p' | head -1)
+  main=$(git -C "$KIT" worktree list --porcelain | awk '/^worktree / { if (!n++) print substr($0, 10) }')
   dir=$main/tasks
 fi
 mkdir -p "$dir"
@@ -44,8 +44,8 @@ fi
 
 # build-mac runs `npm ci` when the lock file changed, which replaces the packages a running
 # canvas has loaded: not under a running canvas.
-stamp=$KIT/node_modules/.lock-hash-darwin
-want=$(shasum -a 256 "$KIT/package-lock.json" | cut -c1-64)
+stamp=$KIT/../node_modules/.lock-hash-darwin
+want=$(shasum -a 256 "$KIT/../package-lock.json" | cut -c1-64)
 canvas_pid=$MAC_RUN/canvas.pid
 if [[ ! -f $stamp || $(cat "$stamp") != "$want" ]] && [[ -f $canvas_pid ]] && kill -0 "$(cat "$canvas_pid")" 2>/dev/null; then
   mdie "the packages must be installed again (the lock file changed) and the canvas is open: close it (kit/apps/canvas/dev/stop-mac), run kit/apps/canvas/dev/build-mac, then open both again"
@@ -63,7 +63,7 @@ $background && export RUNE_OPEN_INACTIVE=1
 # inside build/ keeps it there.
 export HOME=$KIT_MAC_BUILD/home
 export TASKS_DIR=$dir KIT_TITLE=Tasks KIT_INSPECT=$MAC_RUN/tasks-inspect.sock
-(( ${#KIT_INSPECT} < 100 )) || mdie "the inspect socket's path is too long for macOS: $KIT_INSPECT"
+sockets_fit "$KIT_INSPECT" || mdie "the inspect socket's path is too long for macOS: $KIT_INSPECT"
 rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer"
 log=$KIT_MAC_BUILD/tasks$MAC_KEY.log
 nohup node packages/cli/node/cli.mjs start --bundle "$out/app.mjs" --size "$size" --title-bar hidden > "$log" 2>&1 < /dev/null &

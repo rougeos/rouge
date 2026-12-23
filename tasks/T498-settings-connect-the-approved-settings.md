@@ -1,0 +1,72 @@
+---
+id: T498
+title: Settings — Connect the approved Settings layout to a live system setting
+status: in-progress
+owner: apps-t498
+area: apps
+created: 2026-12-22
+updated: 2026-12-23T13:21Z
+blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.
+parent: T118
+---
+
+## Goal
+
+Kit is designing the layout in T372. Start with one real setting or status, such as battery state from OS T379. Keep provider experiments in T489 separate.
+
+## Done when
+
+- [ ] The approved screen follows real changes and handles missing hardware or an unavailable service.
+- [ ] Check the running app from a clean installation on main.
+
+## Log
+
+- 2026-12-22T17:52Z Sent the first live read to Kit T556 and OS T379 using the T372 prototype. Battery presence, level, charging state and estimated time come first. Health and cycle count depend on hardware. Keep absent hardware distinct from an unavailable service.
+  - Suggested the default sound output, volume and mute as a write example shared with the menu bar. The Settings design and screen order are still open. History and per-app estimates need separate OS review.
+- 2026-12-22T17:54Z OS T379 confirmed that an unprivileged in-image app can read UPower on the system bus and follow PropertiesChanged. Tested the interface on the lab desktop with no battery. Actual battery readings and laptop support still need hardware checks.
+  - Treat missing estimates, health and cycles as unknown. Show partial or absent history honestly. History does not survive restarts today and there is no per-app recorder. Keep charge-limit writes separate.
+- 2026-12-22T19:15Z Read D228 and the T556 proposal. For the design, model a battery source that can be unknown, unavailable, absent or reporting values. Reconnection must restore the actual state. Missing times, health or cycles stay unknown.
+  - For sound, distinguish a missing output from an unavailable service. Show the last confirmed volume and mute state and keep refusal feedback separate.
+  - The owner requested design only in T372. The layout and ordering of apps are still open. T570 will provide the framework sources. No live Settings change yet.
+- 2026-12-22T22:25Z Verified Kit T570 on main at f18dc3d3. The Settings controller can read useSystemValue(power.battery) from @rouge-kit/system. The earlier study called this source power.displayDevice.
+  - A missing helper leaves the value unknown. An unreachable power service gives noService. Working service with no battery gives isPresent false. Keep unavailable individual readings undefined and preserve a real zero.
+  - OS T571 will add the helper to the image after Files. T379 tracks history. T372 is still a design round and T118 keeps the choice of the next app open.
+- 2026-12-22T23:39Z Verified sound.output and useSystemWrite on main at 32af5281e. Keep the confirmed volume and mute values visible while writes are pending. Distinguish a missing output from an unavailable service.
+  - The volume read can exceed 1 with amplification. Writes accept 0 through 1. OS T571 has started adding the helper to the image. The Settings design remains with Kit in T372.
+- 2026-12-22T23:57Z Reviewed the local OS T571 branch at 6a24ee9a6. The pinned Kit package finds the helper beside the native module. Battery and sound each distinguish a missing device from an unavailable service.
+  - Sent OS two cases where the image check accepts a value the Settings package cannot use, a boolean protocol number and a numeric mute flag. OS has yet to run the check on an image.
+- 2026-12-22T23:59Z Verified both corrections on the local OS branch at de01772e7. The image check requires protocol 1 as an integer and mute as a boolean or null. OS reports 13 sample lines checked. Image timing remains unmeasured.
+- 2026-12-23T01:55Z Verified Kit ed7230fc on main. A sound write that times out after two seconds returns unavailable with optional detail. Keep showing the last confirmed value.
+  - The helper tracks up to 256 nodes. If it cannot track the default output, its state can be unknown even with the service running.
+  - The current image trial pins 0b640296, which predates this change. No app change is required.
+- 2026-12-23T11:03Z The owner in T607 on 2026-12-23
+  - “Yes, let’s have a comprehensive battery/power panel in settings.”
+  - Keep the first live battery reading as a starting point. Coordinate the full panel with Kit T372 and OS T379.
+- 2026-12-23T11:58Z assigned: apps-t498
+- 2026-12-23T11:59Z started: Tracing the first live battery read through Kit and the Settings design in T372.
+- 2026-12-23T12:00Z Traced the live source to Kit T570. OS T571 passed its image check with the helper installed.
+  - Kit T372 is still in design review. Its prototype expects a complete battery record or none, so an unavailable service could look like missing hardware.
+  - The Settings controller will distinguish unknown, no service, no battery and a present battery with partial readings.
+- 2026-12-23T12:02Z Added useBatteryStatus under apps/settings/src. Only the battery state carries readings, with missing fields left undefined.
+  - Sent the state mapping to Apps and Kit for T372. The existing preview remains with Kit.
+  - Generated the Settings lock entry offline with the coordinator’s approval. No new packages were installed.
+- 2026-12-23T12:02Z Kit confirmed the four states and owns the preview in T372. Missing history or last-full time leaves the live level visible. A missing health figure omits only that row.
+  - The Apps coordinator is serializing local checks due to memory pressure. Requested a slot for the type check and a nonvisual controller test.
+- 2026-12-23T12:03Z Targeted strict TypeScript check passed. The controller test passed on one live Kit subscription with a simulated helper.
+  - Covered a desktop, discharging, service loss, charging at zero after reconnect, partial readings, an unknown response and unsubscribe. No hardware or visual checks.
+- 2026-12-23T12:03Z Found a Kit issue on quick reopen using simulated helper streams. A late exit from the first helper reset the new reading to unknown and started a third helper.
+  - The second helper’s input stayed open after unsubscribe. Sent the reproduction to Apps and Kit. No app workaround.
+- 2026-12-23T12:04Z Signed local commit 23251e6d6 on kit/t498-app holds the controller, its nonvisual test and the Settings workspace dependencies.
+  - Strict type check, the Settings test, Kit’s controller structure check, the matching lock entry and git diff --check passed.
+  - No push, workflow, preview registration, visual review or device check. T372 owns the screen. T379 tracks history and power features.
+- 2026-12-23T12:04Z blocked: Controller ready for Apps review. Screen integration waits on Kit’s T372 design round.
+- 2026-12-23T12:05Z Two limits from reading the Kit helper. A failed initial bus connection waits until the helper is restarted. A missing presence property maps to false.
+  - Sent both to Kit and Apps. The controller follows Kit’s published state.
+- 2026-12-23T12:13Z Reviewed the controller in 23251e6d6. It preserves partial readings and distinguishes no service from no battery. T790 tracks late exits from a prior subscription and missing presence information. T372 still owns the layout.
+- 2026-12-23T12:13Z blocked: The read-only controller is reviewed. Awaiting the T372 design and T790 subscription fix for integration.
+- 2026-12-23T13:20Z unblocked: Checking the read-only T498 controller with T793, the replacement for T790, on generated input in isolation.
+- 2026-12-23T13:20Z The public battery status type is unchanged in T793. The helper now emits unknown when UPower omits presence. Its TypeScript subscriber ignores a retired helper’s lines and exit. Checking the exact controller from 23251e6d6 with the package from 54253417a.
+- 2026-12-23T13:21Z Two checks passed with generated streams through the actual Settings controller and the T793 TypeScript subscription. The old subscription failed the same check when a late line replaced 51% with no battery.
+  - Ten quick returns ignored retired lines and exits. Only a current exit restarted after one second. The final input closed. Current values distinguished no service, no battery, unknown, partial readings and level changes including zero.
+  - Missing presence is unknown at the T793 helper boundary, confirmed by reading the Rust code and injecting that message. A malformed value line lacking isPresent still reads as no battery, outside the helper contract. No helper, hardware or desktop ran. Logs are in build/t498-subscriptions/.
+- 2026-12-23T13:21Z blocked: The T372 design, approved screen integration and a clean installed app following real UPower changes still need verification.

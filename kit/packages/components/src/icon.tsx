@@ -3,12 +3,15 @@
 //
 //   <Icon icon={folder} />            outline
 //   <Icon icon={folder} isFilled />   the filled twin; a type error for an icon without one
+//   <Icon icon={wifiLow} />           a drawing that is only filled is drawn so by itself, with
+//                                     the parts that are not lit faint
 //
 // Controls set the size and stroke for the icons inside them through IconContext (14 px, 1.75 in
 // most controls; components.md, 0.3), so a caller never repeats them.
 import { createContext, useContext, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { Icon as IconData, FilledIcon } from "@rouge-kit/icons";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -38,7 +41,7 @@ interface IconCommonProps {
   /** Overrides the containing control's stroke width (grid units). */
   readonly stroke?: number;
   /** Names the icon for assistive technology when it carries meaning alone; otherwise it is hidden. */
-  readonly label?: string;
+  readonly label?: Text;
   readonly className?: string;
   readonly testID?: string;
 }

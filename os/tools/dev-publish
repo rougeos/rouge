@@ -12,9 +12,11 @@ disks (D189, task T214).
                                                its digest kept
   os/tools/dev-publish index REF SHA           the index REF:SHA of REF:SHA-x86_64
                                                and REF:SHA-aarch64; prints its digest
-  os/tools/dev-publish release SHA INDEX DIR   replace the rolling Release rouge-dev
+  os/tools/dev-publish release SHA INDEX DIR VERSION
+                                               replace the rolling Release rouge-dev
                                                with the files in DIR, move its git
-                                               tag to SHA (plan: print only)
+                                               tag to SHA, its title and notes naming
+                                               VERSION (plan: print only)
   os/tools/dev-publish prune REF               delete what is older than 30 days
                                                (plan: print only)
   os/tools/dev-publish check-size FILE         fail when FILE is too large for a Release
@@ -28,15 +30,19 @@ nothing. Nothing is published from a branch.
 
 The names (D189). REF:SHA-x86_64 and REF:SHA-aarch64 are each architecture's
 image of commit SHA, REF:SHA the index of the two, a name that resolves per
-architecture. The moving tag `latest` is moved by os/tools/lab-tag --profile
-dev, never here. The Release, tag and title rouge-dev, is a pre-release whose
+architecture, and REF:VERSION (1.<UTC date>.<N> of the commit, D194, task
+T325) the same index, written by os/tools/lab-tag before `latest` moves. The
+moving tag `latest` is moved by os/tools/lab-tag --profile dev, never here.
+The Release, tag rouge-dev, titled "rouge-dev YYYY-MM-DD.N" (the version as
+D194 has it for a person), is a pre-release whose
 files are replaced only after `latest` moved (base.yml's dev-tag job), so that
 what is downloaded is always an image every test of its run passed; its git
 tag is moved to the commit of the files, so that its source archive matches.
 
 What is pruned. A version of the package is deleted only when every one of
 its tags is a commit tag (SHA, SHA-x86_64 or SHA-aarch64) of a commit older
-than 30 days in main's history, and it is neither the index `latest` holds nor
+than 30 days in main's history, or a version tag beside such a commit tag
+(a version tag alone keeps it), and it is neither the index `latest` holds nor
 one of that index's images; untagged versions are never touched; at most 20 a
 run. A commit missing from the history, or a date that cannot be read, keeps
 the version.
@@ -65,6 +71,8 @@ OCI_INDEX = "application/vnd.oci.image.index.v1+json"
 OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
 COMMIT_TAG = re.compile(r"^([0-9a-f]{40})(?:-(x86_64|aarch64))?$")
+# A version tag (D194, task T325; os/files/update/rouge_version.py).
+VERSION_TAG = re.compile(r"^1\.\d{8}\.[1-9]\d{0,9}$")
 # Each file of a Release must be under 2 GiB (GitHub's documentation); the
 # disk job fails above this, before it is anywhere near.
 RELEASE_FILE_MAX = int(1.9 * 2**30)
@@ -158,6 +166,25 @@ def make_index(children):
                       separators=(",", ":"), sort_keys=True).encode()
 
 
+def read_back(get, want, name, tries=6, sleep=time.sleep):
+    """What was just written, read again: GET() gives the bytes or raises.
+    A registry may answer 404 for a few seconds after it accepted the write
+    (seen on main, run 50959883138), so a 404 is asked again, 3 s longer
+    each time (45 s in all); other bytes, or any other refusal, is a fault
+    at once."""
+    for attempt in range(tries):
+        try:
+            back = get()
+        except Fault as e:
+            if "HTTP 404" not in str(e) or attempt == tries - 1:
+                raise
+            sleep(3 * (attempt + 1))
+            continue
+        if sha(back) != sha(want):
+            raise Fault(f"{name} reads back as {sha(back)}, not {sha(want)}")
+        return sha(back)
+
+
 def index(ref, commit):
     reg = Registry(ref)
     children = []
@@ -177,9 +204,7 @@ def index(ref, commit):
     if not may_publish(ref, os.environ.get("GITHUB_REF", "")):
         raise Fault(f"not a run of main: {ref} is not written")
     reg.call("PUT", f"manifests/{commit}", body=body, ctype=OCI_INDEX, push=True)
-    back, _ = reg.manifest(commit)
-    if sha(back) != sha(body):
-        raise Fault(f"{ref}:{commit} reads back as {sha(back)}, not {sha(body)}")
+    read_back(lambda: reg.manifest(commit)[0], body, f"{ref}:{commit}")
     print(f"{ref}:{commit} @ {sha(body)} (index of {len(children)})")
     return sha(body)
 
@@ -290,12 +315,23 @@ def release_files(d):
     return out
 
 
-def notes(commit, idx, digests):
+def title(version):
+    """The Release's title: its name and the version as a person reads it
+    (D194: YYYY-MM-DD.N)."""
+    m = VERSION_TAG.match(version or "")
+    if not m:
+        raise Fault(f"not a version: {version!r}")
+    d = version.split(".")[1]
+    return f"{RELEASE} {d[:4]}-{d[4:6]}-{d[6:]}.{version.split('.')[2]}"
+
+
+def notes(commit, idx, digests, version):
     lines = [
         "The TEST/dev image's installer disks, replaced only when `ghcr.io/rougeos/rouge-dev:latest` moves: "
         "every test of the run that built them passed. Development only: a root account with no password "
         "on the consoles, sealed with TEST keys. How to use them: os/docs/install.md.",
         "",
+        f"- Version: {version} (`ghcr.io/rougeos/rouge-dev:{version}`)",
         f"- Commit: {commit}",
         f"- Index: ghcr.io/rougeos/rouge-dev:{commit} @ {idx}",
     ]
@@ -303,16 +339,17 @@ def notes(commit, idx, digests):
     return "\n".join(lines) + "\n"
 
 
-def release(commit, idx, d, apply):
+def release(commit, idx, d, version, apply):
+    name = title(version)
     files = release_files(d)
     digests = {}
     for a in ARCHES:
         p = os.path.join(d, f"rouge-dev-{a}.digest")
         digests[a] = open(p).read().strip() if os.path.exists(p) else "(unknown)"
-    print(f"Release {RELEASE} (pre-release), git tag {RELEASE} to {commit}:")
+    print(f"Release {RELEASE} (pre-release), title {name!r}, git tag {RELEASE} to {commit}:")
     for n, size in files:
         print(f"  {n}  {size} bytes")
-    print("notes:\n" + "".join("  " + l + "\n" for l in notes(commit, idx, digests).splitlines()))
+    print("notes:\n" + "".join("  " + l + "\n" for l in notes(commit, idx, digests, version).splitlines()))
     if not apply or os.environ.get("GITHUB_REF") != "refs/heads/main":
         print("release=not changed (a plan: not a run of main with --apply)")
         return
@@ -345,16 +382,18 @@ def release(commit, idx, d, apply):
             gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{by[n]['id']}")
         gh("api", "-X", "PATCH", f"repos/{REPO}/releases/assets/{by[n + '.new']['id']}", "-f", f"name={n}")
     gh("api", "-X", "PATCH", f"repos/{REPO}/git/refs/tags/{RELEASE}", "-f", f"sha={commit}", "-F", "force=true")
-    gh("api", "-X", "PATCH", f"repos/{REPO}/releases/{rel['id']}", "-f", f"name={RELEASE}",
-       "-F", "prerelease=true", "-f", "make_latest=false", "-f", f"body={notes(commit, idx, digests)}")
+    gh("api", "-X", "PATCH", f"repos/{REPO}/releases/{rel['id']}", "-f", f"name={name}",
+       "-F", "prerelease=true", "-f", "make_latest=false", "-f", f"body={notes(commit, idx, digests, version)}")
     rel = json.loads(gh("api", f"repos/{REPO}/releases/tags/{RELEASE}"))
     got = sorted((a["name"], a["size"]) for a in rel["assets"])
     if got != sorted(files):
         raise Fault(f"the Release holds {got}, not {sorted(files)}")
+    if rel.get("name") != name:
+        raise Fault(f"the Release is titled {rel.get('name')!r}, not {name!r}")
     tag = json.loads(gh("api", f"repos/{REPO}/git/refs/tags/{RELEASE}"))["object"]["sha"]
     if tag != commit:
         raise Fault(f"the tag {RELEASE} is at {tag}, not {commit}")
-    print(f"release=replaced: {len(files)} files, tag {RELEASE} at {commit}")
+    print(f"release=replaced: {len(files)} files, {name!r}, tag {RELEASE} at {commit}")
 
 
 def size_fault(n):
@@ -392,7 +431,12 @@ def prune_plan(versions, latest, latest_children, commit_time, now, days=KEEP_DA
             keep.append((v, f"held by {MOVING}"))
             continue
         why = None
-        for t in tags:
+        if not any(COMMIT_TAG.match(t) for t in tags):
+            other = [t for t in tags if not VERSION_TAG.match(t)]
+            why = f"tag {other[0]} is not a commit tag" if other else "only a version tag, no commit tag"
+        for t in tags if why is None else ():
+            if VERSION_TAG.match(t):
+                continue
             m = COMMIT_TAG.match(t)
             if not m:
                 why = f"tag {t} is not a commit tag"
@@ -480,6 +524,32 @@ def self_test():
     check("the index's platforms", [(m["platform"]["os"], m["platform"]["architecture"]) for m in i["manifests"]],
           [("linux", "amd64"), ("linux", "arm64")])
     check("the index's type", i["mediaType"], OCI_INDEX)
+    # The read-back after the index is written: the registry may answer 404
+    # for a few seconds after its own 201 (main's run 50959883138).
+    def getter(answers):
+        it = iter(answers)
+
+        def get():
+            x = next(it)
+            if isinstance(x, Exception):
+                raise x
+            return x
+        return get
+    nf = Fault("GET manifests/x: HTTP 404 b'manifest unknown'")
+    slept = []
+    check("a read-back that is 404 twice, then right, passes", read_back(getter([nf, nf, b"I"]), b"I", "r:x", sleep=slept.append), sha(b"I"))
+    check("it waited between the tries", slept, [3, 6])
+    for name, answers, part, waits in (
+            ("a read-back that stays 404 fails", [nf] * 6, "HTTP 404", 5),
+            ("a read-back of other bytes fails at once", [b"J"], "reads back as", 0),
+            ("a read-back refused for another reason fails at once", [Fault("GET manifests/x: HTTP 403 b''")], "HTTP 403", 0)):
+        slept = []
+        try:
+            read_back(getter(answers), b"I", "r:x", sleep=slept.append)
+            got = "passed"
+        except Fault as e:
+            got = str(e)
+        check(name, (part in got, len(slept)), (True, waits))
     # Pruning: commits c_old (40 days), c_new (3 days), c_gone (not in history).
     now = 100 * 86400
     t = {"a" * 40: now - 40 * 86400, "b" * 40: now - 3 * 86400, "d" * 40: now - 31 * 86400}
@@ -508,6 +578,23 @@ def self_test():
     check("prune deletes at most 20 a run", len(delete), 20)
     delete, _ = prune_plan(vs, None, set(), lambda c: None, now)
     check("prune deletes nothing when no commit's date is known", delete, [])
+    # Version tags (T325): beside an old commit tag they do not keep it; alone they do.
+    vt = [{"id": 11, "name": D(11), "tags": [A, "1.20261101.2000"]},
+          {"id": 12, "name": D(12), "tags": ["1.20261101.2001"]},
+          {"id": 13, "name": D(13), "tags": [B, "1.20261219.2500"]}]
+    delete, keep = prune_plan(vt, None, set(), ct, now)
+    check("prune: an old commit's index with its version tag is deleted", sorted(v["id"] for v, _ in delete), [11])
+    why = {v["id"]: r for v, r in keep}
+    check("prune: a version tag alone keeps it", "no commit tag" in why.get(12, ""), True)
+    check("prune: a young commit's index with its version tag is kept", "younger" in why.get(13, ""), True)
+    check("the Release's title", title("1.20261222.2787"), "rouge-dev 2026-12-22.2787")
+    try:
+        title("0.1")
+        check("no title for what is not a version", "titled", "refused")
+    except Fault:
+        check("no title for what is not a version", "refused", "refused")
+    n = notes("c" * 40, D(1), {"x86_64": D(2)}, "1.20261222.2787")
+    check("the notes name the version and its tag", "- Version: 1.20261222.2787 (`ghcr.io/rougeos/rouge-dev:1.20261222.2787`)" in n, True)
     print(f"{fails} failed")
     return 1 if fails else 0
 
@@ -527,8 +614,8 @@ def main():
             check_size(a[1])
         elif len(a) == 3 and a[0] == "index":
             index(a[1], a[2])
-        elif len(a) == 4 and a[0] == "release":
-            release(a[1], a[2], a[3], apply)
+        elif len(a) == 5 and a[0] == "release":
+            release(a[1], a[2], a[3], a[4], apply)
         elif len(a) == 2 and a[0] == "prune":
             prune(a[1], apply)
         else:

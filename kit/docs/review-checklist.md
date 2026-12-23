@@ -71,7 +71,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## Text
 
-43. The library shows no fixed text: its words are in `strings.ts`. **(check)** [components README](../packages/components/README.md#components)
+43. The library shows no fixed text: its words are messages, each a `t` at its use. **(check:** the build's unwrapped-text check, an error in the library, and `pseudo-entries`**)** [component-style](component-style.md#text) An app's text is written localized: `<Tr>`, `` t`…` ``, `` t.string`…` ``, `plural`, no table of strings and no English put together by hand. **(check:** the Tasks app's pseudo-language run, `pseudo.every-text-bracketed`**)** [component-style](component-style.md#text)
 44. Buttons and settings are in title case; a button's label is one line and may truncate, never wrap. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63), [components](../design/components.md#2-button)
 45. Text in the chrome is not selectable unless the design opts it in. [components](../design/components.md#02-text)
 
@@ -89,19 +89,33 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 
 ## Commands
 
-55. A command's id is lower case, dotted, of two parts or more, with a title. [commands](commands.md#what-a-developer-writes-tsx)
+55. A command's id is lower case and dotted, of two parts or more, camelCase inside a part (`file.newFolder`), with a title; a role is camelCase too (the type checker and `command()` refuse another spelling). [commands](commands.md#ids)
 56. Every command has a shortcut entry, `"none"` for one with an input. [commands](commands.md#what-a-developer-writes-tsx)
 57. A command that cannot run is drawn disabled, never hidden. [commands](commands.md#resolution)
 58. A control of the app's own reads a command through `useCommand`. [commands](commands.md#controls-and-menus)
+59. Panels of one window that each handle the same command (Delete, Select All, Copy) are each a focus scope (`CommandScope isFocusScope`), and the window gives the panel it starts in the focus at start (`shouldAutoFocus`); no two enabled handlers for one command at one depth. [commands](commands.md#focus-scopes)
 
 ## Canvas entries
 
-59. Every component has entries for each variant, size and state, in light and dark, in a `*.canvas.tsx` beside it. [components README](../packages/components/README.md)
-60. An entry is in the first top-level group that fits, as `Group/Subgroup`; a component's subgroup is named after it; fixtures for checks are in Lab and `hidden`. [canvas](../apps/canvas/README.md#where-an-entry-goes)
-61. Titles are in sentence case; "(compare)" only while the owner's question is open. [canvas](../apps/canvas/README.md#where-an-entry-goes)
-62. What moves on purpose is declared in `moving`; the entry's first frame is its settled picture. [canvas](../apps/canvas/README.md#write-an-entry), [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
-63. A state its data can reach is shown over a fixture database; a fake is for what it cannot (`<Fakes>`). [app-structure](app-structure.md#how-fakes-are-supplied)
-64. Fake data is made up: roles, not names. [app-structure](app-structure.md#how-fakes-are-supplied)
+60. Every component has entries for each variant, size and state, in light and dark, in a `*.canvas.tsx` beside it. [components README](../packages/components/README.md)
+61. An entry is in the first top-level group that fits, as `Group/Subgroup`; a component's subgroup is named after it; fixtures for checks are in Lab and `hidden`. [canvas](../apps/canvas/README.md#where-an-entry-goes)
+62. Titles are in sentence case; "(compare)" only while the owner's question is open. [canvas](../apps/canvas/README.md#where-an-entry-goes)
+63. What moves on purpose is declared in `moving`; the entry's first frame is its settled picture. [canvas](../apps/canvas/README.md#write-an-entry), [spec 13](../../specs/13-app-framework.md#1-what-is-decided)
+64. A state its data can reach is shown over a fixture database; a fake is for what it cannot (`<Fakes>`). [app-structure](app-structure.md#how-fakes-are-supplied)
+65. Fake data is made up: roles, not names. [app-structure](app-structure.md#how-fakes-are-supplied)
+
+## For the apps
+
+66. A change that someone writing an app must act on, or would want to use (a prop, a control's behavior, the template, the commands, the lock file), has its entry in the same commit. [changes](changes.md)
+
+## Shell pieces
+
+67. A piece reads the compositor's feed only if it declares `readsShellFeed`, and only through `shellFeed()`, never from the environment. [shell-surfaces](shell-surfaces.md#the-compositors-feed)
+68. A piece that runs in the main thread (`KIT_THREAD=interface`, `--single`) starts no program before its surface is shown. [shell-surfaces](shell-surfaces.md#what-a-piece-hands-its-children)
+
+## Windows
+
+69. A window's loading state (`isLoading`) draws the window's frame and what is known (a title, a sidebar, a placeholder), never an empty window. [app-structure](app-structure.md#when-the-window-is-first-shown)
 
 ## What the checks cover
 
@@ -125,7 +139,6 @@ these.
 - Every pressable element has a `testID`; the library's is optional, an app's component's required.
 - A part's `testID` is its component's plus a suffix (`` `${testID}-title` ``).
 - An element that carries no meaning has `role="none"`; titles have `role="heading"` and notices `role="status"`.
-- An app's words come from its own `strings.ts` object (written for the library only).
 - A file opens with a comment that says what it is and cites the design, the decision or the task behind it.
 - Every field of a props interface has a `/** … */` comment.
 - Relative imports carry their `.ts` or `.tsx` extension.

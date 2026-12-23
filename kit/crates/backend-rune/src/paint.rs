@@ -17,9 +17,8 @@ pub fn cv(c: &ColorValue, dark: bool) -> rune::Color {
 }
 
 /// The core's caret as the renderer's caret style, for a field whose text is `t`: width, round
-/// ends, where it stands (a share of the line box, which the renderer centres it on: the whole
-/// box by the tokens; or, with `--caret-extent: font`, from the font's ascender to its
-/// descender, hung from the baseline the renderer draws the text on),
+/// ends, how tall it is (a share of the line box, which the renderer centres it on: the whole
+/// box by the tokens),
 /// and the blink as a cycle with stepped fades (the renderer still keeps it solid when the system
 /// asks for no blinking or for reduced motion).
 pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
@@ -28,21 +27,22 @@ pub fn caret_style(c: &theme::Caret, t: &TextStyle) -> rune::CaretStyle {
     let line = t.line_height.unwrap_or(t.size * kit_core::style::NORMAL_LEADING).max(1.0);
     // The selection's highlight is the renderer's: each line's box (kit/docs/caret.md,
     // "Selection"). Its `selection_follows`, a highlight as tall as a caret shorter than the
-    // line (T181), is no longer asked for: the caret is the line box (T207). Over several lines
+    // line (T181), was dropped: the caret is the line box (T207, T042). Over several lines
     // it is one shape, as AppKit draws it: every line the selection runs past the end of goes
-    // to the text's edge, and only the shape's outer corners are rounded (T207).
-    let style = rune::CaretStyle::new()
+    // to the text's edge (T207). Its corners are square ([`selection_look`]).
+    rune::CaretStyle::new()
         .selection_one_shape()
         .width(c.width)
         .radius(c.radius)
         .extent(c.extent.height(t.size, line) / line)
-        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps));
-    // The font the renderer draws `t` with: its ascender and descender per em.
-    let around = rune::text::primary_extents(text_style(t)).and_then(|(asc, desc)| c.extent.around_baseline(t.size, asc, desc));
-    match around {
-        Some((above, below)) => style.baseline(above, below),
-        None => style,
-    }
+        .cycle(rune::CaretCycle::new(secs(b.on), secs(b.fade_out), secs(b.off), secs(b.fade_in), b.steps))
+}
+
+/// The corners of every selection highlight the renderer draws, in a field and in selectable
+/// text: square (`theme::SELECTION_RADIUS`, T207). The renderer holds it for the whole process,
+/// so it is set before the first frame, by each way a runtime is made.
+pub fn selection_look() {
+    rune::SelectionStyle::set_corner_radius(kit_core::theme::SELECTION_RADIUS);
 }
 
 pub fn spring((d, b): (f32, f32)) -> Spring {
@@ -172,7 +172,8 @@ pub(crate) fn transition(p: Presence) -> Option<rune::Transition> {
 fn effect(t: Transition) -> Option<rune::Transition> {
     Some(match t {
         Transition::Fade => rune::Transition::opacity(),
-        Transition::Scale => rune::Transition::scale(0.85),
+        // From 96%: the standard's Appear (kit/docs/motion.md, D229).
+        Transition::Scale => rune::Transition::scale(0.96),
         Transition::SlideUp => rune::Transition::offset(0.0, 16.0),
         Transition::SlideDown => rune::Transition::offset(0.0, -16.0),
         Transition::SlideLeft => rune::Transition::offset(24.0, 0.0),
@@ -351,7 +352,11 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
         e = e.radius(r)
     }
     if s.curve == Some(CornerCurve::Continuous) {
-        e = e.continuous_corners()
+        e = e.continuous_corners();
+        // A pill's longer, smoother end (corner-smoothing-*); a smoothing of 0 keeps today's end.
+        if let Some(c) = s.corner_smoothing.filter(|c| c.run > 1.0) {
+            e = e.pill_end(c.run, c.exponent)
+        }
     }
     let border_color = || color(s.bc.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::border(dark)));
     let mut widest = 0.0f32;
@@ -554,15 +559,17 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     if !feats.is_empty() {
         e = e.font_features(feats)
     }
+    // A wrapping text breaks between words, and a word longer than its line between its
+    // characters: with nowhere to break, a file's name ran on over the button beside it.
     if s.wrap_text == Some(true) {
-        e = e.wrap()
+        e = e.wrap_anywhere()
     }
     if let Some(n) = s.lines.filter(|n| *n > 0) {
         // A clamp with the fade: the last line it keeps fades out at its end when lines were
         // cut, in place of the ellipsis.
         e = match s.truncate {
-            Some(Truncate::Fade) => e.wrap().max_lines_fade_width(n, fade_em(s, inh)),
-            _ => e.wrap().max_lines(n),
+            Some(Truncate::Fade) => e.wrap_anywhere().max_lines_fade_width(n, fade_em(s, inh)),
+            _ => e.wrap_anywhere().max_lines(n),
         }
     }
     if s.select == Some(true) {

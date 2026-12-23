@@ -1,0 +1,31 @@
+[workspace]
+
+[package]
+name = "rouge-sep"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Apple Silicon SEP machine-secret keeper for Rouge (rouge-machine-secret-apple)"
+
+[features]
+mock = []
+
+[lib]
+name = "rouge_sep"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rouge-machine-secret-apple"
+path = "src/bin/machine_secret.rs"
+
+[[test]]
+name = "e2e"
+required-features = ["mock"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

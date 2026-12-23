@@ -5,17 +5,17 @@ read per-thread CPU and memory from /proc, and drive the headless session's poin
 Linux only, like the session they run in (tests/lib/session.sh). Nothing here talks to the
 renderer's own sockets.
 """
-import json, os, re, shutil, socket, statistics, subprocess, sys, time
+import atexit, json, os, re, shutil, socket, statistics, subprocess, sys, time
 
 LIB = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(LIB))  # kit/
 RESULTS = os.path.join(ROOT, "tests", "results")
-# A Unix socket's path is limited to 107 bytes (sun_path), and the checks put their apps' sockets
+# A Unix socket's path is limited to 107 bytes, 103 on macOS (sun_path); the checks put their apps' sockets
 # in RUN (an inspect socket, the renderer's beside it with ".renderer" added, a canvas's control
 # socket), up to about 40 bytes below it. A workspace on a long path (a git worktree's) leaves too
 # little: binding then failed far from the cause. So RUN is tests/run when that leaves the room, and
 # otherwise a short folder of this workspace's own under the temporary directory (printed once).
-SOCKET_PATH_MAX = 107
+SOCKET_PATH_MAX = 103 if sys.platform == "darwin" else 107
 _RUN_ROOM = 48
 RUN = os.path.join(ROOT, "tests", "run")
 if len(RUN) + _RUN_ROOM > SOCKET_PATH_MAX:
@@ -35,6 +35,14 @@ def socket_path(path):
     if len(path) > SOCKET_PATH_MAX:
         raise SystemExit(f"socket path is {len(path)} bytes, over the {SOCKET_PATH_MAX} a Unix socket allows: {path}")
     return path
+
+
+def inspect_path(path):
+    """`path` for KIT_INSPECT, if the renderer's own socket beside it can be reached too. The
+    renderer binds a longer one through an alias and says nothing, and every request then waits
+    for it (hosted macOS run 51274582400)."""
+    socket_path(path + ".renderer")
+    return path
 os.makedirs(RESULTS, exist_ok=True)
 NODE = os.environ.get("KIT_NODE") or shutil.which("node") or "node"
 CLI = os.path.join(ROOT, "packages", "cli", "node", "cli.mjs")
@@ -45,7 +53,7 @@ CLK = os.sysconf("SC_CLK_TCK")
 
 # Painters. "cpu" is the software painter the proof measured with; it is chosen with a variable
 # of the Rune backend's, the one place the tests name a backend detail (docs/backend.md).
-PAINTER_ENV = {"cpu": {"RUNE_CPU_FIRST": "only"}, "shipped": {}}
+PAINTER_ENV = {"cpu": {"RUNE_CPU_FIRST": "only"}, "gpu": {"RUNE_CPU_FIRST": "off"}, "shipped": {}}
 
 
 def check_seat():
@@ -98,6 +106,11 @@ class InspectError(RuntimeError):
     pass
 
 
+def on(surface):
+    """A request's `surface` field, when a surface is named."""
+    return {} if surface is None else {"surface": surface}
+
+
 class Inspect:
     """Our inspect interface: tree, act, snapshot, idle, frames."""
 
@@ -113,14 +126,19 @@ class Inspect:
     def tree(self):
         return self.call("tree")
 
-    def act(self, id, action="press"):
-        return self.call("act", id=id, action=action)
+    # `surface`: in an app of shell surfaces, the surface's name; without one, the one shown
+    # (docs/backend.md, "The inspect interface"; T543).
+    def act(self, id, action="press", surface=None):
+        return self.call("act", id=id, action=action, **on(surface))
 
-    def snapshot(self, path):
-        return self.call("snapshot", path=path)
+    def snapshot(self, path, surface=None):
+        return self.call("snapshot", path=path, **on(surface))
 
-    def idle(self, timeout=5):
-        return self.call("idle", wait=timeout + 5, timeout=timeout)
+    def idle(self, timeout=5, surface=None):
+        return self.call("idle", wait=timeout + 5, timeout=timeout, **on(surface))
+
+    def drawn(self, id, surface=None):
+        return self.call("drawn", id=id, **on(surface))
 
     def frames(self):
         return self.call("frames", wait=3)
@@ -135,14 +153,14 @@ class Inspect:
 class App:
     """The demo (or another bundle) started in its own process, with the inspect interface and
     the demo's probe socket. `dev=True` starts it in dev mode with hot reload. `cwd`: the folder it
-    starts in, whose package.json's `kit` section is the app's declaration (the demo's by default)."""
+    starts in, whose package.json's `kit` section is the app's declaration (the demo's by default).
+    `pass_fds`: descriptors the app inherits (a shell piece's feed, as the compositor hands it)."""
 
     def __init__(self, tab="basics", size="1000x760", n=0, painter="cpu", bundle=BUNDLE, dev=False,
-                 single=False, env=None, db=None, cwd=None, args=()):
+                 single=False, env=None, db=None, cwd=None, args=(), pass_fds=()):
         check_seat()
-        self.insp_path = os.path.join(RUN, f"inspect-{n}.sock")
+        self.insp_path = inspect_path(os.path.join(RUN, f"inspect-{n}.sock"))
         self.prob = socket_path(os.path.join(RUN, f"probe-{n}.sock"))
-        socket_path(self.insp_path + ".renderer")
         for p in (self.insp_path, self.prob, self.insp_path + ".renderer"):
             if os.path.exists(p):
                 os.remove(p)
@@ -156,15 +174,23 @@ class App:
             for k in vs:
                 e.pop(k, None)
         e.update(PAINTER_ENV[painter])
-        e.update(env or {})
+        # A variable given as None is removed from the app's environment.
+        for k, v in (env or {}).items():
+            if v is None:
+                e.pop(k, None)
+            else:
+                e[k] = v
         self.err_path = os.path.join(RUN, f"app-{n}.err")
         self.err = open(self.err_path, "w")
+        # size None: no --size, the app's own (kit.size in its package.json) or kit's default.
+        sized = ["--size", size] if size is not None else []
         if dev:
-            cmd = [NODE, CLI, "dev", "--entry", "src/main.tsx", "--css", "src/app.css", "--size", size]
+            cmd = [NODE, CLI, "dev", "--entry", "src/main.tsx", "--css", "src/app.css", *sized]
         else:
-            cmd = [NODE, CLI, "start", "--bundle", bundle, "--size", size] + (["--single"] if single else []) + list(args)
+            cmd = [NODE, CLI, "start", "--bundle", bundle, *sized] + (["--single"] if single else []) + list(args)
         self.spawn_ms = time.time() * 1000
-        self.p = subprocess.Popen(cmd, cwd=cwd or DEMO, env=e, stdout=subprocess.DEVNULL, stderr=self.err)
+        self.p = subprocess.Popen(cmd, cwd=cwd or DEMO, env=e, stdout=subprocess.DEVNULL, stderr=self.err,
+                                  pass_fds=tuple(pass_fds))
         self.first = None
 
     def wait_first_frame(self, timeout=20):
@@ -402,15 +428,66 @@ def centre(app, id):
     return o["x"] + b[0] + b[2] / 2, o["y"] + b[1] + b[3] / 2
 
 
+_unsent = []
+
+
+def send_input(text):
+    """Lines of test input to the session's virtual pointer and keyboard (vinput, through its
+    FIFO), as the scripts send them: one open of the FIFO a send. The one place a script writes
+    there (T596). A send that fails (the tool gone) prints a FAIL line and the script goes on, so
+    the checks after it still say what they see; the script then ends with a failing status
+    whatever it would have returned (`_unsent_exit`). True if sent.
+    The FIFO is opened without waiting for a reader: with the tool gone, the open fails at once
+    (ENXIO) instead of waiting forever; the write itself waits as usual."""
+    try:
+        fd = os.open(os.path.join(SESSION, "vinput"), os.O_WRONLY | os.O_NONBLOCK)
+        os.set_blocking(fd, True)
+        with open(fd, "w") as f:
+            f.write(text)
+        return True
+    except OSError as e:
+        first = text.strip().splitlines()[0][:80] if text.strip() else ""
+        print(f"FAIL session.input: a line of test input not sent ({first!r}): {e!r}", flush=True)
+        _unsent.append(text)
+        return False
+
+
+@atexit.register
+def _unsent_exit():
+    """At the script's end, after a send that failed: its status fails, whatever the script
+    returned (a stage is judged by its status). Registered as kitapp is imported, so that it runs
+    after the exit hooks registered later."""
+    if _unsent:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(1)
+
+
 def pointer(*cmd):
-    with open(os.path.join(SESSION, "vinput"), "w") as f:
-        f.write(" ".join(str(c) for c in cmd) + "\n")
+    send_input(" ".join(str(c) for c in cmd) + "\n")
     time.sleep(0.03)
 
 
 # After a frame the platform only took ("sent"), how long the compositor may take to show it: two
 # refreshes at 60 Hz and some. A frame the display confirmed needs none.
 SENT_GRACE_S = 0.05
+
+
+def surface_picture(app, surface, rect, path):
+    """What the display shows where the shell surface `surface` of `app` is (grim), at `rect`
+    (`[x, y, width, height]` on the display, which the caller knows from where it placed the
+    surface: no request tells a surface's place on the display), checked against the surface's
+    size in the inspect tree. Not the app's own render of the surface: the renderer draws no
+    picture of one (docs/backend.md, "The inspect interface"; T543). Waits for the surface to be idle first."""
+    app.inspect.idle(5, surface=surface)
+    node = find(app.tree(), surface)
+    if node is None or node.get("role") != "shellSurface":
+        raise InspectError(f"surface_picture: no shell surface {surface}")
+    w, h = node["bounds"][2:]
+    if (round(w), round(h)) != (round(rect[2]), round(rect[3])):
+        raise InspectError(f"surface_picture: {surface} is {w}x{h}, not the {rect[2]}x{rect[3]} asked for")
+    time.sleep(SENT_GRACE_S)
+    subprocess.run(["grim", "-g", f"{rect[0]},{rect[1]} {rect[2]}x{rect[3]}", path], check=True, timeout=10)
 
 
 def screenshot(app, path):

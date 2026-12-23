@@ -1,0 +1,448 @@
+# The helper for system values
+
+`kit-system FAMILY` is the framework's helper process for system values (D228; the study is
+[docs/proposals/system-values.md](../docs/proposals/system-values.md)). An app does not run it by
+hand: the package [`@rouge-kit/system`](../packages/system) starts one per family at the first
+watch of one of its values, and ends it after the last, by closing its input.
+
+It is a child of the app, on a pipe. It listens on no socket and takes no name on a bus, and
+holds no privilege of its own: it reads the system bus and the session bus, and starts the sound
+server's tools, as the app's user. (So it is not a service for the outside-review rule of
+`agents/outside-reviews.md`; that changes if it ever gains a socket or a bus name.)
+
+Beside it is `kit-artwork`, which finds the picture of the song playing ("The artwork program",
+below). That one is behind a socket of the account's and reads what a player names, so a change to
+it goes to both outside readers.
+
+## The protocol
+
+Lines of JSON on its standard output, one a message.
+
+- The first line is `{"family":"power","protocol":1}`. The package refuses a helper of another
+  number, and does not start it again: its values stay unknown, and the reason is on the app's
+  standard error.
+- Then a line for a source each time what it holds changes:
+  `{"source":"power.battery","state":"value","value":{…}}`, or `"state":"noService"` (no service
+  to ask: none running, or no system bus at all, as in a sandbox), or `"state":"unknown"` (it
+  could not read it for another reason, said on its standard error).
+- Its standard input is how it is ended: closed, the helper ends. A write comes as a line there,
+  `{"write":"sound.output","id":7,"value":{"volume":0.4}}`, and its answer as a line out:
+  `{"source":"sound.output","write":7,"result":"done"}`. The result is `done`, `refused` (with
+  `detail`, the service's own words), `unavailable` (nothing to write to: no service, no output,
+  no tool, or one that did not answer), `invalid` (not a value the source takes; no tool is run)
+  or `superseded` (a later write of the same kind replaced it before it ran, or, for the player,
+  another player is shown). A write is a request: the value the app shows afterwards is the one
+  read back.
+- A source that costs more than listening is served only while it is watched, and the package says
+  so: `{"watch":["player.artwork"]}`, the whole list each time it changes, `[]` for none. Until
+  then the helper serves none of them. `player.artwork` is the only one.
+- When it ends for any other reason (the bus went, it failed), every value of its family is
+  unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
+  end to 30, and 1 again once one has run a minute.
+
+Nothing in the helper polls. Between two changes its threads sleep in a read: for power the
+runtime's on the bus and the input's; for sound the monitor's reader, the input's and the main
+loop's on its channel; for the player the runtime's (which holds its loop) and the input's. The
+checks below count their wakeups.
+
+## The families
+
+### `power`
+
+One source, `power.battery`, read from the power service (UPower) on the system bus: its display
+device, which sums up the machine, and the first battery that powers the machine, for what only a
+battery says. The helper subscribes to every signal under the service's objects and to its name's
+changes of owner, and reads the whole state again after each one; so the service going is a
+`noService` line, and its coming back (a restart, a reconnect) is read again.
+
+The value: `isPresent` (false on a machine with no battery: the service runs, and says so, which
+is not the same as no service), `percentage` (0 to 100), `state` (`charging`, `discharging`,
+`empty`, `full`, `notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the
+battery's capacity now against its design, 0 to 100) and `chargeCycles`. Each is `null` where
+the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
+some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
+
+### `sound`
+
+One source, `sound.output`: the default output's `name`, `volume` (on the cubic scale volume
+controls show, as the session manager's tool does: 1 is full, above 1 amplified) and `isMuted`,
+with `isPresent` false when the server has no default output. The sound server (PipeWire) has no
+bus interface, so the helper starts its own tools, by their path (`/usr/bin`), with an argument
+vector and never through a shell, and links no library of theirs:
+
+- `pw-dump --monitor --no-colors` to follow it. Its output is another program's, read as
+  untrusted text (`helper/src/dump.rs`): an object over 1 MB is skipped whole, one that does not
+  parse is skipped, both are counted on standard error, nothing panics. Only what the source
+  reads is kept: the `default` metadata's one entry for the default output, and of each node its
+  names, its loudest channel's gain and its mute; every other object (clients, ports, links,
+  devices) is dropped as it is read. What it says of a node or that metadata is merged by id, so
+  a change that names only what changed is read right; the default output is the one the
+  session manager's `default` metadata names. At most 256 nodes are kept (a desktop's server has
+  some tens, but any local program can make it hold more): past that a new node is not kept,
+  and a default output that is not among those kept is `unknown`, not absent, until the monitor
+  starts again. When it ends (the server went away), the value is `noService` and it is started
+  again after a pause, 1 second doubled to 60. Not installed, the value is `noService` and
+  nothing is started again.
+- `wpctl set-volume ID VOL` and `wpctl set-mute ID 0|1` to set it, the id being the default
+  output's integer id and the volume a number from 0 to 1 written with three decimals, both
+  checked before the tool is run. One write runs at a time; those that wait run in the order they
+  came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
+  the tool's first line that is not the server's own log line. A tool that has not ended after
+  2 seconds is ended and reaped, whether or not it has closed its output, its write answered
+  `unavailable` ("the session manager's tool did not answer in 2 s"), and the next write goes on;
+  against a server that answers it takes 4 to 6 ms (20 runs, PipeWire 1.6.12 on aarch64).
+
+With no session manager (no `default` metadata) the value is `noService`: the server answers, but
+nothing says which output is the default.
+
+### `player`
+
+Two sources. `player.artwork` is the song's picture (below). `player.current` is the media player
+shown, among the players that announce themselves
+on the session bus by the media player interface (MPRIS, names under `org.mpris.MediaPlayer2.`).
+The helper subscribes to three things the bus filters for it, the namespace's names changing owner,
+the players' `PropertiesChanged` and their `Seeked`, so that the bus's other traffic never wakes it; it lists the
+players once at the start and reads each whole (`GetAll` of the root and the player interfaces), in
+a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody. What
+such a read leaves out is not there, a song included; what a change leaves out is as it was.
+
+- **Which player.** The last to start playing; when it goes, the one that started before it. With
+  none seen to start since the helper started, the first playing one, then the first paused one,
+  then the first, in the order of their names. So two apps' helpers can show different players
+  until one starts playing; the bar's is the one that matters.
+- **The value.** `isPresent` (false with no player), `player` (a number the helper counts for each
+  player, never a bus name), `track` (a number it counts for each song: another when the title, the
+  artist or the player's `mpris:trackid` changes, past what is shown of them too), `name` (its
+  `Identity`), `title` and `artist` (`xesam:title`, and `xesam:artist` joined with ", "), `state`
+  (`playing`, `paused`, `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` (all
+  false when its `CanControl` is); `length` and `position` (below).
+- **The length and the position.** `length` is the track's `mpris:length` in seconds (to the
+  millisecond), `null` for a stream with none. `position` is `{"seconds","rate"}`: where the track
+  is as the line is written, and how fast it moves from there, its `Rate` while it plays and 0
+  otherwise; `null` where the player gives none or does not answer. The app advances it itself:
+  the package stamps when the line came on the app's own clock, so no clock crosses a process.
+  A player does not signal its position as it moves, and the helper never asks on a timer: it
+  reads `Position` with the player whole, again at a change of track (its id, title, artists or
+  length), of state or of rate, and takes a `Seeked` signal's position with no read. One read at a
+  time a player, bounded at 2 seconds: a change during one has it read once more after; a seek
+  during one drops its answer, the seek being as new. A new track's line waits for its position
+  100 ms at most, so that it never shows the last track's; a player that is slower to say shows
+  the new track with no position until it does. A storm of seeks costs a wakeup each and no read,
+  and the app ten lines a second.
+- **What is not believed.** A length or position that is negative, not a number (text, a
+  boolean, an infinity), or past a week is `null`; so is a position more than 5 s past the
+  length, and one up to 5 s past is the length. A seek's position is held to the same. A rate
+  outside 0.1 to 10 (0, backwards, absurd, not a number) is taken as 1. What the app's advancing
+  cannot know: a player that plays but does not move (buffering) says nothing, and is ahead in
+  the app until its next change or seek. Nothing guesses at that.
+- **Another app's text.** `name` is cut to 128 characters, `title` and `artist` to 256. Control
+  characters (C0, C1, the line and paragraph separators) become a space, the bidirectional
+  controls go, the ends are trimmed, and nothing left is `null`.
+- **Ten lines a second at most.** A player can change its title as often as it likes; the helper
+  wakes for each, the app does not. A change that comes 100 ms or more after the last line goes
+  at once; one that comes sooner waits for the 100 ms to end, a later one replacing it. So a press
+  of play after a quiet moment shows with no delay, and no change waits longer than 100 ms.
+- **The cap.** At most 32 players are kept; past that a newcomer is not read (said once on
+  standard error). While a player is there that the helper has not read (past the cap, or one
+  that did not answer, read again at its next change) and none of those read is playing, the
+  value is `unknown`.
+- **The writes.** `{"action":"play"|"pause"|"next"|"previous","player":N}`, a call of the player
+  interface's method, to the player shown and only if `N` is still its number: a write pressed on
+  another player is `superseded` and calls nobody, and so are the waiting ones when the player
+  shown changes. One call at a time; a waiting play or pause is replaced by a later one, skips
+  count, up to eight waiting. A press the player says it cannot do (its `Can` property) is refused
+  at once in the helper's words, as the interface says such a call does nothing; an error of the
+  player's is refused in its words; a player that has not answered in 2 seconds is `unavailable`
+  ("the player did not answer in 2 s"), and the next write goes on.
+- **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
+  `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus is `noService`, and each
+  write `unavailable`. The bus going ends the helper, and the package starts it again.
+- **A sandboxed app.** The helper runs as the app, on the app's own connection, through its
+  sandbox's filter: it shows what that bus shows the app, and calls only the four methods on the
+  player shown. Under Flatpak an app owns its own player's name with no grant and sees no other
+  (os/docs/flatpak-ceiling.md), so the value is its own player or none; with a `talk` grant on the
+  namespace it sees them all, as it would on the bus by itself.
+
+#### `player.artwork`
+
+The picture of the song shown: `player` and `track` (the numbers of `player.current`), `side` (128)
+and `pixels`, that many rows of that many pixels of 4 bytes (red, green, blue, alpha, straight) in
+base64, or `null` for none. Its line comes after the song's own, never before, and an app shows it
+only with the song of its number.
+
+The helper opens no picture. It asks `kit-artwork` for the player shown, by its unique name on the
+bus and what it read of its song, and only while the source is watched (`helper/src/artwork.rs`):
+
+- **When:** at a new song, and at a new address for the same one. The address itself is kept as a
+  number, since it can be a megabyte of text; one longer than any that is followed is no address.
+- **A picture is that of the song it was asked for.** The program reads the player again, later than
+  the helper did. If the player then says another song or address, there is no picture and nothing is
+  kept: the player's own word of the change is the next request. With none in a second (a player whose
+  signals leave something out that its answers have, or that changes with no signal) the helper reads
+  it whole and asks once more, by what it said then. A second time is final for that song. A signal
+  that says the same as the player's last one takes nothing from what was read since.
+- **What that does not cover:** a player that keeps one file and writes the next song's picture into
+  it. The program reads the player once more when the picture is decoded, and gives none if it has
+  gone on by then. A picture written long before the player says its song is still taken for the
+  song before.
+- **One run at a time.** A newer wish ends the run there is and waits for its end; the latest is
+  the one served. An answer for another song or address than the one wanted is dropped.
+- **Limits:** for each player three starts at once and then one a second, ten for one song; for all
+  players together thirty in any minute.
+- **What is right stays:** while the song is the same its picture stays until another has come.
+- **A file named before it is written** is asked for twice more, a second and three seconds after.
+- **The last 8 pictures** are kept, in memory only.
+
+### What a family costs at rest
+
+Measured on the remote build machine (aarch64), the helper alone, after 10 seconds with no
+wakeup:
+
+| Family | Threads | Resident | Anonymous | Beside it |
+| --- | --- | --- | --- | --- |
+| `power` | 2 | 5.4 MB | 2.4 MB | nothing |
+| `sound`, a server of 122 objects (17 outputs and inputs) | 3 | 9.1 MB | 6.4 MB | its monitor, `pw-dump`: 6.9 MB, 2.6 MB anonymous |
+| `player`, two players on the bus (stand-ins) | 2 | 4.5 to 7.6 MB | 0.3 to 4.4 MB | nothing |
+
+The player's figures are a helper started with two players there, one second after its first
+line: 5.6 MB and 2.4 MB on the remote build machine (aarch64), 7.6 MB and 4.4 MB in the workflow's
+arm64 unit job, and 4.5 MB and 0.3 MB in its x86_64 one (run 51225879831). The helper that ran all
+of `tests/player.py`'s cases, with more than thirty players come and gone, measured 5.6 MB and
+2.5 MB on the arm64 runner and 4.6 MB and 0.4 MB on the x86_64 one.
+
+The sound helper's memory does not grow with the server: with the stand-ins, 400 clients of
+100 KB and 300 more nodes (40 MB of objects) left its anonymous memory at 3.5 MB, as before them.
+
+## The artwork program
+
+`kit-artwork` (`artwork/`) finds one picture for one request, has it decoded, and ends. The design
+and what it defends against are in
+[docs/proposals/now-playing-artwork.md](../docs/proposals/now-playing-artwork.md) (T677). This is
+its first step: a picture inside the player's message (`data:`), and a file of a sandboxed app's own
+(`file:`). It follows no web address and looks up no name.
+
+- **How it is started:** by a socket of the account's service manager,
+  `$XDG_RUNTIME_DIR/kit-artwork.sock`, one instance a connection, which is its standard input.
+- **The request** is a line: a player's unique name on the session bus, a space, and 64 hexadecimal
+  digits, a digest of the song (its id, title and artists, whole) and one of its picture's address
+  (`artwork/src/song.rs`, which the helper uses too). Never an address: it reads the player's own
+  from the bus, with who the player is.
+- **The answer** is `picture` on a line and 65,536 bytes; `none` on a line; or `changed` on a line,
+  the player now says something else than was asked for, before anything is opened or, for a file,
+  once its picture is decoded. It gives no other reason and prints nothing: a reason would tell what
+  a person listens to.
+- **Who may name a file:** a player whose process, by the descriptor the bus gives, is in the scope
+  of a running instance of a sandboxed app, whose facts say the same app and name another process
+  of that scope. Every doubt is "no": such a player may send a picture inside its message, no more.
+- **Which file:** in the app's own `/tmp`, its data folder or its runtime folder, found from the
+  folder above that the app cannot replace, with no link followed at any step.
+- **The bytes** are copied into a sealed memory file, 10 MB at most, and that is all the decoder is
+  given. The decoder is the base's picture helper (T675), with a sandbox of its own. Its answer
+  counts only if it is whole and the decoder then ends as a success.
+- **Its time** is 5 seconds in all, and a second for the request to come whole. The caller closing
+  its side ends it at once.
+
+**It is not in the image yet.** Its socket and its unit are the base's, and come once the base's
+decoder is there (T675). Until then nothing listens, and `player.artwork` is a song with no picture.
+
+What its unit must hold is in the design, "One run for one picture". Two things about it are easy to
+undo by mistake:
+
+- **Four hardening lines are left out on purpose:** `RestrictNamespaces` and `SystemCallFilter`, since
+  the decoder makes namespaces for its own sandbox, and `PrivateTmp` and the `Protect` ones, since
+  they put the program in a user namespace from which it cannot read who the player is.
+- **`OOMPolicy=continue`:** the decoder counts against the unit's memory, and when the kernel ends it
+  for that, the program must live to answer `none`.
+
+`fake-artwork/` is the same program with a stand-in for the decoder and for the control groups,
+which a check can neither install nor choose. It is never shipped, and `kit-artwork` itself reads
+no setting that changes them. `tests/artwork.py` checks it (its first lines list the cases), then
+the helper's asking of it.
+
+**Not checked there:** a real sandboxed player, the real decoder, and the unit's limits. They need
+the image.
+
+## How it is built and checked
+
+A Cargo workspace of its own, with its own `Cargo.lock`: none of its crates enters kit's
+workspace, the renderer's build or the compositor's. It builds with the toolchain kit's build
+uses (`rust-toolchain.toml`).
+
+```sh
+cd kit/system
+cargo build --release --locked              # target/release/kit-system, and the stand-in
+cargo test --release --locked               # the value's rules (helper/src/power.rs)
+python3 tests/power.py target/release       # the family against the stand-in, on a private bus
+                                            # (and an app's side: needs `npm ci` at the root)
+python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
+python3 tests/artwork.py target/release     # the artwork program, and the helper asking it
+python3 tests/licences.py --metadata        # the crates against the list below
+```
+
+- `fake-power/` is a stand-in for the power service, for the checks only; it is never shipped.
+  `tests/power.py` starts a private bus, the stand-in and the helper, and checks each case: no
+  service, a value, a change, what is not known as null, the battery device gone, no battery, the
+  service going and coming back, the bus going, no bus at all, the input closed; and at rest no
+  line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
+  (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
+  starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
+  its helper; and an app that imports the package and watches nothing starts no process and does
+  not wake. The 10 seconds begin once every process has been still for 3 seconds: Node's runtime
+  posts one worker job about 2 seconds after an app starts, and is still after it. An app's
+  wakeups are counted on its own threads; the JavaScript engine's (its scheduler of delayed tasks
+  and its workers, which run the engine's own housekeeping at times of its choosing, seen once
+  more after 5 seconds on a hosted runner) are told beside them and held to at most 4.
+- `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process
+  a player, so that a check can stop one (SIGSTOP) to make a player that never answers, or hold
+  its reads from its first moment (`--hold`). `tests/player.py` starts a private session bus and
+  checks: no bus, the bus found with no address given, no player, one, two (the last to start
+  playing shown), the shown one ending; the writes (done, pressed on another player, refused in
+  the player's words, one the player cannot do, in order behind a slow call); a call and a read
+  that are not answered (2 seconds each); text of 10,000 characters cut and control characters
+  cleaned; 1000 changes held to ten lines a second and a held change shown within the gap; the
+  length and position read with the track, moving while it plays with no line meanwhile, and
+  where the player says at a pause, as the app would have advanced it (within 50 ms); a seek, and
+  1000 in a second held to ten lines with the last winning; a new track with its own position
+  from its first line; a stream; lengths, positions and rates that lie; a position not answered
+  (`null` in 2 seconds, the rest standing) or refused; a seek of a player not shown, which writes
+  no line; the cap; and at rest, a player playing, no line and not one wakeup in 10 seconds. The
+  stand-in seeks, streams and lies on its input (`fake-player/src/main.rs`).
+- `tests/sound.py` runs the helper's sound family with stand-ins for `pw-dump` and `wpctl`
+  (`tests/standin/`), which replay the real tools' output recorded under PipeWire 1.6.12 and
+  WirePlumber with two null outputs (`tests/sound-recording.json`: the outputs and the default
+  metadata only, with the process, user and host fields taken out). The cases: the default output
+  read; a volume and a mute set, the tool called with the output's id, and the value read back; the
+  default changed elsewhere, and amplified above 1; a refusal in the tool's words, the value
+  unchanged; values checked before any tool; a malformed and an oversized object skipped; 10 s at
+  rest with no wakeup; the session manager gone and back; the server gone (no service), the
+  monitor started again, the server back; the input closed ending the monitor too; no tool at all.
+- `tests/sound-real.sh SCRATCH` is the same family against the real server, run by hand on the
+  remote build machine (the workflow's container has none): PipeWire and WirePlumber fetched into
+  SCRATCH from the container's distribution, nothing installed.
+- `tests/licences.py` holds the crates to the list below. Without `--metadata` it reads only the
+  lock and this file, with no network (the unit job); with it, it also compares each licence with
+  the one cargo reads from the crate itself.
+
+Where the app finds it: `KIT_SYSTEM_HELPER` if set; else `kit-system` beside the framework's
+native module (the folder of `KIT_ADDON`), where the framework will install it; else, in a
+checkout, this workspace's `target/release/kit-system`. Not found, its values stay unknown and the
+app says so once on its standard error.
+
+## Crates
+
+What is asked for, and nothing more:
+
+- `zbus` 5 with its default features off and `tokio` on: the bus, on Tokio rather than its default
+  executor, whose pool thread wakes twice a second for ever (measured in the study, section 7).
+- `tokio` 1 with its default features off and `rt`, `sync`, `time`: a runtime of one thread; and
+  `net` and `io-util`, for the helper's connection to the artwork program.
+- `rustix` 1 (already one of zbus's) with `event`, `fs` and `process`, for `kit-artwork` alone: its
+  walk to a file, its memory file and its waits, with no unsafe code of ours.
+- `futures-lite` 2 (already one of zbus's): to merge two streams of messages.
+- `serde_json` 1: the lines.
+
+zbus's `tokio` feature turns on more of Tokio than the helper uses. zbus's own manifest asks Tokio
+for `rt`, `rt-multi-thread`, `net`, `time`, `fs`, `io-util`, `process`, `sync` and `tracing`
+(and `process` brings `signal-hook-registry`), and zbus offers no finer choice. The helper uses the
+Unix socket of `net` and a runtime of one thread; the multi-threaded runtime, the files, the
+processes and the rest are compiled in and never started. Measured: 2 threads at rest, the
+runtime's and the input's.
+
+The list of record: the two tables headed `| Crate | Version | Licence |` below, and no other table
+of this file. `tests/licences.py` fails when a crate of `Cargo.lock` is not here at its
+version, when one here is not in the lock, or when a licence offers no MIT, Apache-2.0, ISC, BSD
+or Unicode choice. An update of the lock changes this list in the same commit, after the
+framework's coordinator has seen the new crates and their licences.
+
+These 58 are built, the same on x86_64 and aarch64:
+
+| Crate | Version | Licence |
+| --- | --- | --- |
+| `async-broadcast` | 0.7.2 | MIT OR Apache-2.0 |
+| `async-recursion` | 1.2.0 | MIT OR Apache-2.0 |
+| `async-trait` | 0.1.92 | MIT OR Apache-2.0 |
+| `bitflags` | 2.13.2 | MIT OR Apache-2.0 |
+| `bytes` | 1.12.2 | MIT |
+| `endi` | 1.1.1 | MIT |
+| `enumflags2` | 0.7.12 | MIT OR Apache-2.0 |
+| `enumflags2_derive` | 0.7.12 | MIT OR Apache-2.0 |
+| `equivalent` | 1.0.3 | Apache-2.0 OR MIT |
+| `errno` | 0.3.15 | MIT OR Apache-2.0 |
+| `event-listener` | 5.4.2 | Apache-2.0 OR MIT |
+| `event-listener-strategy` | 0.5.4 | Apache-2.0 OR MIT |
+| `fastrand` | 2.5.0 | Apache-2.0 OR MIT |
+| `futures-core` | 0.3.34 | MIT OR Apache-2.0 |
+| `futures-io` | 0.3.34 | MIT OR Apache-2.0 |
+| `futures-lite` | 2.7.0 | Apache-2.0 OR MIT |
+| `hashbrown` | 0.17.2 | MIT OR Apache-2.0 |
+| `hex` | 0.4.3 | MIT OR Apache-2.0 |
+| `indexmap` | 2.15.0 | Apache-2.0 OR MIT |
+| `itoa` | 1.0.19 | MIT OR Apache-2.0 |
+| `libc` | 0.2.192 | MIT OR Apache-2.0 |
+| `linux-raw-sys` | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| `memchr` | 2.8.4 | Unlicense OR MIT |
+| `mio` | 1.2.6 | MIT |
+| `ordered-stream` | 0.2.1 | MIT OR Apache-2.0 |
+| `parking` | 2.2.1 | Apache-2.0 OR MIT |
+| `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT |
+| `proc-macro-crate` | 3.5.0 | MIT OR Apache-2.0 |
+| `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 |
+| `quote` | 1.0.47 | MIT OR Apache-2.0 |
+| `rustix` | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| `serde` | 1.0.230 | MIT OR Apache-2.0 |
+| `serde_core` | 1.0.230 | MIT OR Apache-2.0 |
+| `serde_derive` | 1.0.230 | MIT OR Apache-2.0 |
+| `serde_json` | 1.0.157 | MIT OR Apache-2.0 |
+| `serde_repr` | 0.1.21 | MIT OR Apache-2.0 |
+| `signal-hook-registry` | 1.4.9 | MIT OR Apache-2.0 |
+| `socket2` | 0.6.7 | MIT OR Apache-2.0 |
+| `syn` | 2.0.119 | MIT OR Apache-2.0 |
+| `syn` | 3.0.10 | MIT OR Apache-2.0 |
+| `tokio` | 1.55.0 | MIT |
+| `toml_datetime` | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
+| `toml_edit` | 0.25.22+spec-1.1.0 | MIT OR Apache-2.0 |
+| `toml_parser` | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
+| `tracing` | 0.1.45 | MIT |
+| `tracing-attributes` | 0.1.32 | MIT |
+| `tracing-core` | 0.1.37 | MIT |
+| `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
+| `uuid` | 1.29.3 | Apache-2.0 OR MIT |
+| `winnow` | 1.0.5 | MIT |
+| `zbus` | 5.19.0 | MIT |
+| `zbus_macros` | 5.19.0 | MIT |
+| `zbus_names` | 4.3.5 | MIT |
+| `zcheapstr` | 1.4.0 | MIT |
+| `zmij` | 1.0.23 | MIT |
+| `zvariant` | 5.15.1 | MIT |
+| `zvariant_derive` | 5.15.1 | MIT |
+| `zvariant_utils` | 4.2.0 | MIT |
+
+These 23 are in the lock but never built for Linux: they serve other systems (Windows,
+WebAssembly, UEFI) or features and tests that are off. Cargo writes every one a dependency could
+ask for, whatever the target.
+
+| Crate | Version | Licence |
+| --- | --- | --- |
+| `autocfg` | 1.5.2 | Apache-2.0 OR MIT |
+| `bumpalo` | 3.20.4 | MIT OR Apache-2.0 |
+| `cfg-if` | 1.0.5 | MIT OR Apache-2.0 |
+| `futures-task` | 0.3.34 | MIT OR Apache-2.0 |
+| `futures-util` | 0.3.34 | MIT OR Apache-2.0 |
+| `getrandom` | 0.4.4 | MIT OR Apache-2.0 |
+| `js-sys` | 0.3.107 | MIT OR Apache-2.0 |
+| `memoffset` | 0.9.1 | MIT |
+| `once_cell` | 1.21.4 | MIT OR Apache-2.0 |
+| `r-efi` | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
+| `rustversion` | 1.0.23 | MIT OR Apache-2.0 |
+| `slab` | 0.4.12 | MIT |
+| `tempfile` | 3.27.0 | MIT OR Apache-2.0 |
+| `uds_windows` | 1.2.1 | MIT |
+| `wasi` | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| `wasm-bindgen` | 0.2.130 | MIT OR Apache-2.0 |
+| `wasm-bindgen-macro` | 0.2.130 | MIT OR Apache-2.0 |
+| `wasm-bindgen-macro-support` | 0.2.130 | MIT OR Apache-2.0 |
+| `wasm-bindgen-shared` | 0.2.130 | MIT OR Apache-2.0 |
+| `windows-link` | 0.2.1 | MIT OR Apache-2.0 |
+| `windows-link` | 0.101.0 | MIT OR Apache-2.0 |
+| `windows-sys` | 0.61.2 | MIT OR Apache-2.0 |
+| `windows-sys` | 0.101.0 | MIT OR Apache-2.0 |

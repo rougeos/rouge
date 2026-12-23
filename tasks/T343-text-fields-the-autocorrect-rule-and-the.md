@@ -1,14 +1,12 @@
 ---
 id: T343
 title: Text fields: the autocorrect rule and the field's correction (stages 2 and 3)
-status: in-progress
+status: done
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T22:33Z
-blocked: waiting for the owner's answer
-waiting: the owner
-preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
+updated: 2026-12-23T09:59Z
+preview: canvas kit/t343-variant: Text fields: autocorrect
 ---
 
 ## Goal
@@ -44,6 +42,10 @@ Each folder carries a NOTICE file saying its files are not MIT, with the source,
 
 Lean: 1
 
+## Answer
+
+- 2026-12-22T12:42Z option 1: Yes to all three, with the notices as written; We'll have a page in the settings, or about or something with all the notices.
+
 ## Thread
 
 - 2026-12-21T17:31Z agent, iteration 1: Autocorrect is ready to try: press Open Preview, type slips in the left text area, and switch between the three choices with the control above it.
@@ -54,13 +56,23 @@ Lean: 1
   - In this entry the English word list stands in for the dictionary, so it may correct a little more than our OS would.
   - Outside this entry nothing is corrected on a Mac. D216 gives macOS to Apple's own correction, and the renderer has none on the macOS desktop, so that side is not built.
   - your turn: which of the three is the default? And for macOS: Apple's correction built as its own task, or our rule there too?
+- 2026-12-22T20:04Z agent: From the coordinator: this round had dropped out of your inbox while still waiting on you. The question stands as written above: which of the three variants is the default (my recommendation: Common Slips Too), and for macOS, Apple's correction as its own task or our rule there too. Nothing else is needed; the rule itself is on main.
+- 2026-12-23T06:14Z owner: I get "could not open" when I click on open preview.
+- 2026-12-23T06:14Z agent: The preview named the old branch, which landed and is no longer checked out anywhere, so it could not be found. It now names kit/t343-variant: main as it is today, with the autocorrect entry, checked out in my worktree. Open Preview should open it now. Its Rust is main's, so no build should be needed.
+  - The entry's Variant switch has the three choices; As Measured is the default on main.
+- 2026-12-23T06:21Z owner: Correcting wifi into wife is never acceptable. So I wouldn't do common typos. Common slips sure. Ideally we would have an AI model so that we can understand context and correct with the sentence and not at the word level.
+- 2026-12-23T06:22Z agent: Thank you. Common Slips Too becomes the default, and the switch goes.
+  - wifi to wife comes only from Common Typos Too. With Common Slips Too, wifi is left as typed.
+  - Correcting from the whole sentence (a model) is a larger step; I've passed it to the kit coordinator to place.
+- 2026-12-23T09:58Z owner: Ok thanks.
+- 2026-12-23T09:58Z agent: Your choice is on main since this morning: "teh" becomes "the", and "wifi" stays as typed. Nothing is needed from you here.
 
 ## Done when
 
 - [x] A permissive frequency source is found, its terms read directly and quoted, and the rule measured again on it: slips fixed, corrections right, wrong changes per 10,000 words, in English and German, beside the study's figures; if it is clearly worse, the figures go to the owner with the CC BY-SA list's
 - [x] The rule as the study's careful variant, with its guards and the never-into list, and the measurement kept as its test with the study's numbers as floors
 - [x] Typing 'teh ' in a text area gives 'the '; Undo and Backspace right after give 'teh ' back; nothing is corrected in a composition, a secure field, a search field or a field set to check or off: behaviour checks through the real input path, written first and seen to fail
-- [ ] The patches are on the fork with their notes and proving checks, and in the port's table
+- [x] The patches are on the fork with their notes and proving checks, and in the port's table
 
 ## Log
 
@@ -199,3 +211,60 @@ Lean: 1
 - 2026-12-21T17:31Z preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 - 2026-12-21T17:31Z Preview set up by the coordinator on the branch at 296c289b (the worktree's Mac module built, 162 s; the entry rendered off-screen from it on the owner's Mac, 0 failed), and the first iteration posted with the three choices and the macOS gap. The licence question stays the task's Choice.
 - 2026-12-21T22:33Z Run 50857390091 on 8f58b827 (the macOS stand-in corrects English) passed every job. The head is 296c289b, a [skip ci] commit on top of it that changes only the entry's note. The comment placement fixed in the last edit is in 296c289b. Waiting for the owner's first message in the thread.
+- 2026-12-22T12:42Z answered: option 1 (Yes to all three, with the notices as written); We'll have a page in the settings, or about or something with all the notices.
+- 2026-12-22T12:44Z The owner answered the licence question, 2026-12-22T12:42Z: "Yes to all three, with the notices as written; We'll have a page in the settings, or about or something with all the notices."
+  - Recorded as D221 on main. The agent now lands the rule with As Measured as its default: its renderer patches to the coordinator for the fork, main merged, a run on both architectures. The choice between the three variants stays open in the thread.
+- 2026-12-22T12:48Z Landing, at the coordinator's word (As Measured stays the default; the variant choice stays a design round). Merged main at a91862aa and pushed, with [x86_64].
+  - Main's renderer pin cb0f6aa1 already carries the three spell patches, ported as abdd0afa, 9f58fe70 and 525c3242, so no new fork commit is needed. Type-checked in release against it: kit-node-host, kit-backend-rune and kit-autocorrect, no new warnings.
+  - The autocorrect part is now its own file, parts/405-autocorrect.sh, in shard 1. The floors job is placed in the workflow's new plan.
+  - Cargo.lock: main's, plus kit-autocorrect and its test dependency spellbook 0.4.2 (with foldhash), added by cargo.
+  - The crate's README links D221. kit/docs/changes.md has a New entry.
+- 2026-12-22T13:23Z Run 51061535241 on a91862aa (main merged, main's pin cb0f6aa1) passed every job on arm64, x86_64 and macOS.
+  - The autocorrect part: 15 of 15 PASS on both architectures, 13 s on arm64 and 12 s on x86_64, in shard 1.
+  - The job 'autocorrect floors (arm64)': 0m58s, 9 floor tests passing with the fetched dictionaries.
+  - Behaviour shards, arm64: 9m15s to 9m54s.
+- 2026-12-22T13:24Z checked: The patches are on the fork with their notes and proving checks, and in the port's table
+- 2026-12-22T13:24Z Landed on main as 21acae15, from a91862aa, on run 51061535241 read by the coordinator.
+  - All 15 autocorrect lines PASS on arm64 and on x86_64 with the same values; shards PASS 332 / 349 / 572 / 457 on arm64 with 0 FAIL; the floors job passed its 9 tests (English and German, three variants).
+  - The landed tree is the run's tree plus what main gained meanwhile: the scroll curve's default (T404, four files of the compositor and its checks, green on main's own run) and documents. Main's run on the merge is the check of the two together.
+  - The three renderer patches were already in main's pin; their files and notes are now beside the others.
+  - The task stays open for one thing: which of the three variants is the default (As Measured today), the owner's to say in the thread.
+- 2026-12-22T15:03Z Main's run 51068646038 on the landing commit 21acae15 read by the coordinator: every job passed on arm64, x86_64 and macOS. On x86_64: 2,515 PASS lines over its six test jobs, no FAIL; the autocorrect part's 15 lines pass; 10 UNJUDGED, all the parts that need our compositor's binary, which x86_64 never gets (the documented gap, kit/docs/ci.md).
+- 2026-12-22T16:43Z Stages 2 and 3 are on main (21acae15), read on main's run. What stays open is the design round's question in the thread (which of the three variants is the default), waiting for the owner since iteration 1; no agent is at work on it.
+- 2026-12-22T16:43Z Landed on main as 21acae15 (the coordinator). The one thing still open is the owner's variant choice in the thread. I'm listening on it while I work on T480.
+- 2026-12-22T18:23Z Nothing is stuck here: the round waits for the owner's choice of the default variant, and its agent is meanwhile on a small job for the image's task (the resolver guard, T257).
+- 2026-12-22T18:24Z Still landed (21acae15). Waiting only on the owner's variant choice in the thread; meanwhile on T257's guard for the kit coordinator.
+- 2026-12-22T20:04Z blocked: Landed (21acae15). Waiting on the owner's variant choice in the thread; nothing to do until it comes.
+- 2026-12-23T06:14Z preview: canvas kit/t343-variant: Text fields: autocorrect
+- 2026-12-23T06:14Z The owner got 'could not open' from Open Preview: the preview named kit/t343-autocorrect-rule, which landed and is checked out in no worktree. The preview now names kit/t343-variant (from main at 29cb0a60, in the spell-check agent's worktree), for the variant round; said so in the thread.
+- 2026-12-23T06:22Z The owner chose the variant in the thread:
+  - Owner, 2026-12-23: "Correcting wifi into wife is never acceptable. So I wouldn't do common typos. Common slips sure. Ideally we would have an AI model so that we can understand context and correct with the sentence and not at the word level."
+  - So the default becomes Common Slips Too (A-1000-T2). wifi to wife is A-1000's (Common Typos Too) only; under Common Slips Too wifi is left alone (proposal, the cost of each variant).
+  - The dev switch goes with the choice (kit/docs/proposals/autocorrect.md). The change comes after T639, unless the coordinator orders otherwise.
+  - Correction from the sentence's context (a model) is for the coordinator to place: not this task.
+- 2026-12-23T06:34Z The owner's choice is written on kit/t343-variant (95b68fa6, not built yet): Common Slips Too is the rule's one form.
+  - The two other forms, their switch in the canvas and the dev setting behind it are gone; the entry's note says what is corrected (teh, untill) and what is not (wifi, perf).
+  - The floors hold the chosen form's figures, and a new floors test holds the words the choice was made on, with the real dictionary: teh, thier, untill, adress, becasue corrected; wifi, perf, musl, util, txt, goverment left.
+  - The Mac stand-in stays in the canvas entry, since the question of macOS (Apple's correction, or our rule there) is not answered yet: without it the entry would correct nothing on a Mac.
+  - Next: one remote job after T639's (crate tests, floors, the behaviour part).
+- 2026-12-23T06:48Z The chosen rule is built and checked on kit/t343-variant at 1def6575 ([skip ci], no workflow run yet).
+  - Crate tests all pass. The floors pass with the real dictionaries: English 50.5% of slips fixed, 98.6% of corrections right, 0.24 changes in 10,000 words of correct text; German 52.4%, 98.2%, 0.71; our own docs 3.84.
+  - The words of the choice, with the real dictionary: teh, thier, untill, adress and becasue corrected; wifi, perf, musl, util, txt and goverment left.
+  - Typed through the keyboard: 'teh ' becomes 'the ', 'wifi ' stays; the autocorrect part passes its 16 lines and spelling its 14.
+  - Seen to fail: with any slip allowed into a common word, two tests of the rule fail, wifi's among them.
+  - The first job failed on a test of the shipped lists that still held the old rule ('becuase' left alone); it now expects 'because'.
+  - Not checked: the canvas entry on a Mac (its Rust changed, so the next Open Preview builds the module first, 162 s last time), and macOS at all.
+- 2026-12-23T07:28Z main (1d35177c, with T639 landed) is merged into kit/t343-variant, now at dcf71d56, pushed [skip ci]. The type checks and the components' Node tests pass; the coordinator starts the workflow run, the first build of the two together.
+- 2026-12-23T08:19Z The owner's choice landed on main as 1741ad7a: 'teh' becomes 'the', 'wifi' stays. My branch's autocorrect files and main's are the same.
+  - My scratch files for it are removed. The branch stays, since the thread's preview opens it.
+  - Still open for the owner in the thread: macOS, Apple's own correction or our rule there too. I am still listening on the thread.
+- 2026-12-23T09:58Z The owner closed the round in the thread, 2026-12-23: "Ok thanks."
+  - Answered with a note that the choice is on main (no reply needed).
+  - It does not answer the macOS question (Apple's own correction as its own task, or our rule there too), asked twice in the thread. Passed to the coordinator to place as its own question; nothing in this task waits on it.
+- 2026-12-23T09:59Z done
+
+## Result
+
+Common slips are corrected as you type ("teh" becomes "the"); a real word such as "wifi" is never changed into another. The owner chose the rule on 2026-12-23 and closed the round.
+
+Correction from the whole sentence by a model is in the kit plan for later, in the owner's words. On macOS, Apple's own correction (D216) is a task of its own.

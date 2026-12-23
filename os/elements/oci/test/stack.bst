@@ -34,6 +34,10 @@ depends:
 # The skeleton of a service (task T213, os/docs/service.md): in the
 # TEST/dev image only; never in a product image (os/files/product-absent).
 - services/example/example.bst
+# Hardware-agnostic speaker protection service (T316, T324 stage C1a):
+# TEST/dev image only until reviewed and binary size is weighed
+# (os/files/product-absent).
+- services/audio-dsp/audio-dsp.bst
 # The framework's native module and fonts (task T257, stage 1), built
 # without the renderer's spell checking (the owner's open licence question):
 # TEST/dev image only, never in a product image (the lint job checks).
@@ -49,6 +53,20 @@ depends:
 # The desktop's painter (tasks T258, T299): the frames of windows, drawn
 # by the framework. dev/TEST image only, never in a product image.
 - kit/painter.bst
+# The framework's helper for system values, kit-system (task T571, D228),
+# beside the native module: what an app reads the battery and the sound
+# output through. dev/TEST image only, with the framework.
+- kit/system.bst
+# The picture helper (task T675, os/docs/picture-helper.md): how the
+# framework, Files and Quick Look get the pixels of a picture or a PDF page
+# they do not trust. dev/TEST image only, with them.
+- rouge/picture-helper.bst
+# Files, the first app of ours in the image (task T519, D203, D225), started
+# at sign-in with no window, and the list of our own system apps that may
+# run with no window (Files alone). TEST/dev image only for now, as the
+# framework it runs on (os/files/product-absent).
+- apps/files.bst
+- apps/system-apps.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the

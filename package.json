@@ -1,0 +1,54 @@
+{
+  "name": "rouge-workspace",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "kit/packages/react",
+    "kit/packages/style",
+    "kit/packages/cli",
+    "kit/packages/live-query",
+    "kit/packages/commands",
+    "kit/packages/intl",
+    "kit/packages/system",
+    "kit/packages/fs",
+    "kit/packages/pictures",
+    "kit/packages/inspect",
+    "kit/apps/demo",
+    "kit/packages/icons",
+    "kit/packages/components",
+    "kit/packages/canvas",
+    "kit/apps/canvas",
+    "kit/apps/prototypes",
+    "kit/apps/dev-strip",
+    "kit/apps/shell-background",
+    "kit/apps/shell-menubar",
+    "kit/apps/shell-painter",
+    "kit/apps/tasks",
+    "kit/apps/web-demo",
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p kit",
+    "test": "node kit/tests/tools/lock-check.mjs && npm test --workspaces --if-present",
+    "test:style": "npm test -w @rouge-kit/style",
+    "test:canvas": "npm test -w @rouge-kit/canvas"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-reconciler": "0.34.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
+    "@types/react-reconciler": "0.34.1",
+    "esbuild": "0.28.2",
+    "magic-string": "1.5.0",
+    "oxc-parser": "0.163.0",
+    "react-refresh": "0.19.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

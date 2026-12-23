@@ -66,6 +66,9 @@ pub struct Style {
     pub corners: Option<[f32; 4]>,
     /// How the corners are drawn.
     pub curve: Option<CornerCurve>,
+    /// A pill's longer, smoother end with continuous corners ([`CornerSmoothing`], `corner-smoothing-*`).
+    #[serde(rename = "cornerSmoothing")]
+    pub corner_smoothing: Option<CornerSmoothing>,
     /// Border width and colour.
     pub bw: Option<f32>,
     /// Border widths per side, top, right, bottom, left (instead of `bw`).
@@ -199,6 +202,8 @@ pub struct Style {
     /// The length of `truncate: "fade"`'s fade, in points (`truncate-fade-N`); without it, 1.5
     /// times the text's size.
     pub truncate_fade: Option<f32>,
+    /// The text wraps at its element's width (`whitespace-normal`): between words, and inside a
+    /// word, between whole characters, only when the word is longer than a line.
     pub wrap_text: Option<bool>,
     pub lines: Option<usize>,
     pub select: Option<bool>,
@@ -215,6 +220,9 @@ pub struct Style {
     /// linear): it times `enter` and `exit` alone.
     pub presence: Option<Tween>,
     pub enter: Option<Transition>,
+    /// How long after the element is added its `enter` starts (`enter-delay-*`), in seconds. It
+    /// takes its place at once and is not seen until then.
+    pub enter_delay: Option<f32>,
     pub exit: Option<Transition>,
     /// How this element's children leave when a batch removes them: instead of their own
     /// `exit`, which was set before anyone knew why they would go. A counter's old digit leaves
@@ -264,6 +272,9 @@ pub struct Style {
     pub dark: Option<Box<Style>>,
     /// The window is not the active one.
     pub inactive: Option<Box<Style>>,
+    /// What is behind the window shows through it: the platform draws a blur of it behind the
+    /// window's material (`is_window_material`), so a translucent tint may be painted there.
+    pub translucent: Option<Box<Style>>,
     pub sm: Option<Box<Style>>,
     pub md: Option<Box<Style>>,
     pub lg: Option<Box<Style>>,
@@ -296,18 +307,19 @@ impl Style {
     /// Later wins, field by field; conditional parts merge recursively.
     pub fn merge(&mut self, o: &Style) {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
-            pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
+            pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve corner_smoothing bw bws bc bstyle opacity shadow
             blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e edge_fade edge_fade_s edge_fade_e edge_fade_t edge_fade_b
             edge_fade_inset_s edge_fade_inset_e edge_fade_inset_t edge_fade_inset_b edge_fade_band_s edge_fade_band_e edge_fade_band_t edge_fade_band_b
             edge_fade_band_from_s edge_fade_band_from_e edge_fade_band_from_t edge_fade_band_from_b size weight lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade
-            wrap_text lines select caret ph sel motion presence enter exit child_exit blur_fade blur_trail loop_ group ring_off);
+            wrap_text lines select caret ph sel motion presence enter enter_delay exit child_exit blur_fade blur_trail loop_ group ring_off);
         merge_boxes!(self, o; hover press group_press adjacent_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
-            dark inactive sm md lg xl xxl);
+            dark inactive translucent sm md lg xl xxl);
     }
 
     /// The style in effect now, in the order Tailwind's CSS applies variants: base, then the
     /// component states in a fixed order (open, checked, selected, highlighted, invalid,
-    /// disabled), then the breakpoints up to the window width, then inactive, then dark (each of
+    /// disabled), then the breakpoints up to the window width, then translucent, then inactive,
+    /// then dark (each of
     /// these resolved in turn, so `dark:checked:` applies in dark when checked). Window-relative
     /// lengths become points. Interaction states stay as nested parts for the backend to paint.
     pub fn resolve(&self, env: &Env, states: States) -> Style {
@@ -328,6 +340,9 @@ impl Style {
             if env.width >= *min && let Some(p) = part {
                 s.merge(&p.resolve(env, states))
             }
+        }
+        if env.translucent && let Some(d) = &self.translucent {
+            s.merge(&d.resolve(env, states));
         }
         if env.inactive && let Some(d) = &self.inactive {
             s.merge(&d.resolve(env, states));
@@ -375,7 +390,7 @@ impl Style {
     /// resolved style changes with the window's size and not only at a breakpoint.
     pub fn uses_window(&self) -> bool {
         let own = [self.w, self.h, self.min_w, self.max_w, self.min_h, self.max_h].iter().any(|l| matches!(l, Some(Length::Window { .. })));
-        own || [&self.dark, &self.inactive, &self.sm, &self.md, &self.lg, &self.xl, &self.xxl, &self.open, &self.checked, &self.selected, &self.highlighted, &self.invalid, &self.disabled]
+        own || [&self.dark, &self.inactive, &self.translucent, &self.sm, &self.md, &self.lg, &self.xl, &self.xxl, &self.open, &self.checked, &self.selected, &self.highlighted, &self.invalid, &self.disabled]
             .iter()
             .any(|p| p.as_ref().is_some_and(|p| p.uses_window()))
     }
@@ -398,6 +413,9 @@ pub struct Env {
     pub dark: bool,
     /// The window is not the active one (or the element is inside one marked `inactive`).
     pub inactive: bool,
+    /// The platform draws a blur of what is behind the window behind its material (`translucent:`
+    /// styles apply).
+    pub translucent: bool,
     /// Window width in points.
     pub width: f32,
     /// Window height in points.
@@ -419,9 +437,9 @@ impl Env {
     }
 
     /// A number that changes only when a resolved style could: the breakpoint, the
-    /// appearance and whether the window is active. A resize within one breakpoint keeps it, so cached subtrees stay valid.
+    /// appearance, whether the window is active and whether it is translucent. A resize within one breakpoint keeps it, so cached subtrees stay valid.
     pub fn bucket(&self) -> u64 {
         let bp = BREAKPOINTS.iter().filter(|&&m| self.width >= m).count() as u64;
-        bp * 4 + self.dark as u64 + 2 * self.inactive as u64
+        bp * 8 + self.dark as u64 + 2 * self.inactive as u64 + 4 * self.translucent as u64
     }
 }

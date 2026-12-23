@@ -6,7 +6,7 @@ date: 2026-12-15
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D502]
 refines: []
 specs:
   - specs/00-vision.md
@@ -21,6 +21,19 @@ Rouge has a terminal built in that multiplexes sessions, in the manner of Rex. I
 ## The decision, in the owner's words
 
 > "To add to the goals: a built-in multiplexer terminal like Rex. But we'll get there when we work on the dev experience (dev sandboxes, and so on)."
+
+## Refined on 2026-12-22
+
+The owner added a terminal to the list of first-party apps (as relayed by the apps coordinator, whose task T458 holds the words; the record is D502, in the apps' range):
+
+> "Let's add to the list of apps: A terminal. Probably using libghostty or something like that. Will only be in dev images for the system terminal, and will be part of the dev experience when we figure that out. Dev experience might support a multiplexer like Rex out of the box, since I believe the protocol is open."
+
+What this changes in this record:
+
+- **Two terminals, told apart by the image.** A terminal onto the system itself exists in development images only. The product has none: its Terminal is part of the developer experience and opens into dev sandboxes, as the sixth pillar says. The orchestrator's reading in "Context" below is now the owner's stated boundary for the system terminal.
+- **The multiplexer is a possibility, not a requirement.** "Might support a multiplexer like Rex out of the box" replaces this record's firmer "like Rex". Which multiplexer, and whether one ships, stays open (Q150).
+- **The emulator has a candidate, not a choice:** libghostty "or something like that".
+- **The app is the apps coordinator's;** what it needs from the base (a way into a dev sandbox, sessions that outlive a window) comes as tasks in area `os`.
 
 ## Context
 

@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="rouge_material_v1">
+  <copyright>SPDX-License-Identifier: MIT</copyright>
+
+  <interface name="rouge_material_manager_v1" version="2">
+    <description summary="the material: a blur of what is behind a surface">
+      Offered to every client. A surface marks the parts of itself that are the
+      material (D226): the compositor draws, behind those parts, a blur of
+      everything below the surface in the scene, with the backdrop's
+      saturation raised, and the surface's own pixels (its translucent tint)
+      over it as always. How much it blurs and how far it saturates are the
+      compositor's, one material for every client: nothing here names them.
+
+      Since version 2 a client may also leave the tint to the compositor
+      (rouge_material_v1.set_fill), which draws it in the desktop's own tone.
+
+      It describes only the client's own surfaces and grants nothing else.
+      Nothing of what is behind a surface is ever sent to any client, and
+      neither is the color a fill is tinted by.
+
+      What a hostile client can do with it, and what it gets:
+      - Ask for more than the bound: a protocol error (too_many, bad_radius).
+      - Give rectangles outside its surface or near the limits of an int:
+        every number is brought into -65536 to 65536 where it enters, sums
+        are made wide, and the rectangles are clipped to the surface when
+        drawn. The blur is never drawn outside the client's own surface.
+      - Make the compositor work: the blur is bounded by the part of its
+        surfaces that is seen on the output, is made again only when what is
+        behind changes, and a frame draws a bounded number of blurs.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="the manager goes; material objects made from it stay"/>
+    </request>
+    <enum name="error">
+      <entry name="already_has" value="0" summary="the surface already has a material object"/>
+    </enum>
+    <event name="state">
+      <description summary="whether the compositor draws the material's blur">
+        Sent when the manager is bound and whenever it changes. It tells
+        whether the compositor offers the blur, not that every part is
+        blurred in every frame. 1: the blur is offered, and a client draws the
+        material's translucent form; a part may still be drawn for a time
+        without its blur (past the compositor's bounds on work and memory, or
+        while its picture is made again), and is then the tint over what is
+        behind. 0: it is not offered (no blur on this machine, the desktop
+        turned it off, or the compositor could not make it), and a client
+        draws the material's opaque form instead; what it marked is kept, and
+        drawn again when the state comes back to 1.
+      </description>
+      <arg name="drawn" type="uint"/>
+    </event>
+    <request name="get_material">
+      <description summary="the material object of a surface">
+        One per wl_surface: a second one while the first exists is a protocol
+        error (already_has). Any surface may have one. This version draws the
+        material behind a toplevel's own surface, a popup and a layer
+        surface; a subsurface's is kept but not drawn.
+      </description>
+      <arg name="id" type="new_id" interface="rouge_material_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+
+  <interface name="rouge_material_v1" version="2">
+    <description summary="where a surface is the material; pending until the surface commits">
+      The state is double-buffered: it applies with the surface's next commit
+      (with its parent's, for a synchronized subsurface), so it never
+      disagrees with what is drawn, and a popup can set it before its first
+      buffer. When the surface is destroyed the object becomes inert: any
+      request but destroy is then a protocol error (gone).
+    </description>
+    <enum name="error">
+      <entry name="too_many" value="0" summary="an array that is not whole rectangles, or more than 16 of them"/>
+      <entry name="bad_radius" value="1" summary="a radius outside 0 to 32 points"/>
+      <entry name="gone" value="2" summary="a request after the surface was destroyed"/>
+    </enum>
+    <request name="destroy" type="destructor">
+      <description summary="no material and no fill at the surface's next commit"/>
+    </request>
+    <request name="set_rects">
+      <description summary="the parts of the surface that are the material">
+        Replaces the whole set. Five signed 32-bit integers a rectangle, in the
+        surface's local coordinates (points): x, y, width, height and the
+        corner radius, from 0 to 32 (else bad_radius), drawn as the design's
+        continuous corner, bounded by half the rectangle's smaller side. At most 16 rectangles; an empty array is
+        none (the default). Rectangles with no area are dropped. Where they
+        overlap, the material is drawn once. On a toplevel with a rounded shape
+        (rouge_window_shape_v1), the rectangles are also cut by the window's
+        rounded outline.
+      </description>
+      <arg name="rects" type="array"/>
+    </request>
+    <request name="set_fill" since="2">
+      <description summary="the color the compositor fills the material with">
+        The color the client would have painted over its material's rectangles,
+        as 0xRRGGBBAA in sRGB, not premultiplied. The client leaves them
+        unpainted (transparent, and not in its opaque region), and the
+        compositor draws the color there: over the blur, under the surface's
+        own pixels, cut as the material is. An opacity of 0 is no fill, the
+        default: the client paints its own. Every value is a color.
+
+        The compositor may tint it, by the wallpaper's color for one, keeping
+        its opacity, and its lightness as near as a screen's colors allow. The
+        client is not told whether it did, nor by what: a picture the client
+        makes of its own surface does not have the fill in it.
+
+        The fill is drawn wherever this version draws the material (a
+        toplevel's own surface, a popup and a layer surface), and in every
+        frame, whether the blur is or not (state 0, or past the compositor's
+        bounds). A client changes the color when its own look changes, as from
+        the material's translucent form to its opaque one. Elsewhere (a
+        subsurface, a layer surface's popup) it is kept but not drawn: a client
+        paints its own there.
+
+        Where the compositor cannot cut a corner smooth, or past its bounds, it
+        draws the window's corners in whole pixels and the material's own
+        square. It never leaves the fill out.
+      </description>
+      <arg name="rgba" type="uint"/>
+    </request>
+  </interface>
+</protocol>

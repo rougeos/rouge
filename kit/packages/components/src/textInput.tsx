@@ -12,8 +12,8 @@ import { x, type Icon as IconData } from "@rouge-kit/icons";
 import { Icon, IconContext } from "./icon.tsx";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, controlStyle, fieldInset, type ControlSize } from "./scale.ts";
-import { strings } from "./strings.ts";
 import { useInToolbar } from "./toolbar-context.ts";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -21,10 +21,10 @@ import { useInToolbar } from "./toolbar-context.ts";
 
 export interface TextInputProps {
   /** Required: the field's accessible name (visible labels are the caller's). */
-  readonly label: string;
+  readonly label: Text;
   readonly value?: string;
   readonly defaultValue?: string;
-  readonly placeholder?: string;
+  readonly placeholder?: Text;
   /** `light`: a fill-2 field with no edge, turning surface-2 while focused (in toolbars). */
   readonly variant?: "base" | "light";
   /** The control scale (scale.ts). */
@@ -39,6 +39,14 @@ export interface TextInputProps {
    *  token (an email address, a URL, a user name, a code) passes `off`. A secure field does
    *  nothing, whatever it is given. */
   readonly spelling?: "off" | "check" | "correct";
+  /** A part of the text the field selects before it first takes the focus: a rename field shows
+   *  "Book list.txt" with "Book list" selected (`{ start: 0, end: name.lastIndexOf(".") }`), so
+   *  that typing replaces the name and keeps ".txt". Offsets index the string as JavaScript does
+   *  (UTF-16 code units); they are clamped to the text and widened to whole characters as a
+   *  person sees them (an emoji sequence, a letter with its accent). It is spent at that first
+   *  focus: focus by code, Tab or `shouldAutoFocus` shows it, a click places its own caret, and
+   *  nothing later sets it again (a render, a new object, a new `value`). */
+  readonly initialSelection?: { readonly start: number; readonly end: number };
   /** The field takes the keyboard focus as it appears: in the window's first frame, or mounted
    *  later (once its data has loaded). Only the first field in tree order that asks takes it,
    *  and only when nothing in the window has the focus and the same change moves none. A field
@@ -53,8 +61,8 @@ export interface TextInputProps {
    *  with the pointer only (not a Tab stop, as on macOS; Escape or Command-A and Delete clear
    *  from the keyboard). Clearing calls `onChange("")`. */
   readonly isClearable?: boolean;
-  /** The clear button's announced name (strings.ts holds the English default). */
-  readonly clearLabel?: string;
+  /** The clear button's announced name. Default: "Clear". */
+  readonly clearLabel?: Text;
   /** Escape clears the field (a search field), then `onCancel` runs; Escape stays in the field. */
   readonly shouldClearOnCancel?: boolean;
   /** Previews only: show the field focused. */
@@ -195,16 +203,16 @@ function keysOf(hasCancel: boolean, hasArrows: boolean): string[] | undefined {
 }
 
 export const TextInput: FC<TextInputProps> = props => {
-  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, spelling = "check", shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
+  const { label, value, defaultValue, placeholder, variant, size: sizeGiven, isInvalid, isDisabled, isSecure, spelling = "check", initialSelection, shouldAutoFocus, leading, trailing: trailingGiven, isClearable, clearLabel, shouldClearOnCancel, forceState, invalidRing = "accent", testID, onChange, onSubmit, onCancel, onEmptyArrow } = props;
   const forced = useForced(forceState);
   const isInToolbar = useInToolbar();
   const m = useMetrics(useControlSize(sizeGiven));
   // With a clear button the field's text is known here, so the button can hide when it is empty.
   const [own, setOwn] = useState(defaultValue ?? "");
   const text = value ?? own;
-  const change = (t: string) => { if (value === undefined) { setOwn(t); } onChange?.(t); };
+  const change = (next: string) => { if (value === undefined) { setOwn(next); } onChange?.(next); };
   const trailing = isClearable && !trailingGiven && text !== "" && !isDisabled ? (
-    <Clear role="button" aria-label={clearLabel ?? strings.clear} focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
+    <Clear role="button" aria-label={clearLabel ?? t`Clear`} focusable={false} onPress={() => change("")} style={{ w: m.height - 4, h: m.height - 4 }} testID={testID && `${testID}-clear`}>
       <ClearDisc style={{ w: m.icon, h: m.icon }}><Icon icon={x} size={8} stroke={3} /></ClearDisc>
     </Clear>
   ) : trailingGiven;
@@ -246,6 +254,7 @@ export const TextInput: FC<TextInputProps> = props => {
         disabled={isDisabled}
         secure={isSecure}
         spelling={spelling}
+        initialSelection={initialSelection}
         autoFocus={shouldAutoFocus}
         forceState={forced.forceState}
         testID={testID}

@@ -54,7 +54,7 @@ def scroll_checks():
         time.sleep(0.3)
 
         def flick():
-            pointer("swipe", 4, 6, 16)
+            pointer("swipe", 48, 6, 16)
 
         def back():
             a.inspect.call("scroll", id="plain-scroll", y=0)
@@ -99,6 +99,7 @@ def press_checks():
             t["blur"] = time.time() * 1000
             with blurred():
                 time.sleep(0.4)
+                t["up"] = time.time() * 1000
                 pointer("up")
                 time.sleep(0.3)
         fr, t0 = frames(a, act, settle=0.5)
@@ -106,10 +107,12 @@ def press_checks():
         # nothing), so the frames before the blur show the pressed look.
         pressed = [shown(f) for f in fr if f["at"] < t["blur"]]
         after = [(round(f["at"] - t["blur"]), shown(f)) for f in fr if f["at"] >= t["blur"]]
-        # A frame is drawn after the blur, and from the first of them on the pressed look is
-        # gone; the release then activates nothing.
-        ok = bool(pressed) and bool(after) and all(c != pressed[-1] for _, c in after)
-        check("blur.press-cancelled-look", ok, {"pressed": pressed[-1:], "after_blur": after[:3]})
+        # A frame is drawn after the blur and before the release, and from the first of them on the
+        # pressed look is gone; the release then activates nothing. With none before the release,
+        # the window did not lose the focus: a fault of the session, not of the app.
+        release = round(t["up"] - t["blur"])
+        ok = bool(pressed) and bool(after) and after[0][0] < release and all(c != pressed[-1] for _, c in after)
+        check("blur.press-cancelled-look", ok, {"pressed": pressed[-1:], "after_blur": after[:3], "release": release})
         time.sleep(0.3)
         check("blur.press-cancelled-no-activation", out(a, "presses") == before, [before, out(a, "presses")])
     finally:

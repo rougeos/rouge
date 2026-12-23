@@ -1,5 +1,6 @@
 // Text fields and key shortcuts.
-import { entry, setKnobs, useKnobs, variants } from "@rouge-kit/canvas";
+import { useEffect, useState } from "react";
+import { entry, setAutocorrectStandIn, setKnobs, useKnobs, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
 import { TextInput, type TextInputProps } from "./textInput.tsx";
@@ -53,6 +54,14 @@ const SELECTIONS: { readonly title: string; readonly hint: string; readonly text
   { title: "One Paragraph That Wraps", hint: "Command-A", text: "One paragraph with no line break, long enough to wrap onto three rows" },
   { title: "Ending in a Line Break", hint: "Command-A", text: "Two lines, and a line\nbreak after the second\n" },
   { title: "Two Lines That Do Not Meet: Two Shapes", hint: "Click before \u201cend\u201d, Shift-click the end below", text: "Click before the word end\nShift-click here" },
+];
+
+// Rename fields that open with the name selected (T639): Files' rename, an emoji sequence and a
+// letter with its accent, each ending where the extension starts.
+const RENAMES: { readonly title: string; readonly name: string }[] = [
+  { title: "A Name", name: "Book list.txt" },
+  { title: "An Emoji Sequence", name: "\u{1F469}\u200D\u{1F469}\u200D\u{1F467} trip.txt" },
+  { title: "An Accent", name: "Cafe\u0301 menu.txt" },
 ];
 
 //
@@ -228,6 +237,23 @@ const SpellingSwitch = tiwi.view`
   w-[260px]
 `;
 
+// The autocorrect entry's note: short lines that wrap inside the stage.
+const AutocorrectNote = tiwi(Column)`
+  w-[640px]
+  gap-1
+`;
+
+const NoteLine = tiwi.text`
+  text-xs
+  text-tertiary
+  whitespace-normal
+`;
+
+// The initial selection entry's button, which makes its fields anew.
+const StartAgain = tiwi.view`
+  w-[440px]
+`;
+
 const SpellingRow = tiwi.view`
   flex
   flex-row
@@ -384,7 +410,7 @@ export const TextAreaLine = entry("Text area: line height, before and now", () =
 export const TextAreaSelection = entry("Text area: selection over several lines", () => (
   <Preview>
     <GrowStack>
-      <GrowNote>A selection over several lines is one shape, as macOS draws it: every line the selection runs past the end of is highlighted to the text's edge (the left for right-to-left text), a blank line in it across the width, and the last line stops at its last selected character; only the shape's outer corners are rounded, the joins between lines are square. A selection within one line keeps its four rounded corners. A line whose line break is selected runs to the edge too, as on macOS: Select All over text that ends in a line break ends at the edge of its last line of text. Where the selected parts of two lines do not meet (the first starts to the right of where the second ends), they are two shapes, each rounded at its four corners. Each field says how to make its selection (an entry cannot start with text selected); the last field is magnified three times.</GrowNote>
+      <GrowNote>A selection over several lines is one shape, as macOS draws it: every line the selection runs past the end of is highlighted to the text's edge (the left for right-to-left text), a blank line in it across the width, and the last line stops at its last selected character. Every corner is square, as you asked ("Let's not round text selection."): the shape's outer ends, the joins between lines, a selection within one line, and selectable text that is not a field. A line whose line break is selected runs to the edge too, as on macOS: Select All over text that ends in a line break ends at the edge of its last line of text. Where the selected parts of two lines do not meet (the first starts to the right of where the second ends), they are two shapes, each with four square corners. Each field says how to make its selection (an entry cannot start with text selected); the last field is magnified three times.</GrowNote>
       <SelectionRow>
         {SELECTIONS.map((c) => (
           <SelectionCell key={c.title}>
@@ -406,7 +432,7 @@ export const TextSpelling = entry("Text fields: spelling", () => {
   return (
     <Preview>
       <SpellingStack>
-        <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A field says what it does with spelling (D216): off, check (mark), or correct (also correct a typing slip when the correction is near certain). A text area corrects by default and a text input checks; until the correcting rule exists, correct marks exactly as check does. The switch turns spelling off for the two fields above it, and back to their defaults; a right-click on a marked word does not offer suggestions yet. Below, the kinds that never mark: a password, whatever it is given, a search field, and a field of one token (an email address), whose caller turns spelling off.</GrowNote>
+        <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A field says what it does with spelling (D216): off, check (mark), or correct (also correct a typing slip when the correction is near certain). A text area corrects by default and a text input checks; how correcting behaves is in "Text fields: autocorrect". The switch turns spelling off for the two fields above it, and back to their defaults; a right-click on a marked word does not offer suggestions yet. Below, the kinds that never mark: a password, whatever it is given, a search field, and a field of one token (an email address), whose caller turns spelling off.</GrowNote>
         <SpellingSwitch><Switch isChecked={k.isSpellingOn} size="small" testID="spelling-switch" onChange={(isChecked) => setKnobs({ isSpellingOn: isChecked })}>Check Spelling</Switch></SpellingSwitch>
         <SpellingRow>
           <SpellingCell>
@@ -431,6 +457,64 @@ export const TextSpelling = entry("Text fields: spelling", () => {
             <Text $tone="secondary">Email Address</Text>
             <TextInput label="Email" defaultValue="Team@exmaple.com" spelling="off" />
           </SpellingCell>
+        </SpellingRow>
+      </SpellingStack>
+    </Preview>
+  );
+}, { group: "Components/Text input", size: "content" });
+
+export const TextAutocorrect = entry("Text fields: autocorrect", () => {
+  useEffect(() => {
+    setAutocorrectStandIn(true);
+    return () => setAutocorrectStandIn(false);
+  }, []);
+
+  return (
+    <Preview>
+      <SpellingStack>
+        <AutocorrectNote>
+          <NoteLine>Type a slip, then a space, in both: becasue, whcih, teh.</NoteLine>
+          <NoteLine>The left one corrects (a text area's default, D216), only when one fix is near certain; Backspace or Undo right after gives back what you typed. The right one only marks.</NoteLine>
+          <NoteLine>A misspelling common in print is corrected when two letters are swapped or one is doubled by mistake (teh → the, untill → until).</NoteLine>
+          <NoteLine>Any other word people use stays as typed (wifi, perf), and so does a slip with two likely fixes.</NoteLine>
+          <NoteLine>On this Mac the English word list stands in for the dictionary, so it may correct a little more than our OS.</NoteLine>
+          <NoteLine>Outside this entry nothing is corrected on a Mac yet: the system's own correction is not built (D216).</NoteLine>
+        </AutocorrectNote>
+        <SpellingRow>
+          <SpellingCell>
+            <Text $tone="secondary">Corrects</Text>
+            <TextArea label="Corrects" placeholder="Type a slip and a space" minLines={4} maxLines={4} />
+          </SpellingCell>
+          <SpellingCell>
+            <Text $tone="secondary">Checks Only</Text>
+            <TextArea label="Checks only" placeholder="Type a slip and a space" spelling="check" minLines={4} maxLines={4} />
+          </SpellingCell>
+        </SpellingRow>
+      </SpellingStack>
+    </Preview>
+  );
+}, { group: "Components/Text area", size: "content" });
+
+export const TextInitialSelection = entry("Text input: initial selection", () => {
+  const [round, setRound] = useState(0);
+
+  return (
+    <Preview>
+      <SpellingStack>
+        <AutocorrectNote>
+          <NoteLine>Each field opens with its name selected and the extension left out, as a rename does (initialSelection).</NoteLine>
+          <NoteLine>Press Tab to move into the first field, then type: the name is replaced and the extension kept. Tab again for the next.</NoteLine>
+          <NoteLine>A click puts the caret where you click instead; the selection is only for the first focus, by Tab, by code, or a field that takes the focus as it opens.</NoteLine>
+          <NoteLine>An entry cannot open with a field focused, so the first one is reached with Tab here. Start Again makes the fields anew.</NoteLine>
+        </AutocorrectNote>
+        <StartAgain><Button size="small" testID="initial-selection-again" onPress={() => setRound(n => n + 1)}>Start Again</Button></StartAgain>
+        <SpellingRow key={round}>
+          {RENAMES.map((r) => (
+            <SpellingCell key={r.title}>
+              <Text $tone="secondary">{r.title}</Text>
+              <TextInput label={r.title} defaultValue={r.name} initialSelection={{ start: 0, end: r.name.lastIndexOf(".") }} spelling="off" />
+            </SpellingCell>
+          ))}
         </SpellingRow>
       </SpellingStack>
     </Preview>

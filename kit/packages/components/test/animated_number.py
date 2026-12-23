@@ -25,9 +25,9 @@ The checks:
 - `animated-number.steady`: with steady width, the word after the number does not move while
   digits roll (and they did roll); `animated-number.slide`: without it, a change of width moves
   the word after it through frames between its two places (it slides, it does not jump).
-- `animated-number.per-place`: +1 then +10 80 ms later (1234, 1235, 1245): each place rolls once,
-  on its own, and the two rolls are drawn together (a frame where both places have a digit
-  leaving): the second change does not restart the first place's roll.
+- `animated-number.per-place`: +1, then +10 as soon as the units are seen to roll (1234, 1235,
+  1245): each place rolls once, on its own, and the two rolls are drawn together (a frame where
+  both places have a digit leaving): the second change does not restart the first place's roll.
 - `animated-number.queue`: +1 twice 50 ms apart (1234 to 1236), the default: the units roll to 5,
   which is seen (drawn at more than 0.3 opacity), then on to 6 in a roll of its own that starts
   100 ms or more after 5's. `animated-number.retarget`: the same with `whileRolling="retarget"`:
@@ -41,22 +41,27 @@ The checks:
   fast."). `.never-blank`: from the stream's first frame to its end, each place has ink (its
   glyphs' opacities sum to 0.2 or more) in every frame, and no place has more than three glyphs
   with ink. (It found a fault on 2026-12-21: a queued roll timed from its render, which a busy
-  machine commits late, cut the roll before it, and a place had no ink for 10 frames.) A timing
-  check: the queue's 120 ms are the app's time, and a machine that draws the stream at under
-  about 50 frames a second (a median gap over 20 ms), or brings a commit to the screen so late
-  that a place's rolls are drawn under 100 ms apart, shows each roll less far along when the next
-  comes, so there it prints UNJUDGED (seen on a runner on 2026-12-21: drawn every 20 to 50 ms, a
-  place under 0.2 ink for six frames; then drawn every 19 ms but rolls drawn about 80 ms apart,
-  the same; at 60 frames a second on the remote machine, the least was 0.33 and 0.37). Printed: the frames where a place has under 0.3 ink, and the longest run under 0.2. `.resumes`: a change half a second after the stream rolls again. Also printed: the
+  machine commits late, cut the roll before it, and a place had no ink for 10 frames. Then, on
+  2026-12-22, T433: the queue's 120 ms were counted from the commit, and a machine slow to bring
+  a commit to the screen drew a place's rolls about 100 ms apart, the incoming digit replaced at
+  a fifth of its ink, and a place under 0.2 ink for three frames; under a full load, at no ink for
+  up to 12. The wait is now counted from when the roll before is on screen, T349.) Each stream
+  is played three times. A repetition where the screen stood still over 100 ms inside the stream
+  is told apart: a blank there is the motion clock across a stalled frame, T442, and prints
+  KNOWN with the stall and the elements at the blank; a blank in any other repetition is a FAIL;
+  with fewer than half the repetitions free of a stall it prints UNJUDGED. The pace, how far
+  apart a place's rolls were drawn and the longest stall are printed.
+  Printed: the frames where a place has under 0.3 ink, and the longest run under 0.2. `.resumes`: a change half a second after the stream rolls again. Also printed: the
   least ink a place had, and the largest step a digit takes between two frames.
 - `animated-number.reduced-motion`: with reduced motion asked for (the inspect request
   `reduced_motion`), a change moves no digit: no frame draws one anywhere but at its place, and the
   digits fade (what the product does: a short fade, no travel).
 - `animated-number.exit-visible.first-render`, `.made-by-a-change`: the leaving digit is seen to
-  roll out: it keeps at least half its ink until it has travelled a quarter of the line (where
-  it crosses half its ink is read between the two frames on either side), and it is
-  drawn for at least 40% of the roll (from the change until the entering digit is at its place);
-  once for a digit of the first render, once for a digit a change made.
+  roll out: it keeps at least half its ink until it has travelled a quarter of the line, and it is
+  drawn for at least 45% of the roll (from the change until the entering digit is at its place),
+  where it crosses half its ink and where it goes each read between the two frames on either side;
+  once for a digit of the first render, once for a digit a change made. A timing check: when the
+  two frames it goes between are more than 10% of the roll apart, it prints UNJUDGED.
 - `animated-number.width.plain`, `.prefix`, `.steady`: a number at rest is as wide as the same text
   drawn as plain text beside it, within half a point (its bounds in the tree): 1,204; $1,204 (a
   prefix); 1,204 with steady width against the text in tabular figures. No blank is added before
@@ -198,19 +203,43 @@ def set_to(a, button):
     time.sleep(0.45)
 
 
+def wait_roll(a, number, place, timeout=2.0):
+    """Waits until a digit of `place` is drawn on its way, in or out: its roll is on screen."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        moving = (DIGIT.match(e["id"]) for e in a.inspect.call("unsettled"))
+        if any(m and m.group(1) == number and int(m.group(2)) == place for m in moving):
+            return
+
+
 # What the leaving digit must show (animated-number.exit-visible): it keeps at least half its ink
-# until it has travelled LEAVE_TRAVEL of the line, and it is drawn (any ink, some of it inside the
-# line) for at least LEAVE_SHARE of the roll, the roll being the time from the change until the
-# entering digit reaches its place.
+# until it has travelled LEAVE_TRAVEL of the line, and it is drawn (more ink than LEAVE_INK, some of
+# it inside the line) for at least LEAVE_SHARE of the roll, the roll being the time from the change
+# until the entering digit reaches its place. When it goes is read between the last frame that shows
+# it and the next: one frame at 60 Hz is 7% of the roll, so the last frame alone moved the share by
+# that much with where the frames fell. No verdict when those two frames are further apart than
+# LEAVE_FRAME of the roll. Measured, 2026-12-23 (T291), 44 readings: on the number's own spring 48.5
+# to 49.1% on the workflow's machine and 46.0 to 50.9% on the remote one, whose frames are 8 to 9.7%
+# of the roll; on motion-resize, which cuts the digit short, 39.6 and 40.9%.
 LEAVE_FLOOR = 0.5
 LEAVE_TRAVEL = 0.25
-LEAVE_SHARE = 0.4
+LEAVE_INK = 0.05
+LEAVE_SHARE = 0.45
+LEAVE_FRAME = 0.1
+
+# The stream checks (animated-number.burst, .every-frame): how many times each stream is played,
+# and the longest the screen may stand still inside a stream for never-blank to be judged on it.
+# Measured on the remote machine, 2026-12-22 (T433): a repetition that passed with a place's ink
+# whole had the screen still at most 95 ms; the blanks the queue does not explain came after
+# stalls of 105, 112 and 170 ms. Above this the motion clock does not follow the wall clock (T442).
+STREAM_REPEATS = 3
+STALL_MS = 100
 
 
 def leaving_seen(timed, row, old, new, name):
     """Checks that `old` rolls out visibly while `new` rolls in (timed: record_timed's frames)."""
     t0 = t_rest = None
-    travel_whole, drawn_ms, last_drawn, above = 0.0, 0.0, None, None
+    travel_whole, above, shown, gone = 0.0, None, None, None
     series = exit_series(timed, row, old, new)
     for at, f in timed:
         r, o, n = f.get(row, {}).get("rect"), f.get(old), f.get(new)
@@ -222,9 +251,11 @@ def leaving_seen(timed, row, old, new, name):
             continue
         if n is not None and t_rest is None and abs(n["rect"][1] - r[1]) < 0.5:
             t_rest = at
+        ink = 0.0
         if o is not None and o.get("exiting"):
             share = abs(o["rect"][1] - r[1]) / r[3]
             vis = o.get("visible")
+            ink = o["opacity"] if vis and vis[3] > 0 else 0.0
             if o["opacity"] >= LEAVE_FLOOR:
                 travel_whole = max(travel_whole, share)
                 above = (share, o["opacity"])
@@ -234,13 +265,23 @@ def leaving_seen(timed, row, old, new, name):
                 (s0, o0), (s1, o1) = above, (share, o["opacity"])
                 travel_whole = max(travel_whole, s0 + (s1 - s0) * (o0 - LEAVE_FLOOR) / max(o0 - o1, 1e-6))
                 above = None
-            if o["opacity"] > 0.05 and vis and vis[3] > 0:
-                last_drawn = at
+        if ink > LEAVE_INK:
+            shown, gone = (at, ink), None
+        elif shown and gone is None:
+            gone = (at, ink)
     roll_ms = (t_rest - t0) if t0 is not None and t_rest is not None else None
-    drawn_ms = (last_drawn - t0) if last_drawn is not None and t0 is not None else 0.0
-    print(f"MEASURE animated-number.exit-visible.{name}: roll {roll_ms} ms, drawn for {round(drawn_ms, 1)} ms, travelled {round(travel_whole, 2)} of the line at opacity {LEAVE_FLOOR} or more; [ms, old opacity, old travel, old visible, new opacity, new travel] {json.dumps(series)}", flush=True)
-    ok = bool(roll_ms) and travel_whole >= LEAVE_TRAVEL and drawn_ms >= LEAVE_SHARE * roll_ms
-    check(f"animated-number.exit-visible.{name}", ok, {"roll_ms": roll_ms, "drawn_ms": round(drawn_ms, 1), "travel_whole": round(travel_whole, 2), "frames": len(series)})
+    drawn_ms = frame_ms = 0.0
+    if shown and gone:
+        # Where its ink crossed LEAVE_INK, between the two frames (a digit no longer drawn has none).
+        frame_ms = gone[0] - shown[0]
+        drawn_ms = shown[0] - t0 + frame_ms * (shown[1] - LEAVE_INK) / (shown[1] - gone[1])
+    share = drawn_ms / roll_ms if roll_ms else 0.0
+    print(f"MEASURE animated-number.exit-visible.{name}: roll {roll_ms} ms, drawn for {round(drawn_ms, 1)} ms ({round(share * 100, 1)}%, between frames {round(frame_ms, 1)} ms apart), travelled {round(travel_whole, 2)} of the line at opacity {LEAVE_FLOOR} or more; [ms, old opacity, old travel, old visible, new opacity, new travel] {json.dumps(series)}", flush=True)
+    if roll_ms and frame_ms > LEAVE_FRAME * roll_ms:
+        unjudged(f"animated-number.exit-visible.{name}", f"the digit went between two frames {round(frame_ms, 1)} ms apart, over {round(LEAVE_FRAME * 100)}% of a roll of {round(roll_ms, 1)} ms (a loaded machine)")
+        return
+    ok = bool(roll_ms) and travel_whole >= LEAVE_TRAVEL and share >= LEAVE_SHARE
+    check(f"animated-number.exit-visible.{name}", ok, {"roll_ms": roll_ms, "drawn_ms": round(drawn_ms, 1), "share": round(share, 3), "travel_whole": round(travel_whole, 2), "frames": len(series)})
 
 
 # The blur fade's radius by the text's size for the test app's digits: two thirds of 20 points
@@ -524,9 +565,11 @@ def main():
         check("animated-number.slide", abs(hi - lo) > 4 and len(between) >= 2, {"from": lo, "to": hi, "between": len(between), "frames": len(xs)})
         settled_equals_fresh(a, "jump")
 
-        # Each place rolls on its own: 1234, 1235, then 1245 80 ms later.
+        # Each place rolls on its own: 1234, 1235, then 1245 while the units roll. The second press
+        # waits for the roll it sees, not for a time: the leaving digit is drawn for about 105 ms,
+        # and a fixed 80 ms put the second roll after it on a busy machine (T291).
         set_to(a, "b-thousand")
-        timed = record_timed(a, lambda: (press(a, "b-inc"), time.sleep(0.08), press(a, "b-ten")), 1.0)
+        timed = record_timed(a, lambda: (press(a, "b-inc"), wait_roll(a, "an", 0), press(a, "b-ten")), 1.0)
         before = {(p, e) for p, e, v in elements(timed[0][1], "an")} if timed else set()
         came = {}
         together = False
@@ -587,68 +630,86 @@ def main():
             pace[f"{int(gap * 1000)} ms"] = rolled
         print("MEASURE animated-number.pace: two presses apart by each gap, each leaving digit's most travel (share of the line) and its opacity then: " + json.dumps(pace), flush=True)
 
-        # Streams: every change shown rolls, the latest value wins, nothing is left behind.
+        # Streams: every change shown rolls, the latest value wins, nothing is left behind. Each is
+        # played STREAM_REPEATS times; never-blank is judged on the repetitions without a stalled
+        # frame (STALL_MS), and a blank in a stalled one is the renderer's motion clock across the
+        # stall, T442 (KNOWN, never a pass).
         for name, button in (("burst", "b-burst"), ("every-frame", "b-frames")):
-            set_to(a, "b-thousand")
-            before = record(a, lambda: None, 0.1)
-            timed = record_timed(a, lambda: press(a, button), 1.8)
-            frames, times = [f for _, f in timed], [t for t, _ in timed]
-            at_rest = before[-1] if before else {}
-            ids_before = {(p, e) for p, e, v in elements(at_rest, "an")}
-            shown_before = sorted((p, v.get("label")) for p, e, v in elements(at_rest, "an") if not v["exiting"])
-            last = frames[-1] if frames else {}
-            shown_after = sorted((p, v.get("label")) for p, e, v in elements(last, "an") if not v["exiting"])
-            leaving = [[p, v.get("label")] for p, e, v in elements(last, "an") if v["exiting"]]
-            check(f"animated-number.{name}", label_of(a, "an") == "1,234" and shown_after == shown_before and not leaving,
-                  {"label": label_of(a, "an"), "before": shown_before, "after": shown_after, "leaving": leaving})
-            # Each element's first frame, the place's ink in every frame, the glyphs with ink.
-            firsts, least, most, step, prev, rows, dips = {}, 1.0, 0, 0.0, {}, [], []
-            for at, f in enumerate(frames):
-                r = f.get("an", {}).get("rect")
-                ink, glyphs = {}, {}
-                for p, e, v in elements(f, "an"):
-                    if (p, e) not in ids_before and (p, e) not in firsts:
-                        firsts[(p, e)] = [v.get("label"), round(v["opacity"], 2), round(abs(v["rect"][1] - r[1]), 1) if r else None, times[at]]
-                    ink[p] = ink.get(p, 0) + v["opacity"]
-                    glyphs[p] = glyphs.get(p, 0) + (v["opacity"] > 0.05)
-                    if (p, e) in prev and not v["exiting"]:
-                        step = max(step, abs(v["rect"][1] - prev[(p, e)]["rect"][1]))
-                if ink:
-                    rows.append(min(ink.values()))
-                    if min(ink.values()) < 0.3:
-                        dips.append([at, round(times[at] - times[0], 1) if times else None, {p: [[e, round(v["opacity"], 2), bool(v["exiting"]), round(v["rect"][1] - r[1], 1) if r else None] for pp, e, v in elements(f, "an") if pp == p] for p, i in ink.items() if i < 0.3}])
-                most = max([most] + list(glyphs.values()))
-                prev = {(p, e): v for p, e, v in elements(f, "an")}
-            least = min(rows, default=0)
-            # The longest run of frames in which some place has under 0.2 ink.
-            run, longest = 0, 0
-            for x in rows:
-                run = run + 1 if x < 0.2 else 0
-                longest = max(longest, run)
-            swapped = [v for v in firsts.values() if v[1] >= 0.5 and v[2] is not None and v[2] < 1]
-            print(f"MEASURE animated-number.{name}: frames {len(frames)}, digits that came in {len(firsts)}, least ink a place had {least:.2f}, frames in a row with a place under 0.2 ink {longest}, most glyphs with ink in one place {most}, largest vertical step {step:.2f} pt", flush=True)
-            print(f"MEASURE animated-number.{name}.dips: frames where a place has under 0.3 ink, [frame, ms, {{place: [[element, opacity, leaving, offset from the row]]}}] {json.dumps(dips[:40])}", flush=True)
-            check(f"animated-number.{name}.rolls", bool(firsts) and not swapped, {"came in at rest": swapped[:6], "came in": len(firsts)})
-            # The queue's wait is counted in the app's time, from the commit; the renderer starts the
-            # roll on its next frame. A machine that draws the stream slowly shows each roll later
-            # and less far along when the next one comes, so the check is judged only at about 50
-            # frames a second or more (a timing check: UNJUDGED otherwise, which is not a pass).
-            gaps = sorted(b - c for c, b in zip(times, times[1:]) if b <= times[0] + 1000)
-            pace = gaps[len(gaps) // 2] if gaps else None
-            # How far apart a place's rolls were drawn: the time between the first frames of two
-            # digits rolling in at the same place. The queue keeps them 120 ms apart in the app's
-            # time; a machine slow to bring a commit to the screen draws them closer.
-            starts = {}
-            for (p, e), v in firsts.items():
-                starts.setdefault(p, []).append(v[3])
-            apart = [b - c for ts in starts.values() for c, b in zip(sorted(ts), sorted(ts)[1:])]
-            closest = min(apart, default=None)
-            print(f"MEASURE animated-number.{name}.pace: the stream drawn every {pace} ms (median); a place's rolls drawn {closest} ms apart at the closest", flush=True)
-            seen = {"least ink": round(least, 3), "frames in a row under 0.2": longest, "most glyphs": most, "drawn every ms": pace, "rolls apart ms": closest}
-            if most > 3 or pace is None or (pace <= 20 and (closest is None or closest >= 100)):
-                check(f"animated-number.{name}.never-blank", bool(rows) and least >= 0.2 and most <= 3, seen)
+            ends, rolled_in, judged, stalled = [], [], [], []
+            for rep in range(STREAM_REPEATS):
+                set_to(a, "b-thousand")
+                before = record(a, lambda: None, 0.1)
+                timed = record_timed(a, lambda: press(a, button), 1.8)
+                frames, times = [f for _, f in timed], [t for t, _ in timed]
+                at_rest = before[-1] if before else {}
+                ids_before = {(p, e) for p, e, v in elements(at_rest, "an")}
+                shown_before = sorted((p, v.get("label")) for p, e, v in elements(at_rest, "an") if not v["exiting"])
+                last = frames[-1] if frames else {}
+                shown_after = sorted((p, v.get("label")) for p, e, v in elements(last, "an") if not v["exiting"])
+                leaving = [[p, v.get("label")] for p, e, v in elements(last, "an") if v["exiting"]]
+                ends.append({"label": label_of(a, "an"), "before": shown_before, "after": shown_after, "leaving": leaving})
+                # Each element's first frame, the place's ink in every frame, the glyphs with ink.
+                firsts, least, most, step, prev, rows, dips = {}, 1.0, 0, 0.0, {}, [], []
+                for at, f in enumerate(frames):
+                    r = f.get("an", {}).get("rect")
+                    ink, glyphs = {}, {}
+                    for p, e, v in elements(f, "an"):
+                        if (p, e) not in ids_before and (p, e) not in firsts:
+                            firsts[(p, e)] = [v.get("label"), round(v["opacity"], 2), round(abs(v["rect"][1] - r[1]), 1) if r else None, times[at]]
+                        ink[p] = ink.get(p, 0) + v["opacity"]
+                        glyphs[p] = glyphs.get(p, 0) + (v["opacity"] > 0.05)
+                        if (p, e) in prev and not v["exiting"]:
+                            step = max(step, abs(v["rect"][1] - prev[(p, e)]["rect"][1]))
+                    if ink:
+                        rows.append(min(ink.values()))
+                        if min(ink.values()) < 0.3:
+                            dips.append([at, round(times[at] - times[0], 1) if times else None, {p: [[e, round(v["opacity"], 2), bool(v["exiting"]), round(v["rect"][1] - r[1], 1) if r else None] for pp, e, v in elements(f, "an") if pp == p] for p, i in ink.items() if i < 0.3}])
+                    most = max([most] + list(glyphs.values()))
+                    prev = {(p, e): v for p, e, v in elements(f, "an")}
+                least = min(rows, default=0)
+                # The longest run of frames in which some place has under 0.2 ink.
+                run, longest = 0, 0
+                for x in rows:
+                    run = run + 1 if x < 0.2 else 0
+                    longest = max(longest, run)
+                rolled_in.append(([v for v in firsts.values() if v[1] >= 0.5 and v[2] is not None and v[2] < 1], len(firsts)))
+                print(f"MEASURE animated-number.{name}: repetition {rep + 1}, frames {len(frames)}, digits that came in {len(firsts)}, least ink a place had {least:.2f}, frames in a row with a place under 0.2 ink {longest}, most glyphs with ink in one place {most}, largest vertical step {step:.2f} pt", flush=True)
+                print(f"MEASURE animated-number.{name}.dips: repetition {rep + 1}, frames where a place has under 0.3 ink, [frame, ms, {{place: [[element, opacity, leaving, offset from the row]]}}] {json.dumps(dips[:40])}", flush=True)
+                # How fast the stream was drawn, and how far apart a place's rolls were drawn (the
+                # time between the first frames of two digits rolling in at the same place). The
+                # queue counts its wait from when the roll before is on screen (T349), so a machine
+                # slow to bring a commit to the screen draws them at least the wait apart.
+                gaps = sorted(b - c for c, b in zip(times, times[1:]) if b <= times[0] + 1000)
+                pace = gaps[len(gaps) // 2] if gaps else None
+                starts = {}
+                for (p, e), v in firsts.items():
+                    starts.setdefault(p, []).append(v[3])
+                apart = [b - c for ts in starts.values() for c, b in zip(sorted(ts), sorted(ts)[1:])]
+                closest = min(apart, default=None)
+                # The longest time the screen stood still inside the stream: from its first frame to
+                # the first frame of the last digit that came in.
+                stream_end = max((v[3] for v in firsts.values()), default=times[-1] if times else 0)
+                inside = [(b - c, round(c - times[0], 1)) for c, b in zip(times, times[1:]) if b <= stream_end]
+                stall, stall_at = max(inside, default=(0.0, None))
+                print(f"MEASURE animated-number.{name}.pace: repetition {rep + 1}, the stream drawn every {pace} ms (median); a place's rolls drawn {closest} ms apart at the closest; the screen stood still {round(stall, 1)} ms at the longest", flush=True)
+                seen = {"repetition": rep + 1, "least ink": round(least, 3), "frames in a row under 0.2": longest, "most glyphs": most, "drawn every ms": pace, "rolls apart ms": closest, "longest stall ms": round(stall, 1)}
+                blank = not rows or least < 0.2 or most > 3
+                if stall > STALL_MS:
+                    # The first frame with a place under 0.2 ink, and its elements there.
+                    first_blank = next(([at, ms, {p: els for p, els in places.items() if sum(x[1] for x in els) < 0.2}] for at, ms, places in dips if any(sum(x[1] for x in els) < 0.2 for els in places.values())), None)
+                    stalled.append((blank, {**seen, "stall at ms": stall_at, "first blank frame [frame, ms, {place: [[element, opacity, leaving, offset from the row]]}]": first_blank}))
+                else:
+                    judged.append((blank, seen))
+            check(f"animated-number.{name}", all(e["label"] == "1,234" and e["after"] == e["before"] and not e["leaving"] for e in ends), ends)
+            check(f"animated-number.{name}.rolls", all(n and not sw for sw, n in rolled_in), [{"came in at rest": sw[:6], "came in": n} for sw, n in rolled_in])
+            if any(b for b, _ in judged):
+                check(f"animated-number.{name}.never-blank", False, [x for b, x in judged if b])
+            elif len(judged) * 2 < STREAM_REPEATS:
+                unjudged(f"animated-number.{name}.never-blank", f"{len(stalled)} of {STREAM_REPEATS} repetitions had the screen stand still over {STALL_MS} ms (a loaded machine): {json.dumps([x for _, x in stalled])[:1500]}")
+            elif not any(b for b, _ in stalled):
+                check(f"animated-number.{name}.never-blank", True, None)
             else:
-                unjudged(f"animated-number.{name}.never-blank", f"the stream was drawn every {pace:.1f} ms (median), or a place's rolls {closest} ms apart, under the queue's wait (a loaded machine): {json.dumps(seen)}")
+                print(f"KNOWN animated-number.{name}.never-blank: T442, a place blank in a repetition where the screen stood still over {STALL_MS} ms (the motion clock across a stalled frame); the others passed: {json.dumps([x for b, x in stalled if b])[:1500]}", flush=True)
             settled_equals_fresh(a, name)
             # Rolling resumes once changes slow down.
             time.sleep(0.5)

@@ -64,6 +64,7 @@ import { isMenuItem, SUBMENU_GAP, SUBMENU_GRACE_MS, SUBMENU_OPEN_MS, APEX_STEP, 
 import { isInside, useAnchorKey, type MenuDrive, type Pt } from "./menu-hold.ts";
 import { useInPreview } from "./preview.tsx";
 import { labelStyle, useMetrics, type ControlSize } from "./scale.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -89,7 +90,7 @@ function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
 
 export interface MenuListProps {
   /** The popup's accessible name. */
-  readonly label: string;
+  readonly label: Text;
   readonly entries: MenuEntry[];
   readonly role: "menu" | "listbox";
   readonly overlay: OverlaySpec;
@@ -126,7 +127,7 @@ export interface MenuListProps {
 // Style.
 //
 
-// frosted-2 over the popup blur, a hairline, radius 12, the soft short shadow (shadow-menu: the
+// The material (bg-material over backdrop-material, T061), a hairline, radius 12, the soft short shadow (shadow-menu: the
 // Shadows entry's candidate C in light), 4 pt above and below the rows.
 const Surface = tiwi.view`
   flex
@@ -135,18 +136,20 @@ const Surface = tiwi.view`
   min-w-40
   rounded-xl
   corner-continuous
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
   dark:border-line-2
   shadow-menu
 `;
 
-// The rows' column, which takes the keys.
+// The rows' column, which takes the keys. The highlighted row shows where they are, so it draws no
+// ring (focus.ts, NO_FOCUS_RING): without the class the renderer's own went around the whole menu.
 const Rows = tiwi.view`
   flex
   flex-col
+  outline-none
 `;
 
 // Rows as tall as a control of the menu's size (MENU_SIZE: regular, 24 pt; a select's list takes
@@ -411,7 +414,7 @@ export const MenuList: FC<MenuListProps> = props => {
     ty.at = now;
     const at = enabled.findIndex((i) => i.value === hi);
     const order = [...enabled.slice(at + (ty.text.length === 1 ? 1 : 0)), ...enabled.slice(0, at + (ty.text.length === 1 ? 1 : 0))];
-    const found = order.find((i) => i.label.toLowerCase().startsWith(ty.text));
+    const found = order.find((i) => String(i.label).toLowerCase().startsWith(ty.text));
     if (found) highlight(found.value);
   };
 

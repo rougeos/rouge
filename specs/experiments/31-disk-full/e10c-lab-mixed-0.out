@@ -1,0 +1,10 @@
+[09:58:09] E10 part c ['0', 'sync', 'msingle', 'mixed']; kernel 7.4.0; btrfs-progs v7.3
+[09:58:10] outer: 8589934592 on /dev/loop1, discard=async; kernel 7.4.0; btrfs-progs v7.3
+[09:58:12] c margin 0.0 MiB, compress=zstd:1,discard=sync -m single: used 1024.0 of 2048.0 MiB; partition free set to 1024.0 MiB (aim 1024.0); image allocated 1029.2 MiB
+[09:58:15] c rounds: ['r0: 142 files, stopped by Input/output error', "r0 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': No space left on device", 'r1: 91 files, stopped by Read-only file system', 'r1 large files: Read-only file system', 'r1 small files: Read-only file system at 0', "r1 syncfs: sync: error syncing '/scratch/e10/mnt-c/home/user': Input/output error", 'r1: READ-ONLY']
+[09:58:15] c after 3 s: read-only True; partition free 0.0 MiB; image allocated 2052.1 MiB; quota usage 2039.3 MiB; kernel lines: 24 ['[  385.018956] critical space allocation error, dev loop2, sector 7572896 op 0x1:(WRITE) flags 0x0 phys_seg 2 prio class 2', '[  385.020598] critical space allocation error, dev loop2, sector 7572640 op 0x1:(WRITE) flags 0x0 phys_seg 2 prio class 2', '[  385.020878] BTRFS warning (device dm-1): bdev /dev/mapper/t452q-c unexpected block io error: 3', '[  385.022514] critical space allocation error, dev loop2, sector 7573152 op 0x1:(WRITE) flags 0x0 phys_seg 2 prio class 2', '[  385.024639] critical space allocation error, dev loop2, sector 7573408 op 0x1:(WRITE) flags 0x0 phys_seg 2 prio class 2', '[  385.026599] critical space allocation error, dev loop2, sector 7573920 op 0x1:(WRITE) flags 0x0 phys_seg 2 prio class 2']
+[09:58:15] c umount rc 0 
+[09:58:16] c probes (64 MiB accepted by write() without fsync, one a round): 1 accepted, 0 missing or different after the remount []
+[09:58:16] c verdict margin 0.0 MiB: 169 files fsynced and remembered, 0 missing or different []; kernel errors 24; read-only during the run True
+[09:58:17] c scrub: Error summary:    no errors found
+[09:58:17] teardown done; loops left: 0, maps left: 0

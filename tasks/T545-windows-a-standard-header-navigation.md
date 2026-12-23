@@ -1,0 +1,164 @@
+---
+id: T545
+title: Windows: a standard header navigation pattern, Settings first
+status: in-progress
+owner: header navigation agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-23T13:28Z
+waiting: the owner
+preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: three windows (compare)
+---
+
+## Goal
+
+The owner, 2026-12-22:
+
+"The settings app is going to need a standard header navigation pattern. Let's have an agent work on that."
+
+Settings has pages that lead to other pages (an area, then a network's details, an app's page, a display). Today nothing in the library says how a window's header shows where you are, how you go back, and what the title does on the way: each app would invent its own.
+
+Wanted: one pattern, in the library, that Settings uses first and any app with pages inside a pane can use after it (Files already has back and forward in its toolbar). Designed with the owner in a design round before anything is verified.
+
+To settle in the round: what the header holds (back alone, back and forward, the parent's name, a path of crumbs, the page's title and where it sits), what the title does when the page changes and when the content scrolls under the header, how it sits with the window's controls and with search, and how one goes back without the pointer (keys, the mouse's back button, a swipe).
+
+For the developer: the fewest pieces to write (a header and a controller hook for where the person is), with the place kept in the app's database so that the window reopens on the same page (D501).
+
+## Thread
+
+- 2026-12-22T17:00Z agent, iteration 1: Four header patterns for a window with pages, over a Settings-like window laid out as T372 (sidebar of areas, content at full height, the header on the line of the window's lights)
+  - Look at: the switch at the top of the compare entry flips A (Back and the title), B (Back and Forward joined, as Files: they walk the places shown), C (a path of crumbs, each a way back) and D (Back names where it goes, the title centered). It opens on Network › Wi‑Fi › Home Network; click down to DNS Servers or an app's Notifications, Command-[ and Command-] go back and forward, a search for "dns" opens a page four levels in. The title cross-fades on a change and the content is the new page at once, with no slide. The second entry shows the four side by side on a long title, scrolled under the header.
+  - your turn: which pattern reads best to you when you are lost, and should Back mean the page that holds this one (A, C, D) or the places you came through (B)?
+- 2026-12-22T17:05Z agent, iteration 2: Two changes, from the coordinator's look at iteration 1: D's long title now slides off center and takes all the room after Back before it is cut (it was cut early with free room on both sides); and a second switch, Where the header starts, puts Back and the title on the content column's edge (the panels' edge) instead of the card's edge
+  - Look at: the compare entry with D and a long title (the second entry shows it, three levels into Wi‑Fi), and flip the second switch on a wide window: at the card's edge the header lines up with nothing below it; on the column it stands over the panels.
+  - your turn: the same question as before (which pattern, and Back as the parent or as the places you came through), and which edge the header starts from.
+- 2026-12-22T19:14Z agent, state: main merged into the branch: the same design, with main's new window colors (the card is darker in dark) and CrossFade's own ellipsis; reopen the preview to see it
+- 2026-12-23T06:37Z owner: Ok, first of all, I don't think that header font/size/position works. Let's start with that. Make sure to have controls in the toolbar to the left of the content so that we can evaluate options, and to have scrolling content inside the panel so that we can see how it looks with blur options.
+- 2026-12-23T06:37Z agent, state: seen
+- 2026-12-23T06:37Z agent, state: working on it: the header's font, size and position first, with controls beside the content to try them, and a page long enough to scroll under the header
+- 2026-12-23T06:42Z agent, state: the panel of controls is written; main changed Rust, so this branch's native module is rebuilding once before I can look at it
+- 2026-12-23T07:19Z agent, iteration 3: The header's title, size and position are yours to set: a panel of controls at the left of the window, and a page long enough to scroll under the header
+  - It opens on what I propose, Toolbar: the title at 16 pt instead of 13, in a 52 pt header instead of 28, so Back has the same 12 pt above, below and beside it. Before, Back was 2 pt from the card's top. The cost: the header is no longer on the line of the window's lights.
+  - Start From has four looks: as it was (13 pt), Toolbar (16), Heading (20, on the panels' edge) and In the Page (26, large at the top of the page, then small in the header once you scroll). Every value under it can be changed: size, weight, height, edge, Back's size.
+  - Under the Header is what scrolls beneath: Blur (to a hard edge), Soft (a blur that weakens to nothing, my pick), Fade (no bar, the page runs out) or Solid, with sliders for the blur and the color over it. The other two entries show the four looks, and these four, side by side and scrolled.
+  - Close the preview and open it again. It may sit waiting for a while: other builds on this Mac are in line before it, though this branch needs none.
+  - your turn: which title (size, and in the header or in the page), and which of the four under the header? The panel shows the numbers if you set your own. Which pattern, A to D, can wait.
+- 2026-12-23T07:21Z agent: Open Preview no longer waits behind other builds for this branch: that is fixed, so it should open in a few seconds. Iteration 3 is unchanged.
+- 2026-12-23T11:22Z owner: This is good. Thank you for all the controls. But before I can make decisions, I asked you to add a button in the toolbar, above the sidebar, so that I can see how this now header component aligns with toolbars. Also add an example of the Messages app since it will be using the same header.
+- 2026-12-23T11:22Z agent, state: seen
+- 2026-12-23T11:22Z agent, state: working on it: a button in the window's toolbar above the sidebar, and Messages with the same header
+- 2026-12-23T11:23Z owner: Also: make sure to use our standard springs that the other agent has been working on for animations.
+- 2026-12-23T11:23Z agent, state: seen
+- 2026-12-23T11:27Z agent, iteration 4: The window now has a button in its toolbar above the sidebar, and the same header is in Messages
+  - You had asked for the button before and I misread it as the settings panel. Sorry for the extra round.
+  - It opens on a new look, On the Toolbar's Line: the 16 pt title and Back are centered exactly on the line of the window's lights and the button. Back has no fill there, because a filled one would sit 2 pt from the card's top.
+  - Iteration 3's look is still there as Below It: with the button beside it, its title sits 12 pt under the toolbar's line. That is why I no longer propose it.
+  - App, at the top of the panel, switches between Settings and Messages and keeps your values. Messages has no Back, so those controls change nothing there. "The looks, scrolled" shows the five looks in both apps.
+  - Two new controls under Header: Toolbar's Line or Its Own Middle, and Back Filled or Back Plain.
+  - Springs: with the title in the page, the small title now comes and goes in the header on the standard Appear spring. A change of title uses our cross-fade, already a 0.25 s spring with no bounce here; it leaves in 0.25 s where the standard says 0.2 s. That belongs to the shared component, so I am passing it to the coordinator.
+  - Close the preview and open it again.
+  - your turn: should the title sit on the toolbar's line, or below it with more room? Then its size, and what is under the header.
+- 2026-12-23T13:18Z owner: - I kind of like the heading option combine d with the Back Names the Parent pattern (D), and with the soft header.
+  - This same option for messages doesn't really work as is. At a minimum, I think we need to center the title for messages too, so that it's farther away from the toolbar.
+  - But more generally, there is a world where we will occasionally need icons inside of this header. In which case we also need a solution for that. But maybe your solution of the floating back button. Let's try adding two buttons to the message conversation, on the right maybe, to see how that would work. It might be a sign that our system doesn't work as-is and that we need to either do away with the content panel look, or that we need to lower the traffic lights and toolbar icons to match the header.
+- 2026-12-23T13:18Z agent, state: seen
+- 2026-12-23T13:18Z agent, state: working on it: Heading with Back naming the parent and the soft header, Messages centered with two buttons on the right, and the two ways out you name (no content panel; the lights and toolbar icons lowered to the header)
+- 2026-12-23T13:18Z owner: Also, I don't understand what the backfilled/back plain option does.
+- 2026-12-23T13:18Z agent, state: seen
+- 2026-12-23T13:20Z agent: Back Filled and Back Plain choose whether the Back button has its gray rounded background, or is only the arrow with nothing behind it until you press it. The names were poor.
+  - In the next iteration it reads Buttons: With Background or Icon Only, and it applies to every button in the header, the two new ones in Messages included. Heading, the one you lean to, has the background.
+- 2026-12-23T13:24Z agent, iteration 5: Your pick is in (Heading, Back naming the parent, Soft), Messages has a centered name and two buttons, and a new Window control tries the two ways out you named
+  - I think you are right that the system does not work as it is. In today's panel, the Messages buttons sit 16 pt lower than New Message, two rows of the same buttons that just miss each other.
+  - Window, near the top of the panel of controls, has three choices. "Three windows" shows them side by side in both apps.
+  - Panel: as it is today.
+  - Lowered: the same panel, with the lights and the toolbar's buttons brought down to the header. They line up, but the sidebar starts 32 pt lower, under an empty band.
+  - No Panel, my pick, and what it opens on: the content reaches the window's edges, and the lights, the toolbar's button, Back, the title and the header's buttons share one line. The sidebar starts 16 pt lower than today.
+  - In Messages, Call and Video Call have the same background as Back and keep their room when the name is long. They are examples and do nothing.
+  - Back Filled / Back Plain is now With Background / Icon Only, for every button in the header.
+  - No Panel would change every window with this layout, Files included. If you choose it, I take that to the coordinator as a decision of its own.
+  - Close the preview and open it again.
+  - your turn: which window, Panel, Lowered or No Panel? And do the two buttons in Messages look right to you?
+
+## Done when
+
+- [x] A short study of how other systems do it, from their public guidelines, with what each gets right and wrong, in the task's log
+- [ ] Options shown to the owner in the focused canvas over a Settings-like window, and the owner's choice recorded in their words
+- [ ] The pattern in the library after the owner says the design is right: component(s), controller hook, keys, checks, kit/docs/changes.md
+- [ ] The Settings design (T372) uses it
+
+## Log
+
+- 2026-12-22T16:47Z started
+- 2026-12-22T16:49Z The study: how other systems show where you are in a window's header, from their published guidelines and their behavior seen from outside (no code or artwork taken)
+  - macOS System Settings: the content's toolbar holds Back and Forward chevrons and the page's title beside them. Command-[ and Command-] walk a history. A page change swaps the content and the title in place; the bar gets a line and a material once content scrolls under it.
+  - Right: the page's title is always on the line of the window's controls.
+  - Wrong for someone lost: the title names only this page, never its parent, and Back follows history, not the hierarchy, so it can jump to an unrelated area. Many details open as sheets instead of pages, so there are two ways in and out.
+  - Finder: Back and Forward joined in the toolbar, then the folder's name as the window's title; Command-[ and Command-], Command-Up for the enclosing folder; the full path only in an optional path bar at the bottom or a Command-click on the title.
+  - Right: one stable place for back and forward, keys every Mac user knows. Wrong: Back is history, and where you are inside the hierarchy is hidden by default.
+  - iOS and iPadOS navigation bars: Back at the start, labeled with the previous page's title (cut to Back when it does not fit), the page's title centered or large, the large title folding into the bar on scroll. The page slides in from the end; a swipe from the start edge goes back, following the finger. No forward; a long press on Back lists the whole stack.
+  - Right: you read where Back goes before you press it, and Back is the hierarchy. Wrong: only the parent is named, deeper levels need the hidden long press, and the slide is an entrance animation.
+  - Windows 11 Settings: a navigation pane at the start, and a path of crumbs as the page's large heading (System > Display > Advanced), each crumb but the last a way back to it; a Back arrow in the title bar; Alt+Left, Backspace and the mouse's back button go back. A long path collapses its first crumbs into an ellipsis.
+  - Right: the whole path is visible and every level is one click away. Wrong: the heading is both a title and a set of links, so it is hard to tell what is pressable; Back sits far from the path and follows history.
+  - GNOME, libadwaita navigation views: the header bar holds a Back button at the start (an icon, its tooltip the previous page's title) and the page's title centered, with a subtitle when needed. Pages push with a slide; Back is Alt+Left, the mouse's back button, a touchpad or touch swipe, and Escape by default. The header gets a shadow only once content scrolls under it.
+  - Right: every way back that people try works, and the header is quiet at rest. Wrong: Escape going back surprises people who press it to cancel, and the parent is named only in a tooltip.
+  - The web and Android: breadcrumbs as a line of links above a page's title (where you are, in the hierarchy); the browser's Back and Forward (history). Android once kept Up (to the parent, in the app's bar) apart from Back (history, the system's).
+  - What it adds: Up and Back are two different questions. For Settings, where the sidebar resets the place, the hierarchy is what a lost person needs.
+  - What I take into the options: Back means the parent here, not history; the parent's name or the path should be readable without a hover; the title changes in place with the library's CrossFade and the content does not slide (no entrance animation); the header is the content's color at rest and blurs what scrolls under it (as the Messages header); the keys are Command-[ and Command-], the mouse's back button and a swipe where the platform gives them; Escape stays Cancel.
+- 2026-12-22T17:00Z preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: a long title, scrolled (compare)
+- 2026-12-22T17:00Z First iteration posted: four patterns in Prototypes/Header navigation on kit/t545-header-navigation (c7ec850e)
+  - Entries: "Header navigation (compare)" (one switch between A, B, C and D) and "Header navigation: a long title, scrolled (compare)".
+  - Looked at off-screen, light and dark, at scale 2; fixed: the long title drew past its box (CrossFade's text did not shrink; one-line fix on the branch, told to the coordinator), crumbs cut to two letters, link rows' hairline running to the panel's edge.
+  - Not possible yet: the mouse's back button and a touchpad swipe (the framework has no event for either).
+- 2026-12-22T17:01Z checked: A short study of how other systems do it, from their public guidelines, with what each gets right and wrong, in the task's log
+- 2026-12-22T17:05Z Iteration 2 posted (8th commit on the branch, see git log): D's centered title slides off center before it is cut (flex only: the renderer has no grid and no flex basis, so a transparent stand-in as wide as Back balances it); a second switch puts the header on the content column's edge or the card's. The coordinator's rulings: CrossFade truncation is T547 (the fix stays on this branch for the round), mouse back and swipe T548, scroll position T549, a Button's label holding a CrossFade only if the owner leans to D.
+- 2026-12-22T17:05Z Correction to the last entry: iteration 2 is commit 46a5bb8a on kit/t545-header-navigation.
+- 2026-12-22T17:16Z T547 (CrossFade truncation) carries the fix in the library on kit/t547-crossfade-truncate (7b82176a): the box, its layer and its text shrink by default. When it lands, this branch drops its copy of the change and className="shrink" at its next merge of main.
+- 2026-12-22T19:14Z Merged main (ff9a07f1), then 2b?: dropped the branch's copy of CrossFade's truncation (landed as dd4a38a6, T547) and className="shrink"; the header's bg-frosted-1, removed by T061, is now bg-window-content/80 as the Messages header's. Both entries render off-screen, light and dark, with the long titles cut by an ellipsis.
+- 2026-12-22T19:14Z Correction to the last entry: the commit after the merge is 32d03127 ("2b?" was a slip).
+- 2026-12-23T06:38Z The owner on iteration 2 (2026-12-23), in their words:
+  - "Ok, first of all, I don't think that header font/size/position works. Let's start with that."
+  - "Make sure to have controls in the toolbar to the left of the content so that we can evaluate options, and to have scrolling content inside the panel so that we can see how it looks with blur options."
+  - Next: merge main, then one entry with a panel of controls beside the window (title size, weight, position, header height, blur) over a page long enough to scroll. Which pattern (A to D) waits until the header itself is right.
+- 2026-12-23T07:19Z preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: the looks, scrolled (compare); Header navigation: under the header (compare)
+- 2026-12-23T07:19Z Iteration 3 posted (73841f9a, main merged in 63f5f765): a panel of controls beside the window, four looks to start from, four ways to treat what scrolls under the header, and long pages with colored icons to judge the blur.
+  - Proposed: 16 pt semibold, a 52 pt header, Back at 28 pt, Soft (16 pt blur under 70% of the card's color).
+  - Looked at off-screen at scale 2: the panel's entry in light (an earlier build of it) and dark, the looks in light and dark, the materials in light and dark, and patterns B, C and D and the title in the page at rest in light. Type check clean. Not tried: the controls, scrolling and the title's change to small in a live window.
+  - Fixed from the pictures: a hard line at the soft blur's lower edge; the window's gray smudging into the header at the card's edges (a backdrop blur takes in what is outside its own box); the large title blurred at rest.
+  - Waited: 28 minutes for one native build (21 of them compiling, since the renderer's pin moved), and then renders that needed no build queued behind other agents' builds, because build-mac takes the shared lock before it looks whether a module can be reused. Open Preview goes the same way.
+- 2026-12-23T07:21Z Took the coordinator's fix of the build lock from main (d3866e918, here 5d403151): a picture through snapshot-mac took 2.4 s with eight jobs on the lock. The preview goes through the same check; it was not opened here.
+- 2026-12-23T11:22Z The owner on iteration 3 (2026-12-23), in their words:
+  - "This is good. Thank you for all the controls. But before I can make decisions, I asked you to add a button in the toolbar, above the sidebar, so that I can see how this now header component aligns with toolbars."
+  - "Also add an example of the Messages app since it will be using the same header."
+  - I had read "controls in the toolbar to the left of the content" as the panel of settings; it meant a control in the window's own toolbar. Settled: the header is one component that Messages uses too.
+- 2026-12-23T11:24Z The owner, 2026-12-23 11:23Z, in their words: "Also: make sure to use our standard springs that the other agent has been working on for animations."
+  - That is the motion standard, T291 and D229 (kit/docs/motion.md).
+- 2026-12-23T11:27Z Iteration 4 posted (commit d97b1081e): a toolbar button above the sidebar, the same header in Messages, the header's motion on the standard springs.
+  - New proposed look: 16 pt title on the toolbar's line in a 40 pt header, Back with no fill. In the rendered tree the toolbar's button, Back and the title all center on y = 26.
+  - Messages prototype: one optional prop, headerLook. Without it, its four canvas entries render byte for byte as before, light and dark.
+  - Checked: tsc clean; the three entries rendered light and dark with no failure, and the pictures looked at, but for "under the header" in dark and the first two looks in dark.
+  - Not checked: anything in a live window (scrolling, the springs in motion, clicks, keys). No test suite was run.
+  - CrossFade is not on the motion standard yet: it leaves in 0.25 s, not 0.2 s, and its animated box has a bounce of 0.15 (the header does not use that box). Passed to the coordinator.
+- 2026-12-23T11:27Z The dark pictures the last entry left out ("under the header", and the first two looks) are now looked at too: nothing to fix.
+- 2026-12-23T11:28Z Correction: the off-screen picture of "the looks, scrolled" is cut at about 1,100 pt, so Heading and In the Page had not been looked at in light when iteration 4 was posted.
+  - Rendered on their own and looked at since: nothing to fix. From its code, the preview scrolls a tall entry, so all five looks can be reached there.
+- 2026-12-23T11:31Z The canvas fix for panning a zoomed page (T674) taken from main, commit 57ffd9f81, on the coordinator's word: four files of kit/apps/canvas/src, now the same as main's. Type check clean.
+  - No preview window was open to take it by hot reload; the next Open Preview starts with it.
+  - Before each iteration from now on: check whether main has a newer kit/apps/canvas/src, and take it the same way.
+- 2026-12-23T13:18Z The owner on iteration 4, 2026-12-23 13:18Z, in their words:
+  - "I kind of like the heading option combine d with the Back Names the Parent pattern (D), and with the soft header."
+  - "This same option for messages doesn't really work as is. At a minimum, I think we need to center the title for messages too, so that it's farther away from the toolbar."
+  - "But more generally, there is a world where we will occasionally need icons inside of this header. In which case we also need a solution for that. But maybe your solution of the floating back button. Let's try adding two buttons to the message conversation, on the right maybe, to see how that would work. It might be a sign that our system doesn't work as-is and that we need to either do away with the content panel look, or that we need to lower the traffic lights and toolbar icons to match the header."
+  - Leaning, not settled: Heading (20 pt), pattern D, Soft. Asked for: Messages' title centered, two buttons at the right of its header, and the window itself put in question.
+- 2026-12-23T13:20Z The owner, 13:18Z: "Also, I don't understand what the backfilled/back plain option does." Answered in the thread; the control is renamed in the next iteration.
+- 2026-12-23T13:24Z preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: three windows (compare)
+- 2026-12-23T13:24Z Iteration 5 posted (commit 5cab869e8): Heading with pattern D and Soft, a Window control with three shapes (Panel, Lowered, No Panel), Messages with a centered name and two buttons at its end.
+  - Measured in No Panel at 60 pt: the lights, New Message, the name and both buttons center on one line (y = 34 in the rendered tree). In Panel the two rows are 16 pt apart.
+  - The preview's entries are now two: "Header navigation (compare)" and "Header navigation: three windows (compare)". The looks and the under-the-header entries are gone; the panel still has every choice they showed.
+  - Found and fixed before posting: a long name in Messages ran over the two buttons.
+  - Library, previews only: WindowFrame takes barPreview, and chromePreview has a "no-card" value. Six window and toolbar entries and the four ordinary Messages entries render byte for byte as before, light and dark.
+  - Checked: tsc clean; both entries rendered light and dark and looked at, in both apps, with a long title in each.
+  - Not checked: anything in a live window. No test suite was run.
+- 2026-12-23T13:28Z Two gaps in the library, each to get its own task once the design is settled (coordinator, 2026-12-23):
+  - A Button's label cannot hold a CrossFade: with pattern D, the parent's name on Back changes at once while the title fades.
+  - There is no blur that weakens toward an edge: Soft is 15 stacked backdrop blurs, fine to judge the look and not to ship.
+  - If the owner picks No Panel, the coordinator brings it as a decision for every window.

@@ -1,38 +1,78 @@
 #!/usr/bin/env node
 // Run, develop and bundle a React app on the framework.
 //
-//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [-- backend flags]
+//   kit-react start [--bundle dist/app.mjs] [--size WxH] [--title-bar shown|hidden] [--interface | --worker | --single] [--windowless] [--from-bus] [--open PATH ...] [--new-instance] [-- backend flags | --files PATH...]
 //   kit-react dev   [--entry src/main.tsx] [--css src/app.css] [--size WxH] [--title-bar shown|hidden]
 //   kit-react build [--entry src/main.tsx] [--out dist/app.mjs] [--css src/app.css]
 //   kit-react start --app DIR ...   start the app installed in DIR (its package.json), from anywhere
+//   kit-react create FOLDER --id ID --name NAME
+//                   a new app in FOLDER, copied from the template app (node/create.mjs,
+//                   docs/making-an-app.md)
 //   kit-react shell-piece --name NAME --installed DIR [--bundle dist/app.mjs] [--launcher PATH]
 //                         [--order N] [--reserves] [--out FILE]
 //                   the compositor's declaration of this app as a piece of the desktop
 //                   (node/piece.mjs); written to FILE, or to standard output
+//   kit-react service-files --installed DIR [--bundle dist/app.mjs] [--launcher PATH] --out DIR
+//                   the app's desktop entry, its bus service file and its user unit
+//                   (node/service-files.mjs), written under the --out folder
+//   kit-react package --framework FILE --arch x86_64|aarch64 --out DIR
+//                   the folder this app's Flatpak is made from (node/package.mjs), built,
+//                   checked against its declaration and written in the new folder DIR
 //
 // The app's JavaScript runs in a worker thread by default (D76); --interface runs it on the
 // interface thread instead, an option that works on Linux (launch.mjs, docs/threads.md). --single (Linux only): one JavaScript context; needs the native module built against the
 // patched renderer (patches/rune/README.md). Backend flags after `--` are passed through
-// unchanged and are for diagnostics only. --title-bar hidden opens the window without its title
-// bar, the app drawing its own (docs/protocol.md, "The window's title bar").
+// unchanged and are for diagnostics only. An app states its window's first size and its title bar
+// in its package.json (kit.size, kit.titleBar); --size and --title-bar override them, for
+// development (--title-bar hidden: the window without its title bar, the app drawing its own,
+// docs/protocol.md, "The window's title bar"). --windowless starts
+// an app that runs without a window (kit.runsWithoutWindow) with none: it opens one when it
+// wants (docs/app-structure.md, "An app that runs without a window"). An app with an id is one
+// process (Linux): a start while it runs hands it its launch (show the app, or --open these files
+// or folders, repeatable) and ends; --new-instance, for tests and development only, starts a
+// process of its own that owns nothing (docs/app-structure.md, "Launches").
+// --files, the last of a start's own flags: every argument after it is a path to open, none
+// included (a desktop entry's %F; open-paths.mjs).
 const [cmd, ...argv] = process.argv.slice(2);
-const dd = argv.indexOf("--");
-const backendArgs = dd >= 0 ? argv.slice(dd + 1) : [];
-const own = dd >= 0 ? argv.slice(0, dd) : argv;
-const opt = (k, d) => { const i = own.indexOf(k); return i >= 0 ? own[i + 1] : d; };
-const flag = (k) => own.includes(k);
+// Read once, with the one table of options that take a value (open-paths.mjs, readArgs): a value
+// is never read as an option.
+const { readArgs } = await import("./open-paths.mjs");
+const { items, end, files, backendArgs } = readArgs(argv);
+const own = argv.slice(0, end);
+const opt = (k, d) => { const it = items.find((x) => x.name === k); return it ? it.value : d; };
+const flag = (k) => items.some((x) => x.name === k);
+
+// A start that cannot begin (no such folder, a bundle that cannot be read, an invalid
+// declaration) ends with one line and a failing code (T384).
+const startFailed = (e) => {
+  process.stderr.write(`kit-react ${cmd}: ${e.message}\n`);
+  process.exit(1);
+};
 
 switch (cmd) {
   case "start": {
     // An installed app is started from its own folder, where its declaration is.
-    if (opt("--app")) process.chdir(opt("--app"));
     const { launch } = await import("./launch.mjs");
-    await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
+    const { absoluteStart, openPaths } = await import("./open-paths.mjs");
+    try {
+      // Against the folder the start was made in, before --app's: the bus's paths, nothing folded.
+      const open = openPaths(own, process.cwd(), files);
+      // Made absolute once, here, for a start of the app again (launch.mjs, keptArenas).
+      process.argv = [...process.argv.slice(0, 3), ...absoluteStart(argv, process.cwd())];
+      if (opt("--app")) process.chdir(opt("--app"));
+      await launch({ bundle: opt("--bundle", "dist/app.mjs"), size: opt("--size"), titleBar: opt("--title-bar"), windowless: flag("--windowless"), fromBus: flag("--from-bus"), open, newInstance: flag("--new-instance"), thread: flag("--interface") ? "interface" : flag("--worker") ? "worker" : flag("--single") ? "single" : undefined, backendArgs });
+    } catch (e) {
+      startFailed(e);
+    }
     break;
   }
   case "dev": {
     const { launch } = await import("./launch.mjs");
-    await launch({ dev: opt("--entry", "src/main.tsx"), css: opt("--css", "src/app.css"), size: opt("--size"), titleBar: opt("--title-bar"), backendArgs });
+    try {
+      await launch({ dev: opt("--entry", "src/main.tsx"), css: opt("--css", "src/app.css"), size: opt("--size"), titleBar: opt("--title-bar"), backendArgs });
+    } catch (e) {
+      startFailed(e);
+    }
     break;
   }
   case "build": {
@@ -40,6 +80,21 @@ switch (cmd) {
     // An invalid declaration fails the build, not the start.
     (await import("./declaration.mjs")).readDeclaration();
     await bundle({ entry: opt("--entry", "src/main.tsx"), outfile: opt("--out", "dist/app.mjs"), css: opt("--css", "src/app.css") });
+    break;
+  }
+  case "create": {
+    const { createApp, APPS } = await import("./create.mjs");
+    const { dirname } = await import("node:path");
+    const folder = own[0] && !own[0].startsWith("--") ? own[0] : undefined;
+    try {
+      const dir = createApp({ folder, id: opt("--id"), name: opt("--name") });
+      // A folder of apps/ is a package of the root's workspace: in the lock once installed.
+      const install = dirname(dir) === APPS ? "npm install at the repository's root (adds it to the lock); then in" : "In";
+      process.stdout.write(`Created ${opt("--name")} (${opt("--id")}) in ${folder}. ${install} that folder: npm run build, then npm start; npm run dev for hot reload (kit/docs/making-an-app.md).\n`);
+    } catch (e) {
+      process.stderr.write(`kit-react create: ${e.message}\n`);
+      process.exit(1);
+    }
     break;
   }
   case "shell-piece": {
@@ -55,7 +110,29 @@ switch (cmd) {
     else process.stdout.write(text);
     break;
   }
+  case "service-files": {
+    const { writeServiceFiles } = await import("./service-files.mjs");
+    try {
+      const written = writeServiceFiles(process.cwd(), opt("--out"), { installed: opt("--installed"), bundle: opt("--bundle"), launcher: opt("--launcher") });
+      process.stdout.write(written.join("\n") + "\n");
+    } catch (e) {
+      process.stderr.write(`kit-react service-files: ${e.message}\n`);
+      process.exit(1);
+    }
+    break;
+  }
+  case "package": {
+    const { packageApp } = await import("./package.mjs");
+    try {
+      const id = await packageApp({ dir: process.cwd(), out: opt("--out"), framework: opt("--framework"), arch: opt("--arch") });
+      process.stdout.write(`${opt("--out")}: the package of ${id} for ${opt("--arch")}\n`);
+    } catch (e) {
+      process.stderr.write(`kit-react package: ${e.message}\n`);
+      process.exit(1);
+    }
+    break;
+  }
   default:
-    process.stderr.write("usage: kit-react start|dev|build|shell-piece [options] (see the top of this file)\n");
+    process.stderr.write("usage: kit-react start|dev|build|create|shell-piece|service-files|package [options] (see the top of this file)\n");
     process.exit(2);
 }

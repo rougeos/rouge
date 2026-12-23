@@ -6,19 +6,28 @@
 // the panel's (the owner, 2026-12-21: "the full expanded state could be on hover, and it would
 // hide the part that's in the bar"); the panel shrinks back into it when the pointer has left. A
 // new track's artwork flips and its text comes in with a blur fade.
-import { useRef, useState, type FC } from "react";
+//
+// In the bar's middle as one system (T194, `center`): the item stays in the bar while a system
+// change's overlay shows under it, but the panel does not come out then (the owner, 2026-12-22:
+// "expanding now playing should be exclusive with the overlay"); the pointer asking for it is
+// told, the panel can be held out, and it shows what it is given in place of the position. With
+// the title and the artist cross-fading on their own (NowPlayingTextChangeContext, `separate`),
+// the item takes a new text's width on the cross-fade's spring, and stays centered as it does
+// (the owner, 2026-12-22: "The layout change on text change is still instant. I said I wanted it
+// animated.").
+import { useContext, useEffect, useRef, useState, type FC } from "react";
 import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Pressable } from "@rouge-kit/components";
 import { NowPlayingArtwork } from "./nowPlayingArtwork.tsx";
 import { NOW_PLAYING_START_PAD, NowPlayingExpanded, nowPlayingPanelBox } from "./nowPlayingExpanded.tsx";
 import { nowPlayingFades, nowPlayingGrown } from "./nowPlayingGrowth.tsx";
-import { NowPlayingFade } from "./nowPlayingFade.tsx";
+import { NowPlayingAway } from "./nowPlayingAway.tsx";
 import { NowPlayingLevel } from "./nowPlayingLevel.tsx";
-import { NowPlayingMover } from "./nowPlayingMover.tsx";
-import { NowPlayingTitle } from "./nowPlayingTitle.tsx";
+import { NowPlayingTextChangeContext, NowPlayingTitle } from "./nowPlayingTitle.tsx";
 import { useNowPlayingHover } from "./useNowPlayingHover.ts";
 import type { NowPlayingGrow, NowPlayingState, NowPlayingTrack } from "./nowPlaying.ts";
+import type { NowPlayingInCenter } from "./bar-center.ts";
 import { strings } from "./strings.ts";
 
 //
@@ -59,6 +68,8 @@ interface NowPlayingIndicatorProps {
   readonly change?: { readonly from: NowPlayingTrack; readonly at: number };
   /** A picture of the panel coming out or going back, at a share of it. */
   readonly hold?: { readonly at: number; readonly isReturning: boolean };
+  /** As a part of the bar's middle with the system overlays (T194); absent, as T313 left it. */
+  readonly center?: NowPlayingInCenter;
   readonly testID: string;
   readonly onPrevious: () => void;
   readonly onPlayPause: () => void;
@@ -80,13 +91,22 @@ const Gap = tiwi.view`
   absolute
 `;
 
-// The middle of the bar, where the item is centered.
+// The middle of the bar, where the item is centered. What it holds takes a new size, and its place
+// in the middle, on the cross-fade's own spring (`animated`: what is inside follows the curve of
+// the box it is in), or at once (`instant`, as T313 left it).
 const Middle = tiwi.view`
   absolute
   flex
   flex-row
   items-center
   justify-center
+
+  ${{
+    resize: {
+      animated: `motion-resize`,
+      instant: ``,
+    },
+  }}
 `;
 
 // The item's place: it comes and goes with a blur fade; while the panel is out it is grown into
@@ -101,6 +121,20 @@ const Place = tiwi.view`
     enter: {
       fade: `enter-fade`,
       none: ``,
+    },
+  }}
+`;
+
+// The level's place after the title: with the item taking a new width on the spring, it moves on
+// that spring itself (a box beside one that grows does not follow it on its own: the frames of
+// 2026-12-22 show the artist's place jumping where it had no curve of its own).
+const LevelPlace = tiwi.view`
+  flex
+
+  ${{
+    resize: {
+      animated: `motion-resize`,
+      instant: ``,
     },
   }}
 `;
@@ -122,14 +156,23 @@ const Item = tiwi(Pressable)`
 //
 
 export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
-  const { state, track, elapsed, screenWidth, isAnimated, rate, grow, change, hold, testID, onPrevious, onPlayPause, onNext } = props;
-  const { isHovered, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow);
+  const { state, track, elapsed, screenWidth, isAnimated, rate, grow, change, hold, center, testID, onPrevious, onPlayPause, onNext } = props;
+  const isBlocked = center?.isPanelBlocked ?? false;
+  const { isHovered, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow, isBlocked, center?.isPanelHeld ?? false);
   const isPlaying = state === "playing";
   const isShown = state !== "none";
   // Whether nothing was playing at some point: from then on the item enters with its fade.
   const [hasBeenHidden, setBeenHidden] = useState(!isShown);
   if (!isShown && !hasBeenHidden) setBeenHidden(true);
-  const isExpanded = isShown && (hold ? !hold.isReturning : isHovered);
+  const isExpanded = isShown && !isBlocked && (hold ? !hold.isReturning : isHovered);
+  const resize = useContext(NowPlayingTextChangeContext) === "separate" ? "animated" : "instant";
+
+  // As one system: whether the panel is asked for (it comes out only when nothing blocks it).
+  const onPanelWanted = center?.onPanelWanted;
+  const isWanted = isShown && isHovered;
+  useEffect(() => {
+    onPanelWanted?.(isWanted);
+  }, [isWanted]);
   const label = isPlaying ? S.playing(track.title, track.artist) : S.paused(track.title, track.artist);
 
   // The item's size, read as the pointer comes over it while it is at rest: the panel grows from
@@ -154,10 +197,6 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   // back in as the panel's content fades on the way back (when, the grow says).
   const p = hold ? nowPlayingGrown(hold, grow) : isGrown && isShown ? 1 : 0;
   const shown = hold ? nowPlayingFades(hold, grow).item : isItemShown ? 1 : 0;
-  const moveStyle = {
-    off: [(to.x + to.w / 2 - (from.x + from.w / 2)) * p, (to.y + to.h / 2 - (from.y + from.h / 2)) * p],
-    scale: 1 + (to.w / from.w - 1) * p,
-  };
 
   return (
     <Layer role="none" testID={testID}>
@@ -171,6 +210,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
           isShown={isExpanded}
           hold={hold}
           screenWidth={screenWidth}
+          footer={center?.panelFooter}
           testID={`${testID}-expanded`}
           onHoverChange={onPanelHover}
           onPrevious={onPrevious}
@@ -181,18 +221,18 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
       {isExpanded && !hold ? (
         <Gap role="none" style={{ abs: [to.x, 0], w: to.w, h: to.y + 1 }} onHoverChange={onGapHover} />
       ) : null}
-      <Middle role="none" style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: BAR }}>
+      <Middle role="none" $resize={resize} style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: BAR }}>
         {isShown ? (
-          <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} onHoverChange={onPlaceHover}>
-            <NowPlayingMover grow={grow} isMoving={isMoving} style={moveStyle}>
-              <NowPlayingFade isMoving={isMoving} shown={shown} time={isItemShown ? grow.closing.in : grow.opening.out} blur={grow.hasBlur ? AWAY_BLUR : 0}>
-                <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
-                  <NowPlayingArtwork track={track} size={16} flip={change} />
-                  <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} />
+          <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} testID={`${testID}-place`} onHoverChange={onPlaceHover}>
+            <NowPlayingAway grow={grow} isMoving={isMoving} from={from} to={to} grown={p} shown={shown} blur={grow.hasBlur ? AWAY_BLUR : 0}>
+              <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
+                <NowPlayingArtwork track={track} size={16} flip={change} />
+                <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} testID={`${testID}-text`} />
+                <LevelPlace role="none" $resize={resize} testID={`${testID}-level`}>
                   <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />
-                </Item>
-              </NowPlayingFade>
-            </NowPlayingMover>
+                </LevelPlace>
+              </Item>
+            </NowPlayingAway>
           </Place>
         ) : null}
       </Middle>

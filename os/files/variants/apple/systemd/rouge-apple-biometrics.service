@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# /usr/lib/systemd/system/rouge-apple-biometrics.service
+#
+# Root-only Apple Silicon Touch ID Varlink service (com.rougeos.Biometrics),
+# modeled directly on os/services/example/units/rouge-example.service
+# (os/docs/service.md). Socket-activated by rouge-apple-biometrics.socket;
+# stopped before suspend so no pre-sleep capture or cache survives sleep.
+[Unit]
+Description=Rouge Apple Silicon Biometrics Service (com.rougeos.Biometrics)
+Requires=rouge-apple-biometrics.socket
+After=rouge-apple-fwextract.service rouge-apple-biometrics.socket
+Conflicts=sleep.target
+Before=sleep.target
+
+[Service]
+ExecStart=/usr/libexec/rouge/variants/apple/biometrics
+# Dedicated system user with fixed UID/GID 851 (os/files/services/users).
+User=rouge-apple-biometrics
+Group=rouge-apple-biometrics
+UMask=0077
+# Zero Linux capabilities (paired with rouge-apple-7.4.0-rev2 / T470).
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# Read-only filesystem, no home directories, private /tmp.
+# PrivateDevices=yes is omitted because this service accesses /dev/sep-bio;
+# DevicePolicy=closed restricts device access strictly to /dev/sep-bio.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=/dev/sep-bio rw
+# No network, no other IPC, no keyrings of others.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# Kernel knobs, modules, logs, control groups, clock, host name.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Only processes in /proc. Not ProtectProc=invisible: rouge-peer reads the
+# caller's /proc/PID/cgroup, which ProtectProc=invisible hides.
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+# Bounds: 1 accept thread + 1 signal watcher + 1 capture worker + 16 serving
+# threads (Slots::new(8, 8)) = 19 threads.
+MemoryMax=64M
+TasksMax=24
+TimeoutStopSec=12s
+Restart=on-failure
+RestartSec=1

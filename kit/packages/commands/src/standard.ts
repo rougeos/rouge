@@ -1,26 +1,32 @@
 // The commands every app has, which a menu names by role (menu.ts): undo and redo, the clipboard,
 // select all, and the app's and the window's own. Their shortcuts are each platform's
 // conventions (docs/commands.md, "Platforms"); an app spreads STANDARD_SHORTCUTS into its table.
+import { t } from "@rouge-kit/intl";
 import { command } from "./command.ts";
 
 //
 // Constants.
 //
 
-export const Undo = command("edit.undo", { title: "Undo" });
-export const Redo = command("edit.redo", { title: "Redo" });
-export const Cut = command("edit.cut", { title: "Cut" });
-export const Copy = command("edit.copy", { title: "Copy" });
-export const Paste = command("edit.paste", { title: "Paste" });
-export const SelectAll = command("edit.select-all", { title: "Select All" });
-export const Settings = command("app.settings", { title: "Settings…" });
-export const Hide = command("app.hide", { title: "Hide" });
-export const Quit = command("app.quit", { title: "Quit" });
-export const CloseWindow = command("window.close", { title: "Close Window" });
-export const Minimize = command("window.minimize", { title: "Minimize" });
-export const Zoom = command("window.zoom", { title: "Zoom" });
+export const Undo = command("edit.undo", { title: t`Undo` });
+export const Redo = command("edit.redo", { title: t`Redo` });
+export const Cut = command("edit.cut", { title: t`Cut` });
+export const Copy = command("edit.copy", { title: t`Copy` });
+export const Paste = command("edit.paste", { title: t`Paste` });
+export const SelectAll = command("edit.selectAll", { title: t`Select All` });
+export const Settings = command("app.settings", { title: t`Settings…` });
+export const Hide = command("app.hide", { title: t`Hide` });
+export const Quit = command("app.quit", { title: t`Quit` });
+export const CloseWindow = command("window.close", { title: t`Close Window` });
+export const Minimize = command("window.minimize", { title: t`Minimize` });
+export const Zoom = command("window.zoom", { title: t`Zoom` });
+/** Shows the selected file in a `<QuickLook>`, or dismisses it: handled by the app, in its list's
+ *  scope. */
+export const ShowQuickLook = command("file.quickLook", { title: t`Quick Look` });
+/** Dismisses the panel: handled by `<QuickLook>` itself while it is shown. */
+export const CloseQuickLook = command("file.closeQuickLook", { title: t`Close Quick Look` });
 
-export const STANDARD_COMMANDS = [Undo, Redo, Cut, Copy, Paste, SelectAll, Settings, Hide, Quit, CloseWindow, Minimize, Zoom] as const;
+export const STANDARD_COMMANDS = [Undo, Redo, Cut, Copy, Paste, SelectAll, Settings, Hide, Quit, CloseWindow, Minimize, Zoom, ShowQuickLook, CloseQuickLook] as const;
 
 /** Each platform's own: macOS's from its guidelines (D63), the others' from Windows and the
  *  Linux desktops, which agree on these. */
@@ -30,7 +36,7 @@ export const STANDARD_SHORTCUTS = {
   "edit.cut": "Mod+X",
   "edit.copy": "Mod+C",
   "edit.paste": "Mod+V",
-  "edit.select-all": "Mod+A",
+  "edit.selectAll": "Mod+A",
   "app.settings": { mac: "Mod+,", default: "none" },
   "app.hide": { mac: "Mod+H", default: "none" },
   // Elsewhere than macOS, Alt+F4 closes the window through the window manager, not the app.
@@ -38,6 +44,9 @@ export const STANDARD_SHORTCUTS = {
   "window.close": "Mod+W",
   "window.minimize": { mac: "Mod+M", default: "none" },
   "window.zoom": "none",
+  // Once a press: held, it would show and dismiss the panel at each repetition.
+  "file.quickLook": { key: "Space", modifiers: [], doesRepeat: false },
+  "file.closeQuickLook": "Escape",
 } as const;
 
 /** Windows' Redo, which Linux apps accept too. */

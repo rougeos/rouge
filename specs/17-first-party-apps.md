@@ -1,13 +1,15 @@
 # 17. The first-party apps
 
-The apps of our own that the operating system starts with, built on the app framework (`13-app-framework.md`). None is started: the owner will start an apps coordinator "once the UI framework is a little more fleshed out". This file is the list that coordinator begins from (D92), and it tells the framework's work what it is building toward.
+The apps we ship use the [app framework](13-app-framework.md). This list (D92) sets out what they need from the framework. The apps coordinator keeps the [working plan](apps-plan.md) and tracks the order of work in T118.
 
-## Decided (D92, owner, 2026-12-17)
+## Decided (D92 and later additions)
 
 | App | What the owner asked for | Also decided elsewhere |
 | --- | --- | --- |
-| Files | "File explorer. Quick look. Preview, etc." | Nothing hidden (D90); a folder opens instantly (D91); `16-files-app.md`. Quick Look and Preview: D168, tasks T102, T103. |
-| Settings | Settings, with an accounts section: "An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another)." | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
+| Files | "File explorer. Quick look. Preview, etc." | Nothing hidden (D90); a folder opens instantly (D91); `16-files-app.md`. [Files ships Quick Look and the native Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T650, T659). Preview is a separate app (D168, T103). |
+| Preview | The built-in viewer for images and PDFs (D168, T103). | [Viewing first](../decisions/D510-preview-starts-with-viewing.md), with zoom, fit and PDF page navigation. Declare Preview as a [read-only viewer](../decisions/D239-a-file-given-to-an-app.md) for documents opened from Files and through Open. Share rendering with Quick Look. Offer it as the default for supported formats, respecting the person’s choice. Editing is deferred. |
+| Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | Added on 2026-12-22 (T461). The screens and timing relative to sign-in remain open (Q502). |
+| Settings | “An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another).” Settings also includes a comprehensive battery and power panel (T498, T607) and [storage management](#storage-in-settings) (T802). | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
 | Web browser | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Built on the framework's Chromium web view, for this OS, macOS and Windows (D69). |
 | Mail and Calendar | "With an adapter model so that we can then support many providers, including IMAP/JMAP, iCloud, Gmail, etc." | |
 | Messages | "With an adapter model so that we can have multiple backends (WhatsApp, iMessage, etc)." | One-time codes from the messaging app are offered for autofill (D148). |
@@ -15,23 +17,62 @@ The apps of our own that the operating system starts with, built on the app fram
 | Notes | "Same: ability to have multiple libraries with different adapters." | |
 | Video player | "Video player for local files. Inspired by INAA." | Media and DRM in the browser are a separate matter (D145). |
 | Passwords manager | "Simple passwords manager. With agent transparent access." | Our own password manager and an autofill API (D148). |
+| Task Manager (working title) | A task manager, added by the owner on 2026-12-22 (T464). | [Ship with the desktop](../decisions/D523-task-manager-delivery.md) and read CPU and memory use for this account’s running apps directly. Broader visibility and actions are open (Q503). The existing Tasks app is the project board. |
+| Terminal | Only development images may offer a system terminal. In the product, Terminal opens into development sandboxes. | Planned with the developer experience ([D502](../decisions/D502-terminal-and-development-images.md)). libghostty and built-in multiplexing like Rex are candidates (Q150). A shortcut to a new terminal is under consideration with Kit (T507, T742). |
+| Bootable USB tool | An app built with Kit to prepare a bootable USB drive for someone trying the system. | [D511](../decisions/D511-bootable-usb-app.md), T745. This can follow launch. OS supplies the image. |
+| Agent manager | Reuse the reference app’s usage reporting. Plan for automatic switching between subscriptions as a limit approaches, selected system actions through MCP and background tasks. | [D512](../decisions/D512-agent-manager-scope.md), T746–T748. Provider support, permissions and the scope of automatic switching are open. |
+| Screen capture | Capture a window with its shadow (D161, T065). | Review scrolling capture, extracting text from a region and redaction when work begins. The exact feature set remains open (Q158). |
 | App store | Added by the owner on 2026-12-18: "Other app to add to the list: app store." | Apps are Flatpaks (D21) and the catalog includes all of Flathub (D124); the app model (`03-app-model.md`), its permissions and updates are the OS coordinator's, and the store is the app that shows them. |
 
 Across the apps:
 
 - **Adapters.** The apps that hold data from outside services reach them through adapters, so that providers and backends can be added.
+- **Reactive data (D41, D209).** Most apps read saved state through live SQLite queries in controller hooks. Apps outside JavaScript need comparable schema and migration tooling. [Spec 10](10-reactive-data.md) separates current support from proposals.
+- **Resume the user's work ([D501](../decisions/D501-restoring-work-in-apps.md)).** Design each app for reopening with the same windows, layout and unfinished work. Derive progress from facts already saved. [Spec 10](10-reactive-data.md#reopening-with-work-intact) gives examples and checks.
+- **Sidebar scrolling.** In every app, sidebar contents fade at the top and bottom edges of the scrolling area (owner, 2026-12-22, T298). Kit's shared `Sidebar` is responsible for the effect. Files uses it for Favorites.
 - **One architecture, ideally.** "Ideally we re-use a single arch for a lot of these apps": libraries, adapters and sync designed once (Q209).
 - **Accounts once, in Settings.** An account added in Settings populates the apps that can use it.
 - **Our own services.** "We will offer our own services for email/calendar/files/notes sync, with a self-hosted server option" (with D149, D150).
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
 
-## How they are built and delivered (D203, owner, 2026-12-21)
+## Image size in Preview
 
-- They live in this repository, in a top-level `apps` folder.
-- Settings, Files and the desktop's own pieces ship in the OS image ("OS + Settings + DE to be shipped with the desktop"; "Files yes"); every other app here except the store is installed from the store as a Flatpak, on one shared framework Flatpak.
-- They are written in TSX for now, with Node in the image, and move to Rust later: "let's keep things TSX for now, with Node in the image. We'll move things to Rust later when we've built confidence."
-- Not decided: the app store (Q212). "Store I'm not sure. [...] I'm just unsure about tying store updates to OS updates. Could we make some flatpaks non removable maybe? (Just hidable in the UI, like on iOS), so that users can't get stuck." Then, correcting the base system's reading: "For flatpaks: I don't think we should ship them as part of OS updates. What I meant is more that some could ship with the base installer. (So that they can be installed as a post-install step)" (the owner, 2026-12-21, as relayed by the base system's coordinator).
+At Actual Size (100%), [one image pixel occupies one screen point](../decisions/D522-preview-image-scale.md). On a 2× display, an 864 × 540 image therefore occupies 864 × 540 points. The display scale affects the pixels needed to draw the image. It does not halve the layout.
+
+Size a new image window around the picture where it fits. Center a small picture without stretching it at the window minimum. Fit an oversized picture in proportion within the available space. Keep the zoom command available independently of the initial fit.
+
+The second document and initial PDF window remain open in Q512. A restored window uses its saved placement under D501.
+
+## Installing and updating apps
+
+[The Store’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signed Store. First-launch permission questions still apply. Store removal keeps saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).
+
+Settings shows the service’s automatic app updates switch. Updates are on by default and include the Store itself. If a new version has been staged while the app is running, show that it will be used the next time the app starts. The later [seamless restart](../decisions/D170-seamless-app-updates.md) is separate.
+
+## Storage in Settings
+
+**Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
+
+**Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files. Show other users’ totals only where authorized. Do not expose their filenames. T805 asks who can see individual account totals (Q520).
+
+OS T803 covers measurements. On the trial image the outer volume reported 969 GB used out of 976 GB with 3 GB of files. The system had already allocated space to the account. Show disk capacity, the account’s free space and possible growth separately. Do not present space allocated to an account as bytes of files. Count shared runtimes once on their own line. Leave unknown usage unattributed. A reclaimable estimate is part of used space, so keep it separate from the capacity bar. Cleanup actions remain open.
+
+**Proposed accounting (T803, T831).** Show the program’s estimated installed size separately from the space the account uses for its data. The system image and the account can each carry a copy. Identify a copy by its location and full Flatpak reference, and show which one starts. Count the data shared by all copies of an app once, by app ID.
+
+Use a category total only when that measurement is complete. A complete total can stand alone if the service cannot break it down. For example, 70 MB of app data might include 30 MB for installed apps, 25 MB kept after removal and 15 MB that could not be matched. If the list of programs is incomplete, the 25 MB may still belong to installed apps. In that case show 40 MB unmatched and leave the retained amount unknown. The total stays 70 MB.
+
+## Account packages and protocol adapters (D500, owner, 2026-12-21)
+
+Apple and Google each have a provider package, with multiple accounts per provider wherever possible. Our own future adapters use the signed-in system account without adding another account. Mail communicates with reusable OS protocol adapters according to the configured accounts. [D500](../decisions/D500-account-providers-and-protocol-adapters.md) records the direction. The [adapter proposal](19-adapters.md) also covers Messages, Calendar, Notes, Photos, cloud storage in Files and potentially Music. Shared protocols ship as signed Flatpaks with an offline copy in the image ([D503](../decisions/D503-offline-protocol-adapters.md)).
+
+## How they are built and delivered (D203 and D402)
+
+- Each first-party app has its own folder under `apps/` at the repository root. The owner confirmed the layout and distribution in T118.
+- On Rouge, most apps ship individually as signed Flatpaks from our own source, in Flatpak's native format as plain files on Cloudflare ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)). Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
+- First-party releases carry two signatures for key rotation. The source's format is settled ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)); OS T245 builds it. Use local signed repositories in the same format until it publishes.
+- Files, Settings and the desktop's own pieces ship directly in the OS image. JavaScript and TSX can shorten iteration. The owner named Files and the store as candidates for a later Rust rewrite to avoid shipping Node outside Flatpak. This leaves store packaging and the timing of any rewrite open ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
+- For core Flatpaks, [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md) sets the direction. An offline copy ships in the image. An account can receive a newer version from the registry between OS releases. T288 covers how to select the newer copy and whether the store can use this arrangement.
 
 ## Not decided (the owner's words)
 
@@ -41,8 +82,8 @@ Across the apps:
 ## Open
 
 - **Q207:** music.
-- **Q208:** which settings of an app live in Settings and which in the app; the accounts section.
+- **Q208** covers which preferences belong in Settings or in the app. See the [proposal for account providers and their pages](18-settings.md).
 - **Q209:** the shared architecture for apps with libraries and adapters, and its relation to the reactive data model (`10-reactive-data.md`).
 - **Q210:** "agent transparent access" to the passwords manager: what it means and what guards it.
-- **Q212:** the app store: one of the Flatpaks shipped with the installer and installed after the OS, updating on its own, and how a person is kept from being stuck without it.
+- **Q212:** can the store ship as a signed Flatpak with the permissions it needs, update independently and remain available to every account? See Q176 and T288.
 - To confirm: the video player meant by "INAA"; which other apps go to other platforms; which adapters for closed services are possible at all.

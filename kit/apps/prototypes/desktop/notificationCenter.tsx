@@ -12,7 +12,7 @@
 //   the owner's choice of 2026-12-21: no cards or boxes, always in the dark treatment (as the
 //   bar), each notice separated from the next by space and type, not by a box; `noticeLook`
 //   says whether each notice keeps its app's tile or sits under its app's name.
-// It is drawn on the popup material (frosted-2 over the popup blur, a hairline, the menu
+// It is drawn on the popup material (bg-material over backdrop-material, a hairline, the menu
 // shadow), and appears and goes without motion. A group of two or more notices from one app shows
 // the newest, with a button for the others; its header clears the group. Clear All clears
 // everything. Nothing in it changes on hover except a row's controls (its close control and its
@@ -102,24 +102,24 @@ const Panel = tiwi(Row)`
     design: {
       side: `
         w-[384px]
-        bg-frosted-2
-        backdrop-blur-popup
+        bg-material
+        backdrop-material
         border-hairline
         border-line-1
         shadow-menu
       `,
       middle: `
         w-[744px]
-        bg-frosted-2
-        backdrop-blur-popup
+        bg-material
+        backdrop-material
         border-hairline
         border-line-1
         shadow-menu
       `,
       controls: `
         w-[384px]
-        bg-frosted-2
-        backdrop-blur-popup
+        bg-material
+        backdrop-material
         border-hairline
         border-line-1
         shadow-menu

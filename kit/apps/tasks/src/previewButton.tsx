@@ -6,7 +6,7 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Row } from "@rouge-kit/components";
 import type { Previewer } from "./preview.ts";
-import { strings } from "./strings.ts";
+import { plural, t, Tr, type Text } from "@rouge-kit/intl";
 import { useTaskPreview } from "./useTaskPreview.ts";
 
 //
@@ -57,30 +57,35 @@ export const PreviewButton: FC<PreviewButtonProps> = props => {
     return null;
   }
   const isBusy = isOpening || status.state === "building" || status.state === "starting";
-  const line = (() => {
+  const line = ((): Text => {
     if (error !== undefined) {
-      return strings.previewFailed(error);
+      return t`Could not open: ${error}`;
     }
     if (!canOpen && status.state === "closed") {
-      return strings.canvasCannotPreview;
+      return t`The canvas does not open previews: open the app with dev/open-mac.`;
     }
     switch (status.state) {
       case "building": {
         const left = Math.ceil((status.since + status.estimate - now.getTime() / 1000) / 60);
-        return left >= 1 ? strings.previewBuilding(left) : strings.previewBuildingLate;
+        return left >= 1
+          ? t`Building the branch's native module, about ${plural(left, { one: "# minute", other: "# minutes" })} left`
+          : t`Building the branch's native module, a little longer than expected`;
       }
       case "starting":
-        return strings.previewStarting;
+        return t`Opening…`;
       case "open":
-        return strings.previewOpen;
+        return t`Open in a window of its own, in the Dock`;
       case "failed":
-        return strings.previewFailed(status.reason);
+        return t`Could not open: ${status.reason}`;
       case "ready":
-        return target.kind === "page" ? strings.pageOpens(status.host, target.name) : "";
+        return target.kind === "page" ? t`Opens “${target.name}” on ${status.host}` : "";
       case "missing":
-        return target.kind === "page" ? strings.pageMissing(target.name) : "";
-      default:
-        return target.kind === "canvas" ? strings.previewOpens(target.branch, target.entries) : "";
+        return target.kind === "page" ? t`The address of “${target.name}” is not on this machine` : "";
+      default: {
+        if (target.kind !== "canvas") return "";
+        const entries = target.entries.join(", ");
+        return t`Opens ${entries} from ${target.branch}, in a window of its own`;
+      }
     }
   })();
   const isProblem = error !== undefined || status.state === "failed" || status.state === "missing";
@@ -88,7 +93,7 @@ export const PreviewButton: FC<PreviewButtonProps> = props => {
   return (
     <Layout role="group" testID={testID}>
       <Button isDisabled={!canOpen || isBusy} testID={`${testID}-open`} onPress={open}>
-        {target.kind === "page" ? strings.openPage : strings.openPreview}
+        {target.kind === "page" ? <Tr>Open Page</Tr> : <Tr>Open Preview</Tr>}
       </Button>
       <Line role="status" $tone={isProblem ? "problem" : "quiet"} testID={`${testID}-line`}>{line}</Line>
     </Layout>

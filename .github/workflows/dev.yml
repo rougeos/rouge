@@ -31,6 +31,10 @@ on:
       arch: {type: string, required: true}
       # The manifest digest the lab job pushed as rouge-lab:SHA (main only).
       lab-digest: {type: string, required: false, default: ''}
+      # The version of the run's commit (D194, task T325; base.yml's plan
+      # job): the label seal-image sets here (aarch64, and the rehearsal's
+      # x86_64 stand-in); the lab job's image carries it on x86_64.
+      version: {type: string, required: true}
 
 permissions:
   contents: read
@@ -69,6 +73,7 @@ jobs:
     env:
       ARCH: ${{ inputs.arch }}
       SHA: ${{ github.sha }}
+      VERSION: ${{ inputs.version }}
       ZSTD_LEVEL: 12
       RELEASE_FILE: ${{ inputs.arch == 'x86_64' }}
     steps:
@@ -77,8 +82,7 @@ jobs:
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
         CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
-        os/tools/ci-apt-update
-        sudo apt-get install -y -q btrfs-progs dosfstools fsverity skopeo zstd
+        os/tools/ci-apt-install btrfs-progs dosfstools fsverity skopeo zstd
         mkdir -p out disk
         echo "publish=$PUBLISH arch=$ARCH commit=$SHA" | tee out/mode.txt
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -107,7 +111,7 @@ jobs:
         rm -rf in
         os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
         t0=$(date +%s)
-        sudo SEAL_OUT=out/seal os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-dev:sealed "$RUNNER_TEMP/keys" > out/seal.log 2>&1 \
+        sudo SEAL_VERSION="$VERSION" SEAL_OUT=out/seal os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-dev:sealed "$RUNNER_TEMP/keys" > out/seal.log 2>&1 \
           || { tail -40 out/seal.log; exit 1; }
         echo "seal_minutes=$(( ($(date +%s) - t0 + 30) / 60 ))" | tee -a out/timing.txt
         if [ "$ARCH" = x86_64 ]; then
@@ -122,7 +126,7 @@ jobs:
       if: env.ARCH == 'aarch64' && env.PUBLISH != 'true'
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys2" > /dev/null
-        sudo SEAL_OUT=out/seal2 os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-dev:sealed2 "$RUNNER_TEMP/keys2" > out/seal2.log 2>&1 \
+        sudo SEAL_VERSION="$VERSION" SEAL_OUT=out/seal2 os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-dev:sealed2 "$RUNNER_TEMP/keys2" > out/seal2.log 2>&1 \
           || { tail -40 out/seal2.log; exit 1; }
         sudo rm -rf "$RUNNER_TEMP/keys2"
         for t in sealed sealed2; do
@@ -259,7 +263,7 @@ jobs:
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-        command -v zstd > /dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q zstd; }
+        command -v zstd > /dev/null || os/tools/ci-apt-install zstd
         mkdir -p out release
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
@@ -314,8 +318,7 @@ jobs:
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
-        os/tools/ci-apt-update
-        sudo apt-get install -y -q qemu-system-arm qemu-efi-aarch64 zstd
+        os/tools/ci-apt-install qemu-system-arm qemu-efi-aarch64 zstd
         mkdir -p out
         if [ -e /dev/kvm ]; then
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -339,7 +342,7 @@ jobs:
       run: |
         python3 -I os/tests/dev-start.py out/disk.raw out \
           --accel "$ACCEL" --follow ghcr.io/rougeos/rouge-dev:latest \
-          --digest-file disk/rouge-dev-aarch64.digest | tee out/dev-start.txt
+          --digest-file disk/rouge-dev-aarch64.digest --version "${{ inputs.version }}" | tee out/dev-start.txt
     - name: Record time
       if: always()
       run: |

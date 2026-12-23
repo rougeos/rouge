@@ -20,8 +20,8 @@ below it; the three controls are the accent, each a step darker, and grey when i
 has ink; a corner mask is painted; its shadows, asked exactly as the compositor asks them for a
 window (`test_shadow`: the compositor's own size for the radius and the scale, not a copy of it
 here), are all accepted, active and inactive, light and dark, at our frame's radius and a kit
-app's, with no "could not paint" (T329: the active one reaches 104 points in light, and a limit
-of 48 had refused it on the image); a shadow asked larger is painted dark under the box; our
+app's, with no "could not paint" (T329: the active one reached 104 points in light then, and a
+limit of 48 had refused it on the image; 59 points in both appearances since T155); a shadow asked larger is painted dark under the box; our
 cursors (T312): over nothing the pointer is the set's arrow, its tip (the hot spot) at the
 pointer, black inside with its white edge (the compositor's built-in arrow is the other way
 round), and a cursor shown by name is painted. Its resident
@@ -29,9 +29,10 @@ size is reported with the C library's defaults and with MALLOC_MMAP_THRESHOLD_ s
 memory decision).
 
 The compositor's binary: KIT_COMPOSITOR, or target/compositor/rouge-compositor (the kit workflow's
-`compositor (arm64)` job builds it on runs that touch the painter, and the behaviour job puts it
+`compositor (arm64)` job builds it with every run of kit's jobs, and the behaviour job puts it
 there). Without one, the part prints an UNJUDGED line (listed in the run's summary, never a
-pass), except on main, where the workflow always builds it and a missing one is a FAIL.
+pass), except where the workflow leaves `required` beside it (every arm64 job, T437): there a
+missing one is a FAIL.
 
 Linux:
 
@@ -157,7 +158,7 @@ def start(scale, work, name, shell, extra_env=None):
     log = open(log_path, "w")
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{SIZE[0] * scale}x{SIZE[1] * scale}", "--scale", str(scale), "--renderer", "pixman",
-         "--socket", name, "--control", "--no-shell-folders", "--shell", shell],
+         "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none", "--shell", shell],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     return comp, log, log_path, os.path.join(rt, name + ".control")
 
@@ -392,14 +393,14 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
               and comp.poll() is None,
               {"asked": asked, "inside the arrow": inside(), "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:][:2]})
 
-        # Asked large enough for the token's reach (2 × (104 + 18) + 1 points, within the piece's
+        # Asked large enough for the token's reach (2 × (59 + 18) + 1 points, within the piece's
         # bound at both scales), the shadow is painted: dark under the window's box.
         before = len(lines("could not paint"))
         ask(ctl, {"cmd": "test_piece_clear"})
-        side, sx, sy = 2 * (104 + 18) + 1, 230, -60
+        side, sx, sy = 2 * (59 + 18) + 1, 230, -60
         shown = show(ctl, (4, 18 << 1, side, side, "", sx, sy, False))
         # The column under the box's middle, from its bottom edge down: the darkest of it.
-        column = [(sx + side // 2, y) for y in range(sy + side - 104, min(SIZE[1], sy + side - 104 + 64), 4)]
+        column = [(sx + side // 2, y) for y in range(sy + side - 59, min(SIZE[1], sy + side - 59 + 64), 4)]
 
         def shadowed():
             rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
@@ -466,13 +467,13 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
 def main():
     if not os.access(COMPOSITOR, os.X_OK):
         where = os.path.relpath(COMPOSITOR, KIT)
-        # On main the workflow always builds it and leaves `required` beside it: missing is a
-        # failure there. Elsewhere UNJUDGED, which the run's summary lists and never counts as a
-        # pass.
+        # The workflow leaves `required` beside it on arm64, where it always builds it (T437):
+        # missing is a failure there. Elsewhere UNJUDGED, which the run's summary lists and never
+        # counts as a pass.
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
-            check("painter.compositor", False, f"no compositor at {where}, and this run must have one (main)")
+            check("painter.compositor", False, f"no compositor at {where}, and this run must have one (arm64 in the workflow)")
             return len(failures)
-        print(f"UNJUDGED painter: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the workflow's compositor job builds it on main and on runs that touch the painter, or with `ci painter`)")
+        print(f"UNJUDGED painter: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)")
         return 0
     work = tempfile.mkdtemp(prefix="kit-painter-")
     try:

@@ -7,10 +7,12 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "./icon.tsx";
+import { useOnMaterial } from "./material-context.ts";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
 import { useControlled } from "./useControlled.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -19,7 +21,7 @@ import { useControlled } from "./useControlled.ts";
 export interface SegmentOption<V extends string> {
   readonly value: V;
   /** The text, or the accessible name of an icon segment. */
-  readonly label: string;
+  readonly label: Text;
   readonly icon?: IconData;
   /** Show only the icon (the label names it). */
   readonly isIconOnly?: boolean;
@@ -29,7 +31,7 @@ export interface SegmentOption<V extends string> {
 }
 
 export interface SegmentedControlProps<V extends string> {
-  readonly label: string;
+  readonly label: Text;
   readonly options: SegmentOption<V>[];
   readonly value?: V;
   readonly defaultValue?: V;
@@ -83,6 +85,12 @@ const SegTrack = tiwi.view`
 
   ${{
     equal: `flex-1`,
+    // On a window's material (material-context.ts; T185): in dark the track is a button there
+    // (button.tsx), its selected segment raised on it; in light today's track.
+    material: `
+      dark:bg-material-control
+      dark:shadow-material-control
+    `,
   }}
 `;
 
@@ -117,6 +125,16 @@ const Segment = tiwi.view`
       selected:inactive:text-tertiary
     `,
     off: `text-tertiary`,
+    // On a window's material (T185): the selected segment white in light, white 20% over the
+    // track in dark, with the material's shadow in place of shadow-xs and its dark ring.
+    material: `
+      selected:bg-material-segment
+      selected:active:bg-material-segment
+      selected:shadow-material-control
+      dark:selected:bg-material-segment
+      dark:selected:active:bg-material-segment
+      dark:selected:shadow-material-control
+    `,
   }}
 `;
 
@@ -133,11 +151,21 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
   const [selected, setSelected] = useControlled<V | undefined>(value, defaultValue, onChange as (v: V | undefined) => void);
   const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
+  const isOnMaterial = useOnMaterial();
 
   // A group is not one control: what a parent gives a pressable reaches none of its segments.
   return (
     <SegBox>
-      <SegTrack style={{ h: m.height, radius: m.radius }} $equal={hasEqualSegments} role="radiogroup" aria-label={label} focusGroup disabled={isDisabled} testID={testID}>
+      <SegTrack
+        style={{ h: m.height, radius: m.radius }}
+        $equal={hasEqualSegments}
+        $material={isOnMaterial}
+        role="radiogroup"
+        aria-label={label}
+        focusGroup
+        disabled={isDisabled}
+        testID={testID}
+      >
         <PressableContext.Provider value={undefined}>
           {options.map((o) => (
             <SegmentItem key={o.value} option={o} isSelected={selected === o.value} isDisabled={isDisabled || o.isDisabled} isOff={!isDisabled && !!o.isDisabled} hasEqualSegments={hasEqualSegments} size={size} force={forceOptionState?.[o.value]} testID={testID && `${testID}-${o.value}`} onPick={() => setSelected(o.value)} />
@@ -153,9 +181,10 @@ function SegmentItem<V extends string>(props: SegmentItemProps<V>) {
   const isInToolbar = useInToolbar();
   const host = usePressable({ label: option.label, role: "radio", isDisabled, forceState: force, onPress: onPick, testID });
   const m = useMetrics(size);
+  const isOnMaterial = useOnMaterial();
 
   return (
-    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} {...host} aria-checked={isSelected} aria-selected={isSelected}>
+    <Segment style={{ ...controlStyle(m), h: undefined, radius: m.radius - 2 }} $equal={hasEqualSegments} $dim={isInToolbar} $off={isOff} $material={isOnMaterial} {...host} aria-checked={isSelected} aria-selected={isSelected}>
       {option.icon ? <Icon icon={option.icon} size={m.icon} /> : undefined}
       {option.isIconOnly && option.icon ? undefined : <Label style={labelStyle(m)}>{option.label}</Label>}
     </Segment>

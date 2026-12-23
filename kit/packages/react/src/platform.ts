@@ -14,7 +14,7 @@
 //   5. queueMicrotask, setTimeout and performance.now (React's scheduler needs nothing else).
 import { createRequire } from "node:module";
 import { writeSync, watch } from "node:fs";
-import { isMainThread } from "node:worker_threads";
+import { isMainThread, workerData } from "node:worker_threads";
 import { addonPath } from "../node/addon.mjs"; // shared with the launcher
 
 export { addonPath };
@@ -23,6 +23,21 @@ export const isBun = typeof (globalThis as any).Bun !== "undefined";
 export const inWorker = !isMainThread;
 export const runtimeName = isBun ? "bun" : "node";
 
+/** A file the native module opened: closed by `close`, or when the object is collected. */
+export interface NativeOpenedFile {
+  /** -1 once `close` was called. */
+  readonly fd: number;
+  readonly facts: { dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint };
+  close(): Promise<void>;
+}
+
+/** Decoded pixels held in the native module until released or collected. */
+export interface HeldPixels {
+  /** Their number; 0 once released. */
+  readonly id: number;
+  release(): void;
+}
+
 export interface NativeHost {
   run(title: string, width: number, height: number, args: string[]): void;
   runOnThread(title: string, width: number, height: number, args: string[]): void;
@@ -30,6 +45,10 @@ export interface NativeHost {
   apply(batch: string): number;
   request(json: string): string;
   quit(): void;
+  /** The app has finished what it does on `closing` (closing.ts; absent from older modules). */
+  closingDone?(): void;
+  /** Marks a descriptor close-on-exec; false when it is not open (absent from older modules). */
+  closeOnExec?(fd: number): boolean;
   /** The app has reached the backend's `ping` numbered `seq` (absent from older modules). */
   pong?(seq: number): void;
   /** The backend's wall clock in milliseconds (absent from older modules). */
@@ -38,20 +57,83 @@ export interface NativeHost {
   putBytes?(id: number, data: Uint8Array): void;
   /** No element uses the bytes under `id` any more. */
   dropBytes?(id: number): void;
+  /** Copies decoded pixels, checked, for an image element or a record to name; or why they are
+   *  refused (decodedImage.ts; absent from older modules). */
+  putPixels?(width: number, height: number, rgba: Uint8Array): HeldPixels | "corrupt" | "tooLarge";
   /** Renders a tree's batch off screen (docs/pictures.md; absent from older modules). */
   renderPicture?(spec: string, batch: string): Promise<{ width: number; height: number; pixels: Uint8Array }>;
   /** The desktop's painter (docs/painter.md; Linux, absent from older modules): serve a set, each
    *  event as JSON to `onEvent`; name another set; answer a piece with a batch and two numbers in
    *  points, or with the reason it cannot be painted. */
-  painterServe?(set: string, onEvent: (json: string) => void): void;
+  painterServe?(set: string, onEvent: (json: string) => void, display?: number): void;
   painterSet?(set: string): void;
   painterAnswer?(serial: number, batch: string | undefined, a: number, b: number, reason: string | undefined): void;
+  /** Renames an entry of an open directory only if its new name is free (`@rouge-kit/fs`; absent
+   *  from older modules). `errno` is the system's own number, positive. */
+  renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
+    | { kind: "renamed" | "exists" | "missing" | "unsupported" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Moves an entry of an open directory to another only if its name is free there (`@rouge-kit/fs`;
+   *  absent from older modules). `errno` is the system's own number, positive. */
+  moveWithoutReplacing?(fromDirectory: number, from: Uint8Array, toDirectory: number, to: Uint8Array): Promise<
+    | { kind: "moved" | "exists" | "missing" | "otherVolume" | "intoItself" | "unsupported" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Opens an entry of an open directory for reading only if it is a regular file (`@rouge-kit/fs`;
+   *  absent from older modules). */
+  openRegularFile?(directory: number, name: Uint8Array): Promise<
+    | NativeOpenedFile
+    | { kind: "notRegular" | "missing" | "invalidName" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
+   *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
+  devAutocorrectStandIn?(on: boolean): void;
 }
 
 export function loadHost(): NativeHost {
   const g = globalThis as any;
   if (!g.__kitHost) g.__kitHost = createRequire(import.meta.url)(addonPath());
   return g.__kitHost;
+}
+
+/**
+ * Whether this process was started with no window (`kit-react start --windowless`), for an app
+ * that runs without one (docs/app-structure.md, "An app that runs without a window"): its first
+ * tree then renders no `<Window>`, until something asks for one. False for every other start.
+ */
+export function isWindowlessStart(): boolean {
+  return process.env.KIT_WINDOWLESS === "1";
+}
+
+/**
+ * The descriptor of the compositor's feed to the shell's pieces (docs/shell-surfaces.md, "The
+ * compositor's feed"), for an app that declares `readsShellFeed`; undefined otherwise, and
+ * wherever there is no feed (another compositor, macOS, the canvas). The launcher takes it from
+ * the environment in the main thread, marks it close-on-exec and removes the variable, so that no
+ * child holds or names it; the app gets the number here, from the worker's start data or, where
+ * the app runs in the main thread, from the launcher directly. Read it once, and keep what is
+ * opened on it for the life of the process.
+ */
+export function shellFeed(): number | undefined {
+  const given = isMainThread ? (globalThis as any).__kitShellFeed : (workerData as { shellFeed?: unknown } | null)?.shellFeed;
+  return typeof given === "number" ? given : undefined;
+}
+
+/**
+ * The descriptor of the display connection the shell handed a piece that draws nothing (the
+ * painter, `hasSurfaces: false`), as the launcher took it, once: the caller owns it from here on,
+ * and a second call gets undefined. Undefined elsewhere (the renderer takes its own connection
+ * from the environment), and from an older launcher.
+ */
+export function takeShellDisplay(): number | undefined {
+  const g = globalThis as any;
+  const given = g.__kitShellDisplay;
+  g.__kitShellDisplay = undefined;
+  return typeof given === "number" ? given : undefined;
 }
 
 /** Synchronous log to stderr (safe in a worker whose parent thread is blocked drawing). */

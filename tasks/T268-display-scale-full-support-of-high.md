@@ -1,11 +1,11 @@
 ---
 id: T268
 title: Display scale: full support of high-density displays, the options for the owner to choose from
-status: in-progress
+status: done
 owner: display scale agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T04:13Z
+updated: 2026-12-22T00:15Z
 ---
 
 ## Goal
@@ -155,3 +155,10 @@ Lean: 1
   - Recorded as D208 (draft with the display scale agent); the compositor's two modes become a task after fullscreen.
 - 2026-12-21T04:13Z D208 landed on main (signed): the scales, the default and the X11 switch decided; exact against drawn-at-2-and-shrunk left open, with T292 for the compositor's switch.
   - The coordinator corrected two sentences of the draft before landing: it is not known whether the owner had seen the examples before answering, and which pixels 'this kind of pixels' means was not said (two readings given).
+- 2026-12-22T00:15Z done
+
+## Result
+
+Closed after the board review of 2026-12-22: each item checked against main.
+The options, the pictures and the owner's answers are on main. The decisions are D205 and D208.
+Exact drawing against drawing at 2x and shrinking is still open. The owner compares both on the image, which T292 built.

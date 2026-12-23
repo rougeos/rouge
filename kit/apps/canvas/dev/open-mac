@@ -33,7 +33,11 @@ while (( $# )); do
     *) [[ -d $1 ]] || mdie "not a folder: $1"; folders+=("$(cd "$1" && pwd)"); shift ;;
   esac
 done
-(( ${#folders[@]} )) || folders=("$KIT")
+# By default the framework's entries, and those of the repository's apps (apps/, beside kit/).
+if (( ! ${#folders[@]} )); then
+  folders=("$KIT")
+  [[ -d $KIT/../apps ]] && folders+=("$(cd "$KIT/../apps" && pwd)")
+fi
 
 pidfile=$MAC_RUN/canvas.pid
 if [[ -f $pidfile ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
@@ -62,7 +66,7 @@ export KIT_INSPECT=$MAC_RUN/inspect.sock KIT_TITLE=Canvas
 # python3 kit/tests/bench/switches-report.py build/kit-mac/switches.jsonl. The main checkout's
 # canvas only: the recorder writes inside the checkout it runs from.
 [[ -n $MAC_KEY ]] || export KIT_CANVAS_SWITCH_LOG=$KIT_MAC_BUILD/switches.jsonl
-(( ${#KIT_INSPECT} < 100 )) || mdie "the inspect socket's path is too long for macOS: $KIT_INSPECT"
+sockets_fit "$KIT_INSPECT" || mdie "the inspect socket's path is too long for macOS: $KIT_INSPECT"
 rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer"
 
 log=$MAC_LOG

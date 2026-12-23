@@ -8,7 +8,7 @@
 #   system installation's overrides, which our Flatpak applies to the
 #   users' installations (D108). What every app may reach of the files
 #   (decisions D24 and D26, specs/03-app-model.md section 5): ~/user,
-#   read-write, and its own data folder, apps/<id>/data, which Flatpak adds
+#   read-write, and its own folders in apps/<id>, which Flatpak adds
 #   itself; nothing else. `--nofilesystem=host:reset` drops every
 #   filesystem entry of the layers below it (the app's own metadata): home,
 #   host, the xdg-* names, ~ paths and absolute paths alike. Cancelling
@@ -22,7 +22,9 @@
 #   only reaches the default system installation, where nothing is ever
 #   installed.
 # - A user service that adds any of those remotes the user's installation
-#   lacks, when their session starts (enabled by rouge/presets.bst).
+#   lacks, when their session starts (enabled by rouge/presets.bst). Our own
+#   sources, which carry no key, are added and kept checked by it too
+#   (T245, os/docs/app-delivery.md).
 kind: manual
 
 sources:
@@ -62,5 +64,8 @@ config:
   - install -Dm644 global-override "%{install-root}%{datadir}/rouge/flatpak/overrides/global"
   - install -Dm644 rouge-flatpak.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-flatpak.conf"
   - install -Dm644 /flathub%{sysconfdir}/flatpak/remotes.d/flathub.flatpakrepo "%{install-root}%{datadir}/rouge/flatpak/remotes/flathub.flatpakrepo"
+  # Our own sources, described with no key (D406): none yet, as they have no
+  # address. The folder is there for the tests, which stand in for it.
+  - install -d "%{install-root}%{datadir}/rouge/flatpak/sources"
   - install -Dm755 rouge-flatpak-remotes "%{install-root}%{libexecdir}/rouge/flatpak-remotes"
   - install -Dm644 -t "%{install-root}%{userunitdir}" rouge-flatpak-remotes.service

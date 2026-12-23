@@ -10,8 +10,13 @@
 //
 // --reserves: the app's shell surface keeps space from windows (ShellSurface's isSpaceReserved),
 // written as `reserves = yes`. The compositor then holds the session's READY=1 until that space
-// counts, so that the session's first windows are placed above it (T351): it cannot tell from the
-// surface's first commit, which carries no reserved space until the app has laid it out.
+// counts, so that the session's first windows are placed above it (T351). The surface's declared
+// thickness puts that space in its first commit (T390); without `reserves = yes` the compositor
+// would not wait for the piece to start at all.
+//
+// From the declaration, not from a flag: `kit.readsShellFeed` writes `feed = yes`, and the
+// compositor hands that piece its feed to the shell's pieces (the focused window; T431). The
+// command is always an argv launch (no shell), which a piece that gets the feed must be.
 //
 // The command it writes is `<launcher> start --app <installed> --bundle <installed>/<bundle>`.
 // The compositor splits a command on blanks and runs it with no shell, so every path must be
@@ -50,6 +55,8 @@ export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", lau
     `command = ${launcher} start --app ${installedNoSlash} --bundle ${bundlePath}`,
     `order = ${o}`,
     ...(reserves ? ["reserves = yes"] : []),
+    ...(decl.readsShellFeed ? ["feed = yes"] : []),
+    ...(decl.readsShellFeed && decl.takesSystemKeys ? ["keys = system"] : []),
     "",
   ].join("\n");
 }

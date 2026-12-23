@@ -21,8 +21,11 @@
 // Commands (T094; kit/docs/commands.md): what the window can do is declared once in commands.ts,
 // with its shortcuts and its menus; this window registers a handler for each command it can do
 // (FilesCommands), and its keys, the desktop's menu bar, the toolbar's buttons and the table's
-// context menu run them through the window's registry.
-import { CommandWindow, useCommand, useCommandHandler, useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
+// context menu run them through the window's registry. The sidebar and the table are two panels,
+// each a focus scope (D220): the table's Select All (Edit > Select All, or the key while the table
+// has the focus) selects every row; with the sidebar's focus, nothing claims it and the item is
+// drawn disabled.
+import { CommandScope, CommandWindow, SelectAll, useCommand, useCommandHandler, useCommandRegistry, type CommandRegistry } from "@rouge-kit/commands";
 import { useLiveQuery } from "@rouge-kit/live-query";
 import { useFakeDb, useNow } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -176,6 +179,11 @@ interface FilesCommandsProps {
   readonly onPlace: (place: FilesPlace) => void;
 }
 
+interface FilesTableCommandsProps {
+  readonly hasRows: boolean;
+  readonly onSelectAll: () => void;
+}
+
 interface NavigationProps {
   readonly testID: string;
 }
@@ -256,14 +264,14 @@ const Body = tiwi.view`
   min-h-0
 `;
 
-// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx).
+// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx). No room
+// above the sidebar: it starts on the content card's top line, where its scroll fade begins (T539).
 const SidePane = tiwi.view`
   flex
   flex-col
   w-[200px]
   shrink-0
   h-full
-  pt-1
 
   ${{
     layout: {
@@ -300,6 +308,13 @@ const FilesCommands: FC<FilesCommandsProps> = props => {
   useCommandHandler(GoToPlace, (to) => onPlace(to.place));
   // The only view built: checked, and choosing it changes nothing.
   useCommandHandler(AsList, () => {}, { isChecked: true });
+  return null;
+};
+
+/** What the table's panel can do: Select All selects every row it shows. */
+const FilesTableCommands: FC<FilesTableCommandsProps> = props => {
+  const { hasRows, onSelectAll } = props;
+  useCommandHandler(SelectAll, onSelectAll, { isEnabled: hasRows });
   return null;
 };
 
@@ -354,10 +369,9 @@ export const Files: FC<FilesProps> = props => {
 
   const columns = useMemo<TableColumn<FileItem>[]>(() => [
     { id: "name", title: strings.name, value: (f) => f.name, isSortable: true, icon: iconFor },
-    // The columns beside the name in a lighter ink (owner, T191).
-    { id: "modified", title: strings.dateModified, value: (f) => formatDate(f.modified, now), width: 190, isSortable: true, tone: "secondary" },
-    { id: "size", title: strings.size, value: (f) => formatSize(f.size), width: 84, isNumeric: true, isSortable: true, tone: "secondary" },
-    { id: "kind", title: strings.kind, value: (f) => f.kind, width: 160, isSortable: true, tone: "secondary" },
+    { id: "modified", title: strings.dateModified, value: (f) => formatDate(f.modified, now), width: 190, isSortable: true },
+    { id: "size", title: strings.size, value: (f) => formatSize(f.size), width: 84, isNumeric: true, isSortable: true },
+    { id: "kind", title: strings.kind, value: (f) => f.kind, width: 160, isSortable: true },
   ], [now]);
 
   // ---------------------------------------------------------------- navigation
@@ -463,33 +477,38 @@ export const Files: FC<FilesProps> = props => {
       <WindowFrame title={title} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
         <Body role="none">
           <SidePane role="none" $layout={layout}>
-            <Sidebar
-              label={strings.places}
-              sections={SECTIONS}
-              selected={place}
-              onSelect={(id) => { const to = SIDEBAR_PLACES[id as Place]; if (to != null) { go(to); } }}
-              testID={`${testID}-sidebar`}
-            />
+            <CommandScope name="sidebar" isFocusScope className="grow">
+              <Sidebar
+                label={strings.places}
+                sections={SECTIONS}
+                selected={place}
+                onSelect={(id) => { const to = SIDEBAR_PLACES[id as Place]; if (to != null) { go(to); } }}
+                testID={`${testID}-sidebar`}
+              />
+            </CommandScope>
           </SidePane>
           <WindowContent testID={`${testID}-content`}>
             <TablePane role="none">
-              <CommandContextMenu label={title} items={FILES_CONTEXT_MENU} shouldFill testID={`${testID}-context`}>
-                <Table
-                  contentKey={`${folder}:${history.at}`}
-                  label={title}
-                  rows={rows}
-                  rowKey={rowKey}
-                  columns={columns}
-                  selected={shownSelected}
-                  onSelectionChange={setSelected}
-                  sort={sort}
-                  onSort={setSort}
-                  onOpen={(k) => open(k)}
-                  reveal={reveal}
-                  emptyText={search ? strings.noMatches : strings.emptyFolder}
-                  testID={`${testID}-table`}
-                />
-              </CommandContextMenu>
+              <CommandScope name="table" isFocusScope className="grow">
+                <FilesTableCommands hasRows={rows.length > 0} onSelectAll={() => setSelected(rows.map(rowKey))} />
+                <CommandContextMenu label={title} items={FILES_CONTEXT_MENU} shouldFill testID={`${testID}-context`}>
+                  <Table
+                    contentKey={`${folder}:${history.at}`}
+                    label={title}
+                    rows={rows}
+                    rowKey={rowKey}
+                    columns={columns}
+                    selected={shownSelected}
+                    onSelectionChange={setSelected}
+                    sort={sort}
+                    onSort={setSort}
+                    onOpen={(k) => open(k)}
+                    reveal={reveal}
+                    emptyText={search ? strings.noMatches : strings.emptyFolder}
+                    testID={`${testID}-table`}
+                  />
+                </CommandContextMenu>
+              </CommandScope>
             </TablePane>
             {shouldShowPath ? (
               <Bar role="toolbar" aria-label={strings.pathBar} testID={`${testID}-path`}>

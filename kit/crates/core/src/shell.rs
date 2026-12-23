@@ -15,6 +15,9 @@ use serde::Deserialize;
 /// compositor does not start a shell process again that exits with it.
 pub const UNAVAILABLE_EXIT: i32 = 69;
 
+/// The largest thickness a surface may declare, in points: more than any display is across.
+pub const MAX_THICKNESS: f32 = 10_000.0;
+
 /// What a surface sits between, from the bottom of the screen up.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -81,6 +84,10 @@ pub enum Pointer {
     All,
     /// Presses go through it to what is under it, and it hears no hovering.
     None,
+    /// Presses and hovering stop at the elements marked as taking the pointer
+    /// (`Props::takes_pointer`), each its box; elsewhere they go through to what is under it
+    /// (T555: a bar whose surface is taller than the bar, for what grows out of it).
+    Regions,
 }
 
 /// A shell surface's props (the `shell` prop of a `shell_surface` element).
@@ -98,9 +105,19 @@ pub struct ShellSurface {
     /// Points between it and its edge.
     #[serde(default)]
     pub offset: f32,
-    /// Windows are kept out of the space it covers along its edge.
+    /// Windows are kept out of the space it covers along its edge: its thickness plus its offset.
     #[serde(default)]
     pub reserves: bool,
+    /// Its size across its edge, in points (a bar's height, a side panel's width), fixed: content
+    /// that needs more is clipped. Required with `reserves`, so that the space is reserved at
+    /// the surface's first commit, before anything is drawn (T390). None: its content's size.
+    #[serde(default)]
+    pub thickness: Option<f32>,
+    /// With `reserves`: the part of the thickness windows are kept out of, from the edge, when
+    /// it is less than the whole (a bar 28 points tall in a surface taller than it, T555). None:
+    /// the whole thickness. More than the thickness, or not more than 0, is a problem.
+    #[serde(default, rename = "reservedThickness")]
+    pub reserved_thickness: Option<f32>,
     #[serde(default)]
     pub keyboard: Keyboard,
     #[serde(default)]
@@ -128,18 +145,52 @@ impl ShellSurface {
         }
     }
 
-    /// The points windows are kept out of along its edge, for a surface of `size` (width,
-    /// height): its size across its edge plus its offset, whole points rounded up so that a
-    /// window never overlaps a fraction of it. None when it reserves nothing.
-    pub fn reserved(&self, size: (f32, f32)) -> Option<u32> {
-        let edge = self.edge.filter(|_| self.reserves)?;
-        let across = if edge.is_horizontal() { size.1 } else { size.0 };
-        let total = across.max(0.0) + self.offset.max(0.0);
+    /// Its declared size across its edge, when it has an edge and a usable thickness.
+    pub fn across(&self) -> Option<f32> {
+        self.edge?;
+        self.thickness.filter(|t| t.is_finite() && *t > 0.0 && *t <= MAX_THICKNESS)
+    }
+
+    /// The points windows are kept out of along its edge: its thickness plus its offset, whole
+    /// points rounded up so that a window never overlaps a fraction of it. Known from its props
+    /// alone, so it is sent with the surface's first commit. None when it reserves nothing (or
+    /// has no usable thickness, which [`Self::problem`] says).
+    pub fn reserved(&self) -> Option<u32> {
+        self.edge.filter(|_| self.reserves)?;
+        let across = self.across()?;
+        let kept = match self.reserved_thickness {
+            None => across,
+            Some(r) if r.is_finite() && r > 0.0 && r <= across => r,
+            Some(_) => return None,
+        };
+        let total = kept + self.offset.max(0.0);
         total.is_finite().then(|| total.ceil() as u32)
     }
 
+    /// Why the surface cannot be shown as declared, in one sentence, or None. A surface that
+    /// reserves space along an edge declares its thickness: without it the space would be known
+    /// only once its content is laid out and drawn, and the session's first windows would be
+    /// placed before it (T390).
+    pub fn problem(&self) -> Option<String> {
+        let name = &self.name;
+        match self.thickness {
+            Some(t) if self.edge.is_some() && self.across().is_none() => {
+                Some(format!("shell surface `{name}`: thickness {t} is not a size of more than 0 and at most {MAX_THICKNESS} points; it is not shown"))
+            }
+            None if self.reserves && self.edge.is_some() => Some(format!(
+                "shell surface `{name}` reserves space along its edge, so it declares its thickness (its size across the edge, in points); it is not shown"
+            )),
+            _ => match (self.reserved_thickness, self.across()) {
+                (Some(r), Some(t)) if self.reserves && !(r.is_finite() && r > 0.0 && r <= t) => Some(format!(
+                    "shell surface `{name}`: reservedThickness {r} is not more than 0 and at most its thickness of {t} points; it is not shown"
+                )),
+                _ => None,
+            },
+        }
+    }
+
     /// The name the surface is known by to the display server: the app's id and the surface's
-    /// name (`io.rouge.Dock.dock`), or the name alone for an app with no id.
+    /// name (`com.rougeos.Dock.dock`), or the name alone for an app with no id.
     pub fn namespace(&self, app_id: Option<&str>) -> String {
         match app_id.filter(|s| !s.is_empty()) {
             Some(id) => format!("{id}.{}", self.name),
@@ -193,24 +244,70 @@ mod tests {
     }
 
     #[test]
-    fn reserved_space_follows_the_size_across_the_edge() {
-        let bar = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "edge": "top", "reserves": true}));
-        assert_eq!(bar.reserved((1280.0, 28.0)), Some(28));
-        assert_eq!(bar.reserved((1280.0, 36.5)), Some(37));
-        let dock = parse(serde_json::json!({"name": "d", "level": "aboveWindows", "edge": "bottom", "align": "center", "offset": 8, "reserves": true}));
-        assert_eq!(dock.reserved((400.0, 60.0)), Some(68));
-        let side = parse(serde_json::json!({"name": "s", "level": "aboveWindows", "edge": "right", "reserves": true}));
-        assert_eq!(side.reserved((48.0, 800.0)), Some(48));
-        let free = parse(serde_json::json!({"name": "d", "level": "aboveWindows", "edge": "bottom"}));
-        assert_eq!(free.reserved((400.0, 60.0)), None);
+    fn reserved_space_is_the_declared_thickness_and_the_offset() {
+        let bar = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "edge": "top", "reserves": true, "thickness": 28}));
+        assert_eq!((bar.thickness, bar.reserved()), (Some(28.0), Some(28)));
+        let half = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "edge": "top", "reserves": true, "thickness": 36.5}));
+        assert_eq!(half.reserved(), Some(37));
+        let dock = parse(serde_json::json!({"name": "d", "level": "aboveWindows", "edge": "bottom", "align": "center", "offset": 8, "reserves": true, "thickness": 60}));
+        assert_eq!(dock.reserved(), Some(68));
+        let side = parse(serde_json::json!({"name": "s", "level": "aboveWindows", "edge": "right", "reserves": true, "thickness": 48}));
+        assert_eq!(side.reserved(), Some(48));
+        let free = parse(serde_json::json!({"name": "d", "level": "aboveWindows", "edge": "bottom", "thickness": 60}));
+        assert_eq!(free.reserved(), None);
         let fill = parse(serde_json::json!({"name": "b", "level": "background", "reserves": true}));
-        assert_eq!(fill.reserved((1280.0, 800.0)), None);
+        assert_eq!(fill.reserved(), None);
+        assert_eq!(fill.problem(), None);
+    }
+
+    #[test]
+    fn a_surface_that_reserves_space_declares_its_thickness() {
+        let undeclared = parse(serde_json::json!({"name": "dev-strip", "level": "aboveWindows", "edge": "bottom", "reserves": true}));
+        let p = undeclared.problem().expect("a reserving surface with no thickness is a problem");
+        assert!(p.contains("dev-strip") && p.contains("thickness"), "{p}");
+        assert_eq!(undeclared.reserved(), None);
+        for bad in [0.0, -4.0, 10_001.0] {
+            let s = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "edge": "top", "reserves": true, "thickness": bad}));
+            assert!(s.problem().is_some_and(|p| p.contains("thickness")), "thickness {bad}");
+            assert_eq!(s.reserved(), None, "thickness {bad}");
+        }
+        // Declared without reserving: a fixed size across the edge, no problem.
+        let sized = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "edge": "top", "thickness": 30}));
+        assert_eq!((sized.problem(), sized.across()), (None, Some(30.0)));
+        // Without an edge there is nothing to be thick across.
+        let fill = parse(serde_json::json!({"name": "b", "level": "background", "thickness": 30}));
+        assert_eq!(fill.across(), None);
+    }
+
+    #[test]
+    fn the_reserved_part_of_the_thickness_is_kept_from_windows() {
+        // T555: a bar 28 points tall in a surface 160 points tall.
+        let bar = parse(serde_json::json!({"name": "menu-bar", "level": "aboveWindows", "edge": "top", "reserves": true, "thickness": 160, "reservedThickness": 28}));
+        assert_eq!((bar.across(), bar.reserved(), bar.problem()), (Some(160.0), Some(28), None));
+        let offset = parse(serde_json::json!({"name": "d", "level": "aboveWindows", "edge": "bottom", "offset": 8, "reserves": true, "thickness": 100, "reservedThickness": 60.5}));
+        assert_eq!(offset.reserved(), Some(69));
+        let whole = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "edge": "top", "reserves": true, "thickness": 28, "reservedThickness": 28}));
+        assert_eq!((whole.reserved(), whole.problem()), (Some(28), None));
+        for bad in [0.0, -1.0, 161.0] {
+            let s = parse(serde_json::json!({"name": "menu-bar", "level": "aboveWindows", "edge": "top", "reserves": true, "thickness": 160, "reservedThickness": bad}));
+            assert_eq!(s.reserved(), None, "reservedThickness {bad}");
+            assert!(s.problem().is_some_and(|p| p.contains("reservedThickness") && p.contains("menu-bar")), "reservedThickness {bad}");
+        }
+        // Without reserving it changes nothing.
+        let free = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "edge": "top", "thickness": 160, "reservedThickness": 28}));
+        assert_eq!((free.reserved(), free.problem()), (None, None));
+    }
+
+    #[test]
+    fn the_pointer_can_be_taken_by_regions() {
+        let s = parse(serde_json::json!({"name": "menu-bar", "level": "aboveWindows", "pointer": "regions"}));
+        assert_eq!(s.pointer, Pointer::Regions);
     }
 
     #[test]
     fn namespace_is_the_app_id_and_the_name() {
         let s = parse(serde_json::json!({"name": "dock", "level": "aboveWindows"}));
-        assert_eq!(s.namespace(Some("io.rouge.Dock")), "io.rouge.Dock.dock");
+        assert_eq!(s.namespace(Some("com.rougeos.Dock")), "com.rougeos.Dock.dock");
         assert_eq!(s.namespace(None), "dock");
         assert_eq!(s.namespace(Some("")), "dock");
     }

@@ -22,11 +22,19 @@
 // motion the roll drops its travel and its blur and keeps a short fade (kit/docs/backend.md).
 // Each place rolls on its own: changes to different digits run together, and a place that
 // changes again while it rolls queues the latest digit (the default) or retargets its roll
-// (`whileRolling`).
+// (`whileRolling`). A roll's time is counted from when it is first on screen, not from when the
+// app made it: on a busy machine a commit reaches the screen tens of milliseconds late, and a
+// place's next roll counted in the app's time replaced a digit that had hardly been drawn, the
+// place reading nearly empty for a few frames (T349).
 //
-// The spring is the design's `spring-settle` (0.35 s, overshoot under 1%): a proposal for the
-// owner to judge in the canvas.
+// The spring is the number's own, `spring-settle` (0.35 s, overshoot under 1%), not one of the
+// standard set (kit/docs/motion.md): the roll was settled on it with the owner (T283). On the set's
+// Resize, which has no bounce and so a longer tail, the roll takes 0.28 s to come to rest, not 0.24,
+// and the leaving digit, gone at 0.1 s on both, is seen for less than the 40% of the roll that the
+// check asks (test/animated_number.py, `exit-visible`; T291). The row's width is on
+// it too: the leaving digits play the row's spring, and an element has one.
 import { useEffect, useLayoutEffect, useReducer, useRef, type FC } from "react";
+import { notifyOnNextCommit } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "./row.tsx";
 import { formatNumber, numberCells, rollOf, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";
@@ -36,11 +44,13 @@ import { formatNumber, numberCells, rollOf, type AnimatedNumberFormat, type Roll
 //
 
 // One place of the number as last drawn: its digit, the id of its element (a new one for each
-// roll), how that element came in, and when.
+// roll), how that element came in, when it was committed, and when it was first on screen
+// (Infinity until the frame that shows it is presented; -Infinity for a digit drawn at rest).
 interface Place {
   readonly digit: string;
   readonly id: number;
   readonly enter: "up" | "down" | undefined;
+  readonly committedAt: number;
   readonly startedAt: number;
 }
 
@@ -49,6 +59,8 @@ interface Drawn {
   readonly roll: "up" | "down";
   readonly seq: number;
   readonly places: ReadonlyMap<string, Place>;
+  // Whether a place holds a digit back until the roll before it has been seen (queue).
+  readonly isHolding: boolean;
 }
 
 //
@@ -61,6 +73,10 @@ const ROLL_MS = 350;
 // How long a queued digit waits for the roll before it (queue): long enough for that roll's digit
 // to be seen, which then leaves from where it is (a proposal, T283).
 const QUEUE_MS = 120;
+
+// How long a roll counts from its commit when no frame says it is on screen (a window that does
+// not draw): by then it would have ended.
+const UNSEEN_MS = ROLL_MS;
 
 //
 // Props.
@@ -211,38 +227,55 @@ export const AnimatedNumber: FC<AnimatedNumberProps> = props => {
   // Each place on its own: a digit that changes rolls, whatever the other places are doing. A
   // place that changes again while it rolls either keeps the new digit until the digit rolling in
   // has been seen and then rolls to the latest one, the one rolling in leaving from where it is
-  // (queue: only the latest is kept, so a flood of changes stays at most 120 ms behind and ends on
-  // the value), or shows the new digit on the digit rolling in (retarget).
+  // (queue: only the latest is kept, so a flood of changes stays at most 120 ms of what is on
+  // screen behind, and ends on the value), or shows the new digit on the digit rolling in (retarget).
   const places = new Map(cells.filter((c) => c.isDigit).map((c): [string, Place] => {
     const was = last?.places.get(c.key);
     if (!last) {
       // The first render, and a hot reload: at rest.
-      return [c.key, { digit: c.text, id: seq++, enter: undefined, startedAt: -Infinity }];
+      return [c.key, { digit: c.text, id: seq++, enter: undefined, committedAt: -Infinity, startedAt: -Infinity }];
     }
     if (!was) {
       // A place the count of digits added: it rolls in.
-      return [c.key, { digit: c.text, id: seq++, enter: roll, startedAt: now }];
+      return [c.key, { digit: c.text, id: seq++, enter: roll, committedAt: now, startedAt: Infinity }];
     }
     if (was.digit === c.text) {
       return [c.key, was];
     }
-    if (now - was.startedAt >= (whileRolling === "queue" ? QUEUE_MS : ROLL_MS)) {
-      return [c.key, { digit: c.text, id: seq++, enter: roll, startedAt: now }];
+    const startedAt = was.startedAt === Infinity && now - was.committedAt >= UNSEEN_MS ? was.committedAt : was.startedAt;
+    if (now - startedAt >= (whileRolling === "queue" ? QUEUE_MS : ROLL_MS)) {
+      return [c.key, { digit: c.text, id: seq++, enter: roll, committedAt: now, startedAt: Infinity }];
     }
     if (whileRolling === "retarget") {
       return [c.key, { ...was, digit: c.text }];
     }
-    wakeAt = Math.min(wakeAt, was.startedAt + QUEUE_MS);
+    // Until the roll before it is on screen, the wait is not counted; the notice of its frame
+    // wakes the place, and this only in case no frame comes.
+    wakeAt = Math.min(wakeAt, startedAt === Infinity ? was.committedAt + UNSEEN_MS : startedAt + QUEUE_MS);
     return [c.key, was];
   }));
 
   useLayoutEffect(() => {
-    // A roll starts when it is committed, not when it was rendered: on a busy machine React may
-    // commit a render tens of milliseconds after it ran, and a place's next roll measured from the
-    // render would cut the roll before it while that one has hardly been drawn.
+    // A roll is committed now, not when it was rendered (React may commit a render tens of
+    // milliseconds after it ran), and is on screen once the frame with this commit is presented.
     const committed = performance.now();
-    const started = new Map([...places].map(([k, p]): [string, Place] => [k, p.startedAt === now ? { ...p, startedAt: committed } : p]));
-    drawn.current = { value, roll, seq, places: started };
+    const started = new Map([...places].map(([k, p]): [string, Place] => [k, p.committedAt === now ? { ...p, committedAt: committed } : p]));
+    drawn.current = { value, roll, seq, places: started, isHolding: wakeAt !== Infinity };
+    const rolled = new Set([...started.values()].filter((p) => p.committedAt === committed).map((p) => p.id));
+    if (rolled.size === 0) {
+      return;
+    }
+    void notifyOnNextCommit().then(() => {
+      const shown = performance.now();
+      const d = drawn.current;
+      if (!d) {
+        return;
+      }
+      drawn.current = { ...d, places: new Map([...d.places].map(([k, p]): [string, Place] => [k, rolled.has(p.id) && p.startedAt === Infinity ? { ...p, startedAt: shown } : p])) };
+      if (d.isHolding) {
+        wake();
+      }
+    });
   });
   useEffect(() => {
     if (wakeAt === Infinity) {

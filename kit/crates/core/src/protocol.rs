@@ -138,6 +138,12 @@ pub struct Batch {
     /// the delay from that input to the frame that shows it (the `drags` request). Not part of
     /// what is drawn; a backend may record it or ignore it.
     pub input: Option<InputAnswer>,
+    /// Whether the app's open window shows its loading state (`<Window isLoading>`), sent when it
+    /// changes: the window's first present waits a little more for its content while it does
+    /// (docs/proposals/first-content.md).
+    pub loading: Option<bool>,
+    /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
+    pub pixels: Vec<std::sync::Arc<crate::image::Pixels>>,
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
@@ -227,6 +233,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
     let answers = v.get("answers").and_then(Value::as_u64);
+    let loading = v.get("loading").and_then(Value::as_bool);
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let input = v.get("input").and_then(|i| {
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
@@ -284,7 +291,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             t => return Err(format!("unknown op {t}")),
         });
     }
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input })
+    let pixels = crate::image::named_in(&ops);
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -316,6 +324,9 @@ pub fn encode_batch(b: &Batch) -> String {
     }
     if let Some(t) = &b.trace {
         v["trace"] = t.clone();
+    }
+    if let Some(l) = b.loading {
+        v["loading"] = json!(l);
     }
     if let Some(i) = &b.input {
         v["input"] = json!({"n": i.n, "received": i.received, "handled": i.handled, "committing": i.committing, "sent": i.sent});
@@ -382,7 +393,8 @@ pub enum Event {
     /// `wheel` says it came from a wheel rather than a pinch.
     #[serde(rename = "zoom")]
     Zoom { id: NodeId, scale: f32, x: f32, y: f32, phase: &'static str, wheel: bool },
-    /// The rows a virtual list shows, from `first` up to `last` (exclusive).
+    /// The rows a virtual list shows, from `first` up to `last` (exclusive). Sent when they
+    /// change; `first <= last <= count`, empty only for an empty list (T471).
     #[serde(rename = "range")]
     Range { id: NodeId, first: usize, last: usize },
     /// A frame being drawn needs rows of a virtual list that the core does not have, and waits
@@ -416,16 +428,41 @@ pub enum Event {
     /// typed (lower case when a command modifier is held), or a named key: `ArrowUp`,
     /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,
     /// `Home`, `End`, `PageUp`, `PageDown`. `cmd` is the platform's shortcut modifier (Command
-    /// on macOS, Control elsewhere).
+    /// on macOS, Control elsewhere). `repeat`: the key was held down and came again by itself.
     #[serde(rename = "key")]
-    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
-    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,
+    /// The person closed the window of an app that runs without one (`kit.runsWithoutWindow`;
+    /// docs/app-structure.md, "An app that runs without a window"): the window is gone and the
+    /// process goes on. Never sent to any other app, whose window's close ends its process.
+    #[serde(rename = "windowclosed")]
+    WindowClosed,
+    /// A launch reached the app (docs/app-structure.md, "Launches"): its own start, or a later
+    /// one handed to it on the session bus, accepted by [`crate::launch`]'s rules:
+    /// `{"t":"launch","kind":"open","paths":[…]}`.
+    #[serde(rename = "launch")]
+    Launch(crate::launch::Launch),
+    /// The answer to [`Request::ActivationToken`], once for each: a token, or none where the
+    /// desktop gives none. A secret for a few seconds: never written to a log.
+    #[serde(rename = "activationtoken")]
+    ActivationToken {
+        req: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
+    /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
+    /// app's last moment to finish a write it holds. The process ends when the app answers
+    /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
+    /// this was sent, whichever comes first. Sent once, and never after a crash, a kill, a failed
+    /// start or a power cut.
+    #[serde(rename = "closing")]
+    Closing { reason: ClosingReason },
     /// A modal overlay asks to close: a press outside it, or Escape. The client closes it by
     /// removing it; nothing closes by itself.
     #[serde(rename = "dismiss")]
@@ -468,6 +505,13 @@ pub enum Event {
     /// makes after handling one names it back ([`Batch::input`]), for the delay measure.
     #[serde(rename = "track")]
     Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, dx: f32, dy: f32, canceled: bool, input: u64 },
+    /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
+    /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top
+    /// in its parent, which the client usually takes; `room` how far it can go in its parent (the
+    /// parent's size less its own); on `up`, `canceled` says the gesture was taken away, and
+    /// `placed` is then the place at the press. `input` as [`Event::Track`]'s.
+    #[serde(rename = "drag")]
+    Drag { id: NodeId, phase: &'static str, placed: [f32; 2], room: [f32; 2], canceled: bool, input: u64 },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
@@ -494,17 +538,25 @@ pub enum Request {
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
     Appearance { dark: Option<bool> },
+    /// The app's language as a BCP 47 tag (D217), for the whole process: the text engine shapes
+    /// and falls back in it (Han's regional forms, a script's own font). `None`: no language.
+    Language { tag: Option<String> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
     /// `{"op":"launch","launch":"chosen"|"native"}`.
     Launch { launch: crate::backend::GlideLaunch },
-    /// How much of the fingers' speed a lift past an end carries into the return, for the whole
-    /// process (T331; the default is `native`): `{"op":"lift-return","lift":"native"|"earlier"}`.
-    LiftReturn { lift: crate::backend::LiftReturn },
     /// The delay of the recent drags, from each pointer input to the frame that showed it, with
     /// its stages, and the frame intervals meanwhile (docs/protocol.md, "Drag delay").
     Drags,
+    /// An app that runs without a window opens it (`true`) or closes it (`false`), after the
+    /// batches sent before this request are applied, so that the window's first frame draws
+    /// them: `{"op":"window","open":true}`. An error for any other app.
+    Window { open: bool },
+    /// A token that lets a program the app starts now bring its window forward, for the person's
+    /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
+    /// [`Event::ActivationToken`] with the same number.
+    ActivationToken { req: u64 },
 }
 
 impl Request {
@@ -517,17 +569,34 @@ impl Request {
             "scroll" => Request::Scroll { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
+            "language" => Request::Language { tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string) },
             "marks" => Request::Marks,
             "drags" => Request::Drags,
+            "window" => Request::Window {
+                open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "activationToken" => Request::ActivationToken {
+                req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
+            },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
                 Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }
             }
-            "lift-return" => {
-                let l = v.get("lift").and_then(Value::as_str).unwrap_or("");
-                Request::LiftReturn { lift: crate::backend::LiftReturn::parse(l).ok_or_else(|| format!("unknown lift return {l}"))? }
-            }
             o => return Err(format!("unknown request {o}")),
         })
     }
+}
+
+/// Why the app's process is about to end ([`Event::Closing`]), the same on every platform.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ClosingReason {
+    /// The person closed the app's last window (its close button, the window menu, a shortcut).
+    /// Never for an app that runs without a window, whose window's close leaves its process.
+    Closed,
+    /// The app was asked to quit with its windows open: its Quit command, the Dock, its own call.
+    Quit,
+    /// The system ended it: the session ending, an update restarting it, a terminal closed or
+    /// Ctrl-C (a termination, hang-up or interrupt signal).
+    Ended,
 }

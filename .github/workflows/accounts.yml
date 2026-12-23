@@ -60,11 +60,13 @@ jobs:
   accounts:
     name: accounts ${{ matrix.part }} (x86_64)
     runs-on: ubuntu-24.04
-    timeout-minutes: 355
+    # Longest part measured: 24 min (O). A part that hangs is ended at three
+    # times that, not after six hours (a hung CT held main's run, 2026-12-22).
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.mode == 'full' && (inputs.parts || '["O","A","B-power","B-restart","B-frontend","CDE","F","P-power-1","P-power-2","P-power-3","P-kill-1","P-kill-2"]') || '["O","short-1","short-2","short-3"]') }}
+        part: ${{ fromJSON(inputs.mode == 'full' && (inputs.parts || '["O","A","B-power","B-restart","B-frontend","CDE","F","P-power-1","P-power-2","P-power-3","P-kill-1","P-kill-2"]') || '["O","short-1","short-2","short-3","CT"]') }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Harness rules
@@ -79,8 +81,7 @@ jobs:
         # near 105 of the disk's 155 GB without one.
         CLEANUP=skip MIN_FREE_GB=40 os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
-        os/tools/ci-apt-update
-        sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
+        os/tools/ci-apt-install qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
           dosfstools sbsigntool skopeo zstd python3-venv python3-cryptography python3-pefile
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
         sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -123,13 +124,24 @@ jobs:
           # The short test's parts, in three jobs of about 15 minutes each
           # (measured 2026-12-17). Every part must be in one of them: the
           # verdict job checks each against its own list.
-          short-1) args=(--parts P-power,A --short) ;;
-          short-2) args=(--parts B-power,F,B-frontend --short) ;;
-          short-3) args=(--parts P-kill,CDE,B-restart --short) ;;
+          # Beside them, after the build (task T320): F4, the Flatpak test
+          # with the network (a real Flathub install, UNJUDGED when the
+          # network or Flathub is the cause; 83 s), AD, the speaker
+          # protection service (39 s, base run 50958940734; task T316), and
+          # SV, the services (185 s), which ran in O. O ended last in every
+          # run, 4 to 8 minutes after the next job (base runs 50801208804 to
+          # 50915238670); each part boots a machine of its own. CT, the
+          # containers (task T215; 414 s in base run 50960151244), is a job
+          # of its own after a build, so that it lengthens none of these
+          # (in short-1 it made that job 32.1 minutes, against 21.6 to 24.8
+          # for the others), and in O with mode full.
+          short-1) args=(--parts P-power,A,F4 --short) ;;
+          short-2) args=(--parts B-power,F,B-frontend,AD --short) ;;
+          short-3) args=(--parts P-kill,CDE,B-restart,SV --short) ;;
           # The ordinary path, then the Flatpak tests (F1 to F3, F5 to F7,
-          # spec 03), then F4, the one with the network (a real Flathub
-          # install, UNJUDGED when the network or Flathub is the cause).
-          O) args=(--parts O,FP,F4,SV) ;;
+          # spec 03); after a build F4, AD and SV are in short-1, short-2
+          # and short-3 and CT in a job of its own, by hand (mode full) here.
+          O) if [ "${{ inputs.mode }}" = full ]; then args=(--parts O,FP,F4,SV,CT,AD); else args=(--parts O,FP); fi ;;
           *) args=(--parts "${{ matrix.part }}") ;;
         esac
         sudo env PATH="$PATH" python3 os/tests/accounts.py --disk out/test.raw --keys "$RUNNER_TEMP/keys" \
@@ -185,7 +197,7 @@ jobs:
         [ "${{ inputs.mode }}" = full ] && want="A B-power B-restart B-frontend C D E F P-power-1 P-power-2 P-power-3 P-kill-1 P-kill-2"
         # Only some parts asked for: those (CDE reports as C, D and E).
         if [ -n '${{ inputs.parts }}' ]; then
-          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//')
+          want=$(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' ' | sed 's/\bCDE\b/C D E/; s/\bO\b//; s/\bCT\b//')
         fi
         missing=""
         for p in $want; do grep -q "^$p " out/stress-results.txt || missing="$missing $p"; done
@@ -193,6 +205,19 @@ jobs:
           python3 -c 'import json,sys; [print(r["id"], r["result"]) for r in json.load(open(sys.argv[1]))]' "$f"
         done | tee out/all-results.txt
         { echo '```'; cat out/stress-results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        # CT writes no stress line: each of its tests must have a result
+        # whenever it ran (its own job, or O with mode full).
+        ct_ran=
+        case "${{ inputs.mode }}" in full) ct_in="CT O" ;; *) ct_in="CT" ;; esac
+        if [ -z '${{ inputs.parts }}' ]; then ct_ran=1; fi
+        for p in $(echo '${{ inputs.parts }}' | tr -d '[]" ' | tr ',' ' '); do
+          for q in $ct_in; do if [ "$p" = "$q" ]; then ct_ran=1; fi; done
+        done
+        if [ -n "$ct_ran" ]; then
+          for t in CT1 CT2 CT3 CT4 CT5 CT6 CT7 CT8 CT9; do
+            grep -q "^$t " out/all-results.txt || missing="$missing $t"
+          done
+        fi
         if [ -n "$missing" ]; then echo "parts with no result:$missing" | tee -a out/stress-results.txt; exit 1; fi
         if grep -v '^#' out/stress-results.txt | grep -vq 'verdict=pass '; then echo "a part did not pass"; exit 1; fi
         # Every judged test must pass (O22 included since Q144 was closed: spec 26 section 6.6); O27 and F8

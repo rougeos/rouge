@@ -3,14 +3,20 @@
 # os/files/product-absent names this element.
 #
 #   /usr/lib/rouge/apps/<name>/              each app: package.json (its declaration) and dist/app.mjs
-#                                            (tasks, demo, files, messages, dev-strip)
+#                                            (tasks, demo, messages, dev-strip)
 #   /usr/lib/rouge/dev/apps.list             the set, one app a line (os/files/kit-play/apps.list)
 #   /usr/libexec/rouge-dev/rouge-dev-app     opens one window of an app of the set, as
 #                                            app-<id>@<random>.service in app.slice
 #   /usr/share/rouge/dev/tasks-sample/       the task files Tasks shows (kit/apps/tasks/fixture)
-#   /usr/share/rouge/shell.d/dev-strip.shell the development strip, a piece of the shell
+#   /usr/share/rouge/shell.d/dev-strip.shell the development strip, a piece of the shell that
+#                                            reserves space (reserves = yes; T351)
 #   /usr/lib/systemd/user/rouge-dev-apps.service
 #                                            Tasks and the demo at the start of a graphical session
+#
+# The set's Files is the real one (com.rougeos.Files), apps/files.bst's, which
+# the image starts at sign-in with no window: the opener's start hands it
+# its launch, and its window opens in that process (T519). The Files
+# prototype is no longer built.
 #
 # Built from our repository at a pinned commit of main with no network, the
 # same way and from the same commit as kit/launcher.bst (and so the module):
@@ -23,7 +29,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 16fe7d764885de7e9744d425e0d22bac701ae343
+  ref: 96c357391872812f7f0b0e98b432d77d0bd8a704
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -42,6 +48,8 @@ build-depends:
 
 depends:
 - kit/launcher.bst
+# The set's Files.
+- apps/files.bst
 
 variables:
   kitdir: '%{prefix}/lib/rouge/kit'
@@ -65,7 +73,9 @@ config:
       exit 1
     fi
     echo "play set and module both at commit $h"
-  - node os-launcher/node-modules.mjs kit "%{kitbuild}/node_modules"
+  # The npm workspace is the repository's root (T244): its package.json
+  # lists the framework's packages and apps by folder, and apps/* (none yet).
+  - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
   # Each app as its own package.json's build script says: an app's folder,
   # its entry and its styles.
   - |
@@ -75,26 +85,31 @@ config:
     build tasks src/main.tsx src/app.css
     build demo src/main.tsx src/app.css
     build dev-strip src/main.tsx src/app.css
-    build prototypes/files main.tsx ../app.css
     build prototypes/messages main.tsx ../app.css
-  # Every app of the list is installed, and every installed app is in the
-  # list; each declares the id the opener reads.
+  # Every app of the list is installed (Files by apps/files.bst), and every
+  # app installed here is in the list; each declares the id the opener reads.
   - |
     set -eu
-    for d in tasks demo dev-strip prototypes/files prototypes/messages; do
+    for d in tasks demo dev-strip prototypes/messages; do
       node -e '
         const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).kit || {};
-        if (!/^io\.rouge\./.test(d.id || "")) { console.error(process.argv[1] + ": no kit.id io.rouge.*"); process.exit(1); }
+        if (!/^com\.rougeos\./.test(d.id || "")) { console.error(process.argv[1] + ": no kit.id com.rougeos.*"); process.exit(1); }
         console.log(process.argv[1] + ": " + d.id);' "kit/apps/$d/package.json"
     done
     names=$(grep -v '^#' os-play/apps.list | grep -v '^$' | cut -f1 | grep -vx gtk | sort | tr '\n' ' ')
     [ "$names" = "demo files messages tasks " ] || { echo "apps.list names '$names'"; exit 1; }
+    grep -q '"id": "com.rougeos.Files"' "%{appsdir}/files/package.json" \
+      || { echo "%{appsdir}/files is not Files (apps/files.bst)"; exit 1; }
   - |
     set -eu
     cd kit/apps/dev-strip
     node ../../packages/cli/node/cli.mjs shell-piece --name dev-strip --installed "%{appsdir}/dev-strip" \
-      --order 90 --out ../../../dev-strip.shell
+      --order 90 --reserves --out ../../../dev-strip.shell
     cat ../../../dev-strip.shell
+    # The strip keeps its space from windows, and says so: the compositor
+    # holds the session's READY=1 until that space counts, so that Tasks and
+    # the demo, opened at READY, are placed above the strip (T351).
+    grep -qx 'reserves = yes' ../../../dev-strip.shell
 
   install-commands:
   - |
@@ -104,7 +119,6 @@ config:
     inst tasks tasks
     inst demo demo
     inst dev-strip dev-strip
-    inst prototypes/files files
     inst prototypes/messages messages
   - install -Dm644 os-play/apps.list "%{install-root}%{devdir}/apps.list"
   - install -Dm755 os-play/rouge-dev-app "%{install-root}%{prefix}/libexec/rouge-dev/rouge-dev-app"
@@ -122,5 +136,5 @@ config:
     install -d "$u/graphical-session.target.wants"
     ln -s ../rouge-dev-apps.service "$u/graphical-session.target.wants/rouge-dev-apps.service"
   # The apps' bundles hold Lucide's icons (kit/packages/icons) beside what the
-  # background's does, whose licences kit/launcher.bst installs.
-  - install -Dm644 kit/packages/icons/LICENSE-lucide "%{install-root}%{datadir}/licenses/rouge-kit/lucide/LICENSE"
+  # background's does. kit/launcher.bst installs those licences, Lucide's
+  # among them since the menu bar's bundle holds its icons too (T430).

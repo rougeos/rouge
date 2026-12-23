@@ -11,11 +11,14 @@ crate-type = ["cdylib"]
 
 [dependencies]
 kit-core.workspace = true
+# The autocorrect rule's dev setting (src/lib.rs, `dev_autocorrect_stand_in`; T343).
+kit-autocorrect.workspace = true
 # The one line that chooses the renderer backend.
 kit-backend-rune.workspace = true
 napi = { version = "=3.17.0", default-features = false, features = ["napi8"] }
 napi-derive = "=3.8.0"
-# The interface-thread model (src/here.rs): a pipe and poll for the thread that watches Node's loop.
+# The interface-thread model (src/here.rs): a pipe and poll for the thread that watches Node's loop;
+# the directory's descriptor duplicated for a rename (src/fs.rs).
 libc = "0.2"
 # Web views (prototype, docs/web-view.md): the `web` feature, because the engine's binaries must
 # be fetched to build it (crates/web-cef/fetch.sh).
@@ -24,12 +27,18 @@ kit-web-cef = { path = "../web-cef", optional = true }
 serde_json = { workspace = true, optional = true }
 
 [features]
-default = ["hunspell"]
+default = ["hunspell", "overlay-surfaces"]
 # Spell checking in the renderer (crates/backend-rune/Cargo.toml); off in the image's build.
 hunspell = ["kit-backend-rune/hunspell"]
+# Overlays in a surface of their own (crates/backend-rune/Cargo.toml, T535): built in, used only
+# with KIT_OVERLAY_SURFACES=1. The image's build names its own features (os/elements/kit/node-host.bst).
+overlay-surfaces = ["kit-backend-rune/overlay-surfaces"]
 web = ["dep:kit-web", "dep:kit-web-cef", "dep:serde_json"]
 # Per-frame timings by stage, for measurements (crates/backend-rune/Cargo.toml).
 frame-profile = ["kit-backend-rune/frame-profile"]
+# What the behaviour checks set that a shipped app must never read (crates/backend-rune/Cargo.toml):
+# the checks' build only, through build-addon.sh's KIT_ADDON_FEATURES.
+test-hooks = ["kit-backend-rune/test-hooks"]
 
 [build-dependencies]
 napi-build = "=2.7.0"

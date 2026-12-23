@@ -5,7 +5,8 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T16:07Z
+updated: 2026-12-22T02:06Z
+blocked: the coordinator: no agent is at work on it. The fix is on main; what is left is the coordinator's look at the Messages prototype's focus on the booted image, with the next play image
 ---
 
 ## Goal
@@ -36,3 +37,4 @@ Not yet known: whether it is a fault of that app, of focus at start on Linux in 
   - The rule is in specs/13, section 8. Still to see: Messages on the image taking typed keys at once, which needs an image with its kit pin at or after 94a99040 (the third push's pins are at 16fe7d76, before it).
 - 2026-12-21T16:07Z checked: The cause, with evidence: which of the app, the framework's focus at start, or the window's keyboard focus arriving late
 - 2026-12-21T16:07Z checked: A check, written first and seen to fail: a window whose field asks for the focus at start has it once the window is active, under the test compositor and under ours
+- 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. The fix is on main; what is left is the coordinator's look at the Messages prototype's focus on the booted image, with the next play image

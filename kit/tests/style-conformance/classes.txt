@@ -120,6 +120,11 @@ rounded-[5px]
 corner-continuous
 corner-continuous rounded-xl
 corner-circular rounded-xl
+corner-smoothing-bar-pill
+corner-continuous rounded-full corner-smoothing-bar-pill
+corner-smoothing-nope
+corner-smoothing-[0.25]
+corner-smoothing-1
 scroll-bar-inset-2
 scroll-bar-inset-y-3
 scroll-bar-inset-x-[10px]
@@ -150,6 +155,9 @@ backdrop-blur-lg
 backdrop-blur-xl backdrop-saturate-150
 backdrop-saturate-[1.8]
 backdrop-saturate-[180%]
+bg-material backdrop-material
+bg-window-content
+bg-window-content/80 backdrop-blur-[12px]
 bg-linear-to-r from-violet-500 to-pink-500
 bg-linear-to-br from-sky-400 via-white to-teal-400
 bg-linear-45 from-red-500 to-blue-500
@@ -305,6 +313,16 @@ enter-roll-up exit-children-roll-up blur-fade-12
 enter-roll-down exit-children-roll-down blur-fade-text blur-trail-3
 exit-fade blur-fade blur-trail-1
 enter-fade blur-fade-4 blur-trail-4
+motion-appear enter-scale enter-delay-40
+enter-fade enter-delay-0
+enter-fade enter-delay-[40ms]
+enter-fade enter-delay-[0.04s]
+enter-delay-1.5
+enter-delay-040
+enter-delay-[-40ms]
+enter-delay-[40]
+-enter-delay-40
+exit-delay-40
 loop-pulse
 loop-ping
 loop-bounce

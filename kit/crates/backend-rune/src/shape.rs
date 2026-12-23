@@ -44,6 +44,8 @@ const RECTS_MAX: usize = 64;
 
 /// The window was opened for our compositor's shape (the probe found the protocol).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The window is released, and none was made since ([`window_released`]).
+static RELEASED: AtomicBool = AtomicBool::new(false);
 
 /// What a drawn node is to the shape.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -100,6 +102,11 @@ pub(crate) fn probe(shell: bool) -> bool {
     false
 }
 
+/// Whether the nodes being built are the window's (not an off-screen picture's).
+pub(crate) fn on_window_thread() -> bool {
+    WINDOW_THREAD.with(Cell::get)
+}
+
 /// The window's view is being built on this thread (window.rs).
 pub(crate) fn window_view() {
     WINDOW_THREAD.with(|w| w.set(true));
@@ -137,11 +144,11 @@ pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId) -> El {
 }
 
 /// Whether a press on the node is its own: it listens for one (a press, a double press, a
-/// track, an adjustment, typing), is a field, follows a drag, or takes the focus.
+/// track, an adjustment, typing), is a field, is dragged or drags another, or takes the focus.
 fn takes_presses(n: &Node) -> bool {
     let p = &n.props;
     let bits = listen::PRESS | listen::DOUBLE_PRESS | listen::TRACK | listen::ADJUST | listen::INPUT | listen::SUBMIT;
-    p.ev & bits != 0 || n.kind == Kind::Input || p.drag.is_some() || p.follow.is_some() || p.focusable == Some(true)
+    p.ev & bits != 0 || n.kind == Kind::Input || p.drag.is_some() || p.handle_of.is_some() || p.focusable == Some(true)
 }
 
 /// Whether a node is inside a `moves_window` node.
@@ -158,6 +165,11 @@ fn inside_mover(h: &Host, n: &Node) -> bool {
         at = up.parent;
     }
     false
+}
+
+/// The window's corner radius as told to the compositor, in whole points (0: square).
+pub(crate) fn radius() -> u32 {
+    RADIUS.with(Cell::get).map_or(0, |(_, r)| r.clamp(0.0, RADIUS_MAX).round() as u32)
 }
 
 /// After the window's tree is built: forget the nodes that left it.
@@ -264,6 +276,36 @@ pub(crate) fn frame_drawn() {
     }
 }
 
+/// The window is about to be destroyed (the renderer's hook, on the window's thread, its Wayland
+/// objects still live): our objects for it go first, the shape's and the material's (material.rs),
+/// and none are made until a window opens again ([`window_opened`]).
+///
+/// Nothing later can tell that they are stale. The window's objects are of the renderer's own
+/// client library, so ours cannot see that they are gone (its `is_alive` always says yes), and the
+/// next window's are often made at the same address. One kept past its window was used for the
+/// next, and the compositor ended the app ("the toplevel is gone"); or it wrote to a surface
+/// already freed (T668, T766).
+pub(crate) fn window_released() {
+    RELEASED.store(true, Ordering::Relaxed);
+    #[cfg(target_os = "linux")]
+    {
+        wl::release();
+        crate::material::window_released();
+    }
+}
+
+/// A window was made, before its first frame (the renderer's hook, on the window's thread).
+pub(crate) fn window_opened() {
+    RELEASED.store(false, Ordering::Relaxed);
+}
+
+/// The window is released, or on its way: the renderer may still hold it (its painter's thread
+/// does for a moment), and names it until it lets go.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_released() -> bool {
+    RELEASED.load(Ordering::Relaxed)
+}
+
 /// The inspect interface's `window` request: what was last told.
 pub(crate) fn report() -> serde_json::Value {
     #[cfg(target_os = "linux")]
@@ -277,9 +319,41 @@ pub(crate) fn report() -> serde_json::Value {
     serde_json::Value::Null
 }
 
+/// Objects of ours on the renderer's display, kept by the window's thread (this file's and
+/// material.rs's): dropped only while the display is live, on the window's thread, as the window is
+/// released ([`window_released`]) or as another window's are made. What is left when the
+/// thread's destructors run is forgotten, not destroyed (T623): when the compositor goes away, the
+/// renderer's loop ends on the lost connection, closes its display and exits (status 1) on this
+/// thread, and the C library's `exit` runs this thread's destructors after that. A destroy, or the
+/// queue's, on the closed display wrote into freed memory: every app with our shape ended with
+/// SIGSEGV there. The process is ending; the objects go with the connection.
+#[cfg(target_os = "linux")]
+pub(crate) struct Held<T>(RefCell<Option<T>>);
+
+#[cfg(target_os = "linux")]
+impl<T> Held<T> {
+    pub(crate) const fn new() -> Self {
+        Held(RefCell::new(None))
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl<T> Drop for Held<T> {
+    fn drop(&mut self) {
+        std::mem::forget(self.0.get_mut().take());
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl<T> std::ops::Deref for Held<T> {
+    type Target = RefCell<Option<T>>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod wl {
-    use std::cell::RefCell;
     use std::io::ErrorKind;
     use std::os::fd::AsRawFd;
     use std::ptr::NonNull;
@@ -291,7 +365,7 @@ mod wl {
     use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop};
     use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
 
-    use super::Declared;
+    use super::{Declared, Held};
 
     #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
     mod proto {
@@ -419,7 +493,7 @@ mod wl {
     }
 
     thread_local! {
-        static SHAPED: RefCell<Option<Shaped>> = const { RefCell::new(None) };
+        static SHAPED: Held<Shaped> = const { Held::new() };
         /// Made once: none when the window's connection could not give us the objects.
         static GAVE_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
@@ -502,13 +576,18 @@ mod wl {
         }
     }
 
+    /// The window's shape object goes, before its toplevel does.
+    pub(super) fn release() {
+        SHAPED.with(|s| s.borrow_mut().take());
+    }
+
     /// The shape worked out by `current` (given what was told), told if it changed; whether it
     /// was. The objects are made for the window's toplevel, and made again for a new one.
     pub(super) fn declare(current: fn(Option<&Declared>) -> Declared) -> bool {
         if GAVE_UP.with(std::cell::Cell::get) {
             return false;
         }
-        let Some((display, toplevel)) = rune::wayland_toplevel() else {
+        let Some((display, toplevel)) = rune::wayland_toplevel().filter(|_| !super::is_released()) else {
             // The window is closed: its toplevel, and our shape with it, are gone.
             SHAPED.with(|s| s.borrow_mut().take());
             return false;
@@ -516,7 +595,8 @@ mod wl {
         SHAPED.with(|s| {
             let mut s = s.borrow_mut();
             if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel) {
-                // Another toplevel: the old one's shape went with it (only destroy is allowed).
+                // Another window's toplevel. One made at a closed one's address is not seen here:
+                // the closed one's shape went with it (`release`).
                 *s = None;
             }
             if s.is_none() {

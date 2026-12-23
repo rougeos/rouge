@@ -13,7 +13,9 @@ machine area's key comes from it).
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
 Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
-service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
+os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
+os/tests/audio-dsp-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -383,6 +385,24 @@ def large_ok(ld):
     beyond = [r["partition_used"] - r["image_allocated"] for r in rounds]
     return beyond[1] - beyond[0] < LARGE_BOUNDS["leak_mib"] << 20
 
+def standard_folders_ok(sf):
+    """O30: what the guest read of a new account (u1) and an older one (u2)."""
+    new, old = sf.get("new", {}), sf.get("old", {})
+    home = "/home/u1/user"
+    glib = {"documents": f"{home}/Documents", "download": f"{home}/Downloads", "public": "/home/u1", "templates": "/home/u1",
+            **{k: home for k in ("desktop", "music", "pictures", "videos")}}
+    keys = {"DOCUMENTS": "user/Documents", "DOWNLOAD": "user/Downloads", "PROJECTS": "user/Projects",
+            "PUBLICSHARE": "", "TEMPLATES": "", **{k: "user" for k in ("DESKTOP", "MUSIC", "PICTURES", "VIDEOS")}}
+    lines = sorted(f'XDG_{k}_DIR="$HOME/{v}"' for k, v in keys.items())
+    return (new.get("home") == {d: f"40700 {new.get('ids')}" for d in ("Documents", "Downloads", "Projects")}
+            and new.get("file") == f"100600 {new.get('ids')}"
+            and sorted((new.get("text") or "").splitlines()) == lines
+            and new.get("glib") == glib
+            and all((sf.get(k) or {}).get("ok") is True for k in ("stripped", "out", "in"))
+            and list(old.get("home", {})) == ["documents"] and "file" in old and old["file"] is None
+            and old.get("glib") == {**dict.fromkeys(glib), "desktop": "/home/u2/Desktop"})
+
+
 def part_o():
     b = Box("O")
     b.boot()
@@ -430,6 +450,15 @@ def part_o():
            json.dumps(res, indent=1) + f"\nusers {bool(users_ok)} wheel {wheel_ok} shadow {shadow_ok}\n" + out)
 
     b.ag("prep", "u1", "in")
+    sf = b.ag("standardfolders", "u1", "u2")["result"]
+    record("O30", "A new account has Documents, Downloads and Projects, and an existing one is not changed (D407)",
+           "at u1's first sign-in Home (user/) holds exactly Documents, Downloads and Projects, directories of the "
+           "user's, 0700; ~/config/xdg/config/user-dirs.dirs, the user's, 0600, names the three, Home for desktop, "
+           "music, pictures and videos, and $HOME/ (disabled) for public and templates; from the session GLib answers "
+           "the same (the folder's root for the disabled two; it knows no projects folder). u2, made to look like an older account (the three folders and the file removed, a folder "
+           "documents made), has after a sign-out and a sign-in only that folder and no file; what GLib answers then is "
+           "Desktop in the folder's root, and nothing for the others",
+           standard_folders_ok(sf), json.dumps(sf, indent=1))
     rw = b.ag("root-write", "u1")["result"]
     rc, out = b.run("findmnt -R -o TARGET,FSTYPE,OPTIONS /home/u1 | cut -c1-90; "
                     "btrfs subvolume list /home/u1; blkid -o value -s TYPE /dev/mapper/home-u1; "
@@ -1411,8 +1440,175 @@ def part_sv():
     b.poweroff()
 
 
+ADG = os.path.join(HERE, "audio-dsp-guest.py")
+AD_IDS = ["AD1", "AD2", "AD3"]
+AD_TITLES = {
+    "AD1": ("No-profile clean no-op and service hardening", "rouge-audio-dsp user/group 853 with no home, nologin shell, "
+            "no other group membership in /etc/group, and empty SupplementaryGroups in systemctl show; systemd hardening "
+            "properties set (including RestartSteps=5, RestartMaxDelayUSec=30s, StartLimitIntervalUSec=0, and prlimit64 "
+            "in SystemCallFilter); systemd-analyze security <= 1.0; exits 0 with no-profile log under "
+            "PrivateDevices=yes + DevicePolicy=closed; real unit exits 0 without restart or leftover processes"),
+    "AD2": ("Synthetic profile validation and fail-closed kernel_guard checks", "valid synthetic alsa_volume_lock "
+            "profile matches this VM with --check-profile and fails cleanly (exit 1, single clear error line) when run "
+            "against a missing ALSA card; kernel_guard.kind=none, invalid lease timing, positive safe_gain_db, unknown "
+            "JSON field, symlinked profile, missing max_gain_db, shallow safe_gain_db, and duplicate machine profiles "
+            "are all refused"),
+    "AD3": ("Installed footprint and clean state", "binary at /usr/libexec/rouge-audio-dsp/rouge-audio-dsp is 0755 root:root "
+            "(exact size recorded); no maker profiles exist under /usr/share/rouge-audio-dsp/ or "
+            "/usr/share/rouge/variants/*/audio-dsp/; temporary test directory removed"),
+}
+
+
+def part_ad():
+    """AD1 to AD3: generic VM verification of rouge-audio-dsp (T316, T324
+    stage C1a) on the TEST image. Single boot, no network."""
+    t0 = time.time()
+    b = Box("AD")
+    b.netdev = ",restrict=on"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/ad && chmod 755 /run/ad", check=True)
+        b.push(ADG, "/run/ad/ad.py")
+        b.run("chmod 644 /run/ad/ad.py", check=True)
+        rc, out = b.run("python3 -I /run/ad/ad.py 2>/run/ad/ad.err", timeout=180)
+        if rc != 0:
+            raise RuntimeError(f"AD: the guest script ended with {rc}")
+        res, _ = sv_take(out, AD_IDS, "AD")
+        for tid, passed, evidence in res:
+            record(tid, *AD_TITLES[tid], passed, evidence)
+        b.crashscan("0")
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/ad/ad.err", timeout=60)
+        record("AD", "Speaker protection service (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("AD-time", "Part AD's cost", "recorded", True, f"{time.time() - t0:.0f} s, one boot")
+    b.poweroff()
+
+
+# --- Containers (task T215) --------------------------------------------------------
+
+CG = os.path.join(HERE, "containers-guest.py")
+CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT6", "CT7", "CT9"]
+CT_AFTER = ["CT4", "CT8"]
+CT_TITLES = {
+    "CT1": ("Each account has its own subordinate IDs", "/etc/subuid and /etc/subgid, root's and 0644, give each of "
+            "two signed-in accounts exactly one range of 65536 IDs, of the fixed rule, version 1 (0x70000000 + (ID - "
+            "1000) x 0x40000); podman unshare's uid_map and gid_map are the account's own ID and that range; "
+            "newuidmap and newgidmap carry cap_setuid and cap_setgid; the ranges the image's systemd was built with "
+            "(userdbctl's boundaries) leave the block 0x70000000 to the last range's empty slots alone"),
+    "CT2": ("A container with several users inside, made and run with no network", "an image imported from the "
+            "image's own programs and built (a RUN step gives files to 1000:1000 and 2000:3000) as the account; "
+            "inside, it runs as 1000 and the three files have their three owners; a chown at run time works; from "
+            "the host the layer's file is the range's ID 1999:2999 and the running container's process 999:999"),
+    "CT3": ("Ranges overlap nothing, and an account can take no other's", "no two ranges overlap; none touches the "
+            "system's IDs, nspawn's or nsresourced's container ranges, the foreign range or 2^31 and above; "
+            "newuidmap maps an account's own range (the control) and refuses another's and one ID more than its own; "
+            "the account cannot write /etc/subuid"),
+    "CT4": ("The same ranges after a restart", "the account signs in again; its lines, the third account's and its "
+            "maps in podman unshare are the same; the image built before still runs and its files keep their IDs, "
+            "inside and from the host"),
+    "CT5": ("Storage inside the account's folder only", "Podman's storage is config/xdg/data/containers/storage, its "
+            "run root in /run/user/UID; the folder's root is still apps, config, user; no file of the account's ID or "
+            "range on any disk outside /home (what is in /tmp, /var/tmp and /dev/shm is recorded)"),
+    "CT6": ("Sign-out with containers running leaves none behind", "two containers up (one whose process 1 runs as a "
+            "user inside and ignores SIGTERM, one as root inside); the sign-out succeeds, no process of the account's "
+            "ID or range is left, the folder is closed"),
+    "CT7": ("An account with container storage is wiped, and its range given to no one this boot", "with an image "
+            "and a running container, the wipe succeeds and leaves no process of its ID or range; its lines leave "
+            "both files; after a restart of the service, an account created gets neither its ID nor its range"),
+    "CT8": ("The service's own operations on a folder holding subordinate IDs' files", "a sign-out (its shrink) and a "
+            "sign-in (its space steps) succeed; the layer's file keeps its IDs; the image still runs"),
+    "CT9": ("The service fails closed on its two files and its list of given IDs", "at a creation's first step "
+            "(the test hook), the new ID is on the list and its lines in both files; while the list, or /etc/subuid, "
+            "cannot be written (a copy bound over it), no account is created, a wipe still goes through and its "
+            "line goes at the next refresh; the mode of both files is repaired when only it was wrong"),
+}
+
+
+def part_ct():
+    """CT1 to CT8: rootless Podman as signed-in accounts, with their
+    subordinate IDs (task T215). The guest has no outside network (QEMU's
+    restrict=on): the image is made in the guest from its own programs.
+    os/tests/containers-guest.py does the checks; the machine starts again
+    between its two phases."""
+    t0 = time.time()
+    b = Box("CT")
+    b.netdev = ",restrict=on"
+    pw = {u: f"{u}-ct-{random.getrandbits(48):012x}" for u in ("ct1", "ct2", "ct3")}
+    phase = "CT-before"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/ct && chmod 755 /run/ct", check=True)
+        b.push(CG, "/run/ct/cg.py")
+        rc, out = b.run(f"python3 -I /run/ct/cg.py before ct1 '{pw['ct1']}' ct2 '{pw['ct2']}' ct3 '{pw['ct3']}' "
+                        f"2>/run/ct/cg.err", timeout=1800)
+        res, carry = sv_take(out, CT_BEFORE, phase)
+        for tid, passed, evidence in res:
+            record(tid, *CT_TITLES[tid], passed, evidence)
+        phase = "CT-after"
+        b.poweroff()
+        b.boot()
+        b.run("mkdir -p /run/ct && chmod 755 /run/ct", check=True)
+        b.push(CG, "/run/ct/cg.py")
+        b.push(None, "/run/ct/carry.json", json.dumps(carry).encode())
+        rc, out = b.run(f"python3 -I /run/ct/cg.py after ct1 '{pw['ct1']}' ct3 /run/ct/carry.json "
+                        f"2>/run/ct/cg.err", timeout=900)
+        res, _ = sv_take(out, CT_AFTER, phase)
+        for tid, passed, evidence in res:
+            record(tid, *CT_TITLES[tid], passed, evidence)
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/ct/cg.err", timeout=60)
+        record(phase, f"Containers, {phase[3:]} (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("CT-time", "Part CT's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
+    b.poweroff()
+
+
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
+
+
+def judge_folders(fo, h):
+    """F12's verdicts, by name, from what flatpak-guest.py folders() saw."""
+    def out(k):
+        v = fo.get(k)
+        return v[1] if isinstance(v, (list, tuple)) and len(v) > 1 else (v or "")
+
+    def lines(k):
+        return out(k).splitlines()
+
+    def subvols(text, person="u1"):
+        return all(re.search(rf"^{n} {person} 700 256\b", text, re.M) for n in ("cache", "tmp"))
+    dirs = ("data", "cache", "tmp", "config", ".local/state", "sandbox")
+    kept = {"has=fg-kept", "has=fg-data", "has=fg-config", "has=fg-state"}
+    tmp_there, tmp_gone = {"has=fg-gone", "has=.fg-hidden"}, {"lacks=fg-gone", "lacks=.fg-hidden"}
+    ren = fo.get("renamed") or {}
+    new_run = (ren.get("new_run") or [1, ""])[1].splitlines()
+    return {
+        "mounts": all({f"mount={d}" for d in dirs} | {"var_tmp=same"} <= set(lines(k)) for k in ("write", "write_other")),
+        "modes": subvols(out("state")) and all(re.search(rf"^{re.escape(d)} u1 700 ", out("state"), re.M) for d in dirs),
+        "second start": all(kept | tmp_there | {"sibling=hidden"} <= set(lines(k)) for k in ("read", "read_other")),
+        "snapshot": set(lines("snapshot")) == {"./app.toml", "./data/fg-data", "./config/fg-config", "./.local/state/fg-state",
+                                               "cache 2", "tmp 2"},
+        "restored": "wrote=yes" in lines("restored_run") and subvols(out("restored_state"))
+                    and lines("restored_state")[-1:] == ["data"] and fo.get("snapshot_left") is False,
+        "plain": subvols(out("plain_state")) and ".cache.old" not in out("plain_state") and "has=fg-data" in lines("plain_run"),
+        "persist": "record=hidden" in lines("persist") and {"record=hidden", "persisted=seen"} <= set(lines("persist_dot"))
+                   and f"{h}/apps/org.rouge.Test/data/.fg-persist/f" in lines("persist_at")
+                   and "record=seen" not in out("persist") + out("persist_dot"),
+        "renamed": new_run == ["d", "c", "d", f"data={h}/apps/org.rouge.Test.New/data"]
+                   and "cache 256" in ren.get("folders", ""),
+        "cleaning": kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
+                    and out("timer").strip() == "active",
+        "sign-in": (fo.get("cycle") or {}).get("ok") is True and kept | tmp_gone <= set(lines("after_cycle"))
+                   and subvols(out("after_cycle_state")),
+    }
 
 
 def part_fp():
@@ -1445,7 +1641,7 @@ def part_fp():
     h = "/home/u1"
     want = {"XDG_CONFIG_HOME": f"{h}/config/xdg/config", "XDG_DATA_HOME": f"{h}/config/xdg/data",
             "XDG_STATE_HOME": f"{h}/config/xdg/state", "XDG_CACHE_HOME": f"{h}/config/cache",
-            "FLATPAK_USER_DIR": f"{h}/config/flatpak", "FLATPAK_APP_DATA_DIR": f"{h}/apps/{{id}}/data",
+            "FLATPAK_USER_DIR": f"{h}/config/flatpak", "FLATPAK_APP_DATA_DIR": f"{h}/apps/{{id}}",
             "GNUPGHOME": f"{h}/config/xdg/data/gnupg", "HISTFILE": f"{h}/config/xdg/state/bash/history"}
 
     # F1: the session.
@@ -1471,7 +1667,7 @@ def part_fp():
     record("F1", "A signed-in user's session has the folder's variables, a bus, and Flathub; the policy is in place before it",
            "the user's systemd manager (sign-in through the service) and a PAM session of rouge-signin both have "
            "XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME under config/xdg, XDG_CACHE_HOME=config/cache, "
-           "FLATPAK_USER_DIR=config/flatpak and FLATPAK_APP_DATA_DIR=apps/{id}/data (spec 04 section 9.3); "
+           "FLATPAK_USER_DIR=config/flatpak and FLATPAK_APP_DATA_DIR=apps/{id} (spec 04 section 9.3); "
            "the manager also has XDG_RUNTIME_DIR, the session bus, and the installation's exports first on "
            "XDG_DATA_DIRS (Flatpak's generator ran after ours); config/flatpak and config/cache are subvolumes "
            "(inode 256) owned by the user, 0700; the user's installation has the flathub remote with its key, from "
@@ -1522,19 +1718,55 @@ def part_fp():
            f"{r.get('leaks', {}).get('touched_dirs')}\n" + json.dumps(i, indent=1)[:5000]
            + "\nother user: " + json.dumps(o, indent=1)[:2000])
 
+    # F10: the kind of file the installed app declares is found for it
+    # (T564): Flatpak's trigger built the cache of the exported entries.
+    kd = r.get("kinds", {})
+    gio_rc, gio_out = (kd.get("gio") or [1, ""])[:2]
+    listed, inside_reg = [], False
+    for line in gio_out.splitlines():
+        if line.startswith("Registered applications:"):
+            inside_reg = True
+        elif inside_reg and line.startswith("\t"):
+            listed.append(line.strip())
+        else:
+            inside_reg = False
+    cache_ok = "application/x-rouge-test=org.rouge.Test.desktop;" in (kd.get("cache") or "").splitlines()
+    # It declares programs too (T576): the image's list keeps them from it.
+    prog = (kd.get("gio_program") or [1, ""])[1]
+    opened = (kd.get("open_program") or [1, ""])[1]
+    kept = (prog.splitlines() or [""])[0].endswith(": rouge-not-opened.desktop") and "org.rouge.Test.desktop" in prog
+    refused = ("rc=0" in opened.splitlines() and "a file was not opened: no app opens this kind by a click" in opened
+               and "hello from" not in opened)
+    kinds_ok = gio_rc == 0 and "org.rouge.Test.desktop" in listed and cache_ok and kept and refused
+    record("F10", "After an app is installed for the user, the kind of file it declares is found for it, and a "
+           "program is not opened by it",
+           "the app's exported desktop entry declares application/x-rouge-test; after the install, the user "
+           "installation's exports/share/applications holds a mimeinfo.cache (written by Flatpak's trigger with "
+           "the image's update-desktop-database) that names the entry for that kind, and gio mime for that kind, "
+           "run in the user's session, lists org.rouge.Test.desktop among the registered applications; the entry also "
+           "declares application/x-executable: gio mime registers it for that kind and names rouge-not-opened.desktop "
+           "as the default, and gio open of a program runs that entry's program and not the app",
+           kinds_ok,
+           f"cache names it {cache_ok}; gio rc {gio_rc}, registered {listed}; programs kept from it {kept}, "
+           f"gio open refused {refused}\n" + json.dumps(kd, indent=1)[:4000])
+
     # F3: run with the patch; remove.
     ru = r.get("run", {})
     rm = r.get("remove", {})
     inside = kv_lines(ru.get("run", [1, ""])[1])
     perms = ru.get("permissions", [1, ""])[1]
     run_ok = ru.get("run", [1])[0] == 0 and "hello from org.rouge.Test" in ru.get("hello", [1, ""])[1]
-    data_ok = (inside.get("XDG_DATA_HOME") == [f"{h}/apps/org.rouge.Test/data/data"] and inside.get("wrote_data") == ["yes"]
+    ap = f"{h}/apps/org.rouge.Test"
+    data_ok = (all(inside.get(k) == [f"{ap}/{v}"] for k, v in
+                   (("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config"),
+                    ("XDG_STATE_HOME", ".local/state"), ("TMPDIR", "tmp")))
+               and set(inside.get("app_entry", [])) == {"data", "cache", "tmp", "config", ".local", "sandbox"} and inside.get("wrote_data") == ["yes"]
                and "u1 " in ru.get("data_on_host", "") and "from-the-app" in ru.get("data_on_host", ""))
     seen = set(inside.get("visible", []))
     hidden = set(inside.get("hidden", []))
     reach_ok = (inside.get("wrote_user") == ["yes"] and {f"{h}/user", f"{h}/apps/org.rouge.Test/data"} <= seen
                 and seen <= {f"{h}/user", f"{h}/apps/org.rouge.Test/data", f"{h}/config"}
-                and {f"{h}/config/xdg", f"{h}/apps/org.rouge.Test/app.toml", f"{h}/apps/fg-other-app", f"{h}/.var"} <= hidden
+                and {f"{h}/config/xdg", f"{ap}/app.toml", f"{ap}/.ld.so", f"{h}/apps/fg-other-app", f"{h}/.var"} <= hidden
                 and not inside.get("config_file") and inside.get("apps_entry") == [f"{h}/apps/org.rouge.Test"]
                 and granted_filesystems(perms) == ["~/user"])
     root_ok = ru.get("root_after") == ["apps", "config", "user"]
@@ -1555,13 +1787,14 @@ def part_fp():
     dd_all = (dd.get("all") or [1, ""])[1]
     dd_ok = (dd.get("one", [1])[0] == 0 and dd.get("greedy_folder_left") is False
              and dd.get("all", [1])[0] == 0 and "No app data to delete" in dd.get("again", [1, ""])[1]
-             and {"./org.rouge.Gone", "./org.rouge.Gone/app.toml", "./fg-no-data/keep", "./fg-other-app/secret",
+             and {"./fg-no-data/keep", "./fg-other-app/secret",
                   "./notes/data/n", "./my notes/data", "./org.rouge.Linked/data"} <= after
              and "notes" not in dd_all and "Linked" not in dd_all and dd.get("linked_target", "").strip() == "l"
-             and "./org.rouge.Gone/data" not in after and not any("Greedy" in a for a in after))
-    record("F3", "The app runs under the folder's read-only root, keeps its data in apps/<id>/data, reaches only ~/user",
-           "with our patched Flatpak (D108): the app runs; its XDG_DATA_HOME is apps/org.rouge.Test/data/data and "
-           "what it writes there lands in the folder, owned by the user; the system's global override, in the "
+             and "./org.rouge.Gone" not in after and not any("Greedy" in a for a in after))
+    record("F3", "The app runs under the folder's read-only root, keeps its files in apps/<id>, reaches only ~/user",
+           "with our patched Flatpak (D108): the app runs; its data, cache, config, state and temporary files are in "
+           "apps/org.rouge.Test/{data,cache,config,.local/state,tmp}, it sees those and sandbox there and nothing else, and "
+           "what it writes lands in the folder, owned by the user; the system's global override, in the "
            "system installation, applies to the user's installation: the app asked for the whole home folder and "
            "gets only ~/user (writable), its own data folder, and none of config/xdg, its app.toml, another app's "
            "folder or ~/.var (config/ appears only as the empty path to Flatpak's own hidden installation, with no "
@@ -1569,8 +1802,7 @@ def part_fp():
            "leaves no file that names it (empty directories of the OSTree repository are listed); every malformed "
            "FLATPAK_APP_DATA_DIR (an empty, . or .. component, a trailing slash, {id} twice, inside a component, "
            "first or missing, a relative path) is refused with a warning and the run fails without making anything; "
-           "flatpak uninstall --delete-data removes an app's data folder and the app's folder it leaves empty, keeps "
-           "a folder that holds the app's record, skips entries of apps/ with no data folder, lists none of a name "
+           "flatpak uninstall --delete-data removes an app's whole folder, its record included, skips entries of apps/ with no data folder, lists none of a name "
            "that is not an app ID (apps/notes/data a directory, apps/my notes/data a file) or an app ID whose data "
            "path is a link (the link's target untouched), and finds nothing the second time; with the second patch, "
            "GNUPGHOME, HISTFILE, PYTHON_HISTORY and SQLITE_HISTORY, set in the session, are unset inside the "
@@ -1587,15 +1819,15 @@ def part_fp():
     gin = kv_lines(g.get("run", [1, ""])[1])
     gperms = g.get("permissions", [1, ""])[1]
     reached = gin.get("reached", [])
-    gd = f"{h}/apps/org.rouge.Test.Greedy/data"
+    gd = f"{h}/apps/org.rouge.Test.Greedy"
     policy_ok = (g.get("run", [1])[0] == 0 and not reached and len(gin.get("hidden", [])) == 10
                  and set(gin.get("visible", [])) == {f"{h}/user", f"{gd}/data"} and gin.get("wrote_user") == ["yes"]
                  and granted_filesystems(gperms) == ["~/user"])
     spawned = g.get("spawned", "")
     spawn_ok = (gin.get("gdbus") != ["absent"]
-                and f"fg-spawn-plain: XDG_DATA_HOME={gd}/data" in spawned
-                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S", spawned) is not None
-                and "fg-spawn-sandbox: XDG_DATA_HOME=" in spawned)
+                and re.search(rf"fg-spawn-plain: XDG_DATA_HOME={re.escape(gd)}/data TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
+                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S+ TMPDIR=\S+ sandbox=no$", spawned, re.M) is not None
+                and re.search(rf"fg-spawn-sandbox: XDG_DATA_HOME=(?!{re.escape(h)}/apps/)\S+ TMPDIR=unset sandbox=yes$", spawned, re.M) is not None)
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
     record("F5", "An app that asks for every kind of file access gets only ~/user and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
@@ -1603,7 +1835,9 @@ def part_fp():
            "config/xdg/config, data and state, another app's data folder, this folder's other app's data folder, "
            "/var/lib, /etc), sees ~/user (and writes there) and its own data folder, and flatpak info shows ~/user "
            "as its only granted filesystem; three sub-sandboxes started through the Flatpak portal (plain, "
-           "clear-env, and --sandbox with a folder exposed) start and write where the layout says (each start "
+           "clear-env, and --sandbox with a folder exposed, which is given neither the app's data folder nor a TMPDIR) "
+           "start and write where the layout says, and the third alone is a --sandbox one by Flatpak's own record in "
+           "it (/.flatpak-info) (each start "
            "fails if the layout is lost: the default ~/.var/app cannot be made); what the app gets of the session "
            "bus, Flatpak's bus name and devices, which the policy does not cover yet, is recorded, not judged",
            policy_ok and spawn_ok,
@@ -1645,12 +1879,17 @@ def part_fp():
                 and not any(x in wild.get("portal_listed", [""])[0] for x in refused)
                 and any(x in wild.get("portal_unlisted", [""])[0] for x in refused))
     image = kv_lines((ce.get("image_list") or {}).get("out", ""))
-    image_ok = (image.get("own_own_mpris", [""])[0].startswith("(uint32 1,)")
-                and not image.get("own_other_mpris", ["(uint32 1,)"])[0].startswith("(uint32 1,)"))
+    every = kv_lines((ce.get("image_every_player") or {}).get("out", ""))
+    owned = lambda said, key: said.get(key, [""])[0].startswith("(uint32 1,)")
+    denied = lambda said, key: any(x in said.get(key, [""])[0] for x in refused)
+    image_ok = (all(owned(image, k) for k in ("own_own_mpris", "own_declared_mpris", "own_declared_many_mpris"))
+                and denied(image, "own_undeclared_mpris")
+                and owned(every, "own_own_mpris")
+                and all(denied(every, k) for k in ("own_declared_mpris", "own_declared_many_mpris", "own_undeclared_mpris")))
     r1 = ce.get("review1") or {}
     want_r1 = ["own_portal_id", "portal_any_documents", "portal_service_any", "no_dri_kept", "dri_conditions", "user_dirs",
                "fifo", "portal_interface_name", "metadata_name", "portal_other_path",
-               "request_close_session_path"]
+               "request_close_session_path", "never_dirs", "never_open_any"]
     review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
     review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
     gperm = (ce.get("greedy_permissions") or [1, ""])[1]
@@ -1671,14 +1910,62 @@ def part_fp():
            "names does not own it; portal OPEN-ANY does not open other portal services and portal-service OPEN-ANY is "
            "refused; an explicit no to dri and dri's own conditions are kept; user-dirs names, a FIFO and a portal line "
            "that is no interface name are refused (the FIFO at once); flatpak info "
-           "takes the id from the ref; Request.Close only on request objects. Under the TEST list itself an app keeps "
-           "its own MPRIS name and does not get another's. "
+           "takes the id from the ref; Request.Close only on request objects. The folders other apps keep under "
+           "xdg-run/app, and the paths that lead there, are refused in the ceiling and in a grant file, and a "
+           "ceiling open for every folder does not give them. Under the TEST list itself an app keeps "
+           "its own MPRIS name and owns the player names its package declares, one by one or a family of them (name.*), "
+           "and no other; an app that asks for every player's name gets none by it (D408). "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
            "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
            f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F12: each app's folders (patch 0005).
+    fo = r.get("folders", {})
+    f12 = judge_folders(fo, h)
+    record("F12", "Each app has its data, cache and temporary folders; a snapshot leaves out the last two",
+           "two apps, each in apps/<id>: data, cache, tmp, config, .local/state and sandbox are each a mount of their own "
+           "inside, the person's, 0700; cache and tmp are subvolumes (inode 256); /var/tmp is tmp; a second start finds "
+           "what the first left, cache included, and neither app sees the other's folder. A snapshot of apps holds the "
+           "record, the data, the configuration and the state, and none of the files in cache and tmp; a start with the "
+           "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start. "
+           "--persist keeps its folders in data, and --persist=. does not show the record. An app its maker renamed "
+           "finds its data and cache under the new name, and the old path leads there. tmp keeps young files at the "
+           "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
+           "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",
+           all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
+
+    # F11: an app without a scope of its own does not start (patch 0004).
+    sc = r.get("scope", {})
+
+    def in_scope(key, app, extra=""):
+        s = sc.get(key) or {}
+        return (s.get("rc") == 0 and "started" in s.get("out", "") and extra in s["out"]
+                and re.search(rf"^cgroup=0::\S*/app-flatpak-{re.escape(app)}-\d+\.scope$", s["out"], re.M) is not None)
+
+    def no_start(key, app, why):
+        s = sc.get(key) or {}
+        out = s.get("out", "")
+        return (s.get("rc") not in (0, None) and "started\n" not in out + "\n" and why in out
+                and f"{app} is not started, because it got no scope of its own" in out)
+    app, runtime = "org.rouge.Test", "org.rouge.Test.Platform"
+    starts = {"normal": in_scope("normal", app), "runtime": in_scope("runtime", runtime),
+              "granted": in_scope("granted", app, "granted=yes")}
+    stops = {"hidden": no_start("hidden", app, "No systemd user session available"),
+             "hidden_runtime": no_start("hidden_runtime", runtime, "No systemd user session available"),
+             "job_fails": no_start("job_fails", app, "asked for app-flatpak-")}
+    portal = {k: v.get("seen") == v.get("asked") and v.get("outside") == [] for k, v in (sc.get("portal") or {}).items()}
+    scope_ok = (all(starts.values()) and all(stops.values()) and len(portal) == 4 and all(portal.values())
+                and (sc.get("limit_off") or [1, ""])[1] == "max")
+    record("F11", "An app that gets no scope of its own does not start",
+           "with the user's service manager's private socket hidden, an app and a runtime started by itself do not "
+           "start, and the line says why; nor does an app whose scope's job fails after the manager has answered (no "
+           "more control groups allowed below it: seen by the process's own control group). In a scope named after "
+           "them, read from the control group: a normal start, a runtime by itself, a start with a grant file, and "
+           "sub-sandboxes asked of the Flatpak portal with flags 1, 4 and 12, and twenty of them at once",
+           scope_ok, f"start {starts}; do not start {stops}; portal {portal}\n" + json.dumps(sc, indent=1)[:9000])
 
     # F6: the account service's repair of config/flatpak.
     rp = r.get("repair", {})
@@ -1842,7 +2129,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "AD": part_ad, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1888,8 +2175,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV") else None
+            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV", "CT", "AD") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV", "CT", "AD") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

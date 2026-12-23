@@ -9,22 +9,8 @@ fn the_theme_gives_the_measured_caret() {
     // The whole line box, as AppKit draws it in a line of the font's own height (T207).
     assert_eq!((c.width, c.radius, c.extent), (2.0, 1.0, CaretExtent::Line(1.0)));
     assert_eq!(c.extent.height(13.0, 16.0), 16.0);
-    assert_eq!(c.extent.around_baseline(13.0, 0.96875, 0.2412), None, "centred on the line box, not hung from the baseline");
-    // `--caret-extent: font` (T048 to T207), kept: where AppKit draws it (points above and below the baseline), measured in the macOS test VM
-    // (tests/bench/appkit/caret.swift): Inter, its ascender 0.96875 em and descender 0.2412 em.
-    let (asc, desc) = (0.96875, 0.2412);
-    for (size, want) in [(11.0, (11.0, 3.0)), (12.0, (12.0, 3.0)), (13.0, (13.0, 3.0)), (14.0, (14.0, 3.0)), (18.0, (17.0, 4.0)), (24.0, (23.0, 6.0)), (36.0, (35.0, 9.0))] {
-        assert_eq!(CaretExtent::Font.around_baseline(size, asc, desc), Some(want), "Inter {size}");
-    }
-    // Menlo (ascender 0.928 em, descender 0.236 em): 10/3 at 11, 22/6 at 24, 33/8 at 36.
-    for (size, want) in [(11.0, (10.0, 3.0)), (24.0, (22.0, 6.0)), (36.0, (33.0, 8.0))] {
-        assert_eq!(CaretExtent::Font.around_baseline(size, 0.92822266, 0.23583984), Some(want), "Menlo {size}");
-    }
-    // Without the font's metrics: centred, Inter's ascender plus descender, never taller than the
-    // line box.
-    assert!((CaretExtent::Font.height(13.0, 18.0) - 15.73).abs() < 1e-3);
-    assert_eq!(CaretExtent::Font.height(13.0, 14.0), 14.0, "never taller than the line box");
-    assert_eq!(CaretExtent::Em(1.21).around_baseline(13.0, asc, desc), None, "the centred extents are not hung from the baseline");
+    assert!((CaretExtent::Em(1.21).height(13.0, 18.0) - 15.73).abs() < 1e-3);
+    assert_eq!(CaretExtent::Em(1.21).height(13.0, 14.0), 14.0, "never taller than the line box");
     assert_eq!(c.ink, Some(ColorValue::LightDark { l: Color::rgb(0xf0b100), d: Color::rgb(0xd08700) }), "the accent, as macOS draws it (the owner's choice)");
     let b = c.blink;
     assert_eq!((b.on, b.fade_out, b.off, b.fade_in, b.steps), (0.5, 0.15, 0.2, 0.15, 4));
@@ -66,5 +52,6 @@ fn ink_reads_a_colour_token_and_bad_tokens_fall_back() {
     assert_eq!(c.blink.steps, 4, "a missing token falls back too");
     assert_eq!(caret_from("--caret-extent: 1.21em;").extent, CaretExtent::Em(1.21));
     assert_eq!(caret_from("--caret-extent: 0.8;").extent, CaretExtent::Line(0.8));
-    assert_eq!(caret_from("--caret-extent: tall;").extent, CaretExtent::Font, "an unreadable extent falls back to the measured one");
+    assert_eq!(caret_from("--caret-extent: tall;").extent, CaretExtent::Line(1.0), "an unreadable extent falls back to the line box");
+    assert_eq!(caret_from("--caret-extent: font;").extent, CaretExtent::Line(1.0), "the font's own extent is gone (T042): it reads as unreadable");
 }

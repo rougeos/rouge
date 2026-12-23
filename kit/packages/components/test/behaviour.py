@@ -12,7 +12,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
+from kitapp import App, find, centre, pointer, window_rect, send_input  # noqa: E402
 import interrupted  # noqa: E402
 import rings  # noqa: E402
 import focusring  # noqa: E402
@@ -24,9 +24,18 @@ failures = []
 
 
 def check(name, ok, seen):
-    print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:300]}", flush=True)
+    """A PASS line is cut at 300 characters; a FAIL line is printed whole, so that what failed can
+    be read from a job's log (T553: a failing line cut there hid the frame intervals it was about)."""
+    said = json.dumps(seen, ensure_ascii=False, default=str)
+    print(f"{'PASS' if ok else 'FAIL'} {name}: {said[:300] if ok else said}", flush=True)
     if not ok:
         failures.append(name)
+
+
+def not_judged(name, why, seen):
+    """A check that could not be judged here (too few frames on a loaded machine): its own line,
+    UNJUDGED, neither a pass nor a failure, printed whole like a failure."""
+    print(f"UNJUDGED {name}: not judged ({why}) {json.dumps(seen, ensure_ascii=False, default=str)}", flush=True)
 
 
 def key(*names):
@@ -387,19 +396,18 @@ def slider_checks(a):
 
 
 def follow_slider_checks(a):
-    """A slider that follows the pointer (`follow`, T135, docs/drags.md), its app answering each
-    change 40 ms late: in every frame the knob is where the pointer was when the frame began, and
-    the fill ends at the knob's center in the same frame; the release ends where the app put it,
-    with no frame going back; Escape gives the value and the place back."""
+    """A slider's knob is a Draggable (T135, docs/drags.md). Its app answering each change 40 ms
+    late: in every frame the knob is where the pointer was when the frame began, and the fill ends
+    at the knob's center in the same frame; the release ends where the app put it, with no frame
+    going back; Escape gives the value and the place back; a press on the track has the knob and
+    the fill at the pointer before the app has answered it."""
     o = window_rect(a.p.pid)
     root, kb = bounds(a, "fs"), bounds(a, "fs-knob")
     # 0 to 100, 218 pt wide, an 18 pt knob: 200 pt of travel, 2 pt a unit; it starts at 50.
     x0, y0 = int(o["x"] + kb[0] + kb[2] / 2), int(o["y"] + kb[1] + kb[3] / 2)
-    from kitapp import SESSION
 
     def raw(*c):
-        with open(os.path.join(SESSION, "vinput"), "w") as f:
-            f.write(" ".join(str(x) for x in c) + "\n")
+        send_input(" ".join(str(x) for x in c) + "\n")
 
     def frames():
         return [(f["at"], f["nodes"]["fs-knob"]["rect"], (f["nodes"].get("fs-fill") or {}).get("rect"))
@@ -450,6 +458,25 @@ def follow_slider_checks(a):
     time.sleep(0.5)
     kb3 = bounds(a, "fs-knob")
     check("follow-slider.cancel", moved == "50" and out(a, "fs") == "80" and abs(kb3[0] - kb2[0]) < 0.51, [moved, out(a, "fs"), kb2[0], kb3[0]])
+    # A press on the track, 100 pt before the knob: every frame begun after the press was handled
+    # has the knob centered on the pointer and the fill ending there, those drawn before the app's
+    # answer (40 ms and more later) included.
+    pointer("move", x1 - 100, y0)
+    a.inspect.call("lists", record=True)
+    raw("down")
+    time.sleep(0.4)
+    fr = frames()
+    press = [m for m in a.inspect.call("drags").get("inputs", []) if m.get("phase") == "down"][-1]
+    pressed = press["input"] + press["ui"]
+    raw("up")
+    time.sleep(0.3)
+    want = kb3[0] - 100
+    due = [(at, k, f) for at, k, f in fr if at - 5 > pressed]
+    off = [[round(at - pressed, 1), round(k[0] - want, 2), f and round(f[0] + f[2] - k[0] - k[2] / 2, 2)] for at, k, f in due
+           if abs(k[0] - want) > 0.51 or not f or abs((f[0] + f[2]) - (k[0] + k[2] / 2)) > 0.51]
+    early = [at for at, _, _ in fr if pressed < at < pressed + 40]
+    check("follow-slider.press-on-track", bool(early) and not off and out(a, "fs") == "30",
+          {"frames": len(fr), "before the answer": len(early), "off": off[:6], "value": out(a, "fs")})
 
 
 def submenu_checks(a):
@@ -912,9 +939,19 @@ def table_checks(a):
     click(a, "t-r6")
     typed("gr")
     check("table.type-select", out(a, "tsel") == "r7", out(a, "tsel"))
+    # Space inside a name being typed is a part of it; a second later it is the window's.
+    spaces = int(out(a, "space"))
+    time.sleep(1.1)
+    typed("grape 2")
+    check("table.type-select-takes-space", out(a, "tsel") == "r27" and int(out(a, "space")) == spaces, [out(a, "tsel"), out(a, "space"), spaces])
+    time.sleep(1.1)
+    key("space")
+    check("table.space-reaches-window", wait_for(lambda: int(out(a, "space")) == spaces + 1) and out(a, "tsel") == "r27", [out(a, "space"), spaces])
+    typed("grape 7")
     key("Return")
     key("space")
     check("table.return-space-keep-selection", out(a, "tsel") == "r7", out(a, "tsel"))
+    key("Home")  # "grape 2" scrolled the table down; the selection stays
     # Sorting: the app sorts; the header reports it.
     click(a, "t-h-name")
     check("table.sort-toggles", out(a, "sort") == "name:descending" and "descending" in states("t-h-name"),
@@ -945,12 +982,58 @@ def table_checks(a):
     key("shift+Up")
     ok, seen = in_view(a, "tl-list", "tl-r9997")
     check("table.shift-arrows-reveal-cursor", out(a, "long") == "r9997,r9998,r9999" and ok, [out(a, "long"), seen])
+    # The rows' inset (T523; ROW_INSET in src/table.tsx): 8 pt above the first row and below the
+    # last, inside the scrolling content. End and Home show it, as does the keyboard's move to the
+    # first or the last row from out of view (the list's start or end, where the smallest move that
+    # shows the row would leave the inset hidden). A press in it selects nothing; a press just
+    # inside the first or the last row's edge selects that row.
+    inset = 8
+    def gap(end):
+        for _ in range(10):
+            lb, rb = bounds(a, "tl-list"), bounds(a, "tl-r0" if end == "start" else "tl-r9999")
+            if lb and rb:
+                return round(rb[1] - lb[1] if end == "start" else lb[1] + lb[3] - rb[1] - rb[3], 2)
+            time.sleep(0.15)
+        return None
+    def press_at(id, dy):
+        b, o = bounds(a, id), window_rect(a.p.pid)
+        pointer("move", int(o["x"] + b[0] + b[2] / 2), round(o["y"] + b[1] + (dy if dy >= 0 else b[3] + dy)))
+        pointer("click")
+        time.sleep(0.25)
+    key("End")
+    g = gap("end")
+    check("table.inset-at-end", g is not None and abs(g - inset) <= 0.5, {"below_last_row": g, "inset": inset})
+    key("Home")
+    g = gap("start")
+    check("table.inset-at-start", g is not None and abs(g - inset) <= 0.5, {"above_first_row": g, "inset": inset})
+    click(a, "tl-r1")
+    press_at("tl-list", 3)
+    kept = out(a, "long")
+    press_at("tl-r0", 1.5)
+    check("table.inset-press-selects-nothing", kept == "r1" and out(a, "long") == "r0", [kept, out(a, "long")])
+    click(a, "tl-r1")
+    key("Next")
+    key("Up")
+    g = gap("start")
+    check("table.arrow-to-first-shows-inset", out(a, "long") == "r0" and g is not None and abs(g - inset) <= 0.5, [out(a, "long"), g])
+    key("End")
+    click(a, "tl-r9998")
+    press_at("tl-list", -3)
+    kept = out(a, "long")
+    press_at("tl-r9999", -1.5)
+    check("table.inset-press-selects-nothing-at-end", kept == "r9998" and out(a, "long") == "r9999", [kept, out(a, "long")])
+    click(a, "tl-r9998")
+    key("Prior")
+    key("Down")
+    g = gap("end")
+    check("table.arrow-to-last-shows-inset", out(a, "long") == "r9999" and g is not None and abs(g - inset) <= 0.5, [out(a, "long"), g])
     # Down held through the 10,000 rows (the key repeating): every frame drawn shows the selected
     # row whole inside the list (the selection and the scroll travel in one batch).
     key("Home")
     click(a, "tl-r0")
     r0, r1, view = bounds(a, "tl-r0"), bounds(a, "tl-r1"), bounds(a, "tl-list")
-    h, vh = r1[1] - r0[1], view[3]
+    # The rows start below the inset: row i's top in the content is the inset plus i rows.
+    h, vh, top0 = r1[1] - r0[1], view[3], r0[1] - view[1]
     a.inspect.call("lists", record=True)
     # The session's keyboard does not repeat a held key: 150 presses, 20 ms apart, stand in for
     # the repeat (faster than the usual 30 a second).
@@ -967,7 +1050,7 @@ def table_checks(a):
         i = int(lab.split("=r")[1].split(",")[0])
         drawn += 1
         rows_seen.add(i)
-        top, off = i * h, lst["offset"]
+        top, off = top0 + i * h, lst["offset"]
         if top < off - 0.5 or top + h > off + vh + 0.5:
             outside.append({"row": i, "top": top, "offset": off, "seq": f.get("seq")})
     check("table.held-down-row-always-in-view", drawn > 0 and max(rows_seen, default=0) > 40 and not outside,

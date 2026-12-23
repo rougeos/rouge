@@ -1,4 +1,4 @@
-# Universal M1-M5 Apple Silicon kernel (7.3.9-rouge-apple, 16 KiB pages,
+# Universal M1-M5 Apple Silicon kernel (7.4.0-rouge-apple, 16 KiB pages,
 # aarch64 only), built the Rouge way by composing elements/kernel/linux.bst:
 # modules unsigned, empty SYSTEM_EXTRA_CERTIFICATE slot, MODULE_SIG_FORCE,
 # relink kit in split domain devel (signed later by os/tools/seal-image).
@@ -13,8 +13,8 @@ kind: manual
 sources:
 - kind: git_repo
   url: github:rougeos/linux-apple.git
-  track: rouge-apple-7.3.9
-  ref: rouge-apple-7.3.9-rev6i-0-g900f007a9e1bf3d7d9ccecf958e67ed7e3f74f80
+  track: rouge-apple-7.4-rev2
+  ref: rouge-apple-7.4.0-rev2-0-g066e2f26b595825a7d2372661825e407c0732036
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
   ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406

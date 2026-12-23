@@ -12,7 +12,7 @@ snapshot` renders each one to images in light and dark.
 ## Open it (on the Mac)
 
 ```sh
-kit/apps/canvas/dev/open                    # shows every entry under kit/
+kit/apps/canvas/dev/open                    # shows every entry under kit/ and apps/
 kit/apps/canvas/dev/open ~/code/my-app/src  # or the entries under these folders (kit/ is still copied)
 kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `open` started it
 ```
@@ -20,10 +20,14 @@ kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `o
 `open` uses the UTM VM of `desktop/dev/gpu-vm/` (create it once with the scripts there). It:
 
 1. starts the VM if it is not running, and puts the UTM window back to its last size (or fills the main display);
-2. copies `kit/` and the folders you name onto the guest's own disk (the shared folder is about 100 times slower);
+2. copies the workspace (the repository's `package.json` and lock, `kit/` and `apps/`) and the folders you name onto the guest's own disk, under `~/rouge` (the shared folder is about 100 times slower);
 3. builds what is stale there (`npm ci` when the lock file changed, the fonts, the native module);
 4. starts sway on the VM's display with the canvas full screen, natural scrolling, and the display following the UTM window (below);
 5. keeps copying every file you save on the Mac into the guest (`dev/sync-watch.mjs`, one SSH connection), so the canvas reloads it.
+
+Not run since the workspace moved to the repository's root (T244, 2026-12-22): the guest's copy
+moved from `~/kit/src` to `~/rouge/kit`, which `open` does once by itself, keeping the build
+(`dev/lib.sh`, `guest_move_old_copy`; it refuses, touching nothing, when both folders exist).
 
 The first run builds the native module, which takes about 6 minutes. After that `open` takes 3 to 90 s, depending on what changed. Use the canvas in the UTM window: the pointer and keyboard go to it.
 
@@ -166,6 +170,7 @@ An entry goes in the first top-level group that fits, as `Group/Subgroup`:
 | `Code examples` | The pages that show a component's code beside what it draws | |
 | `Patterns` | Components put together the way apps put them: a toolbar, windows on a desktop | `Patterns/Toolbar` |
 | `Prototypes` | Whole apps and screens | `Prototypes/Files` |
+| `Apps` | Our apps made with `kit-react create` (`kit/docs/making-an-app.md`), one subgroup per app, named after it; the template app's is `Apps/Template` | `Apps/Template` |
 | `Lab` | Measurements, trials, and the fixtures that checks open (those are `hidden`) | `Lab/Fixtures` |
 
 Titles are in sentence case. An entry that sets choices side by side for the owner to pick from
@@ -241,6 +246,7 @@ Tests:
 - `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
 - `apps/canvas/test/display-scale.mjs` (in the picture suite, `packages/components/test/snapshots.sh`): in a snapshot at scale 2 of the "Lab/Display scale" entries, every picture is drawn on whole device pixels at half its pixel size in points, and its region equals the picture byte for byte, light and dark (T289). The pictures are made by `tests/tools/display-scale-pictures.mjs` from the entries' hidden fixtures.
 - `apps/canvas/test/pan.py` (part `canvas-pan` of the components' behaviour suite): on a code example page in a window of 1567 by 935 points, two fingers move the page from over a margin, the live result and a code view, both ways; a long line scrolls inside its code view, and a swipe toward a code view's start while it is at its start moves the page; the whole page can be reached (T159).
+- `apps/canvas/test/zoom.py` (part `canvas-zoom` of the same suite): a page of each kind (a fixed size, sized to its content, filling the stage), zoomed to 200% and 400% with the toolbar's buttons, scrolls until each of its four edges is in the stage; Control with the wheel keeps the point under the pointer; a swipe during or right after a zoom is not undone (T674).
 
 ## On the Mac, natively (pure renderer mode)
 
@@ -309,9 +315,11 @@ kit/apps/canvas/dev/preview-mac --task T232 --close
   (`preview-<ID>` in the worktree's run and state folders), so it runs beside that worktree's
   canvas and the main checkout's.
 - **The native module.** The build stamps beside each module the files it was built from
-  (`dev/addon-inputs`, from Cargo's dep-info). A preview (`KIT_ADDON_REUSE=1`) uses the worktree's
+  (`dev/addon-inputs`, from Cargo's dep-info, with the crates' features). A preview (`KIT_ADDON_REUSE=1`) uses the worktree's
   own module when those files are unchanged, or clones another checkout's (the main checkout's
-  first) when the worktree has the same files, and builds only when the branch changed Rust,
+  first) when the worktree has the same files, or takes the one main's workflow made
+  (`dev/addon-prebuilt`; kit/docs/ci.md, "The module main keeps"). It builds only when the branch
+  changed Rust, and then says how long that takes and what it waits for (`dev/addon-queue`),
   in a target folder of the worktree's own (`build/kit-mac/target-<worktree>`, cloned from the
   main checkout's on the first build; see docs/design-rounds.md).
 
@@ -321,7 +329,7 @@ The entry "Scrolling / Glide and stretch" shows our scrolling, the one every scr
 
 The entry's "Launch" switch sets how fast a flick's glide starts, for the whole window: "as a native list" (the default, the owner's choice in T080: fitted on recordings of a native list under a real trackpad) or "as first chosen (longer)" (what was felt when list D was chosen), with which the same flick carries about 2.5 times as far. `kit-canvas knobs launch=chosen` sets it from a tool; opening another entry puts the default back.
 
-Its "Lift past an edge" switch sets how far a list springs on after fingers lift while it is stretched past an end, for the whole window: "as a native list" (the default since T331: fitted on a native list's returns under a real trackpad) or "as before (deeper)", whose return after the same flick goes about 9% deeper. `kit-canvas knobs lift=earlier` sets it from a tool; opening another entry puts the default back (kit/docs/scrolling.md, "A lift past an end").
+A flick lifted past an end springs back as a native list does (T331: fitted on a native list's returns under a real trackpad). Its earlier, deeper return had a switch here, "Lift past an edge", until the owner chose the native one (2026-12-22: "The native setting feels right: remove the switch").
 
 `kit/apps/canvas/dev/open-appkit-ref` opens a native AppKit list in a small window of its own, the size of the long list, to scroll beside it; it records its events and frames to `build/scroll/appkit-ref-*.jsonl`.
 

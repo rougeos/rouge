@@ -9,6 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { checkUnwrapped } from "@rouge-kit/intl/transform";
 
 const here = new URL(".", import.meta.url).pathname;
 const kit = join(here, "../../..");
@@ -97,9 +98,9 @@ test("one focus ring for every component", () => {
 // from the scale, so no control template has size variants or a height class of its own.
 const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegTrack", "Segment", "CheckRow", "CheckBox", "RadioCircle", "OptionRow", "LabelledRow"]);
 // No ring of its own (focus.ts, NO_FOCUS_RING) only on a list, a table or a sidebar whose selection
-// shows the focus by itself: anything else that takes the focus keeps its ring.
-test("no element turns its focus ring off but the lists", () => {
-  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx"]);
+// shows the focus by itself, and on a menu's rows: anything else that takes the focus keeps its ring.
+test("no element turns its focus ring off but the lists and the menus", () => {
+  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx", "menuList.tsx"]);
   const bad = [];
   for (const f of files(components)) {
     if (f.endsWith(".canvas.tsx")) continue;
@@ -107,7 +108,29 @@ test("no element turns its focus ring off but the lists", () => {
       if (/(?<![\w:-])(\w+:)*outline-none(?![\w-])/.test(t.text) && !allowed.has(f.split("/").pop())) bad.push(`${relative(kit, f)}: ${t.name}`);
     }
   }
-  assert.deepEqual(bad, [], `outline-none outside the lists:\n${bad.join("\n")}`);
+  assert.deepEqual(bad, [], `outline-none outside the lists and the menus:\n${bad.join("\n")}`);
+});
+
+// The renderer draws a ring of its own, blue and three points wide, around an element that takes
+// the focus and says nothing about it: a menu had one after a key press.
+test("every element that takes the focus says how it shows it", () => {
+  // Its look is the app's, given by `tiwi(Pressable)`.
+  const exempt = new Set(["pressable.tsx: Frame"]);
+  const seen = [], bad = [];
+  for (const f of files(components)) {
+    if (f.endsWith(".canvas.tsx") || !f.endsWith(".tsx")) continue;
+    const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    for (const m of src.matchAll(/\sfocusable(?!=\{false\})(?=[\s/>]|=\{)/g)) {
+      const name = [...src.slice(0, m.index).matchAll(/<([A-Z]\w*)(?=\s)/g)].at(-1)?.[1];
+      const from = src.search(new RegExp(`const ${name} = tiwi[.(]`));
+      const text = from < 0 ? "" : src.slice(from, src.indexOf("`;", from));
+      const id = `${f.split("/").pop()}: ${name}`;
+      seen.push(id);
+      if (!exempt.has(id) && !/(focus|focus-visible):ring-2|outline-none/.test(text)) bad.push(id);
+    }
+  }
+  for (const id of ["menuList.tsx: Rows", "list.tsx: Rows", "table.tsx: Rows"]) assert.ok(seen.includes(id), `${id} is not found taking the focus: ${seen.join(", ")}`);
+  assert.deepEqual(bad, [], `elements that take the focus with no ring and no \`outline-none\`:\n${bad.join("\n")}`);
 });
 
 test("controls take their metrics from the one control scale", () => {
@@ -169,18 +192,17 @@ test("start and end, not left and right, in component styling", () => {
   assert.deepEqual(found, [], `physical directions where start and end are meant:\n${found.join("\n")}`);
 });
 
-// Every string a component shows or announces by itself comes from strings.ts (D75).
+// Every word a component shows or announces by itself is a message (D75, D95): the build's own
+// check for text outside a message, which is an error in the library (unwrappedLevel in
+// @rouge-kit/intl/transform), on every source; and defaults given in code, which it cannot see.
 test("no fixed user-visible text in the components", () => {
   const found = [];
   for (const f of componentSources()) {
-    if (f.endsWith("strings.ts")) continue;
-    const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
-    // Text given as an attribute that is shown or announced.
-    for (const m of src.matchAll(/\b(aria-label|aria-description|label|placeholder|title|alt)=(?:"([^"]*)"|\{\s*["'`]([^"'`]*)["'`]\s*\})/g)) found.push(`${relative(kit, f)}: ${m[1]}="${m[2] ?? m[3]}"`);
-    // Text written as a JSX child.
-    for (const m of src.matchAll(/>\s*([A-Za-z][A-Za-z ,.'!?-]*[A-Za-z.!?])\s*<\//g)) found.push(`${relative(kit, f)}: text "${m[1]}"`);
+    const src = readFileSync(f, "utf8");
+    if (/\.tsx$/.test(f)) for (const d of checkUnwrapped(src, f)) found.push(`${relative(kit, f)}:${d.line}: ${d.level}: ${d.message}`);
     // Defaults given in code: `?? "Word"` or `|| "Word"`.
-    for (const m of src.matchAll(/(\?\?|\|\|)\s*"([A-Z][a-z][^"]*)"/g)) found.push(`${relative(kit, f)}: default "${m[2]}"`);
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    for (const m of code.matchAll(/(\?\?|\|\|)\s*"([A-Z][a-z][^"]*)"/g)) found.push(`${relative(kit, f)}: default "${m[2]}"`);
   }
-  assert.deepEqual(found, [], `user-visible text not from strings.ts:\n${found.join("\n")}`);
+  assert.deepEqual(found, [], `user-visible text outside a message:\n${found.join("\n")}`);
 });

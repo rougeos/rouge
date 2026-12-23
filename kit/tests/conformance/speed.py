@@ -7,6 +7,14 @@ ratio to the figure stored for this architecture's runners in speed-reference.js
 SLOW_RATIO the check prints UNJUDGED with the ratio and does not fail the run. The limit is never
 scaled by the ratio: a scaled limit would hide what a slow machine really did.
 
+Two figures of the same render are taken (T438): the steady one, after the engine has compiled
+it, and the cold one, while it still compiles. arm64 is judged by the steady ratio, which follows
+the real render there; the cold one read arm64 runners in two groups for one speed. x86_64 is
+judged by the larger of the two: the steady figure read a slow x86_64 runner as faster than its
+first visits found it, and erring toward UNJUDGED costs nothing there, as x86_64 decides no
+branch's run. Both ratios are printed in every job (`ratios`), with Panning's own beside them in
+`canvas.switch`, so that each job on main is a data point.
+
 SLOW_RATIO comes from that day's runs, replayed with the entry's own render as the gauge (docs/ci.md):
 every job at 1.27 or under passed with at least 1.3 frames to spare, and from 1.41 up the same
 code passed and failed (Panning at 4.9 to 6.6 frames against its limit of 6)."""
@@ -25,9 +33,11 @@ def arch():
 
 
 def runner_speed():
-    """{"jsMs", "reactMs", "reference", "ratio", "arch"}, measured once a process. `ratio` is this
-    machine's React render time over the reference's (over 1: slower), None without a reference
-    for this architecture (KIT_SPEED_REFERENCE names another file, for testing)."""
+    """{"jsMs", "reactMs", "reactColdMs", "reference", "ratios", "ratio", "judged_by", "arch"},
+    measured once a process. `ratios` holds each figure's time over its reference (over 1:
+    slower); `ratio` is the one that judges (the steady one on arm64, the larger on x86_64), None
+    without a reference for this architecture (KIT_SPEED_REFERENCE names another file, for
+    testing)."""
     global _measured
     if _measured is None:
         try:
@@ -37,8 +47,10 @@ def runner_speed():
             m = {"error": repr(e)[:200]}
         path = os.environ.get("KIT_SPEED_REFERENCE", os.path.join(HERE, "speed-reference.json"))
         ref = (json.load(open(path)).get(arch()) or {}) if os.path.exists(path) else {}
-        r = ref.get("reactMs")
-        m.update(arch=arch(), reference=ref or None, ratio=round(m["reactMs"] / r, 2) if r and m.get("reactMs") else None)
+        ratios = {k: round(m[f] / ref[f], 2) for k, f in (("steady", "reactMs"), ("cold", "reactColdMs")) if ref.get(f) and m.get(f)}
+        judged_by = "larger" if arch() == "x86_64" else "steady"
+        ratio = max(ratios.values(), default=None) if judged_by == "larger" else ratios.get("steady")
+        m.update(arch=arch(), reference=ref or None, ratios=ratios or None, ratio=ratio, judged_by=judged_by)
         _measured = m
     return _measured
 
@@ -47,5 +59,5 @@ def too_slow(speed):
     """Why a frame-count check cannot be judged on this machine, or None when it can."""
     r = speed.get("ratio")
     if r is not None and r > SLOW_RATIO:
-        return f"the runner is {r} times slower than its reference at a fixed React render ({speed.get('reactMs')} ms against {speed['reference'].get('reactMs')} ms), over {SLOW_RATIO}"
+        return f"the runner is {r} times slower than its reference at a fixed React render ({speed.get('judged_by')} of {speed.get('ratios')}), over {SLOW_RATIO}"
     return None

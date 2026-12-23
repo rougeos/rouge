@@ -1,7 +1,6 @@
 //! The view that turns the core's tree into Rune elements. The app state it reads is in host.rs.
 
 use std::borrow::Cow;
-use std::cell::Cell;
 use std::time::Instant;
 
 use kit_core::NodeId;
@@ -14,6 +13,7 @@ use rune::{Cx, El, Live, Phase, ScrollSpec, Spring, TextEdit, Tx, col, el, row, 
 
 use crate::icons;
 use crate::live::{Slot, scalar, shared};
+use crate::material::Ground;
 use crate::motion;
 use crate::overlay;
 use kit_core::motion::Curve;
@@ -167,7 +167,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let count = p.count.unwrap_or(0);
             let est = p.estimate.unwrap_or(theme::VLIST_DEFAULT_ESTIMATE);
             let inh3 = inh2.clone();
-            let range = Cell::new((usize::MAX, usize::MAX));
             let list = col()
                 .w_full()
                 .growth(rune::GrowthSpec::default())
@@ -198,16 +197,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .on_scroll_offset(move |pos| {
                     shared().scrolls.insert(id, pos.offset);
                     crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);
-                    let (first, last) = kit_core::bindings::visible_rows(pos.offset[1], pos.viewport[1], est);
-                    if range.get() != (first, last) {
-                        range.set((first, last));
-                        crate::rows::range_sent(id, first, last.min(count));
-                        emit(Event::Range { id, first, last: last.min(count) });
-                    }
+                    crate::rows::report_range(id, pos.offset[1], pos.viewport[1], est, count);
                 })
                 .child(list)
         }
-        Kind::Surface => crate::surface::element(p.source.as_deref().unwrap_or("")),
+        Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4])),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
@@ -270,9 +264,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 e = e.secure()
             }
             // Spelling: only when asked, and never in a secure field (the core's rule, T317).
-            // `Correct` marks as `Check` does until the correcting rule exists (T343, D216).
-            if p.effective_spelling() != kit_core::props::Spelling::Off {
+            // `Correct` also corrects a slip when its word ends (autocorrect.rs; T343, D216).
+            let spelling = p.effective_spelling();
+            if spelling != kit_core::props::Spelling::Off {
                 e = e.spellcheck(true)
+            }
+            if let Some(edit) = h.editors.get(&id) {
+                crate::autocorrect::set_correcting(edit.model_id(), spelling == kit_core::props::Spelling::Correct);
             }
             if !p.multiline {
                 e = e.single_line()
@@ -316,11 +314,26 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let boxed = (n.kind == Kind::Input && p.multiline).then(|| multiline_split(&st));
     match &boxed {
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
+        None if n.kind == Kind::Image => e = crate::image::paint(e, &st, dark),
         None => e = paint::apply(e, &st, dark),
+    }
+    // What a surface shows has a focus of its own (a web page its caret and links), so it draws no
+    // ring that the app did not give it: the renderer's default went around the whole page.
+    if n.kind == Kind::Surface && st.focus.is_none() && st.focus_visible.is_none() {
+        e = e.no_focus_ring()
     }
     // A window's own bar (window.rs): what moves the window, and where its controls go.
     if p.moves_window {
         e = crate::window::mover(e)
+    }
+    // In a shell surface whose pointer is by regions: this box takes the pointer (shell.rs).
+    if p.takes_pointer {
+        e = e.hit()
+    }
+    // A panel beside the work: only an element with a press of its own stops one (`hit` alone does
+    // not), and a press on what takes no focus would otherwise clear it.
+    if p.floating_panel {
+        e = e.hit().focusable(false).preserve_focus_on_press(true).on_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
     }
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, id, c.start)
@@ -348,6 +361,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(m) = &p.matched {
         e = e.matched(m.clone())
     }
+    // Its part in the window's material on our compositor (material.rs).
+    e = crate::material::element(e, n, id, plan.layout.is_none() && p.matched.is_none());
     // UI-thread bindings
     if let Some(binds) = &p.bind {
         let mut sh = shared();
@@ -392,7 +407,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         }
         drop(sh);
         if p.drag.is_none()
-            && p.follow.is_none()
+            && p.draggable.is_none()
             && let Some(l) = off
         {
             e = e.live_offset(l.smooth(spring(theme::BIND_SMOOTHING)))
@@ -424,16 +439,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    // An element that follows a drag is drawn at its offset from the interface thread
-    // (follow.rs); it, its parent and the elements that track the pointer publish their drawn
-    // rectangles, read at a press.
-    if let Some(f) = &p.follow
-        && p.drag.is_none()
+    // An element that the user drags is drawn at its offset from the interface thread
+    // (draggable.rs); it, its parent and its handle publish their drawn rectangles, read at a
+    // press.
+    if p.draggable.is_some()
+        && let Some(offset) = crate::draggable::built(id, n.parent)
     {
-        e = crate::follow::element(e, id, &n.key, f, n.parent);
+        e = e.live_offset(&offset);
     }
-    let parent_of_follower = n.children.iter().any(|c| h.tree.nodes.get(c).is_some_and(|c| c.props.follow.is_some()));
-    if p.listens(listen::MEASURE) || p.measure || p.follow.is_some() || parent_of_follower || p.listens(listen::TRACK) {
+    let is_parent_of_dragged = n.children.iter().any(|c| h.tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
+    if p.listens(listen::MEASURE) || p.measure || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
         e = e.drawn_rect_into(&live);
     }
@@ -510,7 +525,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if !kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed) {
                 return false;
             }
-            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
+            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat() });
             tx.live_only();
             true
         };
@@ -549,8 +564,23 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    if p.listens(listen::FOCUS) {
-        e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::Focus { id, on }));
+    // A field that corrects starts autocorrect's loads at its first focus (autocorrect.rs).
+    let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
+    let listens_focus = p.listens(listen::FOCUS);
+    // An input's initial selection is spent at its first focus, however it comes (host.rs, T639).
+    let selects_initially = n.kind == Kind::Input && p.initial_selection.is_some();
+    if listens_focus || is_correcting || selects_initially {
+        e = e.on_focus_change(move |h: &mut Host, on: bool, _tx: &mut Tx| {
+            if on && selects_initially {
+                h.initial_selections.remove(&id);
+            }
+            if on && is_correcting {
+                crate::autocorrect::focused();
+            }
+            if listens_focus {
+                emit(Event::Focus { id, on })
+            }
+        });
     }
     if p.listens(listen::FOCUS_WITHIN) {
         e = e.on_focus_within_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::FocusWithin { id, on }));
@@ -580,8 +610,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    let follower = if p.listens(listen::TRACK) { crate::follow::ancestor(&h.tree, id) } else { None };
-    e = crate::range::range_control(e, id, p, follower);
+    e = crate::range::range_control(e, id, p);
     e = crate::pointer::pointer_moves(e, id, p);
     // `group-active:`: this element's fill and border while a group around it is pressed
     // (group_press.rs).
@@ -665,7 +694,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::scroll_bar::attach_xy(e, dark, &st)
         } else {
             crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
-        }
+        };
+        e = motion::presence_timing(e, &plan)
     }
     if let Some((outer, _)) = boxed {
         e = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)
@@ -676,8 +706,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
 
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
+    let overlay = h.tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref());
+    // The overlays inside this one (a submenu in its menu) know what they are inside.
+    #[cfg(feature = "overlay-surfaces")]
+    crate::popups::enter(c, overlay);
     let built = build(h, c, inh, env, flow);
-    match h.tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref()) {
+    #[cfg(feature = "overlay-surfaces")]
+    crate::popups::leave(overlay);
+    match overlay {
         Some(o) => overlay::attach(parent, built, o, c),
         None => parent.child(built),
     }
@@ -687,7 +723,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height };
+    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, translucent: crate::material::is_translucent(h), width, height };
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
     if let Some(on) = h.reduced_motion_override {
@@ -697,6 +733,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     crate::window::before_build(cx);
+    #[cfg(feature = "overlay-surfaces")]
+    crate::popups::before_build();
     let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = if crate::shell::active() {
@@ -704,11 +742,47 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // display does not decide (shell.rs).
         crate::shell::root(h)
     } else {
-        col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)))
+        let root = col().key("kit-root").w_full().h_full().min_h(0.0);
+        let background = color(theme::window_background(env.dark));
+        match crate::material::ground(h, cx, &env) {
+            Ground::Whole => root.fill(background),
+            // Beside the window's material, which lies over the compositor's blur (material.rs).
+            Ground::Beside(rects) => rects.into_iter().enumerate().fold(root, |root, (i, [x, y, w, h])| {
+                let part = el().key(format!("kit-ground-{i}")).pin(Some(x as f32), Some(y as f32), None, None);
+                root.child(part.w(w as f32).h(h as f32).fill(background))
+            }),
+        }
     }
     .motion(Spring::NONE)
-        // The window's activation: `inactive:` styles follow it, with no JavaScript render.
-        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| h.window_inactive = !focused);
+        // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
+        // losing it closes what a press outside would close (overlay.rs, T560).
+        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| {
+            // The keyboard gone to a popup of this window's own is not the window left: the popup
+            // host closes its popups when the window really loses it (popups.rs).
+            #[cfg(feature = "overlay-surfaces")]
+            let to_popup = crate::popups::has_popups();
+            #[cfg(not(feature = "overlay-surfaces"))]
+            let to_popup = false;
+            if !focused && h.window_focused && !to_popup {
+                overlay::window_left(h);
+            }
+            let was_inactive = h.window_inactive;
+            h.window_focused = focused;
+            // A window whose menu holds the keyboard still looks active, as on macOS; drawn
+            // inactive, the whole window was drawn again as the menu opened, and again at the
+            // next press (a frame each on a slow painter: T535).
+            if focused || !to_popup {
+                h.window_inactive = !focused;
+            }
+            #[cfg(feature = "overlay-surfaces")]
+            crate::popups::parent_focus(focused);
+            // A focus event runs a view, and so a frame, only when the window's shown look
+            // changes (active or inactive): the focus=true after its own popup held the keyboard
+            // changes nothing, and drew a whole frame on a slow painter before the press.
+            if h.window_inactive == was_inactive {
+                _tx.live_only();
+            }
+        });
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
         root = child(h, root, c, &inh, env, flow)
@@ -719,6 +793,10 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = root.child(crate::busy::layer(env.dark));
     }
     crate::window::after_build(h, cx);
+    #[cfg(feature = "overlay-surfaces")]
+    {
+        root = crate::popups::after_build(h, cx, root);
+    }
     crate::image::prune(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
@@ -736,7 +814,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
 /// no window hooks, no pruning of the window's pictures, no stats).
 pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, width, height };
+    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, translucent: false, width, height };
     let inh = Inherited::default();
     let mut root = col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
@@ -747,5 +825,8 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
 }
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+    #[cfg(feature = "overlay-surfaces")]
+    return crate::popups::poll(_h, _tx);
+    #[cfg(not(feature = "overlay-surfaces"))]
     false
 }

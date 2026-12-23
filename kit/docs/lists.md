@@ -69,7 +69,9 @@ Which list to use, and why, is in the next section.
 
 ### A React list: rows waited for
 
-1. **Ahead of time.** When the visible rows change, the core sends `range`. `<VirtualList>` keeps
+1. **Ahead of time.** When the visible rows change, the core sends `range`, and only then: the
+   last range sent to each list is kept across builds of its element (T471), and at the list's end
+   it is the last rows a viewport holds, never a first row past the last. `<VirtualList>` keeps
    a band of rows mounted around them: 2.5 viewports behind, 3 ahead, plus what the list travels
    in 250 ms at its current speed, at most 200 rows; it renders again only when the visible rows
    come within a viewport (plus half the look-ahead) of the band's edge. A mounted row costs up
@@ -211,12 +213,17 @@ Nothing of the renderer appears here (spec 13, section 2).
 | prop `scroll_start` | Where the list is built showing: `"start"`, `"end"` (a thread opening at its newest message), or `{"row": key}`. Its first frame is already there. |
 | prop `follow_end` | The list follows its end (a conversation): it opens there, and while it is there, records added at the end are drawn in view in their first frame, with no glide; scrolled up, the view stays. When its viewport changes height (a compose field below it grows) and it was at its end, its end stays in view in the frame of the change. React: `shouldFollowEnd` on `<TemplateList>`. Checked by `lists.follow-end`. |
 | op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |
+| a record's field `{"pixels": N}` | A picture decoded elsewhere, by its number (`docs/images.md`, "Decoded pixels"): the list keeps its pixels while one of its records names them. |
 | event `row` `{id, key, action}` and `shift`, `cmd`, `alt` when held, `count` above 1 | A template row's handler `action` fired for the record `key`; the handler receives the modifiers held and the press count, as a press does (`{type: "press", key, shift, cmd, alt, count}`: `count` 2 on the second press of a double press). |
 | inspect `{"op":"lists"}` | Each list's visible rows in the last frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns it. |
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
-A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled}, styles:
-[{by, cases}], on: {press: n}, children}`, where `kind` is `view`, `text` or `icon`. An icon's
+A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled, pixels}, styles:
+[{by, cases}], on: {press: n}, children}`, where `kind` is `view`, `text`, `icon` or `image`. An
+image draws decoded pixels only, which a field names (`pixels`): a file or bytes would be decoded
+after the row is drawn, and a row is whole in its first frame. Fitted whole (`contain`) in a box of
+both sides in points, it takes the picture's own shape inside that box, so that its corners and its
+border are the picture's: a row's style is one for every record, and could not say each shape. An icon's
 glyph may be bound (usually a choice of glyphs by a field: a component given the field with
 `.is(...)` that picks an icon per value becomes such a choice), and so may its fill. Expressions: a field path `{"f": "author.name"}`; a literal; text
 joined from parts `{"cat": [...]}`; a format `{"fmt": "bytes" | "date" | "time" | "datetime" |

@@ -353,6 +353,23 @@ export function textPart(pic, box, trailing = false) {
 }
 
 /**
+ * A table row's text, without the icon before its first cell's: a filled icon, or an outline one on
+ * the accent, tipped the band by up to 0.8 pt at scale 2 (T521). The icon is looked for 6 pt in,
+ * clear of a selection's rounded corner, whose ground outside the curve would read as ink. A picture
+ * in the icon's place may be too narrow to be told from a letter (a tall one is 8 pt wide, T642):
+ * with no icon found, the region starts where the tree says the text does, if that is past an icon's
+ * place; else it is the whole row. `ox`: where the picture's left edge is in the tree.
+ */
+export function cellsPart(pic, row, box, ox) {
+  const inner = [box[0] + 6, box[1], box[2] - 6, box[3]];
+  const lead = textPart(pic, inner);
+  if (lead !== inner) return lead;
+  const text = row.children?.[0]?.children?.find((k) => k.role === "text");
+  const start = text ? text.bounds[0] - ox - 2 : box[0];
+  return start - box[0] > 20 ? [start, box[1], box[0] + box[2] - start, box[3]] : box;
+}
+
+/**
  * Fields holding more than one line of text, each with its box: the scroll node around the field
  * if there is one (a multi-line field scrolls its text inside a box), else the field's own
  * bounds. With the strip of a line's height just below the box, when no other node lies in it:
@@ -517,11 +534,12 @@ export function checkFolder(dir) {
           && box[0] >= 0 && box[1] >= 0 && box[0] + box[2] <= pic.w / scale && box[1] + box[3] <= pic.h / scale) {
           // A table's row and its header (all their cells together, so one word's descender does
           // not tip the band), a one-line list row: the text centred vertically
-          // in its row (a list row's icon is left out by textPart, as a field's).
+          // in its row (a list row's icon is left out by textPart, as a field's, and a table
+          // row's by cellsPart).
           // A header row is measured in the 27 pt above its hairline, 2 pt in from its top and
           // bottom and 4 from its sides, clear of a keyboard focus ring drawn inside the table.
           const header = (n.children ?? []).some((k) => k.role === "columnheader");
-          const part = n.role === "option" ? textPart(pic, box) : header ? [box[0], box[1] + 2, box[2], box[3] - 5] : box;
+          const part = n.role === "option" ? textPart(pic, box) : header ? [box[0], box[1] + 2, box[2], box[3] - 5] : cellsPart(pic, n, box, ox);
           const c = labelCentring(pic, part, header ? 4 : part === box ? 2 : 1);
           if (c) {
             row.label = c;

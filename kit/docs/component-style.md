@@ -101,6 +101,10 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   `min-w-0`, nothing else. A component extends them with what it adds, ``tiwi(Row)`items-center
   gap-2` ``; conflicting utilities resolve by intent. A plain `tiwi.view` is for an element that
   is not a flex container or that wants its content's minimum width.
+- **Motion names its purpose.** Something that moves takes the standard set's class for what it is
+  doing (`motion-appear`, `motion-move`, `motion-resize`, `motion-state`, `motion-follow`,
+  `motion-dismiss`, with `-out` for the way away), never a spring or a duration of its own; the set
+  and its rules are in [motion.md](motion.md) (D229). The switch's thumb is the one exception.
 - **Inline `style`** is for values computed at run time only (a measured size, a position that
   follows a drag, a metric from the control scale). A constant is a class.
 - **A style is private to its file.** A file never exports a piece of a component's styling for
@@ -155,6 +159,34 @@ export const SwitchRow: FC<SwitchRowProps> = props => {
   arranges its children writes `Row`'s or `Column`'s classes first (`flex flex-row min-w-0`).
 - A component that wraps another one names its own props and maps them; it does not re-export
   the wrapped component's props.
+
+## Text
+
+New text is written localized (D95, D217; how, in
+[`packages/intl/README.md`](../packages/intl/README.md)).
+
+- **Text an element draws** is written in it as `<Tr>…</Tr>`. **Text given as a prop**
+  (`label`, `title`, `placeholder`, `aria-label`) is `` t`…` ``. **Plain text needed at once**
+  (a row of a template list, an error's message, a part of a longer text) is `` t.string`…` ``.
+- **No table of strings, and no English put together by hand.** A count is
+  `plural(n, { one: "# task", other: "# tasks" })`, a choice of words `select(kind, { … })`,
+  never `n === 1 ? … : …` or a sentence joined from pieces: the whole sentence is one message.
+- **A value inside a message has a name**: a plain identifier or a field (`{task.owner}`).
+  Anything computed is given a name first (`const line = i + 1`); the build stops on it with
+  that advice otherwise.
+- **A prop that takes text is typed `Text`** (from `@rouge-kit/intl`: a string or a message),
+  never `string`; a component hands it on as it is.
+- **The library's own words are messages too**, each a `t` at its use, as the prop's default
+  (`` closeLabel = t`Close` ``). Text outside a message is an error in the library and a warning
+  in an app (`unwrappedLevel` in `packages/intl/src/transform.mjs`); a canvas entry and a test
+  keep their own text.
+- **An id or a key is never made from what is shown**: `sourceOf(text)` gives a text's English
+  as written, the same in every language (a menu's test id, a menu item's value).
+- **An app's own name is a message** (the owner, 2026-12-22, answering T170: "An app's name is a
+  message: our own apps' names can be translated, as macOS does"): a first-party app writes its
+  name as `` t`Tasks` `` in its window title and wherever else it shows it, so that a language may
+  give it its own word. Another maker's app decides for itself; nothing translates a name its
+  app wrote as plain text.
 
 ## Files and parts
 

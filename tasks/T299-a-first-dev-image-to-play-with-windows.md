@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:00Z
+updated: 2026-12-22T17:46Z
 ---
 
 ## Goal
@@ -307,3 +307,136 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - base/kit-pins' first push named jobs; its wall time from first push to merge will be logged here.
 - 2026-12-22T00:00Z base/kit-pins run 50917466374 failed on G7's first-windows line only (T351: READY at the 2 s bound before the strip's zone on the CI VM); details on T351. Waiting on the coordinators.
 - 2026-12-22T00:00Z OS coordinator: base/kit-pins' first full run (50917466374) failed on one line, G7's first windows above the strip: on CI's VM the strip's zone came after the compositor's 2 s bound, so Demo was placed against the whole screen. The branch waits; the line stays judged; the fix is the desktop coordinator's to choose. Said to them: a fix that does not depend on timing over a longer bound, since the line runs on every run of main
+- 2026-12-22T00:14Z Plan (kit coordinator, #1070): base/kit-pins' next pin is the main commit with both the first-windows re-placement fix (T361) and the trackpad scroll fix, at today's renderer pin; the kit coordinator names it.
+  - The renderer port (T042) comes after as a separate pin move: the vendored crates change wholesale, and libwayland-client, libxcb and libxkbcommon are loaded at run time.
+- 2026-12-22T00:15Z Local commits on base/kit-pins, not pushed, waiting for the pin the kit coordinator names:
+  - 5c365a0c: G7 reads the first windows once the strip's zone is in and they are still.
+  - e3a6b74d: our cursor theme installed by rouge/compositor.bst (T106, D218), and G7 checks it.
+  - They go out with the pin move, pushed with no job named.
+- 2026-12-22T00:37Z T106's --cursor-theme line (os/files/test-session/leader, the compositor's ExecStart) waits until the recognition is on main: a compositor without it refuses the flag and the session would not start (compositor agent, #1118).
+- 2026-12-22T00:54Z Queued after the play image's pin (kit coordinator, #1142): the renderer update's image step for kit/node-host.bst, on the kit coordinator's go.
+  - Run-time depends named: wayland, libxkbcommon and xkeyboard-config, the Vulkan loader, fontconfig, ICU.
+  - fontconfig and libxkbcommon out of build-depends; the vendored crates regenerated; libglvnd untouched.
+  - The licence step truthful with no MPL crate, its comment and the image's licence notes in the same commit.
+  - In the graphics run: the painter says gpu under lavapipe, a key typed into a field is read back, and a Japanese double-click selection.
+- 2026-12-22T00:55Z The renderer update's run-time list from its agent (#1145), for kit/node-host.bst's depends:
+  - components/wayland.bst, libxkbcommon.bst, xorg-data-xkeyboard-config.bst, vulkan-icd-loader.bst, fontconfig.bst and icu.bst (already a depend of rouge/nodejs.bst).
+  - Linked libraries unchanged: libc, libm, libgcc_s. libEGL and libwayland-egl are no longer loaded; libglvnd stays for the compositor.
+  - fontconfig and libxkbcommon move from build-depends to depends; wayland and pkg-config stay; no MPL crate.
+- 2026-12-22T02:09Z Pushed base/kit-pins 52e3d798 with no job named: full run 50951162474, waiter bounded at 150 minutes.
+  - The five pins to 80e6e928 (T361's re-placement, T369's scroll fix, the renderer at 8a60ba7f).
+  - node-host's cargo-vendor ref regenerated: 4345484d...
+  - Main merged in (07c2224e); the cursor theme installed and checked (T106); G7 waits for the strip's zone before reading the first windows.
+- 2026-12-22T03:13Z For the next pin's gate (the renderer update on the image), three readings in the image's graphics run: what drew a window (from an app's inspect interface), a typed word read back from a field, and a double-click on Japanese text selecting a word of two ideographs (it selects one when the text library's data is missing). The third needs a field holding Japanese in an app the image ships: the image agent adds one to the demo's text screen on a small branch of its own (kit/t299-demo-ja), agreed by the coordinator.
+- 2026-12-22T03:17Z Japanese field for the image's word-break reading (kit coordinator's go, #1259): kit/t299-demo-ja at 7db7bc99, kit run 50961717861.
+  - The demo's text screen gains a field testID ja-field holding 東京 five times; the demo's Field takes a localized label.
+  - On the remote machine: tsc clean, the demo's conformance groups all pass, and a double-click on the field then X typed reads 東京X東京東京東京.
+- 2026-12-22T03:22Z The play image's full run on the scroll fix's pin (50951162474, 52e3d798) ended red after 70 minutes on one check of the graphics group; every other job passed (the OS coordinator's reading, with the log kept).
+  - The failing line: the pointer over the demo window's right edge showed no cursor at all. The coordinator's reading of the log, to be confirmed by the image agent: a third window (the Messages prototype, typed into by the step before) covers that spot, so the check looked under another window. If so, a fault of the check's order, not of the cursor work.
+  - A second finding in the same log: the session sent READY at its 2-second bound without the strip's reserved space; the first windows were placed on the whole screen and moved when the space arrived. The check passed on what happened afterwards, and its wait matched the wrong log line. Why the strip needs more than 2 seconds to reserve its space is being measured by the compositor agent.
+- 2026-12-22T03:22Z Run 50951162474 on 52e3d798 (pins at 80e6e928): red on G7 only, 13 of 14 checks true; the first windows above the strip now pass.
+  - The failing line is the cursor check's geometry: after T361's re-placement Tasks and the demo cover the screen to within 40 points, so the check found no empty place and no place to move the pointer away to, and took no reading.
+  - Fixed locally: G7 closes Tasks before the cursor readings, and waits for the strip's own zone line (the first area line was the whole output, from the background).
+  - Next push carries these with the next pin.
+- 2026-12-22T03:23Z Correction, from the image agent's own reading of its check: the failing line never looked at a cursor. The check first needs a spot 40 points clear of every window to send the pointer away to, and found none: the first windows, placed again when the strip's space arrived, now cover the screen nearly edge to edge. So nothing is said by this run about the cursor work. Fixed in the check (unpushed, with the next pin): it closes the Tasks window before the cursor readings, and waits for the first usable area that is smaller than the screen. The coordinator's earlier reading (a third window over the spot) was wrong in its mechanism.
+- 2026-12-22T03:24Z Prepared on base/kit-pins, not pushed (waiting for the commit the kit coordinator names):
+  - kit/node-host.bst: the renderer update's run-time dependencies named (ICU new), fontconfig and libxkbcommon out of build-depends, libglvnd kept, the licence step with no MPL exception, vendored crates for the 280-package lock.
+  - The --cursor-theme line in the session's leader (T106).
+  - G7: drawnOn, the typed keys read back, a Japanese double-click on the demo's new field, ours reading the cursor theme; the cursor step's room; the strip's zone wait and timing; the first windows' places in order.
+  - main merged in (T320).
+- 2026-12-22T03:29Z G7, for the next pin (kit coordinator's ruling on the strip's zone): the strip starts with KIT_SHELL_TRACE=1 from an /etc/rouge/shell.d copy of its piece file, and the evidence gives its start beside ours' (ours' lines on it, its traced surface, first-frame lines, usable area, READY), in the journal's monotonic time. Committed locally, not pushed.
+- 2026-12-22T03:38Z kit/t299-demo-ja run 50961717861: the jobs that count passed (arm64 build, unit-pictures, conformance, three behaviour shards); x86_64 green so far. Reported to the kit coordinator for landing.
+- 2026-12-22T03:42Z kit/t299-demo-ja merged with main after localization stage 2: head 0b97b98f.
+  - Remote machine on that head: tsc clean, lock check clean, the demo's 18 conformance checks pass, and the Japanese field's double-click reads 東京X東京東京東京.
+  - Reported to the kit coordinator for landing.
+- 2026-12-22T03:43Z The next pin's commit is named: main at 3c5ef172, with the scroll fix, the touchpad's settings, cursor recognition, the hot-spot fix, the renderer update, localization stage 2 and the demo's Japanese field (landed on a merged head checked on the build machine: type check, lock check, 18 conformance checks, the double-click). The rounded corners are not in it; they come with the pin after, once seen on a real GPU. The image agent pushes once, no job named.
+- 2026-12-22T03:44Z Pushed base/kit-pins 9edc853c at 03:43:46Z with no job named: full run 50965668633.
+  - The five pins at 3c5ef172: the renderer update, cursor recognition and the theme flag, the hot-spot fix, touchpad settings, localization stage 2 and the demo's Japanese field.
+  - node-host's run-time dependencies and licence step for the renderer update; the --cursor-theme line; G7's new readings (drawnOn, typed keys read back, Japanese double-click, cursor recognition, the strip's trace) and its fixes.
+  - The branch's first push was 22:44:05Z on 2026-12-21.
+- 2026-12-22T04:25Z From the OS coordinator, 2026-12-22T04:24Z: Linux 7.4 is on main (the image moves from 7.3.8). The pin's run in progress was built on the earlier kernel; once the pin is merged, main's image carries both changes at once. So the coordinator's look at the image after the merge is on the new kernel, and a graphics or input difference seen there is first compared with the pin run's own gate before it is put down to the desktop.
+- 2026-12-22T04:36Z Run 50965668633 (base/kit-pins 9edc853c, pins 3c5ef172): red on integrity graphics only; every other job green. G7: 16 of 18 checks true.
+  - Passed: the typed words read back; the Japanese double-click; ours' cursor recognition line (188 frames of 17 cursors); the cursor step; the first windows above the strip; the tall window fitted.
+  - Failed: drawnOn on Messages read cpu with no reason given. Under the shipped painter setting kit's own check only reports this; the strip on the same image reads gpu-software on llvmpipe.
+  - Failed: the shadow, darker by 5.5 where 6 is asked. Messages' edge is now over the desktop; relatively it is the same shadow as before (5.7% now, 5.8% then).
+  - The strip reserved its space with the trace variable set: zone 4247 ms after ours started, READY at the 2 s bound.
+  - The VM booted Linux 7.3.8. The report and pictures are kept under build/ for the comparison with 7.4.
+  - Both readings sent to kit-coordinator and os-coordinator with a proposed fix for each; no change until they answer.
+- 2026-12-22T04:37Z The gate on the pin's run (50965668633, pins at 3c5ef172, the VM on the earlier kernel): 16 of 18 checks; every other job of the run green.
+  - Passed: the typed words and the spelling mark, the Japanese double-click, our cursor theme recognized, the cursor shapes, the first windows above the strip, the tall window fitted, the opener and the failing opener.
+  - Failed 1: what draws Messages' window read the CPU painter. Not a fault: with no GPU the shipped setting stays on the CPU. Ruled: the gate judges a window started with the GPU asked for (the path loads and names its adapter) and records the shipped reading.
+  - Failed 2: the shadow darkens by 5.5 where 6 was asked, because the window's edge now lies over the darker desktop; as a share it is the same shadow (5.7% against 5.8%). Ruled: at least 4% of the value before.
+  - The trace variable does not stop the strip from reserving (the earlier caution is closed).
+  - Seen, for later: the strip reserved 4.2 s after start (T390); a window placed again jumps to the top left (the fallback's fault); 40 lines of GPU probing in the journal from the strip (T420).
+  - The fix is pushed as a full run on the same pin; the pin is not moved.
+- 2026-12-22T04:39Z Pushed 39a88921 to base/kit-pins (G7: drawnOn judged with the GPU asked for, the shipped reading recorded; the shadow as a ratio). Full run 50973786937, no job named, main not merged, as both coordinators ordered.
+- 2026-12-22T04:42Z Next pin, after this one merges (kit-coordinator, #1446), no action until the pin's commit is named:
+  - T390: the strip declares 33. G7 prints the time from the session's start to the strip's reservation, which should be at its first commit, with READY well under the bound.
+  - The rounded window corners (6aec579e).
+  - The one-file launcher's start-failure behaviour (36ccbae7): a bundle that cannot load ends with one line and status 1.
+  - The root workspace move (T244 stage 2), already drafted.
+- 2026-12-22T05:18Z Run 50973786937 on base/kit-pins 39a88921 (pins 3c5ef172): green, every job, 37.7 min, no job named. Ready for the OS coordinator's merge.
+  - G7 passes all 18 checks.
+  - The demo window with the GPU asked for reads gpu-software on llvmpipe, adapter named.
+  - Messages under the shipped setting reads cpu (recorded).
+  - The shadow ratio is 0.943, where at most 0.96 is asked.
+- 2026-12-22T05:19Z The image run on the new framework pin is green and checked: run 50973786937 on 39a88921 (pin 3c5ef172), every job, read by the coordinator, who also looked at the gate's pictures from the image as booted in the run's virtual machine (the windows and the other toolkit's framed dialog above the strip, rounded window corners, the pointer drawn).
+  - The gate's 18 checks pass. A window started with the GPU asked for draws on the software GPU, with the adapter named; the shadow darkens the wallpaper by 5.7%.
+  - Given to the OS coordinator to merge.
+  - The next pin is one move, named when the scroll fix's renderer pin is on main.
+- 2026-12-22T05:19Z Kit-coordinator checked run 50973786937 and G7's pictures (#1492); the branch is the OS coordinator's to merge.
+  - The next pin is one move: its commit is named once the scroll fix (renderer pin de03c1af, kit/t404-flick) is on main.
+  - It carries T390, the rounded window corners, the launcher's start failure, the busy watcher (T416), T410 and the flick fix.
+  - build/t257/ is kept until the kit coordinator says.
+- 2026-12-22T05:19Z The OS coordinator read the branch's diff: it merges as it is (#1493).
+  - The merge is pushed to main once main's run has cached the 7.4 kernel, about 06:00 UTC. That is cheaper and earlier than starting a second cold kernel build now.
+  - Waiting on the OS coordinator's line that it is on main.
+- 2026-12-22T05:23Z Pushed the second pin to base/kit-pins: cbbe373d, the five refs to 8af969d2 (T390, T384, T416, T410, T404 with the renderer at de03c1af), and node-host's vendor digest. Full run 50980325407, no job named.
+  - Its merge waits for the kit coordinator's line that main's kit run judged the flick check; otherwise 39a88921 merges alone.
+- 2026-12-22T06:27Z Run 50980325407 on base/kit-pins cbbe373d (pins 8af969d2): green, every job, 65.0 min, no job named. G7 passes all 18 checks.
+  - T390 on the image: the strip's first commit holds its 33 points; READY went 1086 ms after start, where before it waited for the 2 s bound; no window was placed again.
+  - The shadow ratio is 0.950, where at most 0.96 is asked.
+  - Ready for the OS coordinator's merge of both pins.
+- 2026-12-22T06:30Z base/kit-pins merged to main as 4afb77d8 by the OS coordinator (06:29 UTC), with both pin moves (pins 8af969d2).
+  - The branch's wall time from its first push (2026-12-21 22:44 UTC) to the merge: about 7 h 45 min.
+- 2026-12-22T06:30Z The shadow's margin (0.943 then 0.950): the reading with Messages is the same in both runs (90.8). The reference moved.
+  - The spot lies inside Tasks' own shadow in G7-play, and that shadow was about 1 darker in the second run (Tasks 17 px higher).
+  - Proposed to the kit coordinator for later: a reference with Tasks closed, or the bare desktop beside the spot.
+- 2026-12-22T06:31Z For the next desktop pin (T244 stage 2's, named by the kit coordinator when it is on main):
+  - G7's shadow reference becomes the same spot with Tasks closed first, so the same pixels are read before and after (kit coordinator's choice, #1571).
+  - build/t257/ is kept until then.
+- 2026-12-22T07:47Z Main's run on 4afb77d8 is read green by the OS coordinator: run 50990693017, 73.4 min. The dev image ghcr.io/rougeos/rouge-dev:latest now holds pin 8af969d2 on kernel 7.4.
+  - On the lab PC under the Nvidia driver: READY at 738 ms; the strip reserves its row; the background, the strip, Tasks and Demo are drawn and framed.
+  - base/kit-pins is deleted.
+- 2026-12-22T08:22Z For the T244 stage 2 pin's commit (kit coordinator, #1697):
+  - G7's Japanese Demo opens at 1000x680, so its lower edge shows above the strip.
+  - Its lower corners' radius is read from the pixels and judged against the frame's radius: 18 once T450 lands, held in one named constant in the check.
+  - Why: a frame radius of 10 instead of 18 reached the lab machine unseen (T450).
+- 2026-12-22T08:31Z Run 51002066856 on base/kit-resume (pins aa58988a): green. G7 passes every check, the console switch and the Japanese double-click included. Ready for the OS coordinator's merge.
+- 2026-12-22T08:33Z base/kit-resume merged to main as bc56c706: the desktop's elements at aa58988a, with the session's return fixed. Next: the root workspace pin (T244 stage 2), with its element changes and G7's lower-corner check.
+- 2026-12-22T10:44Z The root-workspace pin (152a5462) is green on base/kit-root (run 51029963631). G7 now judges a framed window's lower corners: 18.25 and 18.0 against 18.
+- 2026-12-22T10:45Z base/kit-root merged to main as 2d1085a0: the desktop's elements at 152a5462, with framed corners at 18 checked by G7.
+- 2026-12-22T10:47Z Next pin: not yet named (main is moving for about an hour). It will carry T371, T440, the resize areas' second design (T448, f3dd2aa5), the command system's ids, and maybe the hold gesture.
+  - G7 addition to build at that pin: a pointer 2 points inside a framed window's right edge shows the resize cursor, and 5 points outside it does not, read from the control socket's test_motion.
+- 2026-12-22T10:49Z G7 at the next pin (kit coordinator, #1858), built on 'pin: go':
+  - On the framed demo, at the middle of its right edge, the real pointer reads a resize shape 2 points inside the visible edge and the arrow 5 points outside. The picture alone judges; no compositor change.
+  - The cursor step's existing spot moves from 4 points outside to 2: since f3dd2aa5 the band runs 4 outside to 3 inside, so 4 sits on the boundary. The step's text will say so.
+- 2026-12-22T12:39Z Pin 3f53d06b on base/kit-hold (b4786c8e), full run 51059433370.
+  - It carries T371, T440, T448's second design, T094, T347, T207 and T449.
+  - node-host's vendored crates follow the renderer's new pin; the compositor's and npm's outside inputs are unchanged.
+  - G7: the edge spot is 2 points outside a framed window; new check on the framed demo's right side, 2 inside reads resize and 5 outside the arrow.
+  - The hold gesture is not driven: the VM has no touchpad.
+- 2026-12-22T13:26Z Run 51059433370 was cancelled about 13:25Z by an outside hand, with no push (kit coordinator, #2001). Not by me.
+  - Holding until the kit coordinator says the run may start again.
+- 2026-12-22T13:28Z Run 51059433370 ended cancelled (outside cancel, 13:25Z). Finished before it and green: both images, both lints, graphics, memory, tamper-1 and 2, updates P, accounts CT.
+  - G7 PASS. The band on the framed demo's right edge: 2 inside reads resize, 5 outside reads the arrow.
+  - The edge step at 2 outside reads resize on Demo's top edge; corners 18.25 and 18.0 against 18.
+  - Twelve test jobs were cancelled before their end; holding before any re-run.
+- 2026-12-22T13:30Z The OS coordinator started attempt 2 of run 51059433370 (the twelve cancelled jobs only) at about 13:30Z.
+  - The cancels most likely came from the organization's plan change; nobody cancelled by hand.
+- 2026-12-22T14:59Z Run 51059433370 attempt 2: all twelve re-run jobs passed, and the accounts, updates and product verdicts are green.
+  - Only the integrity verdict was still queued at 15:00Z, waiting for a runner; every integrity job under it is green.
+  - Left to the OS coordinator to judge.
+- 2026-12-22T15:02Z base/kit-hold merged to main as 65d8a8a5 by the OS coordinator (the desktop at 3f53d06b), on run 51059433370 over two attempts.
+- 2026-12-22T17:46Z Pin 3f948386 ready on base/kit-menubar (477a8206, local): the menu bar (T430) and autocorrect's lists with their NOTICE (T343, D221).
+  - Held before the push at the OS coordinator's request: main's x86_64 image job is rebuilding the lost cache (T538).

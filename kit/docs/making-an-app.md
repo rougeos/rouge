@@ -1,0 +1,231 @@
+# Making an app on the framework
+
+For the apps' coordinator and anyone writing an app of ours (T244). Linux, from the repository's
+root, with the set-up of [../README.md](../README.md) in place (`npm ci` at the root):
+
+```sh
+npx kit-react create apps/notes --id com.rougeos.Notes --name "Notes"   # a new app, from the template
+npm install                                                           # adds it to the root's lock
+cd apps/notes && npm run build                                        # its bundle, dist/app.mjs
+npm start                                                             # its window, as it ships
+npm run dev                                                           # the same, with hot reload
+python3 test/check.py                                                 # its check, in a headless session
+```
+
+`npm install` changes `package-lock.json` by the app's two lines: commit it with the app. `npm
+start` and `npm run dev` need a display. The check needs a session
+(`eval "$(../../kit/tests/lib/session.sh start 1)"` first, from the app's folder), and so do the
+headless runs of agents. The rest of this page says what was made, where things go, how the app
+runs on macOS and on our own OS, how the workflow checks it, and what is decided and what is
+not.
+
+## What `create` makes
+
+`kit-react create FOLDER --id ID --name NAME` copies the template app, `apps/template`, and
+changes only its names (`packages/cli/node/create.mjs`). For `--name "Hello Notes"`:
+
+| File | What it is |
+| --- | --- |
+| `package.json` | The app's declaration, its `kit` section: `id` and `name` from the command, `hasWindow`, `minSize`, the window's first size (`size`) and its hidden title bar (`titleBar`). The scripts `build`, `start` and `dev`. |
+| `icon.svg` | The app's icon: a plain placeholder, to be replaced by its own drawing. |
+| `src/main.tsx` | Starts the app: a database, then `render(<HelloNotes isAppWindow testID="helloNotes" />)`. |
+| `src/helloNotes.tsx` | The window, `HelloNotes`, in the three sections of [component-style.md](component-style.md): a field and Add, the notes, Remove. Its words are written localized, in place (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)). |
+| `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the database. |
+| `src/helloNotes.canvas.tsx` | Three canvas entries in the app's own subgroup, `Apps/Hello Notes`: over a fixture, with no notes, and with two hundred notes from a fake of the controller (`<Fakes>`). |
+| `src/app.css` | The Tailwind entry, with the design tokens. |
+| `tsconfig.json` | Extends `kit/tsconfig.json`: `npx tsc -p apps/notes` type-checks the app alone (kit's own type check covers every `apps/*/src` too). |
+| `test/check.py` | Its behaviour check: started as `npm start` starts it, it opens with its id and name, starts empty, adds by Return and by Add, removes the selected note. |
+
+The name becomes the window's title and the canvas subgroup as written, the component's name in
+PascalCase and its files' names in lower camel case. `create` refuses a folder that exists, a
+folder that is neither in `apps/` nor inside `kit/` (below), an id that is not a Flatpak application id
+(`declaration.mjs`), and a name that is not words of letters and digits or that the template's
+code already uses (`Button`, `List`).
+
+Ids of our apps are `com.rougeos.<Name>`; the build warns about an id outside that namespace
+(`APP_ID_NAMESPACE` in `declaration.mjs`).
+
+The template is a real app, checked like the others: kit's type check covers it, the canvas
+shows its entries in **Apps/Template**, and the behaviour part `template`
+(`packages/cli/test/template.sh`) runs its check, then makes an app with `create`, builds it
+with its own `npm run build` and runs that app's copy of the check. A change to the template
+that breaks what `create` makes fails the workflow's run.
+
+## Where an app lives
+
+**Decided** (D203): our apps live in this repository, in a top-level `apps/` folder, the apps'
+coordinator's part, one folder per app.
+
+The repository has one npm workspace, at its root (T244, stage 2): its `package.json` lists kit's
+packages and apps one by one, and every folder of `apps/` through the pattern `apps/*`; its one
+`package-lock.json` pins them all, and the packages are installed in the root's `node_modules`,
+where an app finds them by walking up from its own folder. So:
+
+- `create` makes an app as `apps/<name>` (a folder directly in `apps/`), or inside `kit/` for the
+  framework's own checks, and refuses any other place: elsewhere the packages are not found.
+- After `create`, `npm install` at the root adds the app to the lock (`lock-check`, in `npm test`,
+  fails until it is). Nothing else at the root changes.
+- Two apps made on two branches each add their own lines to the lock; when both merge, take
+  either side of the conflict and run `npm install` again.
+- The image builds from the same workspace (`os/elements/kit/`, the base system's; its resolver
+  `os/files/kit-launcher/node-modules.mjs` links the workspace's packages).
+
+## Writing it
+
+- Components follow [component-style.md](component-style.md); the app's logic is in controller
+  hooks, as [app-structure.md](app-structure.md) says; new code is read against
+  [review-checklist.md](review-checklist.md). The template already does all of this, so a new
+  app starts in line.
+- Nothing an app writes names the renderer or a windowing protocol (spec 13, section 2).
+- What the framework lacks is asked of it as a task in the `kit` area, not worked around in the
+  app.
+
+**Where it keeps its files.** `appFolders()` of `@rouge-kit/system` gives the app its own `data`,
+`cache` and `temporary` folders ([its README](../packages/system/README.md#the-apps-own-folders)). An app
+never puts such a path together from its id, and goes on with memory alone where there is no cache.
+
+**What it starts.** Two kinds of program, and they get different folders:
+
+- **A tool for the app's own work** (`git`, a converter, a helper of its own) is part of that work: started
+  with Node's `child_process`, it inherits the app's folders.
+- **Another app** is never started that way: it would write its files into this app's folders. It is
+  opened through the framework or the service manager, which give it the session's own.
+
+## Running it
+
+**On Linux** (the workflow's container, the remote machine, a build machine): `npm start` and
+`npm run dev`, with a display; headless in a session from `tests/lib/session.sh`, with the
+inspect interface (`docs/canvas-control.md`, `tests/lib/kitapp.py`).
+
+**On macOS**, two ways today, both from the canvas's toolchain (`kit/apps/canvas/dev/mac-env.sh`
+keeps it under the main checkout's `build/kit-mac/`):
+
+- **The canvas** (`kit/apps/canvas/dev/open-mac`) shows every entry under `kit/` and `apps/`, the
+  app's under `Apps/<name>`, with hot reload; a design round's focused canvas
+  (`kit/apps/canvas/dev/focus-mac`) finds an app's entries there too. This is where screens are designed and reviewed.
+- **The app's own window**: there is no generic opener yet. The Tasks app's
+  `apps/tasks/dev/open-mac` is the pattern (the canvas's `build-mac`, then the app's bundle, then
+  `kit-react start` with the Mac environment and the app's inspect socket); an app copies it into its own
+  `dev/` until a generic `open-mac <folder>` exists (missing, below). Not tried with an app made
+  by `create`.
+
+**On our own OS, under our compositor** (the dev image): the image carries the framework
+(`/usr/bin/kit-react`, `/usr/lib/rouge/kit`, D203: TSX with Node in the image for now).
+
+- **As part of the image**: the play set (`os/elements/kit/play.bst`, T299) builds and installs
+  apps of ours under `/usr/lib/rouge/apps/<name>` (`package.json` and `dist/app.mjs`), and
+  `os/files/kit-play/apps.list` makes them openable from the development strip. Adding an app
+  there is a change under `os/`, which the base system's coordinator lands.
+- **By hand, while developing**: copy the app's `package.json` and `dist/app.mjs` to the
+  machine, then, as root, `systemd-run -M dev@ --user --collect --slice=app.slice
+  /usr/bin/kit-react start --app <folder>`: the window's size and title bar come from the app's `package.json`. The bundle must
+  be built from the commit the image's framework was built from
+  (`/usr/lib/rouge/kit/source-commit`): the bundle and the native module speak one protocol,
+  which has no version yet. Not tried with an app made by `create`.
+
+## Packaging it
+
+An installed app is a Flatpak on the framework's shared extension (D402, D406). `kit-react package`
+writes the folder that Flatpak is made from. Run it in the app's folder, on Linux or macOS:
+
+```sh
+npx kit-react package --framework framework.json --arch x86_64 --out ../../build/package/notes
+```
+
+- **It builds the bundle itself**, writes the folder and checks it. The folder must not exist yet.
+- **`--framework`** names the file the base system writes beside the framework's extension: the
+  extension's name, branch and paths. An app never names them.
+- **`--arch`** is always given: `x86_64` or `aarch64`. Only the file `metadata` depends on it.
+- **Nothing is installed, signed or sent**, and no key is read. The base system makes the package
+  from the folder (T245).
+- The same input gives the same bytes.
+
+Everything comes from the app's `package.json`. Beside what the app has already (`id`, `name`,
+`opens`), its `kit` section needs three fields:
+
+| Field | What it is |
+| --- | --- |
+| `summary` | One line that says what the app does: `"Browse folders in Home"`. |
+| `description` | A few sentences about the app, on one line: the text of its page in a store. |
+| `icon` | The app's icon, one square SVG drawing in its folder: `"icon.svg"`. |
+
+What the folder holds is in the proposal's
+[section 4](proposals/app-skeleton.md#what-the-packaging-step-hands-over-agreed-and-built-2026-12-23-t656).
+
+**What is refused**, each with one line that says why:
+
+- no id, name, summary, description, icon or license, or an icon that is not there, not an SVG
+  or not square;
+- an id of ours that has not exactly three parts, `com.rougeos.<Name>`. Flatpak lets an installed app
+  take a bus name that begins with its own id, so a longer id could lose its name to another app. A
+  name such as `com.rougeos.Notes.Devel` still starts with `kit-react start`; it cannot be packaged.
+  Another author's longer id can (`io.github.someone.App`);
+- a field of `kit` that is not one, such as a misspelled word;
+- any permission. An app gets its window and the graphics card, and no word for more exists yet
+  (D184). An app that needs the network or anything else says so in a task of area `kit`;
+- a piece of the desktop (`hasWindow` false): it ships in the image;
+- a file of `locales/` that is not JSON or not named after its language. Whether a translation is
+  complete is not checked: nothing extracts an app's messages yet.
+
+**Not there yet for an installed app:**
+
+- A click on its icon while it is open reaches the open app, as an activate (T661). On the image this is
+  still to be tried, and the window coming to the front waits for T511.
+- It always starts with its window, even one that declares `runsWithoutWindow`.
+- It carries no version that a store can show: that comes with publishing.
+
+## Checked in the workflow
+
+A push that changes `apps/`, the root's `package.json` or its lock starts kit's workflow
+([ci.md](ci.md)). What it checks of an app:
+
+- **Type check**: every `apps/*/src`, in kit's type check (`kit/tsconfig.json`).
+- **Clean install**: the conformance check `clean-install` installs the workspace from the lock
+  (`npm ci`) in a copy, creates an app under `apps/` there, installs it (`npm install`, which must
+  add exactly its two lines to the lock), and loads every canvas entry of `kit/` and `apps/`.
+- **Behaviour**: its check as a part of `kit/packages/components/test/behaviour.sh`: a file of
+  its own in `kit/packages/components/test/parts/` that builds it and runs `test/check.py`, as the
+  part `template` does for an app it creates in `apps/`, and declares its shard, the shortest
+  ([ci.md](ci.md), "The behaviour shards"). A part in no shard fails the run.
+- **Unit tests**, when it has some: a `test` script in its `package.json`; `npm test` at the root
+  runs every workspace's.
+- **Pictures**: `kit/packages/components/test/snapshots.sh` takes pictures of named folders only
+  (the prototypes, Tasks, the code examples); an app's entries are added there when it wants
+  pictures in every run.
+
+A behaviour check written in JavaScript (`@rouge-kit/testing`, the proposal's section 3) does not
+exist: checks are Python over `kit/tests/lib`, as the template's.
+
+## What is decided, and what is not
+
+**Decided:**
+
+- D203: our apps in this repository, in `apps/`; installed apps share one framework Flatpak
+  that we deliver and sign; the desktop's pieces, Settings and Files ship in the OS image, in TSX
+  with Node in the image for now, Rust later.
+- D402, D406: the framework is one extension over the stock Freedesktop Platform, and our apps are
+  served in Flatpak's native format from our own source.
+- D204: an app may give a reason for each permission it asks for, and the first-launch dialog
+  shows it.
+
+**Open:**
+
+- **The app store's delivery** (Q212): with the installer, updating on its own, and how a
+  person is kept from being stuck without it. Waits on the base system (T288).
+- **The framework's extension** (T245, the base system's): its final name, and who holds the keys.
+  Its form and source are decided (D402, D406).
+
+**Missing**, nothing of it built:
+
+- Installing a packaged app: the base system's part (T245). Until then apps run unsandboxed from
+  the image's framework on the dev image (D203).
+- The rest of the declaration: the permissions with their reasons (D204).
+- An app's data folder: the template keeps its notes in memory and starts empty each time.
+- A generic opener for an app's window on macOS, and a way to put an app on a running dev image
+  without building the image (`--vm`, `--sandboxed` in the proposal).
+- The framework's interface version (the proposal's section 5).
+- The proposal's `check`, `test` and `canvas` commands, and `@rouge-kit/testing`. Today:
+  `kit-react` (`create`, `build`, `start`, `dev`, `package`) and the scripts above.
+
+The proposal with its measurements and options is
+[proposals/app-skeleton.md](proposals/app-skeleton.md).
