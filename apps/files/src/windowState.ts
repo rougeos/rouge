@@ -21,8 +21,17 @@ interface WindowRow {
   readonly direction: string;
 }
 
+interface SidebarLayout {
+  readonly width: number;
+  readonly isCollapsed: boolean;
+}
+
 const TABLES = ["open_windows"];
 const READ = "SELECT path, selected, direction FROM open_windows WHERE window_key = ?";
+
+// A navigation subscriber can cancel a pending desktop open. A layout
+// change must not publish a new visit, even for the same window.
+const READ_SIDEBAR = "SELECT sidebar_width, sidebar_hidden FROM open_windows WHERE window_key = ?";
 
 function storedPath(path: string) {
   return path.includes("\0") ? "/" + JSON.stringify(path) : path;
@@ -76,7 +85,14 @@ export class FilesWindows {
           END;
           PRAGMA user_version = 2;
         `);
-      } else if (version !== 2) {
+      }
+      if (version === 0 || version === 1 || version === 2) {
+        db.raw.exec(`
+          ALTER TABLE open_windows ADD COLUMN sidebar_width INTEGER NOT NULL DEFAULT 200 CHECK (sidebar_width > 0);
+          ALTER TABLE open_windows ADD COLUMN sidebar_hidden INTEGER NOT NULL DEFAULT 0 CHECK (sidebar_hidden IN (0, 1));
+          PRAGMA user_version = 3;
+        `);
+      } else if (version !== 3) {
         throw new Error("Unsupported Files database version");
       }
     });
@@ -84,9 +100,9 @@ export class FilesWindows {
 
   // Check while holding the write transaction. Another process may
   // have upgraded this database since this connection opened it.
-  private write(sql: string, values: (string | null)[]) {
+  private write(sql: string, values: (string | number | null)[]) {
     return this.db.transaction(() => {
-      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 2) {
+      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 3) {
         throw new Error("Unsupported Files database version");
       }
       return this.db.run(sql, values, TABLES);
@@ -138,6 +154,22 @@ export class FilesWindows {
       listeners.forEach(notify => notify());
     });
     let finished = false;
+    const sidebar = this.db.entry(READ_SIDEBAR, [key], TABLES);
+    const sidebarListeners = new Set<() => void>();
+    const stopSidebar = this.db.subscribe(sidebar, () => sidebarListeners.forEach(notify => notify()));
+    let layout: SidebarLayout | undefined;
+    const getSidebar = () => {
+      const row = this.db.current(sidebar)[0];
+      if (!row) {
+        throw new Error("Unknown Files window");
+      }
+      const width = row.sidebar_width;
+      const isCollapsed = row.sidebar_hidden === 1;
+      if (!layout || layout.width !== width || layout.isCollapsed !== isCollapsed) {
+        layout = Object.freeze({ width, isCollapsed });
+      }
+      return layout;
+    };
     let pending = new AbortController();
     const restore = async (signal: AbortSignal) => {
       if (!visible || !observe) return;
@@ -211,6 +243,26 @@ export class FilesWindows {
         return () => { listeners.delete(notify); };
       },
       update,
+      sidebar: {
+        get: getSidebar,
+        subscribe(notify: () => void) {
+          sidebarListeners.add(notify);
+          return () => { sidebarListeners.delete(notify); };
+        },
+        // Compare in SQLite. Inside a transaction the live result still
+        // shows the last commit, even after an earlier resize in that batch.
+        resize: (width: number) => {
+          if (finished || !Number.isSafeInteger(width) || width <= 0) return;
+          this.write("UPDATE open_windows SET sidebar_width = ? WHERE window_key = ? AND sidebar_width <> ?",
+            [width, key, width]);
+        },
+        setCollapsed: (isCollapsed: boolean) => {
+          if (finished) return;
+          const hidden = isCollapsed ? 1 : 0;
+          this.write("UPDATE open_windows SET sidebar_hidden = ? WHERE window_key = ? AND sidebar_hidden <> ?",
+            [hidden, key, hidden]);
+        },
+      },
       // Keep file errors intact. Once the change succeeds, a
       // selection write failure must never invite repeating the operation.
       edit: async (
@@ -255,7 +307,9 @@ export class FilesWindows {
         following = undefined;
         pending.abort();
         stop();
+        stopSidebar();
         listeners.clear();
+        sidebarListeners.clear();
         if (reason === "closed") {
           this.retire(key);
         }
