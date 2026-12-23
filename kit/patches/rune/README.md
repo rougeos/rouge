@@ -1517,6 +1517,23 @@ This is the renderer's part of the running list of patches that their own projec
 - **In the pin** since 2026-12-21: 922c13dc (tag pin-2026-12-21n), on 4aa22e07. The file
   `proposed/fallback-fonts-before-drawing-port.patch` is the same change for the port's tip.
 
+### macOS: a window drawn on the CPU says when a frame was shown
+
+- **What**: `proposed/macos-cpu-after-presented.patch`, applies to 0a1cf38f and 432b3e09. The macOS software
+  painter takes the callbacks of `Tx::after_presented` and answers them on the event loop's next turn,
+  as the Linux and Windows ones do. A hidden window draws there too, so its callbacks wait for a frame
+  drawn while it is shown. One constant removed, one method added.
+- **Why**: T843. They were never taken, so never called, and a pending one keeps the window drawing
+  with nothing changed (62 to 123 frames in 3 s on the workflow's runner). kit asks for the first
+  frame that way (`first-frame`), and for each picture (`present`).
+- **History**: macOS's CPU drawing never had it. The refactor that made one driver for the three
+  systems (upstream's #5361) kept that as the constant `RECORD_AFTER_PRESENTED = false` and gives no
+  reason.
+- **Tests**: none in the renderer. In the framework: `os.mac.present.cpu.*`
+  (`packages/components/test/present_mac.py`, the workflow's macOS job).
+- **Upstream**: a candidate.
+- **In the pin**: not yet.
+
 ### Scrolling: a finger scroll in surface points, one for one
 
 - **What**: `finger-scroll-points.patch` (this folder; the fork's commit 8a60ba7f, tag
