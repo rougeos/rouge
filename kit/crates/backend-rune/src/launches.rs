@@ -14,8 +14,8 @@
 //! the app opens. Our compositor has no activation protocol yet (T511): until it has, the token
 //! is dropped there, and the window takes the keyboard by the compositor's rule of today.
 
-use std::sync::Mutex;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use kit_core::launch::Launch;
 use kit_core::protocol::Event;
@@ -25,6 +25,35 @@ use kit_core::protocol::Event;
 static PENDING: Mutex<Vec<Event>> = Mutex::new(Vec::new());
 /// The latest launch's activation token, for the next window shown.
 static TOKEN: Mutex<Option<String>> = Mutex::new(None);
+
+/// Whether the window open now has had its first content traced (`first_content`).
+static CONTENT_TRACED: AtomicBool = AtomicBool::new(false);
+
+/// With KIT_TRACE_LAUNCH, two lines for each window, from the launcher's start (KIT_LAUNCHED_AT,
+/// the process's start as the launcher counts it): `first-commit`, the first batch applied with
+/// the window open and content in it (or the window opened on content already applied), and
+/// `first-frame`, the frame that put that content on screen. A cold start's figure for the
+/// image's test to read on real graphics (T590). Nothing at all when the variable is unset.
+pub(crate) fn first_content(tx: &mut rune::Tx, has_content: bool) {
+    static ON: OnceLock<Option<f64>> = OnceLock::new();
+    let Some(launched) = *ON.get_or_init(|| {
+        std::env::var_os("KIT_TRACE_LAUNCH")
+            .map(|_| std::env::var("KIT_LAUNCHED_AT").ok().and_then(|v| v.parse().ok()).unwrap_or_else(crate::now_ms))
+    }) else {
+        return;
+    };
+    if !has_content || !crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) || CONTENT_TRACED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let line = move |what: &str| eprintln!(r#"{{"event":"trace-launch","what":"{what}","ms":{:.1}}}"#, crate::now_ms() - launched);
+    line("first-commit");
+    tx.after_presented(move |_h: &mut crate::view::Host, _o, _tx: &mut rune::Tx| line("first-frame"));
+}
+
+/// The window was opened (an app that runs without one): its first content is traced again.
+pub(crate) fn window_opened() {
+    CONTENT_TRACED.store(false, Ordering::Relaxed);
+}
 
 /// A launch for the app: sent now, or held until its thread connects.
 pub(crate) fn deliver(launch: Launch) {
