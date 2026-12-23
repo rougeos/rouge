@@ -7,6 +7,8 @@ compositor sets the window's size; every frame drawn from then on is read (the f
   frame: both ways smaller, both larger, one of each, one way alone, and many steps one after
   another. FAIL without the renderer's rule that reads where the list was before the layout moved
   it with its rows: it is left some rows short of its end where both get smaller.
+- `list-ends.wraps.*`: a row is taller in the narrow window than in the wide one, and the layout moves
+  the list with its rows; without that the others would pass whatever the rule.
 - `list-ends.away.*`: the list short of its end stays short of it, with the same first row, when both
   get smaller. `near`: short by exactly what the layout then moves it by, which made it look as if
   it had been at its end.
@@ -85,6 +87,12 @@ def foot(frame):
     return round(row[1] + row[3] - area[1] - area[3], 2)
 
 
+def height(frame):
+    """The height of a row in the list."""
+    row = first_row(frame)
+    return frame[row[1]]["rect"][3] if row else 0
+
+
 def first_row(frame):
     """The first row whose top is in the list, or just above it, and that top's distance from the list's."""
     area = frame["ends"]["rect"]
@@ -109,9 +117,11 @@ def run(folder, painter, scale):
         # What the layout moves the list by, away from the end, when only the width changes.
         w.resize([(WIDE, 500)])
         w.scroll(w.list()["max"] - 900)
-        before = w.list()["offset"]
+        before, tall = w.list()["offset"], height(places(w.a))
         w.resize([(NARROW, 500)])
         moved = round(w.list()["offset"] - before, 2)
+        heights = [tall, height(places(w.a))]
+        check(f"list-ends.wraps.{where}", heights[1] > heights[0] + NEAR and moved > NEAR, {"row_heights": heights, "layout_moves": moved})
         for name, short in (("far", 900), ("near", moved)):
             w.resize([(WIDE, 500)])
             w.scroll(w.list()["max"] - short)
