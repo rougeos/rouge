@@ -1,0 +1,155 @@
+// Calls to a service over its socket (src/serviceCall.ts), against the package's own fake one
+// (src/testing.ts): every way a call can end, answers cut anywhere, and nothing delivered or sent
+// again after the end. Run with Node's type stripping.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { callService, followService } from "../src/serviceCall.ts";
+import { startFakeService } from "../src/testing.ts";
+
+const service = { interface: "org.example.Things", socket: { perPerson: "things/things" } };
+const get = { service, method: "Get", read: (o) => { if (typeof o.n !== "number") throw new Error("no n"); return o.n; } };
+
+async function fake(t, onCall) {
+  const it = await startFakeService(service, onCall);
+  t.after(() => it.stop());
+  return it;
+}
+const message = (o) => JSON.stringify(o) + "\0";
+
+test("one call, one answer; the call is the service's own form", async (t) => {
+  let seen;
+  const it = await fake(t, (call) => { seen = call; call.answer({ n: 4, more: "than before" }); });
+  assert.deepEqual(await callService(it.at(get), { of: "é" }), { kind: "done", value: 4 });
+  assert.deepEqual([seen.method, seen.parameters, seen.isFollowed], ["Get", { of: "é" }, false]);
+  await seen.left;
+});
+
+test("an answer cut at any byte is read once, whole", async (t) => {
+  const bytes = Buffer.from(message({ parameters: { n: 7, text: "é雪" } }));
+  let cut = 0;
+  const it = await fake(t, (call) => {
+    call.write(bytes.subarray(0, cut));
+    setImmediate(() => call.write(bytes.subarray(cut)));
+  });
+  for (cut = 1; cut < bytes.length; cut++) assert.deepEqual(await callService(it.at(get), {}), { kind: "done", value: 7 });
+});
+
+test("progress in order, then the end, whether they come apart or in one piece", async (t) => {
+  let isTogether = false;
+  const it = await fake(t, (call) => {
+    assert.equal(call.isFollowed, true);
+    if (isTogether) return call.write([1, 2].map((n) => message({ parameters: { n }, continues: true })).join("") + message({ parameters: { n: 3 } }) + message({ parameters: { n: 4 } }));
+    call.progress({ n: 1 });
+    setImmediate(() => { call.progress({ n: 2 }); call.answer({ n: 3 }); });
+  });
+  for (isTogether of [false, true]) {
+    const seen = [];
+    assert.deepEqual(await followService(it.at(get), {}, { onProgress: (n) => seen.push(n) }), { kind: "done", value: 3 });
+    assert.deepEqual(seen, [1, 2]);
+  }
+});
+
+test("the service's error, by its whole name and with its parameters, at once or after progress", async (t) => {
+  const it = await fake(t, (call) => {
+    if (call.isFollowed) call.progress({ n: 1 });
+    call.fail("Offline", { why: "cable" });
+  });
+  const failed = { kind: "failed", error: "org.example.Things.Offline", parameters: { why: "cable" } };
+  assert.deepEqual(await callService(it.at(get), {}), failed);
+  assert.deepEqual(await followService(it.at(get), {}, { onProgress: () => {} }), failed);
+});
+
+test("closed with no end is unknown, and is not asked again", async (t) => {
+  let how;
+  const it = await fake(t, (call) => how(call));
+  for (how of [(c) => c.close(), (c) => { c.write('{"parameters":{"n":'); c.close(); }, (c) => { c.progress({ n: 1 }); c.close(); }]) {
+    assert.deepEqual(await followService(it.at(get), {}, { onProgress: () => {} }), { kind: "unknown", reason: "closed" });
+  }
+  assert.equal(it.calls.length, 3);
+});
+
+test("what is not an answer is unreadable", async (t) => {
+  let bytes;
+  const it = await fake(t, (call) => call.write(bytes));
+  for (bytes of ["{\0", "[]\0", "4\0", message({ parameters: {} }), message({ parameters: { n: "4" } }), message({ parameters: { n: 4 }, continues: true })]) {
+    assert.deepEqual(await callService(it.at(get), {}), { kind: "unknown", reason: "unreadable" }, bytes);
+  }
+});
+
+test("an answer over the bound is not kept, ended or not; one at it is read", async (t) => {
+  const at = message({ parameters: { n: 1 } });
+  let bytes;
+  const it = await fake(t, (call) => call.write(bytes));
+  const small = { ...it.at(get), maxBytes: at.length - 1 };
+  bytes = at;
+  assert.deepEqual(await callService(small, {}), { kind: "done", value: 1 });
+  for (bytes of [message({ parameters: { n: 10 } }), "x".repeat(200_000)]) {
+    assert.deepEqual(await callService(small, {}), { kind: "unknown", reason: "tooLarge" });
+  }
+});
+
+test("the time limit is the whole wait for one answer, and the silence between two when followed", async (t) => {
+  const it = await fake(t, async (call) => {
+    if (!call.isFollowed) return;
+    for (let n = 1; n <= 6; n++) {
+      call.progress({ n });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  });
+  const quick = { ...it.at(get), timeoutMs: 400 };
+  assert.deepEqual(await callService(quick, {}), { kind: "unknown", reason: "timeout" });
+  const seen = [];
+  assert.deepEqual(await followService(quick, {}, { onProgress: (n) => seen.push(n) }), { kind: "unknown", reason: "timeout" });
+  assert.deepEqual(seen, [1, 2, 3, 4, 5, 6]);
+});
+
+test("stopped: the connection ends, and nothing that comes after is delivered", async (t) => {
+  let left;
+  const it = await fake(t, (call) => {
+    left = call.left;
+    call.write([1, 2, 3].map((n) => message({ parameters: { n }, continues: true })).join("") + message({ parameters: { n: 4 } }));
+  });
+  const stop = new AbortController();
+  const seen = [];
+  const result = await followService(it.at(get), {}, { signal: stop.signal, onProgress: (n) => { seen.push(n); stop.abort(); } });
+  assert.deepEqual([result, seen], [{ kind: "unknown", reason: "stopped" }, [1]]);
+  await left;
+  assert.deepEqual(await callService(it.at(get), {}, { signal: stop.signal }), { kind: "notSent", reason: "stopped" });
+  assert.equal(it.calls.length, 1);
+});
+
+test("what onProgress throws rejects the call, and ends the connection", async (t) => {
+  let left;
+  const it = await fake(t, (call) => { left = call.left; call.progress({ n: 1 }); });
+  await assert.rejects(followService(it.at(get), {}, { onProgress: () => { throw new Error("mine"); } }), /mine/);
+  await left;
+});
+
+test("nothing is sent: no file, no folder, no runtime folder, a call too long", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "kit-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const at = (path) => ({ ...get, service: { ...service, socket: { path } } });
+  const none = { kind: "notSent", reason: "noService" };
+  assert.deepEqual(await callService(at(join(folder, "none")), {}), none);
+  assert.deepEqual(await callService(at(join(folder, "none", "none")), {}), none);
+  const before = process.env.XDG_RUNTIME_DIR;
+  t.after(() => { if (before === undefined) delete process.env.XDG_RUNTIME_DIR; else process.env.XDG_RUNTIME_DIR = before; });
+  delete process.env.XDG_RUNTIME_DIR;
+  assert.deepEqual(await callService(get, {}), none);
+
+  const it = await fake(t, (call) => call.answer({ n: call.parameters.text.length }));
+  process.env.XDG_RUNTIME_DIR = it.folder;
+  const room = 4096 - JSON.stringify({ method: "org.example.Things.Get", parameters: { text: "" } }).length;
+  assert.deepEqual(await callService(get, { text: "x".repeat(room) }), { kind: "done", value: room });
+  assert.deepEqual(await callService(get, { text: "x".repeat(room + 1) }), { kind: "notSent", reason: "tooLong" });
+  assert.equal(it.calls.length, 1);
+});
+
+test("a socket that its mode closes", { skip: process.getuid() === 0 && "root opens any" }, async (t) => {
+  const it = await fake(t, (call) => call.answer({ n: 1 }));
+  await chmod(join(it.folder, service.socket.perPerson), 0o000);
+  assert.deepEqual(await callService(it.at(get), {}), { kind: "notSent", reason: "notAllowed" });
+});
