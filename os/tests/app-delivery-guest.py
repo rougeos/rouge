@@ -311,14 +311,17 @@ def update(user):
     rc, out = sh(f"{w} sign {WORK}/built {STATE} --key {key('a')}")
     checks["one signature is refused"] = rc == 1 and "two different --key" in out
     # A list that carries a key or another address, on copies of the state.
+    # Signed with a good key: one that is not is refused for that alone.
+    signed = f"--gpg-sign={key('b')} --gpg-homedir={WORK}/gnupg"
     for name, option in (("gpg-keys", f"--gpg-import={WORK}/a.gpg"), ("redirect-url", "--redirect-url=http://127.0.0.1:1/")):
-        bad = f"{WORK}/state-{name}"
-        sh(f"cp -a {STATE} {bad} && flatpak build-update-repo {option} {bad}", check=True)
-        rc, out = sh(f"{w} sign {WORK}/built {bad} --key {key('a')} --key {key('b')}")
-        refused = rc == 1 and f"would put {name}" in out
+        bad, served = f"{WORK}/state-{name}", f"{WORK}/served-{name}"
+        sh(f"cp -a {STATE} {bad} && flatpak build-update-repo --no-update-appstream {signed} {option} {bad}", check=True)
+        sign = sh(f"{w} sign {WORK}/built {bad} --key {key('a')} --key {key('b')}")
         sh(f"ostree --repo={bad} config unset --group=flatpak {name}", check=True)
-        rc, out = sh(f"{w} upload {bad} {WORK}/served-{name}")
-        checks[f"a list of contents with {name} is neither signed nor uploaded"] = refused and rc == 1 and f"has {name}" in out
+        upload = sh(f"{w} upload {bad} {served}")
+        note(f"a list of contents with {name}: signed again, then uploaded", (sign, upload))
+        checks[f"a list of contents with {name} is neither signed nor uploaded"] = (
+            sign[0] == upload[0] == 1 and f"would put {name}" in sign[1] and f"has {name}" in upload[1] and not os.listdir(served))
 
 
 def repair(user):
