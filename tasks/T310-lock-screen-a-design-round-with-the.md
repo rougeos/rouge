@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T07:55Z
+updated: 2026-12-23T11:31Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -421,3 +421,4 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - The veil over the gold is drawn by the scene (number: veil, 0.3); the wallpapers keep the interface's.
   - Stills old against new, light and dark, at scale 2: no pixel differs by more than 2 levels in 255 (six stills; one is mid sign-in).
   - Not checked: the frame rate in the owner's own window; a crossing between the gold and a wallpaper was not drawn again after the veil moved; the scene's unit tests, with a new case for the veil, have not been run (they run on the remote machine in phase 2).
+- 2026-12-23T11:31Z The canvas's fix for panning a zoomed page (T674) is on this branch, taken from main as a patch: commit 60c192da4, pushed without a run. The preview was closed, so the next Open Preview has it, with iteration 31's faster gold. No native build is needed.

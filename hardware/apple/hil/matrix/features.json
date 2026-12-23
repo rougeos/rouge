@@ -261,7 +261,7 @@
       "category": "input",
       "probe": "auto_brightness",
       "owner_task": "T601",
-      "criterion": "rouge-auto-brightness (or rouge-kbd-light) service is active with a readable AOP ambient light sensor lux channel."
+      "criterion": "Session-owned rouge-auto-brightness (or compatible service) is active with a readable AOP ambient light sensor lux channel."
     },
     {
       "id": "haptics-palm",

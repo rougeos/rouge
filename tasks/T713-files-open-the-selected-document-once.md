@@ -1,0 +1,48 @@
+---
+id: T713
+title: Files — Open the selected document once through Kit
+status: in-progress
+owner: Preview window agent
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T11:23Z
+blocked: Reviewed d29cae876. Waiting for T625 and Kit’s joint checks of the path-based API on both architectures.
+parent: T644
+---
+
+## Goal
+
+Turn the controller from the Open With sample into a nonvisual Files operation against Kit T625. Keep the browser intact on cancellation or failure. Use the exact Linux filename even when two labels look the same.
+
+Work on opening once and listing compatible apps only. Changing a default, changing access to a document and the chooser design remain separate. Exercise the code with generated listings and a controlled launch. Never launch an installed viewer on the host.
+
+## Done when
+
+- [x] Use the Kit API to request the default app, list choices and open once with a chosen app. Only the current request can change the result.
+- [x] Exercise duplicate clicks, selection changes, a renamed or replaced row, a missing app, unreadable preferences and cancellation before and after delivery. Do not automatically retry when delivery is uncertain.
+- [ ] Check against the real Kit package. Land after the relevant Kit support and verified checks. Keep any visible interaction in T644.
+
+## Log
+
+- 2026-12-23T10:13Z started: Reviewing the existing T644 controller against Kit T625. Keeping the test launch controlled and all choices temporary.
+- 2026-12-23T10:15Z The sample identifies its target by name alone, so a replacement at the same key can keep old choices. Testing a new entry object, a different path, and returning to an earlier selection.
+  - Kit T625 can cancel an open before delivery or report noAnswer if delivery may have occurred. A list request starts no app and may finish after cancellation.
+- 2026-12-23T10:16Z Reproduced the same-path error before the change. A fresh row kept the previous app list in the sample. The updated controller treats a new entry as a new selection and preserves stable entries when redrawn.
+  - The first nine checks pass on macOS against T625 at 49c6d908e. Two use Kit’s actual JavaScript API and a controlled host, including cancellation before and after possible delivery. No app was started.
+- 2026-12-23T10:18Z checked: Use the Kit API to request the default app, list choices and open once with a chosen app. Only the current request can change the result.
+- 2026-12-23T10:18Z checked: Exercise duplicate clicks, selection changes, a renamed or replaced row, a missing app, unreadable preferences and cancellation before and after delivery. Do not automatically retry when delivery is uncertain.
+- 2026-12-23T10:18Z Submitted signed d29cae876 on kit/t713-files-open-once for review. Added a tenth check ensuring a dismissed chooser cannot accept an old answer or cancel a later one. Mac Files checks passed 50 with 10 platform skips on top of Kit 49c6d908e.
+  - The controller guards entry identity once Files observes a change. Kit takes a path, so a replacement without a new row cannot be distinguished. No app launch or preference write.
+- 2026-12-23T10:19Z Reproduced in the recorded before and after results. The old chooser survived a replacement at the same name. All ten focused tests now pass, including an old cancel action arriving during a later request. Read the change and macOS run. No default preference is written.
+  - Kit plans to include this branch in T625’s shared run after an independent review and its remote check. Delivery is still by path. Reported row changes invalidate choices, but an unobserved replacement can still change what the path points to.
+- 2026-12-23T10:20Z Linux arm64 passed 57 of 60 Files checks. All ten Open Once cases passed. Three unrelated checks need the native rename module.
+  - The first local test setup expected an empty workspace with no node_modules. The rerun linked the existing offline tools and the real Kit package inside a private mount.
+- 2026-12-23T10:20Z blocked: Prepared for Apps review. Requires the Kit T625 package and joint verification before landing.
+- 2026-12-23T10:21Z blocked: Reviewed d29cae876. Waiting for T625 and Kit’s joint checks of the path-based API on both architectures.
+- 2026-12-23T10:21Z Verified the Linux arm64 log. All ten opening checks passed and the three skips were native rename checks. The changes merge cleanly with Kit 49c6d908e and Preview 092de9429 in independent checks.
+- 2026-12-23T11:21Z T756 changes the app’s XDG data directory. Asked Kit and OS to verify that a handler installed by the person still appears in the chooser and launches. The staged Files controller delegates discovery and opening to Kit.
+- 2026-12-23T11:21Z OS accepted the installed-handler and user-font checks in T756. The proposed directory mapping is still under investigation.
+- 2026-12-23T11:22Z Kit found that the direct launch of another program can pass on the Files data and cache environment. TMPDIR is already filtered. OS will wait for Kit T625 before enabling the new variables for Files.
+  - Check that an independent handler sees the session data and cache, no Files temporary directory and no forwarded host aliases. A helper working inside Files should retain its app environment. Exercise a second launch with Files already running.
+- 2026-12-23T11:22Z OS reproduced missing account handlers in a standalone GIO check when only the app-specific data location was set. Searching the session data directory first in XDG_DATA_DIRS restored those handlers. This was off the image. Actual dispatch, fonts and the environment received by the opened app remain for T756 after T625.
+- 2026-12-23T11:23Z Kit accepted the T625 change. If the environment supplies session data or cache locations under HOST_XDG names, the launched app receives those under their ordinary names. The host aliases and temporary directory stay out of that launch. No change is expected before the OS supplies the new variables. Code review and image proof are pending.

@@ -50,7 +50,8 @@ controller: never by starting a program or by a call on the bus of the app's own
 
 A rename of a person's file goes through `renameWithoutReplacing` of
 [`@rouge-kit/fs`](../packages/fs/README.md), never `node:fs`'s `rename`, which replaces what already
-has the new name (D505).
+has the new name (D505). An item of a listed folder that is opened to be shown (a thumbnail, a
+preview) is opened with `openRegularFile` of the same package: by then it can be a link or a pipe.
 
 Two lines that are easy to cross:
 

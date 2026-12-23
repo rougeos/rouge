@@ -79,8 +79,8 @@ const RELEASE_WITHIN: Duration = Duration::from_millis(50);
 /// before it takes itself to have none (a start of its unit by hand, or by the bus for a message
 /// that is no launch): a kept app then goes on windowless, and one that is not kept opens nothing
 /// and waits its quiet time (T584; [`first_call`]). Set from T558's measurement
-/// (docs/proposals/opens.md, "An app the bus starts"; remote run 20261222-204545-9b2e, the
-/// workflow's container), the latest a call came after the name was owned: 0.31 ms of 100 starts
+/// (docs/proposals/opens.md, "An app the bus starts"; measured in the workflow's container), the
+/// latest a call came after the name was owned: 0.31 ms of 100 starts
 /// by the bus on 2 processors, 0.62 ms of 100 on 4, 6.99 ms of 50 on 2 kept busy, and 26.6 ms of
 /// 50 through the 20 ms polling a unit's start goes through. About ten times the worst of them.
 /// Once a call has come, no timer decides while it is judged: only that call's outcome. The
@@ -91,13 +91,18 @@ const FIRST_CALL_WITHIN: Duration = Duration::from_millis(250);
 /// How long a start by the bus whose calls were all refused stays, serving its name with none of
 /// the app's code run, from the first of them (T584: later ones do not move it): a call taken
 /// meanwhile is its first launch; with none, an app that is not kept ends, and a kept app goes on
-/// windowless. It is no less than the unit's whole start-limit interval
-/// (StartLimitIntervalSec=60 for a kept app, service-files.mjs; systemd's default 10 s for the
-/// others; a test there reads both numbers), so refused calls cannot spend the start limit: a
-/// start they cause outlives the interval it began in, and while it lives a valid call goes to
-/// it. A valid call's start after it therefore finds no start in its interval but its own, even
-/// for a kept app that had two starts of its own in the minute before the refused one.
-const QUIET_FOR: Duration = Duration::from_secs(60);
+/// windowless.
+///
+/// It is what bounds how often a client whose calls are refused can have an app that is not kept
+/// started, now that no unit has a start limit (T693, service-files.mjs): once in this time. It was
+/// 60 s, to be no less than the limit's interval. Measured in the workflow's container, over 32
+/// starts: such a start takes 10 to 30 ms of processor time (read in
+/// steps of 10 ms) and none while it waits, and holds 28 MB of its own (a kept app's 17 MB). So at
+/// 10 s a client that never stops costs at most 0.3 % of one processor, and a single refused call
+/// holds the memory for 10 s. Longer gains little: a call that finds the start waiting is answered
+/// about 25 ms sooner than one that starts the app. And a kept app's own code (what it keeps ready
+/// while it has no window) runs only once this time is over.
+const QUIET_FOR: Duration = Duration::from_secs(10);
 
 /// How long a start by the bus whose calls were all refused waits, once its end is decided, for
 /// its serving thread to have let the name go, read what was routed and ended (RELEASE_WITHIN and
@@ -272,9 +277,6 @@ const DRAIN_QUIET: Duration = Duration::from_millis(20);
 /// handlers, from the release on, which is the closing's first act, and is over well inside
 /// CLOSING_BOUND (200 ms, kit_core::backend).
 const DRAIN_WITHIN: Duration = Duration::from_millis(100);
-/// How often a start through the unit asks the user manager again to start it, while nobody
-/// holds the name (the unit may have been ending when it was first asked).
-const UNIT_AGAIN_EVERY: Duration = Duration::from_millis(200);
 /// How often the second connection may be made again after it failed.
 const RECONNECT_EVERY: Duration = Duration::from_secs(1);
 /// Where the image ships its user units: a read-only part of the system, so that whether the
@@ -1062,7 +1064,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
         return Claim::Refused(format!("the user manager would not start {unit} for {id} ({}): nothing was sent", launch::printable(&e.to_string())));
     }
     let deadline = Instant::now() + UNIT_WITHIN;
-    let mut asked = Instant::now();
+    let (mut asked, mut asked_at) = (1, Instant::now());
     loop {
         match forward(conn, id, own, Some(unit), Route::ThroughUnit) {
             Forward::Done(claim) => return claim,
@@ -1071,11 +1073,11 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
             }
             Forward::OwnerGone => {
                 // Nobody holds the name: the unit may have been ending when it was asked (its
-                // closing lets the name go first), and that start did nothing. Asked again; the
-                // manager queues a start behind a stop under way.
-                if asked.elapsed() >= UNIT_AGAIN_EVERY {
+                // closing lets the name go first), and that start did nothing. Asked again, less
+                // and less often; the manager queues a start behind a stop under way.
+                if asked_at.elapsed() >= launch::unit_again_after(asked) {
                     let _ = start_unit(conn, unit);
-                    asked = Instant::now();
+                    (asked, asked_at) = (asked + 1, Instant::now());
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
@@ -1124,7 +1126,7 @@ impl Deliver for Apps {
             None => conn.call::<_, u32>(Some(BUS), BUS_PATH, Some(BUS), "StartServiceByName", &(id, 0u32), UNIT_WITHIN).map(drop),
         };
         let deadline = Instant::now() + UNIT_WITHIN;
-        let mut asked: Option<Instant> = None;
+        let mut asked: Option<(u32, Instant)> = None;
         loop {
             match checked_owner(&conn, id, unit.as_deref()) {
                 Ok(owner) => {
@@ -1136,20 +1138,21 @@ impl Deliver for Apps {
                 Err(why) => return not_started(&why.line(id, unit.as_deref())),
             }
             // Nobody holds the name, or its holder is ending. Asked again as in `through_unit`:
-            // a start asked for while the app was ending did nothing.
+            // a start asked for while the app was ending did nothing, and one that ends before it
+            // has its name is not asked for in a row.
             if handing.is_given_up() {
                 return Handed::NotHanded;
             }
             if Instant::now() >= deadline {
                 return not_started(&format!("it did not take its name within {} s", UNIT_WITHIN.as_secs()));
             }
-            if asked.is_none_or(|t| t.elapsed() >= UNIT_AGAIN_EVERY) {
+            if asked.is_none_or(|(times, at)| at.elapsed() >= launch::unit_again_after(times)) {
                 if let Err(e) = start()
                     && asked.is_none()
                 {
                     return not_started(&launch::printable(&e.to_string()));
                 }
-                asked = Some(Instant::now());
+                asked = Some((asked.map_or(1, |(times, _)| times + 1), Instant::now()));
             }
             std::thread::sleep(Duration::from_millis(20));
         }

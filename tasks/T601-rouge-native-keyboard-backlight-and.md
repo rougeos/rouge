@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T06:52Z
+updated: 2026-12-23T11:24Z
 ---
 
 ## Goal
@@ -39,3 +39,8 @@ Drives keyboard backlight and optional display auto-brightness from the ambient 
   - Zero external crates, zero unsafe blocks, pure integer millilux/basis-point math, fail-closed bounded TOML parser, 13/13 tests pass with -D warnings.
   - Follows os-coordinator #3909 (zero system daemon, zero UID, zero /dev/input; session calls logind SetBrightness + iio-sensor-proxy + compositor idle) and apps-coordinator #3898 / t372-settings #3900 (separate keyboard/display availability, auto capability, effective level vs manual level/offset, both TemporaryOverride and LastingBias modes).
   - Remaining for T601: kit-coordinator session host placement, owner choice on manual override vs lasting bias, and os-coordinator ruling + outside readings for adding apple/aop-als-cal.bin to fwextract (after T600 speakers).
+- 2026-12-23T11:23Z The kit coordinator's answer on where it runs: inside the session's helper (kit-system), as a module that uses this crate, not a daemon of its own. The idle notice it needs from the compositor is T764.
+- 2026-12-23T11:24Z kit-coordinator (#5182) settled session placement for T601:
+  - Runs inside the existing session helper kit-system (no new daemon), using our state-machine crate.
+  - Relocate the hardware-agnostic state machine crate out of hardware/apple/ (to os/services/ or kit/system, aligned with os-coordinator), keeping only Apple hardware curves under hardware/apple/.
+  - Compositor idle notifications (ext-idle-notify-v1, session-only) are tracked in T764 (after T609).

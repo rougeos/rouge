@@ -45,6 +45,14 @@ export interface NativeOpenRequest {
   giveUp(): { readonly id: string; readonly name: string } | null | undefined;
 }
 
+/** A file the native module opened: closed by `close`, or when the object is collected. */
+export interface NativeOpenedFile {
+  /** -1 once `close` was called. */
+  readonly fd: number;
+  readonly facts: { dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint };
+  close(): Promise<void>;
+}
+
 /** Decoded pixels held in the native module until released or collected. */
 export interface HeldPixels {
   /** Their number; 0 once released. */
@@ -91,6 +99,13 @@ export interface NativeHost {
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<
     | { kind: "renamed" | "exists" | "missing" | "unsupported" }
     | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Opens an entry of an open directory for reading only if it is a regular file (`@rouge-kit/fs`;
+   *  absent from older modules). */
+  openRegularFile?(directory: number, name: Uint8Array): Promise<
+    | NativeOpenedFile
+    | { kind: "notRegular" | "missing" | "invalidName" }
     | { kind: "failed"; errno: number }
   >;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
