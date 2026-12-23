@@ -223,6 +223,22 @@ Each entry says what changed, and one of:
   2px more."). The pair stays centered on the controls' line, and a title alone does not move.
   **Note.**
 
+- **New. The size of an element, as a value a component renders with: `useViewSize(ref)`** (T865;
+  `packages/react/src/viewSize.ts`). For what needs the number, such as a picture made at the size it
+  is shown. A layout that a style can express stays a style, which is right in the same frame.
+  - `{ width, height }` in points, of an element that the same component draws and names by `ref`. The
+    component renders again when the size changes, and not for a move or a scroll.
+  - `undefined` means "not laid out yet" and nothing else. So it is in the first render; the real size
+    comes one render later, and the first frame is drawn without it. An off-screen picture is rendered
+    once, before its layout, so there it is always `undefined`.
+  - In a window that opens at its document's size (`initialContentSize`) the first size is the one it
+    opens at, never one from before.
+  - `useViewSize(ref, { when: "settled" })` gives the first size at once, then a new one only after
+    200 ms without a change: one request for a picture when the drag of a window's edge rests, not one
+    a frame. The example is in [images.md](images.md), "A picture at the size it is shown".
+  - A hidden element keeps its last size, with no render. It is a controller, so a canvas entry can give one
+    with `fake(useViewSize, () => ({ width: 400, height: 300 }))`.
+
 - **Note. An app with no window open ends when its JavaScript thread ends** (T809;
   [threads.md](threads.md), "When the app's worker ends"). An error that nothing catches, in a timer
   or a promise, ends that thread. A piece of the desktop then stayed on screen and answered nothing

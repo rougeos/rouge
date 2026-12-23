@@ -31,6 +31,8 @@ pub struct Shared {
     /// The range each virtual list last told its app (`range`), kept across builds of its element
     /// so that a list at rest is not told again at every build (rows.rs, `report_range`; T471).
     pub ranges: HashMap<NodeId, (usize, usize)>,
+    /// The size each followed node last told its app (view_size.rs).
+    pub sizes: HashMap<NodeId, [f32; 2]>,
 }
 
 static SHARED: OnceLock<Mutex<Shared>> = OnceLock::new();
