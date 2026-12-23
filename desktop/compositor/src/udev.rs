@@ -561,6 +561,9 @@ impl Comp {
             arm_flip_watchdog(u, &self.handle);
             return;
         }
+        // Before the scene is prepared: what asks for another frame meanwhile
+        // (the painter's new set, taken up as the pieces shown change) is not
+        // undone (T867).
         self.dirty = false;
         let t = Instant::now();
         self.before_frame();
