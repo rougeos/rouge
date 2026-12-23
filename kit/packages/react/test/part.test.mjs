@@ -157,6 +157,7 @@ test("an error in a timer or a promise is said once, and a program with parts go
   const script = (inPart) => `
     globalThis.__kitHost = { connect() {}, apply() {}, request() { return "null"; }, dropBytes() {} };
     const { createElement: h } = await import("react");
+    const { writeSync } = await import("node:fs");
     const { render, Part } = await import(${JSON.stringify(pathToFileURL(join(dir, "react.mjs")).href)});
     render(${inPart ? `h(Part, { name: "one" }, h("view", {}))` : `h("view", {})`});
     const fail = () => { throw new Error("from a timer"); };
@@ -164,7 +165,8 @@ test("an error in a timer or a promise is said once, and a program with parts go
       setTimeout(fail, 0);
       setTimeout(fail, 10);
       setTimeout(() => { Promise.reject(new Error("from a promise")); }, 20);
-      setTimeout(() => { console.log("went on"); process.exit(0); }, 60);
+      // Not console.log: render sends the console to standard error (platform.ts).
+      setTimeout(() => { writeSync(1, "went on"); process.exit(0); }, 60);
     }, 50);
   `;
   const run = (inPart) => {
@@ -183,4 +185,5 @@ test("an error in a timer or a promise is said once, and a program with parts go
   const ended = run(false);
   assert.notEqual(ended.status, 0, "without a part the thread ends, as before");
   assert.doesNotMatch(ended.stdout, /went on/);
+  assert.match(ended.stderr, /from a timer/);
 });
