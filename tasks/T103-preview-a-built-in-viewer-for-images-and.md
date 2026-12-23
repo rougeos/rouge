@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T13:55Z
+updated: 2026-12-23T14:07Z
 ---
 
 ## Goal
@@ -78,3 +78,5 @@ Lean: 1
 - 2026-12-23T11:17Z OS T245 is on main at 253cc2fef. The shared extension and app bundle were proven using test keys. Preview’s trial still needs its own launcher, original-file handoff and T701 on the image. No public registry or real signing key is in use.
 - 2026-12-23T12:44Z T738 and T765 landed in 68cdcbc2f and 84ca90ec9. The reader now keeps a page tied to the document version and uses Kit for pictures and PDF pages. Both Linux unit jobs passed. Installed helper and Flatpak handoff remain in T701.
 - 2026-12-23T13:55Z D239 requires Preview to declare that it only shows documents. Verify the file is readable and unchanged through Files and the Open dialog. Kit T625 is defining the declaration. Keep editing outside the current scope.
+- 2026-12-23T13:57Z OS confirmed a prior write grant can outlive a change to a viewer declaration. The installed declaration must be in place from Preview’s first package. The two entry routes need independent tests with fresh grants.
+- 2026-12-23T14:07Z Kit confirmed the declaration in D239. Preview will set opensReadOnly in its kit metadata from its first package. T849 connects the viewer to the existing reader. Both installed routes still need fresh grants and real files.

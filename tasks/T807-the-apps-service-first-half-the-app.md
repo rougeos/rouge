@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:34Z
+updated: 2026-12-23T13:44Z
 ---
 
 ## Goal
@@ -57,3 +57,5 @@ Then, each its own step: install, update and remove (B); the store as a sandboxe
   - Translations: the image's language is en_US.UTF-8 (/etc/locale.conf), so Flatpak fetches one language. F12 will check it on the image.
 - 2026-12-23T13:34Z From the coordinator's reading: a process that keeps the output of a call's process can no longer hold the call. Test added; 23 unit tests pass, also with no network.
   - The image test's source with translations was tried in the Linux build machine: Look marks the translations as partial, and an install fetches only /en.
+- 2026-12-23T13:44Z Partial run 51342412563: red in the image's build, so no image test ran. One unit test of the service failed there: BuildStream sets LC_ALL to C, which is stronger than the LANG the test sets, so Flatpak counted every translation. The test is fixed and passes under the same settings in the build machine; the service is unchanged.
+  - Merged main (the picture helper) and pushed. Second partial run: 51347088433 (x86_64 image, accounts, lint).

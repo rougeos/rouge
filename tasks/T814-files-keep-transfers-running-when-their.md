@@ -5,7 +5,8 @@ status: in-progress
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:56Z
+updated: 2026-12-23T14:07Z
+blocked: Files-only copy producer signed for Apps review. Waiting for Kit native copy on Linux arm64 and x86_64 with a supported volume. Move integration and T799 remain separate.
 parent: T797
 ---
 
@@ -85,3 +86,12 @@ Exercise the queue behind a controlled producer until Kit T800 is available. Res
 - 2026-12-23T13:56Z Local arm64 Linux acquired the shared lock after 31 s. All nine controlled copy checks passed, including closure with two active copies and one queued. The queued one never checked a new directory. A late success stayed successful and the destination watcher stayed closed.
   - Three controlled move tests passed. The existing raw-name test reported missing before its injected move was called. Checking whether the Mac-backed shared folder preserved byte FF by comparing a generated name on Linux-local storage.
 - 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
+- 2026-12-23T13:57Z The raw-name control confirmed the difference. The shared Mac folder returned EF BF BD for FF. Linux-local memory under build returned FF. No source or test was changed between those readings.
+  - After 66 s in the shared queue, all 13 controlled arm64 Linux checks passed on 27f080f0c in 481 ms. This includes the nine copy checks and the four existing move cases. No real move or copy ran.
+  - A scratch merge with T785/T819 at 6a20e117e against the same Kit revision typechecked. On Mac, 44 focused transfer and Trash checks passed, with 4 Linux-only cases skipped.
+- 2026-12-23T13:57Z blocked: Files-only copy producer signed for Apps review. Waiting for Kit native copy on Linux arm64 and x86_64 with a supported volume. Move integration and T799 remain separate.
+- 2026-12-23T13:58Z Reviewed ab1ba0d42 and the raw-name comparison. Pushed the independent Files producer for a later joint run with Kit T800. A native case skipped on an unsupported volume still needs a run on a supported one.
+- 2026-12-23T13:59Z Kit expects the hosted disk to support identity, unlike the remote share. Adding a separate check that fails on unsupported storage in Linux CI before a run with the native module. T846 handles queued moves.
+- 2026-12-23T13:59Z Separate local 221ad0c9f on kit/t846-files-move now requires identity and exclusive copy support in Linux CI per Kit. Local non-CI unsupported volumes still report their skip. Syntax and whitespace passed. The running branches are unchanged.
+- 2026-12-23T13:59Z Reviewed 221ad0c9f. Linux CI passes CI into its container. A missing identity or an unsupported exclusive copy now fails the native test there. The current 1223w run is unchanged.
+- 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.

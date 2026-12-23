@@ -1,11 +1,11 @@
 ---
 id: T839
 title: Narrow VARIANT_KERNEL_KEY and share variant kernel cache across Apple feature branches (T835 B1)
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:50Z
+updated: 2026-12-23T13:53Z
 ---
 
 ## Goal
@@ -18,3 +18,12 @@ Measured in Mac performance review T835: cold variant=apple kernel misses cost 8
 
 - [ ] Narrow VARIANT_KERNEL_KEY in os/tools/ci-keys to kernel/relink-kit inputs only (zero generic cache key drift)
 - [ ] Verify feature branches reuse main's own-aarch64-vkernel-apple cache on non-kernel edits (~22 min warm run instead of 90+ min cold)
+
+## Log
+
+- 2026-12-23T13:53Z started
+- 2026-12-23T13:53Z Coordinator: built on branch base/variant-kernel-key, on top of T824's branch; it lands with it, so one run of main covers both.
+  - Two causes, not one. The wide name only made each run save the same kernel again, because a run restores the newest entry whose name begins the same.
+  - The cold runs come from GitHub's rule that a branch restores only its own entries and main's, and main had none. Today no variant kernel is saved anywhere.
+  - What changes: the name covers only what the kernel is built from, and a run of the variant's job alone has its own queue, so it can run on main without pushing out another run. After each merge that changes the kernel I start that run on main once.
+  - Checked: no other entry's name moves; three non-kernel files leave the name alone, five kernel inputs move it.

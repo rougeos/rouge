@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:44Z
+updated: 2026-12-23T13:51Z
 parent: T506
 ---
 
@@ -48,3 +48,5 @@ Check cpu.stat usage_usec over elapsed time and memory.stat anon, kernel and shm
 - 2026-12-23T13:33Z checked: Report limits and cost to Apps. Expose no actions or additional permissions. Leave packaging to the owner’s choice.
 - 2026-12-23T13:44Z The coordinator accepted the thread's start. The head for the joint run is 68490efe6.
   - Repairing an older unsteady test of the helper showed a fault of the package, on main today: a value read again just after its last reader went could start two helpers, and one ran on until the app ended. Fixed, with a test that fails without the fix.
+- 2026-12-23T13:51Z The new head for the next joint run is 63fdda171, with T793 merged in.
+  - T793 had already repaired the same fault of the helper, more fully: its form is kept and this branch's own is out.
