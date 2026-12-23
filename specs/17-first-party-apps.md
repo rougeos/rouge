@@ -62,7 +62,7 @@ Two questions remain open. Should the Store keep a searchable index in its own c
 
 T989 measured the first 24 results after parsing and matching each of two public AppStream samples. On the same arm64 Mac, the x86_64 catalog yielded 3,425 matches in a median 210 ms and the aarch64 catalog yielded 2,991 in 197 ms. These medians cover three fresh processes per sample, from worker creation through delivery of the rows. They exclude app startup and drawing. The reader used under 4 MB, while the Node process including its worker grew by about 52 MB and 48 MB respectively.
 
-The trial discarded results when the source changed but let the old read finish. T993 checks stopping it earlier. The reader ran from a local folder. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
+T989 let an obsolete read finish. In the follow-up trial (T993), replacing an active source while two readers ran and two more waited could cancel the old read and lose its replacement. Reserving one pending request per admitted source kept the latest version of all four catalogs through six changes each. Both shutdown and normal completion released every reader and catalog file. The limits in that trial are experimental. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
 
 ## Installing and updating apps
 

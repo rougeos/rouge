@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:02Z
+updated: 2026-12-23T19:31Z
 blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 parent: T659
 ---
@@ -66,3 +66,4 @@ Use the shared chooser work in T935 and T936. Keep display filtering separate fr
 - 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
 - 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 - 2026-12-23T19:02Z Read the arm64 unit log of 51407557066 on 3703f545c. Files passed 368 checks. The missing-helper case skipped because the helper was available. The x86_64 build has started.
+- 2026-12-23T19:31Z At 19:31 UTC the last shared answer still showed the x86_64 unit job in progress after about 22 minutes. The two previous full x86_64 unit jobs ran 21 min 51 s and 22 min 27 s. Asked Kit once about that job. Check the result again by 19:41 UTC.

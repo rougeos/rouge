@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:25Z
+updated: 2026-12-23T19:30Z
 parent: T643
 ---
 
@@ -19,7 +19,7 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 
 ## Done when
 
-- [ ] Exercise opening a small, ordinary and oversized image at both display scales. Record the first frame size, the content size and the behavior if dimensions arrive late.
+- [x] Exercise opening a small, ordinary and oversized image at both display scales. Record the first frame size, the content size and the behavior if dimensions arrive late.
 - [ ] Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
 
 ## Log
@@ -101,3 +101,7 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-23T19:21Z The revised scratch command passes shell and Python syntax and built a local bundle without warnings. The original signed source diff is unchanged. It checks the compositor reply, surface disappearance, process exit and both close callbacks. Later cases run even if one fails. Sent to Apps for review.
 - 2026-12-23T19:21Z Reviewed the revised headless check. It requires a positive reply to Close, no remaining window, the closed reason and a clean exit. Started gh-51417731424 on arm64, on the same code as before. Check by 19:40 UTC.
 - 2026-12-23T19:25Z Original x86_64 run gh-51415757234 reproduced the first frame, resize and unconfirmed Close timeout. It measured 10.33 ms from image facts to the layout callback for the small case. The revised close check is running on arm64.
+- 2026-12-23T19:30Z On arm64 gh-51417731424, all eight cases passed with the real private compositor and a controlled picture reader. The dimensions at scales 1 and 2 agreed. A small picture stayed centered at 320 × 200, the ordinary picture had 864 × 540 points and the large picture fit 1152 × 768.
+  - Late dimensions left the shown 920 × 620 window unchanged. Each close was accepted and the surface disappeared, with one closed notification and exit 0. Facts to layout took 7.31–7.77 ms for timely images and 4.57–4.68 ms for late images.
+  - Started x86_64 gh-51419339790 on 3818613bc. Check by 19:51 UTC.
+- 2026-12-23T19:30Z checked: Exercise opening a small, ordinary and oversized image at both display scales. Record the first frame size, the content size and the behavior if dimensions arrive late.
