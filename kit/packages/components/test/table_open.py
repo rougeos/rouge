@@ -78,16 +78,18 @@ def client(a):
     s = becomes(a, selected="report")
     check("table-open.client-press-selects", s == {**before, "selected": "report"}, s)
 
-    table = next((n for n in c.walk() if n["name"] == "Files" and {"Table", "Selection"} & set(n["ifaces"])), None)
-    replies = {}
-    for iface, method in (("Table", "AddRowSelection"), ("Selection", "SelectChild")):
-        for index in ("1", "2"):
-            replies[f"{method} {index}"] = table and c.call(table["path"], f"org.a11y.atspi.{iface}.{method}", index)
-            time.sleep(0.4)
-            replies[f"{method} {index}"] = [replies[f"{method} {index}"], state(a)]
+    # Asked to select a row, and to take a selected one out: each must be granted, and open nothing.
+    table = next((n for n in c.walk() if n["name"] == "Files" and "Table" in n["ifaces"]), None)
+    seen = {}
+    for method, index in (("AddRowSelection", "1"), ("RemoveRowSelection", "1")):
+        reply = table and c.call(table["path"], f"org.a11y.atspi.Table.{method}", index)
+        time.sleep(0.5)
+        seen[method] = [reply, state(a)["selected"]]
     s = state(a)
-    check("table-open.client-select-opens-nothing", s["entered"] == before["entered"] and s["chosen"] == before["chosen"],
-          {"table": table and [table["role"], table["ifaces"]], "replies": replies})
+    check("table-open.client-selects-a-row", "true" in (seen["AddRowSelection"][0] or "") and "projects" in seen["AddRowSelection"][1], seen)
+    check("table-open.client-select-opens-nothing", s["entered"] == before["entered"] and s["chosen"] == before["chosen"], {**s, **seen})
+    said = {n["name"]: n["states"] for n in (projects, report, old) if n}
+    check("table-open.client-hears-a-disabled-row", bool(old) and not {8, 24} & set(old["states"]) and {8, 24} <= set(projects["states"]), said)
 
     at = (names(projects) or []).index("Open") if "Open" in (names(projects) or []) else None
     if at is not None:
