@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T04:39Z
+updated: 2026-12-23T05:15Z
 preview: page Emoji sets compared
 ---
 
@@ -118,3 +118,22 @@ Lean: 1
   - OFL clause 3: a Modified Version may not use a Reserved Font Name; clause 4: the holders' names may not promote a Modified Version; clause 5: modified or not, it stays under the OFL; clause 2: each copy carries the copyright notice and the licence
   - the artwork is published as rendered PNGs, not as 3D models: 3D/png at 32, 72, 128 and 512 px, 4,007 files each (512 px: 886 MB in all); they sit under the root LICENSE, which is also the OFL text (the README says image resources are Apache 2.0 and links to that same file)
   - so a strike of any size up to 512 px can be built from the published 512 px renders
+- 2026-12-23T04:40Z What each build adds to the image, measured (zstd -19 -T4 and gzip -9 of each file, one run; image figures from the OS coordinator)
+  - Noto-3D-128: 147.9 MB on disk; compresses to 99.4% (gzip) and 99.3% (zstd): +146.9 MB to a first pull, +7.3% of the dev image's x86_64 pull (2,016 MB), +11.2% of the product image's x86_64 zstd archive (1,307 MB)
+  - Noto-3D-192: 229.0 MB on disk; +228.1 MB to a pull; +11.3% of the dev pull, +17.5% of the product archive
+  - Noto-3D-watch: 35.6 MB on disk; +35.0 MB to a pull; +1.7% and +2.7%
+  - Noto Color Emoji CBDT: 10.7 MB on disk; +9.9 MB (gzip) or +9.7 MB (zstd); +0.5% and +0.7%
+  - Noto Color Emoji COLRv1: 5.0 MB on disk; +2.9 MB (gzip) or +2.5 MB (zstd); +0.1% and +0.2%
+  - the PNG strikes do not compress: an update that changes the font's layer pays the whole compressed figure again; a layer that does not change is paid once, at the first pull
+- 2026-12-23T04:49Z Render trial set up on branch kit/t131-emoji-render (not pushed yet), dev-only, none of it to land as it is
+  - a finding for how a large emoji font could ship: our renderer refuses font bytes over 64 MiB (add_font, the path the interface fonts take); a system font found through fontconfig may be up to 256 MiB, memory-mapped only under /usr/share/fonts, read onto the heap elsewhere
+  - so on the Mac the trial draws the watch build (35.6 MB) and local splits of the 128 build (strikes 48+96 px, 58.4 MB; strike 128 px, 66.0 MB), never distributed; on Linux the full published file through fontconfig
+  - the renderer takes the smallest strike at or above the pixel size it draws, so each split holds the strike the full build would use at the sizes read from it
+  - backend: KIT_DEV_EMOJI_FONTS (label=path pairs), each font renamed in memory so the builds do not replace each other, the first one the emoji family
+  - a dev call from the canvas switches the emoji family live, on T343's precedent (coordinator's yes)
+  - the entry: Prototypes/Emoji, 'Emoji: Noto 3D and Noto Color, drawn by us'; the type check is clean
+- 2026-12-23T05:10Z Pictures from our renderer on the Mac, off-screen, at scale 2 and 1, light and dark, for five fonts (3D 128 as two local splits, 3D watch, Noto Color bitmap, Noto Color vector), on six pages of the entry
+  - finding: the Emoji 18.0 additions that are one code point (cracking face, the two thumbs, monarch, pickle, lighthouse, meteor, eraser, net) draw as a missing-glyph box in every font, although the fonts have them; with a skin tone or U+FE0F after them they draw from the emoji font
+  - cause, from the renderer's source: a grapheme goes to the emoji font when it holds U+FE0F, a keycap, a skin tone, a flag or a tag, or when its first character is Emoji_Presentation in its Unicode 17.0 data; the 18.0 characters are not in that data
+  - remote job 20261223-051044-a542 started for the Linux pictures and measurements (both painters)
+- 2026-12-23T05:15Z Waiting on the remote machine: run 20261223-051044-a542 is fifth in the line for its two slots (05:15Z); the Mac work goes on meanwhile

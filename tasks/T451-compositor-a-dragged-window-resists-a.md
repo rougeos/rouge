@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:38Z
+updated: 2026-12-23T05:26Z
 ---
 
 ## Goal
@@ -102,3 +102,29 @@ Lean: 1
 - 2026-12-23T04:38Z Stage 2 started, on the owner's answer (a a a a, resizing in the same landing). Branch merged with main.
   - The key in Option's place is Alt; the compositor's own bindings are Ctrl+Logo and Ctrl+Alt+F1..F12, so it collides with none. Told the coordinator.
   - My choices for the cases the study left open sent to the coordinator; building the main path meanwhile.
+- 2026-12-23T04:52Z Stage 2: the rule is built and its 23 unit tests pass on the build machine.
+  - src/align.rs: one pure function for a move (aligned) and one for a resized edge (aligned_edges), with the small state of each axis.
+  - The move and resize grabs call them; the scene is every other mapped window's frame (a maximized or fullscreen one only covers) and the output with its usable area.
+  - The control socket has alignment and set_alignment (hold, pass_speed, gap; default true for the defaults).
+  - The headless check's new step window_align is written; its first run on the build machine is started.
+- 2026-12-23T04:54Z Waiting on the build machine: my run is second in line for a slot (other agents' runs hold both).
+  - The run: clippy, the unit tests, and the new window_align step pinned at 2 and at 4 CPUs.
+  - Meanwhile the README (the rule, its limits, the settings) and the proposal (the owner's answers, the settled cases as coordinator-reviewed) are written.
+- 2026-12-23T04:56Z The gap's default is 1 point between two windows that meet, 0 at the screen's and the usable area's edges, as macOS was measured (the coordinator's reading of the owner's answer).
+  - Unit test, check lines, README and the proposal follow; head d0ed3a355.
+  - Its run on the build machine is queued.
+- 2026-12-23T05:00Z First run of window_align on the build machine (2 CPUs, head d0ed3a355): every line passed but one, the corner resize's expected end, which counted 70 steps instead of the first motion and 70 (the window was right, 461,349).
+  - Clippy clean; 157 unit tests pass.
+  - The step took 24 s.
+  - Fixed in d52e573c8; three rounds at 2 and at 4 CPUs and the whole headless check are running.
+- 2026-12-23T05:15Z The coordinator started the desktop workflow on d52e573c8 (run 51254381001) because the build machine's queue is five deep. My remote job stays queued.
+  - No push to the branch until the coordinator has read that run.
+- 2026-12-23T05:25Z Desktop run 51254381001 on d52e573c failed: six existing lines on both painters (window buttons, a window moved by the person over a zone, a window on a changed output, a window whose app does not answer), none in the new step. The coordinator's reading, to be confirmed by the agent line by line: older checks' drags now meet the resistance; and one line (a window 200 points from where it should be) may be a real fault, a move made by the compositor itself meeting the resistance. Not landed.
+- 2026-12-23T05:26Z Hosted run 51254381001 (d52e573c8): six checks failed, in scale_review, session_ready and server_frames on both renderers.
+  - Cause: their one-motion drags (test_drag) read as slow and were held 32 points; nothing the compositor moves itself passes through the rule.
+  - Fix in 08090e968: the press is the speed's first sample, so a jump at once after the press passes; no check changed.
+  - The whole check runs next on the build machine.
+- 2026-12-23T05:26Z The six failures are one cause, confirmed by the agent from the code and the logs: none is a move the compositor makes itself (only the two pointer grabs call the rule). The older checks drag with a press and one motion at the same instant; with no earlier sample the speed read as slow, so the window used its 32-point hold and ended 32 short, and later presses missed.
+  - The 200 points in one line are that step's own subject, not a hold.
+  - Fix accepted by the coordinator over turning the hold off in each check: the press is the speed's first sample, so a throw at once after the press passes and a press, a pause, then a slow approach is held. Conditions given: the zero interval, a small first motion not reading as fast, lines through real input for both sides.
+  - The agent's earlier 2-CPU job had run only the new step; the whole check runs before the next hosted run.

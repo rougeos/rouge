@@ -22,6 +22,7 @@ time each step took.
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -99,6 +100,17 @@ def self_test():
     return 1 if fails else 0
 
 
+def kernel_faults(path):
+    """What the serial console holds of a kernel that died, for the line
+    that says the start failed: its first lines of that kind, or nothing."""
+    try:
+        text = open(path, errors="replace").read()
+    except OSError:
+        return ""
+    found = re.findall(r"(Kernel panic - not syncing: [^\r\n]*|Internal error: [^\r\n]*|Unable to handle kernel [^\r\n]*)", text)
+    return "; the kernel died: " + " | ".join(x.strip()[:120] for x in found[:3]) if found else ""
+
+
 def main():
     if sys.argv[1:2] == ["self-test"]:
         return self_test()
@@ -114,9 +126,16 @@ def main():
     digest = open(a.digest_file).read().split()[0]
     vars_file = os.path.join(a.out, "efivars.fd")
     shutil.copyfile(VARS, vars_file)
-    # Emulated, QEMU's pointer authentication is the slow part of "max";
-    # its own cheaper algorithm runs the same code.
-    cpu = "max,pauth-impdef=on" if a.accel == "tcg" else None
+    # Emulated, the processor is a fixed model and not QEMU's "max". "max"
+    # offers every extension QEMU has, and the kernel then uses them: base
+    # run 51241183164 died twice on one disk in the kernel's memset, on the
+    # memory-set instructions (FEAT_MOPS) as the runner's QEMU emulates
+    # them, with the same kernel that had started on the runs before.
+    # neoverse-n1 is an ARMv8.2 processor, of the kind servers have had for
+    # years. Given up here: pointer authentication, BTI and 52-bit addresses
+    # are no longer exercised by this start (real machines and the Mac's
+    # hypervisor exercise what their processors have).
+    cpu = "neoverse-n1" if a.accel == "tcg" else None
     t0 = time.time()
     vm = vmtest.VM(a.disk, os.path.join(a.out, "serial.log"), arch="aarch64", vars_file=vars_file, code=CODE,
                    accel=a.accel, cpu=cpu, memory=4096)
@@ -126,7 +145,7 @@ def main():
         try:
             secs = vm.login(timeout=a.timeout)
         except vmtest.Timeout as e:
-            print(f"FAIL start: {e} within {a.timeout} s (accel {a.accel})")
+            print(f"FAIL start: {e} within {a.timeout} s (accel {a.accel}){kernel_faults(vm.log_path)}")
             return 1
         print(f"ok   start: automatic root login after {secs:.0f} s (accel {a.accel})")
         # bootc prints its JSON with no newline at the end, so the shell's

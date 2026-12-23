@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:31Z
+updated: 2026-12-23T05:16Z
 ---
 
 ## Goal
@@ -429,3 +429,31 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - macOS: the in-window lines pass (opens 20 of 20, escape, keys, hover, press); the popup half is NOT judged there: os.mac.window prints unjudged, 'no point of behind clear of the window's buttons', a fault of the check. So on macOS the menus in a surface of their own are still shown by no hosted run.
   - Not landed yet: main changed the compositor since the branch's base (T588), three files in common. It merges cleanly, but no run has seen the merged compositor; the agent merges main and a desktop run on the merged head comes first.
 - 2026-12-23T04:31Z Merged origin/main (223c6852b, T588's compositor changes) with no conflict and pushed head 47356ccd0 with [skip ci], per the coordinator (#3602). The coordinator starts the desktop run on it; kit/t535-built-in waits for the landed commit.
+- 2026-12-23T04:44Z Landed on main as 5e019449, behind its switch (off): menus in a surface of their own, the compositor sliding a popup below the bar, the overlay-surfaces part and the macOS step.
+  - Read by the coordinator before landing: kit run 51241241935 (Linux green on both architectures) and desktop run 51247780337 on the merge with main (green: four compositor parts, 2,682 passes, 0 failed, one frame-time line unjudged on a loaded runner).
+  - Not shown by any hosted run: the popup half on macOS (the check's own fault). It is the first item of the next branch, kit/t535-built-in.
+  - The OS and apps coordinators are told.
+- 2026-12-23T04:47Z Landed on main as 5e019449, behind the switch (coordinator, #3624). Branch kit/t535-built-in starts from it.
+  - First commit 8de40def6: the test app's Behind button comes after Longer and Wider, clear of the window's own buttons, so the macOS check can press it.
+  - Waiting from now on remote run 20261223-044728-181f: the part on Linux at 2 and 4 CPUs, to check the move changes nothing there.
+- 2026-12-23T04:51Z Remote run 20261223-044728-181f on 8de40def6: the part passed at 2 and 4 CPUs (44 PASS each). Head sent to the coordinator for the hosted macOS run.
+  - The built-in commit is prepared locally and not pushed.
+  - Finding: the native module takes the backend with default-features = false, so the default goes in node-host's features too.
+  - The image's element names its own features, so the image is untouched: that is the OS coordinator's call.
+  - Measuring the module's size now: remote run 20261223-045126-44ec.
+- 2026-12-23T04:53Z The coordinator started the hosted run on kit/t535-built-in at 8de40def6 (#3635) and accepted the plan change. The feature goes in node-host's default too; the image stays out.
+  - Module size (remote run 20261223-045126-44ec, Linux arm64): 38,406,400 bytes before, 38,996,352 after (+589,952, +1.5%).
+  - Two commits held locally until the coordinator has read the run: 946232ebc (the design's section 16) and c056e5598 (the built-in default, with overlays.md's line on the image).
+- 2026-12-23T05:06Z Hosted run 51250785762, macOS job:
+  - os.window.outside passes for the right reason (the press clear of the buttons, consumed), and os.window.desktop passes.
+  - Then UNJUDGED: the desktop press revealed the desktop (macOS moved every window aside; ours to y -204, Finder in front).
+  - Fix 9c49004dd (local): the line records it, and the check brings the window back (a second press on the wallpaper, then the app activated) or stops UNJUDGED with what it saw.
+  - Reported the behavior finding: on macOS the press that dismisses our menu reaches the desktop.
+- 2026-12-23T05:10Z Pushed kit/t535-built-in at 9c49004dd with [skip ci], at the coordinator's word (#3652). The dismissing press that reaches the desktop on macOS becomes a task of its own; the desktop line records it on both paths.
+  - Waiting from now on remote run 20261223-051006-82d3, one batched job (the slots are contended):
+  - the CLI test;
+  - the module built as suite.sh now builds it (overlay-surfaces by default);
+  - the compositor's steps;
+  - the part at 2 and 4 CPUs.
+- 2026-12-23T05:13Z Run 20261223-051006-82d3 is waiting for a slot: 4th of 4 in the remote machine's line at 05:13Z (two kit jobs at once).
+- 2026-12-23T05:16Z The coordinator started hosted run ci all on 9c49004dd as overflow for the remote queue (#3667). The queued remote job stays; I read the hosted run with kit/tests/tools/ci.

@@ -903,6 +903,14 @@ def shell(renderer, target, work):
         o3("toplevel 100 500 5533aa")
         c = newest()
         check(c["y"] >= 30, f"{renderer}: a new window is placed below the bar: y {c['y']} (T241)")
+        # A menu over the maximized window's top edge slides below the bar,
+        # not under it: a window's popups are kept in the usable area (T535).
+        t_menu = time.monotonic()
+        r = o2("popup-up 60 20 22aa22")
+        py = int(r.split()[2]) if r.startswith("ok ") else None
+        check(py is not None and mx["y"] + py >= 30,
+              f"{renderer}: a window's popup that would reach over the bar slides below it: {r}, at y {None if py is None else mx['y'] + py} (T535, {(time.monotonic() - t_menu) * 1000:.0f} ms)")
+        o2("popup-destroy")
         sh("layer-destroy bar")
         o2("frame 500")
         mx2 = win(mx["id"])
