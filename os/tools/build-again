@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""Build elements once more and compare them with the artifacts main ships
+(task T264; os/docs/ci.md, "The reproducibility check").
+
+    os/tools/build-again check OUT ELEMENT... -- [BST OPTIONS...]
+        BST_CACHE (os/tools/bst) holds main's artifacts of the elements,
+        restored from GitHub's cache. They are copied to OUT/main, deleted
+        from BST_CACHE and built again there, and each pair is compared.
+        Needs root and podman, as os/tools/own-cache does.
+    os/tools/build-again self-test
+        The comparison and the reading of a build log, with no BuildStream.
+
+What is compared is all that an artifact holds: every file's contents and
+whether it is executable, every link's target, every folder, and the
+element's public data. BuildStream keeps no date, owner or other mode of a
+file in an artifact, so none can differ there. Where they do exist, in an
+archive an element makes (an image's layers), they are part of a file's
+contents; when two archives differ, their entries are compared and named,
+with mode, owner and date.
+
+It fails, and never passes for want of a comparison, when: an artifact of
+main's is missing; BuildStream still finds one after the deletion; the
+build's log does not show that the element was built; the build fails; or
+anything differs. OUT/report.txt names every difference, and OUT/differing
+holds both copies of the first files that differ.
+
+Exit status: 0 all identical; 1 not; 2 wrong arguments.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Differences printed for one element; all are in OUT/report.txt.
+SHOWN = 40
+# Files of which both copies are kept, and the largest worth keeping.
+KEPT, KEPT_BYTES = 25, 200_000_000
+
+
+class Stop(Exception):
+    """No verdict of "identical" can be given."""
+
+
+def say(text):
+    print(text, flush=True)
+
+
+# -- what two builds hold ------------------------------------------------------
+
+def differences(a, b):
+    """{path: what differs} between two listings {path: {field: value}}."""
+    out = {}
+    for path in sorted(a.keys() | b.keys()):
+        if path not in b:
+            out[path] = ["only in main's"]
+        elif path not in a:
+            out[path] = ["only in the new one"]
+        else:
+            fields = [f for f in sorted(a[path].keys() | b[path].keys()) if a[path].get(f) != b[path].get(f)]
+            if fields:
+                out[path] = fields
+    return out
+
+
+def archive_listing(path):
+    """A tar archive's entries, or None when the file is not one."""
+    listing = {}
+    try:
+        with tarfile.open(path) as tar:
+            for n, m in enumerate(tar):
+                contents = ""
+                if m.isreg():
+                    sha = hashlib.sha256()
+                    f = tar.extractfile(m)
+                    while data := f.read(1 << 20):
+                        sha.update(data)
+                    contents = sha.hexdigest()
+                listing[m.name] = {"kind": m.type.decode("latin1"), "contents": contents, "link": m.linkname,
+                                   "mode": m.mode, "owner": (m.uid, m.gid, m.uname, m.gname), "date": m.mtime,
+                                   "attributes": sorted((k, v) for k, v in m.pax_headers.items() if k != "mtime"),
+                                   "place in the archive": n}
+    except (tarfile.TarError, OSError, EOFError):
+        return None
+    return listing
+
+
+def inside(a, b):
+    """What differs in two archives, as lines; empty when they are none."""
+    la, lb = archive_listing(a), archive_listing(b)
+    if la is None or lb is None:
+        return []
+    return [f"{p}: {', '.join(f)}" for p, f in differences(la, lb).items()]
+
+
+# -- in BuildStream's container ------------------------------------------------
+
+def compare(main, again, out):
+    """OUT/elements.json: [[key, name]]. Writes OUT/compare.json."""
+    from buildstream._protos.build.bazel.remote.execution.v2 import remote_execution_pb2
+    from buildstream._protos.buildstream.v2 import artifact_pb2
+
+    def stored(cache, digest):
+        return os.path.join(cache, "cas", "objects", digest.hash[:2], digest.hash[2:])
+
+    def artifacts(cache):
+        found = {}
+        for folder, _, files in os.walk(os.path.join(cache, "artifacts", "refs")):
+            for f in files:
+                a = artifact_pb2.Artifact()
+                with open(os.path.join(folder, f), "rb") as ref:
+                    a.ParseFromString(ref.read())
+                if a.build_success:
+                    found[a.strong_key] = a
+        return found
+
+    def properties(node):
+        """What BuildStream may one day keep; today none of it is there."""
+        p, d = node.node_properties, {}
+        if p.HasField("mtime"):
+            d["date"] = (p.mtime.seconds, p.mtime.nanos)
+        if p.HasField("unix_mode"):
+            d["mode"] = p.unix_mode.value
+        if p.properties:
+            d["attributes"] = sorted((q.name, q.value) for q in p.properties)
+        return d
+
+    def listing(cache, digest, where="", into=None):
+        into = {} if into is None else into
+        if not digest.hash:
+            return into
+        d = remote_execution_pb2.Directory()
+        with open(stored(cache, digest), "rb") as f:
+            d.ParseFromString(f.read())
+        if where:
+            into[where] = {"kind": "folder", **properties(d)}
+        for f in d.files:
+            into[f"{where}/{f.name}"] = {"kind": "file", "contents": f.digest.hash, "executable": f.is_executable, **properties(f)}
+        for s in d.symlinks:
+            into[f"{where}/{s.name}"] = {"kind": "link", "link": s.target, **properties(s)}
+        for sub in d.directories:
+            listing(cache, sub.digest, f"{where}/{sub.name}", into)
+        return into
+
+    ours, theirs, result, kept = artifacts(again), artifacts(main), {}, 0
+    with open(os.path.join(out, "elements.json")) as f:
+        elements = json.load(f)
+    for key, name in elements:
+        a, b = theirs.get(key), ours.get(key)
+        if a is None or b is None:
+            result[name] = {"missing": "main's artifact" if a is None else "the new artifact"}
+            continue
+        la, lb = listing(main, a.files), listing(again, b.files)
+        diff = differences(la, lb)
+        lines = []
+        for path, fields in diff.items():
+            lines.append(f"{path}: {', '.join(fields)}")
+            if "contents" not in fields:
+                continue
+            files = [stored(c, remote_execution_pb2.Digest(hash=l[path]["contents"])) for c, l in ((main, la), (again, lb))]
+            lines += [f"  in it, {x}" for x in inside(*files)]
+            if kept < KEPT and max(map(os.path.getsize, files)) < KEPT_BYTES:
+                kept += 1
+                for side, f in zip(("main", "again"), files):
+                    to = os.path.join(out, "differing", side, name.replace("/", "-") + path)
+                    os.makedirs(os.path.dirname(to), exist_ok=True)
+                    shutil.copyfile(f, to)
+        if a.public_data.hash != b.public_data.hash:
+            lines.append("the element's public data: contents")
+        kinds = [e["kind"] for e in la.values()]
+        result[name] = {"entries": len(la), "differing": len(diff) + (a.public_data.hash != b.public_data.hash),
+                        "files": kinds.count("file"), "links": kinds.count("link"), "folders": kinds.count("folder"),
+                        "dated": sum("date" in e or "mode" in e for e in la.values()), "lines": lines,
+                        "tree": [a.files.hash, b.files.hash],
+                        "logs": [[l.name for l in x.logs] for x in (a, b)],
+                        "same_log": bool(a.logs) and [l.digest.hash for l in a.logs] == [l.digest.hash for l in b.logs]}
+    with open(os.path.join(out, "compare.json"), "w") as f:
+        json.dump(result, f, indent=1)
+    return 0
+
+
+# -- on the runner -------------------------------------------------------------
+
+LINE = re.compile(r"\[(\d+):(\d\d):(\d\d)\]\[\w* *\]\[ *build:(\S+) *\] SUCCESS +\S+-build\.\S+\.log\s*$")
+
+
+def built(log):
+    """{element: seconds} of the elements a build's log says were built."""
+    return {m[4]: int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) for m in map(LINE.search, log.splitlines()) if m}
+
+
+def report(elements, result, seconds):
+    """The report's lines, and whether everything is identical."""
+    lines, ok = [], True
+    for _, name in elements:
+        r = result.get(name, {"missing": "the comparison"})
+        if "missing" in r:
+            lines.append(f"{name}: NOT COMPARED: {r['missing']} is missing")
+        elif name not in seconds:
+            lines.append(f"{name}: NOT COMPARED: the log does not show that it was built again")
+        elif r["same_log"]:
+            lines.append(f"{name}: NOT COMPARED: both artifacts come from one build")
+        else:
+            what = (f"{r['files']} files, {r['links']} links, {r['folders']} folders; "
+                    f"built again in {seconds[name] // 60} min {seconds[name] % 60:02d} s")
+            if not r["differing"] and r["tree"][0] == r["tree"][1]:
+                lines.append(f"{name}: identical ({what})")
+                continue
+            lines.append(f"{name}: DIFFERENT: {r['differing']} of {r['entries']} entries ({what})")
+            lines += [f"    {x}" for x in r["lines"]]
+        ok = False
+    return lines, ok
+
+
+def check(out, elements, options):
+    bst = [os.path.join(HERE, "bst"), *options]
+    cache = os.environ["BST_CACHE"]
+
+    def run(*command, **how):
+        p = subprocess.run(command, text=True, **how)
+        if p.returncode:
+            raise Stop(f"exit status {p.returncode}: {' '.join(command)[:300]}")
+        return p.stdout
+
+    def states():
+        shown = run(*bst, "show", "--deps", "none", "--format", "@@%{state}@@%{full-key}@@%{name}", *elements, stdout=subprocess.PIPE)
+        found = {l[3]: (l[1].strip(), l[2]) for l in (line.split("@@") for line in shown.splitlines() if line.startswith("@@"))}
+        if missing := [e for e in elements if e not in found]:
+            raise Stop(f"BuildStream does not show {', '.join(missing)}")
+        return found
+
+    os.makedirs(out, exist_ok=True)
+    say("== main's artifacts")
+    before = states()
+    for name, (state, key) in before.items():
+        say(f"{key[:12]} {state:12} {name}")
+    if absent := [n for n, (state, _) in before.items() if state != "cached"]:
+        raise Stop(f"nothing of main's to compare with: no artifact of {', '.join(absent)} at its present key")
+    keys = [[before[e][1], e] for e in elements]
+    with open(os.path.join(out, "elements.json"), "w") as f:
+        json.dump(keys, f)
+    with open(os.path.join(out, "keys"), "w") as f:
+        f.write("".join(k + "\n" for k, _ in keys))
+    run(os.path.join(HERE, "own-cache"), "export-keys", os.path.join(out, "main"), os.path.join(out, "keys"))
+
+    say("== deleted from the cache")
+    run(*bst, "artifact", "delete", *elements)
+    after = states()
+    for name, (state, key) in after.items():
+        say(f"{key[:12]} {state:12} {name}")
+        if state == "cached" or key != before[name][1]:
+            raise Stop(f"{name} is still in the cache after its deletion, or its key has moved")
+
+    say("== built again")
+    t0 = time.time()
+    with open(os.path.join(out, "build.log"), "w") as log:
+        p = subprocess.Popen([os.path.join(HERE, "bst-fetch-retry"), *bst, "build", *elements],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        for line in p.stdout:
+            log.write(line)
+            sys.stdout.write(line)
+        if p.wait():
+            raise Stop("the second build failed")
+    say(f"build step: {(time.time() - t0) / 60:.1f} min")
+
+    say("== compared")
+    with open(os.path.join(HERE, "bst")) as f:
+        image = re.search(r'registry[^}"]*@sha256:[0-9a-f]+', f.read())[0]
+    run("podman", "run", "--rm", "-v", f"{cache}/buildstream:/again:ro", "-v", f"{os.path.realpath(out)}:/out",
+        "-v", f"{os.path.realpath(__file__)}:/build-again:ro", image, "python3", "/build-again", "compare", "/out/main/buildstream", "/again", "/out")
+    with open(os.path.join(out, "compare.json")) as f:
+        result = json.load(f)
+    with open(os.path.join(out, "build.log"), errors="replace") as f:
+        lines, ok = report(keys, result, built(f.read()))
+    for name, r in result.items():
+        if "logs" in r:
+            say(f"{name}: main's from {', '.join(r['logs'][0]) or 'no log'}; the new one from {', '.join(r['logs'][1]) or 'no log'}; "
+                f"entries with a date or a mode of their own: {r['dated']}")
+    with open(os.path.join(out, "report.txt"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    shown = []
+    for line in lines:
+        more = len(shown) - max((i for i, l in enumerate(shown) if not l.startswith(" ")), default=0)
+        if not line.startswith(" ") or more < SHOWN:
+            shown.append(line)
+    text = "\n".join(shown)
+    say(text)
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(path, "a") as f:
+            f.write(f"### Built again\n\n```\n{text}\n```\n")
+    for i, line in enumerate(lines):
+        if not line.startswith(" ") and ": identical (" not in line:
+            first = lines[i + 1].strip() if i + 1 < len(lines) and lines[i + 1].startswith(" ") else ""
+            say(f"::error::{line}{'; the first: ' + first if first else ''}")
+    return 0 if ok else 1
+
+
+# -- self-test -----------------------------------------------------------------
+
+def self_test():
+    import io
+    import tempfile
+    fails = 0
+
+    def expect(what, got, want):
+        nonlocal fails
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} {what}" + ("" if got == want else f": {got}, not {want}"))
+
+    file = {"kind": "file", "contents": "1", "executable": False}
+    base = {"/a": file, "/l": {"kind": "link", "link": "a"}, "/d": {"kind": "folder"}}
+    expect("two equal listings", differences(base, dict(base)), {})
+    expect("other contents", differences(base, {**base, "/a": {**file, "contents": "2"}}), {"/a": ["contents"]})
+    expect("made executable", differences(base, {**base, "/a": {**file, "executable": True}}), {"/a": ["executable"]})
+    expect("another target", differences(base, {**base, "/l": {"kind": "link", "link": "b"}}), {"/l": ["link"]})
+    expect("a date where there was none", differences(base, {**base, "/a": {**file, "date": (1, 0)}}), {"/a": ["date"]})
+    expect("a file more, a file less", differences(base, {k: v for k, v in {**base, "/b": file}.items() if k != "/a"}),
+           {"/a": ["only in main's"], "/b": ["only in the new one"]})
+
+    with tempfile.TemporaryDirectory() as top:
+        def tar(name, entries):
+            path = os.path.join(top, name)
+            with tarfile.open(path, "w") as t:
+                for n, data, fields in entries:
+                    m = tarfile.TarInfo(n)
+                    m.size = len(data)
+                    for k, v in fields.items():
+                        setattr(m, k, v)
+                    t.addfile(m, io.BytesIO(data))
+            return path
+        one = tar("one", [("x", b"1", {}), ("y", b"2", {})])
+        expect("two equal archives", inside(one, tar("same", [("x", b"1", {}), ("y", b"2", {})])), [])
+        for what, fields in (("date", {"mtime": 5}), ("mode", {"mode": 0o4755}), ("owner", {"uid": 7})):
+            expect(f"in an archive, another {what}", inside(one, tar(what, [("x", b"1", {}), ("y", b"2", fields)])), [f"y: {what}"])
+        expect("in an archive, other contents", inside(one, tar("c", [("x", b"3", {}), ("y", b"2", {})])), ["x: contents"])
+        with open(os.path.join(top, "text"), "w") as f:
+            f.write("no archive")
+        expect("two files that are no archives", inside(os.path.join(top, "text"), os.path.join(top, "text")), [])
+
+    log = ("[18:33:07][--:--:--][ab12cd34][   build:kernel/linux.bst ] START   rouge/kernel-linux/ab12cd34-build.20261223-183307.log\n"
+           "[18:33:07][01:22:33][ab12cd34][   build:kernel/linux.bst ] SUCCESS rouge/kernel-linux/ab12cd34-build.20261223-183307.log\n"
+           "[18:33:07][00:00:03][ab12cd34][   build:kernel/linux.bst ] SUCCESS Staging dependencies\n"
+           "[18:33:07][00:00:03][ab12cd34][    pull:rouge/bootc.bst ] SUCCESS rouge/rouge-bootc/ab12cd34-pull.20261223-183307.log\n")
+    expect("what a log says was built", built(log), {"kernel/linux.bst": 4953})
+
+    good = {"entries": 3, "files": 1, "links": 1, "folders": 1, "differing": 0, "lines": [], "tree": ["t", "t"], "same_log": False}
+
+    def verdict(result, seconds):
+        lines, ok = report([["k", "e.bst"]], result, seconds)
+        return ok, lines[0].split(" (")[0]
+    expect("identical", verdict({"e.bst": good}, {"e.bst": 60}), (True, "e.bst: identical"))
+    expect("a difference is red", verdict({"e.bst": {**good, "differing": 1, "tree": ["t", "u"], "lines": ["/a: contents"]}}, {"e.bst": 60}),
+           (False, "e.bst: DIFFERENT: 1 of 3 entries"))
+    expect("trees that differ with no difference found are red", verdict({"e.bst": {**good, "tree": ["t", "u"]}}, {"e.bst": 60}),
+           (False, "e.bst: DIFFERENT: 0 of 3 entries"))
+    expect("not built again is red", verdict({"e.bst": good}, {}), (False, "e.bst: NOT COMPARED: the log does not show that it was built again"))
+    expect("one build twice is red", verdict({"e.bst": {**good, "same_log": True}}, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: both artifacts come from one build"))
+    expect("no artifact is red", verdict({"e.bst": {"missing": "main's artifact"}}, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: main's artifact is missing"))
+    expect("no result is red", verdict({}, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: the comparison is missing"))
+    print("all passed" if not fails else f"{fails} failed")
+    return 1 if fails else 0
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ["self-test"]:
+        return self_test()
+    if args[:1] == ["compare"] and len(args) == 4:
+        return compare(*args[1:])
+    if args[:1] == ["check"] and "--" in args and args.index("--") >= 3 and "BST_CACHE" in os.environ:
+        cut = args.index("--")
+        try:
+            return check(args[1], args[2:cut], args[cut + 1:])
+        except Stop as e:
+            say(f"::error::build-again: {e}")
+            return 1
+    print(__doc__.split("\n\n")[1] + "\n\nBST_CACHE must be set for check.", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

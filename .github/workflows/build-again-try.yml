@@ -1,0 +1,75 @@
+# The trial of the reproducibility check's second build (task T264), on this
+# branch only and gone before the merge. One runner. First the mechanism, on
+# two small elements of ours; last an element that comes out different each
+# time, which must turn the job red with its files named.
+name: build-again-try
+
+on:
+  push:
+    branches: [base/repro-split]
+    paths: [.github/workflows/build-again-try.yml, os/tools/build-again]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: build-again-try
+  cancel-in-progress: true
+
+jobs:
+  small:
+    name: small elements, then a planted difference (red on purpose)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OPTIONS: --option arch x86_64 --option kernel rouge --option accounts own
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Self-test of os/tools/build-again
+      run: python3 -I os/tools/build-again self-test
+    - name: Prepare runner
+      run: |
+        os/tools/ci-keys x86_64 >> "$GITHUB_ENV"
+        CLEANUP=background os/tools/ci-prepare
+        grep -m1 'model name' /proc/cpuinfo
+    - name: Restore our other elements from GitHub's cache
+      id: own-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache
+        key: own-x86_64-rouge-own-none
+        restore-keys: own-x86_64-rouge-
+    - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
+      id: fdsdk-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache
+        key: ${{ env.FDSDK_KEY }}-none
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-x86_64-
+    - name: Import the cache
+      run: |
+        echo "ours: ${{ steps.own-cache.outputs.cache-matched-key }}; freedesktop-sdk's: ${{ steps.fdsdk-cache.outputs.cache-matched-key }}"
+        sudo -E os/tools/own-cache import own-cache
+        sudo -E os/tools/own-cache import fdsdk-cache
+        rm -rf own-cache fdsdk-cache
+    - name: Two small elements of ours, built again
+      run: sudo -E os/tools/build-again check out/small rouge/layerkeep.bst rouge/accounts.bst -- $OPTIONS
+    - name: The planted element, built a first time (as main's)
+      run: sudo -E os/tools/bst $OPTIONS build test/build-again-plant.bst
+    - name: The planted element, built again (this step must fail)
+      run: sudo -E os/tools/build-again check out/plant test/build-again-plant.bst -- $OPTIONS
+    - name: Take the reports
+      if: always()
+      run: sudo chown -R "$(id -u)" out 2>/dev/null; rm -rf out/*/main; find out -type f | head -40
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: build-again-small
+        path: out/
+        retention-days: 14
