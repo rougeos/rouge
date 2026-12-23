@@ -566,6 +566,11 @@ pub enum Event {
     /// on macOS, Control elsewhere). `repeat`: the key was held down and came again by itself.
     #[serde(rename = "key")]
     Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
+    /// The person asked for the place before (`back`) or after (`forward`) with something other
+    /// than a key: a mouse's back or forward button, as it goes down. Not sent while another
+    /// button's press is held, nor while a menu or a popover is open.
+    #[serde(rename = "navigate")]
+    Navigate { to: &'static str },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]

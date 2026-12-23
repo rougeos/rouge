@@ -44,6 +44,17 @@ Each entry says what changed, and one of:
   - Your own Select All must leave disabled rows out: the table draws them as not selected, but keys
     you put in `selected` stay in your state.
 - **New. `accessibleActions` and `pressSelects` on any element**, for a list of your own (T947).
+- **New. The mouse's back and forward buttons run Back and Forward** (T548;
+  [commands.md](commands.md), "The mouse's back and forward buttons"). `Back` and `Forward` are now
+  standard commands, exported by `@rouge-kit/commands` with their keys (`Mod+[`, `Mod+]`).
+  - Handle them with `useCommandHandler`, with `isEnabled` false where there is nowhere to go. The
+    key, the menu item and the mouse's button then all run them.
+  - They run as the button goes down. Nothing runs during a drag, or with a menu or a popover open.
+  - **Act**, in an app that declares its own `go.back` or `go.forward`: it gets the buttons as it is,
+    but should import the standard ones instead. It must if it also spreads `STANDARD_COMMANDS`,
+    which now has both: a table refuses an id declared twice. On `main` only Files declares its own,
+    and it does not spread them.
+  - A sideways swipe on a touchpad does not run them yet.
 - **Note. A list or a table sends only the rows that show something else** (T926;
   [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
   changed when it was another object, so an app that maps its rows at each render sent the whole list

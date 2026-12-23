@@ -249,6 +249,7 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
         | Event::Row { .. }
         | Event::Key { .. }
         | Event::KeyDown { .. }
+        | Event::Navigate { .. }
         | Event::Input { .. }
         | Event::Submit { .. }
         | Event::Focus { .. }
