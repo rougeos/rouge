@@ -256,6 +256,11 @@ Two more events name their window, for T949, which gives them their public form:
 window whose frame is on the screen, where today it names a batch; and one for the keyboard that comes to
 a window or leaves it, with room for the cause.
 
+A batch that changed several windows is on the screen (`presented`) as the first of them shows it. For
+shell surfaces it waits for all (T808); a window that another covers whole is given no frame until it is
+seen again, so waiting for all of an app's might never end (M, on sway: a start with one window over the
+other had no first frame).
+
 **The backend** keeps these once for the program today, and must keep them for each window (R):
 
 | What | Where |
