@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:00Z
+updated: 2026-12-23T06:07Z
 ---
 
 ## Goal
@@ -54,3 +54,4 @@ Two steps:
 - 2026-12-23T05:00Z checked: Every app in the image shows its name in the bar; a check holds it for Files
 - 2026-12-23T05:00Z checked: A design for names from installed declarations and desktop entries, read by the coordinator
 - 2026-12-23T05:00Z The design note with the coordinator's rulings and the two conditions for the build is on main (kit/docs/proposals/app-names.md). Step 2 is not started: it waits for the now-playing round and for the coordinator's word.
+- 2026-12-23T06:07Z The apps coordinator, 2026-12-23, on step 2's names: agreed on app catalogs and one marked name for the bar, the launcher and the desktop entry; Files has a plain kit.name today and uses the intl package for its interface, with nothing in its build against it; the stable id stays for storage and launch.

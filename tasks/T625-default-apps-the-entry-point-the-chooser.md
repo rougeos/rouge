@@ -2,10 +2,10 @@
 id: T625
 title: Default apps: the entry point, the chooser, and the portal's chooser backend
 status: queued
-owner: kit-coordinator
+owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:38Z
+updated: 2026-12-23T06:24Z
 ---
 
 ## Goal
@@ -22,3 +22,7 @@ Also read that day: an installed Flatpak can make itself GIO's default for progr
 - [ ] Step 2, the chooser and the writer of the person's choice (the platform's tool, started with checked arguments)
 - [ ] Step 3, the portal's chooser backend: its design, with its bus names and what it asks of the session, read by the OS coordinator and by both outside readers before it is built; then built, and a sandboxed test app opens a link and a file through it on the image
 - [ ] The apps coordinator told at each step; Files calls the entry point
+
+## Log
+
+- 2026-12-23T06:24Z assigned: t625-default-apps

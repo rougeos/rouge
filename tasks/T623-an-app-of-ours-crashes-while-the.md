@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:01Z
+updated: 2026-12-23T06:23Z
 ---
 
 ## Goal
@@ -19,8 +19,8 @@ The owner's rule (D86): a single app should never be able to crash the desktop; 
 ## Done when
 
 - [x] Reproduced without the laptop: the compositor ended under a running app of ours, on both painters, 20 times; the fault or its absence counted
-- [ ] The cause named (which object is destroyed after the disconnect, ours or the renderer's) and fixed where it is; if in the renderer, as a patch on the fork
-- [ ] A check: the compositor ends under an app, the app ends with a clean status and no core, 20 of 20
+- [x] The cause named (which object is destroyed after the disconnect, ours or the renderer's) and fixed where it is; if in the renderer, as a patch on the fork
+- [x] A check: the compositor ends under an app, the app ends with a clean status and no core, 20 of 20
 
 ## Log
 
@@ -41,3 +41,9 @@ The owner's rule (D86): a single app should never be able to crash the desktop; 
   - The compositor would not build in the container (libudev missing for smithay's udev); the slot's existing binary was used.
   - Fix pushed as 9f24772c: what is left of Shaped when the thread's destructors run is forgotten, not destroyed. The check now expects status 1 and the renderer's line. The after-fix job runs compositor-gone and shape.
 - 2026-12-23T06:01Z checked: Reproduced without the laptop: the compositor ended under a running app of ours, on both painters, 20 times; the fault or its absence counted
+- 2026-12-23T06:22Z After the fix (job 20261223-060137-0862, 9f24772c): compositor-gone passes 8 of 8 cases. Every round, 160 of 160, ends with status 1 and the renderer's line, within 0.06 s, with no signal.
+  - The shape part also passes in full.
+  - Reported to the coordinator with the counts before and after. The branch touches only kit/.
+- 2026-12-23T06:22Z checked: The cause named (which object is destroyed after the disconnect, ours or the renderer's) and fixed where it is; if in the renderer, as a patch on the fork
+- 2026-12-23T06:22Z checked: A check: the compositor ends under an app, the app ends with a clean status and no core, 20 of 20
+- 2026-12-23T06:23Z The coordinator has read the counts. The hosted run waits until the train of four lands on main. Then I merge origin/main into kit/t623-compositor-gone and say whether shape.rs or the shard list conflicted.

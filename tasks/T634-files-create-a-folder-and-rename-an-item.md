@@ -5,8 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:15Z
+updated: 2026-12-23T06:19Z
+waiting: the owner
 parent: T117
+preview: canvas kit/t634-files-actions: New folder and rename
 ---
 
 ## Goal
@@ -16,6 +18,13 @@ Let a person make a folder where they are browsing, or rename a single file or f
 Start with an interactive design for the name field, keyboard commands and feedback for an unavailable name. T081 records the Finder shortcuts.
 
 The design preview must work with sample items only. The actual operations are a separate task and must never overwrite another item.
+
+## Thread
+
+- 2026-12-23T06:16Z agent, iteration 1: New Folder and Rename are beside Search in a sample Home. Changes stay in this preview.
+  - Press Shift-Command-N and try Projects for a conflict, then choose a different name. Return saves and Escape cancels.
+  - Select one item and press Return to rename it. The field shows the full name. Automatic selection before the extension is pending in T639.
+  - your turn: Does the name dialog feel right, or what should change?
 
 ## Done when
 
@@ -33,3 +42,8 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T06:13Z The interactive sample is wired to Files commands, selection and folder history. The draft checks names against all siblings, even under search.
   - Kit typecheck passed. No real directory action is connected.
 - 2026-12-23T06:15Z The native module rebuild has passed four minutes. The offscreen draws are queued for the toolbar and both dialog states, including a duplicate folder name.
+- 2026-12-23T06:16Z Native rebuild took 260 seconds. Inspected the toolbar, New Folder, Rename and duplicate-name feedback in light and dark offscreen.
+  - Dialog pictures use preset sample states. Keyboard and pointer verification follows design approval.
+- 2026-12-23T06:16Z preview: canvas kit/t634-files-actions: New folder and rename
+- 2026-12-23T06:17Z Coordinator inspected the sample browser, Rename and conflict renders. The preview uses sample entries, with no user files touched. Selection of the filename stem is pending Kit T639.
+- 2026-12-23T06:19Z The preview is available and waiting on design feedback. The task thread and message listeners remain active.

@@ -2,11 +2,10 @@
 id: T635
 title: Files — Safe creation and rename operations for local items
 status: in-progress
-owner: Files operations agent
+owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:15Z
-blocked: Waiting for Kit T641 to provide atomic no-replace rename under the owner’s T638 choice.
+updated: 2026-12-23T06:29Z
 parent: T117
 ---
 
@@ -43,3 +42,9 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
 - 2026-12-23T06:14Z blocked: Waiting for Kit T641 to provide atomic no-replace rename under the owner’s T638 choice.
 - 2026-12-23T06:15Z Coordinator reviewed ae0ad854e and the Linux and macOS logs. Linux passed all 21 checks, including the case where a file appeared immediately before creation. macOS passed 18 and skipped the three Linux cases.
   - Keep this backend on the work branch until the interaction is approved. T641 remains the dependency for the rename operation.
+- 2026-12-23T06:26Z Kit confirmed renameWithoutReplacing in @rouge-kit/fs. It takes an open directory and exact entry names as strings or bytes. The operation reports collisions, missing sources and unsupported volumes separately.
+  - The implementation is pending in T641. Use the contract to prepare the Files side on the operations branch while T634 remains in design.
+- 2026-12-23T06:28Z unblocked: Preparing cache handling against the agreed T641 signature. Until the Kit module lands, only a supplied no-replace operation can be used.
+- 2026-12-23T06:29Z assigned: Files actions agent
+- 2026-12-23T06:29Z The cache will pass T641 its freshly verified directory handle and the source key as text or exact bytes. Only Kit may decide whether a destination exists.
+  - Checks will supply deterministic Kit results and generated listings. The actual system rename and collision race still require T641.

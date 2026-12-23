@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:55Z
+updated: 2026-12-23T06:23Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -122,3 +122,6 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Own pass: no page title block, no tiles on section headings, Back on an app's page, size shown once.
   - Test: ten rooms unchanged (79, 0 wrong, 0 no place); By what you want to do now 5 with no obvious place.
   - All 19 entries render; read in light and dark: ten rooms, updates, app's page, battery, pane layout, search, home first, by what you want to do.
+- 2026-12-23T06:23Z Default apps, from the owner's answer on T572 (2026-12-23), recorded in AREAS.md (map only, no design change).
+  - Owner: option 1, "Settings has common choices and a searchable list. Files can also change defaults."
+  - Owner: "We will need to make sure that settings can be deeplinked by apps that want to invite the user to change a default app." Contract T646 (kit), Settings side T645 (apps).

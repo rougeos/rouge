@@ -21,6 +21,8 @@ These apply to coordinators only: the orchestrating session of an area (see Task
 
 The owner told Apps on 2026-12-22 (T118) to keep advancing whatever is independent of an outstanding question. Record the choice on the task that needs it. Keep the other work active and tell the owner what still depends on the answer. During the Files design round, for instance, the window waited for feedback while the directory watcher was checked on Linux.
 
+For Apps, put major architecture choices in the owner’s Tasks inbox before committing to a design. The owner specifically named thumbnail storage (T636) and folder view settings (T637) in T118 on 2026-12-23. Ask with `tools/task ask` and keep the independent work moving.
+
 ### Checking that a listener wakes its session
 
 A running listener can still leave an answer unattended. In T487 the Apps listener recorded a reply within a second. A follow-up to the same conversation worked while it was active. When it went idle, the harness suspended the follow-up code and a Files reply waited 37 minutes (T484).
