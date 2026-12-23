@@ -13,7 +13,7 @@ export interface NavigationController {
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
   readonly hasParent: boolean;
-  readonly go: (path: string) => void;
+  readonly go: (path: string, selected?: readonly string[]) => void;
   readonly step: (by: -1 | 1) => void;
   readonly parent: () => void;
   readonly setSearch: (value: string) => void;
