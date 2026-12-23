@@ -215,6 +215,45 @@ test("a callback from a previous selection cannot change history or clear the ne
   assert.equal(save.current.state.name, "New draft");
 });
 
+test("only the matching row Open may follow its own selection before the next render", async t => {
+  await fixture(t);
+  const before = host.browser;
+  await act(() => {
+    before.select(["Work"]);
+    before.go("Photos");
+    before.openFolder("Photos");
+  });
+  assert.equal(host.browser.state.path, "");
+  assert.deepEqual(host.browser.state.selected, ["Work"]);
+  assert.equal(host.browser.canGoBack, false);
+  await act(() => {
+    before.openFolder("Work");
+    before.select(["Photos"]);
+  });
+  assert.equal(host.browser.state.path, "");
+  assert.deepEqual(host.browser.state.selected, ["Work"]);
+
+  const selected = host.browser;
+  await act(() => {
+    selected.select(["Photos"]);
+    selected.update({ selected: ["Work"] });
+    selected.openFolder("Photos");
+  });
+  assert.equal(host.browser.state.path, "");
+  assert.equal(host.browser.canGoBack, false);
+  const home = host.browser;
+  await act(() => home.openFolder("Work"));
+  await act(() => {
+    home.select(["Photos"]);
+    home.openFolder("Photos");
+  });
+  assert.equal(host.browser.state.path, "Work");
+  assert.deepEqual(host.browser.state.selected, []);
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.canGoBack, false);
+  assert.deepEqual(host.browser.state.selected, ["Work"]);
+});
+
 test("a same-turn Save edit cannot leave a rejected visit in history", async t => {
   const { chooser } = await fixture(t);
   const save = await chooser({ kind: "save", name: "Draft" });
