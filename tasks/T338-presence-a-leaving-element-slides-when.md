@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T20:52Z
+updated: 2026-12-23T21:17Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t338-compare: Desktop: the old title as the track changes (compare)
@@ -80,3 +80,6 @@ Lean: 1
   - Played off-screen on main's own module: at rest the two are the same, byte for byte, on all four tracks. The item takes the same widths as in the hosted job, so today's jumps are the same: 14.6, 10.5, 18.5 and 6.6 points. The stand-in's old text did not move in the frames read.
   - The preview compiles nothing: it found main's module. Iteration 1 is posted. Waiting for the owner.
 - 2026-12-23T20:52Z asked: When the track changes, may the old title fade where it stands? Today the old title first jumps 7 to 18 points to the side, and fades there. It is a fault of the framework: the item takes the new title's width at once, and what is leaving moves with it. The repair is ready. I ask because you designed this change of title, and the repair changes how it looks. Open Preview shows both: today's above, the repaired one below. Next Track moves both at once. The lower one is a stand-in that draws what the repair does, so that nothing has to be compiled on your Mac. (1: Yes: it fades where it stands; 2: No: keep today's look for this title; 3: Not yet: I will say more in the thread)
+- 2026-12-23T21:17Z The full run of the repair (51433462587, head 46b143c1f, on the fifth joint tree): macOS compiles and passes, and every arm64 job passes but the pictures one. leaving-place is 10 of 10 in the suite, in 12 s.
+  - The pictures job failed on one thing of mine: the line I had put in the now playing entry for the preview pushed its desktop below the stage, six lines for that one entry. The comparison has an entry of its own now, so the line is gone (824601369).
+  - x86_64 did not run, as it waits for arm64. A new run with x86_64 is started.

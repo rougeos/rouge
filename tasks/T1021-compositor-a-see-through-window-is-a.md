@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:30Z
+updated: 2026-12-23T21:59Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ First the cause, in one paragraph: perhaps the window's own shadow shows through
 - 2026-12-23T20:30Z Proved on one hosted run, arm64, both renderers (gh-51429730116). With the repair a see-through window with no painter reads (148, 151, 157) at its four sides and four corners, as in its body, at 1, 1.5 and 2; 279 unit tests and six neighbouring steps pass. Without it the unit test and all six new lines fail, every point at (142 to 143, 144, 149).
   - Handed over: kit/t1021-shadow-under-window, 0ea82ae09.
   - Not run: the whole headless check, x86_64, a real graphics card. The painter's own shadow is T490's.
+- 2026-12-23T21:59Z The fifth tree's desktop run 51443101524 (arm64): this task's 6 lines pass, none unjudged.

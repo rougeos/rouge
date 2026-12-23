@@ -5,7 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:57Z
+updated: 2026-12-23T21:45Z
+blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.
 ---
 
 ## Goal
@@ -44,3 +45,4 @@ By the code, a label's highlight is the whole line box (18 pt at 13 pt text) whi
   - Not checked: x86_64, macOS, a finger's selection.
 - 2026-12-23T19:57Z checked: Said which it is, with evidence: a bug in selectable labels or in the test input; fixed
 - 2026-12-23T19:57Z checked: A check that a drag and a double click select text in a selectable label; a picture of a label's selection beside a field's at the same size, with both heights
+- 2026-12-23T21:45Z blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.

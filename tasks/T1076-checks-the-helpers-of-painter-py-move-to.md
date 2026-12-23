@@ -1,0 +1,35 @@
+---
+id: T1076
+title: Checks: the helpers of painter.py move to tests/lib
+status: queued
+owner: t642-table-pictures
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T22:03Z
+blocked: Waits for the coordinator's word that the full run of kit/joint-e2 has begun; the script is ready.
+parent: T1022
+---
+
+## Goal
+
+The second half of stage 1 of the organization review (kit/docs/organization-review/2026-12-23.md, finding 2; the first half was T1037).
+
+packages/components/test/painter.py is the check of the desktop's painter. 31 other files import it for the compositor's path, its control socket, waiting and reading pictures.
+
+The helpers move to tests/lib by the same script, in moves only.
+
+The coordinator, 2026-12-23: "painter.py's helpers, the same move by the same script, as a new task of area kit (parent T1022), from kit/joint-e2 once I tell you that its full run has begun, for the sixth tree. A check that a branch in flight has written keeps working through the old names, as now."
+
+## Done when
+
+- [ ] The helpers other checks take from painter.py live in tests/lib, and no check of kit imports painter.py for them
+- [ ] Every commit only moves code: no line inside a helper is edited, and the old names go on working
+- [ ] The same checks run with the same names and the same counts, before and after
+
+## Log
+
+- 2026-12-23T22:03Z Prepared, nothing committed: the script of T1037 moves two groups, tests/lib/compositor.py (the binary's place, a start, the control socket, waiting by the clock) and tests/lib/pixels.py (reading its pictures). 31 checks change.
+  - painter.py's wait_for keeps its name and is another function than the one in driving.py (it waits by the clock, not by tries), so the two stay apart.
+  - desktop_look.py goes on taking the painter's own bundle from painter.py, which is where it belongs.
+  - It starts from kit/joint-e2 when the coordinator says that its full run has begun.
+- 2026-12-23T22:03Z blocked: Waits for the coordinator's word that the full run of kit/joint-e2 has begun; the script is ready.

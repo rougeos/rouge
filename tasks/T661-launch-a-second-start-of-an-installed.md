@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:01Z
+updated: 2026-12-23T21:51Z
 blocked: the next desktop pin in the image: then the second start is tried on the test PC
 ---
 
@@ -142,3 +142,11 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - The broken line is 134 characters long, where tree D's error stands. Both cases waited 10 s for it.
   - Repaired at the writer, on kit/t661-whole-lines: the core, the backend and the Node module put a line together and write it once. The launch checks tell at their end of any line that is not whole.
   - A hosted x86_64 job proves it: the launch checks three times, the same starts under load, and the writes of one start.
+- 2026-12-23T21:35Z The repair of the two red launch lines on x86_64 is proved: 1653443e9 on kit/t661-whole-lines, hosted job gh-51437167069 (x86_64).
+  - A line of the framework goes to the log in one write now, so another thread cannot land inside it. strace shows one write a line, where it was up to nine.
+  - 2,723 starts read whole, 1,593 of them with six busy loops beside them: 0 broken lines in 19,061. Before the repair: 5 broken in 2,826 starts.
+  - The whole launches part three times: 194 PASS, 0 FAIL, 4 UNJUDGED (as on x86_64 without the compositor). It has a new line, launches.whole-lines, that names a broken line if one comes back.
+  - Not run: arm64, macOS, the other behaviour parts.
+- 2026-12-23T21:51Z A second fault in the same check, not the torn line: launches.py was stopped by its 240 s limit on arm64 (run 51440004766, behaviour-2), 137 s after launches.copies.the-rate-of-all.
+  - The step it was in stops the open app and runs a second start. Every wait there has an end by reading, so the cause is not known.
+  - gh-51446585235 repeats that step on arm64 and records the processes if it hangs.

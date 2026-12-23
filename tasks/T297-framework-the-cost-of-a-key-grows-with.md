@@ -5,7 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T19:58Z
+updated: 2026-12-23T21:38Z
+blocked: Waits for the next port of the renderer: its figures are read again there, and macOS is measured then with a macOS job (the coordinator, 2026-12-23). The branch kit/t297-key-cost is in the fifth tree; nothing is left to do before the port.
 ---
 
 ## Goal
@@ -64,3 +65,4 @@ This task is the framework's side: a change in our fork of the renderer so that 
   - a long question with a log of 400 entries 3.7 ms (3,970 nodes, 2.7 of it in the commit)
   - Ready for the fifth tree: kit/t297-key-cost, head a8a3e9e39d. The macOS script has the same repair and was not run.
   - Waits for the next port of the renderer.
+- 2026-12-23T21:38Z blocked: Waits for the next port of the renderer: its figures are read again there, and macOS is measured then with a macOS job (the coordinator, 2026-12-23). The branch kit/t297-key-cost is in the fifth tree; nothing is left to do before the port.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:02Z
+updated: 2026-12-23T22:04Z
 ---
 
 ## Goal
@@ -55,3 +55,25 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - The app's own window is a root of the tree, drawn by root as shell surfaces are; `<Window>` is an element at the top and takes `id` and `title`. The React package's tests pass (151), and the types.
   - A change to the page's section 5, with its reasons to come with the trial's figures: the app's own window keeps the app's own state, and only further windows get a state of their own.
   - Ruled today and written into the page: a window that is not the last asks only when the work under way is its own (kit coordinator); a window replaced before its first frame keeps the old one on the screen, within the same 500 ms (asked by Files, T1035).
+- 2026-12-23T21:06Z The start trial is read (gh-51434920010, arm64, software drawing, the renderer alone, 15 starts each): first frame 32.9 ms and 81.0 MB with the window in the app's own state, 32.6 ms and 80.5 MB with the app's state drawing nothing. The cost does not decide between them.
+  - The page's section 5 now says that the app's own window keeps the app's own state, with the reasons; told to the kit coordinator, who had accepted the other.
+  - Step 1 is merged with kit/joint-e0 and pushed (b05a3f6d5). It compiles for the first time in gh-51438146370, with the checks that touch windows and surfaces, and first frame and memory before against after on arm64. x86_64 is next.
+- 2026-12-23T21:07Z Ruled by the kit coordinator: the app's own window keeps the app's own state, on one condition. That window may close first while others stay, so nothing of the app may lean on it: menus and commands, launches, a sign-out, unfinished work, the app's end, a new window, a screen reader. A check for each comes with step 2; they are in the page's section 7.
+- 2026-12-23T21:13Z First compile of step 1 (gh-51438146370, arm64): the core and its 355 tests pass, and the interface's list has the window's `id` and `title` (an optional prop, so the number stays). The backend had one type error, in shell.rs; it is repaired and pushed, and the same job runs again as gh-51439464478.
+- 2026-12-23T21:42Z Step 1 on arm64 is green (gh-51439464478, head bcd2cdc83): the crates' tests, and 37 parts of the behaviour checks with 786 passes and no failure. 20 are unjudged there: 15 need our compositor, which that job does not build, and 5 what the machine refuses or has not.
+  - Before (2307dd7cf) against after, 14 starts each by turns, an app of 300 rows in a `<Window>`:
+  - first frame 129.6 ms before, 128.5 after; without a `<Window>` 130.4 and 128.4
+  - memory 200.0 MB before, 199.9 after; private 90.1 and 90.0; 21 threads both
+  - a change of one text: 1.57 ms before, 1.59 after
+  - x86_64 runs now (gh-51444873839).
+- 2026-12-23T21:42Z Correction to the line before: of the 20 unjudged, 16 need our compositor and 4 are what the machine refuses (user namespaces).
+- 2026-12-23T21:47Z Step 2 comes before anything else (the file dialogs wait for it) and is cut in four, each landing alone:
+  - 2a: any number of windows, each with its own frame, sizes, title, focus, keys, popups and close; the app's own may go first
+  - 2b: the three signals T949 waits for
+  - 2c: one window handing over to another with others open; unfinished work that names its window
+  - 2d: launches by the app's answer, `bringForward`, commands by window
+- 2026-12-23T22:00Z Step 2a (a second window and any number, each with its own frame, sizes, focus, keys, popups and close) is being written on kit/t820-several: step 1's head with today's joint tree merged in.
+- 2026-12-23T22:04Z Step 1 is measured on both architectures and ready for the joint tree: dd234fd99 on kit/t820-ground, 0 FAIL (arm64 786 PASS in 37 parts, gh-51439464478; x86_64 568 PASS in 16 parts, gh-51444873839).
+  - Before against after, medians of 14 starts, an app with a window: first frame 129.6 to 128.5 ms on arm64 and 102.2 to 101.7 on x86_64; memory 200.0 to 199.9 MB and 174.1 to 173.9.
+  - Not judged yet: the checks that need our compositor (16 on arm64), which the joint tree's full run holds. No graphics card was in it.
+  - The merge with today's joint tree is 314d84f08 on kit/t820-several; its Rust is not compiled yet.

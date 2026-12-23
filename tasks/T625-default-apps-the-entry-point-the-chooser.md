@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:59Z
+updated: 2026-12-23T22:03Z
 ---
 
 ## Goal
@@ -264,3 +264,27 @@ Lean: 1
   - The list is read first by the command's own rules: one that it would empty is left as it is, and the answer says so.
   - The browser is saved for https and http together.
   - A hosted check of that head is under way, with the real command.
+- 2026-12-23T21:11Z Saving a chosen app, first hosted check (gh-51436823489, arm64, 6a43907ff):
+  - The package passes three times (137 tests, 1 skipped as before), with the real command, and so do the types.
+  - The core's tests did not compile: a fault in one new test, repaired in cc1c91cfb.
+  - The core's tests and 22 faults run now on x86_64 (gh-51439060875).
+- 2026-12-23T21:20Z Saving a chosen app at cc1c91cfb: the core's tests pass on x86_64, and 22 faults put in it are all caught (gh-51439060875).
+  - The real command was given 1,832 lists, each a byte or a line away from a good one: 529 of them lose a choice to it, and we call none of those whole.
+  - The lock for two programs at once is T1051, on the same branch.
+- 2026-12-23T21:45Z The writer is ready to land with T1051: ff68bb620 on kit/t625-save-choice.
+  - Left of step 2: the chooser, whose window needs a design round with the owner.
+- 2026-12-23T21:45Z The writer (ff68bb620) is in the joint tree. Two things follow:
+  - For OS, with the first image that has it: save two choices in a row, from Settings or a test. The second one must not answer that it timed out. The lock goes only when the platform's command and all that it started have ended.
+  - The chooser's design round begins: its window over fake data on a branch, nothing opened tonight, pictures for the coordinator first, then the question to the owner.
+- 2026-12-23T21:49Z The chooser's design round, reading done: T644 (Files) already has this window in front of the owner, with radio buttons, and waits for an answer.
+  - The round here takes its words and its settled rules and adds what it lacks: icons, many apps, the other apps after the suggested ones, the two answers beside each other, no app with the way to the Store. Asked both coordinators which task puts the question.
+  - Also found: "all apps" cannot open anything today. An app is given a file only if it says that it opens the kind; an exception for an app picked by hand is the owner's to give.
+- 2026-12-23T21:52Z The chooser's prototype is on kit/t625-chooser (c5b25354c): seven entries under Prototypes/Open With, types checked. Pictures are being made in a hosted job; nothing is opened on the Mac.
+  - The apps' coordinator agrees to one design and one question, and proposes T644's thread for it, with this branch as its next preview.
+- 2026-12-23T21:59Z First pictures looked at, light and dark: the list with icons, the suggested apps before the others, long names cut at their end, the window over Files, and the two answers one under the other.
+  - Seen to be weak: in Files' smallest window (680 by 360) the list scrolls inside the dialog's own scrolling part, and "Always" is below the edge. A list in a dialog should take the height that is left; the library cannot do that yet.
+  - c69768828 adds T644's six situations and a page to try them. Its pictures are being made.
+- 2026-12-23T22:03Z The chooser's round is drawn: kit/t625-chooser at f50c59388, seven entries, pictures in light and dark looked at. Sent to both coordinators with a draft for T644's thread; nothing is posted or opened.
+  - Lean: the list with icons over the radio buttons, and one new question for the owner: may a file be opened once in an app that does not say it opens the kind.
+  - Not tried: any press or key, since only pictures were made.
+  - If the list is chosen, the library needs three things first: a list with app icons and headings, a list that takes the height left in a dialog, and a dialog with one button.

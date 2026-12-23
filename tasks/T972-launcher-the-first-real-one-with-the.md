@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:57Z
+updated: 2026-12-23T21:32Z
 ---
 
 ## Goal
@@ -67,3 +67,7 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-23T20:57Z The launcher's part under our compositor, with the repairs: all five parts pass (gh-51432755619).
   - From the key to the screen 17 ms at the median and 18 at the most, with 40 and with 500 apps, without a graphics card. The first letter 44 and 52 ms, a later one 18 ms.
   - The panel is ready at the same time as the bar, 2.6 to 3.0 s after the compositor's start there.
+- 2026-12-23T21:23Z Step 1 is in the fifth joint tree, as 963d87491 (the coordinator, 21:19Z). The whole check passed before that on both renderers (gh-51432525300).
+  - Next: T455's first landing on top of it, then the launcher's part itself.
+- 2026-12-23T21:32Z The launcher itself is ready to be read: kit/t972-framework 3f4ac9a6b, on T455's first landing and the fifth tree. Its five parts pass under our compositor (gh-51440409332).
+  - Open: the image still builds the bar alone, so it has no launcher until its element builds the desktop's program; the panel's background is opaque for now; the first letter takes three frames without a graphics card.

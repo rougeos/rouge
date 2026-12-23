@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:38Z
+updated: 2026-12-23T22:02Z
 ---
 
 ## Goal
@@ -39,3 +39,22 @@ A measurement first: one app's memory by mapping (the JavaScript runtime, the re
   - V8's space for new objects: 33 MB in Tasks, 5 in the desktop's program.
   - The software GPU, in use: 50 MB in the desktop's program, under 1 in an app.
   - Next: which settings give it back and at what cost (gh-51432815013), then the same tables on the dev image's own build, which can be read from its registry with no login.
+- 2026-12-23T21:07Z The dev image's own build is measured in a job: its Node, module, libraries and apps, unpacked from the registry (gh-51437474434, arm64, image 1.20261223.3842).
+  - Private memory at rest, each app with two pools, as decided for T522:
+  - Tasks 108 MB. With V8's space for new objects at most 4 MB: 83. With one collection once at rest: 65, a pause of 17 ms on the app's own thread.
+  - Files 44 MB, 44 and 39 (9 ms).
+  - Tasks as shipped today: 117.
+  - Still to come: the desktop's piece of the image, x86_64, and what the smaller space costs on heavy screens.
+- 2026-12-23T21:26Z The image's own build read again with the menu bar in it (arm64, 3 starts each, gh-51440016460), private memory at rest in MB.
+  - Tasks: 123.5 as shipped, 111.8 with two pools, 87.3 with V8's space for new objects held to 4 MB as well, 68.7 with two pools and one collection at rest.
+  - Files: 46.1 with two pools, 46.1, 41.9.
+  - Menu bar (a shell piece): 109.9 as shipped, 99.7 with two pools, 99.8, 97.6. The software GPU is in it, as in the desktop's program.
+  - The collection stops the app's JavaScript for 9 to 17 ms; the first frame does not change in any arm (Tasks 289 to 313 ms, Files 135 to 141 ms).
+  - The build machine has too little disk for a job (14 GB free, a run needs 15). The cost of the smaller space is measured on one hosted runner instead, its arms in turn.
+- 2026-12-23T22:02Z What a smaller space for new JavaScript objects costs, and who holds the memory with two pools set (gh-51442321425, arm64, the arms in turn on one hosted runner, 8 rounds of 171 screen switches in the canvas each).
+  - Held to 4 MB on the app's own worker: Tasks 117 to 95 MB, the demo unchanged. A switch takes 0.4 to 0.6 ms more at the median and 4 ms more in the slowest tenth; all switches together 4 to 5% more. The worst one went from 26 to 38 ms.
+  - Held to 2 MB: Tasks 92 MB, and 6 to 7% more over all switches.
+  - The default against itself: within 0.15 ms at the median, so the cost is real.
+  - Who holds Tasks' 117 MB, in MB: V8's new objects 33, V8's kept objects 26 (8 in use), the app's own database 11 (it keeps the whole board in memory), freed and not given back 8, our tree and elements 8, the renderer's 6, fonts 3.
+  - Who holds the desktop's program's 107: the software GPU 63, V8 17, freed 8, fonts 2.
+  - Next: the same on the image for x86_64, and what one collection at rest costs the next switch.

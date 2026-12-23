@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:29Z
+updated: 2026-12-23T22:09Z
 ---
 
 ## Goal
@@ -71,3 +71,4 @@ So until this is done, every framework release is its own branch and every app i
   - Fixed on kit/t427-interface; the core's tests run on that head now. The coordinator is told, as both joint trees may hold the wrong file.
 - 2026-12-23T19:56Z The corrected head, 26c4dbef4: all the core's tests pass on it as committed (gh-51424135911), the list's 8 of 8.
 - 2026-12-23T20:29Z The joint tree's list repaired: examples for what other changes added (a resized window, its first size, the active descendant), and core.json written again from the code. The interface's tests pass 8 of 8 on arm64.
+- 2026-12-23T22:09Z In the joint tree, whose workflow run is going now (51445511681). I read the part older-bundle there when it has ended: the last open item.

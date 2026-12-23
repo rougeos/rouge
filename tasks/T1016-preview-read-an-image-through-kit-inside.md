@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:05Z
+updated: 2026-12-23T21:19Z
 parent: T681
 ---
 
@@ -53,3 +53,4 @@ Use the confined route from T675 with the shared framework extension and one ope
   - Nothing left behind after 400 readers killed as they read, nor after 41 whole apps.
   - Not tried: AVIF, JPEG XL, PDF, and the helper in our real extension (T1017).
 - 2026-12-23T21:05Z The coordinator read it whole and found nothing. Both outside readers have it now.
+- 2026-12-23T21:19Z Read by both outside readers; repairs under way.

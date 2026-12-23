@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:48Z
+updated: 2026-12-23T21:33Z
 ---
 
 ## Goal
@@ -52,3 +52,9 @@ The first step is a page on what exists, with no code: which dictionaries there 
 - 2026-12-23T20:48Z arm64 (gh-51431014622): all 20 cases of the new check pass with the change, and 15 of them fail without it. The caret, truncation, inline text, field, word break, emoji and fallback font parts pass whole.
   - In a text area the highlight covers the drawn hyphen as it covers a written one.
   - Merged with the joint tree abc5c8ab6, and the patch written against its pin d81113d7: the same lines, moved by one. The repeat on x86_64 runs on that merged head.
+- 2026-12-23T21:12Z x86_64 on the merged head with pin d81113d7 (gh-51434695744): all 20 cases pass with the change, 15 fail without it, and the other text parts pass whole.
+  - The branch is ready at c789cd12c, with the patch kit/patches/rune/proposed/soft-hyphen-drawn.patch. It lands with the pin that carries the patch: its check fails without it.
+  - Not run with the change: macOS, a screen reader, the parts description, assistive and lock-screen, and arm64 on the new pin.
+- 2026-12-23T21:19Z The coordinator read the patch whole and took it: it is in the joint tree kit/joint-e0 at 18a04cf11, with the renderer's next pin 923ba6f9.
+  - When the full run of that tree is named, I read this task's lines in it: soft-hyphens, and description, assistive and lock-screen.
+- 2026-12-23T21:33Z The joint tree's full run with this change is going (51443097444 on kit/joint-e1, 0658efee2: arm64, x86_64 and macOS). When it ends I read soft-hyphens, description, assistive and lock-screen in it; until about 22:35Z, then one question to the coordinator.

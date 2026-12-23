@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:52Z
+updated: 2026-12-23T21:06Z
 ---
 
 ## Goal
@@ -80,3 +80,8 @@ It waits on a measurement, the coordinator's condition: conformance timings and 
   - The figures are in kit/docs/lists.md, "Measuring and checking it".
   - The lifetime check's notes said it sees the node map kept after a window closes. With small slots it no longer does: such a map is about 0.1 MB by its size, worked out and not measured. Both notes say so now.
   - The head goes to the coordinator once the merged code is green in its hosted job (gh-51434677902). The full run is the joint tree's.
+- 2026-12-23T21:06Z Ready for the joint tree: head dbfe57e69 of kit/t581-boxed-nodes, pushed.
+  - Hosted job gh-51434677902 at 2da6cd960 (the branch merged with main): core tests all pass; parts lists, main, held-drag, caret, live-query, range, input-at-once and scroll-place 428 pass, 0 fail, 0 unjudged.
+  - dbfe57e69 adds only two pages and one test comment to that, and no job ran on it.
+  - It merges cleanly with the joint tree at 2307dd7cf. Read, not compiled: the Rust that tree adds has no place that needs a node out of its box.
+  - The list figure at 4 processors stands in kit/docs/lists.md as not decided. The full run is the joint tree's.

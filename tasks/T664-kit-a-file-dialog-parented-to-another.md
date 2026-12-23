@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur (the compositor's half); the wide content by a kit agent later
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:05Z
+updated: 2026-12-23T21:58Z
 parent: T659
 ---
 
@@ -61,3 +61,6 @@ Please advise how Kit can present wide content attached to the requesting window
   - Next: all deliberate breaks again on this head, as soon as the build machine has room; then the readers' points.
 - 2026-12-23T21:04Z Read by an outside reader, repairs under way. The second reading is still going.
 - 2026-12-23T21:05Z The coordinator read it whole; the first outside reading is in and repairs are under way. The second reading is still going.
+- 2026-12-23T21:31Z The repairs of both outside readings are written, with their checks; the repaired code compiles, clippy is clean and 291 unit tests pass on a hosted runner. The new checks have not run yet: the build machine is short of disk (14 GB free, a run needs 15). The pages meanwhile.
+- 2026-12-23T21:55Z The repaired head is pushed (1140d3324, with kit/joint-e0 and the launcher's key merged in): clippy clean, 297 unit tests, 494 checks of eight steps pass on the build machine. The whole desktop run is started; the causes put in one by one run beside it.
+- 2026-12-23T21:58Z Read whole by the coordinator at 1140d3324 and accepted. It goes into the fifth tree when its desktop run is green and its causes were each seen to fail.

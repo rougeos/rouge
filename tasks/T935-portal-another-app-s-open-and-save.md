@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:52Z
+updated: 2026-12-23T22:05Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -146,3 +146,32 @@ Lean: 1
 - 2026-12-23T20:50Z The merged head of the framework's half is read: 1171d6f14 passes the core's 20 test programs (gh-51434296721), and the module, the package, files and launches (gh-51431133716), on arm64.
 - 2026-12-23T20:52Z - Both halves are in the joint tree, by the coordinator.
   - Next: whether the portal's front end takes the dialogs when Files is there, as far as a Linux machine shows it: the two files we install, with the dialogs named in them; the real document portal; an app in a sandbox; a GTK app that asks by itself. So that only the image is left for the third step.
+- 2026-12-23T21:07Z - The front end takes the dialogs when Files is there: tried by hand in a Linux machine with the image's version (1.22.1) and 1.22.2, the real document portal, both halves, an app in a sandbox and a GTK 4 app. The results are on the page, section 10 (9c70611e6).
+  - The front end goes by its two files alone. So the dialogs are named there in the same image change as a Files that serves them, never before: otherwise apps get no dialog at all.
+  - Left for the image: Flatpak's proxy and the permission ceiling, the service and Files within their units, and Qt, GTK 3 and Firefox. This waits for T659 and T341.
+- 2026-12-23T21:09Z - Asked by the coordinator: what a person sees at Open and Save in an installed app on today's image, with no file dialogs offered. A hosted trial with a real Flatpak runs: one GTK 4, one GTK 3 and one Qt 6 app of the store, with the portal files of today, and the same apps with the dialogs named as the control (kit/t935-flatpak-trial, never to land).
+- 2026-12-23T21:42Z What an installed app does today at Open and Save, tried with real Flatpak apps (hosted runs gh-51441243344 and gh-51442857978, arm64): Flatpak 1.18.6, front end 1.22.1, access to the home folder taken away.
+  - With today's two files, FileChooser not named:
+  - GTK 4 (Text Editor): nothing appears at Open or at Save. The portal answers that the interface does not exist; the app's log says nothing of it.
+  - Qt 6 (KWrite): its own dialog, on the sandbox's empty home folder. Its log has one line, that the FileChooser version could not be read. A file saved there is gone once the app has ended.
+  - GTK 3 (gedit): its own dialog, the same empty home, nothing in its log, and the saved file is gone in the same way.
+  - GTK 3 through GtkFileChooserNative (a few lines of our own in gedit's sandbox, not a published app): nothing appears, and the program aborts on an assertion in GTK, by its source when it lets go of the dialog.
+  - With FileChooser named and a stand-in for Files that chooses: Text Editor, KWrite and the GTK 3 lines open one.txt and are given Saved.txt in Documents; the two apps' words are in it.
+  - gedit never asks the portal, also when the dialogs are named: its files are still lost then. Serving the dialogs does not repair such an app.
+  - Not covered: our image (its patched Flatpak and its ceiling), our compositor, x86_64, and the real Files. The apps were ended with flatpak kill, not from their own menu.
+- 2026-12-23T21:42Z Correction to the entry above: "the two apps' words are in it" says more than was seen.
+  - Both apps saved under the same name, Saved.txt, and the file was read once, at the end: it holds the words typed.
+  - For KWrite, the last to save, that is the proof. For Text Editor the proof is its own title, which became "Saved.txt (~/Documents)".
+- 2026-12-23T21:44Z The trial with installed apps is in section 10 of the page: 0b7c78b0c on kit/t935-file-dialogs, Markdown only, with what it did not cover. It applies to kit/joint-e0 without conflict.
+- 2026-12-23T21:44Z started: A choice that overtakes the reading of the app's entry is given read only: repair in the service
+- 2026-12-23T21:48Z The red line in the tree's portal job (run 51443101524): a choice that Files answers within milliseconds can overtake the reading of the app's entry, and the file is then given to read only.
+  - Looked for another cause and found none: later requests in the same step, for files of the same person, came back writable.
+  - Repaired in the service, 05afcacc3 on kit/t935-entry (from kit/joint-e0): the choice waits for the entry, one second at most after its look. A save, or a file the person cannot write, waits for nothing.
+  - New checks in the step disks: a reading held back for 0.3 s gives the file to write; a disk that never answers gives it after a second, to read only.
+  - Not run yet: the hosted check and nine deliberate breaks are started.
+- 2026-12-23T22:05Z The repair of a choice that overtakes the reading of the app's entry, checked (kit/t935-entry, head 8a24c513c):
+  - The step disks was run in a Linux machine of ours, on arm64, since a hosted container has no FUSE: 32 lines pass with the repaired service, built by hosted run gh-51445963833.
+  - Without the wait three of them fail, and the first gives what the red run gave: DONE, the right address, writable False. Nine deliberate breaks in all, each seen.
+  - One break was not seen at first, by a mistake in my check: a request beside it read an entry too. Repaired in 8a24c513c, the check alone.
+  - The rest in the hosted run: 40 unit tests, clippy, 88 and 204 checks; disks is the one step that could not run there.
+  - Not reproduced by itself: the step gives, 240 times with the wait and 240 times without it, eight at a time on four processors, failed in neither (gh-51447670014). So the cause of the red line is by reading, by elimination and by holding the reading back, not by catching it again.
