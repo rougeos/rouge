@@ -20,10 +20,10 @@
 // A pane's width is bound to a value that a Draggable drives (docs/drags.md), so that it follows
 // the pointer in the frame of the input. As in the table, what is dragged draws nothing (WidthMark):
 // its place is the pane's width, and its handle is the divider.
-import { axis, native, stops, within, type AdjustEvent, type DragEvent, type HostNode } from "@rouge-kit/react";
+import { axis, native, stops, within, type AdjustEvent, type DragEvent, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { Activity, createRef, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { Activity, createRef, useLayoutEffect, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { Column } from "./column.tsx";
 import { Draggable } from "./draggable.tsx";
 import { Row } from "./row.tsx";
@@ -69,6 +69,9 @@ interface PaneNodes {
 
 /** How much more readily each pane gives way than the one before it, in a window too narrow. */
 const GIVES_WAY = 1000;
+
+/** On a divider: hides its pane, if it can be hidden. */
+const HIDE_KEYS = ["Enter"];
 
 let splitCount = 0;
 
@@ -137,6 +140,26 @@ export const SplitView: FC<SplitViewProps> = props => {
   const name = useRef(`split-${++splitCount}`).current;
   const [held, setHeld] = useState<Held | undefined>(undefined);
   const nodes = useRef(new Map<string, PaneNodes>()).current;
+
+  // The pane that has the keyboard's focus in it, and the one whose divider has it (which is drawn
+  // in the next pane). When that pane is hidden, the focus goes to what takes it at the start in the
+  // pane that takes the rest (a table's or a field's `shouldAutoFocus`). Where nothing there asks
+  // for it, the focus is on nothing, and Tab starts from the window's first control.
+  const focusedPane = useRef<string | undefined>(undefined);
+  const focusedDivider = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const had = focusedDivider.current ?? focusedPane.current;
+    if (held || !panes.some((p) => p.id === had && p.isCollapsed)) {
+      return;
+    }
+    focusedPane.current = undefined;
+    focusedDivider.current = undefined;
+    const rest = panes.find((p) => p.width === undefined);
+    const frame = rest && nodesOf(rest).frame.current;
+    if (frame) {
+      native.focusStart(frame);
+    }
+  }, [panes, held]);
 
   const nodesOf = (pane: SplitViewPane): PaneNodes => {
     const known = nodes.get(pane.id) ?? { frame: createRef<HostNode>(), divider: createRef<HostNode>() };
@@ -223,6 +246,14 @@ export const SplitView: FC<SplitViewProps> = props => {
         cursor="col-resize"
         range={{ v: width, min: pane.minWidth, max: pane.maxWidth ?? Math.max(width, pane.minWidth) }}
         onAdjust={(e: AdjustEvent) => onAdjust(pane, e)}
+        keys={pane.isCollapsible ? HIDE_KEYS : undefined}
+        onKeyDown={(e: KeyDownEvent) => {
+          if (e.key === "Enter") {
+            onCollapsedChange?.(pane.id, true);
+          }
+        }}
+        onFocus={() => { focusedDivider.current = pane.id; }}
+        onBlur={() => { focusedDivider.current = undefined; }}
         testID={testID && `${testID}-divider-${pane.id}`}
       />
     );
@@ -244,6 +275,13 @@ export const SplitView: FC<SplitViewProps> = props => {
               ? { w: 0, grow: 1, min_w: pane.minWidth }
               : { w: shownWidth(pane), shrink: isHeld ? 0 : GIVES_WAY ** i, min_w: isWhole ? pane.minWidth : 0 }}
             bind={pane.width === undefined ? undefined : [{ p: "w", src: `${name}:${pane.id}`, i: [0, 1], o: [0, 1], extend: true }]}
+            onFocusWithin={(isWithin: boolean) => {
+              if (isWithin) {
+                focusedPane.current = pane.id;
+              } else if (focusedPane.current === pane.id) {
+                focusedPane.current = undefined;
+              }
+            }}
             testID={testID && `${testID}-${pane.id}`}
           >
             <Clip role="none">

@@ -1369,6 +1369,22 @@ export const native = {
    *  rows). Called from a layout effect, it travels with the commit. */
   setValue: (name: string, value: number) => { ops.push(["sv", name, value]); scheduleFlush(); },
   focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
+  /** Focuses what takes the focus at the start in this part of the window: the first element
+   *  inside `within` that asks for it (`autoFocus`). False when none does. */
+  focusStart: (within: HostNode): boolean => {
+    const isInside = (n: HostNode) => {
+      let at = n.parent;
+      while (at && at !== within) at = at.parent;
+      return at === within;
+    };
+    for (const n of nodes.values()) {
+      if (n.wire.autofocus && isInside(n)) {
+        native.focus(n);
+        return true;
+      }
+    }
+    return false;
+  },
   scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
   /** Shows a place in a list or scroll area at once, in the frame that draws this update: its
    *  start, its end, or a template list's row by key (centred unless already in view). Called
