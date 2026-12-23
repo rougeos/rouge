@@ -1,15 +1,9 @@
-import type { AppsResult } from "@rouge-kit/apps";
-
-export type DefaultApp = Omit<Extract<AppsResult, { kind: "apps" }>, "kind"> & {
-  readonly group: "file" | "web" | "mail";
-  readonly name: string | undefined;
-  readonly extensions: readonly string[];
-};
+import type { KindApps } from "@rouge-kit/apps";
 
 /** Prepare once per list or language change. Pass Kit's languageTag and the
  *  same translated labels Settings displays for the browser and mail rows. */
 export function prepareDefaultAppsSearch(
-  rows: readonly DefaultApp[],
+  rows: readonly KindApps[],
   locale: string,
   labelFor: (group: "web" | "mail") => string,
 ) {
