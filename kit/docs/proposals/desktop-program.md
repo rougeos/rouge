@@ -66,7 +66,7 @@ render(
   boundary.
 - **One JavaScript thread**, the worker, as for every app. The drawing thread stays free when a
   part is slow, but the other parts' own logic waits.
-- **`Part` is the framework's** (T808): one around each part, and the place where an error stops.
+- **`Part` is the framework's** (written by this task): one around each part, and the place where an error stops.
   Not around each surface: a part may have several, and logic above them.
 
 ### What a part is
@@ -131,7 +131,9 @@ a minute.
 **The space of a part that is away.** A surface removed on purpose gives its space back at once
 (read: the compositor's README), and every maximized window would jump up, then down. So the
 surfaces of a part that reserve space stay, with nothing in them, until the part is back. It looks
-as it does while the whole program is away.
+as it does while the whole program is away. `Part` does it: each `ShellSurface` tells the nearest
+`Part` its props through a context, and while the part is away `Part` draws the ones that reserve
+space, empty, under the same names.
 
 **A part that never returns** (an endless loop) stops every part's logic with no error at all.
 Proposed as a later step: when the program's thread has not answered for 10 s, the program ends
@@ -160,18 +162,22 @@ in this program would do for plain computing. A process keeps hostile input out 
 the first choice for anything that comes from an app. The sound's helper is a child of the program
 and ends with it, which is fine for values that are read again.
 
-## Asked of T808
+## Shared with T808
 
-Its first shape has: any number of surfaces, added and removed at run time, each with its own level,
-edge, size, input and keyboard; `Part`; a handler for timers and promises. Asked beside that:
+Agreed with its agent on 2026-12-23.
 
-1. A surface is known by its `name`. When one update removes a surface and mounts another of the
-   same name, it stays on screen and keeps its space. (Read: true of the one surface today.)
-2. The space of a part that is away is kept, as above.
-3. Two surfaces with one name: the second is not shown, with a line.
-4. The waits and the count above, before a part is left out.
-5. The app's thread ending ends the process with status 1, in an app without a window.
-6. What "busy" draws on a surface of the desktop, when all of them share a thread.
+**T808 gives** the surfaces: any number of them, added and removed at run time, each with its own
+level, edge, size, input and keyboard.
+
+- A surface is known by its `name`. When one update removes a surface and mounts another of the
+  same name, it stays on screen and keeps its space. (Read: true of the one surface today.)
+- Two surfaces with one name: the second is not shown, with a line.
+- What "busy" draws on a surface of the desktop, when all of them share a thread: its agent
+  proposes it later.
+
+**This task gives** `Part`, with its tries and the space it keeps; the handler for timers and
+promises; and the end of the app's thread ending the process with status 1, in an app without a
+window.
 
 ## Asked of the compositor
 
@@ -210,8 +216,7 @@ Nothing else: its restart after 100 ms, its limit and the space it holds meanwhi
 
 1. **The program, with the menu bar as its only part.** `Part`, the handler for timers and promises,
    the thread's end ending the process, the battery's reads, the bar's checks moved, the new ones.
-   It has one surface, so it needs only `Part` of T808. That is React alone: this task can
-   write it first, in the framework. The image changes its one file.
+   It has one surface, so it needs nothing of T808. The image changes its one file.
 2. **A second part**, once T808 lands: the first that is ready among the notifications (T203) and
    the overlays. It shows whether adding a part is one line.
 3. **The memory** before and after on the test PC, by the base system's coordinator. With only the
@@ -225,7 +230,7 @@ Nothing else: its restart after 100 ms, its limit and the space it holds meanwhi
   fourth death in a minute means no bar, no dock and no launcher until the person signs out.
   The other way is the one apps have since T693: after the third, wait longer each time, 30 s at
   most, and never stop. This page follows the ruling until it is changed.
-- Who writes `Part`: this task now, or T808 after T668 and T762.
+- `Part` written by this task now, as its agent and T808's agree.
 - The names: `kit/apps/shell`, `com.rougeos.Shell`, the piece `shell`.
 - Whether the thread that does not answer (step 4) belongs in this task.
 - The notifications' service: T203's to design. This page only says why it should be one.
