@@ -540,6 +540,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
+    if (p.initialSelection) w.initial_selection = [p.initialSelection.start, p.initialSelection.end];
   }
   if (p.autoFocus) w.autofocus = true;
   if (type === "icon") {

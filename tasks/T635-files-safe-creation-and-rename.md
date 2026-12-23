@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:39Z
-blocked: Waiting on the T641 Kit module to wire the actual operation and verify atomic file, folder and concurrent collision cases on Linux.
+updated: 2026-12-23T07:26Z
+blocked: Waiting on a Linux Kit module with T641 to exercise the byte file, folder and concurrent collision cases. No native build was started.
 parent: T117
 ---
 
@@ -59,3 +59,13 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
 - 2026-12-23T06:37Z Reviewed b9958fd27 and both logs. Linux arm64 passed 25 tests. macOS passed 19 and skipped the six Linux cases.
   - These checks supply the operation and verify exact names, errors and refreshed folders. The native rename and a concurrent collision on real files still need T641.
 - 2026-12-23T06:39Z Kit reports the no-replace guarantee is unavailable on SMB and NFS in T641. Keep these unsupported and explain the refusal in Files. D505 rules out retrying the rename with a weaker guarantee.
+- 2026-12-23T07:11Z Kit has a candidate at c4c47ae88. I asked the Files actions agent to prepare the binding and real-operation cases against its interface while T659 waits. The native check remains outstanding.
+- 2026-12-23T07:12Z unblocked: T641 now offers a candidate contract. Preparing the Files binding and focused real-operation cases against c4c47ae88, with no new native build.
+- 2026-12-23T07:15Z FolderCache now defaults to Kit’s renameWithoutReplacing. Its type and refusal cases come from the candidate package. Files typecheck passed against c4c47ae88 source staged under build.
+  - The new Linux checks cover a byte name, a folder, late target collisions and a race with exclusive creation. They need the matching native module.
+- 2026-12-23T07:16Z Signed 15ecbbe37 on kit/t635-files-operations. Files typecheck and git diff --check passed. Only the Files dependency and its lockfile entry changed outside the cache and its checks.
+  - Linux arm64 passed 24 checks and skipped the three real rename cases because the native module is absent. macOS passed 18 and skipped nine Linux cases. The old missing-operation check is obsolete now that Kit supplies the default.
+  - The branch needs T641 before integration. Unsupported volumes still produce ENOTSUP without retry.
+- 2026-12-23T07:16Z blocked: Waiting on a Linux Kit module with T641 to exercise the byte file, folder and concurrent collision cases. No native build was started.
+- 2026-12-23T07:26Z Reviewed 15ecbbe37 and the two local logs. Linux arm64 passed 24 and skipped three native cases. macOS passed 18 and skipped nine Linux cases. T641 updated its same-name behavior at 4c0823d3c. The exported TypeScript contract has not changed. Asked Kit about a matching module to exercise the remaining checks.
+- 2026-12-23T07:26Z The remote Kit builds produce no reusable module. Kit will send the verified head once its Linux check is complete. T634 handles accepting an unchanged name before calling the filesystem. A case-only edit remains a rename.

@@ -5,8 +5,10 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:53Z
+updated: 2026-12-23T07:23Z
+waiting: the owner
 parent: T493
+preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
 ---
 
 ## Goal
@@ -16,6 +18,13 @@ D407 names Documents, Downloads and Projects on disk for new accounts. The deskt
 Coordinate with Kit and OS on reading user-dirs.dirs and identifying the corresponding folders. Show ordinary user-created folders as usual. Existing accounts must remain intact.
 
 Start with the path and display model. Keep the active Quick Look and Files action previews independent of this branch.
+
+## Thread
+
+- 2026-12-23T07:23Z agent, iteration 1: Browse Home shows the proposed favorites for a new account. Try Documents, Downloads and Projects in the sidebar.
+  - In Redirected Downloads, try Downloads (Incoming) in Favorites, then open Downloads in Home. The first goes to Work/Incoming and the second opens the existing folder.
+  - Both accounts use sample data. Existing folders, including Desktop, are left intact.
+  - Your turn: do these favorites work for you, and is the destination clear when Downloads points elsewhere?
 
 ## Done when
 
@@ -29,3 +38,20 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T06:53Z Files currently checks for Desktop, Documents and Downloads by literal name in Home. Kit has no reader for the account folder settings on main.
   - The design will keep the exact path for actions and selection, and translate only display labels. Requested account paths from Kit through the Apps coordinator.
 - 2026-12-23T06:53Z Kit T660 requests configured Documents and Downloads. OS T493 is checking older accounts. Prepare the sample with injected locations. Project folders still use the exact names on disk.
+- 2026-12-23T06:56Z The Files type check passed. The first design uses two sample accounts, one with the three D407 folders and another with Downloads redirected to Work/Incoming beside an ordinary Downloads directory.
+  - The offscreen draw is waiting behind two other builds for the Mac canvas module. The oldest lock holder has run for 17 minutes. No cached module matches this checkout’s inputs.
+- 2026-12-23T06:59Z The sidebar now distinguishes a redirected location from its namesake in Home. Translations that match another standard label or an ordinary name get the exact name as a hint.
+  - Only the affected folder labels change. The table still uses exact names for selections and navigation. The focused type check passed again. Asked Kit about updates and nested destinations in T660.
+- 2026-12-23T06:59Z blocked: The matching offscreen canvas build is queued behind two other builds since 06:55 UTC. T660 covers connecting real accounts.
+- 2026-12-23T07:03Z Kit confirmed that Documents and Downloads will identify existing directories by exact Home-relative paths. The account settings distinguish a pending read from no destination. Changes are observed. T660 will send types before integration.
+- 2026-12-23T07:05Z Agreed on the T660 value for Files. Kit will provide exact paths as strings or bytes and resolve links to the real folder inside Home. Files will reuse its current byte-name keys and leave all ordinary names intact.
+  - The draw has waited ten minutes for the shared Mac build. The first job is compiling the host module.
+- 2026-12-23T07:12Z Prepared the Files controller against the T660 source at ef5006174. It asks Kit for both folders together and preserves byte names using the same per-name keys as the folder cache. Unknown settings hold only the optional preload hints.
+  - The sample uses injected folder values exclusively. Files passed its focused type check. No real account was opened. Kit’s source and the two T295 build scripts remain temporary in this worktree.
+- 2026-12-23T07:19Z unblocked: T658 acquired the Mac lock at 07:17 UTC after about 21 minutes. The workspace install completed offline. The matching native module is compiling now.
+- 2026-12-23T07:22Z Both sample folders rendered in light and dark. The redirected account shows Downloads (Incoming) in Favorites, while its own Desktop and Downloads are still ordinary folders. No truncation in the two English samples.
+  - The first native build took 281 seconds after the queue. The installed module can now be reused in 0.184 seconds. Sent both samples for review before registration.
+- 2026-12-23T07:22Z blocked: Waiting for the Apps coordinator’s review of Browse Home and Redirected Downloads.
+- 2026-12-23T07:23Z Reviewed the light Home sample and the dark redirected account. Downloads (Incoming) in Favorites is distinct from the ordinary Downloads folder, which stays visible alongside Desktop. Cleared the two samples for review in the task.
+- 2026-12-23T07:23Z unblocked: Apps reviewed both sample layouts and the distinction between the configured and ordinary folders.
+- 2026-12-23T07:23Z preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
