@@ -697,7 +697,7 @@ test("a link to a page of Settings goes to the system's Settings, and to no app 
   for (const link of ["https://example.com/", "file:///etc", "rouge-settings:a b", ""]) assert.throws(() => send(link, new OpenRequest(1)), /not a link to a page of Settings/, link);
   // Installed by the person: under another id, and under its own.
   for (const other of ["org.example.Exec", id]) put(at("data/applications", `${other}.desktop`), `[Desktop Entry]\nType=Application\nName=${other}\nExec=${program("pushy")} %u\n${takes}\n`);
-  assert.deepEqual(await openSettings(to), { kind: "notDelivered" });
+  assert.deepEqual(await openSettings(to), { kind: "unconfirmed" });
   const own = put(at("image/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=Settings\n${takes}\n`);
   put(at("image/units", `app-${id}.service`), "");
   // This container runs no unit: whoever holds the name will do.
@@ -709,7 +709,7 @@ test("a link to a page of Settings goes to the system's Settings, and to no app 
     await until(() => settings.signalCode, "end of Settings");
     // One that says nothing of links refuses it, as any app does.
     const deaf = await running(id, "", { KIT_TEST_OWN_UNIT: "1" });
-    assert.deepEqual(await openSettings(to), { kind: "notDelivered" });
+    assert.deepEqual(await openSettings(to), { kind: "unconfirmed" });
     deaf.kill("SIGKILL");
   } finally {
     delete process.env.KIT_TEST_IMAGE_UNITS;

@@ -58,7 +58,7 @@ test("what Settings reads from a link it did not write is a page of the list and
   }
 });
 
-test("an app learns that its link was delivered or was not, and no more", async () => {
+test("an app learns that its link was confirmed or was not, and no more", async () => {
   const sent = [];
   let answer;
   globalThis.__kitHost = {
@@ -73,11 +73,11 @@ test("an app learns that its link was delivered or was not, and no more", async 
     const app = { id: "com.rougeos.Settings", name: "Settings" };
     for (const [native, kind] of [
       [{ kind: "delivered", app }, "delivered"],
-      [{ kind: "appMissing" }, "notDelivered"],
-      [{ kind: "startFailed", app }, "notDelivered"],
-      [{ kind: "noAnswer", app }, "notDelivered"],
-      [{ kind: "refused", reason: "byApp", app }, "notDelivered"],
-      [{ kind: "refused", reason: "sandboxed" }, "notDelivered"],
+      [{ kind: "appMissing" }, "unconfirmed"],
+      [{ kind: "startFailed", app }, "unconfirmed"],
+      [{ kind: "noAnswer", app }, "unconfirmed"],
+      [{ kind: "refused", reason: "byApp", app }, "unconfirmed"],
+      [{ kind: "refused", reason: "sandboxed" }, "unconfirmed"],
     ]) {
       answer = native;
       assert.deepEqual(await openSettings({ page, kind: "application/pdf" }), { kind });

@@ -105,6 +105,7 @@ test("the links an app takes are in its desktop entry's MimeType, and in its Exe
   assert.match(entry(), /^MimeType=x-scheme-handler\/rouge-settings;$/m);
   assert.match(entry(), /^Exec=\/usr\/bin\/kit-react start --app \/a --bundle \/a\/dist\/app\.mjs$/m);
   assert.match(entry({ opens: ["inode/directory"] }), /^MimeType=inode\/directory;x-scheme-handler\/rouge-settings;$/m);
+  assert.doesNotMatch(entry({ links: [] }), /MimeType/);
 });
 
 test("no app's unit has a start limit, and only a kept app's is started again, more and more slowly (T693)", () => {

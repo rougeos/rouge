@@ -31,8 +31,8 @@ Each entry says what changed, and one of:
 
 - **New. An app can open Settings at a page: `openSettings({ page: "apps.defaults", kind: "application/pdf" })`**
   of `@rouge-kit/apps` (T646, D234; [packages/apps/README.md](../packages/apps/README.md), "A page of Settings").
-  - Only for a press by the person. It changes nothing, and answers only `delivered` or `notDelivered`.
-  - Until there is a Settings app in the image that declares the link, the answer is always `notDelivered`.
+  - Only for a press by the person. It changes nothing, and answers only `delivered` or `unconfirmed`.
+  - Until there is a Settings app in the image that declares the link, the answer is always `unconfirmed`.
   - For Settings: declare `"links": ["rouge-settings"]`, take the launch `{ kind: "link", uri }` in
     `onLaunch`, and read it with `readSettingsLink(uri)`. No other app may declare links.
   - A `switch` over a launch's `kind` with no default has one more case, which only Settings is ever given.

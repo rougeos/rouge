@@ -114,11 +114,13 @@ const result = await openSettings({ page: "apps.defaults", kind: "application/pd
   files…". Never by itself, at start or on a timer. Nothing checks this yet, so it is yours to keep.
 - **`page`** is one of a short list. Today that is `apps.defaults`, Default Apps. `kind` is the kind of file it
   is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail.
-- **It answers `delivered` or `notDelivered`,** and no more: not whether the page has that kind, which app is
-  the default, or what the person did. After `notDelivered` Settings may still open, if it was slow.
+- **It answers `delivered` or `unconfirmed`,** and no more: not whether the page has that kind, which app is
+  the default, or what the person did.
+- **`unconfirmed` means that nobody confirmed it,** not that nothing happened. Settings may be missing, or it may
+  have the request and still open. Say that Settings did not answer, if you say anything.
 - **A page or a kind that is not well formed rejects:** a mistake in the code.
 - **It goes to the system's own Settings,** whatever other app says it takes such links. Where there is none,
-  or in a sandbox, the answer is `notDelivered`. Sandboxed apps will send the same link through the portal;
+  or in a sandbox, the answer is `unconfirmed`. Sandboxed apps will send the same link through the portal;
   that is not built.
 
 Settings gets the link as a launch (`{ kind: "link", uri }`) and reads it with `readSettingsLink(uri)`: the page

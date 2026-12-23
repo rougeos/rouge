@@ -92,7 +92,7 @@ function readApp(dir, trialId) {
     if (!DECLARED_FIELDS.includes(key)) throw new Error(`${file}: kit.${key} is not a field of the declaration (${DECLARED_FIELDS.join(", ")})`);
   }
   if (decl.hasWindow === false) throw new Error(`${file}: kit.hasWindow is false: a piece of the desktop ships in the image, not as a package`);
-  if (decl.links) throw new Error(`${file}: kit.links: a link reaches an app that ships in the image, by the bus, and not a package`);
+  if (decl.links?.length) throw new Error(`${file}: kit.links: a link reaches an app that ships in the image, by the bus, and not a package`);
   for (const key of ["name", "summary", "description", "icon"]) if (!decl[key]?.trim()) throw new Error(`${file}: kit.${key} is missing`);
   for (const key of ["name", "summary", "description"]) oneLine(`kit.${key}`, decl[key]);
   if (typeof pkg.license !== "string" || !pkg.license) throw new Error(`${file}: license is missing`);

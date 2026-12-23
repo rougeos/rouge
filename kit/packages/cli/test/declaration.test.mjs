@@ -177,9 +177,11 @@ test("the launcher's environment follows the declaration", () => {
     assert.equal(process.env.KIT_OPENS_WITHIN, "home");
     assert.equal(process.env.KIT_LINKS, undefined);
     applyDeclaration({ id: "com.rougeos.Settings", links: ["rouge-settings"] });
-    assert.equal(process.env.KIT_LINKS, "rouge-settings");
-    applyDeclaration({ id: "com.rougeos.Files", opens: ["inode/directory"] });
-    assert.equal(process.env.KIT_LINKS, undefined);
+    for (const none of [{}, { links: [] }]) {
+      assert.equal((applyDeclaration({ id: "com.rougeos.Settings", links: ["rouge-settings"] }), process.env.KIT_LINKS), "rouge-settings");
+      applyDeclaration({ id: "com.rougeos.Settings", ...none });
+      assert.equal(process.env.KIT_LINKS, undefined);
+    }
     applyDeclaration({ id: "com.rougeos.Tasks" });
     assert.equal(process.env.KIT_OPENS, undefined);
     assert.equal(process.env.KIT_OPENS_WITHIN, undefined);

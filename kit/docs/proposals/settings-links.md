@@ -40,7 +40,7 @@ through the entry point. A link from a web page is no worse, since it can only n
   the window comes forward and the page stays.
 - **A page or kind that does not exist here:** the nearest page above it (Default Apps, else the
   first page), with one line saying that the setting is not available on this computer.
-- **What the caller learns:** delivered, or not started. Never whether the page exists, which app is
+- **What the caller learns:** delivered, or that nobody confirmed it. Never whether the page exists, which app is
   the default, or what the person did.
 - **The scheme is reserved.** The entry point and our chooser take only the image's Settings for it,
   whatever else declares it, and the image's defaults list names it.
@@ -52,8 +52,9 @@ through the entry point. A link from a web page is no worse, since it can only n
 ## What is built
 
 - **The helper:** `openSettings({ page, kind? })` of `@rouge-kit/apps`
-  ([README](../../packages/apps/README.md), "A page of Settings"), answering `delivered` or `notDelivered`. It
-  writes the link and hands it to the entry point.
+  ([README](../../packages/apps/README.md), "A page of Settings"), answering `delivered`, or `unconfirmed` when
+  nobody confirmed it: Settings may still have the link, its answer lost. It writes the link and hands it to the
+  entry point.
 - **The entry point** (`kit_core::apps::open_settings`) sends it to `com.rougeos.Settings`, and only when the
   image's own entry for it declares `x-scheme-handler/rouge-settings` and is reached on the bus. It reads no
   default and no other app's entry.
@@ -61,6 +62,14 @@ through the entry point. A link from a web page is no worse, since it can only n
   visible ASCII, else `com.rougeos.Launch.BadLink`. The app gets the launch `{ kind: "link", uri }`. Only
   Settings may declare links, and only this scheme.
 - **For Settings:** `readSettingsLink(uri)` gives the page and the kind, or `undefined`.
+
+**How far two of the rules reach:**
+
+- **"To the image's Settings and to no other app"** is about our own way there, the helper and the entry point. A
+  browser or another program that opens such a link by itself goes by the desktop's list of default apps.
+  Where that leads is decided with `OpenURI`.
+- **"Only Settings may declare links"** is about what our own tools accept, as they build an app and start it.
+  An app built otherwise can still claim the scheme in its desktop entry. Our way there ignores it.
 
 **Not held yet: the press.** D234 allows this only on a press by the person. Nothing checks that today, for any
 app: our own, or another program outside a sandbox.

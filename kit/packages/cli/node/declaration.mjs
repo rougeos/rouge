@@ -295,6 +295,6 @@ export function applyDeclaration(decl, { dev = false } = {}) {
   else delete process.env.KIT_OPENS;
   if (decl.opensWithin) process.env.KIT_OPENS_WITHIN = decl.opensWithin;
   else delete process.env.KIT_OPENS_WITHIN;
-  if (decl.links) process.env.KIT_LINKS = decl.links.join(",");
+  if (decl.links?.length) process.env.KIT_LINKS = decl.links.join(",");
   else delete process.env.KIT_LINKS;
 }
