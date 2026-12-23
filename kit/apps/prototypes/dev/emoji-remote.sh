@@ -28,14 +28,15 @@ crates/node-host/build-addon.sh > "$W/out/build.log" 2>&1 || { echo "FAIL build"
 echo "built: $(ls -la target/addon/kit_node_host.node | awk '{ print $5 }') bytes"
 bash apps/prototypes/dev/emoji-fonts.sh "$W/fonts" Noto-3D-128.ttf Noto-3D-192.ttf Noto-3D-watch.ttf NotoColorEmoji.ttf Noto-COLRv1.ttf || exit 1
 
-echo "emoji fonts the container has (fontconfig):"
-fc-list ':charset=1f600' file family | sed 's/^/  /'
+echo "color fonts the container has (fontconfig):"
+fc-list ':color=true' file family | sed 's/^/  /'
 if [[ -w /usr/share/fonts ]]; then echo "/usr/share/fonts is writable"; else echo "/usr/share/fonts is not writable: a system font here is read onto the heap, not mapped"; fi
 
 # One fontconfig configuration a condition: the system's, with its own emoji fonts rejected and
 # one folder of ours added, holding one build.
 setup_fc() {
-  local name=$1 file=$2 dir=$W/fc/$name
+  local name=$1 file=$2
+  local dir=$W/fc/$name
   mkdir -p "$dir/fonts" "$dir/cache"
   [[ -z $file ]] || ln -sf "$W/fonts/$file" "$dir/fonts/$file"
   {
@@ -43,7 +44,7 @@ setup_fc() {
     echo '<include ignore_missing="yes">/etc/fonts/fonts.conf</include>'
     echo "<dir>$dir/fonts</dir><cachedir>$dir/cache</cachedir>"
     echo '<selectfont><rejectfont>'
-    fc-list ':charset=1f600' file | sed 's/: *$//; s/:$//' | while read -r f; do echo "<glob>$f</glob>"; done
+    fc-list ':color=true' file | sed 's/: *$//' | while read -r f; do echo "<glob>$f</glob>"; done
     echo '</rejectfont></selectfont></fontconfig>'
   } > "$dir/fonts.conf"
   FONTCONFIG_FILE=$dir/fonts.conf fc-cache "$dir/fonts" >/dev/null 2>&1
