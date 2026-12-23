@@ -89,6 +89,35 @@ export interface NativeHost {
     | { kind: "notRegular" | "missing" | "invalidName" }
     | { kind: "failed"; errno: number }
   >;
+  /** The lasting identities of an open directory and of entries of it (`@rouge-kit/fs`; absent from
+   *  older modules): `names` one after the other, each as long as its number in `lengths` says. The
+   *  answers' form is read by the package's `identifyEntries.ts`. */
+  identifyEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{
+    kinds: Uint8Array;
+    values: Int32Array;
+    identities: Uint8Array;
+  }>;
+  /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
+   *  absent from older modules). */
+  moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<
+    | { kind: "trashed"; trashName: Uint8Array }
+    | { kind: "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "invalidName" | "noTrash" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Moves an item of an open Trash folder to an open directory only if its name is free there
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<
+    | { kind: "restored"; isRecordLeft: boolean }
+    | { kind: "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "noTrash" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** The record of an item of an open Trash folder (`@rouge-kit/fs`; absent from older modules). */
+  readTrashRecord?(trash: number, name: Uint8Array): Promise<
+    | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array }
+    | { kind: "missing" | "unreadable" | "invalidName" | "noTrash" }
+    | { kind: "failed"; errno: number }
+  >;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;

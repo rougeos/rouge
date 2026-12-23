@@ -2,13 +2,14 @@
 // becomes one batch of ops (docs/protocol.md). The host config is the only React-specific part.
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
-import { createContext, type ReactNode } from "react";
+import { createContext, createElement, type ReactNode } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
+import { PictureScale, setWindowScale } from "./displayScale.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 
@@ -786,6 +787,7 @@ function handle(m: any, traced = false) {
   if (m.t === "windowclosed") return windowClosedByPerson();
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
+  if (m.t === "displayscale") return setWindowScale(m.scale);
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:
@@ -1359,10 +1361,11 @@ function outOfStep(message: string) {
  * A tree rendered once, apart from the window, for an off-screen picture (picture.ts): its
  * operations as one batch (the tree's top-level elements appended to the root of its own),
  * then unmounted. Rendered and committed synchronously; the window's pending operations are set
- * aside meanwhile and are not part of it. `isRead`: the batch is only read, never sent to the
- * backend (the painter's shadow reach): its styles and glyphs are inline, not shared ids.
+ * aside meanwhile and are not part of it. `scale`: the picture's, which its components read
+ * (displayScale.ts). `isRead`: the batch is only read, never sent to the backend (the painter's
+ * shadow reach): its styles and glyphs are inline, not shared ids.
  */
-export function batchOf(element: ReactNode, options: { readonly isRead?: boolean } = {}): string {
+export function batchOf(element: ReactNode, options: { readonly scale?: number; readonly isRead?: boolean } = {}): string {
   // Inside another root's render or commit (an effect), React defers this root's work, and the
   // batch would come out empty: a blank picture, silently. renderPicture waits for that itself.
   if (reconciler.isAlreadyRendering()) {
@@ -1375,7 +1378,7 @@ export function batchOf(element: ReactNode, options: { readonly isRead?: boolean
   try {
     const root = reconciler.createContainer({ id: 0 }, 0 /* LegacyRoot */, null, false, null, "picture",
       (e: unknown) => log("picture uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("picture caught", e), (e: unknown) => log("picture recoverable", e), null);
-    reconciler.updateContainerSync(element, root, null, null);
+    reconciler.updateContainerSync(createElement(PictureScale.Provider, { value: options.scale }, element), root, null, null);
     reconciler.flushSyncWork();
     const batch = JSON.stringify({ seq: 0, notify: false, animate: false, ops });
     // Unmounted at once: its effects' cleanups run, and its nodes are forgotten here; the
@@ -1397,7 +1400,8 @@ export function batchOf(element: ReactNode, options: { readonly isRead?: boolean
  * The app's thread ending while the window is open is never silent (docs/threads.md, "Busy
  * state"). In the worker model the launcher's thread is held drawing, so its `worker.on("error")`
  * never runs: the error and the exit are written here, from the app's own thread, as it ends.
- * The window itself is drawn busy by the backend when the thread is gone.
+ * The window itself is drawn busy by the backend when the thread is gone; with no window open,
+ * the backend ends the process.
  */
 function reportThreadEnd() {
   if (!inWorker) return;

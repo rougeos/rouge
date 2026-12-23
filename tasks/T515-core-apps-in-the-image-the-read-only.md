@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T14:44Z
+updated: 2026-12-23T15:00Z
 ---
 
 ## Goal
@@ -34,3 +34,7 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - 2026-12-23T14:44Z assigned: our-apps agent
 - 2026-12-23T14:44Z Coordinator: started for the night of 2026-12-23 as a written design, together with T527, since both decide what an app of ours is on the image. No build before the page is read. The first half of T527 (an app under one of our ids that does not come from the image does not start) needs no signed source, and the desktop's T609 waits for it.
 - 2026-12-23T14:44Z started: reading for the design page: the image's installation, the step at sign-in, reserved ids
+- 2026-12-23T15:00Z Tried with stock Flatpak 1.18.6 on a small stand-in (ten small apps, their runtime): the installation can be made offline, as a build does.
+  - A piece keeps the date it was exported with when it is installed.
+  - Flatpak lists, reads and starts the apps with the repository's copy of the files left out.
+  - Next: what the step at sign-in costs, and what a cut leaves.

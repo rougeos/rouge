@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement as h } from "react";
+import { until } from "./commits.mjs";
 
 // Inside the package (gitignored by node_modules), so `react` resolves from the workspace's
 // node_modules.
@@ -41,16 +42,15 @@ globalThis.__kitHost = {
 };
 const { render, setLanguage } = await import(pathToFileURL(join(dir, "bundle.mjs")).href);
 
-const settle = () => new Promise((r) => setTimeout(r, 20));
 const languages = () => calls.filter((c) => c.op === "language").map((c) => c.tag);
 
 test("the language is sent before the first commit, and again when it changes", async () => {
   render(h("view", null));
-  await settle();
+  await until(() => calls.some((c) => c.batch), "the first batch");
   const first = calls.findIndex((c) => c.op === "language");
   const batch = calls.findIndex((c) => c.batch);
   assert.ok(first >= 0, "no language was sent");
-  assert.ok(batch < 0 || first < batch, "the first commit came before the language");
+  assert.ok(first < batch, "the first commit came before the language");
   assert.deepEqual(languages(), ["en"]);
 
   // The pseudo-language is English to the text engine.

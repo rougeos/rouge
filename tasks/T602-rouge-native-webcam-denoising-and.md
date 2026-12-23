@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T14:49Z
+updated: 2026-12-23T14:51Z
 ---
 
 ## Goal
@@ -43,3 +43,7 @@ Integrates cleanly with the built-in camera ISP driver, Rouge's camera portal pe
   - Phase 1 is the filter on the processor, only for machines we can test.
   - A measurement of the gain and the cost comes before the service. If the gain is small, it stops there.
   - No camera picture is taken or kept without the owner's word.
+- 2026-12-23T14:51Z OS coordinator: ruled on the firmware reader's longer list. The camera's tuning files and the light sensor's calibration may be added; the video decoder's firmware stays out.
+  - First a fault to repair: a failure in the camera's part would throw away the Wi-Fi and Bluetooth files too, and still report success. Each part is to be staged by itself.
+  - Touch ID's part can already do this on main, and is repaired in the same change.
+  - Then both outside readings, once for the whole.
