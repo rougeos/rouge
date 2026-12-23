@@ -236,7 +236,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `focus_follows` | In a focus group, moving focus also presses the node focused (a radio group: selection follows focus). |
 | `keys` | Key names this node handles while it or a descendant has focus; with the key bit in `ev`, each sends `keydown` and does nothing else. A name is the key as in the `keydown` event, for the key with no Command or Control held; a chord is named in the one notation (`Mod+a`: Command on macOS, Control elsewhere; `Ctrl+a`: Control on macOS), and the node claims only the chords it names, so any other Command or Control chord goes on to the window's `key` event and the app's commands ([commands.md](commands.md)). On an `input` the node sees them before the field's own editing (Escape). `*` stands for any typed printable character without Command or Control (type-ahead); its `keydown` carries the character. |
 | `force` | `["press"]`, `["focus"]` or both: paint as if pressed or keyboard-focused whatever input does (previews and snapshots; the components honour it only inside a preview). |
-| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536, focuswithin 131072. |
+| `ev` | Bit mask of the events the client listens to: press 1, input 2, submit 4, focus 8, hover 16, scroll 32, double press 64, measure 128, zoom 256, key 512, dismiss 1024, context 2048, adjust 4096, track 8192, pointer 16384, load 32768, loadfailed 65536, focuswithin 131072, selection 262144. |
 | `range` | `{"v", "min", "max", "step"}`: a range control's value and bounds, for assistive technology (a slider). |
 | `overlay` | Draw the node in the window's overlay layer, placed against an anchor node, a point or the window: `{anchor, at, side, align, gap, margin, fit, modal, outside, restore, passive}` ([overlays.md](overlays.md)). |
 | `text` | A `text` node's own text (instead of `raw` children). A `text` with children is a paragraph: its content is its children in order (`raw` text, `text` runs, `icon`s), and it carries no `text` of its own. A run takes only text styles (size, weight, colour, italic, monospace, letter spacing, ligatures, tabular digits, underline), a pressed colour and a keyboard focus ring; the core ignores the rest, with a warning on standard error naming the property and the element. A run with the press bit in `ev` is a link: a Tab stop, pressed by the pointer, Return or Space (`press` with the run's id). An icon in a paragraph is one em of its run, centred on its capitals, in its run's colour. |
@@ -260,7 +260,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `tw`/`style` `fade`, `fade_s`, `fade_e`, `fade_share`, `fade_min_*`, `fade_reveal_*`, `fade_inset_*` | Not props but style properties (the `scroll-fade-*` classes): a `scroll`, `vlist` or `tlist` whose content fades toward each end along its scroll axis, its length following the scroll offset, evaluated where the offset lives each frame (`kit_core::scroll_fade`; `packages/style/README.md`, "Scroll fade"). |
 | `reveal` | `"hover"`: shown only while the row around it (the nearest `group`) is hovered, or is the selected row of a list with keyboard focus; `"rest"`: the other way round. Changes opacity only: the element keeps its place and still takes presses (a sidebar row's chevron). |
 | `follow_end` | A `tlist` that follows its end (a conversation, a log): it opens at its end (unless `scroll_start` says otherwise), and while it is at its end, records added there are drawn in view in their first frame, with no glide; scrolled away from the end, it stays where it is. |
-| `scroll_start` | Where a `scroll`, `vlist` or `tlist` shows from when it is created: `"start"`, `"end"`, or `{"row": key}` for a `tlist`. Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
+| `scroll_start` | Where a `scroll`, `vlist`, `tlist` or `multiline` `input` shows from when it is created: `"start"`, `"end"`, `{"offset": points}` from its start, or `{"row": key}` for a `tlist`. Applied before its first frame is drawn; read at creation only (later moves: the `sh` op). |
 | `measure` | Publish the drawn rectangle, read with the `rect` request. |
 | `cursor` | The pointer's shape over the node (or a descendant that names none) and through a press held on it, by CSS's name (`col-resize`); an unknown name is the arrow. Absent: what the role gives. The platform draws it (on macOS, its own cursors). |
 | `source` | A `surface`'s source: the name its producer presents frames under. |
@@ -405,8 +405,10 @@ No event reaches the client and no rebuild runs while these move.
 
 ## Inputs
 
-An `input` is abstract in the protocol: the client sees its text, never a caret, a selection
-or a composition. The native side owns those, so typing never waits for the client. Each user
+An `input` is abstract in the protocol: the client sees its text, never a composition. The native
+side owns the text's editing, its caret and its selection, so typing never waits for the client: a
+client that listens is told where the caret is (`selection`), can ask (the `caret` request), and
+gives a place for the field to start from (`initial_selection`, `scroll_start`), no more. Each user
 edit bumps the field's sequence number and sends `input` with the text and the number. The
 client answers with `v` carrying the number it has seen (`ack`). The core drops an answer older
 than the field's latest edit, and an answer equal to the field's text (an echo), so a slow
@@ -424,7 +426,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `input`, `submit` | `id`, `v` (text), `seq` |
 | `focus`, `hover` | `id`, `on` |
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
-| `scroll` | `id`, `x`, `y` (with the scroll bit only) |
+| `scroll` | `id`, `x`, `y` (with the scroll bit only); a `multiline` input's too, as its text scrolls |
+| `selection` | `id`, `start`, `end`: an input's caret moved (`start` equal to `end`) or its selection changed, however it did: typing, a key, a press, undo, a text the client gave. In the units of `initial_selection`, the ends in order. At most once a frame, after the `input` of the same edit; not as the input appears, and never for a `secure` one (with the selection bit only) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat` (held, and come again by itself): a key named in the node's `keys` |
 | `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` or a `tlist` shows; for a `vlist` the client renders children with `index` props for them, for a `tlist` it is for the app alone (a table's `onRowsInView`). Worked out from the rows' estimate, without a padding above the rows. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
@@ -478,6 +481,7 @@ The host does not merge: a client in another language receives every event.
 | Request | Returns |
 | --- | --- |
 | `{"op":"stats"}` | Counters: batches, ops, apply time, rebuilds and their time, nodes built. |
+| `{"op":"caret","id":N}` | An input's selection as last drawn, `{"start","end"}` as `selection` gives it, with the keyboard or without; `null` for a `secure` input, one not drawn yet, and any other node (`native.caret`). |
 | `{"op":"rect","id":N}` | The drawn rectangle `[x, y, w, h]` of a node with `measure`, once drawn; `null` for any other node (`native.rect`). |
 | `{"op":"scroll","id":N}` | The offset `[x, y]` of a list, a template list, or a scroll view that reports its scrolling (`onScroll` or `scrollValue`): `[0, 0]` from its first build, before any scroll. `null` for any other node (`native.scroll`). |
 | `{"op":"value","name":S}` | A published value (`scroll_value`, `drag`), or `null`. |

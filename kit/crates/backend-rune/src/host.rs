@@ -1,12 +1,12 @@
 //! The Rune app state: the core's tree plus what only Rune keeps (the text editors, the
 //! appearance and activation, the review overrides), and how a batch is applied to it.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use kit_core::NodeId;
-use kit_core::protocol::{Batch, Event};
+use kit_core::protocol::{Batch, Event, Kind};
 use kit_core::style::Env;
 use kit_core::tree::{Effect, Tree};
 use rune::{Spring, TextEdit, Tx};
@@ -23,6 +23,8 @@ pub struct Host {
     /// editor when it is made, and again when the app replaces the text, until the input first
     /// takes the focus (view.rs).
     pub initial_selections: HashSet<NodeId>,
+    /// Each input's anchor, focus and edit count when its caret was last looked at (caret.rs).
+    pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
     pub(crate) built: Cell<u64>,
     /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
     pub dark_override: Option<bool>,
@@ -173,6 +175,15 @@ impl Host {
         false
     }
 
+    /// The key of what scrolls in a node: a multi-line input's text scrolls in the box it is drawn
+    /// in (multiline.rs).
+    fn scroller(&self, key: String, id: NodeId) -> String {
+        match self.tree.nodes.get(&id) {
+            Some(n) if n.kind == Kind::Input && n.props.multiline => crate::multiline::box_key(&key),
+            _ => key,
+        }
+    }
+
     fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
@@ -186,7 +197,7 @@ impl Host {
             Effect::Blur => tx.blur(),
             // A scroll asked for by the app jumps, as it did before batches could be animated
             // (`tx.scroll_to` glides in an animated commit).
-            Effect::ScrollTo(key, x, y) => tx.scroll_to_with(key, x, y, Spring::NONE),
+            Effect::ScrollTo(key, id, x, y) => tx.scroll_to_with(self.scroller(key, id), x, y, Spring::NONE),
             // A list that follows its end and was there stays there, at once (no glide).
             Effect::Follow(key, id) => {
                 if shared().at_end.get(&id).copied().unwrap_or(true) {
@@ -197,8 +208,9 @@ impl Host {
             // scrolled, or moved with its new rows): a row by its virtual slot's key, centred
             // unless it is already in view.
             Effect::Show(key, id, place) => match place {
-                kit_core::props::ScrollPlace::Start => tx.scroll_to_y(key, 0.0),
-                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(key),
+                kit_core::props::ScrollPlace::Start => tx.scroll_to_y(self.scroller(key, id), 0.0),
+                kit_core::props::ScrollPlace::End => tx.scroll_to_bottom_instant(self.scroller(key, id)),
+                kit_core::props::ScrollPlace::Offset(y) => tx.scroll_to_with(self.scroller(key, id), 0.0, y, Spring::NONE),
                 kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
                 // The smallest move, at once (the renderer's reveal is not animated).
                 kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
@@ -218,6 +230,8 @@ impl Host {
             Effect::InputReplaced(id) => {
                 if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
                     e.replace_text(&i.value);
+                    // The edit count is unchanged, and the caret may be at the same byte.
+                    self.carets.get_mut().remove(&id);
                 }
                 self.select_initially(id);
             }
@@ -229,6 +243,8 @@ impl Host {
             }
             Effect::InputRemoved(id) => {
                 self.initial_selections.remove(&id);
+                self.carets.get_mut().remove(&id);
+                shared().carets.remove(&id);
                 if let Some(e) = self.editors.remove(&id) {
                     crate::autocorrect::set_correcting(e.model_id(), false);
                 }

@@ -1,0 +1,129 @@
+// Where a field's caret is, told to the app and given back (test/field_caret.py, T791): a one-line
+// field, a secure one, and a long text whose caret and scroll offset the app keeps for each of two
+// documents, as an app of notes does. "Ask" reads the carets by code, with no event.
+import { useRef, useState, type FC } from "react";
+import { native, render, type HostNode, type TextSelection } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { Button, Row } from "../../src/index.ts";
+
+//
+// Types.
+//
+
+interface Place {
+  readonly selection: TextSelection;
+  readonly offset: number;
+}
+
+//
+// Constants.
+//
+
+const LINES = Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the text`);
+const TEXTS: Record<string, string> = { a: LINES.join("\n"), b: "Another document" };
+/** The caret before "Line 21", 300 points down. */
+const AT = LINES.slice(0, 20).join("\n").length + 1;
+const START: Record<string, Place> = {
+  a: { selection: { start: AT, end: AT }, offset: 300 },
+  b: { selection: { start: 0, end: 0 }, offset: 0 },
+};
+
+const shown = (s: TextSelection | null | undefined) => s ? `${s.start}-${s.end}` : "none";
+
+//
+// Props.
+//
+
+interface OutProps {
+  readonly id: string;
+  readonly value: string;
+}
+
+//
+// Style.
+//
+
+const Page = tiwi.view`
+  flex
+  flex-col
+  gap-3
+  p-6
+  bg-surface-1
+  w-full
+  h-full
+`;
+
+const Field = tiwi.input`
+  w-[320px]
+  text-[13px]
+  leading-[16px]
+  text-primary-solid
+`;
+
+const Body = tiwi.input`
+  w-[320px]
+  h-[200px]
+  text-[15px]
+  leading-[20px]
+  text-primary-solid
+`;
+
+const Readout = tiwi.text`
+  text-xs
+`;
+
+//
+// Component.
+//
+
+const Out: FC<OutProps> = props => {
+  const { id, value } = props;
+  return <Readout testID={`out-${id}`} role="status" aria-label={`out-${id}=${value}`}>{`${id}=${value}`}</Readout>;
+};
+
+const App: FC = () => {
+  const [name, setName] = useState<TextSelection>();
+  const [told, setTold] = useState(0);
+  const [order, setOrder] = useState("");
+  const [secret, setSecret] = useState<TextSelection>();
+  const [asked, setAsked] = useState("none");
+  const [document, setDocument] = useState("a");
+  const [places, setPlaces] = useState(START);
+  const nameRef = useRef<HostNode>(null);
+  const secretRef = useRef<HostNode>(null);
+  const bodyRef = useRef<HostNode>(null);
+  const place = places[document]!;
+  const keep = (part: Partial<Place>) => setPlaces(all => ({ ...all, [document]: { ...all[document]!, ...part } }));
+
+  return (
+    <Page>
+      <Field
+        ref={nameRef} testID="name" role="textbox" aria-label="Name" defaultValue="Book list" spelling="off"
+        onChangeText={() => setOrder(o => `${o}t`.slice(-6))}
+        onSelectionChange={s => { setName(s); setTold(n => n + 1); setOrder(o => `${o}s`.slice(-6)); }}
+      />
+      <Field ref={secretRef} testID="secret" role="textbox" aria-label="Secret" secure onSelectionChange={setSecret} />
+      <Body
+        key={document} ref={bodyRef} testID="body" role="textbox" aria-label="Body" multiline spelling="off"
+        defaultValue={TEXTS[document]} initialSelection={place.selection} initialScroll={{ offset: place.offset }}
+        onSelectionChange={selection => keep({ selection })} onScroll={({ y }) => keep({ offset: y })}
+      />
+      <Row>
+        <Button testID="do-switch" onPress={() => setDocument(d => d === "a" ? "b" : "a")}>Switch</Button>
+        <Button testID="do-focus" onPress={() => bodyRef.current && native.focus(bodyRef.current)}>Focus</Button>
+        <Button testID="do-top" onPress={() => bodyRef.current && native.scrollTo(bodyRef.current, 0, 0)}>Top</Button>
+        <Button testID="do-ask" onPress={() => setAsked([nameRef, secretRef, bodyRef].map(r => shown(r.current && native.caret(r.current))).join(" "))}>Ask</Button>
+      </Row>
+      <Out id="name" value={shown(name)} />
+      <Out id="told" value={`${told}`} />
+      <Out id="order" value={order || "none"} />
+      <Out id="secret" value={shown(secret)} />
+      <Out id="asked" value={asked} />
+      <Out id="document" value={document} />
+      <Out id="selection" value={shown(place.selection)} />
+      <Out id="offset" value={`${Math.round(place.offset)}`} />
+    </Page>
+  );
+};
+
+render(<App />);

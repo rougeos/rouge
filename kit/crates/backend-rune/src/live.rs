@@ -31,6 +31,8 @@ pub struct Shared {
     /// The range each virtual list last told its app (`range`), kept across builds of its element
     /// so that a list at rest is not told again at every build (rows.rs, `report_range`; T471).
     pub ranges: HashMap<NodeId, (usize, usize)>,
+    /// Each text input's selection as last drawn, in UTF-16 code units (caret.rs).
+    pub carets: HashMap<NodeId, (usize, usize)>,
 }
 
 static SHARED: OnceLock<Mutex<Shared>> = OnceLock::new();

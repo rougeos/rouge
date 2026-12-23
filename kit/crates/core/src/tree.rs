@@ -49,8 +49,8 @@ pub enum Effect {
     /// Move keyboard focus to the node with this key.
     Focus(String),
     Blur,
-    /// Scroll the scroll area with this key to an offset.
-    ScrollTo(String, f32, f32),
+    /// Scroll the scroll area or the multi-line input with this key and id to an offset.
+    ScrollTo(String, NodeId, f32, f32),
     /// Show a place in the list or scroll area with this key (the node's id for a template
     /// list's rows): on its creation (`scroll_start`) or by the `show` op.
     Show(String, NodeId, crate::props::ScrollPlace),
@@ -349,7 +349,7 @@ impl Tree {
             }
             Op::ScrollTo { id, x, y } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::ScrollTo(n.key.clone(), x, y))
+                    self.effects.push(Effect::ScrollTo(n.key.clone(), id, x, y))
                 }
                 Ok(false)
             }

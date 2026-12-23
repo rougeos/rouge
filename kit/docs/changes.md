@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A field tells where its caret is, and a long text opens where it was left** (T791).
+  - `onSelectionChange` on an input gives `{ start, end }` as the caret moves, however it moves; equal
+    ends are a caret. `native.caret(input)` asks for the same. Neither answers for a secure field.
+  - What they give, `initialSelection` takes back.
+  - A multi-line input now has `onScroll`, `initialScroll` and `native.scrollTo`.
+  - `{ offset: 240 }` is a new place for `initialScroll` and `native.show`: so many points from the start.
+  - Keep them per document, with a React `key` per document, so that nothing late reaches another one.
+
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
   2px more."). The pair stays centered on the controls' line, and a title alone does not move.

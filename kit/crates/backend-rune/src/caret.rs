@@ -1,0 +1,44 @@
+//! Where the caret of each text field is, told to an app that listens (`selection`,
+//! docs/protocol.md) and kept for the one that asks (the `caret` request).
+//!
+//! The renderer tells of a selection in read-only text, never of a field's caret. A field draws
+//! its caret from its editor each time the view runs, and a caret that moves runs the view, so the
+//! editors are read at the end of each run: typing, the arrows, a press, undo and a text the app
+//! gave are all seen there, once a frame at most, and nothing is sent while the view is built.
+
+use kit_core::props::utf16_range;
+use kit_core::protocol::{Event, listen};
+
+use crate::live::shared;
+use crate::view::Host;
+
+/// Called at the end of the window's view. A field's first place is kept and not told: the app
+/// gave it, or it is the text's end.
+pub(crate) fn tell(h: &Host) {
+    let mut moved = Vec::new();
+    {
+        let mut seen = h.carets.borrow_mut();
+        let mut sh = shared();
+        for (&id, edit) in &h.editors {
+            let Some(p) = h.tree.nodes.get(&id).map(|n| &n.props) else { continue };
+            // A secure field says nothing about its text, where its caret is included.
+            if p.secure {
+                seen.remove(&id);
+                sh.carets.remove(&id);
+                continue;
+            }
+            // The offsets are counted again only when the caret or the text changed.
+            let at = (edit.anchor, edit.focus, h.tree.inputs.get(&id).map_or(0, |i| i.seq));
+            if seen.insert(id, at) == Some(at) {
+                continue;
+            }
+            let range = utf16_range(&edit.text, edit.anchor, edit.focus);
+            if sh.carets.insert(id, range).is_some_and(|before| before != range) && p.listens(listen::SELECTION) {
+                moved.push(Event::Selection { id, start: range.0, end: range.1 });
+            }
+        }
+    }
+    for e in moved {
+        crate::emit(e);
+    }
+}
