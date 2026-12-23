@@ -95,6 +95,9 @@ interface GoldBackgroundProps {
   /** The screen's corner radius in points (T310): the scene rounds itself, the renderer clipping it
    *  to its rectangle only. */
   readonly cornerRadius?: number;
+  /** Black over the picture for the text on it, clear in the middle and this dark at the top and the
+   *  bottom, 0 to 1 (T310: drawn by the scene, since a gradient over the whole screen is slow). */
+  readonly veil?: number;
   /** One band of depth alone, for showing them apart. */
   readonly only?: "near" | "mid" | "far";
   /** How long a change of `color` takes, in seconds: the scene eases to the new color (T310). */
@@ -116,7 +119,7 @@ const Layout = tiwi.view`
 //
 
 export const GoldBackground: FC<GoldBackgroundProps> = props => {
-  const { w, h, color, speed, density, isFrozen, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, curve, streak, lensFade, timeBlur, cornerRadius, only, colorLength, timeLook } = props;
+  const { w, h, color, speed, density, isFrozen, time, focus = 1, brightness = 1, rays = 1, light = "shafts", shine = 1, shapeOf, layer, isEntering, enterLength = 0.7, travel = 1, enterAt, isReversed, curve, streak, lensFade, timeBlur, cornerRadius, veil, only, colorLength, timeLook } = props;
   const channel = (i: number) => parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
   const params: Record<string, number> = { red: channel(0), green: channel(1), blue: channel(2), density: DENSITY[density], speed, focus, brightness, rays, light: LIGHTS[light], shine, enterLength, travel };
   if (isFrozen || speed === 0) params.time = time ?? STILL;
@@ -129,6 +132,7 @@ export const GoldBackground: FC<GoldBackgroundProps> = props => {
   if (curve) Object.assign(params, { enterX1: curve[0], enterY1: curve[1], enterX2: curve[2], enterY2: curve[3] });
   if (timeBlur) params.timeBlur = timeBlur;
   if (cornerRadius) params.cornerRadius = cornerRadius;
+  if (veil) params.veil = veil;
   if (colorLength !== undefined) params.colorLength = colorLength;
   if (timeLook) Object.assign(params, { timeTint: timeLook.tint, timeShade: timeLook.shade, timeLight: timeLook.light, timeGlow: timeLook.glow, timeContrast: timeLook.contrast });
   if (only) params.only = only === "near" ? 1 : only === "mid" ? 2 : 3;

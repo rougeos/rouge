@@ -133,6 +133,8 @@ pub struct Pipes {
     compose: HashMap<(bool, wgpu::TextureFormat), wgpu::RenderPipeline>,
     dummy_float: wgpu::TextureView,
     dummy_mask: wgpu::TextureView,
+    /// Between a target's pixels: the quarter targets drawn at full size, and the bloom's means.
+    sampler: wgpu::Sampler,
 }
 
 impl Pipes {
@@ -147,10 +149,12 @@ impl Pipes {
         let texture_at = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: false }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
+            ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false },
             count: None,
         };
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("kit scene gold"), entries: &[uniform, texture_at(1), texture_at(2), texture_at(3), texture_at(4)] });
+        let linear = wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("kit scene gold"), entries: &[uniform, texture_at(1), texture_at(2), texture_at(3), texture_at(4), linear] });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("kit scene gold"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let add = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
         let additive = Some(wgpu::BlendState { color: add, alpha: add });
         let full = |label, fs| pipeline(device, label, &layout, &module, "vs_full", fs, GRAIN_FORMAT, None);
@@ -165,6 +169,7 @@ impl Pipes {
             compose: HashMap::new(),
             dummy_float: texture(device, "kit scene gold none", [1, 1], GRAIN_FORMAT),
             dummy_mask: texture(device, "kit scene gold none", [1, 1], MASK_FORMAT),
+            sampler,
             module,
             layout,
         }
@@ -199,6 +204,7 @@ impl Pipes {
                     wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(glow) },
                     wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(shafts) },
                     wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(mask) },
+                    wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(&self.sampler) },
                 ],
             })
         };
@@ -352,19 +358,19 @@ impl Slot {
     }
 
     /// The passes before the interface's: the shafts, the flakes, the bloom.
-    pub fn draw(&mut self, encoder: &mut wgpu::CommandEncoder, pipes: &Pipes, view: &wgpu::TextureView, count: u32) {
-        full_pass(encoder, "kit scene gold shafts", &self.sa, &pipes.shafts, &self.shafts_group);
-        full_pass(encoder, "kit scene gold shafts", &self.sb, &pipes.shafts_h, &self.shafts_h_group);
-        full_pass(encoder, "kit scene gold shafts", &self.sa, &pipes.shafts_v, &self.shafts_v_group);
+    pub fn draw(&mut self, encoder: &mut wgpu::CommandEncoder, times: &mut Option<super::times::Times>, pipes: &Pipes, view: &wgpu::TextureView, count: u32) {
+        full_pass(encoder, times, "kit scene gold shafts", &self.sa, &pipes.shafts, &self.shafts_group);
+        full_pass(encoder, times, "kit scene gold shafts", &self.sb, &pipes.shafts_h, &self.shafts_h_group);
+        full_pass(encoder, times, "kit scene gold shafts", &self.sa, &pipes.shafts_v, &self.shafts_v_group);
         {
-            let mut p = pass(encoder, "kit scene gold flakes", view);
+            let mut p = pass(encoder, times, "kit scene gold flakes", view);
             p.set_pipeline(&pipes.flakes);
             p.set_bind_group(0, &self.flakes_group, &[]);
             p.draw(0..6, 0..count + NEAR);
         }
-        full_pass(encoder, "kit scene gold down", &self.a, &pipes.down, &self.down_group);
-        full_pass(encoder, "kit scene gold blur", &self.b, &pipes.blur_h, &self.h_group);
-        full_pass(encoder, "kit scene gold blur", &self.a, &pipes.blur_v, &self.v_group);
+        full_pass(encoder, times, "kit scene gold down", &self.a, &pipes.down, &self.down_group);
+        full_pass(encoder, times, "kit scene gold blur", &self.b, &pipes.blur_h, &self.h_group);
+        full_pass(encoder, times, "kit scene gold blur", &self.a, &pipes.blur_v, &self.v_group);
     }
 }
 
@@ -427,6 +433,7 @@ fn fill_uniform(u: &mut [f32; 64], p: &Params, progress: Option<f32>, quarter: [
     u[37] = if p.enter_curve.is_some() { 1.0 } else { 0.0 };
     u[48..51].copy_from_slice(&pal.ground);
     u[52..55].copy_from_slice(&pal.flare);
+    u[55] = p.veil;
     u[56..59].copy_from_slice(&pal.accent);
     u[60] = p.only as f32;
     // How the shape is lit (gold.wgsl, fs_front).
@@ -549,6 +556,12 @@ mod tests {
         fill_uniform(&mut c, &faded, Some(0.5), [10, 10], None);
         assert_eq!((a[51], c[51]), (0.0, 0.6));
         assert_eq!((0..64).filter(|&i| a[i] != c[i]).collect::<Vec<_>>(), vec![51]);
+        // The veil: flare.w, apart from the flare's color.
+        let veiled = Params::read(super::super::Kind::Gold, Some(&m(&[("veil", 0.3)])));
+        let mut d = [0.0; 64];
+        fill_uniform(&mut d, &veiled, Some(0.5), [10, 10], None);
+        assert_eq!((a[55], d[55]), (0.0, 0.3));
+        assert_eq!((0..64).filter(|&i| a[i] != d[i]).collect::<Vec<_>>(), vec![55]);
     }
 
     #[test]

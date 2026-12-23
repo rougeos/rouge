@@ -63,7 +63,7 @@ struct U {
     // The ground's color, linear; w: over how deep a band a flake near the lens fades as the camera
     // passes it (0: at once).
     ground: vec4f,
-    // The flare's color, linear.
+    // The flare's color, linear; w: how dark the veil is at the top and the bottom (0 none).
     flare: vec4f,
     // The accent (one flake in seventeen, and the warm discs), linear.
     accent: vec4f,
@@ -77,6 +77,7 @@ struct U {
 @group(0) @binding(2) var glow: texture_2d<f32>;
 @group(0) @binding(3) var shafts: texture_2d<f32>;
 @group(0) @binding(4) var mask: texture_2d<f32>;
+@group(0) @binding(5) var linear: sampler;
 
 const TAU: f32 = 6.2831853;
 
@@ -224,55 +225,113 @@ fn source_uv(t: f32) -> vec2f {
 
 // The shafts: light scattered toward the camera along each view ray, at a quarter of the size.
 // Red: beyond the shape's depth; green: before it.
+//
+// This is `reach`(p) * `air`(p) summed along the ray, with what does not change along it taken out
+// of the sum: the camera is the light plane's origin, so a ray's place there is one direction
+// (`th`, and with it the fan, the bars and the streaks) at a distance that grows with the depth;
+// and the mist's height is measured against the depth, so it is one number a ray too. What is left
+// is smooth (the light's opening closing with the distance, the air's own fading), and five places
+// before the shape's depth and five beyond it sum it to within half a hundredth. The leaves' gaps
+// change along the ray: theirs is marched. `reach` is what the flakes and the shape use: a change
+// there is made here too.
 @fragment
 fn fs_shafts(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-    let uv = fc.xy / u.bloom.xy;
-    let d = ray(uv);
+    let d = ray(fc.xy / u.bloom.xy);
     let t = u.time;
     let s = sun(t);
-    let ph = phase(dot(normalize(d), s));
+    let q = light_plane(d, s);
+    let th = atan2(q.y, q.x) + 0.08 * sin(t * 0.011);
+    let rho = length(q);
+    let drift = t * 0.0045;
+    let kind = u.light.w;
+    // What the whole ray shares, and the distance over which the light's opening closes.
+    var along: f32;
+    var open = vec2f(1.6, 3.2);
+    if (kind < 0.5) {
+        along = smoothstep(-2.75, -2.45, th) * (1.0 - smoothstep(-0.30, -0.05, th));
+    } else if (kind < 1.5) {
+        along = smoothstep(-2.9, -2.4, th) * (1.0 - smoothstep(-0.25, 0.1, th));
+        open = vec2f(1.6, 3.4);
+    } else {
+        along = smoothstep(-2.05, -1.75, th) * (1.0 - smoothstep(-0.85, -0.55, th));
+    }
+    if (along <= 0.0) {
+        return vec4f(0.0);
+    }
+    if (kind < 0.5) {
+        let bars = 0.65 * noise1(th * 5.5 + 3.0) + 0.35 * noise1(th * 14.0 + 11.0 + drift);
+        along *= (0.2 + 0.8 * smoothstep(0.40, 0.64, bars)) * (0.65 + 0.35 * noise1(th * 55.0 + drift * 3.0));
+    } else if (kind > 1.5) {
+        along *= 0.80 + 0.20 * noise1(th * 60.0 + drift * 3.0);
+    }
+    along *= air(d) * phase(dot(normalize(d), s));
     let near = 0.45;
     let far = 12.0;
+    let isSplit = u.layer.x > 0.5;
+    if (kind < 0.5 || kind > 1.5) {
+        let end = min(far, open.y / max(rho, 1.0e-4));
+        let middle = clamp(u.layer.y, near, end);
+        let front = in_air(near, middle, rho, open);
+        let back = in_air(middle, end, rho, open);
+        return vec4f(select(vec2f(0.0, front + back), vec2f(back, front), isSplit) * along, 0.0, 0.0);
+    }
     let n = 36;
     let jitter = fract(52.9829189 * fract(dot(fc.xy, vec2f(0.06711056, 0.00583715))));
     var back = 0.0;
     var front = 0.0;
-    let depth = select(1.0e6, u.layer.y, u.layer.x > 0.5);
+    let depth = select(1.0e6, u.layer.y, isSplit);
+    // Steps even in the logarithm of the depth: as fine near the camera as far from it.
+    let span = log(far / near) / f32(n);
+    let next = exp(span);
+    var z = near * exp(span * jitter);
     for (var i = 0; i < n; i++) {
-        // Steps even in the logarithm of the depth: as fine near the camera as far from it.
-        let a = (f32(i) + jitter) / f32(n);
-        let z = near * pow(far / near, a);
-        let dz = z * log(far / near) / f32(n);
-        let p = d * z;
-        let v = reach(p, t) * air(p) * exp(-z * 0.09) * dz;
+        let from_line = rho * z;
+        if (from_line >= open.y) {
+            break;
+        }
+        let w = q * z * 9.0 + vec2f(drift * 30.0, sin(t * 0.07) * 0.15);
+        let f = 0.55 * noise2(w) + 0.30 * noise2(w * 2.2 + vec2f(7.0, 3.0)) + 0.15 * noise2(w * 4.7 + vec2f(1.0, 9.0));
+        let v = (1.0 - smoothstep(open.x, open.y, from_line)) * exp(-z * 0.09) * z * smoothstep(0.50, 0.62, f);
         if (z < depth) {
             front += v;
         } else {
             back += v;
         }
+        z *= next;
     }
-    return vec4f(back * ph, front * ph, 0.0, 0.0);
+    return vec4f(back, front, 0.0, 0.0) * along * span;
 }
 
-fn blur5(fc: vec4f, dir: vec2i) -> vec4f {
-    let at = vec2i(fc.xy);
-    let lim = vec2i(u.bloom.xy) - vec2i(1);
-    let w = array<f32, 5>(0.0625, 0.25, 0.375, 0.25, 0.0625);
-    var c = vec4f(0.0);
-    for (var k = -2; k <= 2; k++) {
-        c += textureLoad(src, clamp(at + dir * k, vec2i(0), lim), 0) * w[k + 2];
+// The light a ray gathers between two depths where the pattern does not change along it: Gauss's
+// five places and weights.
+fn in_air(from_z: f32, to_z: f32, rho: f32, open: vec2f) -> f32 {
+    let middle = 0.5 * (from_z + to_z);
+    let half = 0.5 * (to_z - from_z);
+    if (half <= 0.0) {
+        return 0.0;
     }
-    return c;
+    let a = vec4f(middle) + half * vec4f(-0.9061798, -0.5384693, 0.5384693, 0.9061798);
+    let v = (1.0 - smoothstep(vec4f(open.x), vec4f(open.y), rho * a)) * exp(-0.09 * a);
+    let m = (1.0 - smoothstep(open.x, open.y, rho * middle)) * exp(-0.09 * middle);
+    return half * (dot(v, vec4f(0.2369269, 0.4786287, 0.4786287, 0.2369269)) + 0.5688889 * m);
+}
+
+// Five pixels weighted 1 4 6 4 1, the outer pairs read as one sample each between their two pixels.
+fn blur5(fc: vec4f, dir: vec2f) -> vec4f {
+    let px = 1.0 / u.bloom.xy;
+    let at = fc.xy * px;
+    let off = dir * 1.2 * px;
+    return textureSampleLevel(src, linear, at, 0.0) * 0.375 + (textureSampleLevel(src, linear, at - off, 0.0) + textureSampleLevel(src, linear, at + off, 0.0)) * 0.3125;
 }
 
 @fragment
 fn fs_shafts_h(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-    return blur5(fc, vec2i(1, 0));
+    return blur5(fc, vec2f(1.0, 0.0));
 }
 
 @fragment
 fn fs_shafts_v(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-    return blur5(fc, vec2i(0, 1));
+    return blur5(fc, vec2f(0.0, 1.0));
 }
 
 // ---- The flakes --------------------------------------------------------------------------------
@@ -291,6 +350,13 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let aspect = u.size.x / u.size.y;
     let th = u.cam.y;
     let isNear = f32(ii) >= u.count;
+    // A flake whose depth at rest is further from the shape's than the flow can carry it (`curl`'s
+    // third part is under 2.11, times 0.21) is the other layer's: nothing more is worked out for it.
+    let home = select(mix(1.3, 11.0, pow(rnd(ii, 0u), 0.75)), mix(0.30, 1.05, rnd(ii, 0u)), isNear);
+    if ((u.layer.x > 1.5 && home > u.layer.y + 0.45) || (u.layer.x > 0.5 && u.layer.x < 1.5 && home < u.layer.y - 0.45)) {
+        o.pos = vec4f(2.0, 2.0, 0.0, 1.0);
+        return o;
+    }
     var p: vec3f;
     var seam = 1.0;
     var pace = 0.7 + 0.6 * rnd(ii, 1u);
@@ -300,7 +366,7 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         // Each in its own band of the picture's height (so that they are spread over all of it,
         // the clock's and the field's bands included), crossing from left to right and coming
         // back round just beyond the edges.
-        let z0 = mix(0.30, 1.05, rnd(ii, 0u));
+        let z0 = home;
         let k = f32(ii) - u.count;
         let halfh = z0 * th;
         let halfw = z0 * th * aspect * 1.2 + 0.12;
@@ -310,7 +376,7 @@ fn vs_gold(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         seam = 1.0 - smoothstep(0.80, 1.0, abs(x) / halfw);
         p = vec3f(x, y, z0);
     } else {
-        let z0 = mix(1.3, 11.0, pow(rnd(ii, 0u), 0.75));
+        let z0 = home;
         let halfh = z0 * th * 1.18 + 0.15;
         let halfw = z0 * th * aspect * 1.12 + 0.3;
         var x = (rnd(ii, 2u) * 2.0 - 1.0) * halfw + 0.034 * pace * t;
@@ -468,42 +534,40 @@ fn vs_full(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
 // which only the bright part is kept (a soft knee, so the flares bloom and the dim flakes do not).
 @fragment
 fn fs_down(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-    let base = vec2i(fc.xy) * 4;
-    let lim = vec2i(u.size) - vec2i(1);
-    var c = vec3f(0.0);
-    for (var j = 0; j < 4; j++) {
-        for (var i = 0; i < 4; i++) {
-            c += textureLoad(src, min(base + vec2i(i, j), lim), 0).rgb;
-        }
-    }
-    c /= 16.0;
+    // Four samples, each at the corner four pixels share: their mean.
+    let px = 1.0 / u.size;
+    let base = floor(fc.xy) * 4.0;
+    let c = 0.25 * (textureSampleLevel(src, linear, (base + vec2f(1.0, 1.0)) * px, 0.0).rgb
+        + textureSampleLevel(src, linear, (base + vec2f(3.0, 1.0)) * px, 0.0).rgb
+        + textureSampleLevel(src, linear, (base + vec2f(1.0, 3.0)) * px, 0.0).rgb
+        + textureSampleLevel(src, linear, (base + vec2f(3.0, 3.0)) * px, 0.0).rgb);
     let m = max(c.r, max(c.g, c.b));
     // A flare is many times brighter than the rest: held to a ceiling here, so that its bloom is a
     // round glow and not the blur's square reach.
     return vec4f(c * smoothstep(0.015, 0.12, m) * min(1.0, 1.2 / max(m, 1e-4)), 0.0);
 }
 
-fn blur(fc: vec4f, dir: vec2i, lim: vec2i) -> vec4f {
-    let at = vec2i(fc.xy);
-    var c = vec3f(0.0);
-    var total = 0.0;
-    for (var k = -6; k <= 6; k++) {
-        // A Gaussian brought down to nothing at the ends, so that no edge shows.
-        let w = exp(-f32(k * k) / 18.0) - exp(-49.0 / 18.0);
-        c += textureLoad(src, clamp(at + dir * k, vec2i(0), lim), 0).rgb * w;
-        total += w;
-    }
-    return vec4f(c / total, 0.0);
+// Thirteen pixels under a Gaussian brought down to nothing at the ends, so that no edge shows:
+// exp(-k * k / 18) - exp(-49 / 18) for k from -6 to 6, over their sum. The middle one, then each pair
+// (1 and 2, 3 and 4, 5 and 6 away) as one sample at the place between the two that weighs them so.
+fn blur(fc: vec4f, dir: vec2f) -> vec4f {
+    let px = 1.0 / u.bloom.xy;
+    let at = fc.xy * px;
+    var c = textureSampleLevel(src, linear, at, 0.0).rgb * 0.1449925;
+    c += (textureSampleLevel(src, linear, at + dir * 1.4550463 * px, 0.0).rgb + textureSampleLevel(src, linear, at - dir * 1.4550463 * px, 0.0).rgb) * 0.2506741;
+    c += (textureSampleLevel(src, linear, at + dir * 3.3897419 * px, 0.0).rgb + textureSampleLevel(src, linear, at - dir * 3.3897419 * px, 0.0).rgb) * 0.1375300;
+    c += (textureSampleLevel(src, linear, at + dir * 5.2748752 * px, 0.0).rgb + textureSampleLevel(src, linear, at - dir * 5.2748752 * px, 0.0).rgb) * 0.0392996;
+    return vec4f(c, 0.0);
 }
 
 @fragment
 fn fs_blur_h(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-    return blur(fc, vec2i(1, 0), vec2i(u.bloom.xy) - vec2i(1));
+    return blur(fc, vec2f(1.0, 0.0));
 }
 
 @fragment
 fn fs_blur_v(@builtin(position) fc: vec4f) -> @location(0) vec4f {
-    return blur(fc, vec2i(0, 1), vec2i(u.bloom.xy) - vec2i(1));
+    return blur(fc, vec2f(0.0, 1.0));
 }
 
 // ---- Composing ---------------------------------------------------------------------------------
@@ -532,17 +596,9 @@ fn luma(c: vec3f) -> f32 {
     return dot(c, vec3f(0.2126, 0.7152, 0.0722));
 }
 
-// A quarter-size target at a place in element pixels: bilinear between its four nearest pixels.
+// A quarter-size target at a place in element pixels: between its four nearest pixels.
 fn quarter(tex: texture_2d<f32>, local: vec2f) -> vec4f {
-    let q = local / 4.0 - 0.5;
-    let i = vec2i(floor(q));
-    let f = q - floor(q);
-    let lim = vec2i(u.bloom.xy) - vec2i(1);
-    let a = textureLoad(tex, clamp(i, vec2i(0), lim), 0);
-    let b = textureLoad(tex, clamp(i + vec2i(1, 0), vec2i(0), lim), 0);
-    let c = textureLoad(tex, clamp(i + vec2i(0, 1), vec2i(0), lim), 0);
-    let d = textureLoad(tex, clamp(i + vec2i(1, 1), vec2i(0), lim), 0);
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    return textureSampleLevel(tex, linear, local / (4.0 * u.bloom.xy), 0.0);
 }
 
 // The ground: the air's own dim glow, lifted on the side of the light and falling to near black in
@@ -589,7 +645,8 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     let air_light = select(sh.r + sh.g, sh.r, u.layer.x > 0.5);
     c += u.light.rgb * air_light * SHAFT * u.place.w * u.look.x;
     // The flakes and their bloom, held back a little down the middle where the text sits.
-    let calm = exp(-pow((uv.x - 0.5) / 0.19, 2.0)) * smoothstep(0.98, 0.7, uv.y);
+    let aside = (uv.x - 0.5) / 0.19;
+    let calm = exp(-aside * aside) * smoothstep(0.98, 0.7, uv.y);
     let texel = vec2i(clamp(local, vec2f(0.0), u.size - vec2f(1.0)));
     c += (textureLoad(src, texel, 0).rgb + quarter(glow, local).rgb * 1.1) * (1.0 - 0.5 * calm);
     let v = (uv - 0.5) * vec2f(1.0, 1.15);
@@ -597,8 +654,13 @@ fn fs_compose(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     c = tone(c);
 
     let n = ign(fc.xy + u.cam.z * 5.588) + ign(fc.yx * 1.31 + u.cam.z * 3.17 + 17.0) - 1.0;
-    let e = clamp(encode(c) + vec3f(n / 255.0), vec3f(0.0), vec3f(1.0));
-    let out = select(decode(e), e, u.cam.w > 0.5);
+    var out = clamp(encode(c) + vec3f(n / 255.0), vec3f(0.0), vec3f(1.0));
+    if (u.cam.w < 0.5) {
+        out = decode(out);
+    }
+    // The veil: black over the picture, clear in the middle and its darkest at the top and the
+    // bottom, as a gradient of the interface's over the scene would be, without its cost.
+    out *= 1.0 - u.flare.w * abs(1.0 - 2.0 * uv.y);
     // Premultiplied by the opacity of a fading ancestor: what is behind shows through.
     let op = u.layer.z * corner_cover(local);
     return vec4f(out * op, op);
@@ -632,6 +694,11 @@ fn mask_at(px: vec2f) -> f32 {
 // interface's own blur of that radius: the place and three rings of eight around it, out to 1.8
 // times the radius, weighted toward the middle (each ring turned from the last).
 fn mask_soft(px: vec2f, r: f32) -> f32 {
+    // Away from the shape there is nothing to read.
+    let reach_px = 1.8 * r + 1.0;
+    if (u.field.w < 0.5 || any(px < u.shape.xy - reach_px) || any(px > u.shape.xy + u.shape.zw + reach_px)) {
+        return 0.0;
+    }
     if (r < 0.5) {
         return mask_at(px);
     }
@@ -673,7 +740,10 @@ fn fs_front(@builtin(position) fc: vec4f) -> @location(0) vec4f {
     let soft = u.enter.w * u.look.z * select(e * e * (3.0 - 2.0 * e), e, u.field.y > 0.5);
     let m = mask_soft(local, soft);
     let encoded = u.cam.w > 0.5;
-    var out = select(lit, encode(min(lit, vec3f(1.0))), encoded);
+    var out = lit;
+    if (encoded) {
+        out = encode(min(lit, vec3f(1.0)));
+    }
     var alpha = 0.0;
     if (m > 0.0) {
         let t = u.time;

@@ -4,7 +4,7 @@
 // blurred (radius 40, once: it does not move) and dimmed by black at 25%, as GNOME and KDE treat
 // theirs, so that white text reads over any picture; the animated backgrounds are dark by design.
 // Under the clock and the names every one then gets the same veil: a gradient of black at 30% at
-// the top and the bottom, clear in the middle.
+// the top and the bottom, clear in the middle (the gold draws it itself).
 // Never exposed to assistive technology and never takes a press.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -121,28 +121,27 @@ export const LockBackground: FC<LockBackgroundProps> = props => {
   // another person's color in place (the gold eases to it).
   const drawn = isOwnWallpaper(kind) && person ? `${kind}-${person.id}` : kind;
 
+  // Another person chosen whose background is another: the two cross with a blur fade (T310).
   return (
-    <>
-      {/* Another person chosen whose background is another: the two cross with a blur fade (T310). */}
-      <Backdrop role="none" style={{ abs: [0, 0], w, h }}>
-        <CrossFade contentKey={drawn} duration={fadeLength} blurFade={12} resize="instant" testID="lock-backdrop">
-          <Fill role="none" style={{ w, h }}>
-            {kind === "wallpaper" ? <Wallpaper role="none" testID="lock-background" style={{ abs: [0, 0], w, h }} /> : null}
-            {kind === "bright" ? (
-              <Bright role="none" testID="lock-background" style={{ abs: [0, 0], w, h, blur: 40 }}>
-                <Poster w={w} h={h} seed={8} label="" />
-              </Bright>
-            ) : null}
-            {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
-            {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
-            {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} /> : null}
-            {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} curve={curve} streak={streak} lensFade={lensFade} cornerRadius={cornerRadius} colorLength={colorLength} /> : null}
-            {isOwnWallpaper(kind) && person ? <PersonWallpaper user={person} w={w} h={h} isBlurred={kind === "ownBlurred"} /> : null}
-            {kind === "wallpaper" || kind === "bright" || isOwnWallpaper(kind) ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
-          </Fill>
-        </CrossFade>
-      </Backdrop>
-      <Veil role="none" style={{ abs: [0, 0], w, h }} />
-    </>
+    <Backdrop role="none" style={{ abs: [0, 0], w, h }}>
+      <CrossFade contentKey={drawn} duration={fadeLength} blurFade={12} resize="instant" testID="lock-backdrop">
+        <Fill role="none" style={{ w, h }}>
+          {kind === "wallpaper" ? <Wallpaper role="none" testID="lock-background" style={{ abs: [0, 0], w, h }} /> : null}
+          {kind === "bright" ? (
+            <Bright role="none" testID="lock-background" style={{ abs: [0, 0], w, h, blur: 40 }}>
+              <Poster w={w} h={h} seed={8} label="" />
+            </Bright>
+          ) : null}
+          {kind === "bands" ? <BandsBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} isLean={isLean} /> : null}
+          {kind === "dunes" ? <DunesBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} /> : null}
+          {kind === "dust" ? <DustBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} /> : null}
+          {kind === "gold" ? <GoldBackground w={w} h={h} color={color} speed={speed} density={density} isFrozen={isFrozen} time={time} focus={focus} brightness={brightness} rays={rays} light={light} shine={shine} shapeOf={shapeOf} layer={shapeOf ? "behind" : undefined} isEntering={isEntering} enterLength={enterLength} travel={travel} enterAt={enterAt} isReversed={isReversed} curve={curve} streak={streak} lensFade={lensFade} cornerRadius={cornerRadius} veil={0.3} colorLength={colorLength} /> : null}
+          {isOwnWallpaper(kind) && person ? <PersonWallpaper user={person} w={w} h={h} isBlurred={kind === "ownBlurred"} /> : null}
+          {kind === "wallpaper" || kind === "bright" || isOwnWallpaper(kind) ? <Dim role="none" style={{ abs: [0, 0], w, h }} /> : null}
+          {/* The gold draws its own, the same: a gradient over a whole moving screen is slow (T310). */}
+          {kind === "gold" ? null : <Veil role="none" style={{ abs: [0, 0], w, h }} />}
+        </Fill>
+      </CrossFade>
+    </Backdrop>
   );
 };
