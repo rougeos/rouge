@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:39Z
+updated: 2026-12-23T21:42Z
 blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
@@ -102,3 +102,5 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T21:31Z T1056 asks before each start, including a retry and Keep Both. An unavailable answer leaves the waiting rows available for manual retry. An explicit refusal prevents new work. A completed move keeps its result. The trial used Kit’s public code with a controlled transport. The real process still needs the T856 connection.
 - 2026-12-23T21:39Z Verified the T1056 sources and 24 replay records. Binding the Kit answer stopped late copies and moves after Quit. Without the binding used in this trial, the current startup queue still committed both before the closing notice.
   - If the first announcement throws, the producer returns a queue ID with a failed row and leaves the files alone. Keep that result reachable after a browser close. The real binding and Quit prompt are still required.
+- 2026-12-23T21:42Z T1064 reproduced failures that stayed in the queue but lost their visible home after the last browser closed. The affected results include a committed move whose destination changed or could not be checked.
+  - Keep these results separate from work that still needs to finish. They must not hold Quit or offer to repeat a committed move. The visible handoff remains with T797.

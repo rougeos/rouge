@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:33Z
+updated: 2026-12-23T21:46Z
 blocked: Waiting for the joint Kit and Files workflow on both Linux architectures and coordinator landing.
 parent: T644
 ---
@@ -50,3 +50,4 @@ Use the public Kit T625 proposal. Start opening first and save the explicit pref
 - 2026-12-23T21:22Z blocked: Waiting for the joint Kit and Files workflow on both Linux architectures and coordinator landing.
 - 2026-12-23T21:23Z Reviewed the signed test follow-up at f87519ac4 against the 46 passing Open tests and 61 replays. Applying both changes to the joint tree at 18a04cf11 reproduced the two tested files. Sent both commits to Kit for verification with T1051.
 - 2026-12-23T21:33Z Kit confirmed both reviewed pairs for T1043 and T1050 after the writer in T1051. Waiting for the combined branch and the two Linux results.
+- 2026-12-23T21:46Z The two Files paths in 64db3c63f match the reviewed pair at f87519ac4 after the T1051 writer. The completed combined checks are still needed.

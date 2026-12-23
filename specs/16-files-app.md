@@ -50,7 +50,9 @@ If Files crashes with two dialogs open, both callers must receive an error and t
 
 **Desktop trial (T935, T948).** The first version accepts filters, opens one or more files from a single folder and saves one file. Folder access is still open. When another app suggests a Save location, show the full destination before confirmation.
 
-The desktop can ask which dialogs are waiting for a person. Count each from its own first frame, pause that status during confirmation and restore it if the person can choose again. Allow as long as the person needs. If Files quits with a dialog open, the caller gets a failure.
+The desktop can ask which dialogs are waiting for a person. In T1069, list each request as soon as it arrives. Count it as waiting from its own first frame until its dialog closes. Keep Cancel available throughout matching, reloading and checking the choice. A slow check can take longer than the desktop allows for work without a visible dialog.
+
+After the dialog closes, keep the request listed as no longer waiting until Files hands off the answer. Drop it immediately if its caller leaves. If Files quits with a dialog open, the caller gets a failure.
 
 Ignore confirmation for the first 500 ms after the dialog appears or regains keyboard focus without a press on it. Ignore a key held across that boundary. Cancellation stays available throughout. Kit T949 tracks the signals this needs.
 
