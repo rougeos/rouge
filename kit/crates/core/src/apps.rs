@@ -1149,7 +1149,7 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
         let (id, mut places) = (id.to_string(), places.clone());
         // Settings is the image's or none: an entry in a person's folder is never taken for it, and nothing
         // there can keep it from being found.
-        places.folders.retain(|f| f.is_image || link.is_none());
+        places.folders.retain(|f| f.of == Owner::Image || link.is_none());
         move || Apps::entries(&[], Some(&id), &places)
     };
     // Its name is not known, nor whether it is there.
