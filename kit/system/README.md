@@ -163,7 +163,8 @@ Unix socket of `net` and a runtime of one thread; the multi-threaded runtime, th
 processes and the rest are compiled in and never started. Measured: 2 threads at rest, the
 runtime's and the input's.
 
-The list of record. `tests/licences.py` fails when a crate of `Cargo.lock` is not here at its
+The list of record: the two tables headed `| Crate | Version | Licence |` below, and no other table
+of this file. `tests/licences.py` fails when a crate of `Cargo.lock` is not here at its
 version, when one here is not in the lock, or when a licence offers no MIT, Apache-2.0, ISC, BSD
 or Unicode choice. An update of the lock changes this list in the same commit, after the
 framework's coordinator has seen the new crates and their licences.
