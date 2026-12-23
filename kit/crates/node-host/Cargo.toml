@@ -32,6 +32,9 @@ hunspell = ["kit-backend-rune/hunspell"]
 web = ["dep:kit-web", "dep:kit-web-cef", "dep:serde_json"]
 # Per-frame timings by stage, for measurements (crates/backend-rune/Cargo.toml).
 frame-profile = ["kit-backend-rune/frame-profile"]
+# What the behaviour checks set that a shipped app must never read (crates/backend-rune/Cargo.toml):
+# the checks' build only, through build-addon.sh's KIT_ADDON_FEATURES.
+test-hooks = ["kit-backend-rune/test-hooks"]
 
 [build-dependencies]
 napi-build = "=2.7.0"

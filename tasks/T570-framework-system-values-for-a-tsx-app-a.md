@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:38Z
+updated: 2026-12-23T01:55Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -141,3 +141,37 @@ What the study did not measure is measured here: a real app with a window, x86_6
 - 2026-12-22T23:38Z checked: A check: 0 wakeups in 10 s at rest in the app and in the helper, on both architectures; an app that asks for nothing starts no process and loads nothing
 - 2026-12-22T23:38Z checked: The sound family: the default output's volume and mute read, followed when set elsewhere, and set, with a refusal shown in the service's words
 - 2026-12-22T23:38Z checked: changes.md has it as New, and the apps coordinator is told
+- 2026-12-22T23:43Z The sound part landed on main as 32af5281 (coordinator). From the coordinator's reading, three changes first, on branch kit/t570-bar before the bar uses the family (f5248680, [skip ci]):
+  - The tool's run is bounded: a wpctl that does not end within 2 s is ended and its write answered unavailable, 'the session manager's tool did not answer in 2 s'; the next write goes on. The loop waits on its channel with the bound as its timeout: nothing is polled.
+  - The model keeps only what the source reads: the default metadata's one entry, and of each node its three names, its loudest gain and its mute. At most 256 nodes; past the cap, a default output that was not kept is unknown, not absent.
+  - The comment at tool() says why KIT_SYSTEM_TOOLS stays in the shipped helper.
+  - New checks: a tool that does not answer; a flood of 400 clients of 100 KB and 300 nodes (memory, the cap); unit cases for what is kept and for the cap.
+  - The real check now times wpctl (20 runs) and runs a server of 17 outputs and inputs, to measure the helper at rest there.
+  - Remote job 20261222-234342-371c.
+- 2026-12-23T00:04Z Waiting for a remote slot since 23:52 (job 20261222-235239-dea2, first in the line for 10 minutes). Meanwhile, from the coordinator's #3332, in the same follow-up on kit/t570-bar (4f6f6bb4, [skip ci]):
+  - The README and main.rs show the first line as the helper prints it, keys sorted: {"family":"power","protocol":1}.
+  - The package's last fallback is made right: kit/system's build found from the package's own place in a checkout (as the React package finds the native module), no longer from the native module's folder, which named a path that exists nowhere on the image. A test checks the three places and that the last is the helper's workspace.
+  - KIT_SYSTEM_HELPER and KIT_SYSTEM_TOOLS are listed in kit/docs/environment.md.
+  - An unavailable write now carries the helper's words when it has some ('did not answer in 2 s'), with a package test.
+- 2026-12-23T00:17Z A one-minute typecheck job (20261223-000601-3c12) has waited for a remote slot for 12 minutes, first in the line.
+- 2026-12-23T00:23Z From the coordinator's #3340: the loop now owns each tool's process (the reader thread only reads its error output), and ends and reaps it past the bound whatever it has closed. sound.py checks both a hung tool and one that closed its output first: no such process left afterwards, not even a zombie. Pushed as a3508a84 [skip ci]; check job 20261223-002323-6780 on the remote.
+- 2026-12-23T00:29Z Check job 20261223-002323-6780 at a3508a84, on the remote:
+  - 19 unit tests pass, and the build has no warnings.
+  - sound.py passes 28 of 28, three times at 2 CPUs. Both hung tools, the one that closed its output too, are answered unavailable at 2.0 s, the next write is done, and no process is left behind.
+  - sound-real passes 13 of 13.
+  - Run 51208365367 started on the coordinator's word (x86_64 after arm64).
+- 2026-12-23T00:48Z The coordinator, 2026-12-23: the follow-up's hosted run 51208365367 (a3508a84) failed in unit-pictures on arm64; read by the coordinator.
+  - The licences check read the README's new cost table as rows of the crates' table. The table moves and the check reads only the table it means.
+  - The line 'an app watching nothing has 0 wakeups' counted 2, both from the JavaScript engine's own threads (its delayed-task scheduler and one worker) in an app that started no helper. It passed on main two hours before. The agent measures how often on main before any change to the line; no bound is loosened on a guess.
+- 2026-12-23T00:49Z Run 51208365367 on a3508a84 failed in unit-pictures (arm64), as the coordinator read:
+  - The licences check read the README's new cost table as crates. It now reads only the tables headed | Crate | Version | Licence |, and checks its own reading on a sample that has other tables of the same shape (6aa277b0, [skip ci]).
+  - power.a-resting-app-has-0-wakeups: 2 wakeups in the app watching nothing, from Node's DelayedTaskScheduler and one V8Worker. The app started no helper.
+  - Remote job 20261223-004949-29fa runs that line 20 times on this head and 20 times on main's package and check, at 2 CPUs, with the threads that woke.
+- 2026-12-23T01:04Z The resting app's two wakeups were the JavaScript engine's, not the branch's:
+  - 40 rounds of power.py at 2 CPUs on the build machine (20 on this head, 20 on main's package and check, alternating) all passed with 0 wakeups.
+  - The run's two wakeups were DelayedTaskScheduler and node-V8Worker, 5.2 s after the app's ready line, with its main thread still.
+  - Cure, with the argument in the commit (2bff2271, [skip ci]): a resting app is judged on its own threads, and the engine's two are printed beside the count, held to at most 4. Check job 20261223-010443-e222.
+- 2026-12-23T01:13Z Run 51216044846 started on 2bff2271 (x86_64 after arm64). The coordinator has been told the evidence and the cure.
+- 2026-12-23T01:55Z The coordinator, 2026-12-23: the sound follow-up landed on main as ed7230fc (one signed commit, 14 files).
+  - Read by the coordinator: hosted run 51216044846 on 2bff2271, both architectures. arm64: 0 FAIL in every part (unit-pictures 897 PASS). x86_64: 0 FAIL in every part but behaviour-2, where one check outside this branch stopped at its start (the held drag's test input pipe, broken as the check wrote to it; the branch changes only the helper, its package and their tests). Landed on that reading; the pipe fault is its own task.
+  - The diff read: the tool's run bounded at 2 s with the loop owning and reaping its process; the model keeping the default metadata and three names, a gain and a mute a node, at most 256 nodes; the licences check reading by the tables' header; the wakeup check judging an app's own threads, the engine's two told and held to 4.

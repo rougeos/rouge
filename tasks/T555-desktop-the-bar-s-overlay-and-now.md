@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:18Z
+updated: 2026-12-23T01:55Z
 ---
 
 ## Goal
@@ -184,3 +184,6 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-22T22:18Z The bar's framework half is on main as 91b544f6, from run 51176018916 read by the coordinator: both architectures green, no failure; the pill is drawn (1.9 s after the key on the hosted runner) and its on-time line is KNOWN there with T577.
   - One correction to that commit's message, which cannot be rewritten: its last clause is wrong. What landed is a piece's takesSystemKeys declaration, not anything about app ids; changes.md has it right.
   - The merge with main's reconciler was clean but no run had seen it: a kit run and a desktop run on main are started for the day's landings.
+- 2026-12-22T23:58Z The coordinator, 2026-12-22T23:58Z: nobody is at work on this task now, by the coordinator's word. Its bar half is on main. Step 2, the bar's volume, waits for three follow-ups to the sound family that the system-values agent lands first (T570: a bound on the volume tool's run, a smaller model, a comment), since the bar would be its first user. Its agent spent the evening on T573, closed with a measurement, and holds nothing until the brief for step 2.
+- 2026-12-23T01:38Z The coordinator, 2026-12-23T01:38Z: quiet by design, not stuck. Step 2 (the bar's volume overlay) is briefed and its agent waits for the sound source's follow-up to be on main, since it starts from main. That follow-up's first hosted run failed on two things outside the sound code (a check that misread a new table, and the engine's own threads counted as wakeups); both are fixed and its second run is green on arm64 and on its x86_64 half now. The agent starts when I say it has landed.
+- 2026-12-23T01:55Z Step 2 started (the bar's volume overlay), as the coordinator briefed: branch kit/t555-bar-volume from main at ed7230fc.

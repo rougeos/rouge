@@ -259,22 +259,42 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
 }
 
 /// Main thread, before the app's code runs (docs/app-structure.md, "Launches"): `paths`, this
-/// start's own open (made absolute by the launcher; none: activate); `windowless`, a start with no
-/// launch of its own; `is_single`, the app is its id's one process (not a second instance for
-/// tests, nor macOS yet). Answers "first" (go on), "forwarded" (the running app has the launch:
-/// exit 0), "yielded" (the app's own unit found its name held by another process, said in one
-/// line: exit 0, T579), or throws with the reason (exit non-zero, nothing sent).
+/// start's own open (made absolute by the launcher, nothing folded; none: activate);
+/// `windowless`, a start with no launch of its own; `is_single`, the app is its id's one process
+/// (not a second instance for tests, nor macOS yet). Answers "first" (go on), "forwarded" (the
+/// running app has the launch: exit 0), "yielded" (the app's own unit found its name held by
+/// another process, said in one line: exit 0, T579), or throws with the reason (exit non-zero,
+/// nothing sent).
+/// An open is checked against what the app declares it opens (`KIT_OPENS`, kit_core::opens)
+/// first, by the rules an open on the bus is checked by: one refused starts nothing and sends
+/// nothing (T558). `from_bus`: started by the session's bus for a call it holds (`--from-bus`):
+/// the call is the launch, and "answered" (exit 0, nothing shown) when it was refused.
 #[napi]
-pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, is_single: bool) -> Result<String> {
+pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, is_single: bool, from_bus: Option<bool>) -> Result<String> {
+    if from_bus == Some(true) {
+        if !paths.is_empty() {
+            return Err(Error::from_reason("--from-bus takes its launch from the bus's call, not from --open"));
+        }
+        let otherwise = (!windowless).then_some(kit_core::launch::Launch::Activate);
+        return answer(backend().claim(id.as_deref(), kit_core::backend::Start::FromBus { otherwise }, is_single));
+    }
     let own = match (windowless, paths.is_empty()) {
         (true, true) => None,
         (true, false) => return Err(Error::from_reason("--open names what to show, and --windowless shows nothing")),
         (false, true) => Some(kit_core::launch::Launch::Activate),
-        (false, false) => Some(kit_core::launch::check_own_open(&paths).map_err(|r| Error::from_reason(format!("--open: {}", r.message())))?),
+        (false, false) => {
+            let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("--open: {}", r.message()));
+            Some(kit_core::opens::Opens::from_env().check_own(&paths).map_err(refused)?)
+        }
     };
-    match backend().claim(id.as_deref(), own, is_single) {
+    answer(backend().claim(id.as_deref(), kit_core::backend::Start::Own(own), is_single))
+}
+
+fn answer(claim: kit_core::backend::Claim) -> Result<String> {
+    match claim {
         kit_core::backend::Claim::First => Ok("first".into()),
         kit_core::backend::Claim::Forwarded => Ok("forwarded".into()),
+        kit_core::backend::Claim::Answered => Ok("answered".into()),
         kit_core::backend::Claim::Yielded(why) => {
             eprintln!("kit-react start: {why}");
             Ok("yielded".into())

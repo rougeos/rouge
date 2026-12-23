@@ -2,6 +2,7 @@
 # Builds the Node-API module (release, the renderer's own profile) and copies it to
 # target/addon/kit_node_host.node, where the React package looks for it (or set KIT_ADDON).
 #   crates/node-host/build-addon.sh [check]
+# KIT_ADDON_FEATURES names cargo features to add (the behaviour checks' build: test-hooks).
 # Builds against the renderer pinned in kit/Cargo.toml (our fork; see patches/rune/README.md).
 set -euo pipefail
 kit=$(cd "$(dirname "$0")/../.." && pwd)
@@ -18,10 +19,10 @@ if [ -z "${KIT_ADDON_LOCKED:-}" ] && [ "${1:-}" != check ]; then
   if command -v lockf >/dev/null; then exec lockf -k "$target/.addon.lock" "$kit/crates/node-host/build-addon.sh" "$@"; fi
 fi
 if [ "${1:-}" = check ]; then
-  cargo check --release -p kit-node-host
+  cargo check --release -p kit-node-host ${KIT_ADDON_FEATURES:+--features "$KIT_ADDON_FEATURES"}
   exit
 fi
-cargo build --release -p kit-node-host
+cargo build --release -p kit-node-host ${KIT_ADDON_FEATURES:+--features "$KIT_ADDON_FEATURES"}
 out=${KIT_ADDON:-$target/addon/kit_node_host.node}
 mkdir -p "$(dirname "$out")"
 case "$(uname -s)" in

@@ -100,6 +100,38 @@ export class FolderCache {
     }
   }
 
+  // Kit supplies decoded absolute paths. Never resolve away a parent step,
+  // decode a display label, or accept an internal byte key from a caller.
+  // Abort on cancellation or once the real listing subscription takes over.
+  async prepareRequest(paths: readonly string[], signal: AbortSignal): Promise<string | undefined> {
+    if (this.closed || signal.aborted || paths.length !== 1) {
+      return undefined;
+    }
+    const [target] = paths;
+    if ((target !== this.home && !target.startsWith(this.home + "/"))
+      || target.includes("\0") || Buffer.from(target).toString() !== target) {
+      return undefined;
+    }
+    const parts = target.slice(this.home.length).split("/");
+    if (parts.includes("..")) {
+      return undefined;
+    }
+    const path = parts.filter(part => part && part !== ".").join("/");
+    const release = this.subscribe(path, () => {});
+    signal.addEventListener("abort", release, { once: true });
+    await this.prepareForOpen(path);
+    if (signal.aborted) {
+      return undefined;
+    }
+    const snapshot = this.get(path);
+    if (!snapshot || snapshot.error) {
+      signal.removeEventListener("abort", release);
+      release();
+      return undefined;
+    }
+    return path;
+  }
+
   close(): void {
     this.closed = true;
     this.folders.forEach((folder, path) => this.drop(path, folder));

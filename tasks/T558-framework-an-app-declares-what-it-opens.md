@@ -1,11 +1,11 @@
 ---
 id: T558
 title: Framework: an app declares what it opens; an open launch for anything else is refused
-status: in-progress
+status: done
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:31Z
+updated: 2026-12-23T00:21Z
 ---
 
 ## Goal
@@ -21,8 +21,8 @@ Two parts, the first small:
 
 ## Done when
 
-- [ ] The declaration and the refusal, with checks: an app that declares nothing refuses an open launch with a named error and is not started; one that declares folders takes a folder and refuses a file
-- [ ] kit/docs/changes.md says it, and the apps coordinator is told
+- [x] The declaration and the refusal, with checks: an app that declares nothing refuses an open launch with a named error and is not started; one that declares folders takes a folder and refuses a file
+- [x] kit/docs/changes.md says it, and the apps coordinator is told
 - [x] A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
 
 ## Log
@@ -206,3 +206,27 @@ Two parts, the first small:
 - 2026-12-22T23:31Z The coordinator's point (#3301): a call read the gate before came(), so one call could be judged after a start's end was decided. Fixed in eb94b8bef: came() first, the gate read after it, under the lock first_call decides with (the argument is in the comment). opens.md names the running app's closing window as a limit (T584).
   - Job 20261222-232833-f7b7 (still queued at 48cbda52c) stopped by me; job 20261222-233141-85ae at eb94b8bef replaces it.
   - eb94b8bef was pushed without [skip ci], so its push started workflow run 51198287670 (arm64, the macOS build, and x86_64 after arm64 because build-addon.sh changed).
+- 2026-12-22T23:39Z Head 5f274e7e7 pushed: main merged twice (T533's ids, then sound at 32af5281), Files' reopen.py wants the refusal alone (the apps coordinator's ask).
+  - Hosted run 51199725032 (push; arm64, macOS, x86_64 after arm64); run 51198287670 at eb94b8bef cancelled by the push, as the coordinator asked.
+  - Jobs 20261222-233141-85ae (queued, stale) stopped; job 20261222-233849-d2c8 runs the merged head.
+- 2026-12-22T23:50Z Remote job 20261222-233849-d2c8 on the merged head 5f274e7e7: passed.
+  - cargo check clean with and without test-hooks; kit-core 90/90; addon and typecheck OK; cli 41/41.
+  - launches 78 PASS / 0 FAIL in 45 s, all handoff.* and from-bus.* checks included.
+  - Hosted run 51199725032 on the same head is still running.
+- 2026-12-23T00:20Z Hosted run 51199725032 on 5f274e7e7 passed, every job, both architectures:
+  - arm64: build, debug check, compositor, behaviour-1 to 4, conformance, unit-pictures.
+  - macOS (arm64), 5m18s.
+  - x86_64 after arm64: build, behaviour-1 to 4, conformance, unit-pictures.
+  - Waiting for the coordinator's reading before I confirm the revision to the apps side.
+- 2026-12-23T00:21Z checked: The declaration and the refusal, with checks: an app that declares nothing refuses an open launch with a named error and is not started; one that declares folders takes a folder and refuses a file
+- 2026-12-23T00:21Z checked: kit/docs/changes.md says it, and the apps coordinator is told
+- 2026-12-23T00:21Z done
+
+## Result
+
+Landed on main as a26397bb (one signed commit, 32 files; the landed files are byte for byte the branch's at 5f274e7e7).
+An app declares what it opens (kit.opens), and a launch for anything else is refused with a named error before the app's code runs. A start made by the bus for a launch serves the app's name with none of the app's code until a launch is taken; when every call was refused it stays 60 s for a valid one, then ends as a closing.
+Read by the coordinator: hosted run 51199725032, green on both architectures and macOS, no failure; the 32 opens and start-by-the-bus lines on each, among them refused-then-taken, quiet-end, across-the-quiet-end, ending-retried, stop-at-the-gate and panic-in-call. And the serving file whole, then each round's diff.
+Two outside readings. The second found faults the coordinator's own reading had passed, fixed in this revision: the stop signal caught before the gate shuts; a guard on the serving thread's every way out; every call from the gate on answered Ending with nothing judged (the coordinator's earlier ruling, refused as refused during the ending, was reversed for it); a bounded last wait; the quiet time no shorter than the unit's start-limit interval. The coordinator added one from reading that round: the gate is read after a call is noted, under the lock the end is decided under, so no call is judged once a start's end is decided.
+What it does not do, written in the design's limits and taken up in T584: a caller's read with no time limit, one rate for all callers, an open judged on the serving thread, a start with no window that meets a stub, and a message that is no launch starting the app with its window.
+The apps' and the base system's coordinators are told; Files declares folders with the apps side's handler (T557).

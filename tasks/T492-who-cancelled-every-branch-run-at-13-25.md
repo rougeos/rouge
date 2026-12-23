@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:36Z
+updated: 2026-12-22T23:59Z
 ---
 
 ## Goal
@@ -89,3 +89,9 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
   - From 19:00Z on, almost nothing has waited (at most 5 jobs, once, at 20:10Z with 33 running): we have not asked for more than 33 at once since, so the limit now is 33 or more and cannot be read from our side.
   - If the rise went on at the same rate it would be near 60 now; that is an extrapolation, not a measurement. The number on the account's page is the only direct reading.
   - A correction: the 18:30Z entry above said 19 jobs at once; the fuller count gives 34 then.
+- 2026-12-22T23:47Z Compositor run on main, 51199689024 at 32af5281 (the day's landings through sound), read by the coordinator: parts 1 to 4 with 711, 706, 451 and 645 passes, the touchpad 30, no failure, no traceback. One line not judged, the frame time under six windows (the runner waited 14% of the time).
+- 2026-12-22T23:59Z The run on main owed for the evening's landings: kit run 51199684448 at 32af5281 (the unit fix T579, the compositor check's cleanup T578, the id move T533 and sound T570, merged), read by the coordinator.
+  - Every job green on both architectures and macOS, no failure: conformance 252, unit-pictures 891, behaviour 416, 497 (329 on x86_64, with the 26 lines not judged by design), 596 and 457.
+  - The handover lines (10) and the sound lines (44) are in it on both architectures, and no old id appears in any log.
+  - The first pill's on-time line (T577) was fixed on arm64 and known on x86_64 this time, the reverse of the last run: on software rendering it goes either way with the runner, as logged there.
+  - Landed since and docs only: the plan and the bar's README (3728e4d4, 78966be5).

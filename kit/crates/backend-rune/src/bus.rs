@@ -19,9 +19,12 @@
 //!   caller's, the rate, the body's size, then the arguments, the platform data last. A refusal
 //!   is answered as an error named by the refusal. An accepted call becomes a launch event
 //!   ([`crate::launches::deliver`]).
-//! - [`release`]: at the start of `closing`, the name is let go (waited for, briefly), and every
-//!   call from then on is answered `com.rougeos.Launch.Ending`, so that a start that sent it asks
-//!   for the name again and becomes the app.
+//! - [`release`]: at the start of `closing` (and at the end of a start by the bus whose calls were
+//!   all refused, [`first_call`]) the gate shuts: every call from then on is answered
+//!   `com.rougeos.Launch.Ending` at the top of the handler, with nothing of it read or judged, or
+//!   is left unread when the connection closes (the bus then answers its caller `NoReply`). Then
+//!   the name is let go, and what the bus had already routed here is read for at most
+//!   DRAIN_WITHIN. Our launcher sends a launch answered `Ending` again, to the next process.
 //!
 //! What is read before a call can be refused: the bus library reads a whole message into memory
 //! before it is dispatched, up to its own bound (128 MiB, the protocol's), and has no setting to
@@ -32,12 +35,13 @@
 use std::ffi::CString;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use kit_core::backend::Claim;
 use kit_core::launch::{self, Action, AfterCall, Caller, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, Verdicts};
+use kit_core::opens::{Judge, Opens};
 use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, Value, VarDict, Wakeup, fdo, poll_until};
 
 /// How long connecting and asking for the name may take before the app starts without them.
@@ -45,6 +49,9 @@ const SETUP_WITHIN: Duration = Duration::from_secs(2);
 /// How long a forwarded launch may wait for the owner's answer: past it, the owner is taken to
 /// hang, and the start says so with the app's id (section 7 of the proposal).
 const FORWARD_WITHIN: Duration = Duration::from_secs(2);
+/// The same for an open, which the owner judges for up to JUDGE_WITHIN (its paths read on a disk
+/// that spins up): the owner's answer, not a time-out, says what became of it.
+const FORWARD_OPEN_WITHIN: Duration = Duration::from_secs(kit_core::opens::JUDGE_WITHIN.as_secs() + FORWARD_WITHIN.as_secs());
 /// How long a credentials question may take: the bus answers it from what it holds.
 const CREDENTIALS_WITHIN: Duration = Duration::from_millis(200);
 /// How long a start keeps asking for the name while its owner ends (closing's bound is 200 ms).
@@ -53,15 +60,81 @@ const HANDOVER_WITHIN: Duration = Duration::from_secs(1);
 const UNIT_WITHIN: Duration = Duration::from_secs(10);
 /// How long `closing` waits for the name to be let go.
 const RELEASE_WITHIN: Duration = Duration::from_millis(50);
+/// How long a start by the bus (`--from-bus`) waits for its first call once it owns its name,
+/// before it acts as a start with none (a start of its unit by hand). Set from T558's measurement
+/// (docs/proposals/opens.md, "An app the bus starts"; remote run 20261222-204545-9b2e, the
+/// workflow's container), the latest a call came after the name was owned: 0.31 ms of 100 starts
+/// by the bus on 2 processors, 0.62 ms of 100 on 4, 6.99 ms of 50 on 2 kept busy, and 26.6 ms of
+/// 50 through the 20 ms polling a unit's start goes through. About ten times the worst of them: a
+/// start by hand waits this long before it acts as one, with no window yet to look at. Once a
+/// call has come, no timer decides: only that call's outcome. The bounds inside it: the bus's
+/// credentials, CREDENTIALS_WITHIN; the judging of an open, JUDGE_WITHIN; but the read of whether
+/// the caller is sandboxed (`has_flatpak_info`, a look under its own root) has none today, so a
+/// caller whose root does not answer holds the call, and with it this wait.
+const FIRST_CALL_WITHIN: Duration = Duration::from_millis(250);
+/// How long a start by the bus whose calls were all refused stays, serving its name with none of
+/// the app's code run, after the last of them: a call taken meanwhile is its first launch; with
+/// none, it ends. It is no less than the unit's whole start-limit interval
+/// (StartLimitIntervalSec=60 for a kept app, service-files.mjs; systemd's default 10 s for the
+/// others; a test there reads both numbers), so refused calls cannot spend the start limit: a
+/// start they cause outlives the interval it began in, and while it lives a valid call goes to
+/// it. A valid call's start after it therefore finds no start in its interval but its own, even
+/// for a kept app that had two starts of its own in the minute before the refused one.
+const QUIET_FOR: Duration = Duration::from_secs(60);
+
+/// How long a start by the bus whose calls were all refused waits, once its end is decided, for
+/// its serving thread to have let the name go, read what was routed and ended (RELEASE_WITHIN and
+/// DRAIN_WITHIN, and room): past it the start ends all the same, status 0, said in one line. Well
+/// inside the unit's stop time (TimeoutStopSec=5, service-files.mjs).
+const ENDED_WITHIN: Duration = Duration::from_secs(1);
+
+/// In the behaviour checks' build only (the `test-hooks` feature), KIT_HOLD_BEFORE_RELEASE_MS: how
+/// long the serving thread waits, reading nothing, between the gate shutting and the name being
+/// let go, so that a check can send a call into that window (launches.py,
+/// `from-bus.ending-retried`). Zero otherwise.
+fn hold() -> Duration {
+    #[cfg(feature = "test-hooks")]
+    if let Some(ms) = std::env::var("KIT_HOLD_BEFORE_RELEASE_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+        return Duration::from_millis(ms);
+    }
+    Duration::ZERO
+}
+
+/// The hold, said in one trace line as it begins.
+fn hold_before_release() {
+    let hold = hold();
+    if !hold.is_zero() {
+        eprintln!(r#"{{"event":"trace-launch","what":"hold","ms":{}}}"#, hold.as_millis());
+        std::thread::sleep(hold);
+    }
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_PANIC_IN_CALL, a call of the application
+/// interface panics, so that a check sees the serving thread's every way out end the start.
+fn panic_in_call() {
+    #[cfg(feature = "test-hooks")]
+    if std::env::var_os("KIT_TEST_PANIC_IN_CALL").is_some() {
+        panic!("a panic the checks asked for (KIT_TEST_PANIC_IN_CALL)");
+    }
+}
+
+/// QUIET_FOR, or in the behaviour checks' build (the `test-hooks` feature) KIT_QUIET_FOR_MS.
+fn quiet_for() -> Duration {
+    #[cfg(feature = "test-hooks")]
+    if let Some(ms) = std::env::var("KIT_QUIET_FOR_MS").ok().and_then(|v| v.parse().ok()) {
+        return Duration::from_millis(ms);
+    }
+    QUIET_FOR
+}
 /// Once the name is let go, the calls the bus had already routed to the process are read and
 /// answered until the socket has been quiet this long; then it is read no more, and closed.
 const DRAIN_QUIET: Duration = Duration::from_millis(20);
 /// The most the reading after the release goes on, quiet or not: past it, what is on the socket is
 /// left unread (a local process calling the connection's own name in a loop could keep it from
-/// ever being quiet). The drain runs on this thread beside the closing's handlers, from the
-/// release on, which is the closing's first act; it is over well inside CLOSING_BOUND (200 ms,
-/// kit_core::backend), so that what the bus had routed before the release is answered whatever
-/// the handlers take, and the drain never holds the process past the closing's own end.
+/// ever being quiet). Each call it reads is answered `Ending` at once, nothing of it judged (the
+/// gate is shut), so the bound holds: the drain runs on this thread beside the closing's
+/// handlers, from the release on, which is the closing's first act, and is over well inside
+/// CLOSING_BOUND (200 ms, kit_core::backend).
 const DRAIN_WITHIN: Duration = Duration::from_millis(100);
 /// How often a start through the unit asks the user manager again to start it, while nobody
 /// holds the name (the unit may have been ending when it was first asked).
@@ -90,6 +163,90 @@ struct Shared {
     wakeup: Wakeup,
     /// Set by the serving thread once the name is let go (or its connection gone).
     released: (Mutex<bool>, Condvar),
+    /// For a start by the bus: what became of its first call.
+    first: (Mutex<First>, Condvar),
+    /// The serving thread has ended (its connection gone).
+    gone: AtomicBool,
+    /// Calls refused while a start by the bus waited for its first launch.
+    refused: AtomicUsize,
+}
+
+/// The first launch of a start by the bus (`--from-bus`), as the serving thread sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum First {
+    /// No call has come.
+    Waiting,
+    /// A call has come and is being judged: only its outcome decides.
+    Came,
+    /// One was taken: its launch is the app's first.
+    Taken,
+    /// Every call so far was refused, the last at this instant.
+    Refused(Instant),
+    /// The start went on without one: later calls are ordinary.
+    Over,
+}
+
+impl Shared {
+    /// Notes that a call has come, if the start waits for its first launch: until its outcome
+    /// is noted ([`Outcome`]), nothing else decides. `first_call` is woken, so that the trace's
+    /// `came_ms` is when it came.
+    fn came(&self) -> bool {
+        let (lock, cv) = &self.first;
+        let mut first = lock.lock().unwrap();
+        if matches!(*first, First::Waiting | First::Refused(_)) {
+            *first = First::Came;
+            cv.notify_all();
+            return true;
+        }
+        false
+    }
+
+    /// Notes the outcome of the call that `came`.
+    fn decided(&self, is_taken: bool) {
+        let (lock, cv) = &self.first;
+        let mut first = lock.lock().unwrap();
+        if *first == First::Came {
+            *first = if is_taken { First::Taken } else { First::Refused(Instant::now()) };
+            if !is_taken {
+                self.refused.fetch_add(1, Ordering::AcqRel);
+            }
+            cv.notify_all();
+        }
+    }
+
+    /// Wakes `first_call` when the serving thread ends.
+    fn set_gone(&self) {
+        self.gone.store(true, Ordering::Release);
+        drop(self.first.0.lock().unwrap());
+        self.first.1.notify_all();
+    }
+}
+
+/// The outcome of a call that came while the start waited for its first launch: refused on every
+/// way out of the handler but a launch given to the app (an error, a body that does not decode,
+/// `Ending`, a panic), so that no timer is needed to end the wait. The bus library catches no
+/// panic (rune-dbus, server.rs, `dispatch_method_call`): one unwinds the serving thread, whose
+/// guard ([`Ended`]) then marks it gone, which ends the wait too.
+struct Outcome<'a> {
+    shared: &'a Shared,
+    is_first: bool,
+}
+
+impl Outcome<'_> {
+    fn taken(mut self) {
+        if self.is_first {
+            self.shared.decided(true);
+        }
+        self.is_first = false;
+    }
+}
+
+impl Drop for Outcome<'_> {
+    fn drop(&mut self) {
+        if self.is_first {
+            self.shared.decided(false);
+        }
+    }
 }
 
 static SERVING: Mutex<Option<Arc<Shared>>> = Mutex::new(None);
@@ -98,7 +255,13 @@ static SERVING: Mutex<Option<Arc<Shared>>> = Mutex::new(None);
 /// start's launch; None for a start with none) to the process that already owns it. No session
 /// bus, or an id that makes no object path: this process is the first, and owns nothing (said in
 /// one line).
-pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>) -> Claim {
+///
+/// `from_bus`: started by the bus for a call it holds (`--from-bus`; T558, docs/proposals/
+/// opens.md, option C), with what to do when no call comes (an activate, or nothing for a start
+/// with no window): once it owns its name, the start waits for its first call, with no window
+/// and none of the app's code run. Taken, the call is the app's first launch; refused, it is
+/// answered and the start ends (`Claim::Answered`).
+pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens, from_bus: Option<Option<Launch>>) -> Claim {
     let Some(path) = object_path(id) else {
         eprintln!("kit: {} is not a bus name: this process owns nothing on the session bus", launch::printable(id));
         return Claim::First;
@@ -136,17 +299,33 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>) -> Cla
         eprintln!("kit: {id} cannot serve its name (no wakeup descriptor): it owns no name on the session bus");
         return Claim::First;
     };
-    let shared = Arc::new(Shared { serving: AtomicBool::new(false), ending: Mutex::new(false), wakeup, released: (Mutex::new(false), Condvar::new()) });
+    let first = if from_bus.is_some() { First::Waiting } else { First::Over };
+    let shared = Arc::new(Shared {
+        serving: AtomicBool::new(false),
+        ending: Mutex::new(false),
+        wakeup,
+        released: (Mutex::new(false), Condvar::new()),
+        first: (Mutex::new(first), Condvar::new()),
+        gone: AtomicBool::new(false),
+        refused: AtomicUsize::new(0),
+    });
     // Served before the name is asked for, so that a call that comes with the name finds it (the
     // bus may hand it over while the name is being asked for). Until the name is owned, only a
     // call sent to the name is taken: one sent to this start's unique name gets `Ending`.
-    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, credentials));
+    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, Judge::new(opens), credentials));
 
     let deadline = Instant::now() + HANDOVER_WITHIN;
     let mut is_last = false;
     loop {
         match conn.request_name(id, fdo::REQUEST_NAME_DO_NOT_QUEUE, SETUP_WITHIN) {
-            Ok(fdo::REQUEST_NAME_REPLY_PRIMARY_OWNER) => return serve(conn, id.to_string(), shared),
+            Ok(fdo::REQUEST_NAME_REPLY_PRIMARY_OWNER) => {
+                let owned_at = Instant::now();
+                let claim = serve(conn, id.to_string(), Arc::clone(&shared));
+                return match from_bus {
+                    Some(otherwise) if claim == Claim::First && shared.serving.load(Ordering::Acquire) => first_call(&shared, owned_at, otherwise),
+                    _ => claim,
+                };
+            }
             Ok(fdo::REQUEST_NAME_REPLY_EXISTS) => match forward(&conn, id, own, shipped, Route::Claim) {
                 Forward::Done(claim) => return claim,
                 Forward::OwnerGone if is_last => break,
@@ -181,12 +360,25 @@ fn no_process_fd(conn: &Connection) -> Option<String> {
     }
 }
 
+/// The serving thread's end, on every way out of it: the name counts as let go (the connection
+/// goes with the thread), and the thread as gone.
+struct Ended(Arc<Shared>);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        set_released(&self.0);
+        self.0.set_gone();
+    }
+}
+
 /// Pumps the connection on a thread of its own: what came with the name first, then as it comes.
 fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
     let ours = Arc::clone(&shared);
     let name = id.clone();
     shared.serving.store(true, Ordering::Release);
     let spawned = std::thread::Builder::new().name("kit-launches".into()).spawn(move || {
+        // First, so that it is dropped last, on every way out (a panic in a handler included).
+        let _ended = Ended(Arc::clone(&ours));
         let conn = conn;
         let mut is_released = false;
         // A call the bus held until the name was owned may have been read with its answer.
@@ -195,9 +387,10 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
             if !is_released && *ours.ending.lock().unwrap() {
                 // The name first: from its release on, the bus holds launches for the app's next
                 // process (its unit, Type=dbus, is stopped and started again behind it). Calls it
-                // had already routed here, read during the release and after it, are judged and
-                // answered: a refused one as refused, one that would be taken with `Ending`
-                // (Application::call), which our launcher sends again.
+                // had already routed here, read during the release (the bus library dispatches
+                // what it reads while it waits for an answer) and after it, are answered `Ending`
+                // with nothing of them judged (Application::call), which our launcher sends again.
+                hold_before_release();
                 conn.release_name(&name, RELEASE_WITHIN).ok();
                 is_released = true;
                 set_released(&ours);
@@ -222,7 +415,6 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
             eprintln!("kit: {name}'s session bus connection ended: launches no longer reach it");
         }
         conn.close();
-        set_released(&ours);
     });
     match spawned {
         Ok(_) => {
@@ -238,10 +430,96 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
     }
 }
 
+/// A start by the bus waits for its first launch. A call taken is it. With no call within
+/// FIRST_CALL_WITHIN (a start by hand), `otherwise` is. Once a call has come only its outcome
+/// decides: a call refused is answered, and the start stays, serving its name with none of the
+/// app's code run, until QUIET_FOR has passed with no call; one taken meanwhile is its first
+/// launch, and with none it lets its name go and ends (`Claim::Answered`). With KIT_TRACE_LAUNCH,
+/// one line says when the first call came after the name was owned, and what became of the start.
+fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> Claim {
+    let quiet_for = quiet_for();
+    let (lock, cv) = &shared.first;
+    let first = lock.lock().unwrap();
+    let (mut first, _) = cv.wait_timeout_while(first, FIRST_CALL_WITHIN, |f| *f == First::Waiting && !shared.gone.load(Ordering::Acquire)).unwrap();
+    let came_ms = (*first != First::Waiting).then(|| owned_at.elapsed().as_secs_f64() * 1000.0);
+    let trace = |outcome: &str| {
+        if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+            let came = came_ms.map(|m| format!("{m:.2}")).unwrap_or_else(|| "null".into());
+            eprintln!(
+                r#"{{"event":"trace-launch","what":"first-call","came_ms":{came},"decided_ms":{:.2},"outcome":"{outcome}","refused":{},"quiet_ms":{}}}"#,
+                owned_at.elapsed().as_secs_f64() * 1000.0,
+                shared.refused.load(Ordering::Acquire),
+                quiet_for.as_millis()
+            );
+        }
+    };
+    if *first == First::Waiting {
+        *first = First::Over;
+        drop(first);
+        trace("Over");
+        if let Some(l) = otherwise {
+            crate::launches::deliver(l);
+        }
+        return Claim::First;
+    }
+    loop {
+        let is_gone = shared.gone.load(Ordering::Acquire);
+        match *first {
+            First::Taken => {
+                drop(first);
+                trace("Taken");
+                return Claim::First;
+            }
+            First::Came if !is_gone => first = cv.wait_while(first, |f| *f == First::Came && !shared.gone.load(Ordering::Acquire)).unwrap(),
+            First::Refused(at) if !is_gone && at.elapsed() < quiet_for => {
+                let rest = quiet_for.saturating_sub(at.elapsed());
+                first = cv.wait_timeout_while(first, rest, |f| *f == First::Refused(at) && !shared.gone.load(Ordering::Acquire)).unwrap().0;
+            }
+            _ => break,
+        }
+    }
+    // Quiet: the start ends as a closing does (T579), with none of the app's code run. The gate
+    // is shut while the outcome is still held, so that no call is taken from here on: every call
+    // from then on, one the bus had routed before the release included, is answered `Ending`
+    // with nothing of it judged (our launcher sends it again, to the next process). Then the name
+    // goes, what was routed is read (`drain`), and the start ends with status 0.
+    //
+    // The signals first: the manager's stop that follows the release is this ending, under way
+    // (closing.rs), so its handler is in place before anything can let the name go.
+    crate::closing::ending_unseen();
+    *shared.ending.lock().unwrap() = true;
+    drop(first);
+    shared.wakeup.wake();
+    let (lock, cv) = &shared.first;
+    let within = ENDED_WITHIN + hold();
+    let (held, waited) = cv.wait_timeout_while(lock.lock().unwrap(), within, |_| !shared.gone.load(Ordering::Acquire)).unwrap();
+    drop(held);
+    if waited.timed_out() {
+        eprintln!(
+            "kit: the start by the bus had not let its name go and read what was sent to it {} ms after its end was decided: it ends all the same",
+            within.as_millis()
+        );
+    }
+    trace("Refused");
+    Claim::Answered
+}
+
+/// Whether this process serves its name: a start by the bus that does not had no call to wait
+/// for (lib.rs, claim).
+pub(crate) fn serving() -> bool {
+    SERVING.lock().unwrap().is_some()
+}
+
 /// Reads and answers what is on the socket until it has been quiet for DRAIN_QUIET, for at most
 /// DRAIN_WITHIN in all.
 fn drain(conn: &Connection) {
     let until = rune_core::time::now() + DRAIN_WITHIN;
+    // What the library holds already, first. Today it holds no whole call (it reads a frame at a
+    // time, and dispatches the calls it reads while it waits for an answer, release_name's
+    // included), so this finds nothing; it keeps the drain right if that changes.
+    if conn.pump_incoming().is_err() {
+        return;
+    }
     loop {
         let now = rune_core::time::now();
         if now >= until {
@@ -328,7 +606,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         Launch::Activate => conn.call(Some(&owner), &path, Some(APPLICATION), "Activate", &(platform_data,), FORWARD_WITHIN),
         Launch::Open { paths } => {
             let uris: Vec<String> = paths.iter().map(|p| launch::file_uri(p)).collect();
-            conn.call(Some(&owner), &path, Some(APPLICATION), "Open", &(uris, platform_data), FORWARD_WITHIN)
+            conn.call(Some(&owner), &path, Some(APPLICATION), "Open", &(uris, platform_data), FORWARD_OPEN_WITHIN)
         }
         Launch::Action { name, input } => {
             let parameter: Vec<Value> = input.iter().map(|t| Value::Str(t.clone())).collect();
@@ -342,8 +620,16 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         _ => Some("org.freedesktop.DBus.Error.Disconnected"),
     };
     Forward::Done(Claim::Refused(match launch::after_call(name) {
-        AfterCall::Retry => return Forward::OwnerGone,
-        AfterCall::Unknown => format!("{id} was sent the launch and did not answer within {} s: it may have it; nothing is sent again", FORWARD_WITHIN.as_secs()),
+        AfterCall::Retry => {
+            if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+                eprintln!(r#"{{"event":"trace-launch","what":"retry","after":"{}"}}"#, launch::printable(name.unwrap_or("")));
+            }
+            return Forward::OwnerGone;
+        }
+        AfterCall::Unknown => {
+            let within = if matches!(own, Launch::Open { .. }) { FORWARD_OPEN_WITHIN } else { FORWARD_WITHIN };
+            format!("{id} was sent the launch and did not answer within {} s: it may have it; nothing is sent again", within.as_secs())
+        }
         AfterCall::Refused => format!("{id} refused the launch: {}", launch::printable(&e.to_string())),
     }))
 }
@@ -410,6 +696,9 @@ struct Application {
     id: String,
     shared: Arc<Shared>,
     actions: Vec<Action>,
+    /// What the app declares it opens: an open of anything else is refused here (T558), judged
+    /// within its bound.
+    judge: Judge,
     uid: u32,
     /// A connection of its own for credentials questions, asked while a call is handled; made
     /// again, at most once a second, when it fails.
@@ -424,11 +713,12 @@ struct Application {
 struct NotTaken(Refusal, String);
 
 impl Application {
-    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, credentials: Connection) -> Self {
+    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, judge: Judge, credentials: Connection) -> Self {
         Self {
             id: id.to_string(),
             shared,
             actions,
+            judge,
             uid: own_uid(),
             credentials: Mutex::new((Some(credentials), Instant::now())),
             rate: Mutex::new(Rate::default()),
@@ -439,10 +729,10 @@ impl Application {
     }
 
     /// The caller read through the second connection, or why it could not be. While that
-    /// connection is down, every call is `Transport` (refused, never remembered) without a
-    /// question, and the connection is made again at most once a second: a caller refused then
-    /// costs one question on each later call, until it is read. Asked in `closing` too: a call
-    /// the bus routed before the name went is judged, so that a refused one is answered as one.
+    /// connection is down, every call is `Transport` (refused, never remembered) with no question
+    /// sent to the bus, though each still counts against the questions' rate ([`Self::caller`]),
+    /// and the connection is made again at most once a second: a caller refused then costs one
+    /// question on each later call, until it is read. Never asked once the gate is shut.
     fn read(&self, unique: &str) -> Read {
         let mut held = self.credentials.lock().unwrap();
         if held.0.is_none() && held.1.elapsed() >= RECONNECT_EVERY {
@@ -483,20 +773,20 @@ impl Application {
         if let Some(skipped) = self.said.lock().unwrap().allow(&why, Instant::now()) {
             let from = if cgroup.is_empty() { launch::printable(unique) } else { format!("{} ({})", launch::printable(unique), launch::printable(cgroup)) };
             let more = if skipped > 0 { format!("; {skipped} more refused for this since the last line") } else { String::new() };
-            eprintln!("kit: a launch ({member}) from {from} was refused: {}{more}", why.message());
+            eprintln!("kit: a launch ({member}) from {from} was refused: {}{more}", why.logged());
         }
         MethodError::custom(why.name(), why.message())
     }
 
-    /// Whether a call is answered `Ending` before anything of it is read: the name is not known
-    /// to be owned yet and the call was not sent to it (the bus routes a call sent to the name
-    /// only to its owner).
+    /// Whether the name is not known to be owned yet and the call was not sent to it (the bus
+    /// routes a call sent to the name only to its owner).
     fn is_unowned(&self, ctx: &CallContext<'_>) -> bool {
         !self.shared.serving.load(Ordering::Acquire) && ctx.header.destination.as_deref() != Some(self.id.as_str())
     }
 
-    /// Whether a call that passed every check is answered `Ending` and not taken: `closing` has
-    /// begun (`is_ending`, read under the gate by the caller), or the name is not owned.
+    /// Whether a call is answered `Ending` and not taken: the gate is shut (`is_ending`, read
+    /// under it by the caller: at the top of the handler, before anything of the call is read,
+    /// and again where its launch would be given), or the name is not owned.
     fn is_closed(&self, is_ending: bool, ctx: &CallContext<'_>) -> bool {
         is_ending || self.is_unowned(ctx)
     }
@@ -519,23 +809,36 @@ impl Interface for Application {
         );
     }
 
-    fn expected_method_signature(&self, member: &str) -> Option<&'static str> {
-        match member {
-            "Activate" => Some("a{sv}"),
-            "Open" => Some("asa{sv}"),
-            "ActivateAction" => Some("sava{sv}"),
-            _ => None,
-        }
-    }
+    // No expected_method_signature: the object server would refuse a call of the wrong signature
+    // before `call` sees it, and a start by the bus must see every call of its interface to
+    // decide by it. `call` checks the signature itself, first.
 
     fn call(&self, ctx: &CallContext<'_>, member: &str, args: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
-        if !matches!(member, "Activate" | "Open" | "ActivateAction") {
-            return Err(MethodError::unknown_method(member));
-        }
-        // In `closing` a call is still judged (one the bus routed before the name went): refused,
-        // it is answered as refused; one that would be taken is answered `Ending` at the gate.
-        if self.is_unowned(ctx) {
+        // A start by the bus waiting for its first launch: from here on every way out but a
+        // launch given is a refusal, noted as one (a method the interface does not have too).
+        let outcome = Outcome { shared: &self.shared, is_first: self.shared.came() };
+        // Once the gate is shut (`closing`, or the end of a start by the bus), a call is answered
+        // `Ending` here, with nothing of it read or judged: no question to the bus, no look at
+        // the file system. It was given nothing; our launcher sends it again, and the next
+        // process judges it. Read after `came()`, never before: `first_call` decides a start's
+        // end and shuts the gate under the `first` lock that `came()` takes, so either `came()`
+        // took it first (the state is `Came`, and first_call does not decide while it is), or
+        // after (the gate was shut under that same hold, and this read sees it). So no call is
+        // judged once a start's end is decided.
+        let is_ending = *self.shared.ending.lock().unwrap();
+        if self.is_closed(is_ending, ctx) {
             return Err(ending());
+        }
+        panic_in_call();
+        let expected = match member {
+            "Activate" => "a{sv}",
+            "Open" => "asa{sv}",
+            "ActivateAction" => "sava{sv}",
+            _ => return Err(MethodError::unknown_method(member)),
+        };
+        let actual = ctx.header.signature.as_str();
+        if actual != expected {
+            return Err(MethodError::invalid_args(format!("signature mismatch: expected {expected:?}, got {}", launch::printable(actual))));
         }
         let unique = ctx.sender().unwrap_or("");
         // Who calls, before anything of the call is read; then its size, before it is decoded.
@@ -544,7 +847,12 @@ impl Interface for Application {
         launch::check_body(member, args.remaining()).map_err(refuse)?;
         let launch = match member {
             "Activate" => Launch::Activate,
-            "Open" => launch::check_open(&Vec::<String>::decode(args)?).map_err(refuse)?,
+            "Open" => {
+                // Path by path, each its name and then what it is, read from the file system
+                // (`stat`) on a thread of the judge's, within JUDGE_WITHIN: a path on a mount that
+                // does not answer is refused at the bound (docs/proposals/opens.md).
+                self.judge.check_uris(Vec::<String>::decode(args)?).map_err(refuse)?
+            }
             _ => {
                 // The name first, and the action found by it, before its parameter is decoded.
                 let name = String::decode(args)?;
@@ -575,6 +883,7 @@ impl Interface for Application {
         }
         crate::launches::deliver(launch);
         drop(gate);
+        outcome.taken();
         Ok(EncodedBody::empty())
     }
 }

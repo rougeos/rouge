@@ -1,0 +1,33 @@
+// The behaviour checks' hooks (the `test-hooks` cargo feature: KIT_QUIET_FOR_MS,
+// KIT_HOLD_BEFORE_RELEASE_MS, KIT_TEST_PANIC_IN_CALL, KIT_TEST_MIME_DIR)
+// are built into the checks' native module only, never into the image's (T558).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("the image's build of the native module does not name the checks' hooks", () => {
+  const element = read("../../../../os/elements/kit/node-host.bst");
+  const builds = element.split("\n").filter((l) => /cargo build\b.*-p kit-node-host/.test(l));
+  assert.equal(builds.length, 1, "one cargo build line of kit-node-host in os/elements/kit/node-host.bst");
+  assert.match(builds[0], /--no-default-features/);
+  assert.doesNotMatch(element, /test-hooks/);
+});
+
+test("no crate turns the hooks on by default", () => {
+  for (const crate of ["core", "backend-rune", "node-host"]) {
+    const manifest = read(`../../../crates/${crate}/Cargo.toml`);
+    const defaults = manifest.match(/^default = \[(.*)\]$/m)?.[1] ?? "";
+    assert.doesNotMatch(defaults, /test-hooks/, `${crate}'s default features`);
+    // Only another crate's hooks turn on a crate's hooks.
+    for (const line of manifest.split("\n").filter((l) => l.includes("test-hooks") && !l.startsWith("#"))) {
+      assert.match(line, /^test-hooks = \[("kit-[a-z-]+\/test-hooks")?\]$/, `${crate}: ${line}`);
+    }
+  }
+});
+
+test("the checks' build is the only place that asks for them", () => {
+  const suite = read("../../../tests/ci/suite.sh");
+  assert.match(suite, /KIT_ADDON_FEATURES=test-hooks crates\/node-host\/build-addon\.sh/);
+});

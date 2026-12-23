@@ -172,15 +172,15 @@ test("rapid hints bound concurrent reads and retention, close drops late results
 });
 
 test("oversized folders remain complete while visible and leave the idle cache", async t => {
-  const { cache } = await fixture(t);
+  const { root, cache } = await fixture(t);
   const item = { name: "item", isDirectory: () => false, isFile: () => true };
   interceptReads(t, () => Array(20_001).fill(item));
-  const release = cache.subscribe("", () => {});
-  await cache.preload("");
+  const pin = new AbortController();
+  assert.equal(await cache.prepareRequest([root], pin.signal), "");
   const home = cache.get("");
   assert.equal(home.entries.length, 20_001);
   const leave = cache.subscribe("", () => {});
-  release();
+  pin.abort();
   assert.equal(cache.get(""), home);
   leave();
   assert.equal(cache.get(""), undefined);
@@ -328,4 +328,74 @@ test("byte labels preserve readable spans and distinguish literal escapes", asyn
   assert.equal(rows[2].label, "\\xFF\\xFF");
   assert.equal(new Set(rows.map(row => row.label)).size, rows.length);
   assert.equal(new Set(rows.map(row => row.name)).size, rows.length);
+});
+
+test("a folder request accepts one existing Home folder and never follows a link", async t => {
+  const { root, cache } = await fixture(t);
+  const child = join(root, "drafts", ".hidden");
+  await mkdir(child, { recursive: true });
+  await writeFile(join(child, "note"), "");
+  await symlink("drafts", join(root, "alias"));
+  const request = async paths => {
+    const pin = new AbortController();
+    try {
+      return await cache.prepareRequest(paths, pin.signal);
+    } finally {
+      pin.abort();
+    }
+  };
+  assert.equal(await request([root]), "");
+  assert.equal(await request([root + "/"]), "");
+  assert.equal(await request([root + "//./drafts/.hidden/"]), "drafts/.hidden");
+  assert.equal(cache.get("drafts/.hidden").entries[0].name, "note");
+  for (const paths of [
+    [], [root, child], [child, child], [""], ["drafts"], [root + "-other"], [root + "/.."],
+    [child + "/.."], [root + "/alias/../drafts"], [root + "/alias"], [root + "/alias/.hidden"],
+    [child + "/note"], [child + "/missing"], [root + "/\0ff"], [root + "/\ud800"],
+  ]) {
+    assert.equal(await request(paths), undefined, JSON.stringify(paths));
+  }
+  // The warm entry must not authorize a later request through a new link.
+  native.renameSync(join(root, "drafts"), join(root, "moved"));
+  native.symlinkSync("moved", join(root, "drafts"));
+  assert.equal(await request([child]), undefined);
+});
+
+test("a late requested listing cannot replace a newer visit or survive quit", async t => {
+  const { root, cache } = await fixture(t);
+  await mkdir(join(root, "old"));
+  await writeFile(join(root, "old", "held"), "");
+  const gate = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  interceptReads(t, async items => {
+    if (items[0]?.name === "held") {
+      started.resolve();
+      await gate.promise;
+    }
+    return items;
+  });
+  const old = new AbortController();
+  const pending = cache.prepareRequest([join(root, "old")], old.signal);
+  try {
+    await started.promise;
+    old.abort();
+    const current = new AbortController();
+    assert.equal(await cache.prepareRequest([root], current.signal), "");
+    current.abort();
+  } finally {
+    gate.resolve();
+  }
+  assert.equal(await pending, undefined);
+  const last = cache.prepareRequest([root], new AbortController().signal);
+  cache.close();
+  assert.equal(await last, undefined);
+});
+
+test("an unreadable request is refused even when the directory exists", async t => {
+  const { root, cache } = await fixture(t);
+  await mkdir(join(root, "unreadable"));
+  interceptReads(t, () => { throw Object.assign(new Error(), { code: "EACCES" }); });
+  const pin = new AbortController();
+  assert.equal(await cache.prepareRequest([join(root, "unreadable")], pin.signal), undefined);
+  assert.equal(cache.get("unreadable").error, "EACCES");
 });

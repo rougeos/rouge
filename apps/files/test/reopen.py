@@ -88,13 +88,23 @@ def activate(root, windowless):
     marker = "first"
     (home / marker).touch()
     (home / "Z.txt").touch()
+    work = home / "Work"
+    child = work / "Child"
+    child.mkdir(parents=True)
+    (work / marker).touch()
+    (child / "nested").touch()
     bundle = str(APP / "dist/app.mjs")
     with patch.dict(os.environ, HOME=str(root)):
         os.environ.pop("KIT_NEW_INSTANCE", None)
         app = App(bundle=bundle, cwd=APP, size=None,
-                  args=["--windowless"] if windowless else [],
+                  args=["--windowless"] if windowless else ["--files", str(work)],
                   env={"KIT_WATCH_DRAWN": "files-table-*"})
         pid = app.p.pid
+
+        work_rows = ["Child", "first"]
+
+        def showing_work():
+            return [row[1:] for row in opened(root)] == [("Work", "[]")] and rows(app) == work_rows
 
         def launch(*extra):
             start = time.time_ns() / 1e6
@@ -111,39 +121,65 @@ def activate(root, windowless):
             assert wait_for(lambda: usage(pid, home)["home"], 8, .05)
             if windowless:
                 assert not opened(root) and window_rect(pid) is None
-                launch()
+                launch("--open", str(work))
             else:
                 app.wait_first_frame()
                 app.inspect.idle(5)
             check_size(app, f"files-lifetime.{mode}.window-size")
+            check(f"files-lifetime.{mode}.open-folder", wait_for(showing_work), rows(app))
             click(app, "files-table-first")
             assert wait_for(lambda: json.loads(opened(root)[0][2]) == ["first"])
             original = opened(root)
-            assert len(original) == 1 and rows(app) == ["first", "Z.txt"]
             launch()
 
             def unchanged():
-                return (opened(root) == original and rows(app) == ["first", "Z.txt"]
+                return (opened(root) == original and rows(app) == work_rows
                         and "selected" in node(app, "files-table-first").get("states", []))
 
             check(f"files-lifetime.{mode}.activate-visible", unchanged(), original)
-            # Until Kit refuses unsupported Open requests, activate without
-            # using the path, logging it, or disturbing the current selection.
+            launch("--open", str(work))
+            check(f"files-lifetime.{mode}.open-current", unchanged(), original)
+            # Kit delivers both requests. Files accepts one folder in Home.
             outside = root / "external-folder"
             outside.mkdir()
-            (outside / "external-item").touch()
-            launch("--open", str(outside))
-            warning = "[Files] Open unsupported, path count 1"
-            assert wait_for(lambda: warning in Path(app.err_path).read_text(errors="replace"), 5, .02)
+            launch("--files", str(outside))
+            check(f"files-lifetime.{mode}.outside-home", unchanged(), rows(app))
+            launch("--files", str(home), str(child))
+            check(f"files-lifetime.{mode}.multiple-folders", unchanged(), rows(app))
+
+            # Kit refuses a regular file before delivery.
+            refused = subprocess.run([NODE, CLI, "start", "--bundle", bundle, "--open", str(work / "first")],
+                                     cwd=APP, capture_output=True, text=True, timeout=10)
             diagnostic = Path(app.err_path).read_text(errors="replace")
-            check(f"files-lifetime.{mode}.unsupported-open", unchanged() and diagnostic.count(warning) == 1
-                  and outside.name not in diagnostic, rows(app))
+            said = refused.stderr.splitlines()
+            check(f"files-lifetime.{mode}.unsupported-open", refused.returncode == 1
+                  and len(said) == 1 and "this app does not open" in said[0] and "inode/directory" in said[0]
+                  and unchanged() and str(root) not in diagnostic and "[Files] Open unsupported" not in diagnostic,
+                  {"status": refused.returncode, "said": refused.stderr.replace(str(root), "$HOME")[-300:], "rows": rows(app)})
+
+            key = original[0][0]
+            # Pace the extra requests before the timed activation loop.
+            time.sleep(.12)
+            launch("--open", str(child))
+            check(f"files-lifetime.{mode}.open-visible",
+                  wait_for(lambda: opened(root) == [(key, "Work/Child", "[]")] and rows(app) == ["nested"]),
+                  opened(root))
+            sway_close(pid)
+            assert wait_for(lambda: window_rect(pid) is None and not opened(root), 8, .02)
+            launch("--files", str(work))
+            check(f"files-lifetime.{mode}.open-closed",
+                  wait_for(showing_work) and opened(root)[0][0] != key, opened(root))
+            # Below the bus caller's rate before the next launch.
+            time.sleep(.12)
 
             times = []
-            keys = {original[0][0]}
+            keys = {opened(root)[0][0]}
             for i in range(int(os.environ.get("FILES_ACTIVATIONS", "1"))):
                 sway_close(pid)
                 assert wait_for(lambda: window_rect(pid) is None and not opened(root), 8, .02)
+                if i == 0:
+                    # Keep the original two-file Home workload for timed opens.
+                    work.rename(root / "closed")
                 # Stay below the bus caller's rate limit in repeated benchmarks.
                 # The rename and launch themselves are adjacent.
                 if i:

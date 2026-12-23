@@ -1,11 +1,11 @@
 ---
 id: T582
 title: Compositor: the cost of one client binding a global many times grows faster than the count
-status: queued
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:35Z
+updated: 2026-12-22T23:48Z
 ---
 
 ## Goal
@@ -35,3 +35,12 @@ What is not known is which side pays. If it is the compositor's loop, one client
   - rouge_material, the same: wall 249-254 ms; the compositor 10 ms; the client 230-240 ms.
   - At 20,000: the compositor 0-10 ms, the client 50-60 ms. At 5,000: both under one tick.
   - So the client pays nearly all of it, as the library's client-side id search predicts; the compositor's own work stays flat.
+- 2026-12-22T23:48Z done
+
+## Result
+
+Closed with a measurement: the compositor does not pay.
+At 40,000 binds of one global by one client the wall time is about 250 ms, of which the compositor's own processor time is 0 to 10 ms and the client's 230 to 240 ms; binding the core compositor global and our material global give the same figures.
+The growth is in the test client's own library: a new object takes the first free place in its object map, found by a scan from the start, so many live objects cost more than in proportion, to that client alone.
+So no limit is added to the compositor. The blur's check now judges what our global adds over the core one for the same number of binds (0 to 1.7 ms at 5,000 and 1.1 to 6.6 ms at 20,000), which is what it was written to guard.
+Measured by the blur's agent on the build machine (jobs of 2026-12-22); the figures are in the log above.
