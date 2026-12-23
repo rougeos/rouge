@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:10Z
-blocked: Waiting for repaired T800 and T834, then a joint check including 6cf86df4b. No live transfer before both Linux targets pass.
+updated: 2026-12-23T15:26Z
+blocked: Waiting for Kit T800, T834 and the joint run with 19cdaedfa, which includes 6cf86df4b.
 parent: T814
 ---
 
@@ -49,3 +49,5 @@ A rename transfers no bytes. Refresh both affected folders and their cached desc
   - Generated files and controlled replies only. The native Linux pair, T834 rename limitation and T800 named partial file work remain separate. No build, workflow or push.
 - 2026-12-23T15:10Z Reviewed 6cf86df4b and the controlled before and after checks. The third item starts while both refreshes are pending. New readers see no stale folder. The native results are still required. Sent the signed change to Kit for a joint check with c2f135484.
 - 2026-12-23T15:10Z blocked: Waiting for repaired T800 and T834, then a joint check including 6cf86df4b. No live transfer before both Linux targets pass.
+- 2026-12-23T15:25Z The joint check request now uses 19cdaedfa from T856. This includes the slot release in 6cf86df4b and checks that a late identity read cannot add a stopped transfer.
+- 2026-12-23T15:26Z blocked: Waiting for Kit T800, T834 and the joint run with 19cdaedfa, which includes 6cf86df4b.
