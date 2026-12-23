@@ -220,7 +220,7 @@ a client's own translucent fill.
 - *One colour per output.* Each output has its own wallpaper and its own mean. A window across two
   outputs takes the one it is mostly on.
 - *Per frame while a window moves.* Nothing, unless the window changes output.
-- *What the framework needs.* A colour token whose value comes from the system at run time, not
+- *What the framework needs* (section 7 has a smaller way for the chrome alone). A colour token whose value comes from the system at run time, not
   from `design/theme.css` alone. The chrome tone (`bg-chrome`), the material's base
   (`bg-material`) and, with content, `bg-window-content` would be drawn as "this tone tinted by the
   system's colour, at this share". The style resolvers (JS and Rust) and the renderer
@@ -298,10 +298,55 @@ separating there. On a tinted chrome both show. In dark nothing changes.
 
 "Wallpaper tint: choose" has the same switch, "Light edge".
 
-## 7. Open
+## 7. What the chosen one asks, to ship it
 
-- The double line in light, and its two strengths: the owner's, in T612's thread. The real windows'
-  edge is T622's.
+Read against `main` on 2026-12-23. Proposed, not built. Three pieces, after the window's edge (T622).
+
+**1. The framework: the fill of the window's material takes a tint.** Smaller than section 4 said: no new
+colour token, and neither style resolver changes.
+
+- An app's window marks its chrome already (`isWindowMaterial`, the frame of the unified layout). That
+  element's background is the only fill that is tinted, when its style is resolved for painting: 30% of
+  the tint's hue and chroma in Oklab, the fill's own lightness and opacity kept.
+- The tint is a field of `Env`, beside `translucent`, and part of its `bucket`, so that a change of tint
+  paints the window again and nothing else does. No tint is today's look, on every platform.
+- Both forms take it: the translucent one (`bg-material`) and the opaque one (`bg-chrome`), which is
+  drawn where the blur is not offered.
+- A new tint cross-fades in, by the motion standard.
+
+**2. The compositor: the wallpaper's mean, told to the material's surfaces.**
+
+- The mean is taken once, when the wallpaper's picture is made or changes, one per output. With the
+  wallpaper drawn by the compositor from a picture (T810) the picture is there to read. Today it is a
+  program's surface, and reading that back would be work thrown away.
+- `rouge_material_v1`, version 2: an event `tint` on the material object, with the colour. It is sent when
+  the object is made, when the colour changes and when the window's output changes. It is sent whether
+  the blur is drawn or not.
+- The protocol says today that nothing of what is behind a surface is ever sent to a client. That
+  sentence has to change: an app learns one colour, the wallpaper's mean. It is the same colour
+  wherever the window is on that output.
+- Any app can reach this protocol, so the change goes to both outside readers before it merges.
+
+**3. Checks.** The tinted fills in light and dark against this note's numbers, with a tint given by the
+check; the contrast table; no repaint while a window moves; the event on a change of wallpaper and
+of output.
+
+The order: the framework first (it can be checked with a given tint, and changes no look alone), the
+wallpaper's picture (T810), then the compositor's event, which turns the tint on.
+
+**Not covered by what the owner chose:**
+
+- The title bars the compositor draws for other toolkits' windows (`barPiece.tsx`) are an opaque tone, not
+  the material. They stay gray beside tinted windows unless the painter is asked for them in the tint.
+- Menus, popups, the menu bar and the dock are the same material (D226). "Chrome" was chosen for
+  windows; these stay untinted until it is said otherwise.
+- A setting to turn the tint off, as macOS has.
+
+## 8. Open
+
+- The double line is chosen (the owner, 2026-12-23: "Yes, double line."). Its strengths, in light and in
+  dark, are the owner's, in T622, which builds it on the real windows.
+- When to ship the tint: the owner said "Let's go to ship the tint", then asked about the line first.
 - Whether light and dark take the same share of the tint.
 - Whether a lightness that follows the wallpaper (macOS's way) is wanted on top.
 - Whether the switch to turn it off is a setting of its own, as on macOS since version 11.
