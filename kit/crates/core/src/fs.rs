@@ -12,10 +12,22 @@
 //!   cannot do it answers `ENOTSUP`: [`RenameError::Unsupported`].
 //! - Elsewhere: [`RenameError::Unsupported`], after the names are checked.
 //!
-//! The promise is the file system's to keep. On a local one the kernel holds the directory through
-//! the check and the rename. On an SMB share Linux takes the flag, checks the new name as this
-//! machine sees it, then asks the server for a rename that replaces: an item that another machine
-//! creates in between can be replaced (read in the source of Linux 7.4; not measured).
+//! On Linux the promise is the file system's to keep. On a local one the kernel holds the
+//! directory through the check and the rename. One kind takes the flag and does not keep it, so it
+//! is refused by its type, before anything is tried: an SMB share. The kernel checks the new name
+//! as this machine sees it, then asks the server for a rename that replaces, and an item another
+//! machine creates in between is lost. What follows was read in the source of Linux 7.4
+//! (`fs/*/`, the tag v7.4), not measured:
+//!
+//! - Takes the flag and sends a rename that replaces: SMB (`smb/client`: `cifs_rename2`, then
+//!   `ReplaceIfExists = 1` in `smb2inode.c` and `overwrite` in `cifssmb.c`). Refused here.
+//! - Refuses the flag, so answered as unsupported: NFS, 9p, Ceph, Coda, OrangeFS, OCFS2, eCryptfs,
+//!   VirtualBox's shared folders.
+//! - Takes the flag and keeps it: AFS (the server has a call for it), GFS2 (looks again under the
+//!   cluster's lock).
+//! - Hands the flag to a program that may or may not keep it: FUSE (virtiofs with it). Not refused.
+//!
+//! Any other is not refused either: it has not been read.
 //!
 //! Both names are single entries of the one directory, given as bytes, which are passed to the
 //! system exactly (a Linux name need not be text). A name that is not one entry's (empty, `.`,
@@ -46,7 +58,7 @@ pub enum RenameError {
     Exists,
     /// There is no entry of that name in the directory (or the directory itself was removed).
     Missing,
-    /// This file system cannot rename without replacing; nothing was tried in its place.
+    /// This file system cannot promise a rename that does not replace; nothing was tried.
     Unsupported,
     /// The name is not a single entry's: refused before any call.
     InvalidName(Which),
@@ -60,7 +72,7 @@ impl fmt::Display for RenameError {
         match self {
             RenameError::Exists => f.write_str("an item with the new name exists"),
             RenameError::Missing => f.write_str("the item to rename is not there"),
-            RenameError::Unsupported => f.write_str("this file system cannot rename without replacing"),
+            RenameError::Unsupported => f.write_str("this file system cannot promise a rename that does not replace"),
             RenameError::InvalidName(Which::From) => f.write_str("the present name is not a single entry's name"),
             RenameError::InvalidName(Which::To) => f.write_str("the new name is not a single entry's name"),
             RenameError::Other(e) => write!(f, "the rename failed: {e}"),
@@ -119,7 +131,29 @@ mod sys {
     /// `RENAME_NOREPLACE`, from `<linux/fs.h>`; not in the libc crate for Linux.
     const RENAME_NOREPLACE: libc::c_uint = 1;
 
+    /// `SMB2_SUPER_MAGIC` and `CIFS_SUPER_MAGIC`, from `<linux/magic.h>`: the file systems that take
+    /// the flag and pass on a rename that replaces (the module's documentation).
+    pub const REPLACING: [u32; 2] = [0xFE53_4D42, 0xFF53_4D42];
+
     pub fn rename(fd: libc::c_int, from: &CStr, to: &CStr) -> io::Result<()> {
+        rename_on(file_system(fd)?, fd, from, to)
+    }
+
+    /// The type of the file system that `fd` is on.
+    fn file_system(fd: libc::c_int) -> io::Result<u32> {
+        let mut stat = std::mem::MaybeUninit::<libc::statfs>::uninit();
+        // SAFETY: `fstatfs` writes one `statfs` to the pointer, or fails.
+        if unsafe { libc::fstatfs(fd, stat.as_mut_ptr()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: the call succeeded, so it is filled. The types are 32-bit numbers in a wider field.
+        Ok(unsafe { stat.assume_init() }.f_type as u32)
+    }
+
+    pub fn rename_on(file_system: u32, fd: libc::c_int, from: &CStr, to: &CStr) -> io::Result<()> {
+        if REPLACING.contains(&file_system) {
+            return Err(io::Error::from_raw_os_error(libc::EOPNOTSUPP));
+        }
         // SAFETY: both names are NUL-terminated and live through the call; `fd` is borrowed by the
         // caller for the call's length. The call reads them and changes nothing but the directory.
         let r = unsafe { libc::renameat2(fd, from.as_ptr(), fd, to.as_ptr(), RENAME_NOREPLACE) };
@@ -439,6 +473,23 @@ mod tests {
         ] {
             assert!(!e.to_string().contains('/'), "{e}");
         }
+    }
+
+    /// No check can mount a share: the type is given here, over a folder where the rename would work.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_share_that_would_replace_is_refused_before_anything_is_tried() {
+        let s = Scratch::new("share");
+        s.write(b"a", "a");
+        let dir = s.dir();
+        for kind in sys::REPLACING {
+            let result = sys::rename_on(kind, dir.as_raw_fd(), c"a", c"b").map_err(classify);
+            assert!(matches!(result, Err(RenameError::Unsupported)), "{kind:x}: {result:?}");
+            assert_eq!(s.names(), vec![b"a".to_vec()]);
+        }
+        const BTRFS: u32 = 0x9123_683E;
+        sys::rename_on(BTRFS, dir.as_raw_fd(), c"a", c"b").unwrap();
+        assert_eq!(s.names(), vec![b"b".to_vec()]);
     }
 
     #[test]

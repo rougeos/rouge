@@ -49,7 +49,7 @@ The promise gives one of these. Only `renamed` changed anything:
 | `renamed` | Done. |
 | `exists` | An item has the new name: a file, a folder (an empty one too) or a link. Both are as they were. The same name twice gives this too. |
 | `missing` | No entry has the present name. |
-| `unsupported` | This file system cannot rename without replacing (an NFS share, for example). Nothing was tried. |
+| `unsupported` | This file system cannot promise a rename that does not replace: an SMB or an NFS share, for example. Nothing was changed. |
 | `invalidName` | `name` (`from` or `to`) is not one entry's name: it is empty, `.` or `..`, holds a `/` or a NUL, or is a string with half of a surrogate pair. Refused before any call. |
 | `failed` | Any other reason, as the system's `code`: `EACCES`, `EROFS`, `ENAMETOOLONG` and so on. |
 
@@ -65,11 +65,13 @@ The promise gives one of these. Only `renamed` changed anything:
 - **Linux**: `renameat2` with `RENAME_NOREPLACE`.
   - A person's home is btrfs, a local file system: the kernel holds the directory through the check
     and the rename, whichever program creates the new name.
-  - NFS does not take the flag: `unsupported`.
-  - **An SMB share does not keep the whole promise.** Linux takes the flag, checks the new name as
-    this machine sees it, then asks the server for a rename that replaces. An item that another
-    machine creates in between can be replaced; one created on this machine cannot. This was read in
-    the source of Linux 7.4, not measured.
+  - **An SMB share is always `unsupported`**, refused by its type before anything is tried. Linux
+    takes the flag there, checks the new name as this machine sees it, then asks the server for a
+    rename that replaces: an item another machine creates in between would be lost.
+  - NFS does not take the flag: `unsupported` too.
+  - A FUSE file system is as good as the program behind it, which cannot be told from here.
+  - This was read in the source of Linux 7.4, not measured; every file system that was read is
+    listed in `crates/core/src/fs.rs`.
 - **macOS**: `renameatx_np` with `RENAME_EXCL`. Its file systems take only names that are UTF-8, and
   its usual volumes ignore case, which Rouge's do not: do not judge on a Mac what a rename that
   changes only the case of a name answers.

@@ -15,7 +15,7 @@ export type RenameResult =
   | { readonly kind: "exists" }
   /** No entry has the present name. */
   | { readonly kind: "missing" }
-  /** This file system cannot rename without replacing. Nothing was tried in its place. */
+  /** This file system cannot promise a rename that does not replace, as an SMB share cannot. */
   | { readonly kind: "unsupported" }
   /** The present (`from`) or the new (`to`) name is not one entry's name: refused before any call. */
   | { readonly kind: "invalidName"; readonly name: "from" | "to" }

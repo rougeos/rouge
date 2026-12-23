@@ -38,6 +38,7 @@ Each entry says what changed, and one of:
     name that is not text.
   - It gives a `kind`: `renamed`, `exists`, `missing`, `unsupported`, `invalidName` (with `name`,
     `from` or `to`) or `failed` (with the system's `code`).
+  - An SMB share always answers `unsupported`, and so does NFS: neither can promise it.
   - On `unsupported`, tell the person: never fall back to a check and `node:fs`'s `rename`.
   - To use it: add `"@rouge-kit/fs": "*"` to the app's dependencies, run `npm install` at the root,
     and build the native module again (an older one makes the call reject, and says so).
