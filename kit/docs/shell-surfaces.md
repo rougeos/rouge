@@ -215,12 +215,13 @@ shell's pieces from folders"). The element that installs a shell app writes its 
 time with the CLI, from the app's own declaration, so that the piece is defined in one place:
 
 ```
-cd apps/shell-background
-kit-react shell-piece --name background --installed /usr/lib/rouge/apps/background --order 10 \
-  --out "$DESTDIR/usr/share/rouge/shell.d/background.shell"
+cd apps/shell
+kit-react shell-piece --name shell --installed /usr/lib/rouge/apps/shell --order 20 --reserves \
+  --out "$DESTDIR/usr/share/rouge/shell.d/shell.shell"
 ```
 
-`--name` is the piece's name, by convention the `ShellSurface`'s `name`; `--installed` is where the
+`--name` is the piece's name, by convention the `ShellSurface`'s `name` (or the program's, where
+it draws several); `--installed` is where the
 app (its package.json and bundle) is installed; `--bundle` (default `dist/app.mjs`, relative to
 it), `--launcher` (default `/usr/bin/kit-react`) and `--order` (0 to 999, default 500) are
 optional. The file's command is `<launcher> start --app <installed> --bundle <bundle>`, run with
