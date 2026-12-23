@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import {
   moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type FileFacts, type MoveResult, type OpenFile, type OpenResult,
 } from "@rouge-kit/fs";
-import { byteNames, nameBytes } from "./byteNames.ts";
+import { byteNames, isNameKey, isTextName, nameBytes } from "./byteNames.ts";
 
 export interface FolderEntry {
   readonly label?: string;
@@ -59,13 +59,6 @@ class Folder {
   isStale = false;
   hasWaitingReader = false;
   changedPreviews?: Set<string> | "all";
-}
-
-// A typed name is one literal path component. Never interpret an internal
-// byte key here, or let UTF-8 conversion replace an unmatched surrogate.
-export function isTextName(name: string): boolean {
-  return name.length > 0 && name !== "." && name !== ".."
-    && !name.includes("/") && !name.includes("\0") && !/[\ud800-\udfff]/u.test(name);
 }
 
 // One cache per Files process. Home is a trusted absolute directory. Only canonical
@@ -448,9 +441,7 @@ export class FolderCache {
       throw new Error("Folder cache closed");
     }
     for (const part of path ? path.split("/") : []) {
-      if (part.startsWith("\0")) {
-        nameBytes(part);
-      } else if (!isTextName(part)) {
+      if (!isNameKey(part)) {
         throw new TypeError("Expected a Home-relative path");
       }
     }
