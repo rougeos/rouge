@@ -5,9 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:33Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T14:03Z
 ---
 
 ## Goal
@@ -38,6 +36,10 @@ My pick is the first, for both ways. You chose that file for that app, and the f
 3. No, reading only, both ways: the app has to ask again to save
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T13:53Z option 1: Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick)
 
 ## Done when
 
@@ -203,3 +205,22 @@ Lean: 1
   - A start is said to have failed only when the manager's answer proves it; else noAnswer.
   - Not held by any check: the ends of three waits and of one interrupted message, which need a process stopped between two system calls.
   - Waiting on the coordinator: its reading, and the hosted run with Files' branch.
+- 2026-12-23T13:53Z answered: option 1 (Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick))
+- 2026-12-23T13:53Z The owner chose the desktop's shared portal service for the dialogs (T692, D521), told by the apps coordinator. It is what the design has (file-dialogs.md, section 2); the paragraph now says so, to be committed with the next test results.
+  - Still not built: the portal's backend waits for the coordinator's word and for both outside readers of its design.
+- 2026-12-23T13:54Z The owner's answer of 13:53Z is D239 on main: an app reads and saves the file it is given, through a dialog and from Files; an app that says it only shows files gets reading only.
+  - What is built already gives both rights from Files, so nothing changes in what lands now.
+  - How an app says that it only shows files is designed next: one word in its declaration, read by both ways.
+- 2026-12-23T13:54Z The base system's coordinator confirmed the split for the dialogs' service: Kit owns the service, its routing and the parent window (T340, T664); the base system owns its place in the image and the image's tests (T341).
+  - Step 1 waits on three things: the coordinator's reading of the repairs (3a5e68807), the joint hosted run, and the build machine, where the job is tenth in line.
+- 2026-12-23T13:57Z The owner's ruling on saving (D239) is in the designs, with a proposed form for how an app says that it only shows files: `opensReadOnly` beside the kinds it opens, written into its desktop entry (open-file.md, 31164137e, documents only).
+  - From Files, our code gives the document with the right to read alone; in an Open dialog, the portal's backend answers so. Both read the installed entry.
+  - Sent to the coordinator for its word on the spelling and on apps that are not ours. Not built.
+  - Found by reading the portal's source: when a sandboxed app has a file opened in another app, the asking app decides about writing. D239 does not name that way; it matters once OpenURI is served.
+- 2026-12-23T13:58Z Answered the apps coordinator on T845, from the dialogs' design: each request has a cancellation, also during startup. Files registers a request before any async work and lists it from then on.
+  - Proposed, for the coordinator: a request canceled before Files is up is never sent, and Kit gives Files an AbortSignal for each request. Neither is in the design yet.
+- 2026-12-23T14:01Z The coordinator settled three things: the word `opensReadOnly`, also for apps that are not ours; a dialog request canceled before Files is up is never sent; Files gets one AbortSignal for each request.
+  - They are in the designs (ea911088b, documents only), with a draft of the typed interface Files gets, sent to the coordinator and to Apps for T845. Its types compile by themselves; nothing of it is built.
+- 2026-12-23T14:02Z The coordinator settled two points of the dialogs' interface: it lives in `@rouge-kit/apps`, and the extra menus an app may ask for inside a dialog are left out at first, answered with the values the app sent.
+  - Waiting for Apps on two: whether the draft fits Files' module (T845), and whether the first version can save several files into one folder.
+- 2026-12-23T14:03Z Apps confirmed that the dialogs' interface fits Files' module (T845). Added to the design: a request that Files cannot draw yet fails and is never answered in part, at first the save of several files into one folder. Documents only; nothing of the dialogs is built.

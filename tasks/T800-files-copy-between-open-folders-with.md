@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:37Z
+updated: 2026-12-23T14:03Z
 parent: T797
 ---
 
@@ -51,3 +51,11 @@ Propose the smallest cancellable Kit operation. Detect conflicts, preserve exist
 - 2026-12-23T13:37Z The item that is meant, as the coordinator decided: copyWithoutReplacing takes { item } and answers otherItem. The identity is read from the file it has opened, so what is copied is what was compared, and no window is left. Pushed on kit/t800-copy; not compiled yet.
   - On macOS an open file gives the same identity as its name did, also once another file has the name (tried on this Mac with made-up files).
   - Remote job 20261223-125907-3f5e is third in the line, for the commit before this and before the btrfs repair.
+- 2026-12-23T14:03Z The copy compiled at the first try, on the remote build machine (job 20261223-125907-3f5e, at ccd9b10db).
+  - kit-core's file operations: 82 of 82, six times in a row. The package's tests: 58 of 58, five times.
+  - Six deliberate faults each made the checks fail. The job did not print which check failed, so the next one repeats them with the names.
+  - clippy failed there and the job did not keep the reason. Kit's own runs do not use it.
+  - What the count is of: it stays what was written, and the phase finalizing carries the wait for the disk.
+  - The measurement could not decide. Its two folders are on file systems where the way of counting tells nothing: on the container's own the last flush was not shorter with it, and on the shared one everything is on the disk at once. Neither is btrfs on a slow disk.
+  - So the rule's safe side holds. The README and changes.md say it, and that finalizing is to be shown as a wait: on a slow stick it can be minutes.
+  - Heads: kit/t800-copy at ee29e8690. The item option is compiled in job 20261223-140252-4022, with T834.

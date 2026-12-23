@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:51Z
+updated: 2026-12-23T14:03Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
@@ -61,3 +61,4 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T12:34Z checked: Show preparing, a stalled transfer, completion and a conflict. Avoid invented speed for a same-volume rename. Bring design choices to the owner in this task.
 - 2026-12-23T12:39Z Confirmed D236 from T323. Files hosts its copy windows, native file dialogs and Quick Look. T814 holds one operation across presentations. The explicit quit question remains in T799.
 - 2026-12-23T12:51Z Kit confirmed that the app can currently draw one window. T820 follows T808 and covers separate windows with their own saved places. The preview simulates pop-outs inside a single canvas. Transfer state stays with the queue when a view is moved or closed.
+- 2026-12-23T14:03Z Kit confirmed that the byte count is what was written. A slow volume may be finishing for minutes after the last write. Show an indeterminate finalizing step with no speed or remaining time, and remove that transfer from the combined rate. Keep the rate visible for other active copies.
