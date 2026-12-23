@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A window whose first frame already has what was made at the size it is shown** (T865;
+  `packages/react/src/viewSize.ts`). `useViewSize` in a `<Window isLoading>` has its size before the
+  window is shown, and `useDisplayScale` its scale. So an app that makes a picture for them has the
+  rest of the 150 ms to finish it and take `isLoading` away: the first frame holds the picture.
+  - With `initialContentSize` the size is the one the window opens at, and the only one told.
+  - Nothing to change in an app that follows no size, or whose window is not loading: a view added to
+    an open window still has its size one render later. Past the 150 ms the window opens on its
+    loading state, as before.
+  - Our compositor says the display's scale in time. Where it comes after the first frame, the picture
+    is asked for once more, at the right one.
+
 - **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).
   No app has one today. Name a purpose instead: `motion-resize` for a change of size, `motion-state`
   for a color, `enter-scale exit-scale` for something that appears and leaves.

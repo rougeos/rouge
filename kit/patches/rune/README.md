@@ -1940,6 +1940,32 @@ size.
   given. No unit case of the renderer's is written, as its suite is never run here.
 - In the pin since 2026-12-23: `5da84072` (in `432b3e09`, tag `pin-2026-12-23d`), on `0a1cf38f` (c).
 
+### Window: a held window laid out and sized before its release (T865)
+
+`proposed/held-present-fitted.patch`, written on `432b3e09` (`pin-2026-12-23d`) and needing the two
+above (the hold and the fitted release); it also applies after `macos-cpu-after-presented.patch`.
+
+- **What**: `AppHandle::fit_held_present(fit)` does what `release_first_present_fitted` does, with the
+  same code (`fit_window`), and leaves the window held. On Wayland it runs at the gate of the next held
+  frame after the window's first configure; on macOS at once. A release that comes first takes its
+  place, and with no held window it does nothing. Both calls now also lay out the last size they take,
+  when the second look still changed it.
+- **Why**: a held window's frames run neither the view nor the layout. So an app that makes a picture
+  at the size it is shown heard that size, and its display's scale, only once the window was drawn,
+  and its first frame could not hold the picture.
+- **Used by**: `first_content.rs` (`lay_out_held`), for a window that says it is loading and in which
+  the app follows a size (`useViewSize`); no other window asks for it.
+- **The display's scale** is read as the view runs. Our compositor says it, fractional or not, as the
+  window's surface is made, before the first configure.
+- **Limits**: each such batch costs a layout that draws nothing. A motion that starts while the window
+  is held is over when it is shown, as for a covered window.
+- **Tests**: none in the renderer (its suite is never compiled). In the framework, behaviour
+  `first-size`, on Linux and in the macOS job.
+- **To drop it**: kit does not build; `first-size.first` fails with the call made to do nothing.
+- **Upstream**: general; worth offering with the hold.
+- **Rebase**: with `first-present-fitted.patch`: `create/mod.rs`, `requests.rs`, `drain.rs` and the two
+  painters' gates in `rune-host`.
+
 ### Window: a Wayland window hears its own activated state (T593)
 
 - **What**: `window-activated.patch` (this folder; the fork's commit `48527b0d`). `xdg_toplevel`'s
