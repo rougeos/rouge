@@ -116,6 +116,11 @@ pub(crate) fn counts() -> serde_json::Value {
     })
 }
 
+/// T566's trial: one count a list.
+pub(crate) fn census(used: &dyn Fn() -> usize) -> serde_json::Value {
+    SCRATCH.with(|s| s.borrow().values().map(|sc| kit_core::census::census(&sc.host.tree().nodes, used)).collect())
+}
+
 /// A press, a held press or a named action the backend emits for a node of a template row becomes
 /// the row's event.
 pub fn translate(e: Event) -> Event {

@@ -17,6 +17,7 @@ macro_rules! eprintln {
 pub mod apps;
 pub mod backend;
 pub mod bindings;
+pub mod census;
 #[cfg(target_os = "linux")]
 pub mod copies;
 pub mod describe;

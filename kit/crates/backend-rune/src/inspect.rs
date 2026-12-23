@@ -212,7 +212,7 @@ fn on_tree<T: Send + 'static>(f: impl FnOnce(&crate::view::Host) -> T + Send + '
         let _ = send.send(f(s));
         false
     });
-    recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s".into())
+    recv.recv_timeout(Duration::from_secs(60)).map_err(|_| "the interface thread did not answer in 10 s".into())
 }
 
 /// Rune's role names are AccessKit's in kebab case; ours are ARIA's.
@@ -433,6 +433,10 @@ impl Inspector for RuneInspector {
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
             let mut c = s.tree().counts();
             c["template"] = crate::template::counts();
+            if trim {
+                c["census"] = kit_core::census::census(&s.tree().nodes, &used);
+                c["census_rows"] = crate::template::census(&used);
+            }
             c["rows"] = crate::rows::counts();
             let sh = crate::live::shared();
             c["shared"] = json!({ "values": sh.values.len(), "targets": sh.targets.len(), "offsets": sh.offsets.len(), "rects": sh.rects.len(),
@@ -726,6 +730,17 @@ fn drawn_of(e: &Value) -> Drawn {
         exiting: flag("exiting"),
         dragging: None,
     }
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn used() -> usize {
+    // SAFETY: mallinfo2 reads the allocator's counters; it takes no argument and has no effect.
+    let m = unsafe { libc::mallinfo2() };
+    m.uordblks + m.hblkhd
+}
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn used() -> usize {
+    0
 }
 
 /// glibc's allocator: the bytes in use (its arenas' and its own mappings') against those it holds
