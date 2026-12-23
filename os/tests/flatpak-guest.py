@@ -894,8 +894,13 @@ set -u
 ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
 root=$(ay /) sh=$(ay bash) c=$(ay -c)
 for ((n = 0; n < $2; n++)); do
-  busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
-    'ayaaya{uh}a{ss}ua{sv}' $root 3 $sh $c $(ay ": MARK-$n; read -rt 8 _ <> <(:); :") 0 0 "$1" 0 2>&1 &
+  # Again when the call was not made: many at once find the queue of the
+  # app's own bus proxy full.
+  { for try in 1 2 3 4 5; do
+    out=$(busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
+      'ayaaya{uh}a{ss}ua{sv}' $root 3 $sh $c $(ay ": MARK-$n; read -rt 8 _ <> <(:); :") 0 0 "$1" 0 2>&1) && break
+    case $out in *"Failed to connect"*) read -rt 0.2 _ <> <(:) ;; *) break ;; esac
+  done; echo "$out"; } &
 done
 wait
 """
@@ -944,8 +949,7 @@ def scope(user):
     # The manager answers and queues the job, and the job fails: no more
     # control groups may be made below it. Upstream took this for a success.
     group = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service"
-    full = (f"echo $(sed -n 's/^nr_descendants //p' {group}/cgroup.stat) > {group}/cgroup.max.descendants")
-    res["job_fails"] = start(full, *app)
+    res["job_fails"] = start(f"echo 0 > {group}/cgroup.max.descendants", *app)
     res["limit_off"] = sh(f"echo max > {group}/cgroup.max.descendants; cat {group}/cgroup.max.descendants")
     # What still starts: a runtime by itself, one with a grant, the portal's.
     res["runtime"] = start(":", "flatpak", "run", "--command=bash", f"{RUNTIME}//1", "-c", script)
@@ -959,7 +963,7 @@ def scope(user):
     # network), then twenty at once.
     res["portal"] = {}
     for name, flags, count in (("clear", 1, 1), ("sandbox", 4, 1), ("sandbox_no_network", 12, 1), ("many", 1, 20)):
-        mark = f"fgscope-{name}"
+        mark = f"fgscope-{name}-{time.time_ns()}"  # no copy of an earlier call is taken for one
         with open(f"{WORK}/scope-spawn.sh", "w") as f:
             f.write(SCOPE_SPAWN.replace("MARK", mark))
         os.chmod(f"{WORK}/scope-spawn.sh", 0o644)
