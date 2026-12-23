@@ -2081,10 +2081,11 @@ def t_session():
     user by default (T301; anvil only with --compositor anvil, G6). Our test client
     and a Flatpak app (made here, with the Wayland socket and nothing else)
     draw on it, started through the user's own service manager with nothing
-    opened or set by hand. The desktop's background, a piece of the shell
-    installed by kit/launcher.bst, is started by ours and seen on the screen
-    (T257 stage 4). Then the session is stopped and the user signs
-    out; and a second time, sign-out alone ends a running session. G4
+    opened or set by hand. The menu bar, a piece of the shell installed by
+    kit/launcher.bst, is started by ours (T257 stage 4), and the wallpaper
+    ours draws itself is seen on the screen (T810). Then the session is
+    stopped and the user signs out; and a second time, sign-out alone ends a
+    running session. G4
     records what else the session has (bus, PipeWire, portals), for the
     list of what is missing."""
     import random
@@ -2100,8 +2101,9 @@ def t_session():
             "ID (and not as root), in user@UID.service/session.slice/rouge-compositor.service, with "
             "XDG_SESSION_ID naming that session, holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
-            "WAYLAND_DISPLAY; seatd is not running. The background's piece (/usr/share/rouge/shell.d/"
-            "background.shell, root's, 644) is started by ours as the user, and the screen shows its gradient "
+            "WAYLAND_DISPLAY; seatd is not running. The menu bar's piece (/usr/share/rouge/shell.d/"
+            "menu-bar.shell, root's, 644) is started by ours as the user, and the screen shows the wallpaper, a "
+            "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
             "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up because "
             "on the dev/TEST image the development strip covers the screen's bottom edge; the gradient is #856755 "
@@ -2114,7 +2116,7 @@ def t_session():
             "`rouge-session scale --help` does. "
             "`rouge-session stop` ends the compositor and the logind session and returns to virtual terminal 1, and "
             "leaves the compositor's unit inactive with result success and no Wayland socket or lock in the runtime "
-            "folder, no background process and nothing in the compositor's cgroup; "
+            "folder, no menu bar process and nothing in the compositor's cgroup; "
             "then `rouge-accounts signout` exits 0 and the folder is unmounted. Signed in again with a session "
             "running, `rouge-accounts signout` alone exits 0 and leaves no process of the user, no session and the "
             "folder unmounted")
@@ -2129,11 +2131,11 @@ def t_session():
              "restarts. (e) After the restart the runtime folder holds one Wayland socket and its lock, the one the "
              "manager's WAYLAND_DISPLAY names (the dead one removed or taken back). (g) A client connected at the "
              "kill (running for 60 s) has exited by the time the compositor is ready again: nothing is promised "
-             "to clients across a restart. (h) The background, a piece of the shell and ours' child, is one process "
+             "to clients across a restart. (h) The menu bar, a piece of the shell and ours' child, is one process "
              "before the kill and one again after it, a new one, the new compositor's child. In a new session, the "
              "third death within "
              "a minute (StartLimitBurst=3 counts the first start) leaves the unit failed, the session unit ended, no "
-             "display session for the user, the screen on virtual terminal 1, no Wayland socket, no background process "
+             "display session for the user, the screen on virtual terminal 1, no Wayland socket, no menu bar process "
              "and nothing in the compositor's cgroup, and sign-out exits 0 "
              "and unmounts. (f) Ours failing before ready on its first start (given a DRM device that does not "
              "exist): `rouge-session start` fails, "
@@ -2144,8 +2146,8 @@ def t_session():
     ours = "/usr/libexec/rouge-compositor"
     size = (280, 176)
     colours = {"client": "e01b24", "flatpak": "2ec27e", "restarted": "1c71d8"}
-    bg_app = "/usr/lib/rouge/apps/background"
-    bg_cmd = f"kit-react.mjs start --app {bg_app} "
+    bar_app = "/usr/lib/rouge/apps/menu-bar"
+    bar_cmd = f"kit-react.mjs start --app {bar_app} "
     qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
     d = overlay("G3")
     v = vm(d, "G3", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
@@ -2185,10 +2187,10 @@ def t_session():
             f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep '^wayland-' | tr '\\n' ' '); "
             f"echo manager_wayland=$({mgr} systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p'); "
             f"echo vt=$(cat /sys/class/tty/tty0/active); "
-            # The background, a piece of the shell (T257 stage 4): a child of
+            # The menu bar, a piece of the shell (T257 stage 4, T430): a child of
             # ours, so in its unit's cgroup; how many, and whose child.
-            f"bgp=$(pgrep -u {uid} -f '{bg_cmd}'); echo bg=$(echo $bgp | wc -w); echo bg_pids=$(echo $bgp); "
-            f"echo bg_parents=$(for p in $bgp; do awk '/^PPid:/ {{print $2}}' /proc/$p/status; done | tr '\\n' ' '); "
+            f"barp=$(pgrep -u {uid} -f '{bar_cmd}'); echo bar=$(echo $barp | wc -w); echo bar_pids=$(echo $barp); "
+            f"echo bar_parents=$(for p in $barp; do awk '/^PPid:/ {{print $2}}' /proc/$p/status; done | tr '\\n' ' '); "
             f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
             f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)")
         return f
@@ -2308,19 +2310,22 @@ def t_session():
                         f"cut -c1-240 | head -25", timeout=60)
         ev.append(f"--- the compositor's journal (seat, renderer, errors)\n{alog}")
 
-        # The desktop's background (T257 stage 4): a piece of the shell from
-        # /usr/share/rouge/shell.d, started by ours, drawing its gradient
-        # (kit/apps/shell-background: #3d4a5c at the top left to #8a6a52 at
-        # the bottom right) under everything, with nothing copied by hand.
-        end, bg = time.time() + 90, {}
+        # A piece of the shell (T257 stage 4) from /usr/share/rouge/shell.d,
+        # started by ours: the menu bar. And the wallpaper, which ours draws
+        # itself (T810, desktop/compositor/src/wallpaper.rs: #3d4a5c at the
+        # top left to #8a6a52 at the bottom right) under everything: no
+        # program for it runs or is installed.
+        end, piece = time.time() + 90, {}
         while time.time() < end:
-            _, _, bg = facts(
-                f"echo piece=$(stat -c %U:%a /usr/share/rouge/shell.d/background.shell 2>/dev/null); "
-                f"pid=$(pgrep -u {uid} -f 'kit-react.mjs start --app {bg_app} ' | head -1); echo bg_pid=$pid; "
-                f"[ -n \"$pid\" ] && echo bg_ppid_is_ours=$([ \"$(awk '/^PPid:/ {{print $2}}' /proc/$pid/status)\" = "
+            _, _, piece = facts(
+                f"echo piece=$(stat -c %U:%a /usr/share/rouge/shell.d/menu-bar.shell 2>/dev/null); "
+                f"echo background=$(ls -d /usr/share/rouge/shell.d/background.shell /usr/lib/rouge/apps/background 2>/dev/null | wc -l); "
+                f"echo background_runs=$(pgrep -u {uid} -f 'kit-react.mjs start --app /usr/lib/rouge/apps/background ' | wc -l); "
+                f"pid=$(pgrep -u {uid} -f '{bar_cmd}' | head -1); echo bar_pid=$pid; "
+                f"[ -n \"$pid\" ] && echo bar_ppid_is_ours=$([ \"$(awk '/^PPid:/ {{print $2}}' /proc/$pid/status)\" = "
                 f"\"$(pgrep -u {uid} -f '^{ours}' | head -1)\" ] && echo yes || echo no); "
-                f"echo bg_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -i -e 'background' | tail -3 | cut -c1-200 | tr '\\n' '|')\"")
-            if bg.get("bg_pid") and bg.get("bg_ppid_is_ours"):
+                f"echo bar_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -i -e 'menu-bar' | tail -3 | cut -c1-200 | tr '\\n' '|')\"")
+            if piece.get("bar_pid") and piece.get("bar_ppid_is_ours"):
                 break
             time.sleep(2)
         time.sleep(5)
@@ -2338,11 +2343,13 @@ def t_session():
         # The top left is read 48 rows down: the menu bar (kit/launcher.bst,
         # T430) covers the screen's top edge.
         tl, br = at(4, 48), at(bw - 5, bh - 80)
-        checks["the background, a piece of the shell, drawn by ours"] = (
-            bg.get("piece") == "root:644" and bool(bg.get("bg_pid")) and bg.get("bg_ppid_is_ours") == "yes"
+        checks["the menu bar, a piece of the shell, started by ours"] = (
+            piece.get("piece") == "root:644" and bool(piece.get("bar_pid")) and piece.get("bar_ppid_is_ours") == "yes")
+        checks["the wallpaper, drawn by ours with no program"] = (
+            piece.get("background") == "0" and piece.get("background_runs") == "0"
             and near(tl, (0x3d, 0x4a, 0x5c)) and near(br, (0x8a, 0x6a, 0x52)))
-        ev.append(f"--- the background: top left (48 rows down) {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
-                  f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{bg}")
+        ev.append(f"--- the wallpaper: top left (48 rows down) {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
+                  f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{piece}")
 
         if checks["session starts"]:
             _, _, px = screendump(qsock, "G3-session")
@@ -2408,20 +2415,20 @@ def t_session():
             if (r2.get("comp_pid") not in ("", r1.get("comp_pid")) and r2.get("compositor") == "active running"
                     and r2.get("target") == "active" and r2.get("helper") == "active"):
                 break
-        # The background (T257 stage 4) dies with ours (its unit's cgroup) and
+        # The menu bar (T257 stage 4) dies with ours (its unit's cgroup) and
         # the new compositor starts it again: one process, a new one, the new
         # compositor's child.
         end = time.time() + 45
-        while time.time() < end and not (r2.get("bg") == "1" and r2.get("bg_parents", "").split() == [r2.get("comp_pid")]):
+        while time.time() < end and not (r2.get("bar") == "1" and r2.get("bar_parents", "").split() == [r2.get("comp_pid")]):
             time.sleep(2)
             r2 = snap()
-        rchecks["(h) the background: one, started again by the new compositor"] = (
-            r1.get("bg") == "1" and r1.get("bg_parents", "").split() == [r1.get("comp_pid")]
-            and r2.get("bg") == "1" and r2.get("bg_pids") != r1.get("bg_pids")
-            and r2.get("bg_parents", "").split() == [r2.get("comp_pid")])
-        ev5.append(f"--- the background across the kill: before {r1.get('bg')} {r1.get('bg_pids')} (parents "
-                   f"{r1.get('bg_parents')}, ours {r1.get('comp_pid')}); after {r2.get('bg')} {r2.get('bg_pids')} "
-                   f"(parents {r2.get('bg_parents')}, ours {r2.get('comp_pid')})")
+        rchecks["(h) the menu bar: one, started again by the new compositor"] = (
+            r1.get("bar") == "1" and r1.get("bar_parents", "").split() == [r1.get("comp_pid")]
+            and r2.get("bar") == "1" and r2.get("bar_pids") != r1.get("bar_pids")
+            and r2.get("bar_parents", "").split() == [r2.get("comp_pid")])
+        ev5.append(f"--- the menu bar across the kill: before {r1.get('bar')} {r1.get('bar_pids')} (parents "
+                   f"{r1.get('bar_parents')}, ours {r1.get('comp_pid')}); after {r2.get('bar')} {r2.get('bar_pids')} "
+                   f"(parents {r2.get('bar_parents')}, ours {r2.get('comp_pid')})")
         _, tj = v.run("journalctl -b USER_UNIT=graphical-session.target -o short-monotonic --no-pager | cut -c1-160 | tail -6; "
                       "journalctl -b USER_UNIT=g3-helper.service -o short-monotonic --no-pager | cut -c1-160 | tail -6",
                       timeout=60)
@@ -2490,7 +2497,7 @@ def t_session():
             f"echo compositor=$({mgr} systemctl --user show -P ActiveState -P Result rouge-compositor.service 2>&1 | tr '\\n' ' ' | sed 's/ $//'); "
             f"echo runtime=$([ -d /run/user/{uid} ] && echo yes); "
             f"echo sockets=$(ls /run/user/{uid} 2>/dev/null | grep -c '^wayland-'); "
-            f"echo bg=$(pgrep -u {uid} -f '{bg_cmd}' | wc -l); "
+            f"echo bar=$(pgrep -u {uid} -f '{bar_cmd}' | wc -l); "
             f"echo cg_procs=$(cat /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/"
             f"rouge-compositor.service/cgroup.procs 2>/dev/null | wc -l)")
         checks["stop ends the session"] = (rc == 0 and g.get("display") == "" and g.get("unit") != "active"
@@ -2501,8 +2508,8 @@ def t_session():
         # there to be looked at).
         checks["stop leaves the compositor inactive (success) and no socket"] = (
             g.get("compositor") == "inactive success" and g.get("runtime") == "yes" and g.get("sockets") == "0")
-        checks["stop leaves no background and nothing in the compositor's cgroup"] = (
-            g.get("bg") == "0" and g.get("cg_procs") == "0")
+        checks["stop leaves no menu bar and nothing in the compositor's cgroup"] = (
+            g.get("bar") == "0" and g.get("cg_procs") == "0")
         ev.append(f"--- rouge-session stop (rc {rc})\n{out}\n{out2}")
         rc, out = rcrun(f"rouge-accounts signout {user}", timeout=120, lines=3)
         rc3, _ = v.run(f"mountpoint -q /home/{user}")
@@ -2536,7 +2543,7 @@ def t_session():
         rchecks["(c) three deaths in a minute end the session"] = (
             deaths == 3 and took < 60 and last.get("compositor") == "failed failed"
             and last.get("unit") in ("inactive", "failed") and last.get("sid") == "" and last.get("vt") == "tty1"
-            and last.get("sockets", "x") == "" and last.get("bg") == "0" and last.get("cg_procs") == "0"
+            and last.get("sockets", "x") == "" and last.get("bar") == "0" and last.get("cg_procs") == "0"
             and rc == 0 and rc3 != 0)
         ev5.append(f"--- start limit: {deaths} deaths in {took} s; last state {last}\n{lj}\n--- sign-out (rc {rc})\n{so}")
 
@@ -3754,10 +3761,11 @@ def t_play():
         # The strip's zone is in before the picture and the first windows are
         # read: ours logs "the usable area is now ..." each time the layer
         # surfaces' zones change it; the strip's is the first that is less
-        # than the whole 1280x800 output (a line for the whole output comes
-        # first when the background's layer surface, which reserves nothing,
-        # is in: seen in run 50951162474). A window placed before it is
-        # placed again once it comes (T351), so the windows are then read
+        # than the whole 1280x800 output (a line for the whole output can come
+        # first, when a layer surface that reserves nothing is in: seen in
+        # run 50951162474, with the background program of that time). A window
+        # placed before it is placed again once it comes (T351), so the
+        # windows are then read
         # until they stay where they are for 2 s. Bounded, not timed: a slow
         # machine waits longer, a fast one not at all.
         zone, end = "", time.time() + 60
@@ -3816,7 +3824,7 @@ def t_play():
         # Caps Lock is on, a volume or brightness key was pressed or something
         # plays (T555). At a quarter the bar has no text (the app's name is
         # at its start, the status at its end) and draws nothing under its 28
-        # points; what is under it there is the background's gradient (no
+        # points; what is under it there is the wallpaper's gradient (no
         # channel under 60) or a window's light top.
         bar_x = pw // 4
         bar_bottom = 0
@@ -5473,7 +5481,7 @@ def t_node():
             "least one export. Its launcher (/usr/bin/kit-react, kit/launcher.bst, T257), run as the session's user: a "
             "command other than start, no --app, an --app outside /usr/lib/rouge/apps, below a folder of it or out of "
             "it through '..', and a --bundle outside the app's folder (decided on its resolved path) or holding '..' each exit 2 with one line saying why; a "
-            "start of the desktop's background with no display exits 69 with its one line; and the same with "
+            "start of the menu bar with no display exits 69 with its one line; and the same with "
             "NODE_OPTIONS and LD_PRELOAD set by the caller exits 69 the same way, neither reaching node. The fonts are "
             "recorded, not judged")
     d = overlay("N1")
