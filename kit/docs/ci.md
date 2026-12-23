@@ -702,12 +702,13 @@ part's own script (`min-prop`): the smallest size a window gives itself holds a 
 posted through the system, and a size asked. The drags are UNJUDGED where the session takes no
 posted input.
 
-Another, `os.mac.document-tab` (T791; `packages/components/test/document_tab_mac.py`), holds the keys of
-a document's text on a Mac: Tab types a tab, Shift-Tab goes back, and Escape, then Tab, leaves the
-text, as its description says there. Control-Tab, the way out on Linux, is not asked: it does
-not reach the text (run 51412095684). AppKit moves among a window's views with it unless the view asks
-for the key, and the renderer asks only with its feature `apple-private-apis`, which we leave off. The
-keys are posted through the system. UNJUDGED, with why, where a press or a key did not reach the text.
+Two more hold the keys that AppKit would keep to move among a window's views, and that our renderer
+hands on (T991): Control-Tab and Shift-Control-Tab. `os.mac.control-tab`
+(`packages/components/test/control_tab_mac.py`) has them as an app's shortcuts, from a field and with
+nothing focused, with Tab and Shift-Tab as before. `os.mac.document-tab` (T791;
+`packages/components/test/document_tab_mac.py`) has them in the text of a document, where they are the
+way out, with Tab typed there, Shift-Tab, and Escape, then Tab. The keys are posted through the system
+(`mac_input.py`). UNJUDGED, with why, where a press or a key did not reach the window.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when

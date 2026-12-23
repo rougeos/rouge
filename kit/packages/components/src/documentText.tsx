@@ -5,8 +5,7 @@
 // few lines in a form.
 //
 // Tab types a tab, as in every document. Control-Tab goes on to the next control and Shift-Tab back
-// to the title. On macOS Control-Tab does not reach the text: Escape, then Tab, leaves it there. A
-// screen reader says the way out after the text's name.
+// to the title, which a screen reader says after the text's name.
 //
 // It draws no focus ring: the caret shows the focus, as in a text view on macOS. Its side space is
 // its own and is DocumentTitle's too, so the app puts it straight in the pane, in a column.
@@ -14,7 +13,6 @@
 // A document of its own has a React `key` of its own: undo, a correction and an edit that arrives
 // late then never reach another document.
 import type { FC, Ref } from "react";
-import { currentPlatform } from "@rouge-kit/commands";
 import { t, type Text } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -83,7 +81,6 @@ const Body = tiwi.input`
 export const DocumentText: FC<DocumentTextProps> = props => {
   const { label, value, placeholder, spelling = "correct", shouldAutoFocus, testID, ref, onChange } = props;
   const { text } = useDocumentType();
-  const wayOut = currentPlatform() === "mac" ? t`Press Escape, then Tab, to leave the text.` : t`Press Control-Tab to leave the text.`;
 
   return (
     <Layout role="none">
@@ -93,7 +90,7 @@ export const DocumentText: FC<DocumentTextProps> = props => {
         insertsTab
         role="textbox"
         aria-label={label}
-        aria-description={wayOut}
+        aria-description={t`Press Control-Tab to leave the text.`}
         value={value}
         placeholder={placeholder}
         spelling={spelling}

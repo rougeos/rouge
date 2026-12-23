@@ -2261,6 +2261,19 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `10292ab3` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `d5a9ccbb`.
 
+### Input: on macOS a window's content hears Control-Tab (T991)
+
+- **What**: `proposed/control-tab-reaches-the-view-macos.patch`. `RuneWindow`'s `sendEvent:` gives
+  Control-Tab and Shift-Control-Tab to the content view while it has the keyboard, by the way every
+  other key goes. A key equivalent of a menu comes before.
+- **Why**: `-[NSWindow sendEvent:]` keeps them to move among the window's views, unless the view
+  answers the private `_wantsKeyDownForEvent:`, which the renderer has behind `apple-private-apis`
+  since 2026-12-19. We leave that feature off.
+- **Not covered**: overlay panels (`RuneOverlayPanel` has a `sendEvent:` of its own), and a native view
+  hosted in a window: from our content these keys no longer go on to it. We host none.
+- **Tests**: none in the renderer. `os.mac.control-tab` and `os.mac.document-tab`, on a Mac.
+- **Upstream**: a candidate, as what was lost when the private method went behind its feature.
+
 ### Popups: assistive clients read them on Linux (T535)
 
 - **What**: `popup-accessibility.patch` (the fork's commit `ebdc7cf0`). Each popup has an adapter of its
