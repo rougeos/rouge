@@ -4,13 +4,18 @@
 //! another program. The check and the rename are one call of the system's, so nothing can come
 //! between them.
 //!
-//! - Linux: `renameat2` with `RENAME_NOREPLACE`. A file system that cannot do it answers
-//!   `EINVAL` (a network share, a FUSE file system without the call, one day a FAT drive): the
-//!   operation answers [`RenameError::Unsupported`] and never falls back to a check followed by a
-//!   plain rename, which would bring the race back.
+//! - Linux: `renameat2` with `RENAME_NOREPLACE`. A file system that does not take the flag answers
+//!   `EINVAL` (NFS, 9p, a FUSE file system whose program has no such call): the operation answers
+//!   [`RenameError::Unsupported`] and never falls back to a check followed by a plain rename,
+//!   which would bring the race back.
 //! - macOS: `renameatx_np` with `RENAME_EXCL` (rename(2), macOS 10.12 and later). A volume that
 //!   cannot do it answers `ENOTSUP`: [`RenameError::Unsupported`].
 //! - Elsewhere: [`RenameError::Unsupported`], after the names are checked.
+//!
+//! The promise is the file system's to keep. On a local one the kernel holds the directory through
+//! the check and the rename. On an SMB share Linux takes the flag, checks the new name as this
+//! machine sees it, then asks the server for a rename that replaces: an item that another machine
+//! creates in between can be replaced (read in the source of Linux 7.4; not measured).
 //!
 //! Both names are single entries of the one directory, given as bytes, which are passed to the
 //! system exactly (a Linux name need not be text). A name that is not one entry's (empty, `.`,
