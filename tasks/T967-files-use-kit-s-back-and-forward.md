@@ -5,7 +5,7 @@ status: in-progress
 owner: Files commands agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:53Z
+updated: 2026-12-23T20:00Z
 blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
 parent: T117
 ---
@@ -45,3 +45,4 @@ Adopt the shared commands from T548 in the existing Files browser. Keep the same
 - 2026-12-23T19:37Z Verified the Files and Store sources in Kit 87ea5bb0b. The Files tree matches 3818613bc and the Store matches 756657790. Kit run 51420238207 is in progress. Check arm64 by 20:12 UTC and both targets by 20:44 UTC.
 - 2026-12-23T19:37Z blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
 - 2026-12-23T19:53Z Kit run 51420238207 failed the macOS window size check. Importing PIL in the test failed before any window measurement. Sent the job log to Kit. Linux checks and integration remain open.
+- 2026-12-23T20:00Z Kit isolated the macOS failure to an import in the test. Reviewed the correction in 6bb7cd744. Kit is running that check separately while the Linux jobs continue.

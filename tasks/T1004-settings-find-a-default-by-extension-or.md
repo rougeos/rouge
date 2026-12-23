@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:57Z
+updated: 2026-12-23T20:02Z
 blocked: Remaining real integration awaits the public T999 reader.
 parent: T645
 ---
@@ -37,3 +37,4 @@ Use one read for the list. Match a localized type name, its extensions and the f
 - 2026-12-23T19:56Z Signed the two approved files locally as 24038c2bc on b5791ba6a. The parent and the committed diff match the reviewed patch byte for byte. No push.
 - 2026-12-23T19:56Z blocked: Remaining real integration awaits the public T999 reader.
 - 2026-12-23T19:57Z Verified the signature and diff of 24038c2bc. Asked Kit to include it after T998. T1006 handles a known type missing from the list after an invitation.
+- 2026-12-23T20:02Z Kit confirmed 24038c2bc after b5791ba6a in the fifth batch. Waiting for T999 to connect the installed reader.

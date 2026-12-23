@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:58Z
+updated: 2026-12-23T20:01Z
+blocked: Awaiting the joint Kit Linux checks and coordinator landing.
 parent: T645
 ---
 
@@ -15,9 +16,21 @@ The list in T999 can omit a known type without a saved app or a handler. Keep it
 
 ## Done when
 
-- [ ] With T998 and T1004, check an absent invited type, a matching canonical row, refresh and a newly installed app. Preserve the separate unknown, unavailable and failed answers.
-- [ ] After navigation or manual selection, no delayed answer can take selection back. Measure lookups through repeated searches and refresh. Keep the real reader and visible layout with T999 and T645.
+- [x] With T998 and T1004, check an absent invited type, a matching canonical row, refresh and a newly installed app. Preserve the separate unknown, unavailable and failed answers.
+- [x] After navigation or manual selection, no delayed answer can take selection back. Measure lookups through repeated searches and refresh. Keep the real reader and visible layout with T999 and T645.
 
 ## Log
 
 - 2026-12-23T19:58Z started
+- 2026-12-23T19:58Z T998 and T1004 can share one selection. The prepared list already resolves a canonical row even when a query hides it. An invitation needs a single detail read only for a missing kind or alias. Use the identity of the supplied snapshot to retire stale answers without making the query a lookup dependency.
+- 2026-12-23T19:59Z Controlled join passed with the existing controller and prepared search. Four query changes added zero reads. One refresh while a known type was absent added one canonical lookup. A later matching list took over with no read and the older timeout was ignored.
+  - Manual selection, departure, a replacement list and a newer invitation retired pending answers. Running final checks including alias resolution into a matching list.
+- 2026-12-23T20:00Z A separate no-emit compatibility check passed against Kit T999 source 41db2ce46. A successful openableKinds list feeds the search and appsForKind fits the existing controller. No native module, app launch or real lookup was used.
+  - All 19 local Settings tests and the scoped type and diff checks passed. The new scenario made eight controlled detail reads across alias, absent refresh and retirement cases. A matching canonical row needed none. Four query changes added none. List preparation remains once per snapshot.
+- 2026-12-23T20:00Z checked: With T998 and T1004, check an absent invited type, a matching canonical row, refresh and a newly installed app. Preserve the separate unknown, unavailable and failed answers.
+- 2026-12-23T20:00Z checked: After navigation or manual selection, no delayed answer can take selection back. Measure lookups through repeated searches and refresh. Keep the real reader and visible layout with T999 and T645.
+- 2026-12-23T20:00Z blocked: Waiting for Apps review. Actual T999 data and visible integration stay with T645.
+- 2026-12-23T20:00Z unblocked: I reviewed 4d073e7c against T998 and T1004. The alias and missing type use one detail answer for the list. Keep the search function stable as the query changes. Sign the three files for the joint run.
+- 2026-12-23T20:01Z Signed the approved three files locally as 6be36149c on 24038c2bc. The committed diff matched the reviewed patch byte for byte. No push.
+- 2026-12-23T20:01Z blocked: Awaiting the joint Kit Linux checks and coordinator landing.
+- 2026-12-23T20:01Z Verified 6be36149c and sent it to Kit after T1004. An invited type missing from the list remains available until the person moves on. Search added no reads. A refresh after installation used the newly listed handler.
