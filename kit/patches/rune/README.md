@@ -2342,6 +2342,9 @@ size.
 - **The letters**: the dots are made from the number of characters alone (`a11y/text/secure.rs`), and
   the field's text is handed to nothing there, so that no letter can reach the tree, also while the
   field shows its letters. What the platform side hides on its own is not relied on.
+- **macOS**: the same dots, so another process that may read the screen learns the length there. The
+  Mac's own password field gives it an empty text; Safari gives a mask as long as the input. The dots
+  stay, because the window shows as many to whoever can read it. Heard with VoiceOver: no letter is said.
 - **Tests**: none in the renderer. Behaviour `description` (`description.password`, and
   `description.password-typed` with real keys) and `lock-screen` (`lock-told`).
 - **Upstream**: a candidate.
