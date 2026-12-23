@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T05:58Z
+updated: 2026-12-23T06:12Z
 ---
 
 ## Goal
@@ -44,3 +44,4 @@ Each coordinator prunes its own; nobody deletes another's folder. Then a rule so
 - 2026-12-23T05:58Z checked: Each area has said what it freed; free space is above 300 GiB or the owner knows why not
 - 2026-12-23T05:58Z checked: My own stale VM disks, merged worktrees and review folders are removed
 - 2026-12-23T05:58Z Coordinator: removed three more folders of my finished tasks (the 16k-pages trial, the variants proposal's scratch, a proof's leftovers: 10.5 GB) and the default-apps reading's VM (5.5 GB). Not removed because I cannot name its owner: build/vm (a UTM machine of 2026-12-18, 7.2 GB, and downloads of 2026-12-10); no task names it
+- 2026-12-23T06:12Z Coordinator: the apps coordinator's inventory: nothing removed on its side (3.99 GiB of reproducible outputs and 2.77 GiB of archives kept with their proofs). The volume has 458 GiB free

@@ -36,6 +36,8 @@ on:
       - tools/task
       - tools/task_test.py
       - .github/workflows/kit.yml
+      # Its limits are checked by the unit job (tests/ci/mac_module_test.py, T673).
+      - .github/workflows/kit-mac-module.yml
       # The painter's and the window shape's protocols, which the Linux backend is generated from (T258).
       - desktop/compositor/protocols/rouge-painter-v1.xml
       - desktop/compositor/protocols/rouge-window-shape-v1.xml
@@ -223,7 +225,7 @@ jobs:
             kit/apps/tasks/fixture/*) return 0 ;;
             kit/*.md|kit/docs/*|kit/apps/canvas/docs/*|apps/*.md) return 1 ;;
             kit/*|package.json|package-lock.json|apps/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
-            desktop/compositor/protocols/rouge-painter-v1.xml|desktop/compositor/protocols/rouge-window-shape-v1.xml) return 0 ;;
+            .github/workflows/kit-mac-module.yml|desktop/compositor/protocols/rouge-painter-v1.xml|desktop/compositor/protocols/rouge-window-shape-v1.xml) return 0 ;;
           esac
           return 1
         }
@@ -766,10 +768,9 @@ jobs:
       run: |
         mkdir -p "$KIT_CI_LOGS"
         t=$(date +%s); code=0
-        # With the backend's overlay-surfaces feature (T535), its switch off but for os.mac's
-        # popup lines: the popup path judged on a hosted run, with no second build.
-        CARGO_BUILD_JOBS=3 KIT_ADDON_FEATURES=kit-backend-rune/overlay-surfaces \
-          kit/crates/node-host/build-addon.sh >"$KIT_CI_LOGS/macos.log" 2>&1 || code=$?
+        # The backend's overlay-surfaces feature is built in by default (T535), its switch off
+        # but for os.mac's popup lines.
+        CARGO_BUILD_JOBS=3 kit/crates/node-host/build-addon.sh >"$KIT_CI_LOGS/macos.log" 2>&1 || code=$?
         s=$(( $(date +%s) - t ))
         tail -40 "$KIT_CI_LOGS/macos.log"
         if grep -q '^ *Compiling rune v' "$KIT_CI_LOGS/macos.log"; then r="the renderer's main crate was compiled"; else r="the renderer was carried from an earlier run"; fi
@@ -788,8 +789,8 @@ jobs:
       # check says UNJUDGED with the reason, which is not a pass.
       run: |
         t=$(date +%s); code=0
-        # With the module's features (overlay-surfaces, above): the backend compiled once.
-        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --features overlay-surfaces --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
+        # With the module's default features (above): the backend compiled once.
+        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
         b=$(( $(date +%s) - t ))
         if [ "$code" != 0 ]; then
           tail -30 "$KIT_CI_LOGS/mac-flick-build.log"
@@ -850,7 +851,7 @@ jobs:
           out="FAIL os.mac: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/overlay-mac.log" | tr '\n' ' ' | cut -c1-600)"
           echo "$out"
         fi
-        { echo; echo "os.mac: ${s}s in all (npm ci ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        { echo; echo "os.mac: ${s}s in all (npm ci ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|KNOWN|FIXED|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: Keep the renderer build for later runs
       if: steps.renderer.outputs.run == ''

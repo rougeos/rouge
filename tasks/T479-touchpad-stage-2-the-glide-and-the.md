@@ -5,7 +5,9 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:01Z
+updated: 2026-12-23T07:23Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -18,28 +20,42 @@ The owner, 2026-12-22, added to it: "we need solutions for the scroll distance d
 
 ## Choice
 
-Scrolling in apps of other toolkits (GTK, Qt, Firefox, Chromium) on our desktop: two points, each with my lean. Both were tried and measured on our compositor; nothing is built yet.
+Scrolling in other toolkits' apps (GTK, Qt, Firefox, Chromium) on our desktop. Your two answers were tried and measured; nothing is built yet.
 
-(1) The glide. After a flick, our compositor would glide for these apps as it does for ours: the glide is sent to the app as more finger movement. Tried: all four toolkits follow it and none adds a glide of its own, on one condition: when a touch catches the glide at speed, the app is told of the stop 300 ms after the last movement (at 200 ms Chromium still glided on by itself in 3 of 8 tries). The cost: in those apps the scroll bar fades and the edge returns 300 ms later than they would. My lean: yes, for every toolkit.
+(1) The glide: your idea works. When a finger catches a glide, we send the stop at once, then the event that says "fingers are resting on the touchpad". GTK 4, Firefox, Chromium and Electron then stay still, in every try. GTK 3 apps ignore that second event, so for them alone we wait 300 ms before the stop; what shows is a scroll bar that fades a little later. Qt apps never glide by themselves.
 
-(2) The distance. For the same finger movement, where our apps move 1: a GTK 4 app moves 2.5, Firefox 4, a Qt Widgets app 6, Chromium 12. My lean: the compositor corrects it, dividing what it sends by the app's toolkit's factor. The toolkit is known from the libraries the app's process has loaded, with no list of apps. Tried: 100 points of finger moved 100 points of content in GTK 4, Qt Widgets, Firefox and Chromium. It reaches every app with nothing changed in the app.
+(2) The distance: presets by framework, as you said, kept in our compositor. No framework has a variable that gives our distance. Chromium's reaches 2.5 times ours instead of 12, and only where its start script reads it. Firefox and Qt have a settings file, but it changes the mouse wheel too. GTK has nothing.
 
-What the correction leaves: Qt Widgets and GTK 3 have no single factor, so they are close and not exact; an app that mixes toolkits (a Qt app with a web view) gets one factor; an unknown toolkit gets none; it is not yet tried on an app inside a Flatpak sandbox. What it costs: a table of about five numbers, checked again at each toolkit's release.
+What stays inexact: Qt Widgets and GTK 3 apps have no single factor, so they come close and no more. Not tried yet: apps installed from Flathub, and a real touchpad.
 
-The other ways, measured: only Firefox and Chromium have a setting for it, and a setting reaches only the browser we ship; GTK 4 has none; a patch to GTK or Qt would miss Flatpak apps. For our own browser its own settings are the cleaner way, on top of the correction.
+My lean is to build both, then try them on the laptop.
 
-The write-up with every table: desktop/compositor/docs/toolkits.md on the branch kit/t479-toolkits (on main once its run is read).
-
-1. Yes to both leans: our glide for every toolkit, and the compositor corrects the distance
+1. Yes, build both
 2. Yes, with changes (I'll say which)
-3. The glide only; leave each toolkit's own distance for now
-4. Not yet: I have questions
+3. Not yet: I have questions
 
 Lean: 1
 
-## Answer
+## Thread
 
-- 2026-12-23T05:55Z wrote: 1. I don't understand the problem: can't we send a different kind of event, like a scroll with no momentum or something? Or maybe a scroll immediately followed by a stop, so that the app doesn't add momentum? 2. I'm not sure how the linux community has accepted to end up in this mess... but I guess that's also our opportunity to do the work and fix it. So yes, let's have presets by framework. Are there frameworks that we can give a variable too that set the multiplier rather than us having to do it on our end? You said Chromium has a setting, can it be set through env variable?
+- 2026-12-23T07:09Z agent: Your idea of a stop sent right behind the scroll works, with one more event after it. The 300 ms wait is then needed only in GTK 3 apps.
+  - 1. A scroll with no momentum: Linux has no such event. When a scroll stops while the page still moves fast, the app takes it for a flick and glides on by itself. That happened every time in GTK, Firefox, Chromium and Electron. Qt apps never glide.
+  - What works: we send the stop at once, then the event that says "fingers are resting on the touchpad". It is also true, since a finger has just caught the glide. GTK 4 and Firefox did not glide in 12 tries each, nor Chromium in 16, nor Electron in 2. It also holds for a quick tap, and when the fingers scroll on.
+  - GTK 3 apps ignore that event. For them we keep the 300 ms wait. All it changes is that the scroll bar fades a little later.
+  - I also tried sending the scroll as another kind of device. That cures only Chromium, and Firefox then scrolls almost three times too far.
+  - 2. A variable for the multiplier: no framework has one that gives our distance, so the presets belong in our compositor.
+  - Chromium: yes, through a variable, but only where its start script reads one, as Fedora's does. It brings 12 down to 2.5, not to 1. Chromium also looks for a variable of its own, which I have not tried yet.
+  - Electron: only by an option on each app's command line, also 2.5.
+  - Firefox: a settings file gives exactly 1, but it slows the mouse wheel too.
+  - Qt: a KDE settings file changes it, at best to 2, and changes the mouse wheel too.
+  - GTK 3 and GTK 4: nothing.
+  - A preset in the compositor changes the touchpad only and needs nothing from the app.
+  - Not tried: apps installed from Flathub, and the real touchpad.
+- 2026-12-23T07:23Z agent: A correction on Chromium: yes, it takes its setting from an environment variable, whatever starts it. I have now tried it.
+  - With CHROME_EXTRA_FLAGS set, a page moves 2.5 times our distance and not 12. The mouse wheel stays as it was, and Chromium's own glide stays too.
+  - Electron does not read that variable, so its apps stay at 12 without our preset.
+  - My recommendation does not change: 2.5 is still not 1.
+  - I also found a variable in Firefox that may take its settings. I am trying it next and will write the result here.
 
 ## Done when
 
@@ -95,3 +111,16 @@ Lean: 1
 - 2026-12-23T06:01Z Second round started for the owner's two questions of 2026-12-23. Main is merged into kit/t479-toolkits (56994060, [skip ci]).
   - The check gains GTK 3, holds and time-stamped events at a catch, other sources, and a look at the scroll bar and the edge effect.
   - One batched remote job is queued (20261223-060131-6a6f).
+- 2026-12-23T06:37Z First job of the second round read (20261223-060131-6a6f). The owner's second idea works with one event added.
+  - A stop at once, then 'two fingers rest on the pad': no glide of its own in GTK 4 (4 of 4), Firefox (4 of 4) and Chromium (8 of 8). GTK 3 still glides (2 of 2). Qt never does.
+  - A stop at once alone, or after zero movements sent at once: GTK 4, GTK 3, Firefox and Chromium all glide.
+  - Another source than the finger's cures Chromium only, and makes Firefox scroll by animated lines, 11.4 points a point.
+  - A stop stamped 300 ms ahead cures GTK 4, GTK 3 and Firefox, not Chromium.
+  - Firefox's policies file does not take the multiplier. GTK has no setting for it.
+  - A second job repeats the winning variant (a quick tap, the fingers moving on, 8 tries) and tries the remaining settings, Electron included (20261223-063732-5aca, queued).
+- 2026-12-23T07:10Z The second job is read (20261223-063732-5aca) and the owner's two questions are answered in the thread.
+  - The glide: the stop at once, then 'fingers rest on the pad'. No glide in GTK 4 (12 tries), Firefox (12), Chromium (16) and Electron (2), also after a quick tap, with one finger, and when the fingers scroll on. GTK 3 ignores the event and needs the 300 ms wait. Qt never glides.
+  - The multiplier from outside: Chromium 2.5 by a variable its start script reads; Electron 2.5 by its command line; Firefox exactly 1 by a default-preferences file, which slows the mouse wheel too; Qt Widgets 2 at the least by KDE's settings file, which changes the wheel too; GTK 3 and 4 nothing.
+  - Not measured: Flatpak, a real touchpad, an app busy during the glide, and a variable Chromium's own program asks for (in the queued job 20261223-070444-fbbb).
+  - The write-up is being updated on kit/t479-toolkits.
+- 2026-12-23T07:14Z asked: Scrolling in other toolkits' apps (GTK, Qt, Firefox, Chromium) on our desktop. Your two answers were tried and measured; nothing is built yet. (1) The glide: your idea works. When a finger catches a glide, we send the stop at once, then the event that says "fingers are resting on the touchpad". GTK 4, Firefox, Chromium and Electron then stay still, in every try. GTK 3 apps ignore that second event, so for them alone we wait 300 ms before the stop; what shows is a scroll bar that fades a little later. Qt apps never glide by themselves. (2) The distance: presets by framework, as you said, kept in our compositor. No framework has a variable that gives our distance. Chromium's reaches 2.5 times ours instead of 12, and only where its start script reads it. Firefox and Qt have a settings file, but it changes the mouse wheel too. GTK has nothing. What stays inexact: Qt Widgets and GTK 3 apps have no single factor, so they come close and no more. Not tried yet: apps installed from Flathub, and a real touchpad. My lean is to build both, then try them on the laptop. (1: Yes, build both; 2: Yes, with changes (I'll say which); 3: Not yet: I have questions)

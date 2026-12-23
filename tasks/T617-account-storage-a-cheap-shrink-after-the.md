@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:05Z
+updated: 2026-12-23T07:45Z
 ---
 
 ## Goal
@@ -86,3 +86,44 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T06:03Z X2: the cut at 100 GiB and on a sparse 1 TB folder (5 rounds each): never refused; resize 0.021 to 0.026 s, folder commit 0.000 s, punch 0.004 to 0.059 s, partition commit 0.006 to 0.127 s; 0.2 MiB written in the folder, 0.4 MiB on the partition; layout read 0.002 to 0.055 s. With the 17 cuts at 10 GiB: 27 of 27 accepted.
   - The lab script (X1 at 100 GiB, X2, X6) was tried on the build machine for X2 and leaves nothing behind. Now updating the design.
 - 2026-12-23T06:05Z Design updated with the results (build/t617/design.md, section 0 first): recommend shape (ii) alone, the cut at the last device extent's end with no margin as change 1's whole target, the full shrink and its ladder dropped; C1 to the owner only if X1 at 100 GiB on the lab PC shows the full shrink giving back several GiB. Lab script ready (build/t617/lab.sh). Waiting for X7's last runs.
+- 2026-12-23T06:12Z X7 done (build machine, 7 sets of 3 runs):
+  - With nothing writing, the pass's two commits cost nothing: 0 commits in 2 minutes with or without them.
+  - With light writes, settled: today's pass adds about 1.5 to 3 commits a minute (2.7 vs 0.7 and 1.3; 4.0 vs 1.3 and 1.3); without its commits it is at btrfs's own rate.
+  - First rounds after the set-up are dominated by other commits (15 to 50 a minute either way): to be measured again on the lab PC with a real session.
+  - All scratch images removed on the build machine; no t617 loop device, mapping or mount left. Measured disk use of the scratch: 21 GiB at one sample with both X1 runs; bounded by the partitions in use at once (at most about 28 GiB, estimate). Nothing installed.
+- 2026-12-23T06:31Z Coordinator: the experiments are read against their raw outputs, and the three meant for real hardware were run by me on the lab PC (Linux 7.4.0, NVMe, nobody signed in; the test account's session is back, nothing left behind).
+  - X1 at 100 GiB, two used folders half full: the cut took 0.03 s and wrote under 1 MB; the full shrink then gave back 0.1 and 1.3 GiB more, after writing 21 GB each and 17 to 19 s.
+  - X2: 10 cuts of 10 accepted at 100 GiB and on a sparse 1 TB folder, 0.02 to 0.03 s each. X6: 8 shrinks killed while moving data, the size unchanged 8 of 8, 56 files read back whole.
+  - Ruled: shape (ii). The sign-out only cuts the empty end, inside the sign-out; the full shrink and its tries go. Nothing is left to run in the background, no new state is needed, and the question whether a folder may stay open after the screen says signed out does not arise. D404 and spec 31 say so.
+  - Next: the build, with the pass that commits only after its own resizes and the room request's race fixed
+- 2026-12-23T06:33Z Coordinator: before the build, one case the experiments did not cover: a folder that was nearly full and was then mostly emptied, where many chunks stay almost empty and the cut could leave much behind. X8 compares the cut, a full shrink after it, and a balance of nearly empty chunks before it, on 24 GiB folders on the build machine
+- 2026-12-23T06:48Z Coordinator: X8's first row changes my ruling. A 20 GiB folder filled, then emptied to 2.3 GiB of files scattered: the cut alone leaves 20.6 GiB held; a full shrink after it reaches 3.5 GiB in 7.2 s, writing 3.2 GiB.
+  - So the cut is right for the sign-out, but something must move the last blocks down first. Being tried: the kernel's own background reclaim, and moving one block at a time while the person is signed in. D404 and spec 31 are corrected; nothing was built on the ruling.
+  - A run that failed with a read-only folder was my own second run removing the first one's device (seen in the kernel's log), not the design
+- 2026-12-23T07:08Z Coordinator: the way to move the last blocks is chosen, from a test on the lab PC with the disk in memory (build/t617/lab-out/x9-ram.txt)
+  - The kernel's own shrink, one block at a time from the end while the person is signed in, then the former size again: 704 MiB of files in a 6.5 GiB folder end at 811 MiB held, 489 MiB written. The full shrink in one go: 833 MiB, 488 written. At 40 % full: 3,499 against 3,662 MiB
+  - A step the kernel refuses for room leaves the files whole, but it had written 1.6 GiB for nothing: the step stops earlier than that point, at a margin the build measures
+  - Only when another account exists and much would be given back. Sign-out only cuts, and stops a running step
+  - Correction to my earlier reading: moving blocks with balance looked weak partly because my test stopped too early; fixed, it still gave back less (2,155 MiB)
+  - The build starts when the owner's Mac is free; what it costs on a real disk is measured then
+- 2026-12-23T07:28Z started
+- 2026-12-23T07:28Z Build started (delegated agent): worktree build/worktrees/t617, branch base/signout-cut from origin/main. Reading the code and the experiments' data before writing.
+- 2026-12-23T07:37Z The margin, from the 54 recorded tries and the trial's 10 steps (read, nothing run):
+  - btrfs refused every size up to 1.62 times what the folder used, but for 4 tries of 41 with one block above; in the emptied folders every step at 1.93 times or more was accepted
+  - so a step is started only when its new end is at least 1.75 times what the folder uses (and leaves the update's headroom free); a refused step is not tried again until the folder uses an eighth less
+  - found in the trial's script: it rounded a step's end down to a MiB, which cut into the block below, so each of its steps moved two blocks, the refused one too. Rounded up, a step moves one
+- 2026-12-23T07:37Z Plan of the code, all in space.rs but for one line in own.rs:
+  - a step runs inside the space manager's pass, under the space lock and the folder's lock (tried); anyone who waits for the space lock (a sign-in, an update's room request, a creation) stops it, and a sign-out stops it by the leaving mark, as for any step
+  - no punch in a step: the image keeps its space, so growing back is one resize; a cut between the two leaves a smaller file system in a larger image, which the next sign-in and the start-up now grow back over
+- 2026-12-23T07:37Z Correction of the count above: of the 54 tries, 32 had one block above the new end; btrfs refused 28 of them. The highest size refused was 1.62 times what was used; the 4 accepted were at 1.39, 1.61, 1.65 and 1.71. All 22 with more blocks above were refused, at 1.33 or less.
+- 2026-12-23T07:39Z Four tests written first and seen to fail on the code as it is (build machine, kernel 7.2):
+  - a sign-out of an emptied folder tried 6 sizes, wrote 1,745 MiB in 3.6 s and gave nothing back
+  - a room request during a sign-out was told NoRoom (the race of point 5 is real), and the room was there 0.03 s later
+  - 10 passes with nothing to do made 10 commits of the partition
+  - a file system left small by a cut stayed at 1,024 of 3,038 MiB after the next sign-in
+- 2026-12-23T07:45Z Code written in space.rs and own.rs, and the first tests pass on the build machine:
+  - the same emptied folder: one resize, 272 KiB written, 0.05 s (was 6 sizes, 1,745 MiB, 3.6 s)
+  - a room request during a sign-out is told Busy, and gets its room when asked again
+  - 10 passes with nothing to do: 0 commits (was 10)
+  - a file system left small by a cut is grown back at the next sign-in, and when the service starts again
+  - next: the tests of the background step (a sign-out, a sign-in and a request during it; one account)
