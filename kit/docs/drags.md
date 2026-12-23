@@ -128,7 +128,8 @@ and the arithmetic below are pure code, in `crates/core/src/drag.rs`, with their
   where the app put it, whatever the constraints said.
 - **On cancel** (Escape, or the window losing the gesture) it is drawn at its place at the press.
 - **A second press before the release is answered** starts from where the element is drawn, not from
-  where the app still has it.
+  where the app still has it. A window rarely sees one: it holds a press until the app has answered
+  what came before it (T444).
 
 **Where the app disagrees**, by putting the element somewhere other than `e.placed`: it is drawn at
 the app's place plus the travel not answered yet. The difference shows until the app has answered
@@ -196,8 +197,8 @@ With the translucent window, the rest is the frame's own cost: about 42 ms to en
     before the frame began puts it, timed on the window's own clock; `materials.follow-recorded`
     says the record agrees;
   - `materials.follow-lands`: it lands where the pointer took it;
-  - `materials.follow-press-again`: pressed again before the release is answered, it goes on from
-    where it is, with no frame going back;
+  - `materials.follow-press-again`: released and pressed again at once, it goes on from where it is,
+    with no frame behind the pointer's handled moves or going back;
   - `materials.follow-app-decides`: the declaration leaves out the menu bar's limit, which the app
     keeps; it ends where the app put it, with no frame going back;
   - `materials.slow-cancel-restores`.

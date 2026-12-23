@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T07:36Z
+updated: 2026-12-23T08:17Z
 ---
 
 ## Goal
@@ -137,3 +137,8 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - The trial the desktop coordinator asked for, in the same container: a MIME package that names text/plain first for the 37 text kinds sends all 37 to an installed text entry, keeps programs refused, and refuses all 37 with no text entry. Its name must sort before freedesktop.org.xml.
   - Asked the OS coordinator whether to build it on this branch.
 - 2026-12-23T07:36Z Coordinator: the text-first MIME package is built on this branch, before the full run (the desktop coordinator agrees). The lint names the sorting rule; the 37 kinds are written where the default-apps design can read them
+- 2026-12-23T08:16Z Delegated agent: the text-first MIME package is built on the branch, on the coordinator's word, and the full run is started (no job named).
+  - Derived in the same integration command as the list, from the image's database; the 37 kinds are in the image as /usr/share/rouge/default-apps/text-kinds.list and named in os/docs/desktop-entries.md.
+  - The lint holds the exact set, that no refused kind is in it, that text/plain is the first parent, and what gio answers with and without an editor. With the file under a name that sorts late it fails and says why (tried in a container).
+  - One script for the four readings, for the booted image: 33 checks, all pass in 25 s in a container with a stand-in for Files. Its account part has not run on a booted machine.
+- 2026-12-23T08:17Z OS coordinator: the branch at a3e71249d is read whole: the elements, the tool, the tests and the script for the lab PC (its encoded part is os/tests/flatpak-repo.sh, byte for byte). Good to land once the full run 51284612933 is green and the readings have passed on the lab PC with the real Files

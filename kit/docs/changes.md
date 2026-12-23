@@ -52,6 +52,42 @@ Each entry says what changed, and one of:
 - **Note. The slider's knob and fill stay at the pointer while the app is busy** (T135). Nothing to
   change; its value, its keys and its look at rest are as they were.
 
+- **New. `kit-react package`: the folder an app's Flatpak is made from** (T656, D402, D406;
+  [making-an-app.md](making-an-app.md#packaging-it)). It builds the app, writes the folder from the
+  app's `package.json` and checks it. It installs and signs nothing.
+  - Three new fields of the declaration, needed only by a package: `kit.summary` (one line),
+    `kit.description` (a few sentences) and `kit.icon` (one square SVG drawing in the app's
+    folder). An app without them builds and starts as before.
+  - A new app gets all three from the template, with a placeholder icon. Files has them too, with the
+    same placeholder until its own drawing lands (T224).
+  - A production bundle (`kit-react build` too) no longer depends on the folder the sources are in.
+  - A package is refused when `kit` holds a field that is not one, or asks for a permission: there
+    is no word for one yet. **An app that will need one, the network included, says so in a task of
+    area `kit`**, and the owner is asked.
+
+- **Note. A picture shown twice stays when one of the two goes** (T102). Two `Image`s with the same
+  `bytes` array share them. When one that had rendered more than once was removed, the other lost
+  them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
+  another panel with the same one, or a row's after the panel closed and the row changed size.
+
+- **Act. Every Sidebar has the scroll fade, and its `scrollFade` prop is gone** (T539;
+  `packages/components/src/sidebar.tsx`). The rows fade out toward the list's top and bottom
+  instead of meeting a hard edge, with nothing to ask for.
+  - Remove `scrollFade` from a `Sidebar` that has it. `ScrollFadeSizes` and `scrollFadeStyle` are no
+    longer exported; a scroller of your own asks for the fade with the class `scroll-fade`, its
+    sizes with `scroll-fade-*` (packages/style/README.md, "Scroll fade").
+  - Remove the padding a pane gives above its sidebar (a `pt-1`, usually). The list starts on the
+    content panel's top line, and its first section's title with it, so such a sidebar's rows move
+    up by that padding. Left in place, the padding puts the list, its fade and its scroll bar that
+    far below the panel's line.
+  - New: `topInset`, the room above the first row, inside the list. Only for a sidebar whose first
+    row is level with another list's (the Tasks app gives 7); without it, none.
+  - A selected first row with no title above it has the top 4 points of its highlight softened at
+    rest: the fade's 4 points at rest lie over it.
+  - In a unified window the list keeps 8 points under its last row at the end, so do not add them.
+  - The owner, 2026-12-22: "we should scrollfade in all sidebars"; and 2026-12-23, on the Tasks app
+    and the Files prototype: "Your defaults here look good. ship it."
+
 - **New. The person's Documents and Downloads: `folders.standard` in `@rouge-kit/system`** (T660,
   D407). Read with `useSystemValue(folders.standard)` in a controller of the app's: each folder's
   path from Home (`$HOME/user`) exactly as on disk, or `undefined` for none.

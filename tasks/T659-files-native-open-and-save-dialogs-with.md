@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:38Z
+updated: 2026-12-23T08:45Z
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
@@ -125,3 +125,12 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T08:38Z The isolated variants preserved folders first, numeric locale sorting both ways, stable equal labels and exact distinct keys. Per variant all six order checks matched. Eighteen cancellation or replacement cases during sorting, merging and indexing left the prior result untouched. Three 128-row checks stayed synchronous.
   - Recommend retaining the direct path for small listings. The yielding approach merits a targeted Linux comparison under contention for large listings only. There is a measurable cost to always yielding. These samples establish no production cutoff or real-window latency. No app or preview changes.
 - 2026-12-23T08:38Z Verified the final 16 samples. Splitting the work reduced the median pause by about 17 ms but added about 16 ms to browser completion. Keep the existing behavior while checking the tradeoff with generated data on Linux. No scheduling threshold has been adopted.
+- 2026-12-23T08:39Z Running one local Linux arm64 comparison under the shared lock. A simulated caller pair queues at the start of browser ordering or is due 5 ms into it. Both modes use 12,000 generated names in a private Linux memory filesystem.
+- 2026-12-23T08:39Z One bounded Linux arm64 comparison under the shared lock, Node 24.22.3. Eight alternating trials per mode with the same 12,000 generated browser names and two 128-file callers in private temporary memory storage. No build or installation. Listed pairs give the synchronous median then the yielding median.
+  - Queued at the start of ordering, both caller listings took 16.11 and 12.57 ms. Browser readiness including the read took 20.85 and 30.66 ms. Timer delay was 13.31 and 4.14 ms, post-read process CPU 18.58 and 28.62 ms and resident growth 11.99 and 11.85 MiB.
+  - Due 5 ms into ordering, both caller listings took 11.31 and 8.60 ms from that due time. Browser readiness took 21.18 and 29.45 ms. Timer delay was 12.90 and 3.48 ms, process CPU 19.20 and 26.04 ms and resident growth 11.94 and 11.68 MiB. The timer could fire up to 0.48 ms early.
+  - The largest timer delay across both arrival points fell from 15.95 to 7.81 ms. The slowest pair took 31.79 ms with yielding versus 18.68 ms directly. Ordering, interruption and small-list checks passed. These synthetic timings exclude real windows and the portal. Keep the direct path while comparing actual interactions. A lower typical delay here does not establish faster worst-case opening.
+- 2026-12-23T08:39Z Reviewed the 32 Linux arm64 samples. Splitting the sort improved the median for both requests by 3.54 ms when they arrived together at the start of the sort. It added 9.81 ms to browser completion and the worst wait for both requests rose from 18.68 to 31.79 ms.
+  - Keep the current sort for now. Check the real window and caller along with Quick Look under load before revisiting the scheduling policy.
+- 2026-12-23T08:45Z Kit reproduced a launch problem on the lab image d2087c0bd (T693). Starting Files a fourth time within a minute can leave the caller waiting 120 seconds, even after clean quits.
+  - Include a dialog-only start after repeated clean stops and after crash recovery in the installed check. Opening another window in a running Files process does not exercise this limit.
