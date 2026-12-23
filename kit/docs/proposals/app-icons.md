@@ -95,9 +95,9 @@ export interface AppNames {
 }
 
 export interface NamedApp {
-  readonly isOfTheSystem: boolean;
-  /** Shown in a list of apps to start. */
-  readonly isListed: boolean;
+  readonly isSystem: boolean;
+  /** Left out of a list of apps to start. */
+  readonly isUnlisted: boolean;
 }
 
 export interface AppIconFile {

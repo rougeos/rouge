@@ -44,8 +44,8 @@ const MAX_ICONS: usize = 256 * 1024;
 const IS_APP: u8 = 1;
 /// an app of the image's;
 const IS_OF_THE_IMAGE: u8 = 2;
-/// one that a list of apps to start has.
-const IS_LISTED: u8 = 4;
+/// one that a list of apps to start leaves out.
+const IS_UNLISTED: u8 = 4;
 /// How many folders of data are read.
 const MAX_FOLDERS: usize = 32;
 
@@ -207,7 +207,7 @@ impl Names {
     /// What an id that is named is, by its entry.
     fn put_kind(&mut self, id: &str, entry: &Entry, kind: u8) {
         if let Some(row) = self.all.get_mut(id) {
-            row.kind = kind | IS_APP | if entry.is_listed { IS_LISTED } else { 0 };
+            row.kind = kind | IS_APP | if entry.is_unlisted { IS_UNLISTED } else { 0 };
         }
     }
 
@@ -381,26 +381,26 @@ mod tests {
             ("evil", 1, "evil.svg"), ("late", 2, "late.svg"), ("mine", 1, "mine.svg"), ("mine-window", 1, "mine.svg"), ("ours", 0, "ours.svg"),
             ("tool", 0, "tool.svg"), ("tool-window", 0, "tool.svg"),
         ], "one of the image with none has none, whatever another folder says");
-        assert_eq!(names.line()["value"]["apps"][1], json!(["late", "Late", IS_APP | IS_LISTED, 2, "late.svg", "1"]));
+        assert_eq!(names.line()["value"]["apps"][1], json!(["late", "Late", IS_APP, 2, "late.svg", "1"]));
     }
 
     #[test]
     fn what_an_id_is() {
         let hidden = |found: Option<Arc<Found>>| {
             let mut found = Arc::into_inner(found?)?;
-            found.entries.iter_mut().for_each(|(_, said)| if let Said::App(entry) = said { entry.is_listed = false });
+            found.entries.iter_mut().for_each(|(_, said)| if let Said::App(entry) = said { entry.is_unlisted = true });
             Some(Arc::new(found))
         };
         let image = folder(&[("ours", "Entry", Some("window")), ("tool", "Tool", None)]);
         let declared = [("ours".to_string(), "Ours".to_string()), ("bare".to_string(), "Bare".to_string())];
         let names = names_of(&declared, &[image, hidden(folder(&[("ours", "Bank", None), ("mine", "Mine", None)])), folder(&[("mine", "Second", None)])]);
         let got: Vec<(&str, u8)> = names.all.iter().map(|(id, row)| (&id[..], row.kind)).collect();
-        let of_the_image = IS_APP | IS_OF_THE_IMAGE | IS_LISTED;
-        assert_eq!(got, [("bare", 0), ("mine", IS_APP), ("ours", of_the_image), ("tool", of_the_image), ("window", 0)]);
+        let of_the_image = IS_APP | IS_OF_THE_IMAGE;
+        assert_eq!(got, [("bare", 0), ("mine", IS_APP | IS_UNLISTED), ("ours", of_the_image), ("tool", of_the_image), ("window", 0)]);
     }
 
     fn folder(entries: &[(&str, &str, Option<&str>)]) -> Option<Arc<Found>> {
-        let said = |name: &str, class: Option<&str>| if name == "(removed)" { Said::Removed } else { Said::App(Entry { name: name.into(), window_class: class.map(Into::into), icon: None, is_listed: true }) };
+        let said = |name: &str, class: Option<&str>| if name == "(removed)" { Said::Removed } else { Said::App(Entry { name: name.into(), window_class: class.map(Into::into), icon: None, is_unlisted: false }) };
         Some(Arc::new(Found { entries: entries.iter().map(|(id, name, class)| (id.to_string(), said(name, *class))).collect(), ..Found::default() }))
     }
 
@@ -448,7 +448,7 @@ mod tests {
     fn the_longest_line_is_one_the_package_reads() {
         // Ids and names of nothing but what JSON writes as two: the longest there can be.
         let id = |i: usize| (0..entry::MAX_ID).map(|bit| if bit < 16 && i >> bit & 1 == 1 { '"' } else { '\\' }).collect::<String>();
-        let entries = (0..2 * MAX_APPS).map(|i| (id(i), Said::App(Entry { name: "\"".repeat(MAX_NAME), window_class: None, icon: None, is_listed: true }))).collect();
+        let entries = (0..2 * MAX_APPS).map(|i| (id(i), Said::App(Entry { name: "\"".repeat(MAX_NAME), window_class: None, icon: None, is_unlisted: false }))).collect();
         // And every icon in a folder of its own, each as long as a path can be.
         let icons = (0..2 * MAX_APPS).map(|i| (id(i), icon(&format!("/{i}{}", "\\".repeat(4000)), "x.svg"))).collect();
         let names = names_of(&[], &[None, Some(Arc::new(Found { entries, icons, is_cut: false }))]);

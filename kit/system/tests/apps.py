@@ -365,7 +365,7 @@ def icons():
     report(got, "whose-icon-an-app-has", json.dumps(paths(h.icons())).replace(root, ""))
     kinds = {row[0]: row[2] for row in h.value["apps"]}
     some = {id: kinds.get(id) for id in ("com.rougeos.Files", "files-window", "tool", "mine", "org.example.Player")}
-    report(list(some.values()) == [7, 0, 3, 5, 5], "what-an-id-is", json.dumps(some))
+    report(list(some.values()) == [3, 0, 7, 1, 1], "what-an-id-is", json.dumps(some))
     if not got:
         h.end()
         return

@@ -22,7 +22,7 @@ pub struct Entry {
     /// `Icon` as it is written: a name in a theme, or a path (icons.rs).
     pub icon: Option<String>,
     /// Not `NoDisplay`: a list of apps to start has it.
-    pub is_listed: bool,
+    pub is_unlisted: bool,
 }
 
 /// What an entry says of its id.
@@ -92,7 +92,7 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Said> {
     let mut name: Option<(usize, String)> = None;
     let mut window_class = None;
     let mut icon = None;
-    let mut is_listed = true;
+    let mut is_unlisted = false;
     for line in bytes.split(|b| *b == b'\n') {
         let line = line.trim_ascii();
         if line.first() == Some(&b'[') {
@@ -110,7 +110,7 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Said> {
         match key {
             b"Type" => is_app = value == b"Application",
             b"Hidden" if value == b"true" => return Some(Said::Removed),
-            b"NoDisplay" => is_listed = value != b"true",
+            b"NoDisplay" => is_unlisted = value == b"true",
             b"StartupWMClass" => window_class = text(value).filter(|class| is_id(class)),
             b"Icon" => icon = text(value).filter(|icon| !icon.is_empty() && icon.len() <= MAX_ICON),
             _ => {
@@ -123,7 +123,7 @@ pub fn parse(bytes: &[u8], languages: &Languages) -> Option<Said> {
         }
     }
     let (_, name) = name.filter(|_| is_app)?;
-    Some(Said::App(Entry { name, window_class, icon, is_listed }))
+    Some(Said::App(Entry { name, window_class, icon, is_unlisted }))
 }
 
 /// A value of the type string, its escapes read.
@@ -295,7 +295,7 @@ mod tests {
             }
             lines.push("Name[fr]=Another");
             let text = lines.join("\n");
-            assert_eq!(app(text.as_bytes(), "fr"), Some(Entry { name: "Agenda".into(), window_class: Some("w".into()), icon: None, is_listed: true }), "{text}");
+            assert_eq!(app(text.as_bytes(), "fr"), Some(Entry { name: "Agenda".into(), window_class: Some("w".into()), icon: None, is_unlisted: false }), "{text}");
         }
     }
 

@@ -67,14 +67,14 @@ test("the apps installed, by their ids, whatever the id", () => {
   const read = (json) => apps.names.read(json === undefined ? undefined : JSON.parse(JSON.stringify(json)), 0);
   const iconFolders = ["/usr/share/icons/hicolor/scalable/apps", "/home/u/icons"];
   const { apps: installed, names, icons } = read({ iconFolders, apps: [
-    ["org.example.Notes", "Notes", 7, 0, "notes.svg", "a-1"], ["notes-window", "Notes", 0, 0, "notes.svg", "a-1"],
-    ["__proto__", "Odd", 1], ["constructor", "C", 5, 1, "c.png", "b-2"], ["bad", 7, 7], [7, "Bad", 7], null, "x",
+    ["org.example.Notes", "Notes", 3, 0, "notes.svg", "a-1"], ["notes-window", "Notes", 0, 0, "notes.svg", "a-1"],
+    ["__proto__", "Odd", 5], ["constructor", "C", 1, 1, "c.png", "b-2"], ["bad", 7, 7], [7, "Bad", 7], null, "x",
   ] });
   assert.deepEqual([...names], [["org.example.Notes", "Notes"], ["notes-window", "Notes"], ["__proto__", "Odd"], ["constructor", "C"]]);
   assert.deepEqual([...installed], [
-    ["org.example.Notes", { isOfTheSystem: true, isListed: true }],
-    ["__proto__", { isOfTheSystem: false, isListed: false }],
-    ["constructor", { isOfTheSystem: false, isListed: true }],
+    ["org.example.Notes", { isSystem: true, isUnlisted: false }],
+    ["__proto__", { isSystem: false, isUnlisted: true }],
+    ["constructor", { isSystem: false, isUnlisted: false }],
   ], "a window's other id is no app");
   const notes = { folder: "/usr/share/icons/hicolor/scalable/apps", file: "notes.svg", stamp: "a-1" };
   assert.deepEqual([...icons], [["org.example.Notes", notes], ["notes-window", notes], ["constructor", { folder: "/home/u/icons", file: "c.png", stamp: "b-2" }]]);
