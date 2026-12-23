@@ -1,6 +1,7 @@
 # An installed app's icon, beside its name (T869)
 
-**Status: a design note, for the kit coordinator. Nothing of it is built.** It adds to
+**Status: a design note, with the kit coordinator's rulings of 2026-12-23 (section 9). Nothing of it is
+built.** It adds to
 [app-names.md](app-names.md) (T613), whose reader it uses. Three pieces wait for it: the menu bar's
 sign for an app that keeps the screen on (T868), the launcher (T204) and the dock (T780).
 
@@ -42,9 +43,10 @@ Theme Specification):
 - **On the image it goes nowhere.** `kit-react service-files` writes Files' entry with no `Icon=`, and
   the element installs no drawing **(R)** (`service-files.mjs`, `os/elements/apps/files.bst`).
 
-So, first: `service-files` writes `Icon=<id>` and the drawing at
+So `service-files` is to write `Icon=<id>` and the drawing at
 `icons/hicolor/scalable/apps/<id>.svg`, the same place as in a Flatpak. The app's element then installs
-one more file, which is the OS coordinator's to take. The reader needs no case of its own for our apps.
+one more file, which is the OS coordinator's to take. This waits for the owner's yes on the icon set
+(T224). The reader needs no case of its own for our apps.
 
 An app that has a declaration on the image and no entry (Tasks and the demos **(R)**) has no icon until
 it has an entry.
@@ -58,10 +60,14 @@ the owner.
 the only one of app icons in the image **(R)**. An icon theme of ours or of the person's would be looked
 at before it, in the same place in the code, if the owner ever wants one.
 
-| The entry is in | Its icon is looked for in |
-| --- | --- |
-| the image's folder | the image's icons only |
-| another folder of data | that folder's own icons, then the image's |
+| The entry is in | A name is looked for in | A path |
+| --- | --- | --- |
+| the image's folder | the image's icons only | taken |
+| the person's own folder (made by hand, a browser's web apps) | that folder's icons, then the image's | taken |
+| any other, Flatpak's folders among them | that folder's icons only; for a Flatpak's app, a name that is its id or begins with it | not taken |
+
+An installed app gives its icon by name, from what it exports itself: we are the ones who export it, so
+it has no need of a path, and cannot name another app's drawing.
 
 The specification looks in the person's folder first, for every app. Followed to the letter, any process
 of the person could give our Files, or Settings, another app's icon.
@@ -74,7 +80,7 @@ of the person could give our Files, or Settings, another app's icon.
 A size drawn by hand for small use (a 16-pixel one) is passed over. At 32 pixels and more, which is what
 a display at scale 2 asks for, there is little left of the difference **(C)**.
 
-**A path** is taken if it is absolute, ends with `.svg` or `.png`, and is a regular file.
+**A path,** where one is taken, is absolute, ends with `.svg` or `.png`, and leads to a regular file.
 
 ## 5. The value
 
@@ -114,9 +120,10 @@ and its rest. So a hung file system stops one folder's icons with its names, and
 
 ## 7. The one who draws
 
-A hook beside the component, for every piece of the shell: `useAppIcon(id, size)`, over `apps` and
-`readPicture`, and `<AppIcon>` that draws it. The parts of the desktop are one program (D236), so there
-is one store of decoded icons.
+In the component library: `<AppIcon>`, and the hook behind it, over the reader's value and `readPicture`.
+The launcher, the dock, the bar and Files' list of apps (T771) draw it, and so may an app that is no part
+of the shell. What is closed to an app that may not ask is the source alone (T773). The parts of the
+desktop are to be one program (D236, not built yet), so with one store of decoded icons.
 
 - **Opened as an untrusted file:** `openRegularFile` in the folder, only `svg` and `png` taken, square,
   at the size of the place times the display's scale.
@@ -132,28 +139,26 @@ is one store of decoded icons.
   question for the launcher's design round.
 - **In the canvas and on macOS** nothing is decoded **(R)**: entries fake the controller.
 
-`readPicture` needs the display's scale, which an app cannot read yet: `useDisplayScale` is a task of its
-own **(R)** (`pictures.md`, section 2). This waits for it too.
+`readPicture` needs the display's scale, which `useDisplayScale` gives (T762).
 
 ## 8. The steps
 
-1. `service-files` writes our apps' icon and its line; the element installs it (with the OS coordinator).
+1. `service-files` writes our apps' icon and its line; the element installs it (with the OS coordinator,
+   once T224 is answered). Step 2 does not wait for it.
 2. The reader: `icons` in the value, with its checks and its numbers. T613's checks are extended: who
    gives an id's icon, a name and a path, the size chosen, an icon that comes late or changes, one that
    is a pipe, a device or a link to nowhere, the bound, the time.
-3. `useAppIcon` and `<AppIcon>`, once `useDisplayScale` is there.
+3. `<AppIcon>` and its hook, once `useDisplayScale` is there.
 
 T868's sign can start with step 2 and the name alone.
 
-## 9. For the coordinator to rule
+## 9. The coordinator's rulings (2026-12-23)
 
-1. **One value with two maps** (recommended), or a source of its own, `apps.icons`? One value cannot show
-   an app's new name with its old icon, and it is one line to read. The bar, which uses the names alone,
-   is then told of a change of icon too: rare, and cheap.
-2. **The image's apps keep the image's icon** (recommended), against the specification's order. The price:
-   a person who puts their own drawing for Files in their folder sees no change.
-3. **A path anywhere** (recommended), or only inside the entry's own folder of data? Apps installed by
-   hand and a browser's web apps name such paths **(D)**. The file is opened with the person's own rights,
-   decoded in the sandbox, and shown to the person alone.
-4. **Where `useAppIcon` and `<AppIcon>` live:** a package of the shell's, or the component library, for
-   Files' list of apps too (T771)?
+1. **One value with two maps,** as recommended, and no source of its own. One value cannot show an app's
+   new name with its old icon.
+2. **The image's apps keep the image's icon,** as with names, against the specification's order. The
+   price: a person who puts their own drawing for Files in their folder sees no change.
+3. **A path only in an entry of the person's own folder or of the image.** The note had recommended a path
+   in any entry. An installed app gives a name, looked for in what it exports. In each case a regular
+   file only, opened by the side that draws, and decoded in the sandbox.
+4. **`<AppIcon>` lives in the component library.** Only the source stays closed to an app that may not ask.
