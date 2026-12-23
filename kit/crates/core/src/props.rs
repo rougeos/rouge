@@ -19,6 +19,85 @@ pub enum Spelling {
     Correct,
 }
 
+/// A part of a text input's text that the input selects before it first takes the focus (the
+/// `initial_selection` prop, T639): a rename field showing "Book list.txt" with "Book list"
+/// selected, so that typing replaces the name and keeps the extension. Ends are offsets into the
+/// text in [`TextUnit`]s; [`Self::byte_range`] turns them into a byte range of the text the input
+/// holds. On the wire it is `[start, end]` in UTF-16 code units, the unit of the JavaScript string
+/// an app computes with (`lastIndexOf(".")`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InitialSelection {
+    pub start: usize,
+    pub end: usize,
+    pub unit: TextUnit,
+}
+
+/// What an [`InitialSelection`]'s offsets count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextUnit {
+    /// UTF-16 code units: JavaScript's string indexes, the wire's unit.
+    Utf16,
+    /// Bytes of UTF-8: a Rust `str`'s indexes (`str::rfind`), for the Rust interface.
+    Byte,
+}
+
+impl<'de> Deserialize<'de> for InitialSelection {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        // As JavaScript's numbers: a negative end (`lastIndexOf` finding nothing) is 0, by the
+        // cast, and `Infinity`, which JSON writes as `null`, is the text's end.
+        let [start, end] = <[Option<f64>; 2]>::deserialize(d)?;
+        let offset = |n: Option<f64>| n.map_or(usize::MAX, |n| n as usize);
+        Ok(Self { start: offset(start), end: offset(end), unit: TextUnit::Utf16 })
+    }
+}
+
+impl InitialSelection {
+    /// A range in UTF-16 code units, as the wire carries it.
+    pub fn utf16(start: usize, end: usize) -> Self {
+        Self { start, end, unit: TextUnit::Utf16 }
+    }
+
+    /// A range in bytes of a Rust string.
+    pub fn bytes(range: std::ops::Range<usize>) -> Self {
+        Self { start: range.start, end: range.end, unit: TextUnit::Byte }
+    }
+
+    /// The selection as a byte range of `text`: the ends in order, each clamped to the text, and
+    /// snapped outward to whole graphemes (a start inside an emoji sequence or before a
+    /// combining mark moves to the grapheme's start, an end to its end), so that typing replaces
+    /// whole characters as a person sees them. An empty range stays empty, at the start of the
+    /// grapheme it falls in.
+    pub fn byte_range(&self, text: &str) -> (usize, usize) {
+        use unicode_segmentation::UnicodeSegmentation;
+        let (lo, hi) = (self.start.min(self.end), self.start.max(self.end));
+        // The byte at `offset` units, rounding an offset inside a character down or up.
+        let byte = |offset: usize, up: bool| -> usize {
+            let mut at = 0;
+            for (b, c) in text.char_indices() {
+                let len = match self.unit {
+                    TextUnit::Utf16 => c.len_utf16(),
+                    TextUnit::Byte => c.len_utf8(),
+                };
+                if offset <= at {
+                    return b;
+                }
+                if offset < at + len {
+                    return if up { b + c.len_utf8() } else { b };
+                }
+                at += len;
+            }
+            text.len()
+        };
+        let down = |b: usize| text.grapheme_indices(true).map(|(i, _)| i).chain([text.len()]).take_while(|&i| i <= b).last().unwrap_or(0);
+        let up = |b: usize| text.grapheme_indices(true).map(|(i, g)| i + g.len()).find(|&e| e >= b).unwrap_or(text.len());
+        if lo == hi {
+            let at = down(byte(lo, false));
+            return (at, at);
+        }
+        (down(byte(lo, false)), up(byte(hi, true)))
+    }
+}
+
 /// A light or dark appearance for a part of a window (the `appearance` prop).
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -295,6 +374,10 @@ pub struct Props {
     /// What the input does with misspelled words, as asked. Read through
     /// [`Props::effective_spelling`], which keeps a secure input out whatever it is given.
     pub spelling: Spelling,
+    /// A part of the text the input selects before it first takes the focus ([`InitialSelection`],
+    /// T639). Spent at that first focus, however it comes: focus by code, Tab or `autofocus`
+    /// shows it; a click places its own caret.
+    pub initial_selection: Option<InitialSelection>,
     /// The element takes the keyboard focus as it appears (a field, or a focusable element such as
     /// a list): the first such element a batch creates, when nothing in the window has the focus
     /// and the batch moves none, never inside an `ignores_autofocus` element.

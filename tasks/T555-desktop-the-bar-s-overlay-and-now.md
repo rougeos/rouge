@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:58Z
+updated: 2026-12-23T07:24Z
 waiting: the owner
 preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
 ---
@@ -32,6 +32,21 @@ What is not known yet and comes first, as a short written design: where each val
   - Other entries: "Menu bar: now playing" (each case in the bar, dark and light), "Menu bar: now playing panel" (each panel, and a volume change in its lower row), and the laptop entry's new Now playing switch, where the pointer opens the panel.
   - Not judged here: the motion against a real player; that is checked after you say the look is right.
   - Your turn: is the artwork's placeholder right, and the quieter button?
+- 2026-12-23T07:12Z owner: 1. let's use standard controls for the buttons. IconButtons should have a rounded mode and a disabled state.
+  - 2. It's not acceptable to have no artwork support. We will need this, even if it requires forking low level linux stuff. Check with the os coordinator if needed.
+  - 3. When there's actually no artwork (even after we support it), let's keep the color gradients we had before, generated from a hash of the song name or something.
+  - 4. Rest looks right.
+- 2026-12-23T07:12Z agent, state: seen
+- 2026-12-23T07:13Z agent, state: working on it: the buttons and the gradients first, then a plan for real artwork
+- 2026-12-23T07:24Z agent, iteration 2: Iteration 2: standard buttons, and the gradients are back.
+  - Buttons: the library's own round icon button, with its disabled state (see First track: previous is disabled). Play is the large size, the other two regular; their middles are where they were.
+  - Play and pause are a little smaller than before, since the library's largest icon is 16 pt.
+  - Artwork: with no picture, each song has a gradient picked by a hash of its title and artist, always the same one for the same song. There are twelve; your three first ones are among them.
+  - It flips again when the song changes. Two songs in a row can fall on the same gradient (one time in twelve), and then it does not flip.
+  - To try: in "Menu bar: on the laptop's screen", set Now playing to Playing, open the panel and press Next. All twelve gradients are in "Menu bar: now playing panel".
+  - Real artwork: it is coming, as its own task (T677). The design is written, and the OS side sees no fork needed.
+  - Not judged here: the flip in motion. I could only look at still pictures.
+  - Your turn: are the buttons and the gradients right, so that this can go to its checks and land while the real artwork is built?
 
 ## Done when
 
@@ -251,3 +266,23 @@ What is not known yet and comes first, as a short written design: where each val
   - The stand-in type is gone: MediaPlayer.length, .position and mediaPositionAt from @rouge-kit/system.
   - Found while re-rendering: one light picture of three caught the bar before its item was drawn (the item waited for the surface's width, read on a 50 ms retry). The item is now drawn from the first frame and the width is read only as the pointer comes, for the panel.
   - Pictures after it: identical byte for byte to iteration 1's, in three renders running; every bar entry renders. The look is unchanged for the owner.
+- 2026-12-23T07:13Z The owner on iteration 1, 2026-12-23T07:12Z, in their words:
+  - "1. let's use standard controls for the buttons. IconButtons should have a rounded mode and a disabled state."
+  - "2. It's not acceptable to have no artwork support. We will need this, even if it requires forking low level linux stuff. Check with the os coordinator if needed."
+  - "3. When there's actually no artwork (even after we support it), let's keep the color gradients we had before, generated from a hash of the song name or something."
+  - "4. Rest looks right."
+  - Next: 1 and 3 in iteration 2; 2 as a plan to the coordinator, whose ruling of no artwork in this step it replaces.
+- 2026-12-23T07:15Z OS coordinator: artwork needs no fork, from what is read so far (no real player tried yet)
+  - A sandboxed player's private /tmp is a folder of the account on the host, $XDG_RUNTIME_DIR/.flatpak/<app id>/tmp: read in Flatpak's source and seen on the lab PC with a running app
+  - Decoding goes through T640's confined piece; artwork may be its first user
+  - Sent to the desktop coordinator and the agent: seven points the plan must settle (who fetches, which files, which web addresses, sizes and times, the cache)
+- 2026-12-23T07:19Z The plan for real artwork went to the kit and OS coordinators; nothing is built before both answer.
+  - The bar only draws pixels. A new on-demand program finds and fetches a player's picture and hands it to the confined decoder of T640.
+  - The OS coordinator sees no fork needed.
+  - Open: who owns the program, the web client, and a person's own media server on the home network, which would show gradients.
+  - Meanwhile iteration 2 is being drawn: the library's round icon buttons and the gradients.
+- 2026-12-23T07:21Z The artwork is its own task now, T677, so that the buttons and the gradients can land as soon as the owner says the look is right.
+- 2026-12-23T07:24Z Iteration 2 is posted, 473d9b65 on kit/t555-now-playing [skip ci].
+  - The library's IconButton already had a round form (isRound) and a disabled state, so nothing changed in the library.
+  - A fault found and fixed on the way: the hash gave a negative number for almost half the songs, which then all got the first gradient. Now 12,000 made-up songs spread evenly (938 to 1,061 each).
+  - Looked at: all 8 bar entries, light and dark, at scales 1 and 2. Type check clean. The flip in motion is not verified.
