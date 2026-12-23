@@ -68,7 +68,7 @@ const SAMPLES: readonly Sample[] = [
   sample("Bell tower.png", "image/png", scene(400, 3200, 260, 24), { picture: scene(400, 3200, 260, 128) }),
   sample("Mountain panorama.png", "image/png", scene(6400, 400, 190, 32), { picture: scene(6400, 400, 190, 200) }),
   sample("No thumbnail yet.png", "image/png", undefined, { picture: scene(1200, 1200, 330, 64) }),
-  sample("Damaged.jpg", "image/jpeg", undefined, { picture: { bytes: new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]) } }),
+  sample("Damaged.jpg", "image/jpeg", undefined, { failure: "corrupt" }),
   sample("Garden plan.pdf", "application/pdf", undefined, { failure: "unsupported" }),
 ];
 
@@ -126,6 +126,10 @@ const Pane = tiwi(Column)`
   h-[280px]
 `;
 
+const Controls = tiwi(Column)`
+  gap-3
+`;
+
 const Note = tiwi.text`
   w-[300px]
   text-xs
@@ -170,8 +174,10 @@ const Stepping: FC = () => {
   return (
     <CommandWindow registry={registry}>
       <Room>
-        <Note>Press a file, then the arrows. Space shows and dismisses the panel, Escape dismisses it. The file’s own picture comes after:</Note>
-        <SegmentedControl label="Delay" options={DELAYS} value={delay} onChange={setDelay} testID="ql-delay" />
+        <Controls role="group" aria-label="Try it">
+          <Note>Press a file, then the arrows. Space shows and dismisses the panel, Escape dismisses it. The file’s own picture comes after:</Note>
+          <SegmentedControl label="Delay" options={DELAYS} value={delay} onChange={setDelay} testID="ql-delay" />
+        </Controls>
         <Fakes fakes={[fake(useQuickLookPicture, item => useDelayedPicture(item, Number(delay)))]}>
           <CommandScope name="files">
             <Browser selected={selected} testID="ql" onSelect={setSelected} />
@@ -202,11 +208,13 @@ const Still: FC<StillProps> = props => {
 //
 
 const settings = { group: GROUP, size: SIZE, padding: 0 };
+// The thumbnail is there from the first frame; the file's own picture, and its size, come after it.
+const loading = { ...settings, moving: ["ql-picture", "ql-size"] };
 
 export const Browse = entry("Over a List of Files", () => <Preview><Stepping /></Preview>, { ...settings, moving: true, keywords: ["preview"] });
 export const Waiting = entry("Waiting for the Picture", () => <Preview><Still name="Lake at dusk.jpg" isWaiting /></Preview>, { ...settings, moving: ["ql-loading"] });
-export const Shown = entry("Picture", () => <Preview><Still name="Lake at dusk.jpg" /></Preview>, settings);
-export const Tall = entry("Very Tall", () => <Preview><Still name="Bell tower.png" /></Preview>, settings);
-export const Wide = entry("Very Wide", () => <Preview><Still name="Mountain panorama.png" /></Preview>, settings);
+export const Shown = entry("Picture", () => <Preview><Still name="Lake at dusk.jpg" /></Preview>, loading);
+export const Tall = entry("Very Tall", () => <Preview><Still name="Bell tower.png" /></Preview>, loading);
+export const Wide = entry("Very Wide", () => <Preview><Still name="Mountain panorama.png" /></Preview>, loading);
 export const Damaged = entry("Damaged", () => <Preview><Still name="Damaged.jpg" /></Preview>, settings);
 export const NoPreview = entry("No Preview", () => <Preview><Still name="Garden plan.pdf" /></Preview>, settings);

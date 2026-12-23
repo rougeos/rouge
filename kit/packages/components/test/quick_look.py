@@ -173,8 +173,9 @@ def arrows(a, work, what):
 
 
 def reopened(a, work):
-    """The thumbnail of an item shown again just after the panel that drew it has left. The files of
-    the first and the last two rows open late, so that what is drawn before is the thumbnail."""
+    """The thumbnail of an item shown again just after the panel that drew it has left, and that of
+    the next one, which has the same. It starts on the row "f18": it and the last open late, so
+    that what is drawn before is the thumbnail."""
     shown = lambda id="ql": find(a.tree(), id) is not None
 
     def thumbnail(name):
@@ -199,12 +200,12 @@ def reopened(a, work):
     thumbnail("again-after-the-picture")
     drawn = wait_for(lambda: shown("ql-size") and near(picture_color(a, work), RED), 30)
     check("quick-look.picture-after-again-twice", drawn, picture_color(a, work))
-    key("End")
-    wait_for(lambda: out(a, "selected") == "f19")
+    key("Down")
+    stepped = wait_for(lambda: out(a, "selected") == "f19")
+    check("quick-look.stepped-to-the-last", stepped, out(a, "selected"))
     thumbnail("stepped-to")
-    key("Up")
-    wait_for(lambda: out(a, "selected") == "f18")
-    thumbnail("stepped-to-the-same")
+    drawn = wait_for(lambda: shown("ql-size") and near(picture_color(a, work), BLUE), 30)
+    check("quick-look.picture-after-step", drawn, picture_color(a, work))
 
 
 def launched(check_app, env):
@@ -225,7 +226,7 @@ def main():
     for what in ("table", "list"):
         launched(lambda a, work, what=what: arrows(a, work, what), {"QL_FROM": what, "QL_START": "f3"})
     launched(run, {})
-    launched(reopened, {"QL_LATE": "3000"})
+    launched(reopened, {"QL_LATE": "3000", "QL_START": "f18"})
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     sys.exit(len(failures))
 
