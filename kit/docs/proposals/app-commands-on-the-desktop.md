@@ -1,0 +1,251 @@
+# An app's commands on the desktop (T741)
+
+**Status: a proposal, nothing built.** The owner, 2026-12-23 (T607): "One key shows shortcuts is nice to add
+to the framework. Having an app's menu items show in the quick launch is a nice add (let's try it!)."
+
+This page is the interface under both: what an app says of its commands, and how the desktop runs one. How
+they look comes after it, in two design rounds.
+
+**(R)** was read in the code or in public documentation, **(M)** was measured. The rest is design.
+
+## In short
+
+- **When the person presses the key, the compositor asks the window that has the keyboard, once.** The app
+  answers with its commands as one list. Nothing is sent, kept or drawn at any other time.
+- **The question and the answer go over the app's own connection to the compositor**, not over the bus. So only
+  the desktop can ask, and an app can tell.
+- **To run one, the launcher names a row of the answer it shows.** The compositor closes the panel, gives the
+  window the keyboard back and tells the app, in that order, once.
+- **The app decides whether it can.** It runs the command by the rules a key has.
+- **Three things have to come first** ("What is missing today"). The largest: our apps have no menus yet.
+- **One question touches a decision of the owner's** (D151): question 1 at the end.
+
+## What is missing today
+
+- **None of our apps declares a menu** (R). Files has five commands, Preview six and the Tasks app one. So the
+  trial in the launcher would find almost nothing. Only the Files prototype has menus: 26 items.
+  The design rounds can use those. Judging it "in use" needs menus in Files at least, which is the
+  apps side's work.
+- **Cut, Copy, Paste, Undo and Select All in a text field** work by their keys only. Picked from a menu, they
+  do not reach the field: `commands.md`, "Left out", names the request to the core that this needs (R). Until it
+  is there, the list would show Copy as not available while Command-C works.
+- **The core keeps one published list a program** (R). A second window of the same program replaces the first one's.
+  It has to be one a window.
+
+## What an app says
+
+One list, a row for each command, in the order of the menus:
+
+```json
+{ "rows": [
+  { "title": "New Folder", "place": ["File"], "shortcut": "Shift+Mod+N" },
+  { "title": "As List", "place": ["View"], "shortcut": "Mod+2", "isChecked": true },
+  { "title": "Paste", "place": ["Edit"], "shortcut": "Mod+V", "isDisabled": true },
+  { "title": "Star", "place": [], "shortcut": "Shift+Mod+S" } ] }
+```
+
+- **Which commands:** each item of its menus, then each command that has a shortcut and no menu. One with
+  neither is not said: a person has no other way to it, so the desktop should not be the first.
+- **Titles are in the app's language**, as its menus are.
+- **No id and no name of the app.** A row is known by its number in this answer. Whose it is, the compositor
+  says ("Who is who").
+- **The app writes nothing for this.** The registry publishes its commands to the core today, at each commit that changes
+  them (R). The answer is made from the core's copy, so it does not wait for a busy JavaScript thread.
+  What is there for finding faults (errors, handlers, scopes) is left out.
+
+**What can wait:**
+
+| | Why |
+| --- | --- |
+| Separators, and changes while the list is shown | only the global menu bar (D80) needs them. It can use the same list, with a mark for a separator and a second question that means "and tell me of changes" |
+| Icons, other words for a command | no command has them today |
+| Commands of an app with no window in front | never asked, by the task |
+| Asking an app what it would do with a text ("send … to …") | another feature |
+
+## When it is asked
+
+1. **The key goes down.** The compositor opens the panel and sends `ask(7)` to the window that had the keyboard:
+   that one, and no other of the same app.
+2. **The app answers** with `answer(7, file, size)`: a sealed piece of memory. A Wayland message holds 4 KB, and the
+   Files prototype's list is 1.8 KB for 26 rows (M).
+3. **The compositor passes it on** to the shell's piece that has the launcher, over the feed that it has today. It
+   checks the size, not the content.
+
+Nobody has the keyboard, or a client that does not know the protocol has it: nobody is asked.
+
+**The rule of D175** holds without anything new. An answer counts from the next letter typed. It never adds, moves or
+replaces a row that is on the screen.
+
+**In the list of shortcuts** the app's own rows come first, so the panel is shown with the answer, or 50 ms after
+the key without it. The section then says that the app did not answer, and stays so until the next opening.
+
+## The way: the app's connection to the compositor
+
+| | A. A protocol of ours (**proposed**) | B. The bus |
+| --- | --- | --- |
+| Who can ask | only the display server the app is connected to | any program of the person's; an app cannot tell the desktop from a terminal (D183) |
+| Which window | the compositor knows: it holds the keyboard | a second protocol has to link the window to a bus name, and the link is only a claim |
+| Order | the keyboard comes back, then the command, on one connection | two connections: the command can come first |
+| Cost to the framework | one file in the backend, as for the window's shape. The renderer gives us its connection already (R) | a bus connection in each app |
+| Other makers' apps | none speaks it | some publish something (below) |
+
+For A: `rouge_commands_v1`, one object a window, with `ask`, `answer` and `run`. It is offered to every client, as the
+window's shape is, since it lets an app do nothing: it can only answer.
+
+## Running a command
+
+1. The person presses Return on a row, or clicks it. The launcher writes `run`, the answer's number and the row's
+   number on its feed.
+2. The compositor takes it only if **all** of these hold:
+   - it comes from the piece that has the launcher, while its panel is open;
+   - the answer is the one asked for at this opening;
+   - the last press of the person's went to that panel, and has run nothing yet;
+   - the window is still there, and its app is not marked as not answering (D202).
+3. Then, in one turn: the panel closes, the window has the keyboard, and the app gets `run(7, 1)`.
+4. The app runs what that row stood for, from outside, as for a key: the deepest scope in play, and a dialog keeps
+   it from what is behind. Disabled or gone since: nothing.
+
+- **It is sent once and never again.** No answer is asked for.
+- **It counts as the person's press for that app** (T511), used once: a window that the command opens comes in front.
+- **The panel stays until the compositor has taken it.** So a refusal has a place to be said, and nothing has to come back.
+
+### What the person sees
+
+| | |
+| --- | --- |
+| The app has closed while the panel was open | Its rows stay. Return on one: a line under the field, "Files is no longer open." |
+| The app is marked as not answering | the same line: "Files is not answering." Nothing was sent |
+| The app hangs right after | Nothing in the launcher. The window shows it, as for any press (D202). The command runs when the app comes back, as a key would |
+| The command was disabled in between | nothing, as with its key |
+
+## How it shows
+
+For the design rounds, with what I would draw first:
+
+- **In the launcher:** the app's icon and name, the place in the menus ("Files › View"), and the shortcut at the end.
+  Apps come first, then at most four commands, then files. So no app fills the list or stands before an app.
+- **The list of shortcuts** is the same panel opened by another key: the app's commands under its menus' titles,
+  then the desktop's own. The field searches both, and Return runs the one selected.
+- **The desktop's own shortcuts** come from the compositor, which acts on them, so the list cannot be wrong.
+- **A checked command** has the check mark a menu has. Picking it does what the menu does.
+- **A disabled command** is dimmed in the list of shortcuts, and Return does nothing on it. In the launcher it is left out (question 3).
+
+## Bounds
+
+| | Bound | Past it |
+| --- | --- | --- |
+| Rows | 2,000 | the rest is not read |
+| The answer | 256 KB (2,000 rows are 141 KB, M) | not taken, one line in the log |
+| A title or a part of a place | 255 characters | cut |
+| Submenus | 5 deep | the row is left out |
+| Answers | one a question | a protocol error |
+| Kept by the desktop | one answer, until the panel closes | |
+
+The launcher's cost, with Node on an Apple Silicon Mac (M; a slow laptop was not measured):
+
+| | 26 rows | 500 | 2,000 |
+| --- | --- | --- | --- |
+| Reading the answer | 0.01 ms | 0.1 ms | 0.4 ms |
+| Making the titles ready to search | under 0.01 ms | 0.04 ms | 0.15 ms |
+| Each letter typed | under 0.01 ms | 0.02 ms | 0.07 ms |
+
+An app that is not asked costs nothing. The way from `ask` to the answer is not measured: there is no code.
+
+## Security
+
+**What is new:** the desktop can make an app act. So:
+
+- **Who may ask, or run:** the compositor, at the person's key, for one piece of the shell, which it started itself
+  and whose file says that it has the launcher. There is no name on the bus, no socket and no global through which an app or a
+  program of the person's could ask.
+- **How the app knows:** what comes over its display connection comes from its display server. Whoever stands there
+  already types into the app, so this gives them nothing.
+- **A press is needed.** A fault in the shell runs nothing by itself, and one press runs one command at most.
+- **What an app learns:** that the person opened the launcher or the list while in its window. Never what they
+  typed, nor whether a row of it was shown.
+
+**What a hostile app can do with its answer:**
+
+| It tries | It gets |
+| --- | --- |
+| Another app's name, or titles like "Settings" | its own icon and name on the row, and a place under the apps |
+| Characters that turn or hide text | taken out as for a window's title (feed.rs), and each text is drawn isolated |
+| A file that blocks or changes while it is read | only sealed memory is taken, read and not mapped |
+| Lines of its own on the shell's feed | the answer is written as one string, escaped |
+| A flood | one answer a question. Asked only at the person's key |
+| A row that does something else than it says | it can: the row does what the app likes. So can a button in its window |
+
+**Who is who:** the name and the icon come from the id that the sandbox gave (T613). A program with no
+sandbox is the person's, and its id is its own claim (D183).
+
+**What is private:** titles can hold names of files, people and accounts. The answer goes to the launcher only: not to the
+disk, a log or another app. With the screen locked the key opens nothing, so nobody is asked.
+
+**Agents** get nothing by this (Q149 f). Letting one list or run commands needs its own rule for who may (T747).
+
+Both outside readers read the design before it is built, and the code before it merges.
+
+## Apps of other makers
+
+Only what they publish today, from public documentation (R):
+
+| | Publishes | The window is linked by | Our compositor has it |
+| --- | --- | --- | --- |
+| Qt apps, with KDE's integration | `com.canonical.dbusmenu`: titles, enabled, checked, shortcuts | `org_kde_kwin_appmenu_manager`, a bus name and a path ([protocol](https://wayland.app/protocols/kde-appmenu)) | no |
+| GTK apps that set a menu bar | `org.gtk.Menus` and `org.gtk.Actions` ([description](https://wiki.gnome.org/Projects/GLib/GApplication/DBusAPI)). Shortcuts are not a standard part | `gtk_shell1`, the same way ([protocol](https://wayland.app/protocols/gtk-shell)) | no |
+| Firefox, Chrome | Firefox from 138 and Chrome from 137, by a user's [report](https://discuss.kde.org/t/global-menu-not-working-with-some-applications/34158/8); in Firefox off unless set | not said there | no |
+| Electron | not known | | |
+| Everything else | nothing | | |
+
+- **There is no agreed standard.** The proposal D151 most likely means is
+  [wayland-protocols 52](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/merge_requests/52): it links a window to an
+  object on the bus. In February 2026 a [KDE report](https://bugs.kde.org/show_bug.cgi?id=424485) still says that the toolkits have not
+  agreed. The proposal's own page could not be read for this note.
+- **What it would take:** one of these two links in the compositor, and a reader on the bus that turns either menu
+  into the same rows. The compositor hands over rows, whoever made them, so the launcher does not change.
+- **What must be checked there:** the bus name a window gives is a claim. It has to belong to the same app as
+  the window, or a window could have the desktop press buttons in another app.
+- **What is lost:** a menu may fill itself only when it is opened (`AboutToShow`), so a search does not see all of it.
+
+Not in the first build. An app that publishes nothing is the fallback of T083 (Q161).
+
+## Questions for the owner
+
+1. **D151 says that our own apps publish their menus through the proposed desktop protocol. May they use one of
+   ours instead?**
+   - Why: with the proposed one, any program of the person's can run an app's commands, and it is not agreed after several years.
+   - My pick: yes. Ours between our apps and our desktop, and the desktop reads what other makers publish, as a step of its own.
+2. **Which key shows the shortcuts?**
+   - (a) Command-?, which on a Mac opens Help's search, and that finds menu items too. An app would no longer get that key.
+   - (b) Holding Command, as on an iPad. It is easy to find, but it also opens for someone who only hesitates.
+   - (c) Command-K, near Omarchy's. Many apps use it for links or for a search of their own.
+   - My pick: (a).
+3. **A command that cannot run now, in the launcher:** left out, or dimmed at the end? My pick: left out, since each row
+   there does something. The list of shortcuts shows it dimmed. To be judged in the design round.
+
+## The order
+
+1. **The design rounds**, in the canvas, over the Files prototype's menus: the list, and the launcher with commands. They need
+   nothing of the rest.
+2. **The three missing things:** the request that lets Copy and Paste reach a field and the list of each window
+   (kit), and menus in Files and Preview (apps, through their coordinator).
+3. **This page to both outside readers.**
+4. **The compositor and the backend:** the protocol, the question at the key, the run. On the launcher's branch (T972), which is not on
+   `main` yet.
+5. **The launcher's rows and the list,** as the rounds settled them. Then the owner says whether menu items stay in the launcher.
+
+**The checks,** each seen to fail first:
+
+- The window with the keyboard is asked, and neither another window of the same app nor any app without it.
+- No question without the key.
+- A row runs once. The window has the keyboard before it runs.
+- Refused: a run with no press, a second run for the same press, a number of an older answer, a row that is not there.
+- An app that closes, hangs, answers late, answers twice, or answers with a file that is not sealed.
+- An answer that comes after the first rows moves none of them.
+- The time from the key to the answer and to the rows, printed by every run.
+
+## Not known
+
+- The time from the question to the answer, on any machine.
+- How many commands large apps have. The bound of 2,000 is my guess.
+- Whether a shell written for another compositor would want this. Nobody has asked.
