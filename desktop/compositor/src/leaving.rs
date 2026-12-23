@@ -59,6 +59,7 @@ use smithay::{
 };
 
 use crate::blur::{Cache, MaterialDraw, MaterialElement, draw_onto, merge, parts_px};
+use crate::damage::{App, Counted};
 use crate::fill::{FillElement, Tint};
 use crate::render::{OutElem, OutElems, RoundDraw, popup_from, popup_px, read_back};
 use crate::state::{Comp, win_id};
@@ -530,8 +531,11 @@ where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let mut out: Vec<OutElem<R>> =
-        render_elements_from_surface_tree(r, last.surface, last.at, last.scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface).collect();
+    let app = App::of(last.surface);
+    let mut out: Vec<OutElem<R>> = render_elements_from_surface_tree(r, last.surface, last.at, last.scale, 1.0, Kind::Unspecified)
+        .into_iter()
+        .map(|e| OutElems::Surface(Counted::new(app, e)))
+        .collect();
     let region = out.iter().map(|e| e.geometry(Scale::from(last.scale))).reduce(merge).filter(|r| !r.is_empty()).ok_or("it has no picture")?;
     if region.size.w > last.max_side || region.size.h > last.max_side || pixels(region) > last.room {
         return Err(format!("its picture of {} by {} pixels is past the bounds", region.size.w, region.size.h));

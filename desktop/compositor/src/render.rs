@@ -49,6 +49,7 @@ use smithay::{
 use smithay::reexports::pixman;
 
 use crate::blur::MaterialDraw;
+use crate::damage::{App, Counted};
 use crate::state::Comp;
 
 /// How often a surface shown nowhere gets its frame callbacks.
@@ -66,9 +67,9 @@ smithay::backend::renderer::element::render_elements! {
     /// The cursor's arrow, the painter's pieces, frames' shadows and corners.
     Memory=MemoryRenderBufferRenderElement<R>,
     /// Clients' surfaces: windows, layers, popups, a cursor surface.
-    Surface=WaylandSurfaceRenderElement<R>,
+    Surface=Counted<WaylandSurfaceRenderElement<R>>,
     /// A framed window's surfaces, cut to its body (frames.rs).
-    Crop=CropRenderElement<WaylandSurfaceRenderElement<R>>,
+    Crop=Counted<CropRenderElement<WaylandSurfaceRenderElement<R>>>,
     /// A fullscreen window's black backdrop (mode.rs).
     Solid=SolidColorRenderElement,
     /// A framed window's parts, on the pixels its one rule gives them
@@ -78,7 +79,7 @@ smithay::backend::renderer::element::render_elements! {
     SnappedSolid=Snapped<SolidColorRenderElement>,
     /// A framed window's surfaces cut to its rounded rectangle on OpenGL
     /// ES (frames.rs, `Round`; T377).
-    Rounded=Rounded<CropRenderElement<WaylandSurfaceRenderElement<R>>>,
+    Rounded=Counted<Rounded<CropRenderElement<WaylandSurfaceRenderElement<R>>>>,
     /// A rounded window's dark layer, cut the same.
     RoundedLayer=Rounded<Snapped<MemoryRenderBufferRenderElement<R>>>,
     /// A picture over the whole of a pass: the shrink way's, composed at the
@@ -145,6 +146,7 @@ pub struct SceneInput<'a> {
 macro_rules! scene_input {
     ($c:expr, $pointer:expr) => {{
         $c.painter_frame();
+        $c.redrawn.clear();
         $crate::render::SceneInput {
             space: &$c.space,
             output: &$c.output,
@@ -1343,6 +1345,7 @@ pub fn compose_gles(r: &mut GlesRenderer, s: &SceneInput<'_>, cache: &mut Shrink
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
+            crate::damage::share(&mut elems, outer);
             elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None, whole }
         }
@@ -1451,6 +1454,7 @@ pub unsafe fn compose_pixman(r: &mut PixmanRenderer, s: &SceneInput<'_>, cache: 
         Ok((tex, states)) => {
             let whole = outer_filter(r, s, cache, outer, true, screen);
             let mut elems = cursor(r, s, outer);
+            crate::damage::share(&mut elems, outer);
             elems.push(OutElems::Full(cache.element(r.context_id(), tex, &plan)));
             Composed { elems, inner: Some(states), failed: None, whole }
         }
@@ -1541,10 +1545,11 @@ where
                     st.data_map.get::<CursorImageSurfaceData>().map(|d| d.lock().unwrap().hotspot).unwrap_or_default()
                 });
                 let loc = (pos - hotspot.to_f64()).to_physical(scale).to_i32_round();
+                let app = App::of(surface);
                 out.extend(
                     render_elements_from_surface_tree(r, surface, loc, scale, 1.0, Kind::Cursor)
                         .into_iter()
-                        .map(OutElems::Surface),
+                        .map(|e| OutElems::Surface(Counted::new(app, e))),
                 );
             }
         }
@@ -1582,7 +1587,8 @@ where
     let layer = |r: &mut R, out: &mut Vec<OutElem<R>>, l: &LayerSurface| {
         if let Some(geo) = map.layer_geometry(l) {
             let loc = geo.loc.to_physical_precise_round(scale);
-            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface));
+            let app = App::of(l.wl_surface());
+            out.extend(l.render_elements::<WaylandSurfaceRenderElement<R>>(r, loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
             // A layer's material behind it, its fill first (its popups' are not drawn yet).
             let parts = crate::blur::parts_px(l.wl_surface(), loc, scale);
             out.extend(crate::fill::FillElement::new(l.wl_surface(), parts.clone(), None, s.tint).map(OutElems::Fill));
@@ -1654,7 +1660,10 @@ where
             f => f,
         };
         match frame {
-            None => out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(OutElems::Surface)),
+            None => {
+                let app = w.toplevel().map(|tl| App::of(tl.wl_surface())).unwrap_or_default();
+                out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
+            }
             Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s),
         }
     }
@@ -1725,6 +1734,8 @@ fn window_framed<R>(
     let surface = tl.wl_surface();
     let (material, tint) = (s.material, s.tint);
     let (grabbed, focused) = (s.grabbed == Some(w), s.focused.as_ref() == Some(w));
+    // (Its popups' too: a popup is of its parent's client.)
+    let app = App::of(surface);
     // The window's surfaces' origin on the output, in points, and in
     // pixels.
     let render_loc: Point<i32, Physical> = rel.to_physical_precise_round(scale);
@@ -1733,7 +1744,7 @@ fn window_framed<R>(
         crate::leaving::draw(r, out, s.gone, surface, render_loc, scale, |from| from == popup.wl_surface());
         let at = popup_px(render_loc, popup_from(w, popup, *offset), scale);
         out.extend(
-            render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(OutElems::Surface),
+            render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))),
         );
         // A popup's material behind it: what is behind it may be its
         // window, another window or the desktop (blur.rs). Its fill first.
@@ -1879,7 +1890,7 @@ fn window_framed<R>(
                         }
                     }
                 }
-                out.push(OutElems::Rounded(Rounded { inner: e, clip, was, hidden, outside_only: false, at }));
+                out.push(OutElems::Rounded(Counted::new(app, Rounded { inner: e, clip, was, hidden, outside_only: false, at })));
             }
         }
         shadow_behind(r, out, own());
@@ -1895,8 +1906,8 @@ fn window_framed<R>(
     }
     // Cut to what the mode lets be seen.
     match f.clip.map(placed) {
-        Some(rect) => out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(OutElems::Crop)),
-        None => out.extend(tree(r).into_iter().map(OutElems::Surface)),
+        Some(rect) => out.extend(tree(r).into_iter().filter_map(|e| CropRenderElement::from_element(e, scale, rect)).map(|e| OutElems::Crop(Counted::new(app, e)))),
+        None => out.extend(tree(r).into_iter().map(|e| OutElems::Surface(Counted::new(app, e)))),
     }
     shadow_behind(r, out, own());
     if let Some((at, buf)) = &f.backdrop {
