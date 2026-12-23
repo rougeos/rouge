@@ -291,6 +291,19 @@ export function openFiles(paths: readonly FilePath[], options?: OpenOptions): Pr
 /** The same, all in this app, once. */
 export function openFilesWith(paths: readonly FilePath[], appId: string, options?: OpenOptions): Promise<readonly OpenResult[]>;
 
+/** The apps for a selection, for the Open With menu. Starts nothing. */
+export function appsForFiles(paths: readonly FilePath[]): Promise<SelectionAppsResult>;
+
+export type SelectionAppsResult =
+  | {
+      readonly kind: "files";
+      /** What `appsForFile` says of each, in the order of `paths`. */
+      readonly files: readonly AppsResult[];
+      /** The apps that every file has. Empty: they have none in common. None: a file gave no list of apps. */
+      readonly common: readonly InstalledApp[] | undefined;
+    }
+  | { readonly kind: "tooMany" };
+
 /** The most files that one call takes. */
 export const MAX_FILES: number;
 ```
@@ -318,13 +331,19 @@ export const MAX_FILES: number;
    worst instead of 0.8; how long 256 files take to judge is to be measured before the number is fixed.
 2. **Past the bound.** Lean: nothing opens, and every file's answer is `refused` with `tooMany`. Opening the first
    256 would look like all of them. Files knows `MAX_FILES` and can say so before it asks.
-3. **Many starts of an app that takes one file each.** Sixteen starts are what every desktop does; 256 would fill
-   the screen. Lean: at most 16 starts for one app in one call. With more, none of that app's files opens, and
-   each is answered `tooMany`.
+3. **Many starts.** An app that takes one file at a time is started once for each, as on every desktop; 256 starts
+   would fill the screen. Lean, with the apps coordinator: **at most 16 programs started by one call, all apps
+   together.** The apps are taken in the order of their first files. One whose files would need more starts
+   than are left opens none of them, each answered `tooMany`, and the apps after it that fit still go. A launch
+   on the bus is not counted: there is one for each app.
+
+Added at the apps coordinator's word, 2026-12-23: `appsForFiles`, which tells "no app in common" from a file that
+is missing or cannot be read, and the bound on all starts together.
 
 **Checks when it is built:** sixteen files in one launch and in their order, on two processors; two kinds and two
 apps, one launch each; one missing, one unreadable and one with no app among others that open; `%F` in one start
-and `%f` in as many as there are files; one file too many opens nothing; an app that hangs beside one that
+and `%f` in as many as there are files; one file too many opens nothing; two apps that need 10 starts each, of
+which the first goes and the second does not; a selection with no app in common, and one with a file that is gone; an app that hangs beside one that
 answers; a request given up between two apps.
 
 ## An app that only shows files (D239; decided, not built)
