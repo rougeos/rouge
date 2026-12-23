@@ -273,12 +273,26 @@ its message and pushes the fork. It lands after T584's step 3, whose pin it buil
 Its regression check on our side is `first-content.*` (below). It is named beside the patch's notes
 in `kit/patches/rune/README.md`, as the other patches' are.
 
+**As built** (the first build, T590): three changes from the above.
+
+- The hold is a setting of the app, `App::hold_first_present(bound)`, beside
+  `release_gpu_when_closed`, not a window option: our app's window is the app's, and the setting
+  then reaches every window it makes, a kept app's reopened one included.
+- macOS is not done. Nothing may compile or run there in this task, so the option does nothing on
+  macOS and Windows; the window shows as today. On X11 a window is mapped at its making, so a held
+  one shows the display's background there until released.
+- 15 files, 128 lines added and 9 removed.
+
 ### Ours
 
 - **The backend asks every window for the hold** (not a shell piece's surfaces), with the 1 s bound.
-- **On the first batch the reconciler applies with a `<Window>` in it,** the backend releases the
-  hold, unless that window says it is loading.
-  - The reconciler sends `isLoading` with the window's claim, and again when it changes.
+- **On the first batch applied while the window is open that leaves content in the tree,** the
+  backend releases the hold, unless the app's `<Window>` says it is loading. (As built: content,
+  not a `<Window>`, since most of our test apps and some apps render no `<Window>`; an app whose
+  first render is nothing stays held until it renders something.)
+  - The reconciler sends `loading` on the batch when it changes. The claim is made in a layout
+    effect, before the commit's batch is flushed, so the batch that carries the window's first
+    content also carries its loading state.
   - A loading window is released when a batch says it is no longer loading, or 150 ms after that
     first batch was applied.
   - The timer is in the backend, on the window's thread, so a JavaScript thread that is busy
