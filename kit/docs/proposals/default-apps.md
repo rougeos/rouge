@@ -275,15 +275,18 @@ script or a JSON file clicked in a sandboxed app is refused: 36 of the 37 are, a
 (read in a container of the image, T576).
 
 **The remedy: a MIME package of ours in the image** that names `text/plain` as a parent of those 37
-kinds, `/usr/share/mime/packages/com.rougeos.text.xml`.
+kinds, in `/usr/share/mime/packages/`.
 - The database tool keeps a kind's parents in the order it reads them, and reads the packages by
-  file name: ours comes before `freedesktop.org.xml`.
+  file name: ours must sort before `freedesktop.org.xml`.
 - The rule that derives the list derives these kinds too: each kind left off it that has a listed kind
   above it. The lint checks that GIO meets `text/plain` before any listed kind for each of them.
 - It takes nothing from the protection. Programs stay refused, a script opens as text in an editor,
   and with no editor it is refused.
-- It is the base system's to build, once a trial with the real tools holds (the kit coordinator,
-  2026-12-23).
+- **The trial with the real tools holds** (T576, 2026-12-23, one run in a container of the image). With a
+  text editor, all 37 go to it and a program is still refused; with none, all 37 are refused. The list is
+  the same, and no name's kind changed. With a file name that sorts after `freedesktop.org.xml`, only 24
+  of the 37 reach the editor, so the lint must hold the order.
+- It is the base system's to build and to name.
 
 A shorter list was weighed and set aside. Without `application/x-executable` on it, an installed app
 can take programs, and 7 of the 37 still reach no editor.

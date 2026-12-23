@@ -31,6 +31,7 @@ So a crash of Files is covered whoever answers the portal, and a hang is not.
 | --- | --- | --- | --- |
 | Files crashes | requests end, by the portal | requests end, by our process | the same |
 | Files hangs | **every app's Open and Save waits for ever** | requests end after a bound | the same |
+| A hung Files holds the asking window | until Files is quit (section 7) | 15 s at most | the same |
 | Another process to run | none | one, for this only | none of its own: the service exists for the system's appearance too |
 | A fault in it takes along | nothing more than Files | the dialogs | every portal of the desktop, until it is started again |
 | What must be reviewed | Files, a whole app, reached by every sandbox | a small program | a small program, reviewed once for all portals |
@@ -91,6 +92,7 @@ The numbers are a first guess, to be set by a measurement of Files under load.
 | --- | --- | --- |
 | The person confirms | the files, response 0 | the dialog closes |
 | The person cancels or closes the dialog | nothing, response 1 | the dialog closes |
+| The asking app closes the window that asked | it gives the request up itself (section 7) | `Close`: the dialog goes away |
 | The asking app ends or gives up | nothing more, even if the person confirms at that moment | `Close`: the dialog goes away |
 | One dialog of two closes | its own answer; the other goes on | the other stays open |
 | Files crashes with two dialogs open | both get response 2 | the next request starts it |
@@ -115,30 +117,61 @@ The numbers are a first guess, to be set by a measurement of Files under load.
 The dialog is a window of Files', with the asking app's window as its parent. So its width is its own,
 and not that of the library's `Dialog`, which is drawn inside a window.
 
+**All of this section is proposed.** The hold is the kit coordinator's rule for this design, after the
+classic Mac (D63) and the portal's own `modal` option. It and the loss of a parent are to be seen by the
+owner in the dialogs' design round.
+
 **How the two are tied.** The asking app gets a handle of its window from the compositor
-(`xdg-foreign`, version 2) and gives it to the portal, which passes it on as `wayland:<handle>`. Files
-hands it to the compositor before the dialog is first shown.
+(`xdg-foreign`, version 2) and gives it to the portal, which passes it on as `wayland:<handle>`.
+
+The tie must end with the request, even when Files hangs and can undo nothing. So the service, and not
+Files, holds it:
+- the service gives the app's handle to the compositor and gets **a handle of the request's own**, by a
+  small protocol of ours;
+- it gives Files that one, and Files sets it as the dialog's parent before the dialog is first shown;
+- when the request ends, or the service does, that handle is gone. The compositor then unties the dialog
+  and frees the window, whatever Files is doing.
+
+So the service is a client of the compositor too, with no window.
+
+**The hold.** While a request with `modal` is alive (yes, when the app does not say), its parent window
+takes no clicks and no keys:
+- a press on it brings the dialog forward;
+- the app's other windows are free, and the parent can still be moved, minimized and closed from its
+  frame. The desktop's own shortcuts go on working;
+- the compositor keeps the hold, not the app. With `modal` off nothing is held.
+
+A hung Files holds a window for 15 seconds at most. A start of Files may take longer than that, so the
+hold is let go 15 seconds after the request if Files has not listed the dialog yet, and taken again when
+it does.
+
+**What the compositor does with the parent.** The dialog opens centered over it, is kept above it, and is
+raised, minimized and moved to another desktop with it. When the dialog closes, the keyboard goes back to
+the parent only if the dialog had it and the parent is still open. If the person has gone to another
+window meanwhile, nothing is raised and the keyboard stays where it is.
+
+**The dialog that a hung Files leaves on the screen** no longer belongs to the parent once its request
+has ended. It is a window of an app that does not respond, and T662 says how that is shown and ended.
+
+**When the parent is missing or goes away.**
+- No handle, a wrong one or one of an X11 window gives a dialog of its own, in the middle of the screen,
+  that holds nothing.
+- **A handle that expires does not end the request:** an app may let it go early. The dialog stays, with
+  no parent.
+- **A document window that its app closes** is another matter: its request should end, and only the app
+  knows. Mail with two drafts open closes one, and must give up that draft's Attach. In our own apps the
+  framework's package does it by itself when the window that asked is closed. An app that is not ours and
+  forgets leaves its dialog open until the person cancels it or the app ends.
 
 | Part | Today |
 | --- | --- |
 | The renderer, in Files | reads the portal's form and sets the parent before the first frame (read in our fork, at the pin) |
 | The framework | an app cannot name a parent for a window: to add |
-| The compositor | does not offer the protocol, and does not look at a window's parent at all: to add. Its library has the protocol (read) |
+| The compositor | does not offer `xdg-foreign`, and does not look at a window's parent at all: to add, with the request's handle and the hold. Its library has `xdg-foreign` (read) |
 | Our own apps as the asking app | the renderer cannot get a handle of its window: to add. Until then their dialogs have no parent |
 
-**What the compositor does with a parent** (proposed):
-- the dialog is kept above its parent, is raised and moved to another desktop with it, and opens
-  centered over it;
-- when it closes, the keyboard goes back to the parent, if the dialog had it;
-- **it never blocks the parent's window.** An app that wants that ignores its own input while it waits.
-  Otherwise a hung Files would lock the window of every app that had asked.
-
-**When the parent is missing.** No handle, a wrong one or one of an X11 window gives a dialog of its own,
-in the middle of the screen. A parent that goes away leaves the dialog open: an app may let its handle go
-early. Only the portal's `Close` ends a request, and it comes when the app ends.
-
-**Trust.** The handle is 32 random characters, so an app cannot name another's window by a guess. The
-dialog says which app asks, by the portal's word for it and not by the window.
+**Trust.** A handle is 32 random characters, so an app cannot name another's window by a guess, and so
+cannot hold it. The dialog says which app asks, by the portal's word for it and not by the window.
 
 Its contents (the wide list, Quick Look inside, what Escape does) are T664's and Files'.
 
@@ -164,11 +197,20 @@ With the portal of the image and a real Files:
 - a caller that is not the portal, and one that claims another app's name;
 - an Open that is confirmed, with the access it gives, read and write apart.
 
+Once the compositor has its part: Files stopped with a dialog open, and the asking window usable again
+after the bound; a press on a held window; the app's other window meanwhile; a handle that expires; two
+drafts of Mail, each with an Attach dialog, one draft closed; a dialog that ends after the person went to
+another window, and one whose window is closed.
+
 Both outside readers read this design and the code before anything merges.
 
 ## 10. For the owner
 
 1. **The place** (section 2): the desktop's portal service (lean), a process for the dialogs only, or
    Files itself, a hang of which would then stop every app's dialogs.
+
+   Whatever the choice, a dialog of a hung Files stays on the screen until Files goes on or is quit,
+   since Files draws it (D509). An app that is not ours can also leave its dialog open, if it closes the
+   window that asked and does not give up the request.
 2. **What an Open gives a sandboxed app:** reading only (lean), or reading and writing. An editor needs
    to write what it opened, so with the lean it asks again at its first save.
