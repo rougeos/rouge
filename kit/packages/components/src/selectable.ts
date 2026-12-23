@@ -4,7 +4,7 @@
 // that runs on a press or a key, never per row while scrolling.
 import { native, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { EMPTY, key, press, prune, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
+import { EMPTY, hold, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
 
 const TYPEAHEAD_MS = 1000;
 
@@ -53,12 +53,12 @@ export function useKeepInView(listRef: RefObject<HostNode | null>) {
 
 export function useSelectable(o: SelectableOptions) {
   const rows: Rows = useMemo(() => ({ order: o.order, disabled: o.disabled }), [o.order, o.disabled]);
-  const [own, setOwn] = useState<SelectionState>(() => {
-    const s = o.defaultSelected ?? [];
-    return { selected: new Set(s), anchor: s[0] ?? null, cursor: s[s.length - 1] ?? null };
-  });
-  // Controlled: the app's keys, with the anchor and cursor kept here.
-  const st0: SelectionState = o.selected ? { ...own, selected: new Set(o.selected) } : own;
+  const [kept, setKept] = useState(() => hold(o.selected ?? o.defaultSelected ?? []));
+  // Controlled: the app's keys, with the anchor and cursor kept here. They follow a change that
+  // is the app's own, in the render that brings it (selection.ts, `take`).
+  const held = o.selected ? take(kept, o.selected) : kept;
+  if (held !== kept) setKept(held);
+  const st0: SelectionState = o.selected ? { ...held.state, selected: new Set(o.selected) } : held.state;
   const st = prune(st0, rows);
   const [focused, setFocused] = useState(false);
   const listRef = useRef<HostNode>(null);
@@ -70,9 +70,10 @@ export function useSelectable(o: SelectableOptions) {
     keepRow(k, !o.inset ? undefined : k === o.order[0] ? "start" : k === o.order[o.order.length - 1] ? "end" : undefined);
 
   const commit = (next: SelectionState) => {
-    setOwn(next);
-    const same = next.selected.size === st.selected.size && [...next.selected].every((k) => st.selected.has(k));
-    if (!same) o.onSelectionChange?.(o.order.filter((k) => next.selected.has(k)));
+    const isSame = next.selected.size === st.selected.size && [...next.selected].every((k) => st.selected.has(k));
+    const told = isSame ? undefined : o.order.filter((k) => next.selected.has(k));
+    setKept((h) => tell(h, next, o.selected ? told : undefined));
+    if (told) o.onSelectionChange?.(told);
   };
 
   /** The list's viewport: its height and how far it is scrolled. */

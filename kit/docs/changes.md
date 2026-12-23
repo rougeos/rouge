@@ -54,6 +54,13 @@ Each entry says what changed, and one of:
 - **Note. A scroll area appears and leaves on its own motion** (T291). An `enter-*` or `exit-*` on
   a `scroll` or a virtual list that draws its scroll bar played on a spring of 0.3 s, whatever its
   `motion-*` class said. It now plays on the class, or on the default. Nothing to change in an app.
+- **Note. The arrows go on from a selection the app sets** (T763). In a `List` or a `Table` given
+  `selected`, the first Down went to the first row and the first Up to the last, whichever row was
+  selected. They go to the row beside it now, at opening and after the app selects another.
+  - With several rows selected they go on from the one last clicked or moved to, else from the last
+    in `selected`. With none selected, Down goes to the first row, as before.
+  - Such a list focused from the keyboard shows the focus on the selected row, not a blue ring
+    around itself.
 
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
