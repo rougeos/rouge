@@ -1,7 +1,7 @@
 // What drawing emoji costs our renderer (T131): a dev-only trial on its branch, not to land as it
-// is. Four entries, read in this order in one process by the off-screen pictures (kit-canvas
+// is. Five entries, read in this order in one process by the off-screen pictures (kit-canvas
 // snapshot --only "Emoji cost"), so that the font's caches carry from one to the next: nothing,
-// the review page's 130 for the first time, the same 130 again, then a thousand others. With
+// the review page's 130 for the first time, the same 130 again, a thousand others, then nothing again (its mount marks the memory after the thousand). With
 // KIT_DEV_EMOJI_TRACE the backend writes each entry's mount and each drawn frame's times and the
 // process's memory (crates/backend-rune/src/dev_emoji.rs).
 import { entry } from "@rouge-kit/canvas";
@@ -60,5 +60,11 @@ export const Thousand = entry("Emoji cost 4: a thousand others, the first time",
         <Line key={line}>{line}</Line>
       ))}
     </Lines>
+  </EmojiTrial>
+), { group: GROUP, size: "content" });
+
+export const After = entry("Emoji cost 5: no emoji, after the thousand", () => (
+  <EmojiTrial>
+    <Line>Latin text only, Aa xy.</Line>
   </EmojiTrial>
 ), { group: GROUP, size: "content" });

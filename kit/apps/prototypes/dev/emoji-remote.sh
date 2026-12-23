@@ -99,7 +99,7 @@ echo "TRACES-BEGIN"
 for f in "$W"/out/cost-*.trace "$W"/out/conv-*.trace; do
   echo "== $(basename "$f")"
   grep -E ' (start|registered|mark) ' "$f"
-  grep ' frame ' "$f" | head -40
+  grep ' frame ' "$f" | grep -v 'outcome=Unchanged' | sed 's/ outcome=Drawn//'
   grep -o 'ok   .*' "${f%.trace}.log"
 done
 echo "TRACES-END"
