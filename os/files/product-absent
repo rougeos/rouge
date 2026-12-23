@@ -6,7 +6,7 @@ rouge/nodejs.bst      # Node (T231): whether the product carries it is the deskt
 rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a deliberate change
 kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
 services/example/example.bst  # the skeleton of a service (T213): TEST/dev image only, copied, never shipped
-services/apps/apps.bst  # the App Store's service (T807): TEST/dev image only until both outside readings are done
+services/apps/apps.bst  # the App Store's service (T807): TEST/dev image only until the App Store is in the product; both outside readings are done
 services/audio-dsp/audio-dsp.bst  # speaker protection service (T316, T324 C1a): TEST/dev image only until reviewed and binary size weighed
 services/portal/portal.bst  # the desktop's portal backend (T341): TEST/dev image only, with the desktop it answers for
 kit/launcher.bst      # the framework's launcher and the desktop's program (T257, T809): TEST/dev image only for now

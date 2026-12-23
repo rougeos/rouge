@@ -77,6 +77,8 @@ Lines of the TEST unit (`os/files/test-session/rouge-compositor.service`, each m
 
 What is stopped with the target, and what brings it back: every unit `PartOf=graphical-session.target` (the desktop's helpers, at the end of this section) stops when the target stops, and every unit `WantedBy=` it starts again when the compositor's `Upholds=` starts the target, after the compositor is ready. A unit that is only `After=` the target is not stopped. The compositor's restart is never cancelled by the target, because nothing in the target's direction stops the compositor.
 
+**When the kernel ends a process of the compositor's unit for lack of memory, the session goes on** (T704, T809). The desktop's parts (the menu bar, later the notifications, the dock and the launcher) are one program that the compositor starts inside its own unit. By default systemd ends a whole unit when the kernel kills one of its processes, and here that would be the session. So the unit says `OOMPolicy=continue`: the compositor starts the lost program again by itself and the windows stay. If the compositor is the one killed, its unit has ended and `Restart=` applies as for any crash.
+
 What the compositor is given, in its environment (from the user manager): `XDG_RUNTIME_DIR` (`/run/user/UID`), `XDG_SESSION_ID`, `XDG_SEAT=seat0`, `XDG_VTNR=8`, `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=Rouge`, the session bus address, and the folder's variables from `rouge-signin`.
 
 What the compositor must do:
