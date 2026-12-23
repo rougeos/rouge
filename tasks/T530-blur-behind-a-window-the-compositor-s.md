@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:21Z
+updated: 2026-12-23T03:22Z
 ---
 
 ## Goal
@@ -324,3 +324,7 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-23T03:21Z The coordinator, 2026-12-23: the six fixes, the off-transition fix and the merge of main are on the branch (68a09c3f); on the merged tree the agent's job passed the unit cases (133), the lint, and the materials, cursor, and popup steps on both painters (368 lines, 0 failed). The hosted compositor run is started on that head.
   - The test client's panics in the whole check's log were the cursor step's case that expects the compositor to end the client; that end is now said as expected, so a panic in the log means a fault.
   - Measured for the README: 32 thin full-width materials blurred every frame at 800x600 take about 24 ms a frame on the CPU painter and 88 to 99 ms on OpenGL ES over software GL; the real-GPU figure is for the laptop's trial.
+- 2026-12-23T03:22Z The app half is ready to follow the compositor half: kit/t530-material-app merged with the compositor head 68a09c3fc in a local signed commit, 59798acae, not pushed.
+  - Three conflicts, each resolved keeping both sides: the check's list of steps (the compositor head's, a superset), the host's fields (translucent and main's window_focused), and kit/docs/changes.md (the material's entry and main's T570 entries).
+  - The renderer pin is the same on main and on the app half (03710ffd), so host-opaque-region.patch stands as written.
+  - Not built yet: a remote job needs it pushed, which waits for the coordinator's word.

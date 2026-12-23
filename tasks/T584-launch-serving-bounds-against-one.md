@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:21Z
+updated: 2026-12-23T03:23Z
 ---
 
 ## Goal
@@ -99,3 +99,5 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - 2026-12-23T03:21Z The coordinator, 2026-12-23: step 2 landed on main as 310bd8ab (one signed commit, 5 files), on hosted run 51230700509 read by the coordinator: both architectures and macOS green, 0 FAIL, no failed stage.
   - A start by the bus counts its quiet time from the first refused call; a kept app goes on with no window at its end; an app that is not kept and was started with no launch opens nothing and ends (about 2.3 s in the checks, status 0).
   - Step 3, the deferred reply, goes on; the OS and apps coordinators are told of the visible change.
+- 2026-12-23T03:23Z Step 2 is on main as 310bd8ab (coordinator, hosted run 51230700509).
+  - Step 3 begun: the deferred-reply patch for the fork, written against the pin 03710ffd, to come under kit/patches/rune/proposed/.
