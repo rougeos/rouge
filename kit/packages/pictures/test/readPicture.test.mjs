@@ -628,7 +628,8 @@ for (const [when, steps] of Object.entries({
 }
 
 test("in a Flatpak: a helper that goes on with its output closed is sent the signal before it is given up", async (t) => {
-  const { file, runs } = await script(t, line(), ["bytes", 50], WAIT);
+  // It writes nothing: a write after the cancel would fail, and end it before the signal.
+  const { file, runs } = await script(t, WAIT);
   const showing = new AbortController();
   const from = performance.now();
   const answer = readWith(inFlatpak({ wrong: ["deaf"] }), ask(file, { signal: showing.signal }), LONG_ENOUGH);
