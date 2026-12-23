@@ -1,0 +1,263 @@
+# Windows tinted by the wallpaper (T612)
+
+An exploration for a design round with the owner. Nothing here is decided.
+
+The owner, 2026-12-22: "have an agent explore the same "tint windows with wallpaper" option that
+macOS has. That would help make our window background material look less grey all the time".
+
+What is here:
+
+- what macOS's option does, from public sources only, and what could not be established;
+- the candidates built in the canvas (TSX only, canvas-only code; no library component changed);
+- how text reads on each, as numbers;
+- what each candidate would ask of the compositor and the framework. None of that is built.
+
+The entries are in the canvas's Lab/Materials group: "Wallpaper tint: choose" and "Wallpaper tint:
+the tones" (`apps/prototypes/materials/wallpaperTint.canvas.tsx`).
+
+## 1. What macOS does
+
+Clean room: Apple's own words and what third parties wrote from outside. No code, table or asset
+of theirs. Each point says where it comes from.
+
+**Where the colour comes from.** Apple, WWDC 2018, "Introducing Dark Mode" (session 210, its
+published transcript):
+
+- "we take a sample of the desktop portion that is behind the window", "derive a average color for
+  that area", and "blend that average color with a gray, which then becomes the window background
+  color".
+- So it is the part under the window, not the whole picture.
+- One colour for the whole window. A third-party developer's article from 2018 (mackuba.eu, "Dark
+  Side of the Mac", part 1) describes it the same way: "the average color of the desktop area behind
+  the window", applied "uniformly across the whole window".
+
+**When it changes.** The same session: "This background color is dynamic, so as the user moves the
+window around the screen, the color will update itself so that the window always stays in sync with
+the wallpaper portion that was behind it." The third-party article: the colour "can literally
+change as you move the window around the screen".
+
+**Which surfaces take it.** The same session:
+
+- the window background, the under-page background and the content background: "all of these are
+  now dark in the dark appearance but also have that wallpaper tinting effect";
+- controls only through their own translucency: "the controls also get a little bit of that going
+  through them also due to the control's opacity".
+
+Press reports from 2020 (MacRumors, on the macOS 11 beta) say it "only applies to windows, and not
+other elements of the interface like side bars". A 2018 test reported by a third party says the
+same of the file manager's sidebar. A sidebar there is a translucent material of its own, so it
+shows the wallpaper through its blur anyway.
+
+**Light and dark.**
+
+- Apple's 2018 session presents it as part of the dark appearance.
+- The 2020 press reports say turning it off "does not change the way that windows look in Light
+  Mode".
+- Apple's Mac User Guide (Appearance settings) describes the setting as "Allow colors from the
+  desktop picture to subtly tint certain window areas, such as toolbars or status bars" (macOS 11),
+  and today as "Tint window background with wallpaper color". It does not say which appearance.
+
+**How strong.** Apple says "subtly". The third-party article says "very slightly". There is no
+published number.
+
+**How to turn it off.**
+
+- From 2018 the only way was the graphite accent colour, which also took the accent's colour away:
+  "we offer the Graphite Mode so that they can disable the color tinting altogether".
+- macOS 11 added its own switch, on by default.
+
+**How an app gets it.** "For the most part, it comes completely automatically by using system
+views". An app that sets the system's background colours gets it. Reading those colours' values
+gives no tint: "if you were to read the RGB values of these colors, they would not include the
+desktop tint". The third-party article adds that an app drawing with those colours itself loses it.
+So the tint is applied where the system draws the background, not stored in the colour.
+
+**With the materials.** Apple's reason is the gap between a translucent sidebar, which shows the
+wallpaper, and the opaque part of the window beside it, which would not. The session says neutral
+greys "have a tendency to have a color temperature" that can clash with the desktop picture, a
+clash "magnified" next to a translucent sidebar. Tinting the opaque part closes that gap.
+
+### What could not be established
+
+- How much of the sample goes into the grey: no weight, curve or limit is published.
+- In which colour space the average and the blend are taken.
+- How often it is sampled while a window moves, and whether a fast drag lags.
+- Whether "the desktop portion" means only the wallpaper, or also windows and icons behind.
+- What happens with several displays, a window across two of them, or a wallpaper that changes over
+  the day.
+- Whether it still applies in light on the versions after the glass redesign. The help text no
+  longer names an appearance; nobody we found says it changed.
+- How it works with "Reduce transparency".
+
+## 2. The candidates in the canvas
+
+**"Wallpaper tint: choose"** is the Materials desktop's two windows, Files and Messages, at its
+size (1200 × 760 points). They move by their title bars, as in the Materials desktop example. They
+sit over one of six wallpapers, and a panel at the top end switches the following:
+
+- **Wallpaper**:
+  - Warm: a dusk;
+  - Cold: ice and water;
+  - Vivid: saturated magenta, orange, violet, blue and green;
+  - Gray: fog over concrete;
+  - Night: a dark photo of a harbour with a few warm lights;
+  - Bright: a bright photo, a shore in the sun.
+
+  These are smooth fields of colour drawn as thin bands of gradients (`wallpaper-tint.ts`,
+  `wallpaperField.tsx`). The canvas has no image element yet, and nothing downloaded is used.
+- **Tint from**:
+  - None: the chrome as it is today;
+  - Whole picture: the mean colour of the whole wallpaper;
+  - Under the window: the mean of the part under each window, taken again at each move. This is a
+    heavily blurred, low-resolution sample: 24 × 16 points over the window's rectangle, averaged
+    in linear light.
+- **Strength**: Subtle, Medium, Strong.
+- **Tinted**: Chrome, or Chrome and content.
+- **Windows**: Material (over a blur of the wallpaper, as T530 will draw it) or Opaque (the chrome
+  tone, as a window is drawn where the blur is not offered).
+
+Light and dark are the canvas's own appearance switch. The panel shows each window's sample.
+
+**"Wallpaper tint: the tones"** is the opaque chrome's tone for each wallpaper, light and dark side
+by side. It shows each tone untinted, tinted by the whole picture at each strength, and tinted at
+the strongest by the part under a window in the top start quarter and in the bottom end quarter.
+Each swatch shows the contrast of primary and secondary text on it.
+
+**How the tint is made.**
+
+- The surface keeps its lightness and takes a share of the sample's hue and chroma, in Oklab.
+- The shares are 10%, 20% and 30%.
+- A grey chrome becomes a grey leaning to the wallpaper, exactly as light or as dark as before, so
+  text keeps its contrast.
+- A near-grey wallpaper (Gray, Night, Bright) gives a near-grey tint. That is the honest result,
+  not a fault.
+
+This departs from macOS on purpose: macOS blends its sample with a grey, which also moves the
+lightness. A white wallpaper makes dark windows lighter, a dark one darker. Keeping the lightness
+keeps every contrast number of the theme as it is, and a lightness that moves with the wallpaper
+can be added later if the owner wants it.
+
+**Content panels** take half the chrome's share, so the white card stays nearly white. The
+library's card has no tint yet, so in this preview a 3% wash over the card stands in for it. The
+card's text takes that wash too, which a real tint would not; at 3% the difference is a tenth or
+two of contrast (section 3).
+
+**With the material**, the fill's base colour is tinted and keeps its opacity (80%, 76% in dark).
+The blur behind already carries the wallpaper's colour, so the tint adds to it. Over Vivid, Strong
+in light reads as plainly pink.
+
+## 3. Legibility
+
+The numbers below are for the strongest step (30%), over the most saturated wallpaper, Vivid. For
+Under the window, the sample is the most saturated of a 700 × 420 point window's positions, every 20
+points across the screen and partly past its edges: #d52fb3. Whole picture's sample is #af67b7.
+
+Text is black or white at 90% (primary) and 58% (secondary), as the theme's. The contrast is WCAG's
+ratio, as `legibility.ts` takes it. The material's numbers are the worst over a backdrop of each
+of Vivid's 20 colours in turn. A uniform backdrop is its own blur, so this is exact for such a
+backdrop and the bound for a busy one.
+
+Light, primary / secondary:
+
+| Candidate | Opaque chrome | Material chrome, worst | Content card | The preview's wash |
+| --- | --- | --- | --- | --- |
+| None | 14.2 / 5.0 | 12.8 / 4.8 | 17.6 / 5.3 | 17.6 / 5.3 |
+| Whole picture | 14.1 / 5.0 | 12.2 / 4.7 | 17.2 / 5.3 | 16.4 / 5.1 |
+| Under the window | 13.8 / 4.9 | 11.7 / 4.6 | 16.6 / 5.3 | 16.5 / 5.1 |
+
+Dark, primary / secondary:
+
+| Candidate | Opaque chrome | Material chrome, worst | Content card | The preview's wash |
+| --- | --- | --- | --- | --- |
+| None | 14.5 / 6.6 | 7.4 / 4.1 | 16.4 / 6.9 | 16.4 / 6.9 |
+| Whole picture | 14.6 / 6.6 | 7.7 / 4.2 | 16.5 / 6.9 | 15.4 / 6.6 |
+| Under the window | 14.7 / 6.5 | 8.0 / 4.3 | 16.5 / 6.9 | 15.5 / 6.7 |
+
+What they say:
+
+- No candidate breaks text contrast. Because the lightness is kept, a tint moves primary text by at
+  most 0.5 and secondary text by at most 0.1 on the opaque chrome.
+- On the material in light, secondary text goes from 4.8 to 4.6 at the strongest step, still above
+  4.5.
+- The material in dark is under 4.5 for secondary text over a saturated backdrop already untinted
+  (4.1). The tint does not cause that, and makes it slightly better (4.3), because the tinted fill
+  is a little closer to the backdrop's luminance. It is the material's own question (T530, T061).
+- The preview's wash costs up to a point of primary contrast and 0.3 of secondary text in the
+  content card. A real tint costs neither (the "Content card" column).
+
+## 4. What each candidate would ask of our desktop
+
+Not built. On our desktop the wallpaper is drawn by a client of the shell (a layer surface,
+[specs/02-desktop-environment.md](../../../specs/02-desktop-environment.md)). The compositor
+composites it, and the material's blur (`rouge_material_v1`, T530) is drawn by the compositor under
+a client's own translucent fill.
+
+**None** asks nothing.
+
+**Whole picture:**
+
+- *Who knows the colour.* The compositor, from the wallpaper layer's buffer. It reduces the
+  buffer to its mean once, when the wallpaper commits a new picture. A wallpaper that changes over
+  the day is sampled again at most every few seconds. The shell's wallpaper client could instead
+  announce the colour itself, but then the colour is only as true as that client.
+- *How an app's window learns it.* An event on a surface of ours, "the tint is now #rrggbb", sent
+  when the colour changes and when the window enters another output. This could be an addition to
+  `rouge_material_v1` or a protocol of its own. The framework's backend receives it and gives it to
+  the theme.
+- *One colour per output.* Each output has its own wallpaper and its own mean. A window across two
+  outputs takes the one it is mostly on.
+- *Per frame while a window moves.* Nothing, unless the window changes output.
+- *What the framework needs.* A colour token whose value comes from the system at run time, not
+  from `design/theme.css` alone. The chrome tone (`bg-chrome`), the material's base
+  (`bg-material`) and, with content, `bg-window-content` would be drawn as "this tone tinted by the
+  system's colour, at this share". The style resolvers (JS and Rust) and the renderer
+  (`rougeos/rune`) resolve a token to fixed light and dark values today. A third input, kept by
+  the renderer and applied when it paints, is new work in all three. It is what macOS does too:
+  the tint is applied where the background is drawn, not stored in the colour. The share and the
+  switch to turn it off would be system values (T556's proposal).
+- *An app that is not ours* (a GTK, Qt, Chromium or X11 app) gets nothing. It draws its own
+  chrome. That is the same as on macOS, where only apps using the system's views get it.
+
+**Under the window** asks everything that Whole picture asks, and also:
+
+- *Per window position.* The compositor takes the mean of the wallpaper under each window: a
+  low-resolution copy of the wallpaper made once (64 × 40 is plenty), and a summed-area table over
+  it, so that each mean costs the same for any size of window.
+- *Per frame while a window moves.* One mean per moving window per frame in the compositor, then
+  an event to the client, then the client paints its chrome again in the new colour. The colour
+  arrives a round trip after the move, so it trails the window by a frame or more. Because it is a
+  mean over a large area, it changes slowly and the lag should not show, but it is an assumption
+  until it is measured. A window that is only moved today needs no new frame from its app. With
+  this candidate, the app paints again in every frame of the move.
+- *What the app learns.* A colour that follows the window's place on the screen tells the app a
+  little about where its window is, which Wayland keeps from clients on purpose. It is coarse, but
+  it should be weighed.
+- *A way without the round trip.* The compositor could tint the material's blur itself, under the
+  client's fill. Under an 80% fill that is a fifth of its strength, it does nothing for opaque
+  chrome, and it is the compositor changing what a client asked for. Not recommended.
+
+**With the content panels**, either candidate needs the same token on the content's card, at its
+smaller share. Nothing more is asked of the compositor.
+
+## 5. Recommendation, for the owner to judge in the round
+
+**Whole picture, Medium, chrome only.** It does what the owner asked: the windows stop being grey
+over a coloured wallpaper, and they stay grey over a grey one. It costs one colour per output and
+nothing while a window moves. It tells an app nothing about its window's place.
+
+Under the window is what macOS does, and it makes two windows over a gradient differ from each
+other. It costs a repaint of every moving window in every frame, and the colour of a moving window
+would trail it.
+
+Content panels: not at first. On macOS they are tinted in dark only, and our white card is the
+part that should stay neutral for an app's own content.
+
+The opaque chrome matters most. It is what a window is drawn with until the compositor blurs
+behind windows (T530), and wherever the blur is not offered.
+
+## 6. Open
+
+- Which candidate, strength and surfaces, and whether light and dark take the same share: the
+  owner's, in T612's thread.
+- Whether a lightness that follows the wallpaper (macOS's way) is wanted on top.
+- Whether the switch to turn it off is a setting of its own, as on macOS since version 11.
