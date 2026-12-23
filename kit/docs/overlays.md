@@ -50,8 +50,9 @@ frame that draws it draws it in place.
 - `side`, `align`, `gap`: where it goes. It flips to the opposite side when the chosen side has
   no room, and shifts along the side to stay `margin` points inside the window.
 - `fit`: at most as long as the room on its side.
-- `modal`: focus moves to its first focusable node and stays inside (Tab cycles); what is below
-  cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
+- `modal`: focus moves to its first focusable node and stays inside (Tab cycles). With no
+  anchor (a dialog), a field that asks for the focus is brought into view in the area that scrolls
+  around it. What is below cannot be pressed or focused. Escape sends `dismiss`; with `outside` (a menu), so does a press
   outside it. A dialog answers `dismiss` as its Cancel button.
 - `restore`: when it closes, focus goes back to the anchor (or, for a modal one, to the node
   that had it when it opened).

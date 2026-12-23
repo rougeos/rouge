@@ -548,6 +548,19 @@ to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` i
 and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
 `desktop-look/<look>-<scale>.png`, to look at. It needs the compositor and is in shard 2.
 
+`dialog-height` and `checkbox-label` (T860, T870: dialogs in a window 360 points high, with real keys
+through every choice, and labels too long for their row) took 35 s and 2 s on a hosted arm64 runner
+(job gh-51377483246). They need no compositor and are in shard 4, the shortest.
+
+`radio-tab` (T915: where Tab enters a radio group and a segmented control, and arrow keys pressed
+faster than an app answers) took 13 s on a hosted arm64 runner (job gh-51385072108). It needs no
+compositor and is in shard 4.
+
+`lock-screen` (T310: the lock screen as the owner settled it: its one bar, the clock's roll frame by
+frame, the field's dots until the answer, and signing in and locking again in the canvas's live
+entry) took 35 s in behaviour-3 (arm64) of run 51369085283, its three test apps built with it. It
+needs no compositor and is in shard 3. There is no GPU there, so it sees the gold's plain form.
+
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from

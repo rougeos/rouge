@@ -49,6 +49,7 @@ await build({
         contents: `
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
+          import { useSidebar } from "./src/useSidebar.ts";
           import { useWindowState } from "./src/useWindowState.ts";
           export const host = {};
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
@@ -60,7 +61,7 @@ await build({
           export function Files({ onVisit }) {
             const view = useWindowState();
             const navigation = useNavigation(view, onVisit);
-            host.browser = { ...view, ...navigation, snapshot: useFolder(view.state.path).snapshot };
+            host.browser = { ...view, ...navigation, sidebar: useSidebar(), snapshot: useFolder(view.state.path).snapshot };
             return null;
           }
         `,
@@ -262,6 +263,35 @@ test("cancelling a held Open visit leaves the browser and Save request alone", a
   await until(() => save.current.state.snapshot);
   assert.equal(save.current.state.name, "Draft");
   assert.deepEqual(windows.keys(), [key]);
+});
+
+test("resizing and hiding the sidebar do not cancel a pending desktop visit", async t => {
+  const { home, session } = await fixture(t);
+  await act(() => host.browser.update({ selected: ["Work"] }));
+  const before = host.browser.state;
+  const gate = Promise.withResolvers();
+  const prepare = session.cache.prepareRequest.bind(session.cache);
+  t.mock.method(session.cache, "prepareRequest", async (paths, signal) => {
+    await gate.promise;
+    assert.equal(signal.aborted, false);
+    return prepare(paths, signal);
+  });
+  const opening = session.open(undefined, [join(home, "Work")]);
+  await act(() => host.browser.sidebar.resize(275));
+  await act(() => host.browser.sidebar.setCollapsed(true));
+  assert.equal(host.browser.state, before);
+  assert.equal(host.browser.sidebar.width, 275);
+  assert.equal(host.browser.sidebar.isCollapsed, true);
+  await act(async () => {
+    gate.resolve();
+    await opening;
+  });
+  assert.equal(host.browser.state.path, "Work");
+  await act(() => host.browser.step(-1));
+  assert.equal(host.browser.canGoBack, false);
+  assert.deepEqual(host.browser.state.selected, ["Work"]);
+  assert.equal(host.browser.sidebar.width, 275);
+  assert.equal(host.browser.sidebar.isCollapsed, true);
 });
 
 test("a desktop request records one visit and loses to a newer local choice before commit", async t => {
