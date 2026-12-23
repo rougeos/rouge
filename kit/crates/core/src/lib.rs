@@ -35,6 +35,7 @@ pub mod stuck;
 pub mod style;
 pub mod styles;
 pub mod surface;
+pub mod system_menu;
 pub mod template;
 pub mod theme;
 pub mod tree;

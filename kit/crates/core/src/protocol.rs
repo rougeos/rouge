@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::NodeId;
 use crate::styles::StyleTable;
+use crate::system_menu::SystemMenu;
 
 /// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
 /// text instance).
@@ -490,6 +491,10 @@ pub enum Event {
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
     Pointer { id: NodeId, x: f32, y: f32 },
+    /// The menu the system showed for the [`Request::SystemMenu`] numbered `id` is gone: `value`
+    /// is the chosen item's, or null when nothing was chosen. Sent once for each such request.
+    #[serde(rename = "system-menu-closed")]
+    SystemMenuClosed { id: u64, value: Option<String> },
 }
 
 impl Event {
@@ -527,6 +532,12 @@ pub enum Request {
     /// batches sent before this request are applied, so that the window's first frame draws
     /// them: `{"op":"window","open":true}`. An error for any other app.
     Window { open: bool },
+    /// Whether the system shows this app's menus: when it does, the interface asks for each with
+    /// `SystemMenu` instead of drawing it. The same for the life of the process.
+    SystemMenus,
+    /// Opens a menu shown by the system, numbered `id` by the interface; answered by one
+    /// [`Event::SystemMenuClosed`]. An error where the system shows none.
+    SystemMenu { id: u64, menu: SystemMenu },
 }
 
 impl Request {
@@ -544,6 +555,11 @@ impl Request {
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "system-menus" => Request::SystemMenus,
+            "system-menu" => Request::SystemMenu {
+                id: v.get("id").and_then(Value::as_u64).ok_or("system-menu: `id` must be a number")?,
+                menu: SystemMenu::decode(&v)?,
             },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");

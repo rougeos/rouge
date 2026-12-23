@@ -49,6 +49,7 @@ mod scroll_fade;
 mod edge_fade;
 mod scroll_record;
 pub mod surface;
+mod system_menus;
 mod rows;
 mod scene;
 mod shape;
@@ -610,6 +611,11 @@ impl Backend for RuneBackend {
             }
             Request::Launch { launch } => {
                 platform::set_launch(launch);
+                json!(true)
+            }
+            Request::SystemMenus => json!(system_menus::enabled()),
+            Request::SystemMenu { id, menu } => {
+                system_menus::open(id, menu)?;
                 json!(true)
             }
             Request::Marks => {

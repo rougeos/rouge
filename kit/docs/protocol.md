@@ -421,6 +421,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
 | `windowclosed` | The person closed the window of an app that runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a window"): the window is gone and the process goes on, with no `closing`. Never sent to any other app |
+| `system-menu-closed` | `id`, `value`: the menu shown by the system that was asked for as `id` is gone, with the chosen item's value, or `null` when nothing was chosen; once for each ("A menu shown by the system") |
 | `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and normalised; or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
 
@@ -462,6 +463,37 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
 | `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes it, after the batches sent before the request are applied, so that the window's first frame draws them; the React client sends it as its `<Window>` is rendered or removed. Returns `true`; an error for any other app. |
+| `{"op":"system-menus"}` | Whether the system shows this app's menus, the same for the life of the process (below, "A menu shown by the system"). |
+| `{"op":"system-menu","id":N,…}` | Opens one. Returns `true`; an error where the system shows none. |
+
+### A menu shown by the system
+
+Where the system can show an app's menus and is asked to (macOS, a trial behind
+`KIT_SYSTEM_MENUS=1`: [proposals/system-menus.md](proposals/system-menus.md)), `system-menus` is
+true, and the client sends a menu as data instead of drawing it as an overlay:
+
+```json
+{"op": "system-menu", "id": 7, "anchor": "edit", "entries": [
+  {"value": "copy", "label": "Copy", "shortcut": "Mod+C"},
+  {"separator": true},
+  {"group": "Change"},
+  {"value": "wrap", "label": "Wrap Lines", "isChecked": true},
+  {"label": "More", "entries": [{"value": "upper", "label": "Upper Case", "isDisabled": true}]}]}
+```
+
+- `id` is the client's own number for this menu, named back when it closes.
+- Where it opens is one of `anchor`, the test id of an element in the window (the menu opens below
+  it, at its start, and is at least as wide), and `at`, a point `[x, y]` in window points.
+- `selected`, for a select: the chosen item's value. That item then lies over the anchor.
+- An entry is a separator, a group's label, a submenu (`label` with `entries`) or an item. `value`
+  is what comes back when it is chosen; two items may have the same. `shortcut` is in our notation
+  and only shown: one the system cannot write is left out. `isDisabled` and `isChecked` are false
+  when absent.
+
+The menu is what it was when asked for: a later change of the entries does not reach it. The
+system has the pointer and the keys until it closes, and a press held on the anchor becomes the
+menu's (the anchor's `track` ends `canceled`). The client cannot close it. It answers with one
+`system-menu-closed`, also when it could not open (its anchor is gone).
 
 ### Drag delay
 

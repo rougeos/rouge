@@ -2,6 +2,7 @@
 
 use kit_core::backend::GlideLaunch;
 use kit_core::protocol::{Batch, Event, Kind, Op, Request, decode_batch, encode_batch};
+use kit_core::system_menu::{MenuEntry, MenuItem, MenuPlace};
 use serde_json::{Value, json};
 
 #[test]
@@ -140,6 +141,8 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
     assert_eq!(v(Event::WindowClosed), json!({"t": "windowclosed"}));
+    assert_eq!(v(Event::SystemMenuClosed { id: 3, value: Some("copy".into()) }), json!({"t": "system-menu-closed", "id": 3, "value": "copy"}));
+    assert_eq!(v(Event::SystemMenuClosed { id: 3, value: None }), json!({"t": "system-menu-closed", "id": 3, "value": null}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Activate)), json!({"t": "launch", "kind": "activate"}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Open { paths: vec!["/a".into()] })), json!({"t": "launch", "kind": "open", "paths": ["/a"]}));
 }
@@ -185,4 +188,48 @@ fn an_element_claims_only_the_chords_it_names() {
     // Type-ahead: a typed character, never a chord.
     assert!(claims_key(&list, "x", false, false, true));
     assert!(!claims_key(&list, "x", true, false, false));
+}
+
+#[test]
+fn decodes_a_menu_shown_by_the_system() {
+    let menu = |s: &str| match Request::decode(s) {
+        Ok(Request::SystemMenu { id, menu }) => Ok((id, menu)),
+        Ok(r) => panic!("{r:?}"),
+        Err(e) => Err(e),
+    };
+    assert_eq!(Request::decode(r#"{"op":"system-menus"}"#).unwrap(), Request::SystemMenus);
+    let (id, m) = menu(
+        r#"{"op":"system-menu","id":7,"anchor":"edit","selected":"copy","entries":[
+            {"value":"copy","label":"Copy","shortcut":"Mod+C","isChecked":true},
+            {"separator":true},
+            {"group":"Change"},
+            {"label":"More","isDisabled":true,"entries":[{"value":"upper","label":"Upper","isDisabled":true}]}]}"#,
+    )
+    .unwrap();
+    let item = |value: &str, label: &str| MenuItem { value: value.into(), label: label.into(), shortcut: None, is_disabled: false, is_checked: false };
+    assert_eq!(id, 7);
+    assert_eq!(m.place, MenuPlace::Element("edit".into()));
+    assert_eq!(m.selected.as_deref(), Some("copy"));
+    assert_eq!(
+        m.entries,
+        vec![
+            MenuEntry::Item(MenuItem { shortcut: Some("Mod+C".into()), is_checked: true, ..item("copy", "Copy") }),
+            MenuEntry::Separator,
+            MenuEntry::Group("Change".into()),
+            MenuEntry::Submenu { label: "More".into(), is_disabled: true, entries: vec![MenuEntry::Item(MenuItem { is_disabled: true, ..item("upper", "Upper") })] },
+        ]
+    );
+    assert_eq!(menu(r#"{"op":"system-menu","id":1,"at":[12,34.5],"entries":[]}"#).unwrap().1.place, MenuPlace::Point(12.0, 34.5));
+    // Where it opens, its number and its lines are all needed.
+    for bad in [
+        r#"{"op":"system-menu","id":1,"entries":[]}"#,
+        r#"{"op":"system-menu","id":1,"anchor":"a","at":[1,2],"entries":[]}"#,
+        r#"{"op":"system-menu","id":1,"at":[1],"entries":[]}"#,
+        r#"{"op":"system-menu","anchor":"a","entries":[]}"#,
+        r#"{"op":"system-menu","id":1,"anchor":"a"}"#,
+        r#"{"op":"system-menu","id":1,"anchor":"a","entries":[{"value":"x"}]}"#,
+        r#"{"op":"system-menu","id":1,"anchor":"a","entries":[{"label":"X"}]}"#,
+    ] {
+        assert!(menu(bad).is_err(), "{bad}");
+    }
 }

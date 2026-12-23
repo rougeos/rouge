@@ -1,6 +1,7 @@
 export { render, native, request, stats, notifyOnNextCommit, HostNode, addKeyListener, instantly, recordInputs } from "./reconciler.ts";
 export type { InputTiming } from "./reconciler.ts";
 export type { KeyPress } from "./reconciler.ts";
+export type { SystemMenu, SystemMenuEntry } from "./reconciler.ts";
 export { VirtualList } from "./virtualList.tsx";
 export { WebView } from "./webView.tsx";
 export { SceneView } from "./sceneView.tsx";

@@ -30,7 +30,7 @@ a shortcut shown beside the title, placed at a point or over an item as a pop-up
 | `label` | The title, as the localized string when the menu opens. |
 | `isDisabled` | A disabled item, drawn by the system. |
 | `isChecked` | The system's check. |
-| `shortcut` | Shown beside the title, from the same `Mod+Shift+N` form. It registers nothing. |
+| `shortcut` | Shown beside the title, from the same `Mod+Shift+N` form. It registers nothing. One of two strokes is not shown: the renderer cannot write it. |
 | `submenu` | A native submenu, its title only. |
 | `separator` | A native separator. |
 | `icon` | None in the trial: dropped. |
@@ -48,6 +48,15 @@ a shortcut shown beside the title, placed at a point or over an item as a pop-up
 - **Menu bar menus** (`menuBar.tsx`) are our desktop's bar and are not on this path. On macOS an
   app's menu bar is the system's main menu, another piece.
 - **Previews** (`isInitiallyOpen`, `defaultSubmenu`, `defaultAt`) never open natively.
+- **A text field's own menu** (right-click in a field) becomes the system's as well while the
+  switch is on. Today it is dismissed, on every platform. The renderer has one setting for every
+  menu of a window, so ours cannot be the system's while the field's is not.
+
+Two limits come with the renderer's interface:
+
+- The menu shows the entries as they were when it opened. Ours follows a change.
+- An app cannot close it. If the app removes the menu's component meanwhile, the menu stays up
+  until the person closes it, and what they choose then is dropped.
 
 What comes with it on macOS: the system's material, keyboard navigation, type-ahead, Escape and
 VoiceOver. On this path, that answers the blur (T530) and the screen reader question (P2) for
@@ -61,12 +70,14 @@ Nothing of the renderer or of AppKit appears in what a developer writes.
   label, isDisabled, isChecked, shortcut, submenu, separator, group); where it opens (an
   element's key, or a point in window points); a select's chosen value; a minimum width.
 - **Backend.** One file, `crates/backend-rune/src/system_menus.rs`, the only place that names
-  the renderer's menu. It reads `KIT_SYSTEM_MENUS=1` once, on macOS only. Two request ops:
+  the renderer's menu. (`platform.rs` asks it whether to leave the renderer's menus on.) It reads `KIT_SYSTEM_MENUS=1` once, on macOS only. Two request ops:
   `system-menus` (on or off) and `system-menu` (open one). One event, `system-menu-closed`
   (the picked value, or none).
-- **Components.** Only `menuList.tsx`, which Menu, ContextMenu and Select share. It asks once;
-  when on, it opens the system's menu instead of drawing its overlay, and its own `onPick` and
-  `onClose` run from the event.
+- **Components.** `menuList.tsx`, which Menu, ContextMenu and Select share. It asks once; when
+  on, it opens the system's menu instead of drawing its overlay, and its own `onPick` and
+  `onClose` run from the event. Two lines beside it, inside the library: a held press that the
+  system's menu takes does not close the menu (`menu-hold.ts`), and Select names its trigger
+  (`select.tsx`), over which the chosen item lies.
 
 ## While the system's menu is open
 
@@ -87,12 +98,20 @@ AppKit tracks a menu in a loop of its own on the main thread, until the menu clo
 `packages/components/test/overlay_surfaces_mac.py` gets a third path, `system`, in the same
 app with `KIT_SYSTEM_MENUS=1`:
 
-- opens, chooses, a submenu, a select and a context menu;
-- the press outside: consumed or not, said;
-- a Command chord with the menu open;
-- the window's frames while it is open.
+- opens, leaves the window, chooses by the keys, by typing and by the pointer, a press held on the
+  trigger and released on an item, a submenu, a select and a context menu;
+- the press outside, on our window and on the desktop: consumed;
+- Command-W with the menu open; and what a shortcut of an open menu's item does, told and not
+  judged;
+- the window's frames and a timer of the app's while it is open, against a second with it closed.
 
-The pictures for the owner come from the hosted macOS job: the helper captures the windows of
+What Menu, ContextMenu and Select ask for, and what an answer does, is
+`packages/components/test/systemMenu.test.mjs`, against a fake host, on any machine.
+
+The pictures for the owner come from the hosted macOS job, light and dark, the three looks side by
+side (drawn in the window, drawn in a surface of its own, the system's). They show the menus of
+the runner's macOS, not of the owner's, where the system's menus may look different. The helper
+(`packages/components/test/macpicture.swift`) captures the windows of
 our own app's process only, the window and the menu's window, which AppKit creates in our
 process. If the runner refuses the capture, the line says UNJUDGED with the reason, and the
 fallback is the macOS test VM's screen, of our own app only.
@@ -101,6 +120,7 @@ fallback is the macOS test VM's screen, of our own app only.
 
 None of these is in the trial.
 
+- A call that closes an open menu, for an app that takes its menu away: not sized.
 - An item's image from our icon, drawn as a template image: about 100 to 150 lines.
 - Section headers for a group's label (macOS 14 and later; a disabled item before): about 40 to
   60 lines.

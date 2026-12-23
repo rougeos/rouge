@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. The system's own menus on macOS, a trial** (T624;
+  [proposals/system-menus.md](proposals/system-menus.md)). With `KIT_SYSTEM_MENUS=1` in its
+  environment, an app on macOS shows Menu, ContextMenu and Select as the system's menus. Off by
+  default, nothing on Linux, no prop changes. Whether it becomes macOS's default is not decided.
+
 - **Note. An open on a slow disk no longer holds the app's other launches** (T584, step 3;
   [proposals/opens.md](proposals/opens.md), "A running app"). An open whose paths are not read
   within 20 ms is answered later, when they are (within 10 s as before), and the app takes other

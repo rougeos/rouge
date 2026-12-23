@@ -192,6 +192,13 @@ Its limits today:
   and leave, which the renderer reports, and not the toplevel's activated state, which it does
   not (a task of its own, after T535).
 
+## The system's own menus on macOS (T624, a trial behind a switch)
+
+With `KIT_SYSTEM_MENUS=1`, on macOS only, Menu, ContextMenu and Select show the system's menu
+instead of drawing one: `menuList.tsx` sends its entries as data (docs/protocol.md, "A menu shown
+by the system"). Nothing changes for an app. Whether macOS takes it by default is the owner's
+call; [proposals/system-menus.md](proposals/system-menus.md) says what differs from ours.
+
 ## Not built yet
 
 - An overlay in a surface of its own by default (above).

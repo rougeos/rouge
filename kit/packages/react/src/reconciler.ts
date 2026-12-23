@@ -83,6 +83,9 @@ interface ThreadWindow {
   connected: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
+  /** What is told when a menu the system shows is gone, by its number (openSystemMenu). */
+  systemMenus: Map<number, (value: string | undefined) => void>;
+  nextSystemMenu: number;
 }
 const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0, releases: 0, releasesCancelled: 0, lastReleaseMs: 0, maxReleaseMs: 0, releaseArmedAt: 0, lastReleaseAt: 0 };
 const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
@@ -91,6 +94,7 @@ for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
   closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [],
+  systemMenus: new Map(), nextSystemMenu: 1,
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
 
@@ -783,6 +787,20 @@ function handle(m: any, traced = false) {
     }
     return;
   }
+  if (m.t === "system-menu-closed") {
+    const closed = thread.systemMenus.get(m.id);
+    thread.systemMenus.delete(m.id);
+    const prev = currentPriority;
+    currentPriority = DiscreteEventPriority;
+    try {
+      closed?.(m.value ?? undefined);
+    } catch (e) {
+      log("[react] handler error", (e as Error)?.stack ?? e);
+    } finally {
+      currentPriority = prev;
+    }
+    return;
+  }
   const node = nodes.get(m.id);
   if (!node) {
     if (m.t === "rows") { answering = Math.max(answering ?? 0, m.req); flush(true); }
@@ -1227,6 +1245,24 @@ export function request<T = unknown>(req: object): T {
   return JSON.parse(loadHost().request(JSON.stringify(req)));
 }
 
+/** A menu the system shows (docs/protocol.md, "A menu shown by the system"): where it opens, an
+ *  element's key or a point in window points, and its lines. */
+export interface SystemMenu {
+  readonly anchor?: string;
+  readonly at?: readonly [number, number];
+  readonly entries: readonly SystemMenuEntry[];
+  /** A select's chosen value: its item opens over the element. */
+  readonly selected?: string;
+}
+
+export type SystemMenuEntry =
+  | { readonly value: string; readonly label: string; readonly shortcut?: string; readonly isDisabled?: boolean; readonly isChecked?: boolean }
+  | { readonly label: string; readonly isDisabled?: boolean; readonly entries: readonly SystemMenuEntry[] }
+  | { readonly separator: true }
+  | { readonly group: string };
+
+let hasSystemMenus: boolean | undefined;
+
 /** Synchronous reads published by the main thread (no round trip through the event queue). */
 export const native = {
   stats: () => request<Record<string, number>>({ op: "stats" }),
@@ -1249,4 +1285,16 @@ export const native = {
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */
   publishCommands: (read: () => unknown) => { commandsSource = read; scheduleFlush(); },
+  /** Whether the system shows this app's menus, for the life of the process: a trial on macOS
+   *  (docs/proposals/system-menus.md). */
+  hasSystemMenus: () => (hasSystemMenus ??= !!request<boolean>({ op: "system-menus" })),
+  /** Opens a menu the system shows. `onClose` is called once, when it is gone, with the chosen
+   *  item's value or undefined; never after the function returned is called, which does not close
+   *  the menu (nothing can but the person). */
+  openSystemMenu: (menu: SystemMenu, onClose: (value: string | undefined) => void) => {
+    const id = thread.nextSystemMenu++;
+    thread.systemMenus.set(id, onClose);
+    request({ op: "system-menu", id, ...menu });
+    return () => { thread.systemMenus.delete(id); };
+  },
 };
