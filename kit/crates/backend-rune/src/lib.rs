@@ -58,6 +58,8 @@ mod rows;
 mod scene;
 mod shape;
 mod shell;
+#[cfg(target_os = "linux")]
+mod start;
 mod template;
 mod view;
 mod window;
@@ -535,6 +537,12 @@ impl Backend for RuneBackend {
 
     fn closing_done(&self) {
         closing::done();
+    }
+
+    #[cfg(target_os = "linux")]
+    fn apps(&self) -> &(dyn kit_core::apps::Deliver + Sync) {
+        bus::is_traced();
+        &bus::Apps
     }
 
     fn app_gone(&self, why: &str) {

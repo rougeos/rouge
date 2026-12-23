@@ -225,6 +225,27 @@ Each entry says what changed, and one of:
   launch nobody pressed for leaves it where it is, asking for attention. An app does nothing for
   either.
 
+- **New. Opening a file in another app: `@rouge-kit/apps`** (T625;
+  [packages/apps/README.md](../packages/apps/README.md)).
+  - `openFile(path)` opens it in the default app for its kind, `openFileWith(path, appId)` in a
+    chosen one, and `appsForFile(path)` gives the apps for the Open With menu.
+  - Each answers what became of the request by name, and never tries a second app. With several
+    apps and no default it answers `needsChoice` with the apps: there is no chooser yet.
+  - `appsForFile` says whose choice the default is (`defaultFrom`: `person`, `system`, `onlyApp`), or
+    the `reason` there is none. With `choicesUnreadable`, do not offer to save a choice.
+  - An answer can take about 35 seconds when a disk or an app does not answer: show that the app
+    waits. A `signal` gives the request up.
+  - An app is offered only for the kinds its entry declares by name: `image/*` counts for none. An
+    editor that declares `text/plain` is offered for scripts and JSON too, by the system's own list.
+  - Most apps cannot be given a name that is not text, ours included (T663): the answer is
+    `nameNotCarried`.
+  - An app opened this way is a service of its own: it goes on when yours ends, and has none of your
+    app's folders or variables.
+  - An app that opens only what is in Home says so: `refused`, with the reason `notInHome`.
+  - A file in `/tmp` or `/var/tmp` is given to no app, which may have a folder of its own there: `refused`,
+    with the reason `temporaryFolder` and no `app`, from `appsForFile` too. Say that a copy elsewhere opens.
+  - To use it: add `"@rouge-kit/apps": "*"` to the app's dependencies, run `npm install` at the
+    root, and build the native module again.
 
 - **Note. React's transitions and `Suspense` work; before, using one ended the app** (T733):
   `startTransition`, `useTransition`, `useDeferredValue`, `useActionState`, `useOptimistic`,

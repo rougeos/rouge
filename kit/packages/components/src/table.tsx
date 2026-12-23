@@ -1114,8 +1114,8 @@ export function Table<T>(props: TableProps<T>) {
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
-      // While a cell is edited its field has the keys: a letter typed there selects no row. And over
-      // an empty table's own content, the table would take the keys of the controls in it, Space among them.
+      // While a cell is edited its field has the keys: a letter typed there selects no row. The same
+      // for the controls of an empty table: it would take their Space.
       keys={editing || hasEmptyContent ? undefined : SELECTABLE_KEYS}
       onKeyDown={onKey}
       onFocus={() => s.setFocused(true)}

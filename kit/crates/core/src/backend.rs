@@ -365,6 +365,12 @@ pub trait Backend: Sync {
     /// end now, before [`CLOSING_BOUND`].
     fn closing_done(&self) {}
 
+    /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
+    /// own, none can be. Asked for on the JavaScript thread, and used on others.
+    fn apps(&self) -> &(dyn crate::apps::Deliver + Sync) {
+        &crate::apps::Nowhere
+    }
+
     /// Before any of the app's code runs (docs/app-structure.md, "Launches"): with `is_single`,
     /// the app becomes its id's one process, or hands its own launch ([`Start`]) to the one that
     /// is; as the first, that launch is the app's first launch event. Without a backend of its
