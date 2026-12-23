@@ -28,6 +28,11 @@ export const isShown = (setting: Setting, battery: BatteryStatusController, syst
   }
 };
 
+/** Whether a search result may turn the setting's switch itself: only where its saved value is
+ *  known. Otherwise the result leads to the row, which says what is wrong. */
+export const canTurnInResult = (setting: Setting, system: SystemController): boolean =>
+  setting.control.kind === "switch" && (setting.id !== "updates.apps" || system.appUpdates === "ready");
+
 /** The battery now, in words: only what is known of it. */
 export const batteryLine = (battery: BatteryStatusController): string => {
   if (battery.status !== "battery") {

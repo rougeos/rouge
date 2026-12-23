@@ -67,6 +67,11 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
 ### Updates & Backup
 
 - **Updates**: the system's update (an image, applied at the next restart), installing automatically, going back to the previous version (D185: Settings offers it), the channel (Q36; D112: administrators change it), apps' updates (spec 03 §7, D170, Q165, T112, D143). `rouge-update` is built; its timer is not enabled.
+  - **Update Apps Automatically** (T852; on by default, D410) is the apps' switch, the App Store included, and separate from the system's own updates. The update service keeps its value, so a press is not yet the answer. Drawn in the entry "Settings: updating apps automatically":
+    - The line under the title says the state in the description's place, so the row keeps its height: saving, not saved (the switch goes back), checking what was saved after a lost reply. While it is saved or checked the switch takes no press.
+    - A setting that cannot be read is not Off: there is no switch, the line says that automatic updates are paused, and Turn Off and Turn On are offered with neither chosen. With no service there is no switch either, and one button, Check Again.
+    - A search result turns the switch itself only when its value is known; otherwise it leads to the row.
+    - "Saving…" should appear only when a save takes long enough to be noticed: for the real one to settle.
 - **Backup**: as simple as Time Machine: one switch and a drive or an online store, the last backup, restore. D100, D116 (restic, to a drive or S3), D126; file history on this disk is not a backup and is said so (D115: a snapshot every 15 minutes, kept 14 days). Spec 20 proposes this page.
 - **About This Computer** (linked): name, model, version, serial number, and **Notices**: the licenses and attributions of the software and data the system ships (owner, answering T343, 2026-12-22: "We'll have a page in the settings, or about or something with all the notices."; D221). Where it sits is an open choice (§6); the prototype places it as a row of About This Computer, and search finds it from "licenses", "open source", "legal", "credits", "attribution".
 

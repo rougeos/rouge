@@ -11,7 +11,9 @@ import type { Thing } from "./catalog.ts";
 import type { SearchHit } from "./search.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { AreaTile } from "./areaTile.tsx";
+import { canTurnInResult } from "./shown.ts";
 import { strings } from "./strings.ts";
+import { useSystem } from "./useSystem.ts";
 
 //
 // Props.
@@ -125,6 +127,7 @@ const EmptyHint = tiwi.text`
 
 export const SearchResults: FC<SearchResultsProps> = props => {
   const { query, hits, places, whereOf, values, testID, onOpen, onOpenThing, onChange } = props;
+  const system = useSystem();
 
   if (hits.length === 0 && places.length === 0) {
     return (
@@ -161,10 +164,10 @@ export const SearchResults: FC<SearchResultsProps> = props => {
               <Where>{whereOf(setting.id)}</Where>
             </Texts>
             <End role="none">
-              {control.kind === "switch" ? <Switch label={setting.title} isChecked={value === true} size="small" testID={`${testID}-${setting.id}-switch`} onChange={(v) => onChange(setting.id, v)} /> : null}
+              {canTurnInResult(setting, system) ? <Switch label={setting.title} isChecked={value === true} size="small" testID={`${testID}-${setting.id}-switch`} onChange={(v) => onChange(setting.id, v)} /> : null}
               {control.kind === "select" || control.kind === "segmented" ? <Value>{String(value)}</Value> : null}
               {control.kind === "info" || control.kind === "link" ? <Value>{control.value}</Value> : null}
-              {control.kind !== "switch" ? <Icon icon={chevronRight} size={14} /> : null}
+              {!canTurnInResult(setting, system) ? <Icon icon={chevronRight} size={14} /> : null}
             </End>
           </Hit>
         );

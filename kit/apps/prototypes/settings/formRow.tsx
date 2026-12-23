@@ -20,6 +20,8 @@ interface FormRowProps {
   readonly isMarked?: boolean;
   /** The control stands under the label, full width (a chooser of pictures, a list). */
   readonly isWide?: boolean;
+  /** The description says that something went wrong, in the danger color. */
+  readonly isWarning?: boolean;
   readonly testID: string;
   readonly children: ReactNode;
 }
@@ -82,8 +84,14 @@ const Label = tiwi.text`
 const Description = tiwi.text`
   text-[12px]
   leading-[16px]
-  text-secondary
   whitespace-normal
+
+  ${{
+    tone: {
+      plain: "text-secondary",
+      warning: "text-danger",
+    },
+  }}
 `;
 
 const Control = tiwi(Column)`
@@ -113,19 +121,20 @@ const Control = tiwi(Column)`
 //
 
 export const FormRow: FC<FormRowProps> = props => {
-  const { label, description, isFirst, isMarked, isWide, testID, children } = props;
+  const { label, description, isFirst, isMarked, isWide, isWarning, testID, children } = props;
   const look = useContext(PaneLookContext);
   const isPanels = look === "panels";
+  const tone = isWarning ? "warning" : "plain";
 
   return (
     <Layout role="group" aria-label={label} testID={testID} $rule={isPanels && !isFirst} $wide={isWide && isPanels} $top={!isPanels} $marked={isMarked}>
       <Texts role="none" $place={isPanels ? "panels" : "form"}>
         <Label>{label}</Label>
-        {description != null && isPanels ? <Description>{description}</Description> : null}
+        {description != null && isPanels ? <Description $tone={tone}>{description}</Description> : null}
       </Texts>
       <Control role="none" $place={!isPanels ? "form" : isWide ? "wide" : "panels"}>
         {children}
-        {description != null && !isPanels ? <Description>{description}</Description> : null}
+        {description != null && !isPanels ? <Description $tone={tone}>{description}</Description> : null}
       </Control>
     </Layout>
   );

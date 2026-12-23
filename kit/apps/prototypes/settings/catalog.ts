@@ -363,8 +363,8 @@ export const THINGS: readonly Thing[] = [
         { id: "updates.channel", title: "Updates Channel", control: select("Stable", ["Stable", "Beta"]), also: ["beta", "insider", "preview", "testing"] },
       ] },
       { title: "Apps", items: [
-        { id: "updates.apps", title: "Update Apps Automatically", control: on(), also: ["app updates"] },
-        { id: "updates.appsAway", title: "Update Apps While You're Away", description: "Apps that come back exactly as you left them are updated while you are not using them.", control: on() },
+        { id: "updates.apps", title: "Update Apps Automatically", description: "Includes the App Store. Open apps use the new version the next time they start.", control: on(), also: ["app updates", "app store updates", "auto update"] },
+        { id: "updates.appsAway", title: "Update Apps While You’re Away", description: "Apps that come back exactly as you left them are updated while you are not using them.", control: on() },
       ] },
     ],
   },

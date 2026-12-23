@@ -8,6 +8,7 @@ import { chevronRight } from "@rouge-kit/icons";
 import { Button, Dialog, Icon, Pressable, Row, SegmentedControl, Select, Slider, Switch } from "@rouge-kit/components";
 import type { Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
+import { AppUpdatesRow } from "./appUpdatesRow.tsx";
 import { CustomSetting } from "./customSetting.tsx";
 import { FormRow } from "./formRow.tsx";
 import { strings } from "./strings.ts";
@@ -99,6 +100,9 @@ export const SettingRow: FC<SettingRowProps> = props => {
 
   if (control.kind === "custom") {
     return <CustomSetting setting={setting} values={values} isFirst={isFirst} isMarked={isMarked} testID={testID} onChange={onChange} onOpenApp={onOpenApp} />;
+  }
+  if (setting.id === "updates.apps") {
+    return <AppUpdatesRow setting={setting} isOn={value === true} isFirst={isFirst} isMarked={isMarked} testID={testID} onChange={onChange} />;
   }
 
   return (

@@ -7,13 +7,16 @@ import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Icon } from "@rouge-kit/components";
 import type { FC } from "react";
-import { THINGS, type Hue } from "./catalog.ts";
+import { SETTINGS, THINGS, type Hue } from "./catalog.ts";
 import { STRUCTURES, type StructureId } from "./structures.ts";
 import { verdictOf } from "./test-list.ts";
 import { LAPTOP_BATTERY, useBatteryStatus } from "./useBatteryStatus.ts";
-import { COMPUTER, useSystem } from "./useSystem.ts";
+import { COMPUTER, useSystem, type AppUpdatesState } from "./useSystem.ts";
+import { useSettingValues } from "./useSettingValues.ts";
 import { AreaTile } from "./areaTile.tsx";
+import { FormGroup } from "./formGroup.tsx";
 import { PaneLookContext } from "./paneLook.ts";
+import { SettingRow } from "./settingRow.tsx";
 import { Settings } from "./settings.tsx";
 
 //
@@ -60,6 +63,13 @@ const Labelled = tiwi.view`
   flex
   flex-col
   gap-1.5
+`;
+
+const States = tiwi.view`
+  flex
+  flex-col
+  gap-6
+  w-[572px]
 `;
 
 const Caption = tiwi.text`
@@ -327,3 +337,42 @@ export const StorageMissing = entry("Settings: storage missing: no figure", () =
     <Note $width="apart">{`A part with no figure is in Everything Else, so the bar still adds up to the account's size. With the growth not known, the headline says only what is free now. With no answer at all, the row is not there. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 640], padding: 24, background: "sunken" });
+
+// "Update Apps Automatically" (T852): a service keeps its value, so a press is not yet the answer.
+const APP_UPDATES = SETTINGS.find((p) => p.setting.id === "updates.apps")!.setting;
+
+const AppUpdatesAlone: FC<{ readonly state: AppUpdatesState }> = props => {
+  const { state } = props;
+  const { values, setValue } = useSettingValues();
+  return (
+    <FormGroup title={undefined} footnote={undefined} testID={`settings-app-updates-${state}`}>
+      <SettingRow setting={APP_UPDATES} values={values} isFirst isMarked={false} testID={`settings-app-updates-${state}-row`} onChange={setValue} onOpenApp={() => {}} />
+    </FormGroup>
+  );
+};
+
+const APP_UPDATES_STATES: readonly { readonly state: AppUpdatesState; readonly caption: string }[] = [
+  { state: "saving", caption: "Just pressed: the change is being saved" },
+  { state: "refused", caption: "The change was refused: the switch is back where it was" },
+  { state: "checking", caption: "No reply came: what was saved is being checked" },
+  { state: "unreadable", caption: "The saved setting cannot be read" },
+  { state: "unavailable", caption: "The update service does not answer" },
+];
+
+export const AppUpdates = entry("Settings: updating apps automatically", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>As it usually is, on the Updates page</Caption>
+        <Settings structure="rooms" initialPlace={{ area: "updates", thing: "updates" }} width={W} height={H} testID="settings-app-updates" />
+      </Labelled>
+      <States>
+        {APP_UPDATES_STATES.map(({ state, caption }) => (
+          <Labelled key={state}><Caption>{caption}</Caption>
+            <Fakes fakes={[fake(useSystem, () => ({ ...COMPUTER, appUpdates: state }))]}><AppUpdatesAlone state={state} /></Fakes>
+          </Labelled>
+        ))}
+      </States>
+    </Apart>
+    <Note $width="apart">{`The line under the title says what is going on, in the description's place, so the row never changes height. A switch is there only when there is a position to show: when the setting cannot be read it is not shown as Off, and either choice sets it again. The first press in each of the five answers, and the row is as usual. The system's own updates are the separate switch at the top of the page. ${FAKE}`}</Note>
+  </Page>
+), { group: GROUP, size: [1904, 860], padding: 24, background: "window" });

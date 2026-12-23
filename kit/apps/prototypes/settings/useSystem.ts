@@ -65,6 +65,11 @@ export interface UpdateState {
   readonly progress?: number;
 }
 
+/** "Update Apps Automatically", as the update service answers for it (T852). `ready`: a saved value
+ *  is known. `saving`, then `refused`, or `checking` when the reply was lost. `unreadable`: the
+ *  service answers, the saved value does not; never shown as Off. `unavailable`: no service. */
+export type AppUpdatesState = "ready" | "saving" | "refused" | "checking" | "unreadable" | "unavailable";
+
 /** The space this account has, in gigabytes, as the account service can say it (T803). The disk's own
  *  free space is not here: it is handed to a signed-in person in advance, so it says nothing. */
 export interface AccountSpace {
@@ -114,6 +119,7 @@ export interface SystemController {
   readonly apps: readonly InstalledApp[];
   readonly backup: BackupState;
   readonly update: UpdateState;
+  readonly appUpdates: AppUpdatesState;
   /** None until something has been recorded. */
   readonly batteryRecord: BatteryRecord | undefined;
   /** When it was last full, and its capacity in watt-hours now and when new, where known. */
@@ -162,6 +168,7 @@ export const COMPUTER: SystemController = {
   ],
   backup: { state: "ok", last: "20 minutes ago", next: "in 40 minutes", destination: "Backup Drive", oldest: "March 3, 2026" },
   update: { state: "current", version: "1.4", checked: "today at 9:12 AM", previous: "1.3", previousDate: "December 2" },
+  appUpdates: "ready",
   batteryLastFull: "this morning at 8:30 AM",
   batteryWattHours: "53.2 of 58.5 Wh",
   batteryRecord: {

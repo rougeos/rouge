@@ -71,6 +71,15 @@ export const strings = {
   goBackDialogTitle: "Go Back to the Previous Version?",
   goBackDialogBody: (v: string, now: string) => `The computer restarts in version ${v}. Version ${now} is kept, and is not installed again automatically.`,
   goBackConfirm: "Restart in Previous Version",
+  // Updating apps by itself: what stands between a press and the saved value (T852's words).
+  saving: "Saving…",
+  notSaved: "Couldn’t save this change.",
+  checkingSaved: "Checking the saved setting…",
+  appUpdatesUnreadable: "We can’t read this setting. Automatic updates are paused.",
+  appUpdatesUnavailable: "The update service is unavailable.",
+  checkAgain: "Check Again",
+  turnOn: "Turn On",
+  turnOff: "Turn Off",
   cancel: "Cancel",
   // Apps.
   appAccess: "What It Can Use",
