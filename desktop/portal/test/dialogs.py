@@ -737,8 +737,10 @@ def disks(desk):
         stuck.append(choose(3)[0])
         asked, dialog = desk.show()
         dialog.choose(desk.folder, "one.txt")
-        check("four at the same time: an error at once, also for a good one", desk.ended(asked) == ENDED and asked.seconds < AT_ONCE, asked.result)
-        check("each of them ends", desk.until(lambda: all(one.response == ENDED for one in stuck), 9), [one.result for one in stuck])
+        check("four at the same time: each of them ends, and a good one that waited its turn", desk.until(lambda: all(one.response == ENDED for one in [*stuck, asked]), 9), [one.result for one in [*stuck, asked]])
+        asked, dialog = desk.show()
+        dialog.choose(desk.folder, "one.txt")
+        check("from then on an error at once, also for a good one", desk.ended(asked) == ENDED and asked.seconds < AT_ONCE, asked.result)
         for place in places:
             place.live()
         desk.until(lambda: desk.held() == desk.at_rest)

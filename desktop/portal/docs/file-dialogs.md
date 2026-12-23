@@ -63,7 +63,7 @@ Alive  () -> (a(sb) requests)
 
 - **`Choose`** is answered when the person is done, or when Files cannot go on. It opens no ordinary window and is no launch.
 - **`Close`** takes the dialog away, or keeps it from appearing. Answered at once, also for an id that is not known.
-- **`Alive`** gives the requests Files holds, and for each whether **the person has the dialog**: its first picture is on the screen, and Files waits for them. If not, Files is at work on it: it prepares the dialog, or hands over a choice. The app's own code answers, not the framework's bus thread, and first once Files is ready to take requests.
+- **`Alive`** gives the requests Files holds, and for each whether **the person has the dialog**: its first picture is on the screen, and the dialog is up. That stays so while it reads a folder, matches a filter, or `pinChoice` compares: the person can cancel. If not, Files is at work on it: it prepares the dialog, or hands over a choice. The app's own code answers, not the framework's bus thread, and first once Files is ready to take requests.
 - **The id** is text that is never used twice: a random part made when the service starts, and a number. Files compares it whole and reads nothing in it.
 
 **None of the three starts Files.** The service has the bus start it first and waits until it owns its name. Files is then one connection, the name's owner at that moment, and every message of the request goes to that connection, marked not to start anything. If the name gets another owner, that Files has ended. So a request that is closed while Files starts was never sent.
@@ -162,7 +162,7 @@ The asking app is told the same for all that end it. The log says which one it w
 
 - **What has changed is never part of a choice.** `pinChoice` gives a choice only when nothing changed. Otherwise it says what did, and gives none. To go on with what is there now, Files asks for its identity again and calls once more. So a changed item cannot slip through because nobody looked at the list. *(A change to T625's types.)*
 - **A new name that is there by now** counts as changed.
-- **`pinChoice` has 5 seconds.** One try at a time for one mount, and the next waits its turn, as with the look below: two dialogs confirmed at the same moment on one disk are no fault. Past the 5 seconds the dialog says that the folder does not answer, and stays.
+- **`pinChoice` has the look's times** (below): 5 seconds in which no item was done, and 30 in all. One try at a time for one mount, and the next waits its turn: two dialogs confirmed at the same moment on one disk are no fault. Past them the dialog says that the folder does not answer, and stays. Until then it shows that it is at work, and can be canceled.
 - **One choice for a request at a time.** `pinChoice` belongs to its request. A second attempt closes the folder of the first at once, though the dialog stays open, and a result that comes late never takes the place of a newer one. Files can also give a choice back without a new one.
 - **Where nothing proves which file it is** (FAT, exFAT, network folders, FUSE), the choice goes on: "cannot tell" is not "changed" (decided, the kit coordinator). Stopping would refuse every file on a USB stick.
 - **From the selection on, and not before** (decided, the kit coordinator): what a person chose is what they selected, not what was drawn before that. Taking the identity of every row as the folder is listed would cover that time too. It is done only if a folder of 10,000 rows shows that it costs nothing one can see.

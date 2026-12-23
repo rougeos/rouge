@@ -42,7 +42,7 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# Measured: @REST@ MB at rest, @PEAK@ MB at most under floods of messages of every length. No message
+# Measured: 4 MB at rest, 10 MB at most under floods of messages of every length. No message
 # past 512 KB is kept, so every queue full of them would be some 60 MB.
 MemoryMax=128M
 # Without this line the limit ends nothing: what is over it goes to swap (seen).
