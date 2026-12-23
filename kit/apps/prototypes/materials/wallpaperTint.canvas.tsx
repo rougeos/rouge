@@ -7,7 +7,7 @@
 // tint comes from, how strong, which surfaces, and the material or opaque chrome. "The tones" is
 // the opaque chrome's tone for each wallpaper and candidate, light and dark side by side, with the
 // contrast of primary and secondary text on it. "Window edge: light, today and the double line" is
-// the second iteration's: dark's two lines tried in light, beside today's one.
+// dark's two lines tried in light, now with the outside one in black or in a gray.
 import { entry } from "@rouge-kit/canvas";
 import { FIXTURE as FILES, NOW } from "../files/fixture.ts";
 import { FIXTURE as MESSAGES } from "../messages/fixture.ts";

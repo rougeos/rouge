@@ -100,8 +100,8 @@ export const TintPanel: FC<TintPanelProps> = props => {
         <SegmentedControl options={CHROME_CHOICES} value={choices.chrome} onChange={set("chrome")} label={t`Window chrome`} size="small" testID={`${testID}-chrome`} />
       </Line>
       <Line>
-        <Label><Tr>Light edge</Tr></Label>
-        <SegmentedControl options={EDGE_CHOICES} value={choices.edge} onChange={set("edge")} label={t`Window edge in light`} size="small" testID={`${testID}-edge`} />
+        <Label><Tr>Light line</Tr></Label>
+        <SegmentedControl options={EDGE_CHOICES} value={choices.edge} onChange={set("edge")} label={t`Outside line in light`} size="small" testID={`${testID}-edge`} />
       </Line>
       <Samples>
         {samples.map((s, i) => (

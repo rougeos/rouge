@@ -7,8 +7,8 @@
 // the content panels take it too; and whether the chrome is the material, over a blur of the
 // wallpaper, or opaque, as a window is drawn where the blur is not offered.
 //
-// The last switch is the windows' edge in light: today's one line, or the double line dark has
-// (edge-lines.ts). In dark it changes nothing.
+// The last switch is the windows' edge in light: today's one line, or the double line dark has,
+// with its outside line a see-through black or a more solid gray (edge-lines.ts). In dark it changes nothing.
 //
 // The chrome's tint is the frame's own fill (tintedWindow.tsx). The content card is
 // the library's and has no tint yet, so here a wash over the card stands in for it (wallpaper-tint.ts,

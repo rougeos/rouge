@@ -9,7 +9,7 @@ import { WindowChromeContext } from "@rouge-kit/components";
 import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
 import type { WindowId } from "./desktop.ts";
-import { OUTSIDE_LINE, insideLine, type EdgeLook } from "./edge-lines.ts";
+import { outsideLine, insideLine, type EdgeLook } from "./edge-lines.ts";
 
 //
 // Props.
@@ -52,7 +52,7 @@ export const TintedWindow: FC<TintedWindowProps> = props => {
   const { app, w, h, chrome, edge, isActive, testID, onBarTrack } = props;
   return (
     <Layout role="none" style={{ w, h }}>
-      {edge === "double" ? <Outside role="none" style={OUTSIDE_LINE} /> : undefined}
+      {edge === "today" ? undefined : <Outside role="none" style={outsideLine(edge)} />}
       <WindowChromeContext.Provider value={{ material: { ...chrome, ...insideLine(edge) }, onBarTrack }}>
         {app === "files"
           ? <Files width={w} height={h} isActive={isActive} testID={testID} />

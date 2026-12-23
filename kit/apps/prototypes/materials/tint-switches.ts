@@ -57,13 +57,14 @@ export const CHROME_CHOICES: { value: TintChrome; label: Text }[] = [
 
 export const EDGE_CHOICES: { value: EdgeLook; label: Text }[] = [
   { value: "today", label: t`Today` },
-  { value: "double", label: t`Double line` },
+  { value: "black", label: t`Black, 22%` },
+  { value: "gray", label: t`Gray, 60%` },
 ];
 
 /** The first state. The tint is what the owner settled in the round (2026-12-23: "Ok for: Whole
- *  picture. Strong. Chrome. Material."); the edge is what is being tried. */
+ *  picture. Strong. Chrome. Material."; "Yes, double line."); the color of the edge's outside line in light is open. */
 export const INITIAL_TINT: TintChoices = {
-  wallpaper: "warm", source: "whole", strength: "strong", scope: "chrome", chrome: "material", edge: "double",
+  wallpaper: "warm", source: "whole", strength: "strong", scope: "chrome", chrome: "material", edge: "black",
 };
 
 //

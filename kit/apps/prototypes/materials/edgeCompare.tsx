@@ -1,16 +1,13 @@
-// The window's edge in light, today's one line beside the double line (T612, iteration 2;
-// edge-lines.ts), where it has to work: over the Warm wallpaper, over the Gray one, and over
-// another light window, whose top edge the front one's crosses (the case T622 was opened for: two
-// light windows that blend at the top). The windows are as the owner settled them: the material,
-// tinted by the whole picture at the strongest step. In dark both columns are the same, today's
-// two lines, to compare the effect with.
-//
-// "Today" is the window as the canvas draws it. An app's window on the real desktop has less: its
-// frame draws no line, and the compositor asks for the light shadow in both appearances, which has
-// none either (T622).
+// The window's double edge in light, with its outside line in black at 22% beside a gray at 60%
+// (T612; edge-lines.ts): the owner asked for one version with "a less dark color, but less
+// transparency too". Over the Warm and the Night wallpapers, and over another light window on Gray,
+// whose top edge the front one's crosses (the case T622 was opened for: two light windows that
+// blend at the top). Night is there because a solid gray is lighter than a dark ground, where a
+// see-through black never is. The windows are as the owner settled them: the material, tinted by
+// the whole picture at the strongest step. In dark the two columns are the same, the theme's lines.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Tr, t, type Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 import { Column, Row } from "@rouge-kit/components";
 import { DESKTOP_H, DESKTOP_W } from "./desktop.ts";
 import type { EdgeLook } from "./edge-lines.ts";
@@ -33,14 +30,17 @@ interface Ground {
 // Constants.
 //
 
-const EDGES: EdgeLook[] = ["today", "double"];
+const EDGES: { look: EdgeLook; name: Text }[] = [
+  { look: "black", name: t`Black, 22%` },
+  { look: "gray", name: t`Gray, 60%` },
+];
 const GROUNDS: Ground[] = [
   { name: t`On Warm`, wallpaper: "warm", hasWindow: false },
-  { name: t`On Gray`, wallpaper: "gray", hasWindow: false },
+  { name: t`On Night`, wallpaper: "night", hasWindow: false },
   { name: t`Over another window`, wallpaper: "gray", hasWindow: true },
 ];
 const SCENE_W = 700, SCENE_H = 290;
-// The window behind, as wide as the Files example is: it runs past the scene's end edge.
+// The window behind, wide enough for its columns: it runs past the scene's end edge.
 const BACK_W = 760;
 
 //
@@ -87,18 +87,18 @@ export const EdgeCompare: FC = () => {
     <Layout>
       {GROUNDS.map((g, i) => (
         <Pair key={i}>
-          {EDGES.map(edge => (
-            <Case key={edge}>
-              <Title>{g.name}{" · "}{edge === "today" ? <Tr>Today in the canvas</Tr> : <Tr>Double line</Tr>}</Title>
+          {EDGES.map(({ look, name }) => (
+            <Case key={look}>
+              <Title>{g.name}{" · "}{name}</Title>
               <Scene style={{ w: SCENE_W, h: SCENE_H }}>
                 <WallpaperField wallpaper={WALLPAPERS[g.wallpaper]} w={SCENE_W} h={SCENE_H} />
                 {g.hasWindow ? (
                   <Place role="none" style={{ abs: [30, 24] }}>
-                    <TintedWindow app="files" w={BACK_W} h={330} chrome={chrome(g.wallpaper)} edge={edge} isActive={false} testID={`edge-${i}-${edge}-back`} />
+                    <TintedWindow app="files" w={BACK_W} h={330} chrome={chrome(g.wallpaper)} edge={look} isActive={false} testID={`edge-${i}-${look}-back`} />
                   </Place>
                 ) : undefined}
                 <Place role="none" style={{ abs: g.hasWindow ? [110, 116] : [60, 40] }}>
-                  <TintedWindow app="messages" w={560} h={g.hasWindow ? 330 : 210} chrome={chrome(g.wallpaper)} edge={edge} isActive testID={`edge-${i}-${edge}`} />
+                  <TintedWindow app="messages" w={560} h={g.hasWindow ? 330 : 210} chrome={chrome(g.wallpaper)} edge={look} isActive testID={`edge-${i}-${look}`} />
                 </Place>
               </Scene>
             </Case>
