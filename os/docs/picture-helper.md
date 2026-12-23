@@ -2,7 +2,9 @@
 
 Task T675. How a program on Rouge gets the pixels of a picture, or of one page of a PDF, that it has no reason to trust: Quick Look, Files' thumbnails, Preview, the artwork of what is playing.
 
-**Status: a proposal, 2026-12-23. The program is not written.** This page is the interface, for its users to read before it is built. A figure is given with where it was measured; what has not been tried says so.
+**Status: the interface is accepted by its users (2026-12-23). The program is not written.** A figure is given with where it was measured; what has not been tried says so.
+
+Apps do not start it by themselves: the framework has one call for it (T681). This page is for whoever writes that call, and for a program outside the framework, like the artwork's (T677).
 
 ## In one minute
 
@@ -16,16 +18,17 @@ It is not a service: it has no socket and no name on a bus, and it holds no priv
 ## The request
 
 ```
-picture-helper [--facts] [--page N] (--fit WxH | --fill WxH) [--max-source SIDE] [--max-seconds S]
+picture-helper (--fit WxH | --fill WxH | --facts) [--page N] [--kinds LIST] [--max-source SIDE] [--max-seconds S]
 ```
 
 | Argument | Meaning |
 | --- | --- |
-| standard input | The open file: a regular file open for reading only, or a memory file sealed against writing, growing and shrinking. Never a path. The helper does not depend on the file's position. |
+| standard input | The open file: a regular file open for reading only, or a memory file sealed against writing, growing and shrinking. Never a path. The helper does not depend on the file's position. You may close your own handle as soon as the helper has started. |
 | `--fit WxH` | The whole picture inside W by H pixels, its shape kept. A picture made of pixels is never enlarged. A PDF page and an SVG have no pixels of their own, so they are drawn as large as the box allows. |
 | `--fill WxH` | Exactly W by H pixels: the picture covers the box and is cropped at its center. A smaller picture is enlarged. |
 | `--page N` | The page of a PDF, counted from 1 (the default), whatever number is printed on it. A picture has one page. |
-| `--facts` | The facts alone, with no pixels. No size is given with it. |
+| `--facts` | The facts alone, with no pixels. It takes the place of a size: exactly one of the three is given. |
+| `--kinds LIST` | Take these kinds only, for instance `jpeg,png,webp,avif,gif`. Another kind is `unsupported`, judged from the file's first bytes before any decoder is started: a cover that is a PDF never starts Poppler. Without it, every kind below is taken. |
 | `--max-source SIDE` | Refuse a picture whose own width or height is over SIDE, before it is decoded. It can only lower the helper's own limit. |
 | `--max-seconds S` | A shorter time limit than the helper's own. |
 
@@ -36,7 +39,7 @@ W and H are pixels of the display, not points: multiply by the display's scale. 
 One line of JSON, 1,024 bytes at most with its newline, then `width` × `height` × 4 bytes, then the end.
 
 ```json
-{"protocol":1,"kind":"jpeg","original":{"width":6000,"height":4000,"unit":"pixels"},"pages":1,"page":1,"width":975,"height":650}
+{"protocol":1,"kind":"jpeg","original":{"width":6000,"height":4000,"unit":"pixels"},"pages":1,"page":1,"width":975,"height":650,"color":"srgb"}
 ```
 
 | Field | Meaning |
@@ -44,7 +47,8 @@ One line of JSON, 1,024 bytes at most with its newline, then `width` × `height`
 | `width`, `height` | The pixels that follow. With `--facts` they are absent, and nothing follows. |
 | `original` | The picture's own size, upright: after the camera's orientation or the page's rotation. `unit` is `pixels`, or for a PDF `points` (72 to an inch, may have decimals), measured on the page's crop box. |
 | `pages`, `page` | How many pages the file has, and the one this is. 1 and 1 for a picture. |
-| `kind` | What the file is, from its bytes. Its name and the type you know it by are not asked for. |
+| `kind` | What the file is, from its bytes, by the names in "Kinds". Its name and the type you know it by are not asked for. |
+| `color` | The color space of the pixels: always `srgb` today. It is there so that wide color can come later in the same protocol, and only to a caller that asks for it. |
 
 **The pixels** are what `DecodedImage` takes (T642): red, green, blue and alpha, a byte each; the alpha straight, not premultiplied; sRGB; the top row first; nothing between the rows. A PDF page is on white, so its alpha is 255 throughout.
 
@@ -72,19 +76,22 @@ An error is the same one line, with nothing after it, and the exit status is 1:
 | `badRequest` | The caller's mistake: wrong arguments, a folder, a pipe, a file open for writing |
 | `failed` | The decoder ended in a way that says nothing sure about the file |
 
-The first six are those asked for. The last three are additions: without them a locked PDF would be called damaged, and so would every file if an update broke the decoder.
-
 `detail` is for a log. Part of it can come from the decoder, so do not show it or act on it. An exit with no line (the helper was ended from outside) is `failed`.
 
 ## What a caller must do
 
-1. **Check the count.** Read the line, 1,024 bytes at most. Check that `width` and `height` are whole numbers, no larger than you asked (equal, with `--fill`). Read exactly that many bytes, then the end. Anything else is `failed`. `decodedImage()` checks sizes again.
+1. **Believe nothing before you have checked it.** `decodedImage()` checks sizes again. Anything else than this is `failed`:
+   - one line, 1,024 bytes at most, with `protocol` 1;
+   - `width` and `height` whole and positive, no larger than you asked (equal, with `--fill`), and `color` as you expect;
+   - exactly `width` × `height` × 4 bytes, then the end;
+   - exit status 0.
 2. **Cancel by ending the helper** (SIGTERM or SIGKILL), or by closing your end of its output. The sandbox and all in it go with it.
 3. **Keep your end of the output to yourself.** The helper takes its closing as your end, which is how it ends when you are killed. Node and Rust do not pass it to other children unless told to.
 4. **Start one for the picture being looked at without waiting** for thumbnails in progress.
-5. **Do not start it from a unit that forbids sandboxes.** See "Units".
+5. **Start it and read it on a thread of your own, not on JavaScript's,** where you can. See "Starting it from an app".
+6. **Do not start it from a unit that forbids sandboxes.** See "Units".
 
-In Node:
+In Node, the plain form:
 
 ```js
 const file = await open(path, "r");
@@ -92,16 +99,17 @@ const child = spawn("/usr/libexec/rouge/picture-helper", ["--fit", "1040x650"], 
   stdio: [file.fd, "pipe", "inherit"],
   signal, // aborting ends the helper
 });
+await file.close(); // the helper has its own copy
 ```
 
 ## Kinds
 
-| Kind | State |
+| Name | State |
 | --- | --- |
-| JPEG, PNG, AVIF, SVG | Seen to decode on our image, on aarch64 and x86_64 (T640) |
-| WebP, GIF, JPEG XL, TIFF, BMP | Seen to decode with the same version of the library on another Linux system, aarch64. On our image: in the x86_64 script, not run yet |
-| PDF | Seen to draw on our image, on both |
-| HEIC (iPhone photos) | **Not supported.** The image has no HEVC decoder. Whether it should have one is a question for the owner |
+| `jpeg`, `png`, `avif`, `svg` | Seen to decode on our image, on aarch64 and x86_64 |
+| `webp`, `gif`, `jxl` (JPEG XL), `tiff`, `bmp` | Seen on our image on x86_64. On aarch64 only on another Linux system, with the same version of the library |
+| `pdf` | Seen to draw on our image, on both |
+| HEIC (iPhone photos) | **Not supported.** The image has no HEVC decoder. Whether it should have one is with the owner |
 
 This is the whole list. The library knows more kinds (TGA, DDS, EXR, JPEG 2000 and others); they are `unsupported`, because each is more code open to a hostile file and nobody has asked for them.
 
@@ -109,49 +117,72 @@ An animated GIF, WebP or PNG gives its first frame.
 
 ## Limits
 
-These are proposed values.
-
 | Limit | Value | Why |
 | --- | --- | --- |
 | Asked sides | 1 to 8,192, and 128 MiB of pixels in all | `DecodedImage`'s own limits |
 | Original sides | 32,768, and 200 million pixels | The largest phone cameras give 200 million. Not measured at that size |
-| Memory | 1 GiB for each process in the sandbox (address space) | Highest seen on x86_64: 243 MB, a 24-megapixel AVIF; 188 MB, a 48-megapixel JPEG; 76 MB, a PDF page 3,840 pixels high |
-| Time | 10 seconds, from the start to the last byte taken | The slowest request on x86_64 was 0.29 s, a PDF page that draws a 48-megapixel JPEG. The rest is room for slow machines |
+| Memory | 1 GiB for each process in the sandbox (address space) | Highest seen on x86_64: 384 MB, a 48-megapixel JPEG at full size through the library; 243 MB, a 24-megapixel AVIF; 123 MB, a PDF page that draws a 48-megapixel JPEG |
+| Time | 10 seconds, from the start to the last byte taken | The slowest seen on x86_64 was 0.41 s, a progressive JPEG of 24 megapixels through the library. The rest is room for slow machines |
 | Processor time | 20 seconds for each process, held by the kernel | Holds even if the helper is gone. AVIF decodes on several processors, so it is above the time limit |
-| At once | One for the picture being looked at, plus 4 thumbnails | Advice, which the helper cannot hold. To be settled by the x86_64 script, which times 40 thumbnails at 1, 2, 4, 8 and 16 at once |
+| At once | One for the picture being looked at, plus 4 thumbnails, and never more than half the processors | Advice, which the helper cannot hold. 40 thumbnails of 24-megapixel JPEGs took 3.0 s one at a time, 0.72 s at 4 at once, 0.37 s at 8 (x86_64, 24 processors) |
 
 - **The memory is counted in the caller's unit.** A unit with a limit of its own must leave room for the decoder. The artwork program's unit (T677) can lower the source with `--max-source 4096`.
 - **A picture within the size limits can still be `tooLarge`:** a 200-megapixel AVIF would need more than the memory limit.
 
 ## What it costs
 
-Measured on the x86_64 test machine (24 processors, idle), at **full size**, with T640's test programs:
-
-| | Time |
-| --- | --- |
-| Making the sandbox | 3.4 ms |
-| JPEG, 1200 × 800 | 15 ms |
-| JPEG, 24 megapixels | 131 to 144 ms |
-| AVIF, 24 megapixels | 159 to 172 ms |
-| PDF page of text, 1,024 pixels high | 23 ms |
-| PDF page that draws a 48-megapixel JPEG | 242 to 294 ms |
+Measured on the x86_64 test machine (24 processors, idle), from the start of the sandbox to the last byte, with test programs in the helper's place.
 
 ### The bar: 100 ms to the first picture, at the panel's own size
 
-The bar is the desktop's, for a 24-megapixel JPEG at about 1040 × 650. **It is not shown to be met yet.**
+Quick Look's picture area is 520 × 325 points, so 1040 × 650 pixels on a display at scale 2. The bar is for a JPEG of 24 megapixels, which comes out at 975 × 650.
 
-- **Through the picture library it is missed.** The library decodes a JPEG whole whatever size is asked, and that alone takes 131 to 144 ms.
-- **A JPEG can be decoded at a reduced size directly.** libjpeg-turbo, already in the image (3.2.1), gives 1/2, 1/4 or 1/8 of each side without making the rest. For this case it gives 1500 × 1000, which is then reduced to 975 × 650.
-- **Expected: about 55 ms. This is an estimate.** On another Linux system, a busy aarch64 machine, the reduced decode took about 40 % of the library's time in the same run (135 against 321 ms). The x86_64 script measures it.
-- **It does not help a progressive JPEG much**, the kind many websites serve. In that same run its reduced decode took four times as long as the ordinary one's (530 against 135 ms). A 24-megapixel one probably misses the bar.
-- **It does not help an AVIF.** The library has no reduced decode, so 24 megapixels miss the bar.
+| 24 megapixels, at 1040 × 650 | Time | |
+| --- | --- | --- |
+| **JPEG** | **92 ms** | Meets the bar |
+| The same through the picture library | 232 ms | Why the helper does not use it for a JPEG |
+| JPEG, progressive | 232 ms | Later than the bar, accepted |
+| AVIF | 261 ms | Later than the bar, accepted |
 
-What the reduced decode costs us to carry:
+So a viewer shows the thumbnail until the picture comes.
 
-- No new library, no patch. libjpeg-turbo's licence is permissive.
-- About eight C functions called from our Rust, a small reader for the camera's orientation, and the color profile's conversion with LittleCMS (in the image). A few hundred lines, by estimate.
-- It is C code on hostile data, inside the sandbox, with the strictest system-call filter.
-- A JPEG it does not take (CMYK, for one) goes through the library, at the library's speed.
+- **How a JPEG is made fast.** libjpeg-turbo, already in the image, decodes straight to 1/2, 1/4 or 1/8 of each side. The helper takes the smallest that still covers what was asked, then reduces it. It is C code on hostile data, inside the sandbox, with the strictest filter. A JPEG it does not take (CMYK, for one) goes through the library.
+- **Where the time goes:** 68 of the 92 ms are the decode. Most of that is reading the compressed data, which no reduced size avoids, so the time follows the file's size: this one is 10 MB, a heavy one.
+- **A larger panel, 2080 × 1300** (out at 1950 × 1300, 10.1 MB of pixels): see "The second measurement".
+
+### Other requests
+
+| | Time |
+| --- | --- |
+| Making the sandbox | 2 to 3 ms |
+| Artwork at 128, from a small JPEG (1200 × 800) | 15 ms |
+| Thumbnail at 256, from a 24-megapixel JPEG | 78 ms |
+| PDF page of text, at 1040 × 650, its facts included | 20 ms |
+| PDF page that draws a 48-megapixel JPEG, its facts included | 330 to 340 ms |
+| 24-megapixel JPEG at full size | 125 ms |
+| 24-megapixel AVIF at full size | 241 ms |
+
+### The second measurement
+
+**These figures are from a trial with few repeats on another Linux system (aarch64, busy at times). The x86_64 test machine's replace them before the program is written.** The stand-in is a compiled program with the helper's own shape: its sandbox, its filter, its shared memory, started from a Node process of 260 MB.
+
+| Question | Trial |
+| --- | --- |
+| The large size, 1950 × 1300 | 91 ms, against 82 ms at 975 × 650 |
+| Decoding to 3/8 instead of 1/2 for it | No gain: 79 ms either way |
+| The reduction for it, from 6 million pixels | 6.3 ms on one thread, 2.4 ms on four |
+| 10.1 MB through the pipe | 5 to 8 ms in Node, in 156 pieces; 2 ms read by a native thread |
+| A pipe of 1 MiB instead of 64 KiB | 10 reads instead of 155, in the same time |
+| The start, as JavaScript's thread pays it | Held 2.0 ms by the call that starts the child |
+| Arrow keys held, 25 starts a second, each ended by the next | The ended one and its sandbox are gone in 0.5 ms. Nothing piles up |
+| A picture opened among 40 thumbnails | 79 ms alone, 82 with 2 at once, 131 with 4 (9 processors) |
+
+## Starting it from an app
+
+- **Best from a native thread.** The framework's native module can start the helper and read the pixels into their final place on a thread of its own. JavaScript's thread then pays neither the start nor the 156 pieces, and the pixels are not copied through JavaScript.
+- **From JavaScript it works,** at 2 ms held for each start and 5 to 8 ms of reading for a large picture.
+- **The helper asks for a pipe of 1 MiB** when its output is a pipe. Node's own is a socket, where that does nothing.
+- **A file in memory instead of the pipe is not offered.** It was no faster, and with it the helper could not see its caller go.
 
 ## The sandbox
 
@@ -170,7 +201,7 @@ What runs inside:
 
 | For | Runs | Filter |
 | --- | --- | --- |
-| An ordinary JPEG | Our program with libjpeg-turbo | No new process, no socket |
+| An ordinary JPEG | Our program with libjpeg-turbo | No new process, no socket; threads of its own process only. Tried on aarch64 |
 | Other pictures | Our program with the image's picture library (glycin), whose own sandbox is turned off since this one is around it | Allows the library to start its decoder. **To be written:** tried so far only with a filter that allows everything |
 | A PDF page | Poppler's `pdfinfo`, then `pdftoppm`, each in its own sandbox | No new process, no socket. Seen to work on both architectures |
 
@@ -188,15 +219,27 @@ The helper needs its caller's unit to allow a sandbox (T640, both architectures)
 - **Works:** no restrictions (Files today), `NoNewPrivileges`, `PrivateTmp`, `PrivateNetwork`, `PrivateDevices`, `ProtectSystem` with `ProtectHome`, `MemoryDenyWriteExecute`.
 - **`cannotConfine`:** `RestrictNamespaces=yes`, `SystemCallFilter=@system-service`, `RestrictAddressFamilies=AF_UNIX`; and a caller that has put itself under Landlock, which forbids mounts (from the kernel's documentation, not tried).
 
+## Our own apps in a Flatpak
+
+Preview and Photos will be Flatpaks (D402). There `/usr` is the runtime's, so this program is not there, and a sandbox made inside Flatpak's own is refused.
+
+| Way | Start, in the trial | For and against |
+| --- | --- | --- |
+| **A. A sub-sandbox from Flatpak's portal, one for each file** | 37 ms | Nothing new in the system, and the ceiling allows it today. Too slow a start for thumbnails and held arrow keys |
+| **B. One such sub-sandbox kept while the app runs, with a process of its own for each file** | 33 ms once, then 0.6 ms a file | As A, and fast. Files share the outer walls: what keeps one decoder from another is its own process, its filter and its limits |
+| **C. The system offers the helper on a socket** | Not measured | One copy, a fresh sandbox for each file. But it needs a new line in the ceiling, and it is a program outside the sandbox that every app given it can reach: a service, with the review and the limits for each app that one needs |
+
+**Recommended: B,** behind the framework's one call, so that an app is written the same in both places. The framework's extension carries the program that decodes, from the same source, and starts it in the sub-sandbox.
+
+- **The trial** ran in a container on aarch64, with a tiny runtime. The sub-sandbox had no network but the loopback, no session bus, and could not read a file placed in the account. The full platform may start slower.
+- **No network has to be asked for.** The portal otherwise gives the sub-sandbox the app's own network. It is also asked to end the sub-sandbox when the app goes.
+- **To build and check:** the process that hands out files never reads one; each decoder has the strict filter; and the probe, in a decoder's place, reaches neither the one beside it nor the one above.
+- **PDF is open there.** The stock platform has the picture library and libjpeg-turbo and not Poppler's commands. Either the extension carries them (GPL programs, started and never linked), or a PDF in a Flatpak waits for C.
+
+C becomes the better way if apps that are not ours are to use the helper.
+
 ## Not in this version
 
 - **A part of a page at a high zoom.** A whole page can be asked for up to 8,192 pixels a side. Poppler can draw a part, so a later `--region` would leave the answer as it is.
-- **Passwords, animation, the text of a PDF.**
+- **Passwords, animation, the text of a PDF, wide color.**
 - **macOS and the canvas.** There is no helper there, so the framework uses fakes or its own samples.
-
-## Questions for the readers
-
-1. Is `--fit` right to enlarge a PDF page and an SVG?
-2. Do the three added error words suit you?
-3. Is one line of JSON, then bytes on the same pipe, comfortable from the framework?
-4. Artwork: is `--max-source 4096 --max-seconds 3` what the unit needs?
