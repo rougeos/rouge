@@ -52,6 +52,13 @@ Each entry says what changed, and one of:
     loading state, as before.
   - Our compositor says the display's scale in time. Where it comes after the first frame, the picture
     is asked for once more, at the right one.
+- **New. A screen reader follows the arrows in a menu** (T535). A `Menu`, a `MenuBar`, a `ContextMenu`
+  and a `Select` tell it which row is highlighted, in every window. Nothing to change in an app.
+  - It follows the first menu only. In a submenu it goes on hearing the row the submenu opened from,
+    though it can find the submenu's rows and press them.
+  - A list of your own whose rows take no focus does the same with `aria-activedescendant`, on the
+    element that has the focus: the `testID` of the active row.
+
 
 
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
@@ -290,7 +297,7 @@ Each entry says what changed, and one of:
 - **New. A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
   `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
   bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
-  is written differently from a window. A screen reader does not read such a menu yet.
+  is written differently from a window.
 - **New. An accessible description: `aria-description`** (T544; [component-style.md](component-style.md),
   "Names and descriptions"). A longer text that a screen reader offers after the name, on any element.
   - An empty state, a notice or a card is named by its title (`aria-label`) and described by its
