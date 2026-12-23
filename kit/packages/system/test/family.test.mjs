@@ -27,10 +27,13 @@ writeFileSync(planFile, JSON.stringify({
   crash: { lines: [first("crash"), value("crash", "value", { n: 2 })], then: "exit" },
   old: { lines: [first("old", 0), value("old", "value", { n: 3 })], then: "wait" },
   junk: { lines: ["not json", first("junk"), value("junk", "value", { n: 4 })], then: "wait" },
+  writable: { lines: [first("writable"), value("writable", "value", { n: 5 })], then: "wait" },
+  refusing: { lines: [first("refusing"), value("refusing", "value", { n: 6 })], then: "wait",
+    answer: { result: "refused", detail: "Object '29' not found" } },
 }));
 
-const { watch, current } = await import("../src/index.ts");
-const source = (family) => ({ family, name: `${family}.thing`, read: (json) => ({ n: json?.n }) });
+const { watch, current, write } = await import("../src/index.ts");
+const source = (family) => ({ family, name: `${family}.thing`, read: (json) => ({ n: json?.n }), write: (v) => v });
 const starts = (family) => readFileSync(logFile, "utf8").split("\n").filter((l) => l === `${family} started`).length;
 const ended = (family) => readFileSync(logFile, "utf8").split("\n").includes(`${family} ended`);
 
@@ -91,5 +94,33 @@ test("a first line that is not the protocol's is refused too", async () => {
   const stop = watch(s, () => {});
   await until(() => ended("junk"), "the refused helper to be ended");
   assert.deepEqual(current(s), { kind: "unknown" });
+  stop();
+});
+
+test("a write: its answer, then the value read back", async () => {
+  const s = source("writable");
+  const stop = watch(s, () => {});
+  await until(() => current(s).kind === "value", "a value");
+  assert.deepEqual(await write(s, { n: 7 }), { kind: "done" });
+  await until(() => current(s).kind === "value" && current(s).value.n === 7, "the value read back");
+  assert.match(readFileSync(logFile, "utf8"), /writable write \{"n":7\}/);
+  stop();
+  assert.deepEqual(await write(s, { n: 8 }), { kind: "unavailable" }, "no helper: unavailable at once");
+});
+
+test("a refusal, in the service's words, and the value unchanged", async () => {
+  const s = source("refusing");
+  const stop = watch(s, () => {});
+  await until(() => current(s).kind === "value", "a value");
+  assert.deepEqual(await write(s, { n: 9 }), { kind: "refused", detail: "Object '29' not found" });
+  assert.deepEqual(current(s), { kind: "value", value: { n: 6 } });
+  stop();
+});
+
+test("writes in flight when the helper ends are unavailable", async () => {
+  const s = source("crash");
+  const stop = watch(s, () => {});
+  const answer = write(s, { n: 1 });
+  assert.deepEqual(await answer, { kind: "unavailable" });
   stop();
 });

@@ -85,7 +85,7 @@ def case(name, asked, kit, want_open, want_resized):
     w = None
     try:
         w = App(bundle=BUNDLE, size="%dx%d" % asked, painter="cpu", n=0, cwd=folder(name, kit),
-                env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": "io.rouge.MinSizeTest"})
+                env={"SHELL_TEST_MODE": "window", "KIT_APP_ID": "com.rougeos.MinSizeTest"})
         w.wait_first_frame(60)
         opened = settle(w.p.pid)
         user_resize(w.p.pid)
@@ -101,9 +101,9 @@ def case(name, asked, kit, want_open, want_resized):
 
 
 def main():
-    case("small", (400, 300), {"id": "io.rouge.MinSizeTest"}, (400, 300), (400, 300))
-    case("default", (600, 500), {"id": "io.rouge.MinSizeTest"}, (600, 500), (420, 400))
-    case("declared", (400, 300), {"id": "io.rouge.MinSizeTest", "minSize": [360, 280]}, (400, 300), (360, 280))
+    case("small", (400, 300), {"id": "com.rougeos.MinSizeTest"}, (400, 300), (400, 300))
+    case("default", (600, 500), {"id": "com.rougeos.MinSizeTest"}, (600, 500), (420, 400))
+    case("declared", (400, 300), {"id": "com.rougeos.MinSizeTest", "minSize": [360, 280]}, (400, 300), (360, 280))
     subprocess.run(["swaymsg", "floating_modifier none"], capture_output=True, timeout=5)
     return len(failures)
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: app launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:22Z
+updated: 2026-12-22T23:25Z
 ---
 
 ## Goal
@@ -52,3 +52,14 @@ The generator writes those two lines for every app that takes its name, and the 
   - main merged (63b8a724f). The next remote job follows 20261222-221503-91e9.
 - 2026-12-22T22:22Z Job 20261222-221503-91e9 at 5bba3e944 passed: cargo check clean; kit-core launch tests 25 of 25 (the yielded decision's included); addon and typecheck OK; cli 26 of 26; launches 27 PASS, 0 FAIL, 12 s.
   - Job 20261222-222241-e04c runs 63b8a724f (the review's two points, main merged): launches and closing.
+- 2026-12-22T22:45Z Job 20261222-222241-e04c at 63b8a724f passed:
+  - cargo check clean; kit-core launch 25 of 25; addon and typecheck OK; cli 27 of 27.
+  - launches 31 PASS, 0 FAIL, 20 s: handoff.signal-then-stop (status 0, one closing, handlers to their end), handoff.third-signal (-15, 33 ms after the second, handlers cut), handoff.drain-bounded (92 calls at 5 ms; quit to exit 166 ms, status 0), stop-in-closing, across-the-end.
+  - closing 14 PASS, 3 s: closing.sway.third-signal (-15 at 119 ms, alive after the second).
+  - Workflow run 51189684567 started at cfd136181, with the x86_64 jobs after arm64 and the macOS job.
+- 2026-12-22T23:05Z Run 51189684567 at cfd136181: every arm64 job green (behaviour 1 to 4, conformance, unit-pictures, macOS build); x86_64 running.
+- 2026-12-22T23:25Z Landed on main as dda277c7 (one signed commit, 15 files). The coordinator read run 51189684567 at cfd136181: success on both architectures and macOS, 0 FAIL, no traceback.
+  - arm64: conformance 252, unit-pictures 838, behaviour-1 416, behaviour-2 497, behaviour-3 596, behaviour-4 457. x86_64 the same, with behaviour-2 329 and the 26 lines not judged there by design (13 names).
+  - The lines it depends on, both architectures: handoff.stop-in-closing, signal-then-stop (status 0), third-signal (ended by the signal, 24 and 26 ms after the second), drain-bounded (111 calls, quit to exit 159 and 163 ms, status 0), across-the-end (8 opens, each once); closing's third-signal (alive after the second).
+  - The landed tree is the run's plus main's system values part and a docs line, which touch none of its files; the next run on main covers the sum.
+  - Known from the outside reader's second look at the launch work, to be changed with T558: the drain reads what is already buffered first, and a call that arrives once the ending began is answered Ending with nothing judged.

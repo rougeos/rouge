@@ -320,11 +320,11 @@ Which exits give the event:
 | --- | --- |
 | the person closed the last window | `"closed"` |
 | the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"` |
-| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`; a second signal of the three while the app waits ends it at once. |
+| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`. The first signal of the three once the closing has begun is that closing, already under way (under the app's unit the manager's stop follows the release of its name, T579); one after it ends the process at once. |
 | SIGHUP to an app started with it ignored (`nohup`) | `"ended"` all the same: the runtime (Node) sets an inherited ignored signal back to its default as it starts, before the framework's code runs, so a hang-up ends the app as it did before, now with the event |
 | a crash, SIGKILL, a power cut | none |
 | a failed start (T384's exit, `start-failure.mjs`): nothing of the app ran | none |
-| the bound itself, or a second signal | none (it is the end of the event) |
+| the bound itself, or a second signal during the closing | none (it is the end of the event) |
 | on macOS, logging out, restarting or shutting down | none today: the renderer skips its last step on a session end (T432; not verified on the test machine, and to be done as a task of its own) |
 
 With the interface-thread model (`KIT_THREAD=interface`, [threads.md](threads.md)) the app's own
@@ -381,7 +381,8 @@ A fake of this controller (`fake(useDraft, …)`) registers nothing: a canvas en
 process of its own to end. The check that holds the event is `closing` in the behaviour suite
 (`packages/components/test/closing.py`): a write held for 30 ms is on disk after a close and
 after each of the three signals, a handler that never settles and one that never returns are
-ended at the bound, and a second signal ends the process at once.
+ended at the bound, and a third signal ends the process at once (the second is the closing under
+way); `launches` holds the same under the app's unit's stop.
 
 ## The window's first size and its title bar
 
@@ -389,7 +390,7 @@ An app states them in its declaration, beside its minimum size (T561;
 [shell-surfaces.md](shell-surfaces.md), "The app's id"):
 
 ```json
-"kit": { "id": "io.rouge.Files", "name": "Files", "minSize": [680, 360], "size": [980, 600], "titleBar": "hidden" }
+"kit": { "id": "com.rougeos.Files", "name": "Files", "minSize": [680, 360], "size": [980, 600], "titleBar": "hidden" }
 ```
 
 - **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
@@ -409,7 +410,7 @@ window opens at once (T486, D225; the design is
 says so in its declaration, the `kit` section of its `package.json`:
 
 ```json
-"kit": { "id": "io.rouge.Files", "name": "Files", "runsWithoutWindow": true }
+"kit": { "id": "com.rougeos.Files", "name": "Files", "runsWithoutWindow": true }
 ```
 
 Who may: today, our own system apps. An app of anyone else will run without a window only while

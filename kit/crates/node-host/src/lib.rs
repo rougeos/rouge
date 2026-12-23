@@ -262,7 +262,8 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
 /// start's own open (made absolute by the launcher; none: activate); `windowless`, a start with no
 /// launch of its own; `is_single`, the app is its id's one process (not a second instance for
 /// tests, nor macOS yet). Answers "first" (go on), "forwarded" (the running app has the launch:
-/// exit 0), or throws with the reason (exit non-zero, nothing sent).
+/// exit 0), "yielded" (the app's own unit found its name held by another process, said in one
+/// line: exit 0, T579), or throws with the reason (exit non-zero, nothing sent).
 #[napi]
 pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, is_single: bool) -> Result<String> {
     let own = match (windowless, paths.is_empty()) {
@@ -274,6 +275,10 @@ pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, 
     match backend().claim(id.as_deref(), own, is_single) {
         kit_core::backend::Claim::First => Ok("first".into()),
         kit_core::backend::Claim::Forwarded => Ok("forwarded".into()),
+        kit_core::backend::Claim::Yielded(why) => {
+            eprintln!("kit-react start: {why}");
+            Ok("yielded".into())
+        }
         kit_core::backend::Claim::Refused(why) => Err(Error::from_reason(why)),
     }
 }

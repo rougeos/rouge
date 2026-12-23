@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:41Z
+updated: 2026-12-22T23:47Z
 ---
 
 ## Goal
@@ -242,3 +242,22 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The coordinator sent schedule.rs whole and the prepass to the second outside reader for its third look, with nine claims to judge.
   - A timing check failed by 3% on a loaded machine and passed a minute later: its bound stays, and it now takes the least of three rounds, since load only ever adds time.
 - 2026-12-22T22:41Z Reader two is reading schedule.rs and the prepass at 3baecf504 (the coordinator's prompt). The managers timing check (S5) now takes the least of three rounds, a fresh client each, same bound (8 x + 50 ms), all six figures printed: 261dbe42c [skip ci]. Job 20261222-224051-3e2d: the materials step three times.
+- 2026-12-22T22:49Z Job 20261222-224051-3e2d: the materials step three times at 261dbe42c, 108 passed and 0 failed each round.
+  - The managers figures (least of three): 5000 in about 6 to 8 ms, 20000 in about 94 to 103 ms: about 16 times for 4 times as many. Small, but quadratic in shape; told to the coordinator with a way to find where.
+  - Hosted run started on the coordinator's word: desktop workflow run 51190499493 at 261dbe42c.
+- 2026-12-22T22:51Z The second outside reader's third look, on the rebuilt scheduler: idle holds (its own 98- and 65-surface cases settle in 1 to 3 frames) and the per-frame limits hold. Six claims do not, each with a small counterexample: a window moved during a deferral keeps its old picture for good; an unmapped surface keeps its claim, which lets one client delay another's blur; the memory limit is passed inside a frame by up to one screen's worth; with one to five windows a blur that fails everywhere is never found or retried; one client's resizing can make another's blur flicker; the cache's entries are not bounded in number. It says not to merge as it is.
+  - The coordinator questioned the design before a further round, this being the third look. Reading: the core that the second look broke now stands; the faults are local ones around it, and the failure handling added last round, which is made simpler. One more round on this design, with a stop: a new fault that an ordinary desktop can hit, at the next look, and the scheduler is cut down (far fewer materials, no queue of claims) in place of a fifth round.
+  - Also found by the agent: binding the manager 20,000 times costs 16 times what 5,000 does. The compositor's own part is constant, so one job locates it first; if it grows with a client's objects at each dispatch it concerns every protocol and becomes its own task.
+- 2026-12-22T22:59Z The coordinator read the hosted compositor run on the branch (51190499493): failure, three lines of two causes. The manager-binding cost fails its bound on the hosted runner (20,000 binds cost 14.5 times 5,000): the growth the agent found is real and shows as soon as the machine is slower. And on the cpu painter sixteen copies of one part cost 8.97 ms against 1.89 ms for one, though the check compares a square part with rounded ones, so it is made like with like before the figure is believed. Both go into the round in progress.
+- 2026-12-22T23:09Z Third look's round built and pushed at 372f101b9 (C1, C2, E1-E3, F1-F3 as schedule.rs's Health, H1, G1, H3, G2 in the README, the reader's I cases as unit cases).
+  - The managers check now judges what this global adds over binding wl_compositor (the binding curve is any global's: T582).
+  - The overlap check compares like with like, the least of the bench's frames.
+  - One remote job started: unit, clippy, the materials step, the whole check, and T582's which-side-pays measure.
+- 2026-12-22T23:35Z Job 20261222-230859-522c at 372f101b9: unit 33/33; the materials step 106 passed, 0 failed; the whole check exit 0, 2599 passes; clippy one finding (a test loop), fixed in 7c5cc889d.
+  - Overlap, like with like (pixman, the least of six frames): one rectangle of radius 32 1.43 and 1.08 ms, sixteen copies 3.63 and 3.28 ms. Still 2.5-3 times one: identical parts are now merged where they are made (7c5cc889d).
+  - Managers: what this global adds over wl_compositor: 1.0-1.7 ms at 5,000, 2.4-6.6 ms at 20,000. The binding curve is the client's (T582).
+  - The coordinator's four points on 372f101b9 are in 6dfa601b0; job 20261222-233524-b211 checks the head.
+- 2026-12-22T23:47Z Head for the fourth look: 4cc861c23 (code 7c5cc889d), sent to the coordinator.
+  - Job 20261222-233524-b211 at 7c5cc889d: unit 36/36, the materials step 106 passed and 0 failed, clippy clean.
+  - Overlap after merging identical parts (pixman): one rectangle 1.01 ms, sixteen copies 1.00 ms.
+  - Open for the coordinator: on pixman, drawing what is behind reads other clients' shm buffers at draw time; whether such a failure should count toward turning the blur off for everyone.

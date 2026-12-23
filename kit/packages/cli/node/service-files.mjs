@@ -16,7 +16,8 @@
 //   app.slice. An app that runs without a window (`kit.runsWithoutWindow`) starts with none
 //   (`--windowless`) and the allocator's two pools (MALLOC_ARENA_MAX=2, which saves the
 //   launcher's new start), and is started again after a crash, three times a minute at most; an
-//   app without the field starts with its window and ends with it, and is not restarted.
+//   app without the field starts with its window and ends with it, and is not restarted. The unit
+//   is Type=dbus, BusName= the app's id: it follows the app's name (T579).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readDeclaration, unitName, unitNameProblem } from "./declaration.mjs";
@@ -76,12 +77,17 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       ...(kept ? ["StartLimitBurst=3", "StartLimitIntervalSec=60"] : []),
       "",
       "[Service]",
-      // Not Type=dbus: systemd stops such a unit when its name goes, and the app lets its name go
-      // first thing in its closing (200 ms) so that a launch then starts it again. So the unit is
-      // active once the program has started, before the name is owned: nothing waits on the unit.
-      // A caller reaches the app by its name, through the bus's service file (the bus holds the
-      // call until the name is owned), and a start through the unit waits for the name.
-      "Type=exec",
+      // Type=dbus with the app's name (T579): the unit follows the name. The app lets its name go
+      // as its closing's first act; the manager then stops it (that signal is the closing already
+      // under way, which runs its handlers to their end and exits 0) and queues a start behind
+      // the stop, so the bus holds a launch that comes meanwhile for the next process, with no
+      // gap. Under Type=exec such a launch found the unit still active, nothing started, and the
+      // bus's start stayed pending two minutes (measured by the base system, lab machine,
+      // 2026-12-22). The unit is started once the name is owned, which the app does before any of
+      // its code runs. A start that finds the name held by another process ends with status 0
+      // (bus.rs, Claim::Yielded), so that this does not start it again until its limit.
+      "Type=dbus",
+      `BusName=${decl.id}`,
       "Slice=app.slice",
       `ExecStart=${start}${kept ? " --windowless" : ""}`,
       ...(kept ? ["Environment=MALLOC_ARENA_MAX=2", "Restart=on-failure", "RestartSec=1"] : []),

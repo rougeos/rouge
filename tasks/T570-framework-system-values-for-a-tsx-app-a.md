@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:34Z
+updated: 2026-12-22T23:43Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -19,12 +19,12 @@ What the study did not measure is measured here: a real app with a window, x86_6
 
 ## Done when
 
-- [ ] The package (useSystemValue, useSystemWrite, the power source) and the helper, in a Cargo workspace of its own, on Tokio; the helper's crates listed one by one with their licences before they are added
-- [ ] The line protocol between the package and the helper carries a version on its first line; a helper that ends shows the value as unknown and is started again after a pause
-- [ ] A check: 0 wakeups in 10 s at rest in the app and in the helper, on both architectures; an app that asks for nothing starts no process and loads nothing
+- [x] The package (useSystemValue, useSystemWrite, the power source) and the helper, in a Cargo workspace of its own, on Tokio; the helper's crates listed one by one with their licences before they are added
+- [x] The line protocol between the package and the helper carries a version on its first line; a helper that ends shows the value as unknown and is started again after a pause
+- [x] A check: 0 wakeups in 10 s at rest in the app and in the helper, on both architectures; an app that asks for nothing starts no process and loads nothing
 - [ ] The bar reads its battery through it, with no battery told apart from no service
-- [ ] The sound family: the default output's volume and mute read, followed when set elsewhere, and set, with a refusal shown in the service's words
-- [ ] changes.md has it as New, and the apps coordinator is told
+- [x] The sound family: the default output's volume and mute read, followed when set elsewhere, and set, with a refusal shown in the service's words
+- [x] changes.md has it as New, and the apps coordinator is told
 
 ## Log
 
@@ -111,3 +111,40 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - The rest window opened 5.0 s (arm64) and 3.0 s (x86_64) after the app's first value; on x86_64 the runtime's one-shot had already passed.
   - Landed on main as f18dc3d3 by the coordinator. The table's time corrected on the branch (797305d7, Markdown only against main).
 - 2026-12-22T22:34Z The sound landing pushed as f78e6aec ([skip ci]): main merged in, the sound family, writes, the checks, the changes.md entry. Remote job 20261222-222833-6fcc checks it as pushed; waiting for a slot since 22:28 (third in the line).
+- 2026-12-22T22:48Z Remote job 20261222-222833-6fcc on f78e6aec, the sound landing as pushed: green.
+  - run.sh 50 PASS 0 FAIL in 48 s (warm).
+  - The stand-in check 21 of 21, three rounds at 2 CPUs.
+  - The package's tests 14 of 14 after their typecheck; npm run typecheck clean.
+  - The real server (PipeWire 1.6.12, aarch64) 13 of 13: a volume and a mute set and read back, the session manager and the server gone and back, helper and monitor 0 wakeups at rest.
+  - The helper grows to 1,776,872 bytes on arm64 with sound (from 1,711,336). At rest it has 3 threads; under the real server it holds 9.1 MB resident and 6.4 MB anonymous, and the monitor 5.2 MB and 0.8 MB.
+  - My scratch on that slot removed (169 MB and 219 MB). Head 61a4... pushed [skip ci] with the table's row; waiting for the coordinator's run.
+- 2026-12-22T22:48Z Correction: the head pushed with the table's row is 49031356, not 61a4.
+- 2026-12-22T22:52Z The coordinator's reading found a fault in the sound writes: one queued write of any kind, so a mute followed at once by a volume change, while a write ran, was answered superseded and lost.
+  - Fixed: the waiting writes run in the order they came, at most one per kind (volume, mute); a later write replaces only one of its own kind (1e9f64a8).
+  - New case sound.writes-wait-by-kind: volume, mute, volume, volume sent while a slowed stand-in tool runs; expected done, done, superseded, done, and the tool called for the first volume, the mute and the last volume in that order.
+  - Run 51190955405 on 78a63905 with x86_64 after arm64; the earlier one on 49031356 was replaced. A cleanup job for the other slot's leftovers waits in the line (20261222-225030-f806).
+- 2026-12-22T23:14Z Run 51190955405 on 78a63905: every arm64 job green (unit-pictures 10m57s, with the sound check and the new writes case). x86_64 running.
+- 2026-12-22T23:36Z Run 51190955405 on 78a63905 passed on both architectures: every job green.
+  - The system stage: 51 PASS, 0 FAIL on each; 75 s on arm64 and 78 s on x86_64, from an empty cargo home.
+  - sound.writes-wait-by-kind passed on both: done, done, superseded, done, with the tool run for the first volume, the mute and the last volume.
+  - sound.rest-0-wakeups: 3 threads, 0 wakeups, on both.
+  - The helper with sound: 1,776,872 bytes on arm64 and 1,901,344 bytes on x86_64.
+  - The table's time pushed as a Markdown-only commit.
+- 2026-12-22T23:38Z The second part, sound, landed on main as 32af5281 (one signed commit, 22 files).
+  - Read by the coordinator: run 51190955405 at 78a63905, green on both architectures; the 22 sound lines pass on each (the per-kind queue: 40 done, 41 done, 42 superseded, 43 done, the tool run three times; no wakeup at rest in 10 s). The branch's head differs from the run's commit by one docs line.
+  - Read by the coordinator: the helper's input reader, the splitter of the monitor's output, the sound family whole, and the recording the checks play back (a server with two null outputs; it holds no host, user or device name).
+  - Three follow-ups given to the agent, to land before the bar uses the family: a bound on the tool's run (a tool that never ends holds every later write today); the model keeps only what it reads, with a cap and the helper's memory measured (today every object of the server is kept whole in every app that watches sound); the reason KIT_SYSTEM_TOOLS stays in the production helper, written where it is read.
+  - Decided by the coordinator: that override stays an environment variable. The helper runs with the app's own privileges and environment, so it crosses no boundary; the launch work's test hooks became a build feature because they changed what other local processes could do to an app.
+  - The base system's coordinator has what the image needs (T571): the sound server's two tools at their usual place.
+- 2026-12-22T23:38Z checked: The package (useSystemValue, useSystemWrite, the power source) and the helper, in a Cargo workspace of its own, on Tokio; the helper's crates listed one by one with their licences before they are added
+- 2026-12-22T23:38Z checked: The line protocol between the package and the helper carries a version on its first line; a helper that ends shows the value as unknown and is started again after a pause
+- 2026-12-22T23:38Z checked: A check: 0 wakeups in 10 s at rest in the app and in the helper, on both architectures; an app that asks for nothing starts no process and loads nothing
+- 2026-12-22T23:38Z checked: The sound family: the default output's volume and mute read, followed when set elsewhere, and set, with a refusal shown in the service's words
+- 2026-12-22T23:38Z checked: changes.md has it as New, and the apps coordinator is told
+- 2026-12-22T23:43Z The sound part landed on main as 32af5281 (coordinator). From the coordinator's reading, three changes first, on branch kit/t570-bar before the bar uses the family (f5248680, [skip ci]):
+  - The tool's run is bounded: a wpctl that does not end within 2 s is ended and its write answered unavailable, 'the session manager's tool did not answer in 2 s'; the next write goes on. The loop waits on its channel with the bound as its timeout: nothing is polled.
+  - The model keeps only what the source reads: the default metadata's one entry, and of each node its three names, its loudest gain and its mute. At most 256 nodes; past the cap, a default output that was not kept is unknown, not absent.
+  - The comment at tool() says why KIT_SYSTEM_TOOLS stays in the shipped helper.
+  - New checks: a tool that does not answer; a flood of 400 clients of 100 KB and 300 nodes (memory, the cap); unit cases for what is kept and for the cap.
+  - The real check now times wpctl (20 runs) and runs a server of 17 outputs and inputs, to measure the helper at rest there.
+  - Remote job 20261222-234342-371c.

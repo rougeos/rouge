@@ -92,6 +92,8 @@ onClosing(async (reason) => {
   note({ event: "closing", reason });
   // Held for the launches' check of a call that comes while the app ends.
   if (process.env.LAUNCHES_SLOW_CLOSING === "1") await new Promise((r) => setTimeout(r, 150));
+  // The handler's end: written only if it ran to it (T579, a stop signal in the closing).
+  note({ event: "closing-done", reason });
 });
 
 render(<App />);

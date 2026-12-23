@@ -34,7 +34,7 @@ pub struct WindowSpec {
     pub platform: PlatformBehavior,
     /// Whether the window keeps the platform's title bar or the app draws its own bar there.
     pub title_bar: TitleBar,
-    /// The app's id (reverse-DNS, `io.rouge.Tasks`): what the display server knows the app's windows by, and the first
+    /// The app's id (reverse-DNS, `com.rougeos.Tasks`): what the display server knows the app's windows by, and the first
     /// part of its shell surfaces' names. None: the platform's default.
     pub app_id: Option<String>,
     /// The app has no window: its tree's top-level `shell_surface` elements are surfaces attached
@@ -61,6 +61,11 @@ pub enum Claim {
     /// The app's name is held by a process that was not handed the launch, or that did not take
     /// it: the start ends with this line and a failing status.
     Refused(String),
+    /// The same, for a start that is the app's own unit and finds its name held by a process
+    /// outside it (a development copy; T579, [`crate::launch::is_held_elsewhere`]): the start
+    /// ends with this line and status 0, so that the service manager does not start it again
+    /// until its start limit and lock the app out once that process has gone.
+    Yielded(String),
 }
 
 /// The window's title bar (docs/protocol.md, "The window's title bar").

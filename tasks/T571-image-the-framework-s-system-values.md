@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T19:53Z
+updated: 2026-12-22T22:24Z
 ---
 
 ## Goal
@@ -40,3 +40,4 @@ What it does at run time:
 
 - 2026-12-22T19:48Z OS coordinator: taken, placed after Files in the image (T519). The one call asked of me: the source fetches all 81 crates of the lock. Our crate source runs Cargo's own vendoring with the lock, and Cargo resolves a lock for every platform, so a folder without the other 23 fails an offline build; only the 58 are compiled and shipped. Waits for T570's first part on main
 - 2026-12-22T19:53Z OS coordinator: the desktop's helper will start pw-dump and wpctl for its sound family instead of linking the sound library. Both are in the image (read on the lab PC, 2026-12-22). When sound lands, the image's check gains a line that both are present
+- 2026-12-22T22:24Z OS coordinator: the helper's code is on main as f18dc3d3 (kit T570's first part: the battery; it needs UPower on the system bus). The element can be written now. Planned with the next pin of the desktop's elements, after Files lands: that pin also takes the desktop's ids under com.rougeos (kit T533, my T534), the launch unit's bus name (kit T579) and the bar's keys, so that the helper, the bar that uses it and the tests move together in one branch and one run

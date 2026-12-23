@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# The sound family against the real sound server, once, by hand (T570): not a stage of the
+# workflow, whose container has no sound server. PipeWire and WirePlumber are fetched from the
+# container's distribution into a scratch folder and run from there, with a null output; nothing
+# is installed. Run from kit/ in the workflow's container (kit/tests/tools/remote), after
+# `cargo build --release --locked` in kit/system:
+#
+#   bash system/tests/sound-real.sh SCRATCH
+#
+# Prints PASS/FAIL lines: the default output read, a change made elsewhere followed, a volume and
+# a mute set through the helper and read back, the session manager going and coming back, the
+# server going and coming back, and the helper and the server's monitor at rest for 10 s.
+set -uo pipefail
+kit=$(cd "$(dirname "$0")/../.." && pwd)
+W=${1:?usage: sound-real.sh SCRATCH}; R=$W/root; mkdir -p "$W"
+pkgs=(pipewire pipewire-libs wireplumber wireplumber-libs pipewire-utils)
+if [ ! -x "$R/usr/bin/pw-dump" ]; then
+  mkdir -p "$W/rpms" "$R"
+  dnf download -q --resolve --setopt=cachedir="$W/cache" --destdir "$W/rpms" "${pkgs[@]}" > "$W/dnf.log" 2>&1 || { echo "FAIL sound-real.fetch: $(tail -1 "$W/dnf.log")"; exit 1; }
+  (cd "$R" && for r in "$W"/rpms/*.rpm; do rpm2archive - < "$r" | tar xzf - 2>/dev/null; done)
+fi
+export PATH=$R/usr/bin:$PATH LD_LIBRARY_PATH=$R/usr/lib64
+export XDG_RUNTIME_DIR=$(mktemp -d) PIPEWIRE_CONFIG_DIR=$W/pwconf WIREPLUMBER_DATA_DIR=$R/usr/share/wireplumber WIREPLUMBER_CONFIG_DIR=$R/usr/share/wireplumber
+export SPA_PLUGIN_DIR=$R/usr/lib64/spa-0.2 PIPEWIRE_MODULE_DIR=$R/usr/lib64/pipewire-0.3
+export WIREPLUMBER_MODULE_DIR=$(ls -d "$R"/usr/lib64/wireplumber-0.* | head -1)
+export KIT_SYSTEM_TOOLS=$R/usr/bin
+rm -rf "$W/pwconf"; cp -r "$R/usr/share/pipewire" "$W/pwconf"; mkdir -p "$W/pwconf/pipewire.conf.d"
+cat > "$W/pwconf/pipewire.conf.d/null.conf" <<'CONF'
+context.objects = [
+  { factory = adapter
+    args = { factory.name = support.null-audio-sink node.name = "null-speakers" node.description = "Speakers"
+             media.class = Audio/Sink audio.position = [ FL FR ] monitor.channel-volumes = true } }
+]
+CONF
+echo "INFO sound-real: $(pw-dump --version 2>&1 | grep -m1 Linked), $(uname -m)"
+python3 "$kit/system/tests/sound-real.py" "$kit/system/target/release/kit-system"
+code=$?
+rm -rf "$XDG_RUNTIME_DIR" "$W/pwconf"
+exit $code

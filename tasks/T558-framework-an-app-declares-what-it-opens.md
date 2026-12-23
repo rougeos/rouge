@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:56Z
+updated: 2026-12-22T23:39Z
 ---
 
 ## Goal
@@ -163,3 +163,49 @@ Two parts, the first small:
 - 2026-12-22T21:56Z Remote job 20261222-214819-3838 at 5e2675d5a passed: launches 67 PASS, 0 FAIL in 52 s (the quiet end at 30.05 s, status 0); files-home 49 PASS; cli 37/37; typecheck OK. kit-core 40 of 41: one test's own timing, fixed in 38b4a6aaa and being run again.
   - The OS side's trial (#3172, #3184, #3186): with Type=exec, a call between a release and the exit stalls the app's bus starts for two minutes. With Type=dbus and BusName, and the name kept until the exit, there is no stall.
   - The kit coordinator ruled Type=dbus, the name never let go while the process lives, and the Ending gate at the quiet end (#3177, #3180, #3182). My code check of it, with four open points (the closing on main, the retry on no-reply, StartUnit again after the owner goes, a test hook for a short quiet time), went in #3188. Waiting on the answer before building.
+- 2026-12-22T22:51Z T579's branch merged into kit/t558-opens (58bc8aa4e), with the coordinator's split (#3189):
+  - the quiet end is a closing's ending: the gate shut while the outcome is held, the name let go, what was routed answered (refused as refused, Ending where it would have been taken), exit 0; the manager's stop that follows is that ending (closing.rs, ending_unseen). leave_name is gone.
+  - the cargo feature test-hooks (core, backend-rune, node-host): KIT_QUIET_FOR_MS and KIT_TEST_MIME_DIR, set by tests/ci/suite.sh's build only; test-hooks.test.mjs reads the image's build line and the default features.
+  - new checks: launches.from-bus.across-the-quiet-end (bursts of valid opens at four offsets around a 300 ms quiet time), launches.opens.no-database; the quiet end read at 2 s.
+  - opens.md: the end, NoReply's limit, the unit's yielded start, the bursts.
+  - Job 20261222-225115-66c6 runs it.
+- 2026-12-22T22:58Z Job 20261222-225115-66c6 at 58bc8aa4e:
+  - cargo check clean, with and without test-hooks; kit-core 90 of 90 (the stuck-judge test now passes); cli 41 of 41; typecheck and addon OK.
+  - launches 74 PASS, 1 FAIL, 42 s (was 52 s): quiet-end at 2016 ms, status 0, quiet_ms 2000; no-database passes.
+  - The FAIL was the check's own: across-the-quiet-end sent the refused call and ten valid ones to one process within a second, past the 10 a caller may send (MAX_PER_SECOND). Fixed in 4e069ce2a (nine), with an unused function removed.
+  - closing 12 PASS (ours UNJUDGED: no compositor in the slot).
+  - Job 20261222-225840-c1ea reruns launches.
+- 2026-12-22T23:05Z Job 20261222-225840-c1ea at 4e069ce2a: launches 75 PASS, 0 FAIL, 42 s.
+  - from-bus.quiet-end: gone 2012 ms after its refused call, status 0, quiet_ms 2000.
+  - from-bus.across-the-quiet-end: four rounds, every valid open delivered once, all statuses 0 (at 280 ms the start took the burst; from 300 ms on it ended and the bus's next start took them).
+  - ci.md's time updated (87f0b840f). The workflow run waits for T579's landing.
+- 2026-12-22T23:07Z The coordinator's point (#3275): the Ending answer and the launcher's retry were never produced by the bursts. Made deterministic in 28fac98e2:
+  - under test-hooks only, KIT_HOLD_BEFORE_RELEASE_MS holds an ending between its gate and its name's release, traced as it begins;
+  - launches.from-bus.ending-retried: our launcher's open sent into that window is answered Ending, sent again (a new trace line, what retry), delivered once by the next process; the ending start exits 0. The bursts stay beside it.
+  - opens.md: what a caller that is not our launcher sees there (com.rougeos.Launch.Ending; a plain bus client must send it again or lose the open).
+  - Job 20261222-230730-65dc runs it.
+- 2026-12-22T23:12Z Job 20261222-230730-65dc at 28fac98e2 passed: cargo check with and without test-hooks clean; cli 41 of 41; launches 76 PASS, 0 FAIL, 45 s.
+  - from-bus.ending-retried: the hold traced (1500 ms); the launcher's open answered Ending and sent again (its retry traced after com.rougeos.Launch.Ending); delivered once, by the launcher as the next process, which owns the name; the ending start's status 0, one start by the bus.
+  - Head 0 after ci.md's time: see the next commit.
+- 2026-12-22T23:12Z Head f6a4f5012 (ci.md's launches time: 45 s, 76 checks). Reported to the kit coordinator; on T579's landing, main is merged in.
+- 2026-12-22T23:14Z The revision on top of the unit fix is at f6a4f5012: a start whose calls were all refused ends as a closing does, with a check that sends a call into the window between the gate shutting and the name being let go and sees it answered Ending, sent again by the launcher and delivered once by the next process. Build machine: launches 76 of 76, the cli's tests 41 of 41, kit-core 90 of 90.
+  - The coordinator read the start-by-the-bus code whole (the locks' order between the serving thread and the starting one, the gate, the drain) and found nothing to change; it went to the second outside reader for its second look, with the reader's earlier findings by number. Its run waits for the unit fix's landing.
+- 2026-12-22T23:28Z The second review's round (the kit coordinator, #3291), built in 249794558, main (T579) merged in 823bce401:
+  - signals caught before the gate shuts (closing::ending_unseen first);
+  - the serving thread's end in a guard (Ended): released and gone on every way out; a panic hook under test-hooks (KIT_TEST_PANIC_IN_CALL);
+  - the drain pumps what is held first. From the library's source: release_name dispatches the calls it reads while it waits (connection.rs, call_message_with_options), and the reader reads one frame at a time (io.rs), so no whole call was held, and nothing was lost today;
+  - from the gate on, every call answered Ending at the top of the handler, nothing read or judged (replaces refused-as-refused);
+  - first_call's last wait bounded at 1 s (plus the checks' hold), then exit 0 with a line;
+  - QUIET_FOR 60 s, no less than StartLimitIntervalSec; the cli test reads both;
+  - came() notifies; the first wait also ends when the thread is gone;
+  - the nine comments, opens.md's limits (the open-ended stub, the no-launch message, the windowless start to a stub, one client delaying others; T584 named there).
+  - New checks: from-bus.stop-at-the-gate, from-bus.panic-in-call. Job 20261222-232743-47ab runs it.
+- 2026-12-22T23:28Z bus.rs's last wait bound its guard to _, which the let_underscore_lock lint refuses (the apps side's build found it): fixed in 48cbda52c, the guard bound and dropped by name.
+  - Job 20261222-232743-47ab, still queued at the faulty head, stopped by me for that reason; job 20261222-232833-f7b7 at 48cbda52c replaces it.
+  - changes.md: Files will declare inode/directory when T557's handler lands (the apps coordinator's correction).
+- 2026-12-22T23:31Z The coordinator's point (#3301): a call read the gate before came(), so one call could be judged after a start's end was decided. Fixed in eb94b8bef: came() first, the gate read after it, under the lock first_call decides with (the argument is in the comment). opens.md names the running app's closing window as a limit (T584).
+  - Job 20261222-232833-f7b7 (still queued at 48cbda52c) stopped by me; job 20261222-233141-85ae at eb94b8bef replaces it.
+  - eb94b8bef was pushed without [skip ci], so its push started workflow run 51198287670 (arm64, the macOS build, and x86_64 after arm64 because build-addon.sh changed).
+- 2026-12-22T23:39Z Head 5f274e7e7 pushed: main merged twice (T533's ids, then sound at 32af5281), Files' reopen.py wants the refusal alone (the apps coordinator's ask).
+  - Hosted run 51199725032 (push; arm64, macOS, x86_64 after arm64); run 51198287670 at eb94b8bef cancelled by the push, as the coordinator asked.
+  - Jobs 20261222-233141-85ae (queued, stale) stopped; job 20261222-233849-d2c8 runs the merged head.

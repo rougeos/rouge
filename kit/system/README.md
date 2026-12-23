@@ -5,10 +5,10 @@
 hand: the package [`@rouge-kit/system`](../packages/system) starts one per family at the first
 watch of one of its values, and ends it after the last, by closing its input.
 
-It is a child of the app, on a pipe. It opens no socket and takes no name on a bus, and holds no
-privilege of its own: it reads the system bus as the app's user. (So it is not a service for the
-outside-review rule of `agents/outside-reviews.md`; that changes if it ever gains a socket or a
-bus name.)
+It is a child of the app, on a pipe. It listens on no socket and takes no name on a bus, and
+holds no privilege of its own: it reads the system bus, and starts the sound server's tools, as
+the app's user. (So it is not a service for the outside-review rule of
+`agents/outside-reviews.md`; that changes if it ever gains a socket or a bus name.)
 
 ## The protocol
 
@@ -21,14 +21,20 @@ Lines of JSON on its standard output, one a message.
   `{"source":"power.battery","state":"value","value":{…}}`, or `"state":"noService"` (no service
   to ask: none running, or no system bus at all, as in a sandbox), or `"state":"unknown"` (it
   could not read it for another reason, said on its standard error).
-- Its standard input is how it is ended: closed, the helper ends. A write to a value, when a
-  family takes one, will come as a line there.
+- Its standard input is how it is ended: closed, the helper ends. A write comes as a line there,
+  `{"write":"sound.output","id":7,"value":{"volume":0.4}}`, and its answer as a line out:
+  `{"source":"sound.output","write":7,"result":"done"}`. The result is `done`, `refused` (with
+  `detail`, the service's own words), `unavailable` (nothing to write to: no service, no output,
+  no tool), `invalid` (not a value the source takes; no tool is run) or `superseded` (a later
+  write of the same kind replaced it before it ran). A write is a request: the value the app
+  shows afterwards is the one read back.
 - When it ends for any other reason (the bus went, it failed), every value of its family is
   unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
   end to 30, and 1 again once one has run a minute.
 
-Nothing in the helper polls. Between two changes its two threads sleep in a read: the runtime's
-on the bus, the other on its input. The check below counts their wakeups.
+Nothing in the helper polls. Between two changes its threads sleep in a read: for power the
+runtime's on the bus and the input's; for sound the monitor's reader, the input's and the main
+loop's on its channel. The checks below count their wakeups.
 
 ## The families
 
@@ -47,6 +53,31 @@ battery's capacity now against its design, 0 to 100) and `chargeCycles`. Each is
 the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
 some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
 
+### `sound`
+
+One source, `sound.output`: the default output's `name`, `volume` (on the cubic scale volume
+controls show, as the session manager's tool does: 1 is full, above 1 amplified) and `isMuted`,
+with `isPresent` false when the server has no default output. The sound server (PipeWire) has no
+bus interface, so the helper starts its own tools, by their path (`/usr/bin`), with an argument
+vector and never through a shell, and links no library of theirs:
+
+- `pw-dump --monitor --no-colors` to follow it. Its output is another program's, read as
+  untrusted text (`helper/src/dump.rs`): an object over 1 MB is skipped whole, one that does not
+  parse is skipped, both are counted on standard error, nothing panics. What it says of an object
+  is merged by id (its info's props and params, the default metadata by key), so a change that
+  names only what changed is read right; the default output is the one the session manager's
+  `default` metadata names. When it ends (the server went away), the value is `noService` and it
+  is started again after a pause, 1 second doubled to 60. Not installed, the value is
+  `noService` and nothing is started again.
+- `wpctl set-volume ID VOL` and `wpctl set-mute ID 0|1` to set it, the id being the default
+  output's integer id and the volume a number from 0 to 1 written with three decimals, both
+  checked before the tool is run. One write runs at a time; those that wait run in the order they
+  came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
+  the tool's first line that is not the server's own log line.
+
+With no session manager (no `default` metadata) the value is `noService`: the server answers, but
+nothing says which output is the default.
+
 ## How it is built and checked
 
 A Cargo workspace of its own, with its own `Cargo.lock`: none of its crates enters kit's
@@ -59,6 +90,7 @@ cargo build --release --locked              # target/release/kit-system, and the
 cargo test --release --locked               # the value's rules (helper/src/power.rs)
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
                                             # (and an app's side: needs `npm ci` at the root)
+python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
 python3 tests/licences.py --metadata        # the crates against the list below
 ```
 
@@ -72,6 +104,18 @@ python3 tests/licences.py --metadata        # the crates against the list below
   its helper; and an app that imports the package and watches nothing starts no process and does
   not wake. The 10 seconds begin once every process has been still for 3 seconds: Node's runtime
   posts one worker job about 2 seconds after an app starts, and is still after it.
+- `tests/sound.py` runs the helper's sound family with stand-ins for `pw-dump` and `wpctl`
+  (`tests/standin/`), which replay the real tools' output recorded under PipeWire 1.6.12 and
+  WirePlumber with two null outputs (`tests/sound-recording.json`: the outputs and the default
+  metadata only, with the process, user and host fields taken out). The cases: the default output
+  read; a volume and a mute set, the tool called with the output's id, and the value read back; the
+  default changed elsewhere, and amplified above 1; a refusal in the tool's words, the value
+  unchanged; values checked before any tool; a malformed and an oversized object skipped; 10 s at
+  rest with no wakeup; the session manager gone and back; the server gone (no service), the
+  monitor started again, the server back; the input closed ending the monitor too; no tool at all.
+- `tests/sound-real.sh SCRATCH` is the same family against the real server, run by hand on the
+  remote build machine (the workflow's container has none): PipeWire and WirePlumber fetched into
+  SCRATCH from the container's distribution, nothing installed.
 - `tests/licences.py` holds the crates to the list below. Without `--metadata` it reads only the
   lock and this file, with no network (the unit job); with it, it also compares each licence with
   the one cargo reads from the crate itself.

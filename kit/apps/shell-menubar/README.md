@@ -12,14 +12,16 @@ compositor from its piece file (`kit/docs/shell-surfaces.md`). What it shows is 
   so the overlay's pill grows as it always does, and what changes is only what the renderer does
   to moves under reduced motion; the prototype's own reduced form, a fade at its place, is not
   built.
-- The surface's clear part costs the CPU painter (T555; measured 2026-12-22, remote job
-  20261222-195944-ebf1, `test/frame_cost.py`): at 2560 by 1600 and 1.75, with a window moving
-  under the bar's clear part, the median and worst frame took 4.05 and 7.84 ms with `main`'s
-  28 pt surface and 7.42 and 11.89 ms with this 126 pt one on pixman; 0.23 and 5.75 against 0.27
-  and 3.06 ms on gles (llvmpipe), within noise. The compositor blends the clear rows wherever
-  something under them changes. T573 lifts it: the piece tells the compositor which part of its
-  surface is drawn, and nothing else is blended. `test/frame_cost.py` is its check, run by hand
-  (a timing figure on a shared runner proves nothing).
+- The surface's clear part is cheap enough (T555, T573; `test/frame_cost.py`, run by hand, since a
+  timing figure on a shared runner proves nothing). A first reading on 2026-12-22 gave 3.4 ms a
+  frame more for this 126 pt surface than for a 28 pt one on the CPU painter, at 2560 by 1600 and
+  1.75 with a window moving under the bar's clear part. It was one round, and it was the day:
+  five interleaved rounds the same evening gave medians of 5.03 ms for both (the rounds of either
+  scatter by 1 to 2 ms), 0.30 against 0.57 ms for a frame redrawn whole with no window, and
+  nothing on the GPU painter. So the compositor is not told which part of the surface is drawn:
+  that work (T573) was built, measured and left on its branch, where it saved about half a
+  millisecond on the bar's own frames on the CPU painter and cost about 0.8 ms on the GPU one.
+  A later piece with a much larger clear margin measures again before it assumes either.
 - The first pill after an empty shader cache is late (T577): the graphics driver compiles the
   pipeline of the content's blur at its first use, about 0.7 s of one core on the remote machine
   with software rendering (black on screen 0.75 to 0.8 s after the change, against about 0.2 s),
