@@ -162,7 +162,7 @@ changes for a component or an app.
 - It is built with the backend's `overlay-surfaces` feature and turned on at run time with
   `KIT_OVERLAY_SURFACES=1`. Without them, every overlay is drawn in its window, as above.
 - Dialogs and their scrim stay in the window. The default waits for the list in the design's
-  section 16, and for T583 (below).
+  section 16.
 
 Its price, from the press to the menu's first frame, against the same menu drawn in the window
 (medians, our compositor, remote run 20261223-003630-0c11):
@@ -178,9 +178,9 @@ Its price, from the press to the menu's first frame, against the same menu drawn
 
 Its limits today:
 
-- Our compositor until T583 lands: the press that closes a menu reaches the window under it,
-  and the keyboard does not go back to the menu's window at once. The check's lines for it
-  print KNOWN, naming T583.
+- Our compositor, since T583: the press that closes a menu reaches no window, and the keyboard
+  stays on the menu's window (D63). A second press on another window moves the press and the
+  keyboard there. The checks hold both, with no second press.
 - Another compositor: a popup dismissed because another app took over can leave the window
   drawn active until its next keyboard event. The window's look follows the keyboard's enter
   and leave, which the renderer reports, and not the toplevel's activated state, which it does
