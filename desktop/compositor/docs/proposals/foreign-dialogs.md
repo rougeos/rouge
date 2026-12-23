@@ -22,7 +22,7 @@ compositor's half: what it offers, and what it does with a dialog and the window
 The code follows these, each in one place, and names them by their numbers (`src/dialogs.rs`).
 
 1. **The keyboard.** A new window takes it from a window that it is a dialog of. It does not take it from one that only
-   has the same parent. Once another app's dialog has the keyboard, no press from before brings a window forward.
+   has the same parent. Once another app's dialog has taken the keyboard, no earlier press brings a window forward.
 2. **The order.** A window's dialogs are above it. Of the dialogs of one window, those that a handle put there are above
    those of the app itself.
 3. **The parent, and the handle that put a window there,** come and go together. A parent is on the screen; one that is
@@ -231,7 +231,8 @@ program.
 
 **From the dialog the keyboard goes to no window by itself but a dialog of that dialog.** The press that led to the
 dialog has done its work: the app that asked cannot use it once more, with a token or without. A press on one of its
-windows, on the bar or in the dock brings that window forward, as always.
+windows, on the bar or in the dock brings that window forward, as always. So does one in the launcher or in a menu,
+although the keyboard is given back to the dialog as those close: that ends no press.
 
 **The token.** The portal's file request has none: its public description, version 4, lists no such option **(R)**. So
 the dialog of an app that asks through the portal always goes by the rule above. If Files is given a token by another
