@@ -193,6 +193,12 @@
 //!                                                with the last button serial: "ok"
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
 //!                                                asking presentation feedback: "done D presented P ms T"
+//!   token last|release|enter|none|N              xdg-activation-v1: a token asked with the serial of the last
+//!                                                press, the last release or the last pointer enter, with none,
+//!                                                or with N, and the window's surface if there is one:
+//!                                                "token TEXT"
+//!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
+//!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
 
@@ -286,6 +292,10 @@ use wayland_protocols::{
         wp_presentation_feedback::{self, WpPresentationFeedback},
     },
     xdg::{
+        activation::v1::client::{
+            xdg_activation_token_v1::{self, XdgActivationTokenV1},
+            xdg_activation_v1::XdgActivationV1,
+        },
         decoration::zv1::client::{
             zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
             zxdg_toplevel_decoration_v1::{self, ZxdgToplevelDecorationV1},
@@ -328,6 +338,8 @@ struct State {
     /// enter, with the device it is set through.
     cursor_shape: Option<(WpCursorShapeDeviceV1, wp_cursor_shape_device_v1::Shape)>,
     enter_serial: u32,
+    /// The activation tokens given and not yet read (`token`).
+    tokens: Vec<String>,
     /// Where the pointer last entered or moved, surface-local.
     pointer_at: (f64, f64),
     /// The scroll received (T369): the axis values summed, horizontal and
@@ -1702,6 +1714,50 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["token", which] => {
+                let seat = cx.state.seat.clone().unwrap();
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                let t = act.get_activation_token(&cx.qh, ());
+                let serial = match *which {
+                    "last" => Some(cx.state.input_serial),
+                    "release" => Some(cx.state.release_serial),
+                    "enter" => Some(cx.state.enter_serial),
+                    "none" => None,
+                    n => Some(n.parse().unwrap()),
+                };
+                if let Some(s) = serial {
+                    t.set_serial(s, &seat);
+                }
+                if let Some(wn) = win.as_ref() {
+                    t.set_surface(&wn.surface);
+                }
+                t.commit();
+                cx.roundtrip();
+                t.destroy();
+                act.destroy();
+                format!("token {}", cx.state.tokens.pop().unwrap_or_else(|| "(none)".into()))
+            }
+            ["tokens", n] => {
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                cx.state.tokens.clear();
+                for i in 0..n.parse::<u32>().unwrap() {
+                    let t = act.get_activation_token(&cx.qh, ());
+                    t.commit();
+                    if i % 50 == 49 {
+                        cx.roundtrip();
+                    }
+                }
+                cx.roundtrip();
+                let all = std::mem::take(&mut cx.state.tokens);
+                format!("tokens {} {}", all.first().unwrap(), all.last().unwrap())
+            }
+            ["activate", text] => {
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                act.activate(text.to_string(), &win.as_ref().unwrap().surface);
+                cx.roundtrip();
+                act.destroy();
+                "ok".into()
+            }
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
                 (if found { "yes" } else { "no" }).to_string()
@@ -2289,6 +2345,15 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: XdgActivationV1);
+
+impl Dispatch<XdgActivationTokenV1, ()> for State {
+    fn event(st: &mut Self, _: &XdgActivationTokenV1, ev: xdg_activation_token_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_activation_token_v1::Event::Done { token } = ev {
+            st.tokens.push(token);
+        }
+    }
+}
 delegate_noop!(State: ZwpPointerGesturesV1);
 
 impl Dispatch<ZwpPointerGestureHoldV1, ()> for State {

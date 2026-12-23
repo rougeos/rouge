@@ -260,6 +260,8 @@ enum Request {
     /// The keyboard put on a window's surface, mapped or not (the feed's
     /// check, T431): what no request of a client can do.
     TestFocus { id: u64 },
+    /// How many activation tokens are remembered (activation.rs); never what they are.
+    TestTokens,
     /// A painter's piece shown at a place (logical points), for the check.
     TestPiece { kind: u32, state: u32, width: u32, height: u32, text: Option<String>, x: i32, y: i32, dark: Option<bool> },
     /// The check's pieces taken off the screen.
@@ -919,6 +921,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestStall { .. }
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
+            | Request::TestTokens
             | Request::Bench { .. }
             if !state.test_input => {
             json!({"ok": false, "error": "test input is off"})
@@ -1133,6 +1136,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },
+        Request::TestTokens => json!({"ok": true, "tokens": state.activation.tokens()}),
         Request::TestFocus { id } => {
             let w = state.space.elements().chain(state.unmapped.iter()).find(|w| crate::state::win_id(w) == id).cloned();
             match w.as_ref().and_then(|w| w.toplevel()).map(|t| t.wl_surface().clone()) {
@@ -1305,6 +1309,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),
                 "width": size.w, "height": size.h,
                 "focused": focus.as_ref() == Some(tl.wl_surface()),
+                "attention": w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().attention),
                 "answering": state.answering(w),
                 "framed": state.frame_draws.contains_key(&win_id(w)),
                 "decorated": crate::decorations::decorated(tl),
