@@ -2,8 +2,24 @@
 patches=(control-tab-reaches-the-view-macos.patch)
 keep=()
 parts() {
+  local checks=kit/packages/components/test
   bundle controlTab.tsx controlTab.mjs
-  part os.mac.control-tab 120 python3 kit/packages/components/test/control_tab_mac.py
   bundle documentTab.tsx documentTab.mjs
-  part os.mac.document-tab 120 python3 kit/packages/components/test/document_tab_mac.py
+  part os.mac.control-tab 120 python3 $checks/control_tab_mac.py
+  part os.mac.document-tab 120 python3 $checks/document_tab_mac.py
+
+  # The system's Keyboard navigation on: Tab stops at every control, a button too.
+  say "keyboard navigation was: $(defaults read -g AppleKeyboardUIMode 2>&1 | tail -1)"
+  defaults write -g AppleKeyboardUIMode -int 2
+  part navigation-on.control-tab 120 python3 $checks/control_tab_mac.py
+  part navigation-on.document-tab 120 python3 $checks/document_tab_mac.py
+  defaults delete -g AppleKeyboardUIMode
+
+  # A menu item with a key: first one of its own (Control-Y, code 16), which shows that the item is
+  # there and takes a key, then Control-Tab (48).
+  defaults write -g NSUserKeyEquivalents -dict "Hide node" "^y"
+  part menu-key.control-y 60 python3 kit/tests/ci/mac_menu_key.py control-y 16
+  defaults write -g NSUserKeyEquivalents -dict "Hide node" $'^\t'
+  part menu-key.control-tab 60 python3 kit/tests/ci/mac_menu_key.py control-tab 48
+  defaults delete -g NSUserKeyEquivalents
 }
