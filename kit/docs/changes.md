@@ -73,6 +73,24 @@ Each entry says what changed, and one of:
   - A multi-line input now has `onScroll`, `initialScroll` and `native.scrollTo`.
   - `{ offset: 240 }` is a new place for `initialScroll` and `native.show`: so many points from the start.
   - Keep them per document, with a React `key` per document, so that nothing late reaches another one.
+- **Note. A Dialog fits a low window** (T860; [design/components.md](../design/components.md), section 13).
+  It keeps 16 points of the window above and below it. The title and the buttons always stay in view;
+  the description and the children between them scroll when they do not fit.
+  - Nothing to pass. Take out a height or a scroll area an app put around a dialog's content for this.
+  - Tab and the arrow keys bring the control they reach into view.
+  - A dialog opens at its first line, unless a field in it has `shouldAutoFocus`: that field is in view.
+    With a long description, its first control gets the focus from Tab, not at the opening.
+  - An app with a long text of its own among the children gives the focus itself, with
+    `shouldAutoFocus` on the control it wants: the dialog knows only of its description's length.
+  - With the focus on a dialog's button, Up, Down, Page Up, Page Down, Home and End scroll the dialog.
+    Space presses the button.
+  - A dialog that fits is drawn as before.
+
+- **Note. A Checkbox's and a Switch's long label wraps** (T870), as a radio's does, in place of ending
+  in “…”. The box, or the switch, stays on the first line and every line can be pressed. A label that
+  fits is drawn as before.
+  - A row of a fixed height around one does not grow with it: give it `min-h-*` if its label can
+    be long, in another language too.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
