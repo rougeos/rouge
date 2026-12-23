@@ -696,7 +696,7 @@ impl Tree {
             Some(Role::Option) => {
                 let mut around = std::iter::successors(self.nodes.get(&n.parent), |n| self.nodes.get(&n.parent));
                 let list = around.find(|n| n.props.role == Some(Role::ListBox));
-                Some(if list.is_some_and(is_popup) { Role::MenuItem } else { Role::Option })
+                Some(if list.is_some_and(|l| is_popup(l)) { Role::MenuItem } else { Role::Option })
             }
             role => role,
         }
