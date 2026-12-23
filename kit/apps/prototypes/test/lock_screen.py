@@ -179,8 +179,8 @@ def lock_move_checks(a):
     screen's field is gone. Locking: the password field is empty and has the keyboard before the
     flakes' glide ends (the owner: "It should be as soon as the UI animation is done, not the full
     animation."), the desktop is gone, and what is typed at once signs in again; locked at once,
-    while the sign-in still moves, the field has the keyboard too. Then the same over the person's
-    own wallpaper, where the desktop leaves another way."""
+    while the sign-in still moves, the field has the keyboard and is empty too. Then the same over
+    the person's own wallpaper, where the desktop leaves another way."""
     def until(pred, limit):
         # Seconds until `pred` holds, or None after `limit`.
         start = time.monotonic()
@@ -264,14 +264,24 @@ def lock_move_checks(a):
         check(f"lock-move.{name}.focus-stays", "lock-field" in focused(a), focused(a))
         kept = apart(drawn(), empty)
         check(f"lock-move.{name}.field-empty-after-the-lock", kept < 2, {"against empty, %": kept})
+        # The end of this sign-in is held (test/app/lockMove.tsx), so that the lock comes before it on
+        # a slow machine too.
+        a.inspect.act("test-hold", "press")
         took = sign_in()
         check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a)})
         if took is None:
             return
-        # Locked at once, the sign-in still moving.
+        held = lambda: (node(a, "test-hold") or {}).get("label")
+        until(lambda: held() == "Sign-In Held", 4)
+        check(f"lock-move.{name}.locked-during-the-sign-in", held() == "Sign-In Held", held())
         took = lock()
-        check(f"lock-move.{name}.field-focused-when-locked-at-once", took is not None and took < FLAKES, {"seconds": took, "focused": focused(a)})
         until(lambda: not desktop(), 4)
+        # In place: the keyboard is still there, and nothing of the password that has just signed
+        # in, not even its dots.
+        time.sleep(1.2)
+        check(f"lock-move.{name}.field-focused-when-locked-at-once", took is not None and took < FLAKES and "lock-field" in focused(a), {"seconds": took, "focused": focused(a)})
+        kept = apart(drawn(), empty)
+        check(f"lock-move.{name}.field-empty-when-locked-at-once", kept < 2, {"against empty, %": kept})
 
 
 def lock_move():
