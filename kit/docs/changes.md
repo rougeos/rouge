@@ -37,6 +37,11 @@ Each entry says what changed, and one of:
   - A picture then takes 20 to 70 ms longer than on the image, for the start of its sandbox.
   - Four helpers run at once there at most, and a read with `onFacts` is two. Any more reads wait for their turn.
 
+- **Note. A box that clips its content shows its own shadow** (T1047), as in CSS. A `<view>` with both
+  `overflow-hidden` and a `shadow-*` class drew no shadow at all.
+  - An app that worked around it, with a box for the shadow around the box that clips, can take that out.
+  - Look at a box of yours that has both: its shadow is there now. Its content has the places it had.
+  - Quick Look has the shadow it always asked for. To use it: build the native module again.
 - **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
   (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
   Default Apps and "Always open with…".
