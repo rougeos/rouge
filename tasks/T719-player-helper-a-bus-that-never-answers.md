@@ -1,11 +1,11 @@
 ---
 id: T719
 title: Player helper: a bus that never answers must not hold it
-status: queued
+status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:37Z
+updated: 2026-12-23T12:40Z
 ---
 
 ## Goal
@@ -34,3 +34,10 @@ Found while checking the artwork (T677), with a test bus that did just that. It 
   - A read made stale is repeated a few times, then spaced.
   - A read is told by the player's number, not by its owner's name alone. Today a player that loses its last name and takes one again on the same connection, while it is being read, is given the answer begun before, and is not read afresh.
   - T677 puts the reads under way in one small type with its own test (Reads, helper/src/player.rs), where the last two belong.
+- 2026-12-23T12:37Z started
+- 2026-12-23T12:37Z Started, while T793's and T613's checks wait for the build machine. Branch kit/t719-player-start, on top of T793's, whose way of trying a bus again it shares.
+- 2026-12-23T12:40Z Written and pushed on kit/t719-player-start, not compiled yet [skip ci].
+  - Each step of the start has a limit of 3 seconds and is tried again after a pause, as the power helper does; the input's end ends the process at any moment.
+  - The first line waits for one answer of each player there at the start, 2 seconds at most; a player that speaks during every read is read four times in a row, then twice a second.
+  - A read is of a player by its number, so one that comes back on its connection is read afresh.
+  - Its job follows T793's and T613's on the build machine.

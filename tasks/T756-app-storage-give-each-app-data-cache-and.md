@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:48Z
+updated: 2026-12-23T12:25Z
 parent: T682
 ---
 
@@ -53,3 +53,13 @@ Apply this to image apps and Flatpaks. Coordinate with T657 on private temporary
 - 2026-12-23T11:48Z Wrote the change to Flatpak in a scratch copy; it compiles. The coordinator's layout holds: nothing that names data, config or cache by path had to change.
   - Beyond the mounts and the two subvolumes, two things needed a line each: folders kept with --persist go in data (otherwise --persist=. would show the app's record), and the portal's shared sandbox folder is a mount too.
   - The tests are written (F12). Next: running them in a machine from the last green image, with the patched Flatpak in place of the image's.
+- 2026-12-23T12:09Z The part for installed apps is committed on base/app-folders, not pushed.
+  - Tried in a machine from the last green image, with the patched Flatpak in place of its own: the whole Flatpak suite passes, F12 (the folders) included. An app could not replace one of its folders by a link, and twenty first starts at once all worked.
+  - One fault of mine was found there and fixed: when a cache could not be made a subvolume, each start deleted it. Now nothing is touched until its replacement exists.
+  - Waiting for the coordinator's word before the first push.
+- 2026-12-23T12:12Z Coordinator: part 1 read whole at 24cdf3045 and approved: each installed app has data, cache and tmp in its folder, sees only its own folders and not its record, and a snapshot leaves cache and tmp out. It is pushed for its full run after base/player-names lands. Part 2 (apps of the image) waits for the desktop's opener
+- 2026-12-23T12:12Z The coordinator approved the part for installed apps as it stands. Two small documentation changes made, the one on renamed apps committed on the branch.
+  - Waiting for the coordinator's word that base/player-names has landed. Then: merge main, push, one full run.
+- 2026-12-23T12:23Z Coordinator: rides with part 1, asked by Kit for T625: the limit on an app's number of programs (4096) covers apps started as services too, not only those in a scope. Apps of the image have run without it until now
+- 2026-12-23T12:25Z Services have the scope's tasks limit: app-.service.d with TasksMax=4096 (commit on base/app-folders, not pushed), one line in spec 32 (2.2.1, beside the scope's), and M1 reads it.
+  - Tried on systemd 259 in a user's manager: plain, instance (app-ID@N) and @autostart names all have pids.max 4096. M1 itself has not run with it yet: the full run will show it.

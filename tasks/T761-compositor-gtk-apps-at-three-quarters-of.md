@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:16Z
+updated: 2026-12-23T12:28Z
 ---
 
 ## Goal
@@ -48,3 +48,8 @@ The second step is to know which apps are GTK (shared with T755, which needs the
 - 2026-12-23T12:16Z Waiting on the build machine: eighth of eight in its line, two jobs at a time, not moved in ten minutes.
   - What waits on it: the check's new step after its fixes, the seventeen steps beside it, the browsers, and the pictures. The first run's pictures were lost, cut out of its log because it was too long; the next run sends less.
   - Meanwhile: the README's section is on the branch, and the report is being written.
+- 2026-12-23T12:19Z The coordinator started the hosted desktop run on the branch at 8c17d511b: it judges the checks. The build machine keeps only what the runner cannot do: browsers, the unscaled control for the selection, and the pictures.
+- 2026-12-23T12:28Z The hosted desktop run on 8c17d511b is green, read whole: 3,059 checks pass, none failed, none unjudged, 186 unit tests.
+  - The new step (app_scaled) passes on both renderers at 1, 1.25, 1.5 and 2: the scale told, sizes, one for one drawing, pointer, scroll, keys, menus' places, resizing by either edge, maximized, fullscreen and back, a change of scale, an app nobody named. 19 and 21 s.
+  - A frame costs the same scaled or not: 3.64 and 3.62 ms on the software renderer, 16.12 and 16.07 ms on OpenGL on the runner's processors (four large windows).
+  - Left on the build machine: browsers, the unscaled control for the text selection, the pictures.

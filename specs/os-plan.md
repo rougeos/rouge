@@ -103,9 +103,9 @@ What the image offers for decoding a picture in confinement was T640, answered o
 
 The store's catalogue entry and icons, written when an app is published, are T669: after stage 2 of app delivery (T245).
 
-Small and next, together on one branch: a Flatpak app that gets no scope of its own does not start (T686, a gap in how our services recognize a sandboxed app), and no entry in the apps menu that starts nothing (T694).
+Landed on `main` on 2026-12-23, together: a Flatpak app that gets no scope of its own does not start (T686, a gap in how our services recognize a sandboxed app); no entry in the apps menu that starts nothing (T694); and a media player is seen under the names its package declares (T680, D408). Left of T680: Firefox, Chromium and mpv looked at on the test machine, with their artwork.
 
-Before more of the account's sign-out work (T617), because it can tell a person that no space is left while there is room: a folder that could not be made smaller once keeps the file system's "full" mark after the size came back. The fix is on its own branch, `base/full-mark`, and lands first.
+Before more of the account's sign-out work (T617), because it can tell a person that no space is left while there is room: a folder that could not be made smaller once keeps the file system's "full" mark after the size came back. The fix is on its own branch, `base/full-mark`, and lands first. Both outside readings of its first form found faults that came from taking a piece of the folder off and putting it back, so the form was changed: the folder grows by one small piece and keeps it, and a folder that refused is left alone for ten minutes.
 
 In work, one branch, `base/desktop-pin4` (T704): the desktop's work of 2026-12-23, its own packaging command in the place of our stand-in, no folder at all for the apps we make ourselves (T701: such an app is given each file by the person's act of opening it), and a temporary folder of its own for the image's own apps where that does not break a program they start (T657).
 
@@ -113,13 +113,13 @@ With the desktop pin that holds its T609: a sandboxed app is known to the compos
 
 Decided by the owner on 2026-12-23 (T682), design first: each app's folder holds `data`, `cache` and `tmp`, named to the app by the usual variables, and history and backups leave `cache` and `tmp` out (T756; the desktop's half is T757). It comes after the full mark and the desktop's pin. It is here and not later because the Files app keeps its thumbnails in memory until then, and because every app installed before it makes the move of existing data larger. After it: deleting `~/apps/<id>` removes the app, its program and permissions included (T770; decided in D32, never built; asked about by the owner on 2026-12-23). Files' list of apps (T771, Apps) needs it for its delete.
 
-Next to it, since they change the same patch of Flatpak and its tests, in this order: what an app would really get here before it is installed, in one answer from the base (T782, for the App Store); and the trash kept from sandboxed apps, with a move to it that works (decided by the owner on 2026-12-23, T723; tried in T724; its task comes from Apps).
+Next to it, since they change the same patch of Flatpak and its tests, in this order: what an app would really get here before it is installed, in one answer from the base (T782, for the App Store); and the trash kept from sandboxed apps, with a move to it that works (T783; decided by the owner on 2026-12-23, T723; tried in T724: nothing can be moved to a trash on our image today, and the account service can offer one inside a person's Home that is fast and closed to sandboxed apps).
 
-Answered, and waiting for the owner on T723: the trash. Nothing can be moved to a trash on our image today; the account service can offer one inside a person's Home that is fast, and closed to sandboxed apps if the owner wants it so (T724).
+Beside it, on a branch of its own: the one service through which the App Store sees and changes what is installed (T516's design, accepted by the coordinator on 2026-12-23; the owner's three choices on it are asked in T516). It runs for each person, and asks that person before anything is installed. In four steps: what is installed, what an app would be, and a source's catalogue (T807, in work); installing, updating and removing; the store itself as a sandboxed app, which needs T527 and the desktop's question to the person; and the clean-up after a deleted app folder with the sign-in step (T770, T515).
+
+After T617 and T807: one read-only answer from the account service about space, for Settings and Files (T803): what this account may still use, and what other people, the system and the reserve take. The partition's own figure is never shown: a signed-in person's folder holds nearly the whole disk, so it always reads full.
 
 From the owner's answers on the review of Omarchy (T607, 2026-12-23), none in the critical path: networks that want a sign-in page first, the base's half (T751); a hardware check anyone can run and crashes that explain themselves (T752); what the last sleep used and a charge limit, beside the battery's history (T379); keys that sign from inside the security chip, for dev environments, with the place for secrets (T402, Q180).
-
-Decided by the owner on 2026-12-23 (T680, D408) and built: a media player is seen under the names its package declares. It is on `base/player-names`, which holds `base/scope-and-entries` too, so that one full run covers both.
 
 Going back's second stage is on `main` since 2026-12-23 (T265, D185): versions are put in order by number where a rule needs it, so no update moves a machine to an older version under the name it follows, a version stays set aside until a later one runs, and status says what the next restart changes. Left of T265: Settings' warning (the apps' work on `rouge-update status --json`), the report (Q129) and the error signature (Q172 b).
 

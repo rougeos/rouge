@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T11:12Z
+updated: 2026-12-23T12:30Z
 ---
 
 ## Goal
@@ -191,3 +191,8 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - Type check clean, 174 Node tests pass, 21 need the native module. It merges and type-checks with the Files branch (T709).
   - Seen, not of this task: early-close.test.mjs under StrictMode (T569) fails at times on a loaded machine; told to the coordinator.
   - Not run on this head: anything native. The full run is the coordinator's to start.
+- 2026-12-23T12:30Z The full run 51318282845 is green: 26 jobs, none failed.
+  - The joined list and table selection (T763 with this task) was read: Space and type-select are whole, and T763's memory of the app's selection replaces the one written here.
+  - On the joined code 270 Node tests pass and the type check is clean.
+  - A fault found: with an app that answers late, a quick Down and Up leaves the app on the wrong row, and the next Down does nothing.
+  - Reported to the coordinator and to T763's agent, with a suggested fix; nothing changed yet.

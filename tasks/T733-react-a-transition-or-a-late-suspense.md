@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:07Z
+updated: 2026-12-23T12:47Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ Nothing in the framework or in our apps uses either today. Both are ordinary Rea
 - 2026-12-23T11:07Z checked: Every function this version of React's reconciler may call on a renderer is either defined by ours or named in a test as one that cannot be reached, so that the next React version shows a missing one at once
 - 2026-12-23T11:07Z checked: changes.md says it
 - 2026-12-23T11:07Z Pushed with T731 on kit/t731-chance-failures, head f92ac7dc, main merged in. The type check and the React package's whole suite pass (75 of 75). Each new test passed 200 of 200 under load.
+- 2026-12-23T12:47Z Waiting on the joint run 1223r, which holds this branch (f3407fec9). Nothing is left to do here before its result.

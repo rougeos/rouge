@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T12:02Z
+updated: 2026-12-23T12:49Z
 ---
 
 ## Goal
@@ -65,3 +65,34 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
 - 2026-12-23T10:52Z Started root-only Varlink + rouge-peer rewrite on mac/t477-biometrics-varlink (synced with main 253cc2fef) following approved hardware/apple/docs/biometrics-varlink-design.md (#4414).
 - 2026-12-23T12:02Z Completed root-only Varlink + rouge-peer rewrite on mac/t477-biometrics-varlink (commit ea629cd14, SSH-signed, local only; 23 files, +3721/-10596, net -6875 lines).
   - Verified in rouge-base: 16/16 --no-default-features (debug & release), 25/25 --features mock (debug & release, incl. 9 varlink_e2e tests), clippy 0 warnings on both feature sets, 454K stripped release binary with zero mock/legacy strings, systemd-run seccomp test under exact unit SystemCallFilter (9/9 PASS; ~@ipc negative control blocked pipe2), udevadm verify PASS, service-check users PASS.
+- 2026-12-23T12:04Z Coordinator reviewed mac/t477-biometrics-varlink (ea629cd14 + design doc continues:true alignment) and submitted to os-coordinator for review and repeated outside correctness/security readings:
+  - Net -6,875 lines (deleted dbus.rs, auth.rs, biometrics.rs, daemon.rs, dbus_e2e.rs, alloc_bound.rs, D-Bus policy/activation); zero edits to os/peer or os/tools/*.
+  - Verified 16/16 (--no-default-features) and 25/25 (--features mock) debug & release tests, clippy 0 warnings, stripped 454K ELF with forbidden-string guard, systemd-run seccomp positive/negative controls, udevadm verify, and service-check users.
+- 2026-12-23T12:06Z OS coordinator: the rewrite (691542a06) read whole. Its shape is the approved one: root only, one request a connection, one place that decides how a capture ends.
+  - To fix before the outside readings: an enrolment cancelled at its very end left the new finger enrolled while the answer said cancelled
+  - And: a caller must get 'no sensor' within a second or two on a machine where the device never appears, and not wait
+  - Five small ones: whose finger it is goes by the number in its label only, a handler cancels only its own capture, the cached state is dropped after every capture, one error name, and a fallback for older kernels that we do not ship
+  - T600's fixes come first
+- 2026-12-23T12:08Z os-coordinator reviewed 691542a06 (#5497) and approved the shape with 7 concrete fixes before outside readings:
+  - 1. Delete any leftover enrolled print carrying the current enrollment's random tag when Enroll ends as anything other than committed 'completed' (log uid + status=leftover if delete fails).
+  - 2. Drop Requires/After on dev-sep-bio.device so missing sensor never hangs 90s; when /dev/sep-bio is absent at start, answer NoSensor promptly (after Kind::Root check) and exit 0 so the next call re-activates fresh with DeviceAllow; prove via systemd-run test.
+  - 3. Drop resolve_passwd_uid (no uid in label => unowned).
+  - 4. Scope request_cancel to the caller's own capture via Arc::ptr_eq on cancel_flag.
+  - 5. Drop cached_status unconditionally after every capture (including matched and no_match).
+  - 6. Map unsupported per-account verification to Internal (with a log line), reserving NotAllowed strictly for non-root callers.
+  - 7. Confirmed in pinned 7.4.0-rouge-apple sbio.rs:7006 that /dev/sep-bio answers IOC_LOCKOUT_STATE directly; remove /dev/sep-bio-rearm fallback, DeviceAllow, After, and udev group access completely.
+  - Dispatched all 7 fixes to T477 engineer on mac/t477-biometrics-varlink.
+- 2026-12-23T12:22Z Applied all 7 os-coordinator (#5497) pre-reading fixes on mac/t477-biometrics-varlink (commit 80f7d6e4c, SSH-signed, local only; 10 files, +680/-114).
+  - Verified in rouge-base: 19/19 --no-default-features (debug & release), 33/33 --features mock (debug & release, incl. 14 varlink_e2e), clippy 0 warnings, 454K stripped release binary with zero mock/legacy/sep-bio-rearm strings, systemd-run seccomp test 14/14 PASS (~@ipc negative control blocked pipe2), live no-sensor systemd-run proof under exact unit hardening PASS (NoSensor reply, exit 0, 211.2 ms), udevadm verify PASS, service-check users PASS.
+- 2026-12-23T12:26Z Coordinator: 80f7d6e4c read whole against 691542a06: all seven points are done. Two of mine are added:
+  - With no sensor, each call starts and ends the service; five calls in ten seconds would make systemd give the socket up until a restart, also when the sensor appears later. It should stay a few seconds and answer
+  - When a cancelled enrolment's finger could not be deleted, the answer still says only 'cancelled'. The caller must be told
+  - Both outside readers have this version now; the Mac coordinator gets one list
+- 2026-12-23T12:33Z Coordinator: both outside readings of the shortened service are done, checked against the code and joined into one list of eleven points for the Mac coordinator, with more code to remove.
+  - Nothing uses the service yet. After the change I read the difference, and it goes on to its build
+- 2026-12-23T12:35Z os-coordinator sent final combined review list from both outside readings on 80f7d6e4c (#5753; ABI sizes/offsets/ioctls, request parser, and logs all agreed; no third outside reading):
+  - 11 must-change items (post-poll sleep/deadline check before STATE_DONE emit; don't drop device fd before worker cancel & retry EINTR on cancel; report leftover status to caller if cleanup fails; remove cached_status; serialize ListEnrolled/Delete/DeleteAll on capture slot; wait for all active handlers up to 8s on stop with TimeoutStopSec > 8s; don't start sensor if cancelled while waiting; MATCH_NO_MATCH with nonzero status -> failed; refuse uid 0 everywhere + strict byte-level FP1 digit parsing; device_node_present treats only ENOENT as NoSensor; no-sensor loop stays up 10s idle or exits 0 immediately when /dev/sep-bio appears).
+  - Small cleanups (no progress queue without more / keep newest only; preserve errno in signal handler; fail if sig-watch spawn fails; SLOTS_PER_UID == SLOTS_TOTAL) + dead ABI/field removal + optional single-call verify/enroll.
+  - Dispatched to T477 engineer (serialized behind T600 on build/locks/heavy).
+- 2026-12-23T12:49Z Closed all 11 final outside-reading + os-coordinator findings (#5753, #5768) plus cleanups/removals on mac/t477-biometrics-varlink (commit 6e9f37b2e, SSH-signed, local only; 9 files, +2005/-2091, net -86 lines).
+  - Verified in rouge-base: 15/15 --no-default-features (debug & release), 27/27 --features mock (debug & release, incl. 12 varlink_e2e), clippy 0 warnings, 454K stripped release binary with zero forbidden strings, systemd-run seccomp test 12/12 PASS (~@ipc negative control blocked pipe2), live no-sensor stay-alive systemd-run proof PASS (2 calls -> NoSensor, SIGTERM -> exit 0, 3.0 ms), udevadm verify PASS, service-check users PASS.

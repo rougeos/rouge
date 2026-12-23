@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:14Z
+updated: 2026-12-23T12:40Z
 ---
 
 ## Goal
@@ -25,3 +25,10 @@ Two smaller limits in the same place, for the battery: the power helper waits wi
 ## Log
 
 - 2026-12-23T12:14Z started
+- 2026-12-23T12:22Z The late helper is fixed in the package, and the power helper's part is written; its checks run on the build machine now (branch kit/t793-late-helper, 54253417a).
+  - A helper that was told to end is no longer heard: neither its lines nor its end.
+  - Three new tests fail on the code of before: two helpers whose ends cross, ten quick returns, and a watcher that comes back as it hears the end.
+  - The power helper tries a missing or silent bus again after 1 s, doubled to 60, as the sound helper does.
+  - A battery the service does not speak of is unknown.
+- 2026-12-23T12:31Z The checks of 54253417a wait in the build machine's line since 12:22Z: place 5 of 9 now, two jobs at a time. Work goes on with T613 meanwhile.
+- 2026-12-23T12:40Z Still waiting for the build machine: in its line since 12:22Z, now second of eight. Nothing else is left before the report.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:10Z
+updated: 2026-12-23T12:47Z
 ---
 
 ## Goal
@@ -57,3 +57,10 @@ It holds up the desktop's pin in the image (T704): the bar there is a first fram
   - 5 of 8 closes with the patch; none of 40 others (the pin without the patch in every painter setting, opaque windows, the GPU asked for by name).
   - The patch must not be carried until this is explained and fixed. A job that catches the crash's backtrace is in the build machine's line.
   - Not from the patch: the window's shadow comes one picture after the window, about 21 ms later, with and without it. Our shape is told after the first drawn frame and applies with the next one.
+- 2026-12-23T12:47Z The crash is ours, in the framework's backend, and a fix holds. The renderer's patch only brings it out.
+  - shape.rs and material.rs ask the window's surface whether it is still alive. The renderer makes that surface with a Wayland library of its own, so the answer is always yes. When the app empties the tree of a window that has just closed, material.rs still sends a request on the freed surface.
+  - The fix: requests go only to the window that is open now, by the renderer's own answer and a count of the windows opened.
+  - A see-through window closed once in a kept app, on the CPU painter: 14 of 24 processes died without the fix, 0 of 24 with it.
+  - With the fix and the patch, twelve parts under our compositor pass (287 checks, lifetime and see-through-start among them).
+  - Not settled: one process of the build without the patch and without the fix also died, as it opened its window again. So main may have the fault too, rarely. A run with a backtrace and more rounds is in the line.
+  - The first form of the new check (a window closed and opened again in one process) did not catch the fault: it opened again too soon. Changed, to be shown failing in the same run.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:41Z
+updated: 2026-12-23T12:47Z
 ---
 
 ## Goal
@@ -18,11 +18,11 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 
 ## Done when
 
-- [ ] The call takes an open file, a size in display pixels, fit or fill, and a page; it can be canceled; it gives a DecodedImage with the original size, the number of pages and the kind, or one of the helper's error words
-- [ ] What the helper sends is checked before it is believed: one short line, whole sizes no larger than asked, exactly that many bytes
+- [x] The call takes an open file, a size in display pixels, fit or fill, and a page; it can be canceled; it gives a DecodedImage with the original size, the number of pages and the kind, or one of the helper's error words
+- [x] What the helper sends is checked before it is believed: one short line, whole sizes no larger than asked, exactly that many bytes
 - [ ] A picture being looked at does not wait behind thumbnails; canceled helpers do not pile up while an arrow key is held (measured)
 - [ ] An app in a sandbox of its own: how it reaches the helper is settled with the OS coordinator, or written as a limit
-- [ ] On main, with its entry in changes.md; the apps coordinator told
+- [x] On main, with its entry in changes.md; the apps coordinator told
 
 ## Log
 
@@ -122,3 +122,7 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
   - 41 of 41 pass on the Mac, three times. Not yet run on Linux at this commit.
   - The script for the base's image tests ran on Linux (arm64) at the commit before, with a stand-in helper: 15 of 15 lines pass, and it fails when there is no helper.
   - Still open: the real helper.
+- 2026-12-23T12:47Z On main as a2f6ffe69, read green on arm64 and x86_64 (41 tests of the package pass on main). Left: the run against the base's real helper, which the OS coordinator makes on the test PC, and the measure of held arrow keys with it.
+- 2026-12-23T12:47Z checked: The call takes an open file, a size in display pixels, fit or fill, and a page; it can be canceled; it gives a DecodedImage with the original size, the number of pages and the kind, or one of the helper's error words
+- 2026-12-23T12:47Z checked: What the helper sends is checked before it is believed: one short line, whole sizes no larger than asked, exactly that many bytes
+- 2026-12-23T12:47Z checked: On main, with its entry in changes.md; the apps coordinator told

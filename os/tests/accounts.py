@@ -1836,12 +1836,17 @@ def part_fp():
                 and not any(x in wild.get("portal_listed", [""])[0] for x in refused)
                 and any(x in wild.get("portal_unlisted", [""])[0] for x in refused))
     image = kv_lines((ce.get("image_list") or {}).get("out", ""))
-    image_ok = (image.get("own_own_mpris", [""])[0].startswith("(uint32 1,)")
-                and not image.get("own_other_mpris", ["(uint32 1,)"])[0].startswith("(uint32 1,)"))
+    every = kv_lines((ce.get("image_every_player") or {}).get("out", ""))
+    owned = lambda said, key: said.get(key, [""])[0].startswith("(uint32 1,)")
+    denied = lambda said, key: any(x in said.get(key, [""])[0] for x in refused)
+    image_ok = (all(owned(image, k) for k in ("own_own_mpris", "own_declared_mpris", "own_declared_many_mpris"))
+                and denied(image, "own_undeclared_mpris")
+                and owned(every, "own_own_mpris")
+                and all(denied(every, k) for k in ("own_declared_mpris", "own_declared_many_mpris", "own_undeclared_mpris")))
     r1 = ce.get("review1") or {}
     want_r1 = ["own_portal_id", "portal_any_documents", "portal_service_any", "no_dri_kept", "dri_conditions", "user_dirs",
                "fifo", "portal_interface_name", "metadata_name", "portal_other_path",
-               "request_close_session_path"]
+               "request_close_session_path", "never_dirs", "never_open_any"]
     review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
     review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
     gperm = (ce.get("greedy_permissions") or [1, ""])[1]
@@ -1862,14 +1867,47 @@ def part_fp():
            "names does not own it; portal OPEN-ANY does not open other portal services and portal-service OPEN-ANY is "
            "refused; an explicit no to dri and dri's own conditions are kept; user-dirs names, a FIFO and a portal line "
            "that is no interface name are refused (the FIFO at once); flatpak info "
-           "takes the id from the ref; Request.Close only on request objects. Under the TEST list itself an app keeps "
-           "its own MPRIS name and does not get another's. "
+           "takes the id from the ref; Request.Close only on request objects. The folders other apps keep under "
+           "xdg-run/app, and the paths that lead there, are refused in the ceiling and in a grant file, and a "
+           "ceiling open for every folder does not give them. Under the TEST list itself an app keeps "
+           "its own MPRIS name and owns the player names its package declares, one by one or a family of them (name.*), "
+           "and no other; an app that asks for every player's name gets none by it (D408). "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
            "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
            f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F11: an app without a scope of its own does not start (patch 0004).
+    sc = r.get("scope", {})
+
+    def in_scope(key, app, extra=""):
+        s = sc.get(key) or {}
+        return (s.get("rc") == 0 and "started" in s.get("out", "") and extra in s["out"]
+                and re.search(rf"^cgroup=0::\S*/app-flatpak-{re.escape(app)}-\d+\.scope$", s["out"], re.M) is not None)
+
+    def no_start(key, app, why):
+        s = sc.get(key) or {}
+        out = s.get("out", "")
+        return (s.get("rc") not in (0, None) and "started\n" not in out + "\n" and why in out
+                and f"{app} is not started, because it got no scope of its own" in out)
+    app, runtime = "org.rouge.Test", "org.rouge.Test.Platform"
+    starts = {"normal": in_scope("normal", app), "runtime": in_scope("runtime", runtime),
+              "granted": in_scope("granted", app, "granted=yes")}
+    stops = {"hidden": no_start("hidden", app, "No systemd user session available"),
+             "hidden_runtime": no_start("hidden_runtime", runtime, "No systemd user session available"),
+             "job_fails": no_start("job_fails", app, "asked for app-flatpak-")}
+    portal = {k: v.get("seen") == v.get("asked") and v.get("outside") == [] for k, v in (sc.get("portal") or {}).items()}
+    scope_ok = (all(starts.values()) and all(stops.values()) and len(portal) == 4 and all(portal.values())
+                and (sc.get("limit_off") or [1, ""])[1] == "max")
+    record("F11", "An app that gets no scope of its own does not start",
+           "with the user's service manager's private socket hidden, an app and a runtime started by itself do not "
+           "start, and the line says why; nor does an app whose scope's job fails after the manager has answered (no "
+           "more control groups allowed below it: seen by the process's own control group). In a scope named after "
+           "them, read from the control group: a normal start, a runtime by itself, a start with a grant file, and "
+           "sub-sandboxes asked of the Flatpak portal with flags 1, 4 and 12, and twenty of them at once",
+           scope_ok, f"start {starts}; do not start {stops}; portal {portal}\n" + json.dumps(sc, indent=1)[:9000])
 
     # F6: the account service's repair of config/flatpak.
     rp = r.get("repair", {})

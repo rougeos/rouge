@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:29Z
+updated: 2026-12-23T12:13Z
 ---
 
 ## Goal
@@ -60,3 +60,4 @@ I recommend a): these players work at once, and showing the real app takes away 
   - An app that asks for every player's name at once gets none by it (2 of Flathub's 4,224 apps ask): owning a name also lets it read and control whoever holds it.
   - The desktop's part: show the app from the process behind the name
 - 2026-12-23T11:29Z checked: The owner has ruled on which player names an app may use
+- 2026-12-23T12:13Z checked: The owner has ruled on which player names an app may use

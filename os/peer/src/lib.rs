@@ -55,10 +55,13 @@
 //! - Anything about root: root can be anywhere and claim anything.
 //! - A process that `flatpak-spawn --host` started outside its sandbox runs
 //!   as the user's own, and is one.
-//! - **An app's id is known only from its scope's name**, which Flatpak
-//!   gives it through the user's service manager. A sandbox that got no
-//!   scope (T213) is refused: its mounts say sandbox and its control group
-//!   does not. So is `flatpak build`, which makes no scope.
+//! - **An app's id is known only from its scope's name.** Flatpak puts an
+//!   app in its scope through the user's service manager. Our Flatpak does
+//!   not start an app that got none (T686; upstream's runs it in the control
+//!   group of whoever started it, seen on 2026-12-19, T213). A sandbox
+//!   without a scope is refused, whoever made it: its mounts say sandbox and
+//!   its control group does not. That is `flatpak build`, or a Flatpak the
+//!   person brought themselves.
 //! - A person's rootless container into which a service's socket is shared
 //!   runs as that person (its user namespace maps them to themselves) and
 //!   is [`Sandbox::None`]; a process of a subordinate ID is refused (no slice

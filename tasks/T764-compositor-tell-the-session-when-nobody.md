@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:05Z
+updated: 2026-12-23T12:46Z
 waiting: the owner
 ---
 
@@ -34,8 +34,8 @@ Lean: 1
 ## Done when
 
 - [ ] The session's programs are told after the time they ask for, and again at the first input; input from every device counts
-- [ ] A program that keeps the screen awake is respected, and what may do so is written down
-- [ ] Not offered to apps; a check for it (T609's table)
+- [x] A program that keeps the screen awake is respected, and what may do so is written down
+- [x] Not offered to apps; a check for it (T609's table)
 - [ ] Checks, the README, a run read, both outside readers, landed; the OS coordinator told of the new global
 
 ## Log
@@ -74,3 +74,28 @@ Lean: 1
 - 2026-12-23T11:53Z Pushed 36c82bf30: the README, the upstream list's row, T586's owed line, and a fix found by reading (a lid's event was read through the wrong type and would not have built). The build machine's line has seven jobs; mine is 20261223-115340-6b10, last in it. The outside readers' prompt is ready (87 KB, masked) and is sent once the job has passed.
 - 2026-12-23T12:05Z The first job (20261223-115340-6b10) says passed and is not: the build stopped on one borrow error in src/idle.rs, and the older steps ran on a binary an earlier build had left. None of it counts.
   - Fixed in a7d9ba2f3. The job now removes the old binary, stops when the build fails, and ends with a failure if any step fails or a break made on purpose is not caught. It runs as 20261223-120536-47dc.
+- 2026-12-23T12:31Z The build machine's job 20261223-120536-47dc, at a7d9ba2f3, read whole: build, lint and 186 unit tests pass (8 are this task's); nobody_there passes with pixman and OpenGL ES, and with both at 2 processors; sandboxed and seven older steps pass with both renderers.
+  - Three breaks made on purpose were each caught: a surface that is not seen keeping awake (5 lines fail), a keep-awake that starts taken for the person (4), the notices offered to everyone (4).
+  - The second break was not quite the one meant: it sent no resumed event, so the line that says a film tells nobody that someone is back has not been seen to fail yet. The right break is in the job after the readings.
+  - Head now 89f13906e (the step's measured time only). Not checked: a real device's events, a real lid, a real sleep, a hosted run.
+- 2026-12-23T12:31Z checked: A program that keeps the screen awake is respected, and what may do so is written down
+- 2026-12-23T12:31Z checked: Not offered to apps; a check for it (T609's table)
+- 2026-12-23T12:44Z Both outside readers have answered (15 findings, several the same). Judged against the code; the fixes are pushed and being built.
+  - Taken:
+  - The session's return from another console counted as the person (both, high). A service can bring a console back with nobody there, at a wake for one. It no longer counts: the first event of a device does.
+  - 'At most one wake-up in the shortest time asked for' was false: with a key every 600 ms and 1 s asked for, a model of the rule wakes 99 times a minute. Each input now moves the one timer, so typing wakes nothing.
+  - Whether a surface was shown could be read between two frames, when a surface hidden and shown again still has its old answer. It is now read right after a frame pass, and at the session's pause, only.
+  - A laptop folded into a tablet no longer counts, since that switch is told again whenever its device appears. Folding it back does.
+  - The least time of 100 ms is gone: 0 is told at once, and once after each input.
+  - Not taken, with why:
+  - The timer lost when it cannot be set: in the pinned library setting one cannot fail (read in its source, its checksum the lock file's). The code now keeps one timer all the same.
+  - An input read before a timer that is overdue: that is the library's order and the better one, since the person is back. It has a check now.
+  - The whole time again after a film ends: meant, and in the README.
+  - A cap on requests: only our own pieces can ask. To be looked at again if apps ever may.
+  - Refused test requests counting as input: the check's own interface only.
+- 2026-12-23T12:45Z A correction to the entry before: the fixes are pushed (264c26b05) but not being built. The build machine refused the job, 14 GB of disk free where a run needs 15, twice. As its guide says, the workflow does it instead.
+  - Two more from the coordinator's reading (message 5842): the old timer now stays until the new one stands, and the README says why the whole time starts again after a film (it would darken the screen at once on whoever watched it).
+  - Still owed on the build machine, since the workflow cannot do it: the breaks made on purpose, now four, with the right one for a film that starts with nobody there and a new one for the timer. No headless check can cover the session's return from another console; that fix is by reading only.
+- 2026-12-23T12:46Z Two hosted runs of 264c26b05 were started by the coordinator: desktop 51335583236 and kit 51335577549 (with x86_64). T764 lands only after the four breaks have been seen to fail (message 5854); the coordinator is making room on the build machine.
+  - The condition on the missing cap is written beside the rule in src/globals.rs (03c142b27, a comment only), not pushed until the runs have ended.
+- 2026-12-23T12:46Z The build machine has room again: job 20261223-124607-6061 is started on 264c26b05, the same commit as the hosted runs, with the whole check and the four breaks.

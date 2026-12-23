@@ -5,7 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:53Z
+updated: 2026-12-23T12:42Z
+blocked: The reviewed 7fee972a2 branch is with Kit for both Linux checks. Waiting on T711 and Kit’s picture interfaces.
 parent: T650
 ---
 
@@ -41,3 +42,8 @@ Use generated content with the combined Kit reader. Keep the live design samples
 - 2026-12-23T11:50Z Reproduced both review cases on 8f8b018bb. A mounted hook opened the same filename in dialog B before it received any row report, reusing keys from the retired dialog. A resize from 32 to 48 pixels followed by noRoom left the previous picture in the rendered row. Adding focused tests for both.
 - 2026-12-23T11:53Z Local signed 7fee972a2 fixes both review cases. A new dialog waits for its own visible rows, even when a delayed report from the last dialog arrives. The first child report still works before the controller commits. Changing width or height clears the old row picture immediately even when the new request returns noRoom.
   - All three added cases failed on 8f8b018bb and passed on this change. Seven controller cases passed eight consecutive runs. Typecheck and the Kit picture hook probe passed, with no extra foreground open after a thumbnail or scroll and all handles closed. The broader Mac check passed 59 with three skipped. No new Linux queue request or visual verification.
+- 2026-12-23T12:06Z Reviewed the fix in 7fee972a2. The dialog owns its visible keys and the render checks the active picture settings before returning an image. Read three failing cases before the fix and three passes after it. The focused run passed 59 with three skips.
+- 2026-12-23T12:06Z blocked: Needs both Linux checks with T711 and the Kit picture interfaces before landing.
+- 2026-12-23T12:25Z blocked: The reviewed 7fee972a2 branch is with Kit for both Linux checks. Waiting on T711 and Kit’s picture interfaces.
+- 2026-12-23T12:39Z Kit included 7fee972a2 in 51329096242 at 03dfe1068. Confirmed the Files source matches. Only T632 packaging, documentation and the reopen test differ. T789 joins the next workflow. Check by 12:57 UTC.
+- 2026-12-23T12:42Z Read the 03dfe1068 arm64 job. Files passed 134 cases with one skip. The x86_64 build was still in progress at 12:40 UTC.
