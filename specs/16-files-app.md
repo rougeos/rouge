@@ -21,6 +21,10 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 - Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
 - Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
 
+## Renaming without overwriting
+
+[Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.
+
 ## Next interactions under review
 
 T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. The interaction and implementation are still under review.
@@ -56,7 +60,6 @@ The app can take a specific key to restore a window. The current launcher suppli
 
 - **Thumbnail storage (T636, Q506).** Should thumbnails survive sign-out? If they do, should Files and Quick Look reuse the same cache? [D168](../decisions/D168-quick-look-and-preview.md) covers sharing the renderer. Sharing stored images is a separate choice.
 - **Folder views (T637, Q507).** A saved window can restore its sort direction. Should visiting the same folder in a different window use a preference saved in Files, metadata on the folder or the window's own setting?
-- **Safe rename (T638, Q508).** Should Kit expose an atomic operation that refuses to replace an existing name, should Files supply it privately, or should renaming wait?
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.

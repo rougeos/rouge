@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:12Z
+updated: 2026-12-23T06:13Z
 parent: T117
 ---
 
@@ -30,3 +30,5 @@ The design preview must work with sample items only. The actual operations are a
   - Kit Table accepts text in a cell and has no editor. The first round uses Kit’s name dialog with the existing table and selection reveal.
 - 2026-12-23T06:11Z The offscreen snapshot needs a native rebuild because the cached module predates the current pin. Started it in the isolated worktree while preparing the interaction.
 - 2026-12-23T06:12Z Kit T639 covers initial text selection for a filename. The design can proceed with the existing input while Kit reviews that case.
+- 2026-12-23T06:13Z The interactive sample is wired to Files commands, selection and folder history. The draft checks names against all siblings, even under search.
+  - Kit typecheck passed. No real directory action is connected.

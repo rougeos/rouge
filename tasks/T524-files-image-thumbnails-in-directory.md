@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T06:11Z
+updated: 2026-12-23T06:13Z
 parent: T117
 ---
 
@@ -30,3 +30,5 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T06:10Z assigned: apps coordinator
 - 2026-12-23T06:10Z Checking the table and shared decoder requirements with Kit and OS. D168 calls for the same rendering as Preview and Quick Look. Persistent storage needs a separate owner choice.
 - 2026-12-23T06:11Z T636 asks the owner about shared, private or memory-only caching. Work on the first listing and the preview can proceed without writing thumbnails to disk.
+- 2026-12-23T06:13Z The image ships image loaders. OS T640 checks whether they run in confinement inside an app. Its standalone thumbnail command expects the caller to confine it.
+  - Use sample data for the design until the decoder path is verified. No thumbnails are being written to disk.

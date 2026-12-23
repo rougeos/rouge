@@ -5,9 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:11Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T06:13Z
 parent: T635
 ---
 
@@ -31,11 +29,21 @@ A Files-only helper keeps Kit smaller, but needs its own packaging and may dupli
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T06:12Z option 1: Add a small reusable operation to Kit
+
 ## Done when
 
-- [ ] Record where to expose the native operation, confirm the delivery path and assign the implementation.
+- [x] Record where to expose the native operation, confirm the delivery path and assign the implementation.
 
 ## Log
 
 - 2026-12-23T06:11Z started
 - 2026-12-23T06:11Z asked: Where should we put the native operation that lets Files rename an item without overwriting another one? I recommend a small Kit filesystem API. It could serve Files and future save dialogs, runs inside the app’s existing permissions, and adds no background service. A Files-only helper keeps Kit smaller, but needs its own packaging and may duplicate the operation later. New Folder can proceed independently. (1: Add a small reusable operation to Kit; 2: Keep the native operation in Files; 3: Ship New Folder first and defer rename)
+- 2026-12-23T06:12Z answered: option 1 (Add a small reusable operation to Kit)
+- 2026-12-23T06:13Z The owner, 2026-12-23 UTC
+  - “Add a small reusable operation to Kit”
+  - OS verified atomic no-replace renames relative to an open directory on the lab image. File and folder conflicts left the target untouched and byte names worked.
+  - Kit T641 owns the reusable operation. Files T635 consumes it. No new OS service is needed.
+- 2026-12-23T06:13Z checked: Record where to expose the native operation, confirm the delivery path and assign the implementation.

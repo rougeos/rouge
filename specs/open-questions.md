@@ -122,7 +122,6 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q504 | Should Settings offer a searchable list of default apps by file type alongside common choices, or leave those choices to Files? | owner | Default Apps in Settings and Files (T572) | The Settings prototype has Web Browser, Mail and PDF Documents. Kit’s T558 proposal will cover the shared behavior. See the [Apps plan](apps-plan.md). |
 | Q506 | Should Files and Quick Look share a persistent thumbnail cache, should Files keep its own, or should previews stay in memory? | owner | [Files](16-files-app.md) and Quick Look (T636) | Shared rendering is decided in D168. The proposed cache exclusion is in [Backup](20-backup.md). |
 | Q507 | Should folder views be saved in the Files database, in metadata on the folder or only with the window? | owner | [Files](16-files-app.md) (T637) | Window restoration under D501 remains separate. |
-| Q508 | Where should the operation for renaming an item without replacing a conflicting entry live? | owner | [Files](16-files-app.md) and Kit (T638) | The JavaScript rename call can overwrite an existing item. Folder creation can proceed independently. |
 
 ## Resolved without a decision
 
@@ -416,3 +415,4 @@ Questions that were answered by a finding, not by a choice.
 | D502 | [Terminal](../decisions/D502-terminal-and-development-images.md) joins the first-party apps. A host shell is available only in development images. The product's Terminal belongs to the developer experience and targets sandboxes. Engine and multiplexing choices remain open (Q150). Refines D92 and D152. | 2026-12-22 | Owner |
 | D503 | [Shared protocol adapters](../decisions/D503-offline-protocol-adapters.md) ship as signed Flatpaks with an offline copy in the image. Refines D500 and resolves Q500 (T405). | 2026-12-22 | Owner |
 | D504 | [Files returns a refusal to the requesting app](../decisions/D504-files-refused-folder-requests.md) for a folder outside Home. Resolves Q505 (T594). Folder visibility remains open in Q31. | 2026-12-23 | Owner |
+| D505 | [Kit provides atomic rename without overwriting](../decisions/D505-rename-without-overwriting.md) for Files and other callers. Resolves Q508 (T638). | 2026-12-23 | Owner |

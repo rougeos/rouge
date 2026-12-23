@@ -5,7 +5,8 @@ status: in-progress
 owner: Files operations agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:12Z
+updated: 2026-12-23T06:14Z
+blocked: Waiting for Kit T641 to provide atomic no-replace rename under the owner’s T638 choice.
 parent: T117
 ---
 
@@ -19,7 +20,7 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
 
 ## Done when
 
-- [ ] Create a folder under the current directory. Reject invalid names, missing parents and link traversal. Preserve existing entries on conflicts.
+- [x] Create a folder under the current directory. Reject invalid names, missing parents and link traversal. Preserve existing entries on conflicts.
 - [ ] Rename a single item without replacement, including when another writer claims the target. Show a safe failure if this cannot be guaranteed.
 - [ ] Verify on Linux that successful changes reach the folder cache promptly and errors preserve the previous view. Report required Kit or OS support.
 
@@ -33,3 +34,10 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
   - Linux fixtures will run on a private memory filesystem mounted only at the test worktree’s build directory to preserve raw filenames.
 - 2026-12-23T06:12Z Added createFolder to FolderCache. It rejects stale listings and invalid typed names, verifies the open parent against the listed device and inode, then calls mkdir once and requests a fresh listing.
   - Sent the contract to T634. T638 holds the separate native rename choice.
+- 2026-12-23T06:13Z First Linux arm64 run passed all 21 folder-cache checks. The byte-name test saw its new row before createFolder resolved with watches disabled.
+  - The collision check preserved the competing file created immediately before mkdir. Missing, relinked and replaced parents retained the original snapshot. Files type-check passed.
+- 2026-12-23T06:14Z checked: Create a folder under the current directory. Reject invalid names, missing parents and link traversal. Preserve existing entries on conflicts.
+- 2026-12-23T06:14Z Committed the independent New Folder backend and tests locally as ae0ad854e on kit/t635-files-operations. No UI or launch changes.
+  - Final checks passed on Linux arm64 (21 tests), macOS (18 tests, 3 Linux-only skips), Files TypeScript and git diff --check.
+  - T638 chose a reusable Kit operation. Cache verification for rename remains open until T641 provides it.
+- 2026-12-23T06:14Z blocked: Waiting for Kit T641 to provide atomic no-replace rename under the owner’s T638 choice.

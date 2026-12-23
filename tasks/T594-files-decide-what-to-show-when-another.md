@@ -1,11 +1,11 @@
 ---
 id: T594
 title: Files — Decide what to show when another app requests a folder outside Home
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:09Z
+updated: 2026-12-23T06:13Z
 parent: T117
 ---
 
@@ -55,3 +55,10 @@ Lean: 1
 - 2026-12-23T06:06Z Requested the Kit launch check in T630 and the matching OS image check in T631. Files adopts the declaration in T632. The current image still declines silently.
 - 2026-12-23T06:09Z Kit and OS confirmed the split. Kit will provide the scope check and name the error. Files will declare the scope, and OS will check the caller result directly if the desktop tool hides it.
 - 2026-12-23T06:09Z checked: Agree with Kit and OS on how the caller and Files should behave and assign any needed changes.
+- 2026-12-23T06:13Z done
+
+## Result
+
+The owner chose a refusal that the requesting app can explain. Recorded in D504 on main in 05b79d34c.
+
+Kit T630 will return NotInHome, Files T632 will declare its scope and OS T631 will check the installed result. The current image still declines silently.
