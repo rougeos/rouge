@@ -549,8 +549,8 @@ nothing.
   purpose (T557; confirmed by the apps coordinator, 2026-12-23): a path in Home with a `..` in it, a
   folder reached through a link in Home, and an open of more than one folder. The way back is a reply that waits for the app's handler, bounded in time, with the window
   brought forward only once the handler has taken the launch. It needs a
-  reply that the bus thread can send later, and whether `rune-dbus` allows that has not been
-  read. It is its own task, not part of this one.
+  reply that is sent later, which there is since T584. For an ordinary open it is not built;
+  [show-in-files.md](show-in-files.md) proposes it for a request of its own (T1041).
 - **Defaults by kind of file:** which app opens a kind by default, and how the person changes it.
   That is a separate design with the apps coordinator (Files, Settings) and the base system's
   coordinator (what a sandboxed app may ask to have opened). Not built here.

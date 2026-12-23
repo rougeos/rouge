@@ -26,19 +26,25 @@ export interface WindowActions {
 // One value for the process's JavaScript thread, whichever copy of this module sets it (as
 // closing.ts has its handlers).
 const kept = (): { work: UnfinishedWork | undefined } => ((globalThis as any).__kitUnfinished ??= { work: undefined });
-const send = (request: object) => void loadHost().request(JSON.stringify(request));
+const send = (request: object): string => loadHost().request(JSON.stringify(request));
 
 /**
  * Says what the app is doing that a quit would cut short, all of it in one value, or `undefined` when
  * there is nothing any more. The last call wins. While it is set, a quit the person asks for calls
  * `onQuitRequest` and the app goes on; so does the close of the last window of an app that ends with
  * its window. A signal does not ask: the app stops safely at once (`onClosing`, `ended`).
+ *
+ * Returns whether the app may start that work: `false` once the app is quitting, which it may not
+ * have been told yet. Then nothing is kept, and the app starts nothing. Call it before each piece of
+ * work, the same summary too. With `undefined` it is always `true`.
  */
-export function setUnfinishedWork(work: UnfinishedWork | undefined): void {
+export function setUnfinishedWork(work: UnfinishedWork | undefined): boolean {
   const k = kept();
-  // Sent before it is kept: if the host throws, the next call sends it again.
-  if (work?.summary !== k.work?.summary) send({ op: "unfinished", summary: work?.summary ?? null });
+  // Sent before it is kept: if the host throws, the next call sends it again. Work is sent each
+  // time, since the app may have begun to quit after the last answer.
+  if ((work || k.work) && send({ op: "unfinished", summary: work?.summary ?? null }) === "false") return false;
   k.work = work;
+  return true;
 }
 
 /** Ends the app now, without a question. `onClosing` runs with `quit`. */

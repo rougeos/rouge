@@ -38,7 +38,9 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, RUN, centre, find, pointer, window_rect  # noqa: E402
-from behaviour import check, failures, focused, key, wait_for  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import key, wait_for  # noqa: E402
+from reading import focused  # noqa: E402
 
 EDGE = 1  # the panel's hairline edge: a pixel, which in this session is a point
 ROOM = 16  # what the panel leaves of the window above and below

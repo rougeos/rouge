@@ -131,19 +131,25 @@ owner's design round, with the dock (T780).
 | A new window of the app that press went to, the press still good and not typing (a control in a window behind, or in the bar) | yes, and it uses the press |
 | A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s of the last that went (a splash screen, then the app's window) | yes: one, however many went. One that opens while a menu or a held button has the input opens as any does then, on top without the keyboard, and another may still follow |
 | A dialog of a client that does not have the keyboard | no. It opens above its parent, with the mark |
-| A dialog whose parent is another app's window, and the parent has the keyboard (the file dialog, T625): **not built** | yes, unless the person is typing there. Then it opens above its parent, with the mark |
-| The same, and the parent does not have the keyboard: **not built** | no. It opens above its parent, with the mark |
+| A dialog whose parent is another app's window (the file dialog, T625, T664), and the parent has the keyboard | yes, unless the person is typing there. Then it opens above its parent, with the mark |
+| The same, and another dialog of the parent has the keyboard | no. It opens above its parent and under that dialog, with the mark |
+| The same, and the keyboard is elsewhere, also in a window of the dialog's own app | no. It opens above its parent, with the mark |
+| Any other window, and such a dialog has the keyboard | no, unless it is a dialog of that dialog. No press from before the dialog had the keyboard counts, for a token neither |
 | A popup | as today: only by its grab, with a press of its own |
 | Any, while a layer surface holds the keyboard | no, as today |
 | Any, while the screen is locked | never |
 
 **Typing** is two or more plain keys in the parent within the last second. A modifier does not count, and a
-shortcut sets the count to zero. The compositor keeps the count and the time, never which keys. This was
-agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
+shortcut sets the count to zero. The compositor keeps the count, the time and whether the last key was a Tab,
+never which other. This was agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
 
 Return sets the count to zero too, because it asks for something, as a shortcut does. Otherwise a command typed
 in a palette and sent with Return would open its dialog without the keyboard. The cost, accepted: in running
 text, a dialog that appears after a Return and before two more letters takes the keyboard.
+
+A Space right after a Tab does the same (T664): the person went to a control and pressed it. Otherwise "Open…" pressed
+quickly this way would open its dialog without the keyboard. The cost is as small: a Tab and then a Space in running
+text.
 
 The client's own windows do not get the typing test while it has the keyboard. Someone who presses Ctrl+N and
 types on at once would end up in the old window. Once the client has lost the keyboard, a press that was typing
@@ -156,7 +162,7 @@ All three are to be tuned, and are in one place in the code.
 | Value | Proposed | Why |
 | --- | --- | --- |
 | How long a press counts | 10 s | See below |
-| Typing | 2 plain keys in 1 s | Agreed with T625 |
+| Typing | 2 plain keys in 1 s; Return, and a Space right after a Tab, are none | Agreed with T625; the Space, T664 |
 | Tokens kept for each app | 16; those that open nothing are dropped first, and of them those made for no press, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
 | Tokens kept in all | 1,024, never more; then one that opens nothing is not kept, and a good one takes the place of one that opens nothing, or of the oldest good one | The same, for many processes at once. All the good ones are of the last press, but not of one app: each program started for it counts for itself |
 
@@ -425,6 +431,7 @@ socket (`test_token`, headless only) and uses it. The cases below open theirs wi
     went without the keyboard, nor another app's, nor one more after it; one that opens while a button is held does
     not use that up.
 23. Typing: one key, two keys, a shortcut, Return, Return and then one letter, a modifier, and the second gone by. A
+    Space after a Tab, and after a letter (T664, the step `dialogs`). A
     window of the app that was typed in, once a click has brought another forward: behind, with the mark.
 24. The mark ends with the keyboard, and with the window. The feed says both. There is none while an answer is still to
     come, whatever else was refused for the window, and one good reason is enough beside one not known yet.

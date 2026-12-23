@@ -12,7 +12,8 @@
 //!   if that window goes since, or went under the launcher or a menu.
 //! - **It is given back** (`Comp::window_back`) to that window if it is on the
 //!   screen, where it stands (its dialogs stay over it), else to the next one
-//!   (`next_window`), and to nobody if nobody had it.
+//!   (`next_window`), and to nobody if nobody had it. A dialog that holds the
+//!   window by then has it in its place (dialogs.rs).
 //! - **A window that nobody asked for** takes the keyboard meanwhile only if
 //!   nobody had it.
 //! - **One press starts one wait.** A token asked for later for the same press
