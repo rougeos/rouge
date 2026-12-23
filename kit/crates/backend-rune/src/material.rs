@@ -9,7 +9,8 @@
 //! change (whole points from the window's top-left; it cuts them to the window's rounded
 //! outline), and answers whether it draws the blur: that is the window's `translucent` state
 //! (`Env::translucent`), for `translucent:` styles. A compositor that does not offer the protocol,
-//! or does not draw it, leaves the state off, and the material's opaque form is painted.
+//! or does not draw it, leaves the state off, and the material's opaque form is painted. A shell
+//! surface's material is told by material/shell.rs, with what is here.
 //!
 //! The objects are made on the window's own Wayland connection, for the window's own surface
 //! (`rune::wayland_surface`), and made again for a new one. Their events go to a queue of ours,
@@ -61,21 +62,31 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use kit_core::NodeId;
-use kit_core::style::{Env, Style};
+use kit_core::style::{CornerCurve, Env, Style};
 use kit_core::tree::{Node, Tree};
 use rune::{Cx, El, Live};
 
+use crate::host::Slot;
 use crate::view::Host;
+
+#[cfg(target_os = "linux")]
+pub(crate) mod shell;
 
 /// The protocol's bound: at most 16 rectangles a surface.
 const RECTS_MAX: usize = 16;
+/// The largest radius of a rectangle's corners the protocol takes, in points.
+const CORNER_MAX: f32 = 32.0;
 
 /// A marked element. Rectangles are in window points; one with no area: not yet.
 struct Part {
+    /// The shell surface that draws it; None: the window.
+    slot: Option<Slot>,
     /// As drawn, written by the renderer as it paints.
     drawn: Live<[f32; 4]>,
     /// As laid out for the frame last built.
     laid: [f32; 4],
+    /// Its corners' radius as it is told ([`rounded`]).
+    corner: i32,
     /// It lands at once where it is laid out: nothing moves it there on a curve.
     lands: bool,
     /// The last drawn frame had it where it was laid out.
@@ -83,8 +94,8 @@ struct Part {
 }
 
 impl Part {
-    fn new() -> Self {
-        Part { drawn: Live::new([0.0; 4]), laid: [0.0; 4], lands: false, at_rest: false }
+    fn new(slot: Option<Slot>) -> Self {
+        Part { slot, drawn: Live::new([0.0; 4]), laid: [0.0; 4], corner: 0, lands: false, at_rest: false }
     }
 
     /// Whether the frame being built draws it at `to`, where it is laid out.
@@ -109,8 +120,8 @@ const OPAQUE_MAX: usize = 64;
 
 /// A node as it is built: when it is marked, its drawn rectangle published. `lands`: it has no
 /// curve to move on, its own or one it follows.
-pub(crate) fn element(e: El, n: &Node, id: NodeId, lands: bool) -> El {
-    if !crate::shape::active() || !crate::shape::on_window_thread() {
+pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId, lands: bool) -> El {
+    if h.slot.is_none() && (!crate::shape::active() || !crate::shape::on_window_thread()) {
         return e;
     }
     if !n.props.is_window_material {
@@ -119,7 +130,8 @@ pub(crate) fn element(e: El, n: &Node, id: NodeId, lands: bool) -> El {
     }
     PARTS.with(|m| {
         let mut m = m.borrow_mut();
-        let part = m.entry(id).or_insert_with(Part::new);
+        let part = m.entry(id).or_insert_with(|| Part::new(h.slot));
+        part.slot = h.slot;
         part.lands = lands;
         e.drawn_rect_into(&part.drawn)
     })
@@ -156,6 +168,9 @@ struct Mark {
     /// Its background as `0xRRGGBBAA`, when it is one plain color, whole from its first frame and
     /// changing at once.
     fill: Option<u32>,
+    /// Its corners' radius, when the compositor draws such corners ([`corner_of`]).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    corner: Option<i32>,
 }
 
 impl Mark {
@@ -168,8 +183,31 @@ impl Mark {
         let plan = kit_core::motion::plan(p, &st, flow);
         let is_whole = plan.change.is_none() && plan.enter.is_none() && plan.exit.is_none() && p.matched.is_none() && p.bind.is_none();
         let fill = st.fill.as_ref().filter(|_| is_whole && is_plain(&st)).map(|f| f.resolve(env.dark)).filter(|c| c.a > 0);
-        Some(Mark { id, to, lands: plan.layout.is_none() && p.matched.is_none(), fill: fill.map(|c| u32::from_be_bytes([c.r, c.g, c.b, c.a])) })
+        Some(Mark { id, to, lands: plan.layout.is_none() && p.matched.is_none(), fill: fill.map(|c| u32::from_be_bytes([c.r, c.g, c.b, c.a])), corner: corner_of(&st) })
     }
+}
+
+/// The corners of a style as the compositor draws them: one radius of whole points for the four,
+/// at most [`CORNER_MAX`], as continuous corners. None: it draws no such corners.
+fn corner_of(st: &Style) -> Option<i32> {
+    let [r, others @ ..] = st.corners.unwrap_or([st.radius.unwrap_or(0.0); 4]);
+    let is_drawn = r == 0.0 || (st.curve == Some(CornerCurve::Continuous) && r.fract() == 0.0 && (0.0..=CORNER_MAX).contains(&r));
+    (is_drawn && others.iter().all(|o| *o == r)).then_some(r as i32)
+}
+
+/// Where the marked elements are laid out for the frame being built, kept for [`Part`]; whether
+/// that is where the frame draws them.
+fn lay(marks: &[Mark], corner: impl Fn(&Mark) -> i32) -> bool {
+    PARTS.with(|m| {
+        let mut m = m.borrow_mut();
+        marks.iter().fold(true, |is_known, mark| {
+            let Some(part) = m.get_mut(&mark.id) else { return is_known };
+            part.laid = mark.to;
+            part.lands = mark.lands;
+            part.corner = corner(mark);
+            is_known && part.is_drawn_at(&mark.to)
+        })
+    })
 }
 
 /// The background the compositor is told to paint for the marked elements: theirs, when they have
@@ -216,15 +254,8 @@ pub(crate) fn ground(h: &Host, cx: &Cx<Host>, env: &Env) -> (Ground, bool) {
         tell(None, None);
         return (Ground::Whole, false);
     }
-    let is_known = PARTS.with(|m| {
-        let mut m = m.borrow_mut();
-        marks.iter().fold(true, |is_known, mark| {
-            let Some(part) = m.get_mut(&mark.id) else { return is_known };
-            part.laid = mark.to;
-            part.lands = mark.lands;
-            is_known && part.is_drawn_at(&mark.to)
-        })
-    });
+    // The window's outline cuts it, which is where a window's material has its corners.
+    let is_known = lay(&marks, |_| 0);
     let fill = if can_fill && is_known { fill_of(&marks) } else { None };
     if !env.translucent && fill.is_none() {
         // The opaque form, painted by the elements.
@@ -242,7 +273,7 @@ pub(crate) fn ground(h: &Host, cx: &Cx<Host>, env: &Env) -> (Ground, bool) {
     // In too many parts: painted whole, as nothing is then declared opaque either, and the
     // material over it by its elements.
     let fill = fill.filter(|_| beside.is_some());
-    tell(Some(rounded(marks.iter().map(|m| m.to))), fill);
+    tell(Some(rounded(marks.iter().map(|m| (m.to, 0)))), fill);
     (beside.map_or(Ground::Whole, Ground::Beside), fill.is_some())
 }
 
@@ -370,20 +401,20 @@ fn subtract(a: [i32; 4], b: [i32; 4]) -> Vec<[i32; 4]> {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 /// The marked rectangles as last drawn, as they are told: as laid out for one that is there, as
 /// `ground` tells it (what is drawn may be moved to whole pixels).
-fn current() -> Vec<[i32; 5]> {
-    rounded(PARTS.with(|m| m.borrow().values().map(|p| if p.at_rest { p.laid } else { p.drawn.get() }).collect::<Vec<_>>()).into_iter())
+fn current(slot: Option<Slot>) -> Vec<[i32; 5]> {
+    let of = |p: &Part| (if p.at_rest { p.laid } else { p.drawn.get() }, p.corner);
+    rounded(PARTS.with(|m| m.borrow().values().filter(|p| p.slot == slot).map(of).collect::<Vec<_>>()).into_iter())
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-/// Rectangles as they are told: in whole points (x, y, width, height, radius), in a stable
-/// order; at most `RECTS_MAX`. The radius is 0: the compositor cuts them to the window's
-/// outline, which is where a window's material has its corners.
-fn rounded(rects: impl Iterator<Item = [f32; 4]>) -> Vec<[i32; 5]> {
+/// Rectangles with their corners' radius as they are told: in whole points (x, y, width, height,
+/// radius), in a stable order; at most `RECTS_MAX`.
+fn rounded(rects: impl Iterator<Item = ([f32; 4], i32)>) -> Vec<[i32; 5]> {
     let mut rects: Vec<[i32; 5]> = rects
-        .filter(has_area)
-        .map(|r| {
+        .filter(|(r, _)| has_area(r))
+        .map(|(r, corner)| {
             let (x0, y0, x1, y1) = (r[0].round(), r[1].round(), (r[0] + r[2]).round(), (r[1] + r[3]).round());
-            [x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32, 0]
+            [x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32, corner]
         })
         .filter(|r| r[2] > 0 && r[3] > 0)
         .collect();
@@ -417,7 +448,7 @@ pub(crate) fn frame_drawn() {
             covered: covered(),
             is_ground_painted: GROUND.with(std::cell::Cell::get),
         };
-        let (told, changed) = wl::declare(current, &frame);
+        let (told, changed) = wl::declare(|| current(None), &frame);
         if !told && !changed {
             return;
         }
@@ -453,15 +484,10 @@ struct Frame {
     is_ground_painted: bool,
 }
 
-/// The compositor's answer changed while the window may be drawing nothing (wl's reading
-/// thread): a frame, after which `frame_drawn` hands the answer to the view (a frame later
-/// still when it turns translucent: the opaque region goes first).
-#[cfg(target_os = "linux")]
-fn answered(_drawn: bool) {
-    another_frame();
-}
-
-/// One more frame, drawn even with nothing changed (present.rs).
+/// One more frame, drawn even with nothing changed (present.rs). Also when the compositor's answer
+/// changed while the window may be drawing nothing (wl's reading thread): `frame_drawn` hands the
+/// answer to the view after it (a frame later still when it turns translucent: the opaque region
+/// goes first).
 #[cfg(target_os = "linux")]
 fn another_frame() {
     let Some(h) = crate::HANDLE.get() else { return };
@@ -474,7 +500,12 @@ fn another_frame() {
 /// The inspect interface's `window` request: what was last told, the compositor's answer, and how
 /// often material that shows what is behind it was told only after the frame that drew it
 /// (`late`); and the background the compositor paints (`fill`, null: the elements paint theirs).
+/// In an app of shell surfaces, that of each surface that has some, by its name (shell.rs).
 pub(crate) fn report() -> serde_json::Value {
+    #[cfg(target_os = "linux")]
+    if crate::shell::active() {
+        return shell::report();
+    }
     #[cfg(target_os = "linux")]
     if let Some((rects, drawn, opaque, late, fill)) = wl::told() {
         let fill = fill.map(|f| format!("#{f:08x}"));
@@ -514,24 +545,35 @@ mod wl {
     /// The XML as an input of this file, so a change to it rebuilds the crate.
     const _PROTOCOL: &[u8] = include_bytes!("../../../../desktop/compositor/protocols/rouge-material-v1.xml");
 
-    /// Our objects on the window's own connection.
-    struct Marked {
+    /// Our objects on one of the renderer's connections, and the compositor's answer there.
+    pub(super) struct Link {
         conn: Connection,
         /// The compositor's answer as the reading thread last had it: 0 not yet, 1 off, 2 on.
         answer: Arc<AtomicU8>,
         /// Tells the reading thread to stop (it does at its next wake).
         stop: Arc<AtomicBool>,
-        _manager: RougeMaterialManagerV1,
-        surface_ptr: NonNull<std::ffi::c_void>,
-        surface: WlSurface,
+        manager: RougeMaterialManagerV1,
         compositor: WlCompositor,
         qh: QueueHandle<Answer>,
+    }
+
+    /// What is told of one surface, a window's or a shell surface's.
+    pub(super) struct Told {
+        conn: Connection,
         material: RougeMaterialV1,
-        told: Option<Vec<[i32; 5]>>,
+        rects: Option<Vec<[i32; 5]>>,
         /// The background told, which the compositor paints; None: the elements paint theirs.
         fill: Option<u32>,
         /// How many times the rectangles changed after a frame that is not opaque there.
-        late: u64,
+        pub(super) late: u64,
+    }
+
+    /// The window's.
+    struct Marked {
+        link: Link,
+        told: Told,
+        surface_ptr: NonNull<std::ffi::c_void>,
+        surface: WlSurface,
         /// The answer last handed to the view (the form it paints).
         drawn: bool,
         /// The opaque region was cleared for the translucent form, which is handed to the view
@@ -546,17 +588,19 @@ mod wl {
     /// The compositor's answer: whether it draws the blur.
     struct Answer {
         shared: Arc<AtomicU8>,
-        /// Whether a change is handed to the view at once (on the reading thread; at the
-        /// first roundtrip, the window's own thread reads it in `declare`).
-        wake: bool,
+        /// Hands a change to the view at once (on the reading thread; none at the first roundtrip,
+        /// whose answer the drawing thread reads itself).
+        changed: Option<fn()>,
     }
 
     impl Dispatch<RougeMaterialManagerV1, ()> for Answer {
         fn event(s: &mut Self, _: &RougeMaterialManagerV1, e: mgr::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
             let mgr::Event::State { drawn } = e;
             let v = if drawn != 0 { 2 } else { 1 };
-            if s.shared.swap(v, Ordering::AcqRel) != v && s.wake {
-                super::answered(drawn != 0);
+            if s.shared.swap(v, Ordering::AcqRel) != v
+                && let Some(changed) = s.changed
+            {
+                changed();
             }
         }
     }
@@ -575,9 +619,10 @@ mod wl {
         static GAVE_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 
-    impl Marked {
-        fn open(display: NonNull<std::ffi::c_void>, surface_ptr: NonNull<std::ffi::c_void>) -> Option<Marked> {
-            // SAFETY: the renderer's `wl_display` for its event loop, which outlives the window;
+    impl Link {
+        /// `changed`: called on a thread of ours at each change of the compositor's answer.
+        pub(super) fn open(display: NonNull<std::ffi::c_void>, changed: fn()) -> Option<Link> {
+            // SAFETY: the renderer's `wl_display` for its event loop, which outlives its surfaces;
             // we never close it (a connection made from a foreign display does not).
             let backend = unsafe { Backend::from_foreign_display(display.as_ptr().cast()) };
             let conn = Connection::from_backend(backend);
@@ -585,26 +630,16 @@ mod wl {
             let qh = queue.handle();
             let manager: RougeMaterialManagerV1 = globals.bind(&qh, 1..=2, ()).ok()?;
             let compositor: WlCompositor = globals.bind(&qh, 1..=4, ()).ok()?;
-            // SAFETY: the window's live `wl_surface` (rune::wayland_surface), used on the thread
-            // that draws the window, while it is open.
-            let id = unsafe { ObjectId::from_ptr(WlSurface::interface(), surface_ptr.as_ptr().cast()) }.ok()?;
-            let surface = WlSurface::from_id(&conn, id).ok()?;
-            // The window's opaque region is ours from now on (the renderer sets it no more).
-            if !rune::wayland_host_owns_opaque_region(true) {
-                eprintln!("kit: the window is not transparent; its material keeps the opaque form's region");
-            }
-            let material = manager.get_material(&surface, &qh, ());
             // The compositor's answer comes with the bind: read it now, so that the first
             // frames already know which form to paint.
             let shared = Arc::new(AtomicU8::new(0));
-            let mut answer = Answer { shared: shared.clone(), wake: false };
+            let mut answer = Answer { shared: shared.clone(), changed: None };
             queue.roundtrip(&mut answer).ok()?;
-            let drawn = shared.load(Ordering::Acquire) == 2;
             // Then on a thread of ours, which reads the connection with the renderer's own
             // (the library's prepared reads), and hands each change to the view.
             let stop = Arc::new(AtomicBool::new(false));
             let stopped = stop.clone();
-            answer.wake = true;
+            answer.changed = Some(changed);
             std::thread::Builder::new()
                 .name("kit-material".into())
                 .spawn(move || {
@@ -615,68 +650,129 @@ mod wl {
                     std::mem::forget(queue);
                 })
                 .ok()?;
-            Some(Marked {
-                conn,
-                answer: shared,
-                stop,
-                _manager: manager,
-                surface_ptr,
-                surface,
-                compositor,
-                qh,
-                material,
-                told: None,
-                fill: None,
-                late: 0,
-                // At once: nothing was declared opaque on this surface yet.
-                drawn,
-                cleared: false,
-                last: None,
-                opaque: None,
-            })
+            Some(Link { conn, answer: shared, stop, manager, compositor, qh })
+        }
+
+        /// Whether the compositor draws the blur, by its last answer.
+        pub(super) fn draws(&self) -> bool {
+            self.answer.load(Ordering::Acquire) == 2
+        }
+
+        /// Whether it paints a material's background when told it.
+        pub(super) fn takes_fill(&self) -> bool {
+            self.manager.version() >= 2
+        }
+
+        /// Our proxy of one of the renderer's surfaces.
+        ///
+        /// # Safety
+        ///
+        /// `surface` is a live `wl_surface` of this connection, and what is returned is used on
+        /// the thread that draws it, while it is there.
+        unsafe fn surface(&self, surface: NonNull<std::ffi::c_void>) -> Option<WlSurface> {
+            // SAFETY: the caller's.
+            let id = unsafe { ObjectId::from_ptr(WlSurface::interface(), surface.as_ptr().cast()) }.ok()?;
+            WlSurface::from_id(&self.conn, id).ok()
         }
     }
 
-    impl Drop for Marked {
+    impl Drop for Link {
         fn drop(&mut self) {
             self.stop.store(true, Ordering::Release);
-            self.material.destroy();
-            let _ = self.conn.flush();
         }
     }
 
-    impl Marked {
-        /// The material's rectangles, set for the window's next commit; whether they changed.
-        fn tell(&mut self, rects: Vec<[i32; 5]>) -> bool {
-            if self.told.as_ref() == Some(&rects) {
+    impl Told {
+        fn new(link: &Link, surface: &WlSurface) -> Told {
+            Told { conn: link.conn.clone(), material: link.manager.get_material(surface, &link.qh, ()), rects: None, fill: None, late: 0 }
+        }
+
+        /// For the live `wl_surface` at `surface`.
+        ///
+        /// # Safety
+        ///
+        /// As [`Link::surface`]. Nothing is told once the surface is gone: only the drop may come
+        /// after it (the protocol's `gone`).
+        pub(super) unsafe fn at(link: &Link, surface: NonNull<std::ffi::c_void>) -> Option<Told> {
+            // SAFETY: the caller's.
+            Some(Told::new(link, &unsafe { link.surface(surface) }?))
+        }
+
+        /// The material's rectangles, set for the surface's next commit; whether they changed.
+        pub(super) fn tell(&mut self, rects: Vec<[i32; 5]>) -> bool {
+            if self.rects.as_ref() == Some(&rects) {
                 return false;
             }
             let bytes: Vec<u8> = rects.iter().flatten().flat_map(|v| v.to_ne_bytes()).collect();
             self.material.set_rects(bytes);
-            self.told = Some(rects);
+            self.rects = Some(rects);
             true
         }
 
-        /// The background the compositor paints over the material, set for the window's next
+        /// The background the compositor paints over the material, set for the surface's next
         /// commit; whether it changed.
-        fn tell_fill(&mut self, fill: Option<u32>) -> bool {
+        pub(super) fn tell_fill(&mut self, fill: Option<u32>) -> bool {
             if self.fill == fill {
                 return false;
             }
             // Only told where it is taken (`takes_fill`), so the request is there.
             self.material.set_fill(fill.unwrap_or(0));
-            if self.fill.is_none() {
-                // Not our pixels any more, in this very commit: nothing of them is opaque.
-                self.set_opaque(Vec::new());
-                self.last = None;
-            }
             self.fill = fill;
             true
         }
 
+        pub(super) fn flush(&self) {
+            let _ = self.conn.flush();
+        }
+
+        pub(super) fn rects(&self) -> &[[i32; 5]] {
+            self.rects.as_deref().unwrap_or_default()
+        }
+
+        pub(super) fn fill(&self) -> Option<u32> {
+            self.fill
+        }
+    }
+
+    impl Drop for Told {
+        fn drop(&mut self) {
+            self.material.destroy();
+            self.flush();
+        }
+    }
+
+    impl Marked {
+        fn open(display: NonNull<std::ffi::c_void>, surface_ptr: NonNull<std::ffi::c_void>) -> Option<Marked> {
+            let link = Link::open(display, super::another_frame)?;
+            // SAFETY: the window's live `wl_surface` (rune::wayland_surface), used on the thread
+            // that draws the window, while it is open.
+            let surface = unsafe { link.surface(surface_ptr) }?;
+            // The window's opaque region is ours from now on (the renderer sets it no more).
+            if !rune::wayland_host_owns_opaque_region(true) {
+                eprintln!("kit: the window is not transparent; its material keeps the opaque form's region");
+            }
+            let told = Told::new(&link, &surface);
+            // At once: nothing was declared opaque on this surface yet.
+            let drawn = link.draws();
+            Some(Marked { link, told, surface_ptr, surface, drawn, cleared: false, last: None, opaque: None })
+        }
+
+        /// The background the compositor paints, told for the window's next commit; whether it
+        /// changed.
+        fn tell_fill(&mut self, fill: Option<u32>) -> bool {
+            let was_ours = self.told.fill().is_none();
+            let is_changed = self.told.tell_fill(fill);
+            if is_changed && was_ours {
+                // Not our pixels any more, in this very commit: nothing of them is opaque.
+                self.set_opaque(Vec::new());
+                self.last = None;
+            }
+            is_changed
+        }
+
         /// Whether what is behind the window's surface shows where the material is.
         fn is_seen_through(&self) -> bool {
-            self.drawn || self.fill.is_some()
+            self.drawn || self.told.fill().is_some()
         }
 
         /// The window's opaque region, set for its next commit (a frame is asked by the caller);
@@ -688,7 +784,7 @@ mod wl {
             if rects.is_empty() {
                 self.surface.set_opaque_region(None);
             } else {
-                let region = self.compositor.create_region(&self.qh, ());
+                let region = self.link.compositor.create_region(&self.link.qh, ());
                 for r in &rects {
                     region.add(r[0], r[1], r[2], r[3]);
                 }
@@ -744,7 +840,7 @@ mod wl {
 
     /// Whether the compositor paints a material's background when told it.
     pub(super) fn takes_fill() -> bool {
-        MARKED.with(|m| m.borrow().as_ref().is_some_and(|m| m.material.version() >= 2))
+        MARKED.with(|m| m.borrow().as_ref().is_some_and(|m| m.link.takes_fill()))
     }
 
     /// The rectangles of the frame being built, when they are known, and the background the
@@ -754,10 +850,10 @@ mod wl {
         MARKED.with(|m| {
             let mut m = m.borrow_mut();
             let Some(marked) = m.as_mut() else { return false };
-            let moved = rects.is_some_and(|r| marked.tell(r));
+            let moved = rects.is_some_and(|r| marked.told.tell(r));
             let filled = marked.tell_fill(fill);
             if moved || filled {
-                let _ = marked.conn.flush();
+                marked.told.flush();
             }
             filled
         })
@@ -766,12 +862,12 @@ mod wl {
     /// The rectangles worked out by `current`, told if they changed; the compositor's answer if
     /// it changed (handed to the view: a frame late when it turns translucent); the opaque region
     /// for the frame (the module's rule). Returns (a frame is wanted, the answer changed).
-    pub(super) fn declare(current: fn() -> Vec<[i32; 5]>, frame: &super::Frame) -> (bool, bool) {
+    pub(super) fn declare(current: impl FnOnce() -> Vec<[i32; 5]>, frame: &super::Frame) -> (bool, bool) {
         let opened = open_for_window();
         MARKED.with(|m| {
             let mut m = m.borrow_mut();
             let Some(marked) = m.as_mut() else { return (false, false) };
-            let answer = marked.answer.load(Ordering::Acquire) == 2;
+            let answer = marked.link.draws();
             let mut want = false;
             // The form handed to the view: to opaque at once (its pixels are all opaque, the
             // region may stay smaller for a frame); to translucent once the region is cleared.
@@ -819,11 +915,11 @@ mod wl {
             // A new region goes out with a commit: one frame for it.
             want |= marked.set_opaque(opaque);
             marked.last = Some(now);
-            if marked.tell(current()) {
+            if marked.told.tell(current()) {
                 want = true;
-                marked.late += u64::from(marked.is_seen_through());
+                marked.told.late += u64::from(marked.is_seen_through());
             }
-            let _ = marked.conn.flush();
+            marked.told.flush();
             (want, changed.is_some())
         })
     }
@@ -837,17 +933,17 @@ mod wl {
                 // The frame the change is for carries it: none asked here.
                 let _ = marked.set_opaque(Vec::new());
                 marked.last = None;
-                let _ = marked.conn.flush();
+                marked.told.flush();
             }
         })
     }
 
     /// What was last told: the rectangles, the compositor's answer, the opaque region, how often
     /// the rectangles were told late, and the background the compositor paints.
-    pub(super) type Told = (Vec<[i32; 5]>, bool, Vec<[i32; 4]>, u64, Option<u32>);
+    pub(super) type Report = (Vec<[i32; 5]>, bool, Vec<[i32; 4]>, u64, Option<u32>);
 
-    pub(super) fn told() -> Option<Told> {
-        MARKED.with(|m| m.borrow().as_ref().map(|m| (m.told.clone().unwrap_or_default(), m.drawn, m.opaque.clone().unwrap_or_default(), m.late, m.fill)))
+    pub(super) fn told() -> Option<Report> {
+        MARKED.with(|m| m.borrow().as_ref().map(|m| (m.told.rects().to_vec(), m.drawn, m.opaque.clone().unwrap_or_default(), m.told.late, m.told.fill())))
     }
 }
 
@@ -886,7 +982,7 @@ mod tests {
     #[test]
     fn a_part_is_told_with_its_frame_unless_it_moves_on_a_curve() {
         let (from, to) = ([0.0, 0.0, 640.0, 400.0], [0.0, 0.0, 720.0, 400.0]);
-        let part = |drawn, lands, at_rest| Part { drawn: Live::new(drawn), laid: from, lands, at_rest };
+        let part = |drawn, lands, at_rest| Part { drawn: Live::new(drawn), laid: from, lands, at_rest, ..Part::new(None) };
         assert!(part([0.0; 4], false, false).is_drawn_at(&to), "its first frame");
         assert!(part(from, true, true).is_drawn_at(&to), "it lands at once");
         assert!(!part(from, false, true).is_drawn_at(&to), "it moves on a curve");
@@ -896,7 +992,7 @@ mod tests {
 
     #[test]
     fn the_compositor_paints_only_what_it_can_paint_the_same() {
-        let mark = |to: [f32; 4], fill: Option<u32>| Mark { id: 1, to, lands: true, fill };
+        let mark = |to: [f32; 4], fill: Option<u32>| Mark { id: 1, to, lands: true, fill, corner: Some(0) };
         let (whole, side) = ([0.0, 0.0, 640.0, 400.0], [0.0, 38.0, 200.0, 362.0]);
         let (chrome, other) = (Some(0xe5e5e5ff), Some(0x181818ff));
         assert_eq!(fill_of(&[]), None);
@@ -919,6 +1015,18 @@ mod tests {
         assert!(!is_plain(&st(serde_json::json!({"fill": "#e5e5e5", "opacity": 0.5}))));
         assert!(!is_plain(&st(serde_json::json!({"fill": "#e5e5e5", "hover": {"fill": "#ffffff"}}))));
         assert!(!is_plain(&st(serde_json::json!({"fill": "#e5e5e5", "press": {"opacity": 0.5}}))));
+    }
+
+    #[test]
+    fn corners_are_told_only_where_the_compositor_draws_the_same() {
+        let corner = |v: serde_json::Value| corner_of(&serde_json::from_value::<Style>(v).unwrap());
+        assert_eq!(corner(serde_json::json!({})), Some(0));
+        assert_eq!(corner(serde_json::json!({"radius": 18, "curve": "continuous"})), Some(18));
+        assert_eq!(corner(serde_json::json!({"corners": [18, 18, 18, 18], "curve": "continuous"})), Some(18));
+        assert_eq!(corner(serde_json::json!({"radius": 18})), None, "a corner of a circle");
+        assert_eq!(corner(serde_json::json!({"radius": 33, "curve": "continuous"})), None, "past the protocol's bound");
+        assert_eq!(corner(serde_json::json!({"radius": 17.5, "curve": "continuous"})), None, "between points");
+        assert_eq!(corner(serde_json::json!({"corners": [18, 18, 0, 0], "curve": "continuous"})), None, "two radii");
     }
 
     #[test]

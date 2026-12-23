@@ -198,7 +198,7 @@ pub(crate) fn slot_of(overlay: &str) -> Option<Slot> {
     table().surfaces.iter().find(|s| s.overlay == overlay).map(|s| s.slot)
 }
 
-#[cfg(feature = "overlay-surfaces")]
+#[cfg(any(feature = "overlay-surfaces", target_os = "linux"))]
 pub(crate) fn name_of(slot: Slot) -> Option<String> {
     table().of_slot(slot).map(|s| s.asked.name.clone())
 }
@@ -414,6 +414,8 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
         .on_frame_drawn(|rt: &rune::Runtime<Host>| {
             crate::caret::drawn(rt);
             crate::rows::frame_drawn(rt);
+            #[cfg(target_os = "linux")]
+            crate::material::shell::frame_drawn(&rt.state);
         })
         .on_window_pointer(move |e: &rune::WindowPointerEvent| {
             if e.kind() == rune::WindowPointerKind::Down {

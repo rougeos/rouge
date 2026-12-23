@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New, for the desktop's own surfaces. An element in a `<ShellSurface>` can be the material** (T1068;
+  [shell-surfaces.md](shell-surfaces.md), "The material"), in the words a window has: `isWindowMaterial`,
+  with `bg-chrome translucent:bg-material`. The launcher's panel has it.
+  - Its corners are its own: `corner-continuous`, one radius of whole points, at most 32. With others
+    it stays opaque.
+  - It is opaque where nothing is blurred, as everywhere.
+  - To use it: build the native module again.
 - **Note. The lock file has two more packages of ours**, `@rouge-kit/shell-feed` and
   `@rouge-kit/shell-launcher` (T972): run `npm ci` after taking this. They are the desktop's own; no app
   uses them. New for the desktop too ([shell-surfaces.md](shell-surfaces.md), "The launcher's panel"):

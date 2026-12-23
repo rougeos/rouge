@@ -506,9 +506,10 @@ pub struct Props {
     /// The window's corners are this round, in points, where the platform rounds and shades the
     /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
     pub window_radius: Option<f32>,
-    /// This element's background is the window's material: where the platform blurs what is
-    /// behind a window (our compositor), it is asked to do so behind this element's rectangle,
-    /// cut to the window's corners, and `translucent:` styles apply. Elsewhere it does nothing.
+    /// This element's background is the material of its window or shell surface: where the platform
+    /// blurs what is behind it (our compositor), it is asked to do so behind this element's
+    /// rectangle, cut to the window's corners or, in a shell surface, to the element's own, and
+    /// `translucent:` styles apply. Elsewhere it does nothing.
     pub is_window_material: bool,
     /// This element is the window's content, inside its bar and insets: the size the window is to
     /// be first shown at (`Batch::content_size`) is this element's. Of one inside another, the

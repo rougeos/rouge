@@ -121,8 +121,8 @@ The program is never ended then either.
   new: no edge means the whole display today (R), which would be a large surface to keep drawn.
 - **560 by 488 points,** the same for the grid and the results. No motion, and nothing changes under the
   pointer. Around it is room for the shadow, which takes no press.
-- **Its background is opaque for now.** The compositor can blur what is behind such a surface, but the
-  framework asks for that for windows only (R).
+- **Its background is the material** (T1068; [shell-surfaces.md](../shell-surfaces.md), "The material"),
+  and opaque where nothing is blurred.
 
 **The keyboard, by T511's rules.** While the launcher is open:
 

@@ -317,7 +317,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `floating_panel` | A panel beside the work: a press on the node does not reach what is under it, and leaves the keyboard focus where it is, also a press on a control in it that takes no focus (`focusable: false`). A field in it still takes the focus. It does not place the node, draw it above others, handle Escape or close it, and it is not modal. |
 | `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
 | `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
-| `is_window_material` | This element's background is the window's material: where the platform blurs what is behind a window (on Linux, our compositor), it is asked to, behind this element, and `translucent:` styles apply. Elsewhere it does nothing ("The window's material", below). |
+| `is_window_material` | This element's background is the material of its window or shell surface: where the platform blurs what is behind it (on Linux, our compositor), it is asked to, behind this element, and `translucent:` styles apply. Elsewhere it does nothing ("The window's material", below). |
 | `is_window_content` | This element is the window's content, inside its bar and insets: what a batch's `content_size` is the size of. The backend measures what the window draws around it. Of one inside another, the inner counts; with none, the content is the whole window. |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
@@ -402,6 +402,13 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
       or pressed), when it has an entrance, an exit or a curve of its own, when it lies between
       whole points, when two marked elements have two backgrounds, and in each frame in which it
       moves on a curve that it follows.
+- **In a shell surface, on our compositor** (T1068; [shell-surfaces.md](shell-surfaces.md), "The
+  material"): the same, but for this.
+  - Each rectangle is told with the element's own corner radius, as no window's outline cuts it. Where
+    the compositor does not draw such corners, nothing is asked and `translucent:` does not apply.
+  - The state is the surface's own: of two surfaces of a program, one may have the material and the
+    other not.
+  - Nothing is declared opaque, and the backend paints no background of its own behind the elements.
 - **Elsewhere, for now:** nothing is asked, `translucent:` never applies, and the element paints its
   background.
 

@@ -222,9 +222,10 @@ export interface BaseProps {
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;
-  /** This element's background is the window's material: where the platform blurs what is
-   *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
-   *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
+  /** This element's background is the material of its window or shell surface: where the platform
+   *  blurs what is behind it, it is asked to do so behind this element, and `translucent:` styles
+   *  apply (so a translucent tint is painted only where the blur is). In a shell surface it has
+   *  continuous corners of one radius, at most 32. Elsewhere it does nothing. */
   isWindowMaterial?: boolean;
   /** This element is the window's content, inside its bar and insets: what a `<Window>`'s
    *  `initialContentSize` is the size of. The components' `WindowFrame` and `WindowContent` say it
