@@ -35,7 +35,9 @@ NAMES = [f"{kind}.{what}" for kind in KINDS for what in ("rows", "arrows", "pres
 def ask(w, verdict):
     with tempfile.TemporaryDirectory(prefix="rr-") as work:
         tool = os.path.join(work, "macrows")
-        subprocess.run(["swiftc", "-O", "-o", tool, os.path.join(HERE, "macrows.swift")], check=True, capture_output=True, text=True)
+        built = subprocess.run(["swiftc", "-O", "-o", tool, os.path.join(HERE, "macrows.swift")], capture_output=True, text=True)
+        if built.returncode != 0:
+            raise RuntimeError(f"macrows.swift does not compile: {built.stderr[-3000:]}")
 
         def command(what, name, *more):
             return [tool, str(w.app.p.pid), what, name, *map(str, more)]
