@@ -1,6 +1,6 @@
 # A TEST app on the framework's extension (task T245), delivered as an app
 # of ours will be: the app the framework's own command makes from its
-# template (`kit-react create`, T244), unchanged, as com.rougeos.test.Sample.
+# template (`kit-react create`, T244), unchanged, as com.rougeos.TestSample.
 # Never published, in no image (os/docs/app-delivery.md, which also says what
 # a real app's element changes).
 #
@@ -40,7 +40,7 @@ variables:
   strip-binaries: ''
   kitdir: '%{prefix}/lib/rouge/kit'
   kitbuild: '%{libdir}/rouge-kit-build'
-  appid: com.rougeos.test.Sample
+  appid: com.rougeos.TestSample
 
 environment:
   ESBUILD_BINARY_PATH: '%{kitbuild}/bin/esbuild'

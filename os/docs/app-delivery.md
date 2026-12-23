@@ -16,7 +16,7 @@ Three elements in `os/elements/delivery/`. No image depends on them, and `os/fil
 | Element | What it holds |
 | --- | --- |
 | `framework.bst` | the extension `com.rougeos.Platform.Kit`: Node, libcares, the native module, its fonts and word lists, the framework's launcher, their licences, and a small start script |
-| `test-app.bst` | a TEST app, `com.rougeos.test.Sample`: what the framework's `create` command makes from its template |
+| `test-app.bst` | a TEST app, `com.rougeos.TestSample`: what the framework's `create` command makes from its template |
 | `repo.bst` | both in one repository. **Not signed**: signing is never part of a build |
 
 The framework's files are the image's own, copied from the same artifacts and compared after the copy. libcares is there because Node links it and the stock Platform does not have it. Every other library Node and the module link must be in the list `os/files/delivery/platform-libraries`: a new one stops the build, since an app would not start.
@@ -112,7 +112,7 @@ Tried once by hand on the stock Platform 26.08 from Flathub (aarch64, 2026-12-23
 `test-app.bst` with these differences:
 
 - its sources are the app's folder in our repository, at the framework's commit, instead of `create`;
-- its id is `com.rougeos.<Name>`;
+- its id is `com.rougeos.<Name>`, exactly three parts: Flatpak lets an app own the bus names under its id, and refuses an id of fewer than three parts, so no other app's id can be the beginning of ours (T661);
 - the framework's packaging command replaces `os/files/delivery/app-files.mjs`, a stand-in for it;
 - any permission beyond a window and the graphics card is declared by the app and has to pass the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md)).
 
