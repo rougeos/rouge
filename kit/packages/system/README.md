@@ -79,6 +79,7 @@ interface, MPRIS), which `useSystemWrite` also presses:
 | --- | --- |
 | `isPresent` | false with no player. Not `noService` |
 | `player` | a number for the player shown; a write names it |
+| `track` | a number for its song; `player.artwork` names the song by it |
 | `name` | the player's own ("Music") |
 | `title`, `artist` | the item playing; the artists joined with ", " |
 | `state` | `playing`, `paused`, `stopped` |
@@ -115,6 +116,24 @@ passed on.
 
 A sandboxed app sees what its own bus shows it: its own player only, unless its manifest may talk
 to the others'.
+
+### `player.artwork`
+
+The picture of the song that `player.current` shows (`MediaArtwork`):
+
+| Field | |
+| --- | --- |
+| `player`, `track` | the player and the song it is of, by their numbers in `player.current` |
+| `pixels` | `{ width, height, rgba }`, 128 by 128, as `decodedImage` takes them; `undefined` for none |
+
+- **Show it only when its `track` is the song's.** The song comes first and its picture after:
+  usually well within a second, but a browser may name one 2 seconds into the song.
+- **None is not told apart** from one that has not come yet. An app shows its own stand-in for both.
+- While the song is the same, its picture stays until another has come.
+- It is asked for only while this source is watched, since each picture starts a program. So watch
+  it where it is drawn, and nowhere else.
+- What gives a picture: a player that sends it inside its message, and a sandboxed app that names
+  a file of its own. A web address, or a file elsewhere, gives none for now.
 
 ### `folders.standard`
 
