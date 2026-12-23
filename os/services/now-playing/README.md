@@ -34,11 +34,11 @@ So the last two rows could be added without losing a picture today. They are not
 
 - **Who can reach the socket.** Any program of the person's outside a sandbox, and root. Another person cannot (the folder is 0700). A sandboxed app does not find it, even when it asks for the folder: the permission ceiling has no line for it (G14, with the same probe outside as the control).
 - **What it can do that its caller cannot.** Nothing. It runs as the person, with their rights, no capability and no new privileges. It does not check who calls, as [service.md](../../docs/service.md) asks of a service: a caller that is let in could read the same player and the same file itself.
-- **What it reads that the caller controls.** One line of at most 256 bytes, whole within a second: a player's name on the bus and a digest of the song and of its picture's address. Never an address. The program reads that from the player itself.
+- **What it reads that the caller controls.** One line of at most 256 bytes, whole within a second: a player's name on the bus and a digest of the song and of its picture's address. Never an address. The program reads that from the player itself. A caller that closes its writing side has canceled, so it keeps it open until the answer.
 - **What it reads that a player controls.** The song's texts and the address, from the bus. A picture inside the message, or a file in the folders of the player's own sandbox: at most 10 MB, copied, and decoded by the base's [picture helper](../../docs/picture-helper.md) in a sandbox with no network, bus or file. No web address is followed.
 - **Who gets what.** A player that is surely a sandboxed app may name a file in its own folders. Any other may only send the picture inside its message: a file of the person's would otherwise be shown, or opened, at the word of any program that says it is a player.
 - **When it cannot tell.** No picture. The answer is `none` and gives no reason, and nothing of the song, the address or the file is on the log.
-- **What a flood does.** Two runs at once, and a third connection is closed at once. The socket takes 25 connections a second at most, and then waits; it never breaks, where systemd's own limit would close it until the next sign-in (G14, with that as the control). During a flood by the person's own program there is no picture, and one again within 30 seconds of its end.
+- **What a flood does.** Two runs at once, and a third connection is closed at once; while the socket pauses it waits up to a second first, and longer behind many others (12 seconds behind 300). The socket takes 25 connections a second at most, and then waits; it never breaks, where systemd's own limit would close it until the next sign-in (G14, with that as the control). During a flood by the person's own program there is no picture, and one again within 30 seconds of its end.
 - **Limits.** One run, its decoder included: 6 seconds, 768 MB with no swap, 128 tasks. The memory is set by the largest picture that the program takes, 4,096 by 4,096 pixels. Measured on aarch64 with 3 processors, the most of three runs or more, 2026-12-23; not yet on x86_64. An MB here is 1,048,576 bytes, as in the unit:
 
 | Picture, 4,096 by 4,096 | Most memory | Most tasks |
@@ -54,3 +54,5 @@ So the last two rows could be added without losing a picture today. They are not
 | The same in four tiles | 553 MB | 35 |
 
 A picture made to take more is ended by the kernel, and the answer is `none`.
+
+A player can make this program run into the limit with a very large answer; the run ends and nothing outside it is touched (G14).

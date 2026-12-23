@@ -54,10 +54,14 @@ the decoder's process together, whatever either does:
 
 - **Time:** 5 seconds, held by the program, so that the usual end is an answer; and by the unit a
   second later (`RuntimeMaxSec`), which ends everything in it, a decoder that hangs included.
-- **Memory:** one limit for the unit, the decoder within it. To be measured with an AVIF of 4,096
-  pixels a side: one of 24 megapixels took 243 MB at its peak.
+- **Memory:** one limit for the unit, the decoder within it: 768 MB. The most that a picture of 4,096
+  pixels a side took is 553 MB, an AVIF of 12 bits a channel in four tiles (aarch64, 2026-12-23).
+  A player can make this program run into the limit with a very large answer; the run ends and
+  nothing outside it is touched.
 - **Number:** two connections at most (`MaxConnections`), and a request that has not come whole
-  within a second is dropped. The player helper has one run at a time and waits for its end.
+  within a second is dropped. A third connection is closed at once, but for a burst: while the
+  socket pauses, it waits up to a second first, and longer behind many others (12 seconds behind
+  300). The player helper has one run at a time and waits for its end.
 - **A burst never breaks the socket.** By default, too many starts put a socket into a failure that
   lasts until it is restarted: no artwork ever again. The polling limit is set below that one,
   since it only pauses the socket (`PollLimitBurst`, `TriggerLimitBurst`).
@@ -66,7 +70,8 @@ the decoder's process together, whatever either does:
 - No new privileges, few tasks.
 
 A request no longer wanted is canceled by closing the connection. The program watches for that the
-whole time and ends the web client and the decoder at once.
+whole time and ends the web client and the decoder at once. Closing only the writing side cancels
+too, so a caller keeps it open until it has the answer.
 
 **The unit confines little, so the program confines itself.** Two kinds of restriction cannot be
 used on the unit:
@@ -124,6 +129,10 @@ song's picture was shown and kept with another's. A file is held to it a second 
 is decoded, since a player can keep one file and write each song's picture into it. One written long
 before the player says its song is not caught. Both sides make it with one function, of a
 published algorithm with no key, since they are two processes and may be of two builds.
+
+What this promises is for the song: a picture shown is one that was asked for that song. It is not
+always that of the address the player names now. When the same song gets a new address and that one
+gives no picture, the old one stays.
 
 **A sandboxed app does not speak on the bus itself: a proxy process does** (seen on our image). So
 the process behind the name is not the app's, and finding no sign of a sandbox in it proves

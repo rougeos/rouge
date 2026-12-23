@@ -61,8 +61,8 @@ OTHERS = [(0, 0, 0), (250, 250, 0), (0, 250, 250), (250, 0, 250)]
 
 # A media player as the public interface has it, on the bus in DBUS_SESSION_BUS_ADDRESS. The machine
 # has no D-Bus library for Python, so it speaks the bus's own form. A line of JSON on its input,
-# {"title", "art", "keep"}, is a new song; `keep` ({path: base64}) are files it writes first, as a
-# player writes a cover. It says its unique name, then "set" for each.
+# {"title", "art", "keep", "more"}, is a new song; `keep` ({path: base64}) are files it writes first, as a
+# player writes a cover, and `more` makes its answer larger. It says its unique name, then "set" for each.
 PLAYER = r'''
 import base64, json, os, socket, struct, sys, threading
 name = sys.argv[1]
@@ -79,6 +79,7 @@ class Out(bytearray):
         elif sig == "b": self.u(int(v))
         elif sig == "x": self.to(8).extend(struct.pack("<q", v))
         elif sig == "d": self.to(8).extend(struct.pack("<d", v))
+        elif sig == "as": self.u(8 * v - 3); self.extend(bytes(8 * v - 3))
         elif sig == "a{sv}": self.array(8, v.items(), lambda kv: (self.to(8), self.s(kv[0]), self.v(*kv[1])))
     def array(self, align, items, put):
         self.u(0); at = len(self); self.to(align); start = len(self)
@@ -150,6 +151,8 @@ def serve():
         if f.get(3) == "GetAll":
             out.put("a{sv}", has); message(2, to + [(8, "g", "a{sv}")], bytes(out))
         elif f.get(3) == "Get" and text(body, at)[0] in has:
+            # Only the picture's program asks for the song alone, so what is large is for it alone.
+            if text(body, at)[0] == "Metadata" and song.get("more"): has["Metadata"][1]["x:more"] = ("as", song["more"])
             out.v(*has[text(body, at)[0]]); message(2, to + [(8, "g", "v")], bytes(out))
         else:
             message(3, to + [(4, "s", "org.freedesktop.DBus.Error.UnknownMethod")])
@@ -315,12 +318,19 @@ def quiet(within=8.0):
 
 class Watch(threading.Thread):
     """What a run takes, read from its control group as it goes: the most of its memory, by kind, and
-    the most tasks. The group is gone with the run, so the last reading is what there is."""
+    the most tasks. The group is gone with the run, so the last reading is what there is. What the
+    kernel ended for memory is counted in the slice above, which stays: a run can be gone before
+    its own count is read (seen once in 220)."""
 
     def __init__(self):
         super().__init__(daemon=True)
-        self.most, self.ended = {}, threading.Event()
+        self.most, self.ended, self.before = {}, threading.Event(), self.killed()
         self.start()
+
+    @staticmethod
+    def killed():
+        with open(f"{GROUPS}/memory.events") as f:
+            return int(re.search(r"^oom_kill (\d+)", f.read(), re.M)[1])
 
     def run(self):
         while not self.ended.is_set():
@@ -329,8 +339,6 @@ class Watch(threading.Thread):
                     for name in ("memory.peak", "pids.peak"):
                         with open(f"{g}/{name}") as f:
                             self.keep(name, int(f.read()))
-                    with open(f"{g}/memory.events") as f:
-                        self.keep("ended for memory", int(re.search(r"^oom_kill (\d+)", f.read(), re.M)[1]))
                     with open(f"{g}/memory.stat") as f:
                         said = dict(l.split() for l in f)
                     self.keep("not files", int(said["anon"]) + int(said["shmem"]) + int(said["kernel"]))
@@ -342,7 +350,7 @@ class Watch(threading.Thread):
     def end(self):
         self.ended.set()
         self.join()
-        return self.most
+        return {**self.most, "ended for memory": self.killed() - self.before}
 
 
 class Instead:
@@ -606,6 +614,7 @@ def limits(player):
         SEEN["a run that is stopped"] = [stopped, got[:40].decode("latin-1"), took]
         CHECKS["a run that is stopped: ended by the service manager after 6 seconds"] = "kit-artwork" in stopped.values() and got == b"" and 5.5 < took < 7.5
         CHECKS["and nothing is left of it"] = quiet() is not None
+    large_answer(player)
     # Two connections that ask nothing, and a third.
     start = time.monotonic()
     ends = []
@@ -621,6 +630,22 @@ def limits(player):
     CHECKS["a third connection is closed at once"] = ends[0][0] in ("", "ConnectionResetError") and ends[0][1] < 0.8
     CHECKS["a connection that asks nothing is closed after a second"] = all(got == "" and at < 2.5 for got, at in ends[1:])
     one("a picture after all that", player.says("after the limits", INSIDE), "picture")
+
+
+def large_answer(player):
+    """A player with a very large answer. The program refuses it, or runs into its limit and ends."""
+    others = lambda: user("systemctl", "--user", "show", "-P", "MainPID", "-P", "NRestarts", "dbus.service").stdout.split()
+    before, watch = others(), Watch()
+    got, s = ask(player.says("a large answer", INSIDE, more=7 << 20))
+    taken = watch.end()
+    killed = taken["ended for memory"]
+    was = ("refused" if got == b"none\n" and killed == 0 else
+           "the run ended" if got in (b"", b"<ConnectionResetError>") and killed >= 1 else "neither")
+    SEEN["a player's very large answer"] = [was, got[:40].decode("latin-1"), s, taken, before, others()]
+    CHECKS["a player's very large answer: refused, or the run ended, and no picture"] = was != "neither" and s < 5
+    CHECKS["and nothing else: the bus is the same process, the player is there, no run is left"] = (
+        len(before) == 2 and int(before[0]) > 0 and others() == before and player.proc.poll() is None and quiet() is not None)
+    player.says("a small answer", INSIDE, more=0)
 
 
 # The control: the same socket with systemd's own limit on starts and none on polling.
