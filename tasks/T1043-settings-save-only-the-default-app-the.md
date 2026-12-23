@@ -5,8 +5,8 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:09Z
-blocked: Waiting for the joint Linux workflow with Kit T625 on both architectures and Apps review before landing.
+updated: 2026-12-23T21:23Z
+blocked: Waiting for Kit T1051 and the combined Linux workflow on both architectures.
 parent: T645
 ---
 
@@ -35,3 +35,12 @@ Keep the page design, reset and installed tests separate. Exercise the public re
 - 2026-12-23T21:08Z Signed 8664ec1f07ba93c32e9649cf8f2caf1c61f634d4 locally on kit/t1043-settings-save. Verified SSH signature, parent 561377b63 and unchanged approved two-file Settings diff 4fdb86d8b301 before and after signing. Clean worktree, no push.
 - 2026-12-23T21:08Z blocked: Waiting for the joint Linux workflow with Kit T625 on both architectures and Apps review before landing.
 - 2026-12-23T21:09Z Verified the two-file patch and signature at 8664ec1f0. The public writer was from 6a43907ff. The test host gave controlled answers. Sent the reviewed change to Kit for a joint run after T625.
+- 2026-12-23T21:16Z Kit accepted the signed Settings change for the combined branch after T1051. Settings and Files run in different processes. Kit is checking that saving one default preserves the other, even if a caller stops waiting.
+- 2026-12-23T21:20Z unblocked: Kit T1051 at 14601f8bc changed the writer reply. Update the controlled host, check a change to another kind and keep a full refresh before joining the workflow.
+- 2026-12-23T21:21Z Resumed on signed 8664ec1f0. Kit now returns records. The controller already retains the full public SaveResult and refreshes all kinds. Updating the host fixture and checking both changed and unchanged outcomes at 14601f8bc before deciding whether any controller code needs to change.
+- 2026-12-23T21:21Z 35 of 35 Settings tests, scoped types and controller structure passed on Linux arm64. Source hashes verified against the 14601f8bc public package and platform types. The test host returns records with didOthersChange for saved and failed.
+  - Both outcomes retained the flag for the current choice and read another kind’s new default from the refreshed list. A late answer after navigation updated the list without moving its warning to the new selection. One explicit write only. The existing controller already preserves the full result, so the follow-up changes only the test.
+- 2026-12-23T21:21Z blocked: Waiting for Apps review of the test-only follow-up faf7f95c8115 and the joint Linux workflow with Kit T1051.
+- 2026-12-23T21:22Z Signed the reviewed test-only follow-up 804393f0fc8e643975f03e4e59f10922424a2721 locally. Verified the SSH signature, parent 8664ec1f0, exact diff faf7f95c8115 and the checked Settings and proposed Kit source hashes. Clean worktree, no push.
+- 2026-12-23T21:22Z blocked: Waiting for Kit T1051 and the combined Linux workflow on both architectures.
+- 2026-12-23T21:23Z Reviewed the signed test follow-up at 804393f0f against the 35 passing Settings checks. Applying both changes to the joint tree at 18a04cf11 reproduced the two tested files. Sent both commits to Kit for verification with T1051.

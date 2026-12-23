@@ -944,13 +944,44 @@ def disks(desk):
         dialog.end("chosen", {"items": GLib.Variant("a(uayutt)", [(0, b"new", 0, 0, 0)])}, [opened[-1]])
         check("a folder whose path leads to another one: an error", desk.ended(asked) == ENDED, asked.result)
 
-        # The folder of the person's own apps is on a dead one.
+        # The folder of the person's own apps is on a slow one: its two questions take 0.3 s.
         entries = Disk(desk.work / "home/.local/share", names)
         places.append(entries)
-        entries.die()
-        asked, dialog = desk.show(app="org.example.Viewer")
+        entries.delay = 0.15
+        asked, dialog = desk.show()
         dialog.choose(desk.folder, "one.txt")
-        check("an app whose entry cannot be read: its file at once, to read only", desk.ended(asked) == DONE and asked.seconds < AT_ONCE and asked.result[1]["writable"] is False, asked.result)
+        check("a choice made before the app's entry is read: the file as soon as it is, to read and write",
+              desk.ended(asked) == DONE and 0.3 <= asked.seconds < AT_ONCE and asked.result[1]["writable"] is True, (asked.result, asked.seconds))
+        # And on a dead one. The service cannot know that it is, and gives a slow one its time: one second.
+        entries.die()
+        asked, dialog = desk.show()
+        dialog.choose(desk.folder, "one.txt")
+        check("an app whose entry cannot be read: its file after a second, to read only",
+              desk.ended(asked) == DONE and 1 <= asked.seconds < 1 + AT_ONCE and asked.result[1]["writable"] is False, (asked.result, asked.seconds))
+        asked, dialog = desk.show()
+        dialog.choose(desk.folder, "one.txt")
+        desk.files.end()
+        desk.next = lambda: Files(desk, error="org.freedesktop.DBus.Error.UnknownInterface")
+        beside = Asked(desk, "SaveFile")  # it reads no entry: no more than four are read at a time
+        check("during that second Files ends, and the next one has no dialogs: the file is given all the same",
+              desk.ended(beside) == ENDED and asked.response is None and desk.ended(asked) == DONE, (beside.result, asked.result))
+        desk.files.end()
+        desk.next = lambda: Files(desk)
+        asked, dialog = desk.show()
+        dialog.choose(desk.folder, "one.txt")
+        desk.wait(0.2)
+        check("closed during that second: ended at once", asked.response is None and asked.close() < AT_ONCE / 2 and desk.ended(asked, AT_ONCE / 4) == ENDED, asked.result)
+        if os.geteuid() != 0:  # root writes it all the same
+            (desk.folder / "two.txt").chmod(0o400)
+            asked, dialog = desk.show()
+            dialog.choose(desk.folder, "two.txt")
+            check("a file the person cannot write waits for no entry", desk.ended(asked) == DONE and asked.seconds < AT_ONCE and asked.result[1]["writable"] is False, (asked.result, asked.seconds))
+        for _ in range(4):
+            desk.show()[0].close()
+        asked, dialog = desk.show()
+        dialog.choose(desk.folder, "one.txt")
+        check("with four entries that are not read, no more is begun: the file at once, to read only",
+              desk.ended(asked) == DONE and asked.seconds < AT_ONCE and asked.result[1]["writable"] is False, (asked.result, asked.seconds))
     finally:
         for descriptor in opened:
             os.close(descriptor)

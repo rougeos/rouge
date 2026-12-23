@@ -15,6 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::props::{Props, WindowName};
 use crate::protocol::{Kind, Op};
+use crate::role::Role;
 use crate::template::{ListData, TNode};
 use crate::unread::{Unread, without_unread};
 use crate::{NodeId, ROOT};
@@ -690,6 +691,25 @@ impl Tree {
             stack.extend(n.children.iter().rev());
         }
         None
+    }
+
+    /// The role a node is told with on macOS: its own, but for a list box that is an overlay (a
+    /// select's list), which is a menu there, and its options menu items, as in the system's own
+    /// pop-up button. Told as a list, VoiceOver's press goes to the row that was chosen as it
+    /// opened and not to the one it has just said, or each row the arrows come to is selected,
+    /// which chooses it (T1058).
+    pub fn mac_role(&self, id: NodeId) -> Option<Role> {
+        let n = self.nodes.get(&id)?;
+        let is_popup = |n: &Node| n.props.overlay.is_some();
+        match n.props.role {
+            Some(Role::ListBox) if is_popup(n) => Some(Role::Menu),
+            Some(Role::Option) => {
+                let mut around = std::iter::successors(self.nodes.get(&n.parent), |n| self.nodes.get(&n.parent));
+                let list = around.find(|n| n.props.role == Some(Role::ListBox));
+                Some(if list.is_some_and(|l| is_popup(l)) { Role::MenuItem } else { Role::Option })
+            }
+            role => role,
+        }
     }
 
     /// The node with this key, if any (keys are unique when the interface gives unique ids).
