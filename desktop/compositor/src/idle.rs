@@ -36,7 +36,7 @@ use smithay::{
             ext_idle_notifier_v1::{self as notifier, ExtIdleNotifierV1},
         },
         wayland_server::{
-            Client, DataInit, DisplayHandle, New, Resource,
+            Client, DataInit, DisplayHandle, New,
             backend::{ClientId, GlobalId},
         },
     },
