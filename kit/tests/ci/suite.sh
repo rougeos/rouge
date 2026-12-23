@@ -28,8 +28,11 @@ build)
   # With the checks' hooks (test-hooks: crates/backend-rune/Cargo.toml), which the image's build
   # never names. Overlays in a surface of their own (overlay-surfaces, T535) are built in by
   # default, switched off but for the overlay-surfaces part's popup path (KIT_OVERLAY_SURFACES=1).
+  # The scrolling tool is linked with the optimizer off for our crate: 22 s and not 93, and the same
+  # bytes out (T959, docs/ci.md). Never the module: it is what the checks time.
   stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh \
     && cargo build --release -p vinput && cargo build --release -p kit-backend-rune --example scroll_trace \
+      --config profile.release.package.kit-backend-rune.opt-level=0 \
     && ls -la target/addon/kit_node_host.node target/release/vinput target/release/examples/scroll_trace" || failed=1
   # The backend crate's own tests (T542), here because the renderer they link with is here. This crate
   # alone is not optimized for them: the link takes 17 s and not 77 (arm64), and what the stage above built is
