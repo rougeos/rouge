@@ -5,8 +5,7 @@ status: in-progress
 owner: t891-files-app-data
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:48Z
-blocked: Waiting for OS T756 part 2 to reach main for every image launch and Kit to confirm development provisioning before the two Linux checks.
+updated: 2026-12-23T15:51Z
 parent: T117
 ---
 
@@ -37,3 +36,4 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
 - 2026-12-23T15:41Z blocked: Waiting for OS T756 part 2 to reach main for every image launch and Kit to confirm development provisioning before the two Linux checks.
 - 2026-12-23T15:42Z Reviewed and verified local 3bc5c2fea. Filed Kit T894 for launches from a checkout. It is separate from package trials in T883 and image launches in T756.
 - 2026-12-23T15:48Z Kit T894 now has a development launcher on a72e067d6. A small app with the Files ID reopened its own data independently in a generated home. This leaves the actual Files development start and the image launcher in T756 to check.
+- 2026-12-23T15:51Z unblocked: Checking the actual Files data code with the T894 development launcher in isolation. The shipping change remains held for the OS T756 image launcher and both Linux targets.
