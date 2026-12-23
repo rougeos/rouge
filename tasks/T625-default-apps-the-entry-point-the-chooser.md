@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T23:32Z
 ---
 
 ## Goal
@@ -300,3 +300,7 @@ Lean: 1
   - The branch and its worktree stay as they are for the round. No code for the chooser, or for opening in an app that does not say it opens the type, before the owner's answer.
 - 2026-12-23T22:29Z kit/docs/lists.md now says that a template row's handlers keep the first render's values, the fault the chooser's trial found: ac116aa38 on kit/t625-lists-doc, from kit/joint-e3, sent to the coordinator.
 - 2026-12-23T22:44Z Step 2's writer is on main in 9ebf4be07. The chooser's look is with the owner in T644's thread.
+- 2026-12-23T23:32Z The two questions about the image are answered by the OS coordinator, read on the test PC's image of 2026-12-23, and the code fits both without a change.
+  - The names of kinds of file are there with their translations (59 languages for a PDF).
+  - An installed app's entry is a link of the form the bound on one app's entries goes by.
+  - Not tried: Settings or Files showing them on the image itself.

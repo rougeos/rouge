@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:11Z
+updated: 2026-12-23T23:31Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ A store app cannot open or save any file until these dialogs are there (tried on
 
 ## Done when
 
-- [ ] A <Window> takes the request's parent and isModal; written in the page on several windows, with what happens without a parent, with one that is gone, and where the desktop has no such protocol
+- [x] A <Window> takes the request's parent and isModal; written in the page on several windows, with what happens without a parent, with one that is gone, and where the desktop has no such protocol
 - [ ] Under our compositor: the dialog stands over the asking window, holds it when it is modal, and lets go when it closes, is taken away by its app, or its app ends; each seen to fail without its line
-- [ ] An example as Files will write it: a wide window with a list and a Quick Look panel, the focus in it at the start; Escape closes the panel first, and only the next one cancels the dialog
+- [x] An example as Files will write it: a wide window with a list and a Quick Look panel, the focus in it at the start; Escape closes the panel first, and only the next one cancels the dialog
 - [ ] Two dialogs for two apps at once, an open window of the same app unchanged; the apps' coordinator told, with the entry in changes.md
 
 ## Log
@@ -60,3 +60,11 @@ A store app cannot open or save any file until these dialogs are there (tried on
   - The coordinator pushes the renderer's commit; then the pin moves on this branch and one hosted build runs on it.
 - 2026-12-23T23:11Z The renderer's commit is on the fork, 5a8a5e42, tag pin-2026-12-23h. The branch has that pin: kit/t1070-window-parent a082d8445, with main merged and the time of the part in the page on CI.
   - Job gh-51460732003 builds it as it is to land, nothing patched and the lock file kept, and runs the whole part, its neighbors, first-content, content-size and launches, and the two better breaks of Escape's order. When it is read, the head goes to the coordinator for the sixth joint tree.
+- 2026-12-23T23:31Z checked: A <Window> takes the request's parent and isModal; written in the page on several windows, with what happens without a parent, with one that is gone, and where the desktop has no such protocol
+- 2026-12-23T23:31Z checked: An example as Files will write it: a wide window with a list and a Quick Look panel, the focus in it at the start; Escape closes the panel first, and only the next one cancels the dialog
+- 2026-12-23T23:31Z The build on the real pin is read: job gh-51460732003 at a082d8445, arm64, nothing patched, the lock file kept.
+  - Behaviour: window-parent, quick-look, dialogs, focus-dismiss, first-content, content-size and launches, 366 pass, 0 fail, 4 not judged (launches: that runner's kernel refuses a namespace). kit-core's own tests, the types and 254 plain tests pass.
+  - The order of Escape is seen to fail both ways now: a dialog and a menu over Quick Look that leave Escape to the panel.
+  - The head for the sixth joint tree is 2fdeed4f4: the same, with a comment beside the check's wait. Main has nothing new under kit/ or desktop/ since the merge.
+  - Left open on the second item: the letting go when a dialog closes or its app ends passes, but was not seen to fail, as no line of the framework does it; the compositor does.
+  - Left open on the fourth: an open window of the same app beside two dialogs. The check is written on T820's second step and has not run.

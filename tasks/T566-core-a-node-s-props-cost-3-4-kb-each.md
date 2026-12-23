@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T23:12Z
+updated: 2026-12-23T23:45Z
 ---
 
 ## Goal
@@ -42,3 +42,8 @@ What is asked: the props a node rarely has (found by counting, over our own apps
   - Both styles and an icon's drawing are shared pointers, so a list's rows point to their template's. A row that differs copies the style then, and has the template's again when it no longer does; a test holds that no other row shows the change.
   - The rare props are one pointer, empty for most elements. Reading them is written as before, so no reader changed.
   - Next: frame times by turns (a list's first frame, a scroll through 1,200 rows, a commit that changes every row), and private memory of Files and Tasks, on both architectures.
+- 2026-12-23T23:45Z It compiles, and nothing it touches broke (arm64).
+  - gh-51460900201: lists, main, held-drag, live-query, range and scroll-place, 281 pass, none fails.
+  - gh-51465261014: the core's tests all pass, the size of an element at most 272 bytes among them (3,640 before), and the list of what an installed app's bundle relies on is unchanged.
+  - Under way: before against after by turns on both architectures (gh-51466209110, gh-51466234874).
+  - Also under way: the memory check of closed lists, with its fault put back (gh-51466388944). Its bound rests on what a kept row weighed, and rows now weigh far less, so it may no longer see one.

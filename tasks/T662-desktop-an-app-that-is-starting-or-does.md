@@ -5,7 +5,9 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:12Z
+updated: 2026-12-23T23:44Z
+waiting: the owner
+preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
 ---
 
 ## Goal
@@ -15,6 +17,18 @@ The owner, 2026-12-23, answering T590 (nothing is shown until there is content):
 Since a window of ours opens only with its content, a start that hangs shows nothing at all. The dock and the menu bar must say that an app is starting, and then that it does not respond, with a way to end it (D63: as macOS does).
 
 What exists: the launch knows when it was asked and when the first window came, and the app writes a line in the journal at 1 second. The compositor can ping a client.
+
+## Thread
+
+- 2026-12-23T23:31Z agent, iteration 1: An app that hangs, or never opens, now shows in the menu bar, until there is a dock. Three questions, each a switch above the screen, set to my pick.
+  - 1. Should Force Quit ask first? My pick: only while the app still answers, since work may be lost. Or always, or never.
+  - 2. A stuck window's own close button may be dead. Should a press on the window ask, Wait or Force Quit? My pick: yes. Or a press does nothing, and only the bar and later the dock can end the app.
+  - 3. When an app quits by a fault, is a line in the menu bar enough? My pick: yes, until you open the app again or dismiss it. Or a notification as well.
+  - To try: press Messages in the bar, the dark window, and Photos on the right. The switches at the top change what the two apps do.
+  - You may also want to change two looks: "Not Answering" in words and not as a mark, and the item for an app with no window by the status icons and not after the menus.
+  - An app counts as not answering after 3 seconds without an answer, and as taking long to open after 10 seconds without a window.
+  - Your turn: 1, 2 and 3, and anything to change.
+- 2026-12-23T23:31Z agent: This is a design to try over made-up apps: nothing of it is in the desktop yet.
 
 ## Done when
 
@@ -26,3 +40,31 @@ What exists: the launch knows when it was asked and when the first window came, 
   - Their drawing runs beside the app's code, so it still answers the compositor while the code is stuck. The framework knows, since it sees that the app has not answered an input; that has to reach the dock.
 - 2026-12-23T23:11Z assigned: t486-app-lifetime
 - 2026-12-23T23:12Z started
+- 2026-12-23T23:18Z The design is written and waits for the kit coordinator's reading: kit/docs/proposals/app-states.md on kit/t662-app-states, c48633b1f. Nothing is built.
+  - Four states: opening, taking long to open, not answering, quit unexpectedly. Force Quit is offered in each, and for every app.
+  - The compositor's question reaches the app's code: the framework keeps the ping until that code has turned, instead of answering from the drawing thread.
+  - Before its first window an app is never called hung, only 'taking long to open', after 10 s.
+  - Three questions for the owner are at its end, each with a recommendation. Two things about units are for the base system to try on the image.
+- 2026-12-23T23:19Z The design is written and accepted by the coordinator: kit/docs/proposals/app-states.md, on kit/t662-app-states, into the desktop's sixth joint tree.
+  - Four states: opening, taking long to open (10 s), not answering (3 s), quit unexpectedly. None is said on an app's own word about another, and Force Quit is there in every state.
+  - Three questions go to the owner with a design round of the menu bar's two places: whether Force Quit asks first, how a stuck window with a frame of its own is closed, and whether a mark is enough when an app quits by a fault.
+  - Building starts with the framework: the question whether an app answers reaches the app's own code.
+- 2026-12-23T23:20Z The kit coordinator accepted the design. Settled: 3 s and 10 s; the same 3 s for the question before a quit (T858); Files is started again at once after a Force Quit.
+  - The page has four additions of theirs and is ready for main: 4dcfc5e86. T858's page is brought in line.
+  - Next: T426's page, then step 1 here (the ping waits for the app's code).
+- 2026-12-23T23:21Z The menu bar's design round for this page is started, on kit/t662-bar from main: the name of an app that does not answer, the item for an app with no window, and the page's three questions. Pictures go to the coordinator first.
+- 2026-12-23T23:25Z Step 1 (the framework answers the compositor's ping when the app's code has turned) is started, on kit/t662-ping from the head of T820's step 2a.
+  - Found while reading: once the ping is held, a stuck app of ours is marked by the compositor too, and it does not close a marked window. Today that close reaches the app's drawing thread and closes the window (T858). Alone, step 1 would take the close button away until Force Quit exists, and lay a second dark layer over ours.
+  - So step 1 gets a small compositor half: a window says that it shows by itself that its app does not answer.
+- 2026-12-23T23:30Z The design round's entry is drawn: "Menu bar: an app that does not answer (try)" on kit/t662-bar (eb11b30c1). The pictures are with the coordinator; it is not posted to the owner yet.
+  - One desktop to press: the name of the app in front with Force Quit, one item for apps with no window, the question on the stuck window, and a switch for each of the page's three questions.
+  - Two looks for the name and two places for the item are switches too.
+  - Checked: the type check, and the pictures looked at. Nothing pressed yet.
+- 2026-12-23T23:31Z preview: canvas kit/t662-bar: Menu bar: an app that does not answer (try)
+- 2026-12-23T23:31Z The base system's two trials for step 3 are answered (OS coordinator, on the test PC with the image of 2026-12-23):
+  - The manager tells how a unit ended before it removes it: an exit with its status, a crash as Result=core-dump. It tells only while somebody is subscribed, on a connection that stays open.
+  - Of a Flatpak, the unit that ran it is read and never the scope, which says success after a crash and after a kill. A crash inside comes as status 139 (128 and the signal).
+  - An app started by flatpak outside a unit of ours leaves only a scope: nothing is said of how it ended.
+- 2026-12-23T23:37Z The other desktop entries are unchanged by the round's branch (eb11b30c1): 170 of 172 pictures are the same bytes as main's.
+  - The other two are the launcher's, and differ only in the blinking text cursor of its search field. Two renders of main differ in the same 52 pixels.
+- 2026-12-23T23:44Z Step 1 is on kit/t662-ping (bd05da157, no run started by the push). The module compiles with the proposed renderer patch. Two hosted jobs run now: the compositor's step stuck on both painters, and the framework's part answering, each also with the change taken out.

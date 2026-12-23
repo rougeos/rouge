@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T23:11Z
+updated: 2026-12-23T23:43Z
 ---
 
 ## Goal
@@ -77,3 +77,17 @@ Heard on the macOS test VM on 2026-12-23, beside the Mac's own table, which says
   - On Linux nothing changed: gh-51458192159, built with the patch, 232 PASS, 0 FAIL. The two stored trees a reader is given are identical, 114 and 312 objects.
   - Seen, and left as it is: with VoiceOver's cursor on the table itself and not inside it, a press clicks the middle of the table. It did so before, and the Mac's own table does the same.
   - Next: the new check on the runner, and a long table with several columns.
+- 2026-12-23T23:29Z The second trial, 51460899007: the product's lines are as before (42 PASS, 0 FAIL, 1 KNOWN), and my new check failed on its own helper, which did not compile. Repaired; the check now prints the compiler's words. The next trial takes the module of this run, as only the check changed.
+  - Heard in a table of 30 rows and two columns, eight of them in view or so: the arrows say each row whole (Invoice 9 333 KB), past the visible edge too.
+  - An older fault, found there and the same with the module from before the patch: VoiceOver's own cursor stops at the last row that is built (row 13 of 30), and says Row 11 of 13. The rows beyond are not in the tree. Not part of this task.
+  - Still to hear, before and after: a long list, where the patch took a scroll area out of VoiceOver's way.
+- 2026-12-23T23:41Z Heard before and after in a list and a sidebar of 40 rows, on the macOS test VM. The arrows were silent and are said; scroll area, group and image are gone.
+  - The patch had added a wrong count there, which is repaired: a list that scrolls holds only the rows near its view, so VoiceOver said Item 3, (4 of 12) in a list of 40.
+  - A row can state its own place. Tried in my own window: stated as 12 of 40 it is said so, and 0 of 0 is left unsaid. -1 is read as an enormous number.
+  - Now a list's row states its place when the renderer knows it. In a list that scrolls and does not know it, it states 0 of 0, and VoiceOver says the name alone, as in the Mac's own table. A list whose rows are all there is still counted.
+  - An older fault, the same before the patch, for a task of its own: rows out of view are not in the tree. VoiceOver's own cursor stops at the last one that is, skips rows in a long sidebar as it scrolls, and says Row 11 of 13 on the way into a table of 30.
+  - The full trial with this part is running, on 64d-something of kit/t1084-mac-trial; the check os.mac.reader-rows runs in it.
+- 2026-12-23T23:41Z Correction to the entry before: the full trial runs on 9bcd2faa0 of kit/t1084-mac-trial (the hash given there was not a real one). The patch and the check it carries are the head of kit/t1084-reader-lists.
+  - The run before it, 51464432222, failed on my check alone: the app builds its tree when it is first asked for, so the first read found no list. The check now asks again for up to 10 seconds.
+- 2026-12-23T23:43Z Heard with the module from before the patch, a list of 40 rows, VoiceOver's own cursor moved straight after the plain arrows: the six arrows say no row, and Control-Option-Down leaves the list for the button beside it.
+  - The same pass with the patch's second part waits for the module of the trial on 9bcd2faa0, which is still running.
