@@ -1303,6 +1303,10 @@ pub struct Open {
     /// A shrink of it was refused or cut short since it last grew: btrfs may
     /// refuse new writes with room free (`look_again`).
     pub refused: std::sync::atomic::AtomicBool,
+    /// The last piece of its file system is one `look_again` added.
+    pub lent: std::sync::atomic::AtomicBool,
+    /// `look_again` could do nothing for it, and said so.
+    pub told: std::sync::atomic::AtomicBool,
 }
 
 impl Open {
@@ -1386,7 +1390,7 @@ pub fn register(user: &str, image: File, dir: File) {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let no = || std::sync::atomic::AtomicBool::new(false);
-    let o = Open { image: Arc::new(image), dir, leaving: no(), failed: no(), refused: no() };
+    let o = Open { image: Arc::new(image), dir, leaving: no(), failed: no(), refused: no(), lent: no(), told: no() };
     state().open.insert(user.to_string(), (id, Arc::new(o)));
 }
 
@@ -1550,6 +1554,15 @@ pub const FULL: u64 = 32 << 20;
 /// resize. Between its sub-steps it reads the folder's leaving mark and
 /// returns (what it allocated beyond the file system is harmless).
 fn grow_open(user: &str, o: &Open, by: u64) -> Res<u64> {
+    let (size, _) = dev_info(&o.dir)?;
+    let now = grow_within(user, o, by, Duration::from_secs(60))?;
+    if now > size {
+        eprintln!("{user:?}: grown from {} to {} MiB", size >> 20, now >> 20);
+    }
+    Ok(now)
+}
+
+fn grow_within(user: &str, o: &Open, by: u64, budget: Duration) -> Res<u64> {
     let stop = || o.is_leaving() || o.has_failed();
     let (size, _) = dev_info(&o.dir)?;
     let to = size.saturating_add(by).min(max_fs(&o.image)?);
@@ -1561,11 +1574,13 @@ fn grow_open(user: &str, o: &Open, by: u64) -> Res<u64> {
     if to <= size || stop() {
         return Ok(size);
     }
-    resize(user, &o.dir, to, Duration::from_secs(60), &stop)?;
+    resize(user, &o.dir, to, budget, &stop)?;
     let (now, _) = dev_info(&o.dir)?;
-    // A growth clears btrfs's own mark (`look_again`).
-    o.refused.store(false, std::sync::atomic::Ordering::SeqCst);
-    eprintln!("{user:?}: grown from {} to {} MiB", size >> 20, now >> 20);
+    // A growth clears btrfs's own mark, and starts afresh what `look_again`
+    // may do.
+    for f in [&o.refused, &o.lent, &o.told] {
+        f.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
     Ok(now)
 }
 
@@ -1577,38 +1592,81 @@ fn grow_open(user: &str, o: &Open, by: u64) -> Res<u64> {
 /// refused, with gigabytes free, until the file system grows, a chunk of it is
 /// removed or it is unmounted (measured: 6 of 6, still so 10 s later).
 ///
-/// So it is grown by one piece, which clears the mark; where it cannot grow
-/// (its image's capacity, a full partition), it is made one piece smaller and
-/// brought back, which takes nothing from the partition. Done once for each
-/// such shrink, never again and again: if both are refused, that is said in
-/// one line, the size is what it was (its way back is tried twice; should that
+/// So the last thing done here is always a growth, by one piece, which clears
+/// the mark:
+/// - the first time, one piece is added at the end, and remembered (`lent`);
+/// - from then on, however often the folder is asked and refuses, that same
+///   piece is taken off and put back. Nothing is in it, so btrfs has nothing
+///   to move and no chunk to look for: such a shrink cannot set the mark. (If
+///   the person's writes have taken a chunk there since, that chunk is moved
+///   down, or the refusal is said.) The folder is never more than one piece
+///   larger than before its first refusal;
+/// - where no piece can be added (the image's capacity, a full partition), its
+///   last piece is taken off and put back in the same way. Refused when what
+///   is in the last chunk fits nowhere else.
+///
+/// Never the other way round (one piece on, then off again): the person whose
+/// writes were refused may take the new piece first, and moving their chunk
+/// away can be refused, which sets the mark again.
+///
+/// Refused both ways: said once, and until the folder grows or gives
+/// something back nothing is tried but adding the first piece, which moves no
+/// data. The size is what it was (its way back is tried twice; should that
 /// fail too, the next growth returns the one piece), and the next growth or
-/// the next sign-in clears the mark. The caller holds the folder's lock.
+/// the next sign-in clears the mark.
+///
+/// The caller holds the folder's lock, and most callers the space lock, which
+/// a sign-in waits for (`FOLDER_WAIT`). A growth and a shrink of nothing take
+/// some hundredths of a second. On storage that hardly answers, the longest is
+/// four resizes of `LOOK_BUDGET` (on; or refused, then off, back, and back
+/// once more), 40 s, and once `kill_wait` (20 s) if a program does not end
+/// after its kill: no other is started then.
 fn look_again(user: &str, o: &Open) {
+    use std::sync::atomic::Ordering::SeqCst;
     // A program of ours that has not ended may still set the mark: left for
     // the space manager's next pass.
-    if !o.refused.load(std::sync::atomic::Ordering::SeqCst) || o.is_leaving() || o.has_failed() || strays(user) > 0 {
+    if !o.refused.load(SeqCst) || o.is_leaving() || o.has_failed() || strays(user) > 0 {
         return;
     }
-    o.refused.store(false, std::sync::atomic::Ordering::SeqCst);
-    let r = dev_info(&o.dir).and_then(|(size, _)| match grow_open(user, o, PIECE) {
-        Ok(n) if n > size || o.is_leaving() => Ok(()),
-        Err(e) if o.has_failed() || e.contains("fsync the image") => Err(e),
-        _ if size < MIN_FS + PIECE => Err("it cannot grow, and is as small as a folder can be".into()),
-        _ => {
-            resize(user, &o.dir, size - PIECE, Duration::from_secs(10), &|| o.is_leaving())?;
-            // Its size back whatever else happens, and tried twice: what it
-            // had stays set aside in the image.
-            let back = || resize(user, &o.dir, size, Duration::from_secs(10), &|| false);
-            back().or_else(|_| back())
+    o.refused.store(false, SeqCst);
+    let r = dev_info(&o.dir).and_then(|(size, _)| {
+        if !o.lent.load(SeqCst) {
+            let r = grow_within(user, o, PIECE, LOOK_BUDGET);
+            // By the size, not by the answer: a growth cut short in its
+            // commit has been made.
+            if dev_info(&o.dir)?.0 > size {
+                o.lent.store(true, SeqCst);
+                o.told.store(false, SeqCst);
+                return Ok(());
+            }
+            match r {
+                Err(e) if e.contains("fsync the image") => return Err(e),
+                _ => {}
+            }
         }
+        if o.is_leaving() || o.told.load(SeqCst) {
+            return Ok(());
+        }
+        if size < MIN_FS + PIECE {
+            return Err("it cannot grow, and is as small as a folder can be".into());
+        }
+        resize(user, &o.dir, size - PIECE, LOOK_BUDGET, &|| o.is_leaving())?;
+        // Its size back whatever else happens, and tried twice: what it had
+        // stays set aside in the image.
+        let back = || resize(user, &o.dir, size, LOOK_BUDGET, &|| false);
+        back().or_else(|_| back())
     });
     if let Err(e) = r {
         o.note(user, &e);
-        eprintln!("{user:?}: new files may be refused although its folder has room, until the folder grows or {user:?} signs in again: \
-                   after a shrink that was refused, btrfs could not be made to look for room again: {e}");
+        if !o.told.swap(true, SeqCst) {
+            eprintln!("{user:?}: new files may be refused although its folder has room, until the folder grows or {user:?} signs in again: \
+                       after a shrink that was refused, btrfs could not be made to look for room again: {e}");
+        }
     }
 }
+
+/// The time of one resize in `look_again`.
+const LOOK_BUDGET: Duration = Duration::from_secs(10);
 
 /// Have btrfs remove the chunks that deleted files left empty: a commit
 /// (what was freed becomes free, and empty chunks are listed for removal),
@@ -1724,6 +1782,11 @@ pub fn shrink_open(user: &str, o: &Open, to: u64, budget: Duration, stop: &dyn F
         }
     }
     let Some(t) = done else { return Ok(size) };
+    // Its end has moved: `look_again` may add its one piece anew, less than
+    // was given back.
+    for f in [&o.lent, &o.told] {
+        f.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
     let check = |point: &str| -> Res<()> {
         if stop() {
             return Err("stopped: the folder is being closed; nothing punched".into());
@@ -1880,7 +1943,8 @@ fn rebalance_pass(need: u64) -> Vec<String> {
         }
     }
     // Folders watched again after a sign-out that failed or a restart of the
-    // service, and those left by `look_again` itself.
+    // service, and those left by `look_again` itself. With the space lock
+    // held: `look_again` says for how long at most.
     for (u, id) in &open {
         with_folder(u, *id, |o| look_again(u, o));
     }
@@ -4574,5 +4638,51 @@ mod root {
         assert!(left < 64, "writes are refused with {left} MiB in no chunk");
         assert!(sh(&format!("rm -rf {}/.fill", folder::IMAGES)));
         plain(&sign_out("mb"));
+    }
+
+    /// A folder over its share that can give nothing, asked again at every
+    /// pass, with nobody writing: after twenty passes it is at most one piece
+    /// larger than before the first, on the partition too, its person can use
+    /// all of its room, and the journal has no line for each pass from
+    /// `look_again`.
+    #[test]
+    #[ignore = "root, private mount namespace, dm-crypt and btrfs, a few GiB"]
+    fn a_folder_refused_at_every_pass_does_not_grow() {
+        let base = setup("t617-passes", "8G");
+        let _torn = Torn(base.clone());
+        let o = emptied_in_part("mc", 8 << 30);
+        // The partition short of its reserve, with room for many pieces.
+        let (_, pfree) = partition().unwrap();
+        assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l {} {i}/.fill/f && sync", pfree - (200 << 20), i = folder::IMAGES)));
+        let (size, blocks) = (dev_info(&o.dir).unwrap().0, allocated_bytes(&o.image));
+        // Every shrink by more than a piece is a real one that cannot fit, so
+        // that btrfs itself refuses it, and sets its mark.
+        let used = size - statfs_free("mc");
+        let refusals = base.join("refusals");
+        btrfs_resize_does(&base, &format!("n=${{3#1:}}; if [ $n -lt {} ]; then echo x >> {}; exec {} filesystem resize 1:{} $at; fi",
+                                          size - PIECE, refusals.display(), base.join("btrfs.real.always").display(), used / 2));
+        // What the service says meanwhile, as the journal would have it.
+        let said = base.join("said");
+        let log = File::create(&said).unwrap();
+        // SAFETY: this process's own standard error, put back below.
+        let was = unsafe { let w = libc::dup(2); libc::dup2(log.as_raw_fd(), 2); w };
+        let done: Vec<_> = (0..20).map(|_| rebalance()).collect();
+        // SAFETY: as above.
+        unsafe { libc::dup2(was, 2); libc::close(was); }
+        let refused = std::fs::read_to_string(&refusals).unwrap_or_default().lines().count();
+        let (size1, blocks1) = (dev_info(&o.dir).unwrap().0, allocated_bytes(&o.image));
+        let ours = std::fs::read_to_string(&said).unwrap().lines().filter(|l| l.contains(": grown from") || l.contains("new files may be refused")).count();
+        eprintln!("mc: {refused} refusals in 20 passes ({:?}); {} -> {} MiB, {} -> {} KiB allocated, {ours} lines", done[0], size >> 20, size1 >> 20, blocks >> 10, blocks1 >> 10);
+        assert!(refused >= 20, "not refused at every pass: the test proves nothing");
+        assert!((size..=size + PIECE).contains(&size1), "{} MiB larger after 20 refused passes", (size1 - size) >> 20);
+        assert!(blocks1 <= blocks + PIECE, "{} KiB more of the partition after 20 refused passes", (blocks1 - blocks) >> 10);
+        assert!(ours <= 1, "{ours} lines in 20 passes");
+        rule_holds("mc");
+        let (n, left) = fill_until_refused("mc");
+        eprintln!("mc: {n} MiB written until refused, {left} MiB in no chunk then");
+        assert!(left < 64, "writes are refused with {left} MiB in no chunk");
+        assert!(sh(&format!("rm -rf {}/.fill", folder::IMAGES)));
+        drop(o);
+        sign_out("mc");
     }
 }
