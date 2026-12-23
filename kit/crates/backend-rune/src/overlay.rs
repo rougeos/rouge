@@ -63,8 +63,9 @@ pub(crate) fn closes_outside(h: &crate::Host) -> bool {
 }
 
 /// Attaches `content`, the overlay node `id` built as usual, to `owner` (its parent in the tree)
-/// as a portal into the overlay layer, placed and behaving as `o` says.
-pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) -> El {
+/// as a portal into the overlay layer, placed and behaving as `o` says. `hears_dismiss`: its owner
+/// listens for the dismissal.
+pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, hears_dismiss: bool) -> El {
     // What it is placed against: a node, a point (through a zero-size stand-in at that point in
     // the layer, so the placement flips and shifts at the window's edges as for a node), or
     // nothing (laid out by its own style).
@@ -109,6 +110,13 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) ->
         if !o.outside {
             content = crate::pointer::back_and_forward(content);
         }
+    } else if hears_dismiss {
+        // A panel beside which the window goes on (Quick Look): Escape is its own before it is the
+        // cancel button's under it, and after a menu's or a dialog's over it.
+        content = content.on_escape(move |_h: &mut crate::Host, tx: &mut Tx| {
+            emit(Event::Dismiss { id });
+            tx.live_only();
+        });
     }
     match anchor {
         Some(key) => {

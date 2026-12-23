@@ -62,7 +62,9 @@ The overlays are drawn in the order they were added, above the content.
 
 ### The `dismiss` and `context` events
 
-- `dismiss` (bit 1024): `{"t": "dismiss", "id"}` when a modal overlay should close: Escape
+- `dismiss` (bit 1024): `{"t": "dismiss", "id"}` when an overlay should close. One that is not
+  modal (a Quick Look panel): Escape, wherever the focus is, unless a menu or a dialog over it or the
+  focused field uses it; a cancel button under it does not hear that Escape. A modal one: Escape
   while focus is inside, or (with `outside`) a press outside it, or (with `outside`, not
   `passive`) its window losing the focus it had (`overlay::window_left`, one event for each such
   overlay open, in the order of their ids). The press is not passed to what is below it. The
