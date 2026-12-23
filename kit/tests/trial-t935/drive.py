@@ -97,9 +97,40 @@ def heard_since(place):
     return {"asked of the portal": [f"{interface.split('.')[-1]}.{member}" for interface, member in calls], "errors it was told": sorted(set(errors))}
 
 
+CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51))) | {" ": 57, "enter": 28, "escape": 1, "ctrl": 29, "shift": 42}
+fifo = work / "input"
+fifo.unlink(missing_ok=True)
+os.mkfifo(fifo)
+vinput = subprocess.Popen(["/tmp/t935/vinput", str(fifo), "1200", "800"], stdout=subprocess.DEVNULL, stderr=open(work / "vinput.log", "w"))
+hands = open(fifo, "w")
+
+
+def hand(*lines):
+    for line in lines:
+        hands.write(line + "\n")
+        hands.flush()
+        time.sleep(0.03)
+
+
 def press(*keys):
-    # Each run is a new keyboard to the app: without a pause its first key is lost (seen).
-    subprocess.run(["wtype", "-s", "1000", *keys])
+    """All of them down, then up: a shortcut, or one key."""
+    hand(*(f"key {CODES[key]} down" for key in keys), *(f"key {CODES[key]} up" for key in reversed(keys)))
+
+
+def words(text):
+    for letter in text:
+        press(letter)
+
+
+def click(x, y):
+    hand(f"move {x} {y}", "click")
+
+
+# The keyboard and the pointer are there before the first app.
+hand("key 42 down", "key 42 up", "move 600 790")
+# Where gedit's own buttons are, should its keys do nothing.
+BUTTONS = {("org.gnome.gedit", "1-open"): (169, 47), ("org.gnome.gedit", "2-save"): (1116, 47)}
+NEW = {"org.gnome.TextEditor": "t", "org.gnome.gedit": "n", "org.kde.kwrite": "n"}
 
 
 for app in apps:
@@ -110,26 +141,45 @@ for app in apps:
     wait(4)
     print("its toolkit:", toolkit(app), " its windows:", windows())
     run("grim", str(out / f"{mode}-{app}-0-start.png"))
-    for what, keys in (("1-open", ("-M", "ctrl", "-k", "o", "-m", "ctrl")), ("2-save", ("-M", "ctrl", "-M", "shift", "-k", "s", "-m", "shift", "-m", "ctrl"))):
+    for what, keys in (("1-open", ("ctrl", "o")), ("2-save", ("ctrl", "s"))):
         if what == "2-save":
-            if app == "org.kde.kwrite":
-                press("-M", "ctrl", "-k", "n", "-m", "ctrl")
-                wait(1.5)
-            press("some words of the person's")
+            press("ctrl", NEW[app])
+            wait(2)
+            words("some words")
             wait(1)
         before, place, lines = windows(), os.path.getsize(work / "bus"), os.path.getsize(work / f"{app}.log")
+        titles = lambda: [one[:2] for one in windows()]
         press(*keys)
+        how = "its keys"
+        if not wait(8, lambda: titles() != [one[:2] for one in before]) and (app, what) in BUTTONS and not heard_since(place)["asked of the portal"]:
+            click(*BUTTONS[app, what])
+            how = "its keys, then its button"
         wait(8)
         after = windows()
         run("grim", str(out / f"{mode}-{app}-{what}.png"))
-        print(f"{what}: windows before {before}\n        after {after}{'' if [one[:2] for one in after] != [one[:2] for one in before] else '   (NOTHING NEW)'}")
+        print(f"{what}, by {how}: windows before {before}\n        after {after}{'' if [one[:2] for one in after] != [one[:2] for one in before] else '   (NOTHING NEW)'}")
         for title, seen in heard_since(place).items():
             print(f"        {title}: {seen}")
         with open(work / f"{app}.log") as log:
             log.seek(lines)
-            print("        its log meanwhile:", [line for line in log.read().splitlines() if line.strip()][:12])
-        # A dialog of its own is left with Escape, and the app is asked to go on.
-        press("-k", "Escape")
+            print("        its log meanwhile:", [line for line in log.read().splitlines() if line.strip() and "textinput" not in line][:12])
+        if what == "2-save" and len(after) > len(before):
+            # A dialog of the toolkit's own, inside the sandbox: the person saves in it.
+            words("kept")
+            press("enter")
+            wait(4)
+            run("grim", str(out / f"{mode}-{app}-3-saved.png"))
+            print("        saved as \"kept\" in its own dialog; its windows then:", windows())
+            find = lambda: sorted(str(path) for path in Path.home().rglob("kept*") if "/target/" not in str(path))
+            print("        the person's home folder has:", find())
+            instance = run("flatpak", "ps", "--columns=instance,application").splitlines()
+            instance = next((line.split()[0] for line in instance if app in line), "")
+            print("        inside the running app:", run("flatpak", "enter", instance, "sh", "-c", "find ~ -name 'kept*' -exec ls -l {} + ; mount | grep ' /home' | cut -c1-150").strip())
+            subprocess.run(["flatpak", "kill", app], capture_output=True)
+            wait(3)
+            print("        after the app has ended, in the home folder:", find(), " and in a new start of the app:",
+                  run("flatpak", "run", "--user", "--command=sh", app, "-c", "find ~ -name 'kept*' 2>/dev/null").strip() or "(nothing)")
+        press("escape")
         wait(1.5)
     print("its whole log:", Path(work / f"{app}.log").read_text()[:2500] or "(nothing)")
     subprocess.run(["flatpak", "kill", app], capture_output=True)
@@ -138,4 +188,5 @@ for app in apps:
 print("\nin Documents:", {path.name: path.read_text()[:60] for path in sorted(documents.iterdir())})
 (documents / "Saved.txt").unlink(missing_ok=True)
 monitor.kill()
+vinput.kill()
 os.killpg(sway.pid, signal.SIGKILL)
