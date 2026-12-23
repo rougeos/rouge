@@ -1356,7 +1356,8 @@ What a client can and cannot do today:
     ready for the next time.
   - The key again, a press outside, the shell, the end of its process and another surface that takes
     the keyboard exclusively (a system prompt) close it, and its popups with it. The press outside does
-    nothing else, as with a menu. The keyboard goes back to the window that had it. A mouse button held
+    nothing else, as with a menu. The keyboard goes back to the window that had it, and to nobody if
+    nobody had it (after a press on the desktop, T1059); the same after a system prompt. A mouse button held
     on the panel then stays the panel's to its release.
   - The key is the person's press: activation tokens made before it open nothing after it. It gives
     no client a serial, and its release is not forwarded. An open menu closes first. While another
@@ -1381,20 +1382,25 @@ What a client can and cannot do today:
     screen, tells of one that came and went between two lines. `{"launcher":"wanted"}`, a line of its
     own, is for a key that found none ready: an event, in order with the key lines, and under the same
     bound.
-  - The piece can say one thing back, `{"launcher":"open"}`, when an app that it started did not open. The
-    panel then comes back to say so, only while nobody has the keyboard for that app, nothing was typed and
-    no mouse button is held (T455, below). Any other line ends its side for writing, as for the keep-awake piece.
+  - The piece can say one thing back, `{"launcher":"open","opening":3}`, when an app that it started at that
+    opening (`launcherOpenings`) did not open, and once it has read that the panel is closed. The panel then
+    comes back to say so, with its next picture or 50 ms later, only while nobody has the keyboard for that
+    app, nothing was typed and no mouse button is held (T455, below). Any other line ends its side for
+    writing, as for the keep-awake piece.
 - **Nobody has the keyboard while an app opens** (T455, `src/opening.rs`): from a good token that a piece
   of the shell gets for a press on one of its own surfaces (the launcher, the strip), until the window
   that the token brings forward, for 5 s at most, counted from the press.
   - The window behind is drawn as not active. The feed names it until another has the keyboard, so that the
     bar does not change twice. What is typed goes to no window and is dropped. It is no press, so the
     token stays good. The compositor's own keys act as always.
+    That is so from the token on, also while the launcher's panel is still there.
   - Escape, a button, the launcher's key, a VT switch, the session's pause and the end of the 5 s give the
-    keyboard back to the window that had it, or to the one on top if that one went. A system prompt takes
-    it at once, and it goes back after.
-  - Another window that opens meanwhile stays behind, as asking for attention. If nobody had the keyboard
-    before, it takes it, as in 6 below.
+    keyboard back to the window that had it, where it stands, or to the next one if that one is not on the
+    screen. A button acts first on what is under the pointer, which may take it. A system prompt takes it at
+    once, and it goes back after; a token asked for under one starts none of this.
+  - Another window that opens meanwhile stays behind, as asking for attention, also if the one that had the
+    keyboard is gone. If nobody had the keyboard before, it takes it, as in 6 below.
+  - A press starts this once. A menu that closes meanwhile gives the keyboard to nobody, whatever it was of.
   - An app's own token starts none of this. The check shortens the 5 s with
     `ROUGE_COMPOSITOR_TEST_OPENING_MS` (headless and test input only).
 - A client cannot take the keyboard, and with it the clipboard, by opening a window
@@ -2387,6 +2393,14 @@ and leaves the token good; the token's window has the keyboard, and is told noth
 Escape, the end of the time, a press, the launcher and a prompt each give the keyboard where the rule
 says. Another window that opens stays behind. The panel comes back for an app that did not open, with a
 mouse button held at its release, and not once something was typed or the time is over.
+
+And its rules where something goes meanwhile (`opening_edges`): the window that had the keyboard closes, before
+the app is started or after, or is unmapped, and another opens; a letter with the panel still there; a menu of
+the panel's, of a surface that has the keyboard at a press, and a second one; a prompt before the token; a
+second token for one press, and a late one; a dialog of the window's, which stays over it; a press on another
+window, on the dialog and on the bar, and the launcher's key, with nobody else told of the keyboard in between;
+the panel asked for by the number of its opening, at a button's release, twice within its time, and by a
+process that ended. After a press on the desktop, the launcher and a prompt give the keyboard to nobody (T1059).
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

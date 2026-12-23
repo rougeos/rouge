@@ -614,8 +614,8 @@ impl Comp {
         self.dismiss_popups();
         if menu {
             keyboard.unset_grab(self);
-            let (root, nobody) = self.client_grab.as_ref().map_or((None, false), |g| (g.popup_root.clone(), g.nobody));
-            self.keyboard_after_menu(root, nobody);
+            let (root, had) = self.client_grab.as_ref().map_or((None, None), |g| (g.popup_root.clone(), g.had.clone()));
+            self.keyboard_after_menu(root, had);
         }
         if self.client_grab.as_ref().is_some_and(|g| g.popup_root.is_some()) {
             self.client_grab = None;

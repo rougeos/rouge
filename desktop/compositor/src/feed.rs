@@ -124,8 +124,10 @@
 //!   `{"launcher":"wanted"}` is a line of its own, when the key was pressed and
 //!   no panel was ready: an event, sent at once and in order with the key
 //!   lines, under the same bound. No other piece is told.
-//!   It can say one thing back, by the rules above: `{"launcher":"open"}`, when
-//!   an app that it was asked to start did not open. The panel comes back only
+//!   It can say one thing back, by the rules above:
+//!   `{"launcher":"open","opening":3}`, once it has read that the panel is
+//!   closed, when an app that was started from it did not open; the number is
+//!   the `launcherOpenings` at which it was started. The panel comes back only
 //!   while nobody has the keyboard for that app and nothing was typed
 //!   (launcher.rs, opening.rs).
 //! - **Its limit**: a piece runs as the person's user, so another process of
@@ -515,12 +517,14 @@ enum Said {
     Launcher(Ask),
 }
 
-/// `{"launcher":"open"}`: its panel is asked for again.
+/// `{"launcher":"open","opening":N}`: its panel is asked for again, for an app
+/// that was started from it at its opening N (`launcherOpenings`).
 #[derive(Debug, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Ask {
     #[serde(rename = "launcher")]
     _open: Open,
+    opening: u64,
 }
 
 #[derive(Debug, PartialEq, serde::Deserialize)]
@@ -644,7 +648,7 @@ impl Comp {
                 for s in said {
                     match s {
                         Said::Awake(s) => awake.push(s),
-                        Said::Launcher(_) => self.launcher_asked(),
+                        Said::Launcher(a) => self.launcher_asked(a.opening),
                     }
                 }
                 if !awake.is_empty() {
@@ -1106,8 +1110,14 @@ mod tests {
             assert_eq!(heard(b"\xff\n", n), (0, Err("a line that is not known")), "{n}");
         }
         // The launcher's word, and nothing like it.
-        assert_eq!(heard(b"{\"launcher\":\"open\"}\n", CHUNK), (1, Ok(())));
-        for bad in [&br#"{"launcher":"close"}"#[..], br#"{"launcher":true}"#, br#"{"launcher":"open","id":"org.a.A"}"#, br#"{"launcher":"open","launcher":"open"}"#] {
+        assert_eq!(heard(b"{\"launcher\":\"open\",\"opening\":3}\n", CHUNK), (1, Ok(())));
+        for bad in [
+            &br#"{"launcher":"open"}"#[..],
+            br#"{"launcher":"close","opening":3}"#,
+            br#"{"launcher":true,"opening":3}"#,
+            br#"{"launcher":"open","opening":-3}"#,
+            br#"{"launcher":"open","opening":3,"id":"org.a.A"}"#,
+        ] {
             assert_eq!(heard(&[bad, b"\n"].concat(), CHUNK), (0, Err(NOT_KNOWN)));
         }
         // The longest line, and one byte more, with and without its end.
