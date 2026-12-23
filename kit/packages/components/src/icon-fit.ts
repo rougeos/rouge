@@ -385,13 +385,27 @@ function centered(today: Drawing, unit: number, twoPx: boolean): Drawing {
     ? today.subpaths.map((sub) => ({ sub, w: 0 }))
     : today.subpaths.flatMap((s) => splitAtCenter(s, c, tol).map(({ sub, center }) => ({ sub, w: center ? (twoPx ? 2 : today.width) : width })));
   const cov = raster(today);
-  const keys = (axis: 0 | 1) =>
-    symmetricKeys(
-      pieces.flatMap(({ sub, w }) => stems([sub], axis).map((x): [number, number] => [x, filled ? 0 : Math.round(w) % 2 === 1 ? 0.5 : 0])),
+  const offset = (w: number) => (filled ? 0 : Math.round(w) % 2 === 1 ? 0.5 : 0);
+  // Where a straight run lies at a coordinate, its stroke decides the offset there: the end of a
+  // 2 px piece at the height of a 1 px edge must not move that edge onto a whole pixel.
+  const runs = (axis: 0 | 1) =>
+    pieces.flatMap(({ sub, w }) => {
+      const n = sub.pts.length, out: [number, number][] = [];
+      for (let k = 0; k + 1 < n || (sub.closed && k < n); k++) {
+        const a = sub.pts[k], b = sub.pts[(k + 1) % n];
+        if (Math.abs(a[axis] - b[axis]) < 1e-4 && Math.abs(a[1 - axis] - b[1 - axis]) >= 0.5) out.push([a[axis], offset(w)]);
+      }
+      return out;
+    });
+  const keys = (axis: 0 | 1) => {
+    const on = runs(axis);
+    return symmetricKeys(
+      pieces.flatMap(({ sub, w }) => stems([sub], axis).map((x): [number, number] => [x, on.find(([r]) => Math.abs(r - x) < 0.05)?.[1] ?? offset(w)])),
       c,
       tol,
       mirrored(cov, px, axis),
     );
+  };
   const kx = keys(0), ky = keys(1);
   return {
     px,
@@ -424,7 +438,7 @@ export function crowded(d: Drawing): boolean {
     const [ax, x, lo, hi, w] = runs[i], [bx, y, lo2, hi2, w2] = runs[j];
     if (ax !== bx || Math.abs(x - y) < 0.05) continue;
     if (Math.min(hi, hi2) - Math.max(lo, lo2) < 0.5) continue;
-    if (Math.abs(x - y) - (w + w2) / 2 < 1 - 1e-6) return true;
+    if (Math.abs(x - y) - (w + w2) / 2 < 1 - 1e-3) return true;
   }
   return false;
 }
