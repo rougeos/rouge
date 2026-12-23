@@ -1295,7 +1295,7 @@ impl Comp {
         // release names the press before it.
         let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
         if pressed && modifier == Some(false) && kept != Some(0) {
-            self.activation.presses.pressed(std::time::Instant::now(), plain);
+            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), plain);
             if let Some(c) = to {
                 self.activation.presses.sent(c, serial.into());
             }
@@ -1398,7 +1398,7 @@ impl Comp {
             // The person's last press from here on, sent to no client until
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
-            self.activation.presses.pressed(std::time::Instant::now(), false);
+            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), false);
         } else {
             self.buttons_down.retain(|b| *b != button);
         }

@@ -26,6 +26,11 @@ const STEPS: usize = 32;
 /// The clients that wait to be judged; past it, one is taken as not asked for.
 pub const WAITING: usize = 64;
 
+/// Now, in the kernel's steps since the start of the machine.
+pub fn step_now() -> u64 {
+    steps(since_boot())
+}
+
 /// Who connected, and when, in the kernel's steps since the start of the
 /// machine. A process with that number that started later is another one.
 #[derive(Clone, Copy, Debug)]
@@ -36,7 +41,7 @@ pub struct Process {
 
 impl Process {
     pub fn connected_now(pid: libc::pid_t) -> Self {
-        Self { pid, connected: steps(since_boot()) }
+        Self { pid, connected: step_now() }
     }
 }
 
@@ -162,11 +167,10 @@ impl Judge {
         Self { to: thread.is_ok().then_some(to) }
     }
 
-    /// Asks whether `client` was started since the press `number`, made `ago`
-    /// and sent to `app`. Never waits.
-    pub fn ask(&self, client: Process, app: Process, number: u64, ago: Duration) -> Option<Asked> {
+    /// Asks whether `client` was started since the press `number`, made in the
+    /// step `press` and sent to `app`. Never waits.
+    pub fn ask(&self, client: Process, app: Process, number: u64, press: u64) -> Option<Asked> {
         let answer = Arc::new(Answer::default());
-        let press = steps(since_boot().saturating_sub(ago));
         self.to.as_ref()?.try_send(Question { client, app, press, answer: answer.clone() }).ok()?;
         Some(Asked { press: number, answer })
     }
@@ -274,9 +278,31 @@ mod tests {
         let judge = Judge::new(move || woken.send(()).unwrap());
         let me = Process::connected_now(std::process::id() as libc::pid_t);
         // Itself: it was not started since a press of just now.
-        let asked = judge.ask(me, me, 7, Duration::ZERO).unwrap();
+        let asked = judge.ask(me, me, 7, step_now()).unwrap();
         assert_eq!(asked.press, 7);
         wakes.recv_timeout(Duration::from_secs(20)).unwrap();
         assert_eq!(asked.answer.get(), Some(false));
+    }
+
+    #[test]
+    fn a_loop_held_up_before_it_asks_judges_by_the_time_of_the_press() {
+        let (woken, wakes) = std::sync::mpsc::channel();
+        let judge = Judge::new(move || woken.send(()).unwrap());
+        // This process is the app, and starts a program right after a press.
+        let me = Process::connected_now(std::process::id() as libc::pid_t);
+        let (mut presses, now) = (crate::activation::Presses::default(), std::time::Instant::now());
+        presses.pressed(now, step_now(), false);
+        presses.sent((), 1);
+        let mut program = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let client = Process::connected_now(program.id() as libc::pid_t);
+        // Ten steps go by between the time it takes and what it does with it.
+        std::thread::sleep(Duration::from_millis(100));
+        let (number, _, press) = presses.launching(now, Duration::from_secs(10)).unwrap();
+        let asked = judge.ask(client, me, number, press).unwrap();
+        let told = wakes.recv_timeout(Duration::from_secs(20));
+        let _ = program.kill();
+        let _ = program.wait();
+        told.unwrap();
+        assert_eq!(asked.answer.get(), Some(true));
     }
 }

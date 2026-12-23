@@ -11806,6 +11806,21 @@ def activation(renderer, target, work):
                   f"and then {'the window comes forward' if comes else 'it is marked'}: {now} (T511)")
             if then:
                 held(False)
+        # Two programs ask for the same window before it is known who started
+        # them: the second, that another app started, takes nothing from the
+        # first.
+        reset()
+        held(True)
+        key(RETURN)
+        others, ours = token(program(d), "none"), token(program(b), "none")
+        a(f"activate {ours}")
+        a(f"activate {others}")
+        held(False)
+        wait_for(lambda: state()[0] == [ia], 5)
+        now = state()
+        check(now[0] == [ia] and not byid(ia)["attention"],
+              f"{renderer}: two programs ask for one window before it is known who started them, and only the first was started from the terminal: "
+              f"it comes forward: {now}, marked: {byid(ia)['attention']} (T511)")
 
         # The mark ends with the keyboard, and with the window's picture.
         reset()

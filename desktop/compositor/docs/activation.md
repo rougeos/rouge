@@ -133,7 +133,7 @@ All three are to be tuned, and are in one place in the code.
 | How long a press counts | 10 s | See below |
 | Typing | 2 plain keys in 1 s | Agreed with T625 |
 | Tokens kept for each app | 16; those that open nothing are dropped first, and of them those made for no press, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
-| Tokens kept in all | 1,024, never more; then one that opens nothing is not kept, and a good one takes the place of one that opens nothing | The same, for many processes at once. There is always such a place: the good ones are all of the last press, so of one app, 16 at most |
+| Tokens kept in all | 1,024, never more; then one that opens nothing is not kept, and a good one takes the place of one that opens nothing, or of the oldest good one | The same, for many processes at once. All the good ones are of the last press, but not of one app: each program started for it counts for itself |
 
 **10 s is more than the "few seconds" T511 asks for** (accepted by the kit coordinator). The next press ends
 a token anyway, so the age only matters for someone who waits and touches nothing. For them a slow start
@@ -254,8 +254,11 @@ judged the same way, by its process as seen from outside.
 **The main loop does not read processes, and never waits for it.** A thread of its own does, as `/proc/<pid>/stat` can
 wait from Linux 7.2 on **(R)**: until a program that replaces itself has given back its old memory. The answer is nearly
 always there before the program's first request. A token used before it is there is judged when it comes, or when the
-press no longer stands: until then nothing moves and nothing is marked. At most 64 programs wait to be judged, and one
-more does not count.
+press no longer stands: until then nothing moves and nothing is marked. Two programs that ask for the same window are
+each judged. At most 64 programs wait to be judged, and one more does not count.
+
+The moment of a press is written down with it, in the same 10 ms steps as a program's start. Worked out later, it would
+be late by as long as the loop was held up, and a program started for the press would look older than it.
 
 ### Typing, and why Return ends it
 
@@ -394,7 +397,8 @@ clients and input through the control socket. Each is seen to fail first.
 
 28. Started since Return, with no serial and with 0: its token works. The same when the shell that started it has
     ended, after a word and Return, and since a shortcut right after a letter.
-29. One press, two programs: the first one's window comes forward, the second's gets the mark.
+29. One press, two programs: the first one's window comes forward, the second's gets the mark. Both asking for one
+    window before either is judged: it comes forward when only one of them was started for the press.
 30. Refused: started before the press; by another app; in a session of its own; followed by another key; after the
     time; while the person types.
 31. In the framework: `kit-react start` of an app that is open, typed in a terminal, brings it forward, and does not
