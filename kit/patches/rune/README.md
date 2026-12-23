@@ -2288,8 +2288,9 @@ size.
 - **What still carries what leaves it**: an element that is pushed by the ones around it (a card
   under a line that got taller, also when it gets taller itself), and one that moves on a curve of
   its own, also in a commit that changes nothing for it on the way.
-- **What it cannot tell**: an element that gets smaller and is pushed the same way in the same commit.
-  What leaves it then stays where it was on the screen, up to the size lost.
+- **What it cannot tell**: a push in the same commit from what being centered again looks like: an
+  element that gets smaller as it is pushed forward, or larger as it is pushed back. What leaves it
+  then stays where it was on the screen, up to the change of size.
 - **Not covered**: the height of what is inside a row of a virtual or growing list, where the list
   owns the vertical places; and an overlay that is centered again on its anchor.
 - **Cost**: nothing in a commit where nothing leaves. In one where something does, one read and two

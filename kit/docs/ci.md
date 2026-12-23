@@ -459,6 +459,8 @@ own last line, with its test app built before the session; it is in shard 1, the
 without the compositor (9m27s, against 2's 9m09s plus `image-fonts` and the fonts' fetch).
 `input-at-once` (T908: keys and clicks while something moves, and what is typed fast in a long text)
 took 28 s on a hosted arm64 runner (run gh-51399800080); it needs no compositor and is in shard 3.
+`leaving-place` (T338: where an element that leaves is drawn while it fades) took 12 s on a hosted
+arm64 runner (run gh-51426779602); it needs no compositor and is in shard 1.
 `lifetime` (T486: an app that runs without a window, 15 short app starts, on sway and under our
 compositor) needs the compositor and is in shard 2: 8 to 9 s in the workflow's container on the
 remote machine (arm64), where `closing` took 2 s; 25 s there with T561's declared-size starts,
