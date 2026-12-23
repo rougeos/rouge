@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. In dev mode, an error no longer leaves the window blank** (T823; [threads.md](threads.md),
+  "An error that nothing catches, in dev mode"). A controller (`useName.ts`) can gain or lose a hook
+  while the app runs: its component starts anew. An error that nothing catches is shown in the
+  window, and the app is drawn again at the next save.
+
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
   2px more."). The pair stays centered on the controls' line, and a title alone does not move.
