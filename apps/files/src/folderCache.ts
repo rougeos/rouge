@@ -247,7 +247,7 @@ export class FolderCache {
         destinationParent: targetProof.directory.identity,
         item: item.identity,
       });
-      return { kind: "queued", id };
+      return id === undefined ? { kind: "canceled" } : { kind: "queued", id };
     } catch (error) {
       if (signal.aborted) return { kind: "canceled" };
       return { kind: "failed", code: (error as NodeJS.ErrnoException).code ?? "EIO" };
