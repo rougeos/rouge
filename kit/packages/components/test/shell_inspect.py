@@ -10,6 +10,8 @@ fades in over 3 s; beside it an ordinary window of the same app.
   while the square fades in, `idle` with a short timeout answers that the surface is not idle;
   `idle` with time enough answers once the fade has ended (the square drawn at full opacity);
 - `drawn` on the surface names what it draws, at its place in the surface;
+- an element with no motion of its own is there in full from its first frame, and gone at once, as in
+  a window: it faded in and out over 0.3 s, as the renderer does unless told otherwise;
 - `act` focus on the surface answers an error that names what is missing;
 - a surface not declared, a surface named in an app with a window, and `snapshot` on a surface
   each answer an error, never a silent success;
@@ -102,6 +104,22 @@ def surface_checks(a):
     d = a.inspect.drawn("si-clock", surface=SURFACE) if drawn is None else None
     check("shell-inspect.drawn", d is not None and d["bounds"][2] > 0 and d["bounds"][1] + d["bounds"][3] <= HEIGHT + 0.5,
           {"error": drawn, "drawn": d, "tree": clock and clock["bounds"]})
+
+    # At the second press one square goes and another comes, neither with a motion of its own. The
+    # first reading is a few ms after its first frame, and a fade would take 300.
+    a.inspect.act("si-press", surface=SURFACE)
+    came, went, seen = None, None, []
+    end = time.time() + 5
+    while time.time() < end and (came is None or time.time() < came + 0.5):
+        try:
+            seen.append(a.inspect.drawn("si-plain-2", surface=SURFACE)["opacity"])
+            came = came or time.time()
+        except InspectError:
+            time.sleep(0.001)
+        if came and went is None:
+            went = error_of(lambda: a.inspect.drawn("si-plain-1", surface=SURFACE)) or "still drawn"
+    check("shell-inspect.no-motion-asked-for-none-shown", bool(seen) and min(seen) >= 0.999 and went != "still drawn",
+          {"readings": len(seen), "first": seen[:5], "the_one_before": went})
 
     focus = error_of(lambda: a.inspect.act("si-press", "focus", surface=SURFACE))
     check("shell-inspect.act.focus-refused", focus is not None and "only a press" in focus, {"error": focus})
