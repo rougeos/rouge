@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T09:52Z
+updated: 2026-12-23T10:09Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -200,3 +200,4 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - The 400-page trial used generated data and the actual pixel binding. After forced collection only the final 24 objects remained, then none after close. These counts do not measure the renderer’s memory or the peak before collection.
 - 2026-12-23T09:52Z Kit T102 at f2f2b5fe9 accepts a queued DecodedImage as the item thumbnail. A generated item held the same image id after scrolling and after queue close. Collection left 24 visible thumbnails plus that one, then just that one after close, then zero when the item was dropped.
   - The caller must retain the selected item’s thumbnail while it is needed. Releasing on row removal would invalidate it. No panel or table was drawn.
+- 2026-12-23T10:09Z Kit proposed a maximum of two picture requests in Preview. Asked whether that also covers Files. If so, test the existing one-slot thumbnail queue with the remaining slot reserved for Quick Look.
