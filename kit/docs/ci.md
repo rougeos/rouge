@@ -654,9 +654,9 @@ drives the app through the inspect interface and posts no input, so it is never 
 that needs real keys, the focus ring's, is Linux's only.
 
 `description` (T544) runs there too, the same script and app as the Linux part of that name: an element's
-name and description read from outside the app, there through the system's accessibility interface
-(`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the system does not let the
-check read other apps.
+name and description, and a window's name (T376), read from outside the app, there through the system's
+accessibility interface (`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the
+system does not let the check read other apps.
 
 Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename and the move that never replace another item and the open that takes only a regular
