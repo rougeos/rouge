@@ -5,7 +5,7 @@ import { promisify, types } from "node:util";
 import type { FilePath } from "@rouge-kit/apps";
 import {
   identifyEntries, moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type DirectoryIdentities, type FileFacts,
-  type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
+  type linkedFolders, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
@@ -194,6 +194,46 @@ export class FolderCache {
     }
     if (!await current()) return;
     return { listed, result };
+  }
+
+  async linkedFolders(
+    path: string, snapshot: FolderSnapshot, keys: readonly string[], signal: AbortSignal, lookup: typeof linkedFolders,
+  ) {
+    const folder = this.folders.get(path);
+    const stamp = folder?.stamp;
+    if (!folder || !stamp || !keys.length || keys.length > 256
+      || keys.some(key => folderIndex(snapshot).get(key)?.kind !== "symlink")) return;
+    // An overlapping watch can return the same listing. Neither the
+    // request nor Table will ask again in that case. Wait at most once.
+    let waited = false;
+    const current = async () => {
+      if (!waited && !signal.aborted && folder.isStale && folder.pending) {
+        waited = true;
+        await folder.pending.promise;
+      }
+      return !signal.aborted && this.folders.get(path) === folder
+        && !folder.isStale && folder.snapshot === snapshot && folder.stamp === stamp;
+    };
+    if (!await current()) return;
+    const within = await this.pinFolder("");
+    try {
+      const directory = await this.pinFolder(path);
+      try {
+        if (signal.aborted) return;
+        const answers = await lookup(directory, keys.map(entryBytes), { within, signal });
+        if (answers.length !== keys.length || signal.aborted || await this.currentStamp(path, directory) !== stamp
+          || !await current()) return;
+        return answers.map(answer => {
+          if (answer.kind !== "folder" || answer.path.some(part => part.includes(0))) return;
+          const parts = answer.path.map(part => nameKey(Buffer.from(part)));
+          if (parts.every(isNameKey)) return parts.join("/");
+        });
+      } finally {
+        await directory.close();
+      }
+    } finally {
+      await within.close();
+    }
   }
 
   async observeSelection(state: WindowState, signal: AbortSignal, identify: typeof identifyEntries) {
