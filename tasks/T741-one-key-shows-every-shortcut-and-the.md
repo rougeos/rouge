@@ -5,7 +5,9 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:54Z
+updated: 2026-12-23T23:14Z
+waiting: the owner
+preview: canvas kit/t741-shortcuts: Launcher: an app's commands
 ---
 
 ## Goal
@@ -18,6 +20,19 @@ Two uses of one thing: the commands an app declares (T094, D220), with their nam
 - **The quick launcher (T143) finds the focused app's menu items** beside apps and files, shows where each one is in the menus, and runs it. This is a trial: the owner judges it in use.
 
 What to settle in the design: how an app hands its commands to the desktop (ours first; other toolkits' apps only where they already publish a menu, Q161), that an app without the focus is never asked or run, how a result says which app it belongs to, and what a disabled command looks like.
+
+## Thread
+
+- 2026-12-23T23:13Z agent, iteration 1: Both are there to try, over the Files prototype: one key that shows every shortcut, and the launcher finding the commands of the app in front.
+  - The list of shortcuts opens with Command-?. With nothing typed it is a sheet in two columns: Files' shortcuts under the titles of its menus, then the desktop's own. Type to find one; Return or a press runs it. What cannot run now is dimmed.
+  - The launcher opens with the switch over the screen, since Command-Space is the Mac's own. Type "new": the apps come first, then at most four commands of Files, each with the menu it is in and its shortcut.
+  - What you pick runs in the Files window behind. Documents, Downloads and New Folder are real there; the notes beside the screen say which ones only pretend. The icons are the stand-ins of apps that have no drawing yet.
+  - Not built yet: how a real app hands its commands to the desktop. The design is written, and question 3 is about it.
+  - your turn: how do the two look and feel, and three questions, each with what I would pick.
+  - 1. Which key shows the shortcuts? Command-? is my pick: on a Mac it opens the Help menu's search, which finds menu items. The others are holding Command, as on an iPad, or Command-K, near what Omarchy does.
+  - 2. In the launcher, a command that cannot run now: left out, or dimmed after the others? Left out is my pick. The second switch over the screen shows both; type "co" to compare.
+  - 3. You decided in D151 that our apps publish their menus through the protocol proposed for all Linux desktops, early, even if it is not ready. Reading for this, I found that it is still not agreed after several years, and that with it any program you run could run an app's commands. May our own apps use a small protocol of ours for this instead, between our apps and our desktop only? Yes is my pick. The desktop would still read the menus that other makers' apps publish, as a step of its own.
+  - And may another maker's app, built on our framework, use ours too? It would learn that you opened the launcher while its window was in front, but nothing of what you type. My pick: yes, but only after you have used the first build with our own apps.
 
 ## Done when
 
@@ -33,3 +48,15 @@ What to settle in the design: how an app hands its commands to the desktop (ours
   - At the key, the compositor asks the window that has the keyboard, once, over that app's own connection. The app answers with one list, and the launcher names a row of it to run.
   - Found on the way: none of our apps declares a menu (Files has five commands), so the trial in the launcher needs menus in Files first. Copy and Paste picked from outside do not reach a text field yet. The core keeps one list of commands a program, not one a window.
   - Three questions are the owner's, each with a pick. The first touches D151.
+- 2026-12-23T23:04Z The page is accepted by the coordinator as the design to put forward, with one correction made: the first build offers the protocol to programs outside a sandbox only.
+  - The design round is drawn, on kit/t741-shortcuts (d191fae2e): one entry, the launcher with the commands of the app in front and a list of every shortcut, over the Files prototype, where a picked command runs.
+  - The panels are the launcher's own components from kit/t972-framework. The types and the package's 9 tests pass.
+  - Not looked at yet: the pictures wait for main's module for the Mac, so that nothing compiles there.
+  - Copy, Paste, Undo and Select All picked from a menu are a task of their own, T1094. One list of commands a window comes with T820's step 2.
+- 2026-12-23T23:13Z preview: canvas kit/t741-shortcuts: Launcher: an app's commands
+- 2026-12-23T23:13Z Iteration 1 is posted, on kit/t741-shortcuts (532e80144); waiting for the owner.
+  - Looked at before the post, in pictures taken off screen in light and dark: the list of shortcuts, empty and with a text; the launcher with apps and commands, with commands only, with a command that cannot run, and with nothing found.
+  - Changed after looking: the list is a sheet in two columns until something is typed, since in one column a name and its keys were too far apart; the app's name is over its menus; a command that cannot run comes after the others and is never the selected one.
+  - Not tried by hand: no window was opened, so the keys and the presses are for the round.
+  - The three questions are in the post, D151's last.
+- 2026-12-23T23:14Z The launcher's rows always show the shortcut, the check before it when the command is on (the coordinator's remark; the same entry, no new iteration). Looked at in a picture. The page says the same.

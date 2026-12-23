@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T23:07Z
 blocked: the next desktop pin in the image: then the second start is tried on the test PC
 ---
 
@@ -154,3 +154,16 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - The cause is still not known. The check now says, 15 s before its limit, where each of its threads is and what every process waits for (c72725f38, the check only).
   - Two arm64 jobs run the whole part again and again, about 25 to 30 rounds together: gh-51452232200 and gh-51452250395.
 - 2026-12-23T22:44Z A log line written at once is on main in 320739718. Left: a second start on an image, and the cause of the one check that stood still.
+- 2026-12-23T23:01Z The part ran 24 times in its real order on arm64 (gh-51452232200, gh-51452250395): the silence of 137 s did not come back. Its cause stays unknown, seen once in run 51440004766.
+  - What a stuck run says works: it names the line the script waits in, and lists the processes.
+  - Found on the way, a fault of the check and not of the app: from the eighth round on, launches.serving.root-stalls and stuck-cap were red every time.
+  - The check keeps the last 240 characters of an answer. Once the bus has given out 10,000 connections, their longer names push the start of the error name out.
+  - A normal run makes about 1,400 connections, so the workflow has not met it.
+  - Both changes are on kit/t661-stuck-says-where (b7f8f5c06, from main, the check only). gh-51459159072 proves the second on a bus past 10,000.
+- 2026-12-23T23:02Z The whole launches part ran 24 times on arm64 (gh-51452232200, gh-51452250395): the silence of 137 s did not come back.
+  - Rounds 8 to 12 fail two checks on both machines, by the check's own fault: past 10,000 names on the bus the answer is longer, and the check looks for the error's name in its last 240 characters only. It is corrected on the branch before it goes into the sixth tree.
+- 2026-12-23T23:02Z The launch checks judge a caller's whole answer and cut only what they print (4475201b5, kit/t661-whole-lines)
+  - The cut one lacked the error's name once the bus had given out some 10,000 names.
+  - Seen with a stand-in for the bus that gives such a long answer: the old check does not find the name, the new one does. The part itself was not started.
+- 2026-12-23T23:07Z The cut answer: proved on arm64 with a bus past 10,000 connections (gh-51459159072), 2 FAIL as it was and 0 with more room. The coordinator has given the final form of it to t656-app-package (judge the whole answer, cut only what is printed), so b7f8f5c06 is there to use or to leave.
+  - The fifth tree on x86_64 (run 51450202634): launches green, 775 trace lines, none broken.

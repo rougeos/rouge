@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:52Z
+updated: 2026-12-23T23:11Z
 parent: T1022
 ---
 
@@ -30,3 +30,10 @@ The coordinator, 2026-12-23: "Only what clippy says, no other tidying. A line wh
   - 42 of the 48 are repaired in b1b998c51, and the 63 with one line of its Cargo.toml: it holds no test, so no test build is made.
   - Six lines wait for T820, which changes them too: material.rs 55 to 58 (a doc list), shape.rs 79 (a type) and 350 (a nested if). The rest merges without a conflict with today's heads of T820, T1070 and T1086.
   - Clippy again and the core's tests: gh-51457636816.
+- 2026-12-23T23:02Z A correction of the line before: 41 of the 48 were repaired in b1b998c51, not 42, and the never-used functions were still counted (gh-51457636816, clippy 360 s; the core's tests pass, 0 fail).
+  - The painter's test compared constants with each other, so it could never fail: it takes the size from the function now.
+  - kit-node-host's test build was still made for the library's benches, on by default: both are off now.
+  - Both in 322699a5c; the next job shows whether they hold.
+- 2026-12-23T23:11Z Both repairs hold (gh-51459338300): with the six waiting lines patched in, `cargo clippy --locked --workspace --all-targets -- -D warnings` ends with 0 findings.
+  - The one full run on 322699a5c is started, x86_64 and macOS with it.
+  - The step, measured after the debug check in one target folder: the check 65 s, clippy 330 s. Next: why it takes that long.

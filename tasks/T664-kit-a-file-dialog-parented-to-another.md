@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur (the compositor's half); the wide content by a kit agent later
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:49Z
+updated: 2026-12-23T23:14Z
 parent: T659
 ---
 
@@ -74,3 +74,8 @@ Please advise how Kit can present wide content attached to the requesting window
 - 2026-12-23T22:49Z A fault found by its author while reading T455: an app started from the launcher or a bar menu, while another program's dialog has the keyboard, opens behind and asks for attention. The dialog is only given the keyboard back as the launcher closes, and that ended the press that started the app.
   - The repair is accepted: only a dialog that takes the keyboard by itself ends an earlier press. Three checks, each seen to fail first. It goes into the sixth tree.
 - 2026-12-23T22:49Z A fault of the landed code, found by reading: with another program's dialog having the keyboard, an app started from the launcher or from a menu of the bar opens behind it. Giving the keyboard back to the dialog ended the person's last press, as its taking it does. The repair is under way as a commit of its own, before T455's merge.
+- 2026-12-23T22:59Z Repaired in 6fd6e8938: earlier presses end only where another program's dialog takes the keyboard by itself, not where it is given back. Four cases, each seen to fail before (a launcher, a menu of the bar, an app's first window that closes, another window of the asking app). Four steps with both painters on a hosted runner: 559 checks, none failed. It goes into the next tree before T455's merge.
+- 2026-12-23T23:14Z Read T455's merge with T664 (128ba8c6f) for the six rules, as asked. The rules stand as they were settled.
+  - Two cases are tried on hosted runners before I say more (gh-51461335910, gh-51461344814), both by reading so far:
+  - nobody had the keyboard as an app was started, and a dialog of another app's window opens meanwhile: the app's window should still come forward;
+  - a window has the keyboard under a dialog of its own that is not modal: it should have it back after a menu of the bar. This one is in T664's own order too, on main.

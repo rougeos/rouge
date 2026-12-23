@@ -1,11 +1,11 @@
 ---
 id: T1094
 title: Commands: Copy, Paste, Undo and Select All from a menu reach the text field with the focus
-status: queued
+status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:56Z
+updated: 2026-12-23T23:13Z
 ---
 
 ## Goal
@@ -24,3 +24,7 @@ It comes after T741's design round.
 - [ ] Such an item is enabled exactly when the field can do it, and disabled when no field has the focus and nothing in the app handles it
 - [ ] An app's own Copy (a list, a table) goes on working when no field has the focus
 - [ ] Checked by behavior on Linux and macOS, each check seen to fail first; kit/docs/commands.md and kit/docs/changes.md say it
+
+## Log
+
+- 2026-12-23T23:13Z started: reading first: how a menu's Copy, Paste, Undo and Select All could reach the field that has the focus
