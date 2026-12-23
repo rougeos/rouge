@@ -385,6 +385,11 @@ struct Probe {
     watched: Value,
     /// Fields edited since recording began: node id -> the text the edit left, and when.
     edited: serde_json::Map<String, Value>,
+    /// The stall made on purpose (`KIT_TEST_STALL`): the frames drawn so far that show a watched
+    /// node leaving, whether it has been made in this recording, and when.
+    leaving_frames: u32,
+    is_stalled: bool,
+    stalls: Vec<Value>,
     /// For each root of the tree, what its view ran since its last recorded frame, so each frame
     /// says what its own update spent building the view and how many elements it built (the rest
     /// of `update` is the renderer's: events, layout, text and paint).
@@ -437,6 +442,11 @@ pub fn watch(h: &Host, seq: u64) {
         return;
     }
     p.last_seq = seq;
+    #[cfg(feature = "test-hooks")]
+    if STALL.as_ref().is_some_and(|s| s.after == 0) && !p.is_stalled {
+        p.is_stalled = true;
+        STALL_DUE.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     if WATCH.is_empty() {
         return;
     }
@@ -580,7 +590,64 @@ pub fn frame_drawn(rt: &rune::Runtime<Host>) {
     }
     let mut p = PROBE.lock().unwrap();
     if p.recording {
+        #[cfg(feature = "test-hooks")]
+        if let Some(s) = STALL.as_ref()
+            && m.values().any(|n| n["exiting"] == true)
+        {
+            p.leaving_frames += 1;
+            if p.leaving_frames == s.after && !p.is_stalled {
+                p.is_stalled = true;
+                if s.place == "between" {
+                    if let Some(h) = crate::HANDLE.get() {
+                        h.update_if(|_, _| {
+                            hold();
+                            false
+                        });
+                    }
+                } else {
+                    STALL_DUE.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+        }
         p.drawn.push(json!({"at": now_ms(), "nodes": m, "focusVisible": visible}));
+    }
+}
+
+/// A stall made on purpose, once a recording, in the behaviour checks' build only (T442):
+/// `KIT_TEST_STALL=AFTER,PLACE,MS` holds the drawing thread MS milliseconds after AFTER drawn
+/// frames that show a watched node leaving (0: in the frame that draws the next batch). PLACE is
+/// `between` (between two frames), `step` (inside a frame, once its time is read and before its
+/// commit) or `present` (inside a frame, once it is painted and before it is handed over).
+#[cfg(feature = "test-hooks")]
+struct Stall {
+    after: u32,
+    place: String,
+    ms: u64,
+}
+
+#[cfg(feature = "test-hooks")]
+static STALL: std::sync::LazyLock<Option<Stall>> = std::sync::LazyLock::new(|| {
+    let v = std::env::var("KIT_TEST_STALL").ok()?;
+    let mut parts = v.split(',');
+    Some(Stall { after: parts.next()?.parse().ok()?, place: parts.next()?.into(), ms: parts.next()?.parse().ok()? })
+});
+
+#[cfg(feature = "test-hooks")]
+static STALL_DUE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(feature = "test-hooks")]
+fn hold() {
+    let Some(s) = STALL.as_ref() else { return };
+    let from = now_ms();
+    std::thread::sleep(Duration::from_millis(s.ms));
+    PROBE.lock().unwrap().stalls.push(json!({"from": from, "to": now_ms(), "place": s.place}));
+}
+
+/// The drawing thread is at `place` inside a frame: the stall that is due there is made.
+pub fn stall_at(_place: &str) {
+    #[cfg(feature = "test-hooks")]
+    if STALL.as_ref().is_some_and(|s| s.place == _place) && STALL_DUE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        hold();
     }
 }
 
@@ -608,7 +675,7 @@ pub fn report(record: Option<bool>) -> Value {
             seqs.sort();
             let batches: Vec<Value> = seqs.iter().map(|s| json!({"seq": s, "submitted": p.submitted[s], "applied": p.applied.get(s)})).collect();
             json!({"started": p.started, "stopped": now_ms(), "frames": p.frames, "waits": p.waits, "ranges": p.ranges,
-                   "traces": p.traces, "batches": batches, "drawn": p.drawn, "buttons": p.buttons})
+                   "traces": p.traces, "batches": batches, "drawn": p.drawn, "buttons": p.buttons, "stalls": p.stalls})
         }
         None => {
             // The state as drawn now, read on the drawing thread, which owns it.

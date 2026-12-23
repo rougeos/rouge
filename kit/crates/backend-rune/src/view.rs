@@ -937,6 +937,7 @@ pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
 }
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
+    crate::rows::stall_at("step");
     #[cfg(feature = "overlay-surfaces")]
     return crate::popups::poll(_h, _tx);
     #[cfg(not(feature = "overlay-surfaces"))]

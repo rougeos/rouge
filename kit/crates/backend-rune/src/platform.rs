@@ -82,6 +82,7 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
         app = app.on_frame_stage(|e: &rune::FrameStageEvent| {
             if e.stage() == rune::FrameStage::Present && e.boundary() == rune::StageBoundary::Begin {
                 crate::shape::frame_ready();
+                crate::rows::stall_at("present");
             }
         });
     }
