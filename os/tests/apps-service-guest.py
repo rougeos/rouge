@@ -180,9 +180,9 @@ def run(user):
 
     # Translations: a runtime with its languages apart, as Flathub's are.
     words = fg.sh(["bash", "-euc", WORDS, "words", f"{WORK}/words", REPO], timeout=120)
-    look = s.one("Look", {"id": "org.rouge.Test.Words", **test})[0]
-    brings = {b["id"]: b.get("partial", False) for b in look.get("brings", [])}
-    note("Look says that translations come in part", brings == {"org.rouge.Test.WordsRt": False, "org.rouge.Test.WordsRt.Locale": True}, (words, look))
+    translated = s.one("Look", {"id": "org.rouge.Test.Words", **test})[0]
+    brings = {b["id"]: b.get("partial", False) for b in translated.get("brings", [])}
+    note("Look says that translations come in part", brings == {"org.rouge.Test.WordsRt": False, "org.rouge.Test.WordsRt.Locale": True}, (words, translated))
 
     r = s.ask("Refresh", test, more=True)
     steps = [a.get("parameters", {}).get("step") for a in r["answers"]]
@@ -215,7 +215,8 @@ def run(user):
     note("List has an app once it is installed", installed[0] == 0 and app.get("source") == SOURCE and app.get("place") == "account"
          and app.get("in_image") is False and app.get("update") is False and app.get("commit") == look[0].get("commit")
          and listed.get("shared_disk", 0) > 0, listed)
-    fg.as_user(user, f"systemd-run --user --quiet --unit=as-open flatpak run --command=sleep {APP} 600")
+    # The runtime has bash and no sleep: it waits for a line that never comes.
+    fg.as_user(user, f"systemd-run --user --quiet --unit=as-open sh -c \"sleep 600 | flatpak run --command=bash {APP} -c 'read x'\"")
     for _ in range(20):
         opened = {a["id"]: a.get("running") for a in s.one("List")[0].get("apps", [])}
         if opened.get(APP):
