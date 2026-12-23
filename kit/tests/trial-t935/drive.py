@@ -26,6 +26,9 @@ for name, folder in (("rouge.portal", front / "portals"), ("rouge-portals.conf",
 
 environment = {**os.environ, "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_LIBINPUT_NO_DEVICES": "1"}
 (work / "sway").write_text("output HEADLESS-1 resolution 1200x800\nfocus_follows_mouse no\n")
+runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+for old in [*runtime.glob("sway-ipc.*"), *runtime.glob("wayland-*")]:
+    old.unlink()
 sway = subprocess.Popen(["sway", "-c", str(work / "sway")], env=environment, stdout=subprocess.DEVNULL, stderr=open(work / "sway.log", "w"), start_new_session=True)
 
 
@@ -51,10 +54,9 @@ def serve():
 
 
 run = lambda *command, **more: subprocess.run(command, capture_output=True, text=True, **more).stdout
-wait(10, lambda: list(Path(os.environ["XDG_RUNTIME_DIR"]).glob("sway-ipc.*")))
-os.environ["SWAYSOCK"] = str(next(Path(os.environ["XDG_RUNTIME_DIR"]).glob(f"sway-ipc.*.{sway.pid}.sock")))
-wait(5, lambda: list(Path(os.environ["XDG_RUNTIME_DIR"]).glob("wayland-?")))
-os.environ["WAYLAND_DISPLAY"] = sorted(Path(os.environ["XDG_RUNTIME_DIR"]).glob("wayland-?"))[-1].name
+wait(10, lambda: list(runtime.glob("sway-ipc.*")) and list(runtime.glob("wayland-?")))
+os.environ["SWAYSOCK"] = str(next(runtime.glob("sway-ipc.*")))
+os.environ["WAYLAND_DISPLAY"] = next(runtime.glob("wayland-?")).name
 if mode == "named":
     connect = lambda: Gio.DBusConnection.new_for_address_sync(os.environ["DBUS_SESSION_BUS_ADDRESS"], Gio.DBusConnectionFlags(9), None, None)
     files = dialogs.Files(SimpleNamespace(bus=SimpleNamespace(connect=connect)))
@@ -96,7 +98,8 @@ def heard_since(place):
 
 
 def press(*keys):
-    subprocess.run(["wtype", *keys])
+    # Each run is a new keyboard to the app: without a pause its first key is lost (seen).
+    subprocess.run(["wtype", "-s", "1000", *keys])
 
 
 for app in apps:
@@ -109,6 +112,9 @@ for app in apps:
     run("grim", str(out / f"{mode}-{app}-0-start.png"))
     for what, keys in (("1-open", ("-M", "ctrl", "-k", "o", "-m", "ctrl")), ("2-save", ("-M", "ctrl", "-M", "shift", "-k", "s", "-m", "shift", "-m", "ctrl"))):
         if what == "2-save":
+            if app == "org.kde.kwrite":
+                press("-M", "ctrl", "-k", "n", "-m", "ctrl")
+                wait(1.5)
             press("some words of the person's")
             wait(1)
         before, place, lines = windows(), os.path.getsize(work / "bus"), os.path.getsize(work / f"{app}.log")
