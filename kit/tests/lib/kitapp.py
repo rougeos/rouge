@@ -208,9 +208,13 @@ class App:
         raise RuntimeError("no first frame: " + open(self.err_path).read()[-2000:])
 
     def wait_sockets(self, timeout=10):
-        """Waits for the inspect socket, and for the probe socket when the app is the demo."""
+        """Waits for the inspect socket, and for the probe socket when the app is the demo. One that
+        is not there in time is an error: nothing could be asked of the app (T419)."""
+        wanted = [self.insp_path] + ([self.prob] if self.has_probe else [])
         end = time.time() + timeout
-        while time.time() < end and not (os.path.exists(self.insp_path) and (os.path.exists(self.prob) or not self.has_probe)):
+        while missing := [os.path.basename(p) for p in wanted if not os.path.exists(p)]:
+            if time.time() >= end:
+                raise RuntimeError(f"the app opened no {' and no '.join(missing)} in {timeout} s: " + open(self.err_path).read()[-2000:])
             time.sleep(0.01)
 
     def tree(self):

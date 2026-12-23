@@ -175,6 +175,35 @@ lines are REPORT lines and carry the ratio beside their figures.
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
   is not under this rule yet.
 
+## A wait that runs out says so
+
+A poll that gives up and goes on without a word keeps every check green while something is wrong:
+the canvas's stage did not take its size for a day, and the only sign was 33 s more a run (T410;
+the review that found it: [perf-review/2026-12-22.md](perf-review/2026-12-22.md)). So a wait in a
+check or in the canvas's control server that runs out does one of two things (T419):
+
+- **It fails**, where nothing that follows could be right: the stage's window at its size and its
+  device scale (an error in the request's answer), an app's sockets (`App.wait_sockets`).
+- **It prints `WAIT <name> <ms> ms: <why>`** at the start of a line and goes on. The job's summary
+  has a WAIT column and lists the lines, the behaviour shards' sum too. **On `main` the count is
+  zero**: a line there is a fault to look into, though nothing failed.
+
+A new wait uses the helper there is:
+
+| Where | Helper |
+| --- | --- |
+| a check in Python | `tests/lib/waits.py`: `wait_until(name, holds, timeout, every, why)`, and `at_rest(name, idle)` for the inspect interface's `idle` |
+| the control server | `packages/canvas/node/control/waits.mjs`, on the server's context: `waitUntil(name, holds, { ms, every, why, isFault })` and `atRest(name, ins, seconds)` |
+| a check in JavaScript | the same two: `const { waitUntil, atRest } = waits()`, from `@rouge-kit/canvas/control` |
+
+The control server's lines go to the canvas's log and into the request's answer (`waits`), and the
+client prints them on stderr, so an agent at the command line sees them too. A check that keeps a
+program's stderr to itself passes the `WAIT` lines on (`tests/conformance/canvas_checks.py`).
+
+A wait whose outcome the next line judges needs none of this (`wait_for` in `tests/lib/driving.py`),
+and one that may run out with nothing wrong says so in a comment and prints nothing (the bench that
+switches through every entry, some of which move for ever: `tests/bench/switch.py`).
+
 ## What runs where
 
 | Run | arm64 | macOS | x86_64 |
