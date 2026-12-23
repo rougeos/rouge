@@ -1098,17 +1098,22 @@ const SETTINGS: &str = "com.rougeos.Settings";
 const SETTINGS_SCHEME: &str = "rouge-settings";
 const SETTINGS_LINKS: &str = "x-scheme-handler/rouge-settings";
 
-/// Whether `link` is one to a page of Settings, within the bounds of a link. Which page, it is
+/// The pages of Settings that a link may name (packages/apps/src/settingsLink.ts has the same).
+const SETTINGS_PAGES: [&str; 1] = ["apps.defaults"];
+
+/// Whether `link` is one to a page of Settings, within the bounds of a link. What else it says, it is
 /// Settings that reads.
 pub fn is_settings_link(link: &str) -> bool {
-    matches!(launch::check_link(&[link.to_string()], &[SETTINGS_SCHEME.to_string()]), Some(Ok(_)))
+    let names_a_page = link.split_once(':').and_then(|(_, rest)| rest.split(['?', '#']).next()).is_some_and(|page| SETTINGS_PAGES.contains(&page));
+    names_a_page && matches!(launch::check_link(&[link.to_string()], &[SETTINGS_SCHEME.to_string()]), Some(Ok(_)))
 }
 
 /// Opens Settings with `link` ([`is_settings_link`]), at the page it names (docs/proposals/settings-links.md).
 /// It changes nothing there. `request` is for one. `Delivered` when Settings has it. Only the image's own
-/// Settings is ever used: without it the answer is `AppMissing`, whatever else declares the scheme.
+/// Settings is ever used: without it the answer is `AppMissing`, whatever else declares the scheme. So it is
+/// for any other `link`, which no app is sent.
 pub fn open_settings(link: &str, places: &Places, disks: &Disks, deliver: &dyn Deliver, request: &Request) -> Outcome {
-    let outcome = reach(SETTINGS, Some(link), places, disks, deliver, request);
+    let outcome = if is_settings_link(link) { reach(SETTINGS, Some(link), places, disks, deliver, request) } else { Outcome::AppMissing };
     request.answer(vec![(0, outcome.clone())]);
     outcome
 }
@@ -1132,7 +1137,9 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
     }
     let deadline = Instant::now() + LOOK_WITHIN;
     let look = {
-        let (id, places) = (id.to_string(), places.clone());
+        let (id, mut places) = (id.to_string(), places.clone());
+        // Settings is the image's or none, so nothing in a person's folder can keep it from being found.
+        places.folders.retain(|f| f.is_image || link.is_none());
         move || Apps::entries(&[], Some(&id), &places)
     };
     // Its name is not known, nor whether it is there.
@@ -2207,6 +2214,11 @@ mod tests {
         let (sent, request) = (Sent::new(Reply::Taken), Request::new(1));
         request.give_up();
         assert_eq!((open_settings(LINK, &w.places(), &Disks::default(), &sent, &request), sent.lines()), (Outcome::Canceled, vec![]));
+        // Text that is no link to a page of Settings is sent to nobody.
+        for other in ["file:///etc/passwd", "rouge-settings:accounts", "rouge-settings:apps.defaults?kind=a b"] {
+            let sent = Sent::new(Reply::Taken);
+            assert_eq!((open_settings(other, &w.places(), &Disks::default(), &sent, &Request::new(1)), sent.lines()), (Outcome::AppMissing, vec![]), "{other}");
+        }
         let inside = Places { is_sandboxed: true, ..w.places() };
         let sent = Sent::new(Reply::Taken);
         assert_eq!(open_settings(LINK, &inside, &Disks::default(), &sent, &Request::new(1)), Outcome::Refused(RefusedBy::Sandbox));
@@ -2214,9 +2226,15 @@ mod tests {
     }
 
     #[test]
-    fn a_settings_link_is_known_by_its_scheme_and_its_bounds() {
-        assert!(is_settings_link("rouge-settings:apps.defaults") && is_settings_link("ROUGE-SETTINGS:"));
-        for bad in ["", "rouge-settings", "https://example.com/", "file:///a", "rouge-settings-x:a", "rouge-settings:a b", "rouge-settings:\u{e9}"] {
+    fn a_settings_link_is_known_by_its_scheme_its_page_and_its_bounds() {
+        for good in ["rouge-settings:apps.defaults", "ROUGE-SETTINGS:apps.defaults?kind=a/b", "rouge-settings:apps.defaults#x"] {
+            assert!(is_settings_link(good), "{good}");
+        }
+        for bad in [
+            "", "rouge-settings", "apps.defaults", "https:apps.defaults", "file:apps.defaults", "rouge-settings-x:apps.defaults", "rouge-settings:",
+            "rouge-settings:accounts", "rouge-settings:apps.defaults/x", "rouge-settings:Apps.Defaults", "rouge-settings://apps.defaults",
+            "rouge-settings:apps.defaults?a b", "rouge-settings:apps.defaults?\u{e9}",
+        ] {
             assert!(!is_settings_link(bad), "{bad}");
         }
     }

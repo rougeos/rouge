@@ -129,11 +129,13 @@ test("the place an app opens files and folders in is declared by a word, and che
 test("only Settings declares the links to its pages, and no app another scheme (T646)", () => {
   const settings = { id: "com.rougeos.Settings", links: ["rouge-settings"] };
   assert.deepEqual(withApp(settings, readDeclaration).links, ["rouge-settings"]);
-  assert.equal(withApp({ ...settings, links: [] }, readDeclaration).links, undefined);
+  for (const id of ["com.rougeos.Settings", "com.rougeos.Files"]) {
+    assert.throws(() => withApp({ id, links: [] }, readDeclaration), /kit.links names no scheme/, id);
+  }
   for (const id of ["com.rougeos.Files", "com.rougeos.Settings.Other", undefined]) {
     assert.throws(() => withApp({ id, links: ["rouge-settings"] }, readDeclaration), /kit.links: rouge-settings belongs to com.rougeos.Settings/, id);
   }
-  for (const bad of ["https", "file", "Rouge-Settings", "rouge-settings:", "", "toString", 7, null]) {
+  for (const bad of ["https", "file", "Rouge-Settings", "rouge-settings:", "", "toString", 7, null, ["rouge-settings"]]) {
     assert.throws(() => withApp({ ...settings, links: [bad] }, readDeclaration), /kit.links: .* is not a scheme an app may take/, JSON.stringify(bad));
   }
   assert.throws(() => withApp({ ...settings, links: "rouge-settings" }, readDeclaration), /kit.links must be a list/);

@@ -114,8 +114,7 @@ test("Files, a real app: the kinds it opens are in its entry", async () => {
 });
 
 test("texts are escaped as each file writes them, and an app's translations are carried", async () => {
-  // An empty list of links is as none: it does not stop the packaging.
-  const dir = app((pkg) => { pkg.kit.links = []; pkg.kit.name = "Cut & <Paste>"; pkg.kit.summary = "A \\ and an &"; pkg.kit.description = "1 < 2 & 3."; });
+  const dir = app((pkg) => { pkg.kit.name = "Cut & <Paste>"; pkg.kit.summary = "A \\ and an &"; pkg.kit.description = "1 < 2 & 3."; });
   mkdirSync(join(dir, "locales"));
   writeFileSync(join(dir, "locales", "pt-BR.json"), '{ "aaaaaaaa": "Olá" }');
   const out = await packaged(dir);

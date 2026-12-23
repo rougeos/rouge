@@ -659,9 +659,10 @@ type Launch =
   and no other scheme is taken today: a web page can hold a link of any scheme, and which apps one may
   open is not decided.
   - A link comes alone, as `{ kind: "link", uri }`, at most 512 bytes of visible ASCII. Anything else is
-    refused with `com.rougeos.Launch.BadLink`, before any of the app's code runs.
+    refused with `com.rougeos.Launch.BadLink`, before any of the app's code runs. One that names no page an
+    app may open is ignored: the app does not hear of it and does not come forward.
   - It is text that anybody may have written. Settings reads it with `readSettingsLink` of
-    `@rouge-kit/apps`, never shows it, and only goes to the page.
+    `@rouge-kit/apps`, never shows it, and only goes to the page. No link carries a secret.
   - The desktop entry lists the scheme as `x-scheme-handler/rouge-settings`. A link comes by the bus
     alone: started by its Exec line, the app opens without one.
 - **Where the app opens them** may be declared beside it, by a word (T630,

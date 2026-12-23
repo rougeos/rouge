@@ -35,11 +35,15 @@ through the entry point. A link from a web page is no worse, since it can only n
   the row, among the common choices or in the list. Notifications and permissions can follow.
 - **The link is untrusted text**: at most 512 bytes, a page of the list, a well-formed kind. Settings
   never shows its text, and does not say who asked, since it cannot know.
+- **A link carries no secret**: no password, no token, nothing private of the person's. Other programs of the
+  session can read what goes over the bus.
 - **Settings not running:** the bus holds the call, and the window opens on that page.
 - **Settings running:** its one window goes to the page. If a dialog or an unfinished form is open,
   the window comes forward and the page stays.
 - **A page or kind that does not exist here:** the nearest page above it (Default Apps, else the
   first page), with one line saying that the setting is not available on this computer.
+- **A link to no page of the list** is ignored: Settings does not come forward, and its press's token is not
+  kept.
 - **What the caller learns:** delivered, or that nobody confirmed it. Never whether the page exists, which app is
   the default, or what the person did.
 - **The scheme is reserved.** The entry point and our chooser take only the image's Settings for it,
@@ -58,16 +62,27 @@ through the entry point. A link from a web page is no worse, since it can only n
 - **The entry point** (`kit_core::apps::open_settings`) sends it to `com.rougeos.Settings`, and only when the
   image's own entry for it declares `x-scheme-handler/rouge-settings` and is reached on the bus. It reads no
   default and no other app's entry.
+  Only the image's folders are read for it, so nothing in a person's folder can keep Settings from being found.
 - **Launch serving** takes a link of a scheme the app declares (`kit.links`): one alone, at most 512 bytes of
   visible ASCII, else `com.rougeos.Launch.BadLink`. The app gets the launch `{ kind: "link", uri }`. Only
   Settings may declare links, and only this scheme.
+  - A link is judged by its text, at once, also while the app waits for the files of another open.
+  - A link to no page of the list is answered like any other, so that nobody learns which pages there are. Settings
+    is not given it, and the log has a line.
 - **For Settings:** `readSettingsLink(uri)` gives the page and the kind, or `undefined`.
+- **The scheme is not a kind to choose an app for.** `openSettings` refuses `x-scheme-handler/rouge-settings` as a
+  `kind`, and `readSettingsLink` leaves it out.
 
-**How far two of the rules reach:**
+**How far three of the rules reach:**
 
 - **"To the image's Settings and to no other app"** is about our own way there, the helper and the entry point. A
-  browser or another program that opens such a link by itself goes by the desktop's list of default apps.
-  Where that leads is decided with `OpenURI`.
+  link opened in another way, by a browser or by another program, goes where the person's own list of default
+  apps sends it, and that can be another app.
+  - The scheme stays in Settings' desktop entry all the same, since every installed app is to be able to ask.
+  - Such a link reaches Settings by the bus alone. Its Exec line has no place for a link, so one is never read
+    from a command line.
+- **"Delivered, or nobody confirmed it"** is about `openSettings`, the public function. The native module under it
+  gives the package a finer answer. It runs in the app's own process, which could find out as much by itself.
 - **"Only Settings may declare links"** is about what our own tools accept, as they build an app and start it.
   An app built otherwise can still claim the scheme in its desktop entry. Our way there ignores it.
 
@@ -86,6 +101,7 @@ app: our own, or another program outside a sandbox.
 - **Kit:** the press's token from an ordinary window, then the rule that needs it.
 - **Apps (T645):** a Settings app that declares the link, the page names, the rows, and the line for an
   unavailable setting. Until the page names are agreed, `apps.defaults` is the only one.
+  - Default Apps neither shows nor changes the scheme `rouge-settings`: its links are Settings' own.
 - **Base system:** the defaults line for the scheme; `OpenURI` in what a sandboxed app may call.
 
 ## Is there a standard request to plug into?

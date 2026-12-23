@@ -3,8 +3,9 @@
 // (crates/core/src/apps.rs), and in real processes in openFile.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { openSettings, readSettingsLink } from "../src/index.ts";
-import { settingsLink } from "../src/settingsLink.ts";
+import { PAGES, settingsLink } from "../src/settingsLink.ts";
 
 const page = "apps.defaults";
 
@@ -24,7 +25,7 @@ test("a page or a kind that is none is a mistake in the code", () => {
   for (const to of [{ page: "apps" }, { page: "" }, { page: "toString" }, {}]) {
     assert.throws(() => settingsLink(to), /expected a page of Settings/, JSON.stringify(to));
   }
-  for (const kind of ["", "pdf", "image/*", "a/b/c", "a/ b", "a/b\n", ".a/b", `a/${"b".repeat(128)}`]) {
+  for (const kind of ["", "pdf", "image/*", "a/b/c", "a/ b", "a/b\n", ".a/b", "x-scheme-handler/rouge-settings", "X-Scheme-Handler/Rouge-Settings", `a/${"b".repeat(128)}`]) {
     assert.throws(() => settingsLink({ page, kind }), /expected a kind of file/, JSON.stringify(kind));
   }
   assert.throws(() => settingsLink({ page, kind: `${"a#".repeat(63)}/${"a#".repeat(63)}` }), /too long/);
@@ -42,6 +43,7 @@ test("what Settings reads from a link it did not write is a page of the list and
     ["rouge-settings:apps.defaults?kind=%3Cb%3E/x", { page }],
     ["rouge-settings:apps.defaults?kind=a/b%0A", { page }],
     ["rouge-settings:apps.defaults?KIND=image/png", { page }],
+    ["rouge-settings:apps.defaults?kind=x-scheme-handler/rouge-settings", { page }],
     ["rouge-settings:apps.defaults#kind=image/png", { page }],
     // No page of the list.
     ["rouge-settings:apps", undefined],
@@ -56,6 +58,12 @@ test("what Settings reads from a link it did not write is a page of the list and
   ]) {
     assert.deepEqual(readSettingsLink(link), want, link);
   }
+});
+
+test("the native side has the same pages: a link to any other is given to nobody", () => {
+  const rust = readFileSync(new URL("../../../crates/core/src/apps.rs", import.meta.url), "utf8");
+  const [, pages] = /^const SETTINGS_PAGES: \[&str; \d+\] = (\[.*\]);$/m.exec(rust);
+  assert.deepEqual(JSON.parse(pages), PAGES);
 });
 
 test("an app learns that its link was confirmed or was not, and no more", async () => {

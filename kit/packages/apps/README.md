@@ -113,7 +113,8 @@ const result = await openSettings({ page: "apps.defaults", kind: "application/pd
 - **Only for a press by the person,** first thing in its handler: a button such as "Choose the app for PDF
   files…". Never by itself, at start or on a timer. Nothing checks this yet, so it is yours to keep.
 - **`page`** is one of a short list. Today that is `apps.defaults`, Default Apps. `kind` is the kind of file it
-  is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail.
+  is about, or `x-scheme-handler/https` for the browser and `x-scheme-handler/mailto` for mail. The links of
+  Settings itself (`x-scheme-handler/rouge-settings`) have no app to choose, and reject.
 - **It answers `delivered` or `unconfirmed`,** and no more: not whether the page has that kind, which app is
   the default, or what the person did.
 - **`unconfirmed` means that nobody confirmed it,** not that nothing happened. Settings may be missing, or it may
@@ -125,7 +126,7 @@ const result = await openSettings({ page: "apps.defaults", kind: "application/pd
 
 Settings gets the link as a launch (`{ kind: "link", uri }`) and reads it with `readSettingsLink(uri)`: the page
 and the kind, or `undefined` for a page that is not on the list. It never shows the link's text, and does not say
-who asked, since it cannot know.
+who asked, since it cannot know. In Default Apps it leaves the kind `x-scheme-handler/rouge-settings` out.
 
 ## What a request came to
 

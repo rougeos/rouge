@@ -216,9 +216,10 @@ export function readDeclaration(dir = process.cwd()) {
   }
   if (kit.links !== undefined) {
     if (!Array.isArray(kit.links)) throw new Error(`${file}: kit.links must be a list of schemes ("rouge-settings")`);
+    if (!kit.links.length) throw new Error(`${file}: kit.links names no scheme: leave it out`);
     if (kit.hasWindow === false) throw new Error(`${file}: kit.links is for an app with a window (kit.hasWindow is false)`);
     for (const [i, scheme] of kit.links.entries()) {
-      const owner = Object.hasOwn(LINK_SCHEMES, scheme) ? LINK_SCHEMES[scheme] : undefined;
+      const owner = typeof scheme === "string" && Object.hasOwn(LINK_SCHEMES, scheme) ? LINK_SCHEMES[scheme] : undefined;
       if (!owner) throw new Error(`${file}: kit.links: ${JSON.stringify(scheme)} is not a scheme an app may take: ${Object.keys(LINK_SCHEMES).join(", ")}`);
       if (kit.id !== owner) throw new Error(`${file}: kit.links: ${scheme} belongs to ${owner}`);
       if (kit.links.indexOf(scheme) !== i) throw new Error(`${file}: kit.links: ${scheme} is named twice`);
@@ -250,7 +251,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.titleBar ? { titleBar: kit.titleBar } : {}),
     ...(kit.opens?.length ? { opens: [...kit.opens] } : {}),
     ...(kit.opensWithin ? { opensWithin: kit.opensWithin } : {}),
-    ...(kit.links?.length ? { links: [...kit.links] } : {}),
+    ...(kit.links ? { links: [...kit.links] } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
 }

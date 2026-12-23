@@ -472,9 +472,14 @@ impl Opens {
         Opens { declared, links: Vec::new(), within: None, dir: dir.into(), db: OnceLock::new() }
     }
 
-    /// The same, taking links of `schemes` too.
+    /// The same, taking links of `schemes` too. What is no scheme of links is left out, said in one line:
+    /// `file` above all, whose addresses are judged as the files they name.
     pub fn links(self, schemes: Vec<String>) -> Opens {
-        Opens { links: schemes, ..self }
+        let (links, bad): (Vec<String>, Vec<String>) = schemes.into_iter().partition(|s| launch::is_link_scheme(s));
+        for scheme in bad {
+            eprintln!("kit: KIT_LINKS: {} is not a scheme of links: left out", launch::printable(&scheme));
+        }
+        Opens { links, ..self }
     }
 
     /// The same, opening only what lies in `within`.
@@ -514,11 +519,7 @@ impl Opens {
         #[cfg(not(feature = "test-hooks"))]
         let dir = MIME_DIR;
         let schemes = var("KIT_LINKS").unwrap_or_default();
-        let schemes = schemes.to_string_lossy();
-        let (links, bad): (Vec<String>, Vec<String>) = schemes.split(',').filter(|s| !s.is_empty()).map(str::to_string).partition(|s| launch::is_link_scheme(s));
-        for scheme in bad {
-            eprintln!("kit: KIT_LINKS: {} is not a scheme of links: left out", launch::printable(&scheme));
-        }
+        let links = schemes.to_string_lossy().split(',').filter(|s| !s.is_empty()).map(str::to_string).collect();
         Opens { within, ..Opens::new(declared, dir) }.links(links)
     }
 
@@ -671,6 +672,17 @@ impl Judge {
     /// `stuck`: the app's count of stuck reads, shared with the reads of its callers.
     pub fn new(opens: Opens, stuck: Stuck) -> Judge {
         Judge { opens: Arc::new(opens), stuck }
+    }
+
+    /// Whether the app takes links at all.
+    pub fn takes_links(&self) -> bool {
+        !self.opens.links.is_empty()
+    }
+
+    /// The verdict on an open with a link ([`launch::check_link`]), at once: nothing is read for one. None: it
+    /// is an open of files.
+    pub fn check_link(&self, uris: &[String]) -> Option<Result<launch::Launch, Refusal>> {
+        launch::check_link(uris, &self.opens.links)
     }
 
     /// [`Opens::check_uris`] within [`JUDGE_WITHIN`].
@@ -1290,7 +1302,9 @@ mod tests {
         // One that declares none is told what it was before, and what is no scheme is left out.
         assert_eq!(open(&of("", "inode/directory"), "one:page"), Err(Refusal::NotAFile));
         assert_eq!(open(&of("One,file,one", ""), "one:page"), link);
-        assert_eq!(open(&of("file", ""), "file:///a"), Err(Refusal::OpensNothing));
+        for files in [of("file", ""), Opens::new(vec![], "/nonexistent").links(vec!["file".into()])] {
+            assert_eq!(open(&files, "file:///a"), Err(Refusal::OpensNothing));
+        }
     }
 
     #[test]
