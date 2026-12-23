@@ -33,12 +33,15 @@ interface TransferAttempt extends TransferRequest {
   readonly targetName: string;
 }
 
-// Controlled producer until Kit's copy operation lands (T800). A move
-// requests only a rename. An otherVolume result never triggers a copy.
+// Keep the queue independent of the native producer. A move requests
+// only a rename. An otherVolume result never triggers a copy.
 export type TransferResult =
   | { readonly kind: "copied"; readonly completedBytes: number; readonly isShared: boolean }
   | { readonly kind: "exists"; readonly sizes?: { readonly incoming: number; readonly existing: number } }
-  | { readonly kind: "moved" | "missing" | "notRegular" | "otherItem" | "sourceChanged" | "otherVolume" | "intoItself" | "canceled" | "unsupported" }
+  // The rename committed even when a later look cannot confirm the
+  // selected item at the new name. Never offer a retry for that result.
+  | { readonly kind: "moved"; readonly destinationStatus: "confirmed" | "changed" | "unverified" }
+  | { readonly kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "otherVolume" | "intoItself" | "canceled" | "unsupported" }
   | { readonly kind: "noSpace"; readonly side: "to" }
   | { readonly kind: "invalidName"; readonly name: "from" | "to" }
   | { readonly kind: "failed"; readonly code?: string; readonly side?: "from" | "to" };
