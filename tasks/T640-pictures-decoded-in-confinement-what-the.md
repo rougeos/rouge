@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:38Z
+updated: 2026-12-23T07:15Z
 ---
 
 ## Goal
@@ -44,3 +44,24 @@ This task finds that out and says what the base offers the framework for decodin
 - 2026-12-23T06:33Z Coordinator: the apps coordinator relays (2026-12-23) that the owner put Quick Look before Preview. For this task: the answer serves Quick Look first, so it also gives the time from asking to pixels for one large picture and one PDF page, not only for many small thumbnails
 - 2026-12-23T06:33Z Taken from the coordinator: Quick Look is the first user of the answer. Added: the time from the request to pixels for one 24-megapixel JPEG, one HEIC and one PDF page, first and later calls apart, with the share that is starting the confined process; and a line on whether one interface serves one large picture and many thumbnails.
 - 2026-12-23T06:38Z The image is downloaded and is being installed. Read in the junction meanwhile: libheif is built without the HEVC decoder (libde265 off), so of the HEIF family only AVIF should decode; to be confirmed on the image.
+- 2026-12-23T06:51Z The disk is being written (sealed and signed); the VM starts by itself when it is ready.
+- 2026-12-23T07:03Z The VM is up (main's run 51251845661, aarch64). Running the checks.
+- 2026-12-23T07:06Z First results on aarch64 (main's run 51251845661), as an account through its own service manager:
+  - The library's ordinary path does confine: bwrap is started twice (an availability test on /usr/bin/true, then the loader), all seven namespaces are the loader's own, a system-call filter is on, no capability, no new privileges.
+  - Files' unit as it is today carries no restriction, and the loader is confined in it.
+  - A unit with RestrictNamespaces=yes, or with SystemCallFilter=@system-service at its default action, makes the library decode with NO confinement: the picture loads, and one line on stderr is the only sign. With the selector set to bwrap the same unit gets an error instead.
+  - HEIC (HEVC) does not decode on the image; AVIF does.
+  - Next: what the confined loader reaches (the probe's report was lost to a race, being fixed), then the timings on a quieter machine.
+- 2026-12-23T07:07Z The Mac is overloaded: the VM is stopped as soon as the checks without timing are done (the probe's report, the page filter). Every time measured here is marked unreliable; the timing goes in the script for the x86_64 machine.
+- 2026-12-23T07:13Z The VM is stopped (the disk is deleted at the end). Shown without timing, on aarch64:
+  - The loader the library starts cannot read a file of the account beside its own program, nor reach the session's bus, the system's bus, a socket of the account, a local port or the network. The same probe with no confinement reaches every one of them.
+  - In a unit with RestrictNamespaces=yes or SystemCallFilter=@system-service, a stand-in loader read the account's file and reached the bus, while the picture's program saw a normal success.
+  - A page of a PDF renders with Poppler's command under bwrap with one file, no network and a filter of 59 calls.
+  - The x86_64 script is being finished: it carries the timing.
+- 2026-12-23T07:15Z The answer is written and the x86_64 check is packed for the coordinator.
+  - Recommended: one helper of the base, file and page and size in, raw pixels out, always confined, an error when it cannot confine. One interface for Quick Look, thumbnails and PDF pages.
+  - Found in the source: the library parses a picture's colour profile in the calling program, outside the confinement.
+  - Not shown: x86_64, reliable timings, and a confined PDF page's time (the measurement was at fault here; corrected in the script, not run since).
+  - The VM, its disk and the files in the build machine are removed.
+- 2026-12-23T07:15Z Coordinator: another user of the answer: the artwork of what is playing (T555; the owner requires it). One small picture at a time, from a player that may be hostile
+  - Say in the answer whether one interface serves artwork, Quick Look and thumbnails, and that a caller names the bwrap sandbox and never leaves the choice to the library

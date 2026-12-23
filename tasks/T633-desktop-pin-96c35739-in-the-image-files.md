@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:25Z
+updated: 2026-12-23T07:19Z
 ---
 
 ## Goal
@@ -38,3 +38,10 @@ With it: image test G8 prints those two lines for Files' cold start, and the lin
   - Run 51263598847 started; waiting on it (about 60 min).
 - 2026-12-23T06:22Z Resumed after a usage stop, on the coordinator's word. My waiter on run 51263598847 is still alive (one call every two minutes); waiting on the run.
 - 2026-12-23T06:25Z Resumed after a second interruption, on the coordinator's word. Checking the waiter on run 51263598847, then reading the run.
+- 2026-12-23T07:19Z Run 51263598847 (d01ebe296, full, 64.8 min) passed on every job that ran, and its graphics log was read: 10 results, 0 failed, errored or inconclusive; G1 to G3 and G5 to G10 pass, G4 is a recorded one.
+  - G8's cold start: first-commit 103.2 ms, first-frame 134.7 ms (x86_64 VM, software rendering). One window, a new process, 2 s in all.
+  - Each line came twice for the one window (103.2 and 103.3; 134.7 and 135.0). From the source: WINDOW_OPEN is set before the open request is queued, so a batch already waiting is traced, then the open resets the flag and traces again. For the desktop coordinator.
+  - The figure starts in launch.mjs, after the kit-react script and Node's own start; only the process is cold, not the page cache.
+  - The seven elements built on both architectures at 96c35739, their three Cargo sources vendored again to the refs. The desktop entries check's self-test passed in the x86_64 lint job.
+  - A last commit, [skip ci], corrects one comment in integrity.py and the docs; the test's code is the same as the run's.
+  - Ready for the coordinator's review. Not done here: the reading on the lab PC, and telling the other coordinators.

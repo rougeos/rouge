@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:56Z
+updated: 2026-12-23T07:26Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-files-quick-look: Quick Look
@@ -35,6 +35,26 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T06:55Z agent, iteration 2: Quick Look now uses the same close control as a window. It scales in and out from the corner facing the list. Making it travel all the way from the selected icon needs Kit support.
   - Space is still under investigation. The eye beside Search lets you try the motion in the meantime.
   - your turn: Does the close control look right?
+- 2026-12-23T06:57Z agent, iteration 3: The focused preview reloaded with Kit’s Space fix. Clicking an image or moving with an arrow now routes Space to Quick Look. While you type a filename, spaces stay in the name.
+  - The type check and light and dark renders passed. A separate check with keyboard input is still running.
+  - your turn: After selecting a row, does Space open and close the picture for you?
+- 2026-12-23T06:59Z owner: - Moving up/down is broken.
+  - Space now works.
+  - Animation feels a little weak. It's not centered, and could start smaller. Also could use our standard animation springs.
+- 2026-12-23T06:59Z agent, state: seen
+- 2026-12-23T06:59Z agent, state: I’ll center the panel and give the opening more travel. I’m checking where focus goes after you open it.
+- 2026-12-23T07:01Z agent, iteration 4: Quick Look now opens in the center of the window. It starts at 75% size and grows with the standard Move spring.
+  - Up and Down also work through the open panel’s commands when the table doesn’t have focus. I’ve checked the different pictures offscreen. The key presses still need a live check.
+  - your turn: When you open with Space or the eye, do the arrows change the picture? How does the motion feel?
+- 2026-12-23T07:03Z owner: - Up/down is still broken. The name changes but not the content.
+  - Positioning is better.
+  - Spring is too slow.
+- 2026-12-23T07:03Z agent, state: seen
+- 2026-12-23T07:03Z agent, state: The filename changing narrows it to the image update. I’ll check that path and speed up the spring.
+- 2026-12-23T07:06Z agent, iteration 5: The picture fault was ours. Kit could keep the previous image or leave the next picture blank. This preview gives each picture its own identity, and Kit is fixing the underlying bug.
+  - In one open panel offscreen, I watched noon change to dusk, then dawn, then noon again. I also applied Kit’s cursor fix so the arrows start from the selected row.
+  - The centered panel now opens from 75% size on the faster standard Appear spring.
+  - your turn: How does it feel to open and step through the pictures now?
 
 ## Done when
 
@@ -76,3 +96,28 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T06:55Z The panel now uses WindowControl with its hover glyph and the standard Appear motion, scaling from the corner facing the list. Type check and both static draws passed. The Table interface has no row or icon anchor for the full motion. Requested support from Kit.
 - 2026-12-23T06:56Z Kit traced the Space fault to keyboard routing before CommandWindow. A focused table exposes no press but still consumes the key. T102 is supplying the Table correction while the existing command bindings stay in place.
 - 2026-12-23T06:56Z Reviewed the updated panel with the window close control. Kit reports a likely cause for Space when Table has focus. T102 is preparing a fix that preserves typing in a list. The next check is the actual key on a focused row.
+- 2026-12-23T06:57Z Applied Kit’s three TypeScript source changes from 09c4def67. The live preview reports a renderer reload and an updated frame in 803 ms. The focused Files type check and both offscreen draws passed. Awaiting the independent keyboard check.
+- 2026-12-23T06:59Z The owner, 2026-12-23 06:59 UTC
+  - Moving up/down is broken.
+  - Space now works.
+  - Animation feels a little weak. It's not centered, and could start smaller. Also could use our standard animation springs.
+- 2026-12-23T07:01Z Iteration 4 centers the panel over the Files window and grows it from 75% on the standard Move spring. While open, the panel also handles Up and Down passed on by the window when the table lacks focus.
+  - Type check and both themes passed with different noon and evening pictures. No live key presses by Apps. The owner confirmed Space in iteration 3.
+- 2026-12-23T07:03Z I reviewed iteration 4 in light and dark. The panel is centered in the sample window. The two scenes have their own names and artwork. The screenshots do not exercise the keys or the spring.
+- 2026-12-23T07:03Z The owner, 2026-12-23 07:03 UTC
+  - Up/down is still broken. The name changes but not the content.
+  - Positioning is better.
+  - Spring is too slow.
+- 2026-12-23T07:06Z The T650 agent reproduced the title changing without a corresponding new image in one offscreen host. Kit T672 carries the fix and pixel checks for both changing the source on a measured element and replacing the element in the same bounds.
+- 2026-12-23T07:06Z Iteration 5. Reproduced the blank image on selection change in a single offscreen window. Kit T672 tracks both the old source and a missing layout report on a replacement image.
+  - Kit suggested a distinct identifier per generated image. With that change, one open panel showed noon, dusk, dawn and noon, in order. This was a timed change of the mock selection without injected keys. Focused type check passed.
+  - The standard Appear spring replaces Move, retaining the centered position and 75% starting size. The table includes the cursor correction from 16930b0a0.
+- 2026-12-23T07:07Z Reviewed the failing capture and the repeated single-window sequence in iteration 5. The title, row and visible picture agree for High noon, Last light, Dawn and High noon again. The test changed the selection through the controller and did not send keys.
+- 2026-12-23T07:13Z Kit T102 reported a first run with real keys in a separate Kit window at afe91910dc. Space opened Quick Look. Up and Down moved selection in a table and list with the right picture pixels. Space and Escape closed it.
+  - The run had 12 failed checks despite a success exit code. Clicking through the panel and loss of keyboard focus after a control press are real failures. Other checks had input or setup errors. Kit is rerunning with changes at 30491d7a21.
+  - Keep the sample’s arrow handling while this is under review. Check the Files window separately, including held Space, a click over an underlying row, the eye button and focus after dismissal.
+- 2026-12-23T07:19Z Kit’s corrected run at 30491d7a21 passed the Linux Quick Look and table checks. Clicks on the panel stayed there. The list kept focus and all 16 picture samples matched the selected row. Holding Space for 1.4 seconds sent 19 repeats and toggled only once.
+  - The thumbnail while loading still needs T672. Kit is renaming the panel property to isFloatingPanel. Preserve the temporary arrow commands in Files until that version lands and the Files sample itself is checked.
+- 2026-12-23T07:22Z OS completed the T640 feasibility checks. The x86_64 trial took 131 to 144 ms for a full 24-megapixel JPEG and 30 to 264 ms for a PDF page. Starting confinement took 3 to 7 ms per file. These are decoder measurements, before drawing in Files.
+  - T675 is the shared helper to build. Keep the samples on generated images until it is available. HEIC is unsupported on the tested image. OS owns that follow-up.
+- 2026-12-23T07:26Z Kit and OS agreed on a 100 ms target for the first picture at the panel’s display size, including a 24-megapixel JPEG. Full resolution can follow. T675 will measure a reduced decode. The existing full-size timings do not measure that target.

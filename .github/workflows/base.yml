@@ -1427,6 +1427,10 @@ jobs:
     # every run and nobody sees it.
     - name: Every element is in os/tools/own-elements
       run: os/tools/own-elements check
+    # The desktop entries' check's refused kinds (task T576): its verdict on
+    # made-up entries, with no image; the image's own run is further down.
+    - name: Self-test of os/tools/desktop-entries-check
+      run: python3 -I os/tools/desktop-entries-check self-test
     # The Flatpak ceiling's lint (task T277): its verdict on each case.
     - name: Self-test of os/tools/flatpak-ceiling-lint
       run: python3 -I os/tools/flatpak-ceiling-lint self-test
@@ -1785,8 +1789,9 @@ jobs:
     # The desktop entries' MIME cache (task T564, os/docs/desktop-entries.md)
     # in every image: update-desktop-database runs; the cache built when the
     # image was composed is what the tool gives over the image's entries;
-    # GIO finds each entry for each kind it declares; and a person's own
-    # entry is found once they build their folder's cache with the tool.
+    # GIO finds each entry for each kind it declares; no entry declares an
+    # executable, a shared library or a desktop entry (T576); and a person's
+    # own entry is found once they build their folder's cache with the tool.
     # accounts.py's F10 checks the same after a Flatpak install.
     - name: Desktop entries' MIME cache of each image
       run: |

@@ -3,6 +3,7 @@
 os/docs/desktop-entries.md), checked inside the image with its own tools.
 
     desktop-entries-check
+    desktop-entries-check self-test
 
 Run as root inside the image (in lint: podman run with this file mounted,
 under the image's python3), for every image, product images included:
@@ -13,6 +14,10 @@ under the image's python3), for every image, product images included:
   when the image was composed covers every entry the image carries;
 - every kind of file an entry of the image declares (MimeType=) is found
   for that entry by GIO (`gio mime KIND` lists it as registered);
+- no entry of the image declares, as a kind it opens, an executable, a
+  shared library or a desktop entry, by its name or by an alias of it in
+  the image's MIME database (task T576, kit/docs/proposals/default-apps.md:
+  opening never runs a file);
 - for a person (an unprivileged user, 65534): a probe entry declaring a
   kind, in a fresh data folder of theirs, is not found by GIO before its
   folder has a cache (so the check means something), and is found once the
@@ -20,6 +25,10 @@ under the image's python3), for every image, product images included:
 
 Prints key=value lines for the lint report. Exit 0 when the image passes,
 1 when it does not. Standard library only.
+
+self-test: the refused kinds' verdict on made-up entries (each kind refused,
+by its name and by an alias, a harmless kind and an entry with no MimeType
+accepted), with no image; it runs anywhere.
 """
 import os
 import shutil
@@ -34,6 +43,17 @@ GIO = "/usr/bin/gio"
 PERSON = 65534
 PROBE_ID = "com.rougeos.test.MimeProbe.desktop"
 PROBE_KIND = "application/x-rouge-mime-probe"
+ALIASES = "/usr/share/mime/aliases"
+# The kinds no entry of the image may open, with what each is: opening a file
+# never runs it (task T576; kit/docs/proposals/default-apps.md, "What must
+# never be reachable this way"). Names as shared-mime-info has them. Their
+# subclasses (scripts are application/x-executable's) are not refused: an
+# editor rightly opens a script to edit it.
+REFUSED = {
+    "application/x-executable": "an executable program",
+    "application/x-sharedlib": "a shared library",
+    "application/x-desktop": "a desktop entry",
+}
 PROBE = f"""[Desktop Entry]
 Type=Application
 Name=MIME probe
@@ -53,8 +73,9 @@ def run(cmd, env=None, person=False):
 
 
 def entries(top):
-    """(desktop id, kinds declared) of each entry under top, as GIO names
-    them: a subfolder's entries are prefixed with its name and a dash."""
+    """(file, desktop id, kinds declared) of each entry under top, the id as
+    GIO names it: a subfolder's entries are prefixed with its name and a
+    dash."""
     found = []
     for d, dirs, files in os.walk(top):
         dirs.sort()
@@ -71,8 +92,77 @@ def entries(top):
                         group = line
                     elif group == "[Desktop Entry]" and line.startswith("MimeType="):
                         kinds = [k.strip() for k in line[len("MimeType="):].split(";") if k.strip()]
-            found.append((ident, kinds))
+            found.append((path, ident, kinds))
     return found
+
+
+def read_aliases(path):
+    """{alias: kind} of the MIME database's aliases file, lower case."""
+    found = {}
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            parts = line.split()
+            if len(parts) == 2 and not line.startswith("#"):
+                found[parts[0].lower()] = parts[1].lower()
+    return found
+
+
+def refused(image, aliases):
+    """One line for each kind an entry declares that is refused, by its name
+    or by an alias of it."""
+    bad = []
+    for path, _, kinds in image:
+        for kind in kinds:
+            real = aliases.get(kind.lower(), kind.lower())
+            if real in REFUSED:
+                named = kind if real == kind.lower() else f"{kind} (an alias of {real})"
+                bad.append(f"{path}: declares {named}: an entry of the image must not open "
+                           f"{REFUSED[real]}, because opening a file never runs it")
+    return bad
+
+
+def self_test():
+    aliases = {"application/x-gnome-app-info": "application/x-desktop"}
+    cases = [
+        # (what, the entry's MimeType line or None, refused?)
+        ("an executable", "application/x-executable;", True),
+        ("a shared library", "application/x-sharedlib;", True),
+        ("a desktop entry", "application/x-desktop;", True),
+        ("a desktop entry by its alias", "application/x-gnome-app-info;", True),
+        ("a refused kind among harmless ones", "text/plain;application/x-executable;image/png;", True),
+        ("a refused kind in other case", "Application/X-SharedLib;", True),
+        ("a harmless kind", "text/plain;", False),
+        ("a script, a subclass of an executable", "text/x-shellscript;", False),
+        ("an entry with no MimeType", None, False),
+        ("an empty MimeType", "", False),
+    ]
+    failed = 0
+    t = tempfile.mkdtemp()
+    try:
+        for n, (what, mime, is_refused) in enumerate(cases):
+            top = os.path.join(t, str(n))
+            os.makedirs(top)
+            with open(os.path.join(top, "com.rougeos.test.Entry.desktop"), "w") as f:
+                f.write("[Desktop Entry]\nType=Application\nName=Entry\nExec=true %f\n"
+                        + (f"MimeType={mime}\n" if mime is not None else "")
+                        + "\n[Desktop Action Other]\nName=Other\nExec=true\nMimeType=application/x-desktop;\n")
+            bad = refused(entries(top), aliases)
+            ok = bool(bad) == is_refused and (not bad or bad[0].startswith(top + "/com.rougeos.test.Entry.desktop: "))
+            failed += not ok
+            print(f"desktop-entries-check self-test: {'ok ' if ok else 'BAD'} {what}: "
+                  + ("accepted" if not bad else "refused (" + "; ".join(bad) + ")"))
+        # The aliases file as the image has it.
+        path = os.path.join(t, "aliases")
+        with open(path, "w") as f:
+            f.write("application/x-coreldraw application/vnd.corel-draw\n"
+                    "application/x-gnome-app-info application/x-desktop\n")
+        ok = read_aliases(path).get("application/x-gnome-app-info") == "application/x-desktop"
+        failed += not ok
+        print(f"desktop-entries-check self-test: {'ok ' if ok else 'BAD'} the aliases file is read")
+    finally:
+        shutil.rmtree(t, ignore_errors=True)
+    print(f"desktop-entries-check self-test: {'pass' if not failed else f'{failed} case(s) wrong'}")
+    return 1 if failed else 0
 
 
 def registered(kind, env, person=False):
@@ -123,13 +213,24 @@ def main():
         bad.append(f"{image_cache} is not what the tool gives over the image's entries:\n"
                    f"image: {have!r}\nnow:   {want!r}")
     image = entries(APPS)
-    print(f"entries={len(image)} with_kinds={sum(1 for _, k in image if k)} cache_bytes={len(have)}")
+    print(f"entries={len(image)} with_kinds={sum(1 for _, _, k in image if k)} cache_bytes={len(have)}")
+
+    # No entry of the image opens an executable, a library or an entry.
+    try:
+        aliases = read_aliases(ALIASES)
+    except OSError as e:
+        aliases = None
+        bad.append(f"the MIME database's aliases cannot be read, so refused kinds cannot be told: {e}")
+    if aliases is not None:
+        no = refused(image, aliases)
+        print(f"refused_kinds={len(no)} aliases={len(aliases)}")
+        bad += no
 
     # Every kind an entry of the image declares is found for it by GIO.
     home = os.path.join(t, "root")
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": home,
            "XDG_DATA_HOME": os.path.join(home, "data"), "XDG_CONFIG_HOME": os.path.join(home, "config")}
-    for ident, kinds in image:
+    for _, ident, kinds in image:
         for kind in kinds:
             if ident not in registered(kind, env):
                 bad.append(f"gio mime {kind} does not list {ident}, which declares it")
@@ -171,4 +272,9 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["self-test"]:
+        sys.exit(self_test())
+    if sys.argv[1:]:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        sys.exit(2)
     sys.exit(main())
