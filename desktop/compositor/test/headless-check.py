@@ -9939,20 +9939,29 @@ def corners_any(renderer, target, work):
 
 
 def crowds(renderer, target, work):
-    """The lists an app's surfaces send are bounded together (damage.rs):
-    with many surfaces, of one window and of a hundred, the picture is the
-    same whether each sends as much damage and as large an opaque region as a
-    surface may, or one damage and no region."""
+    """The lists an app's surfaces send are bounded together (damage.rs), with
+    many surfaces, of one window and of a hundred, each sending as much damage
+    and as large an opaque region as a surface may, or one damage and no
+    region:
+    - the picture is the same;
+    - a frame with their lists takes no longer than twice one without, and
+      5 ms, nor does one with a single small opaque rectangle of each (not
+      judged where the frames without, before and after, differ). So with
+      windows that are opaque by their buffer, and by a region of two
+      rectangles: they hide what is behind them whatever their children
+      send."""
     rt = os.path.join(work, renderer + "-crowds")
     os.mkdir(rt, 0o700)
-    for what, windows, each in (("300 surfaces of a window", 1, 300), ("3 surfaces of each of 100 windows", 100, 3)):
-        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{windows}")
+    for k, (what, windows, each, own) in enumerate((("300 surfaces of a window", 1, 300, ""), ("10 surfaces of each of 100 windows", 100, 10, ""),
+                                                  ("10 surfaces of each of 100 windows opaque in two halves", 100, 10, "2"))):
+        name = f"{renderer}: {what}"
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{k}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--no-shell-folders",))
         pr = Probe(target, cenv)
         try:
             pr("toplevel 760 560 3355aa")
             if windows > 1:
-                pr(f"extra {windows - 1} 300 200 aa5533", timeout=60)
-            made = pr(f"crowd {each} 128 {20 if windows == 1 else 60}", timeout=60)
+                pr(f"extra {windows - 1} 300 200 {'ff' if own else ''}aa5533", timeout=60)
+            made = pr(f"crowd {each} 128 {20 if windows == 1 else 30} {own}", timeout=60)
             pics, said = [], []
             for damages, opaque, color in ((1, 0, "336699"), (64, 64, "996633"), (1, 0, "996633"), (64, 64, "336699")):
                 said.append(pr(f"crowd-frame {damages} {opaque} {color} 3", timeout=60))
@@ -9960,8 +9969,28 @@ def crowds(renderer, target, work):
                 pics.append(png_rgba(ask(ctl, {"cmd": "picture"}, timeout=60)["png"])[2])
             same = (pics[0] == pics[3], pics[1] == pics[2])
             check(made == f"ok {windows * each}" and all(v.startswith("ok") for v in said) and all(same) and pics[0] != pics[1],
-                  f"{renderer}: {what}: made {made}, drawn {said}: the picture is the same with their lists and without, in two colors: {same}, "
+                  f"{name}: made {made}, drawn {said}: the picture is the same with their lists and without, in two colors: {same}, "
                   f"and another in the other color: {pics[0] != pics[1]}")
+
+            def cost(damages, opaque):
+                """The longer of two medians, in ms: of the frames drawn as they draw, and of whole
+                ones while they are still."""
+                if not pr(f"crowd-frame {damages} {opaque} 336699 12", timeout=60).startswith("ok"):
+                    return math.inf
+                drawn = sorted(f[1] / 1000 for f in ask(ctl, {"cmd": "frames"}, timeout=60)["frames"]["recent"][-10:])
+                whole = sorted(ask(ctl, {"cmd": "bench", "frames": 5}, timeout=60)["ms"])
+                return max(drawn[len(drawn) // 2], whole[len(whole) // 2])
+
+            before, lists, small, after = cost(1, 0), cost(64, 64), cost(1, 1), cost(1, 0)
+            without = max(before, after)
+            limit = 2 * without + 5
+            seen = (f"{name}: a frame takes {lists:.1f} ms with their lists, {small:.1f} with one small opaque rectangle of each, "
+                    f"{before:.1f} and {after:.1f} without, before and after: at most {limit:.1f}")
+            # Without them it takes the same before and after, unless the machine was not quiet.
+            if max(lists, small) > limit and without < math.inf and without > 1.25 * min(before, after) + 1:
+                print(f"UNJUDGED {seen}: the machine is not quiet", flush=True)
+            else:
+                check(max(lists, small) <= limit and without < math.inf, seen)
         finally:
             pr.close()
             stop(comp, log)
@@ -15878,8 +15907,8 @@ STEP_SECONDS = {
     # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
     # out of the scene and the third stack since, about 8 s (4.2 of them waits).
     "corners_review": (20, 21),
-    # Not yet measured on a runner.
-    "crowds": (12, 20),
+    # 19.6 s pixman, 24.8 s gles on a runner (three scenes, most of it frames timed).
+    "crowds": (20, 25),
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.
     "materials": (38, 38),
