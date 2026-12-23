@@ -87,6 +87,11 @@ impl Contexts {
         self.listening.values().sum::<usize>() < MAX_CONTEXTS && self.listening.get(app).is_none_or(|n| *n < MAX_PER_APP)
     }
 
+    /// Whether a sandbox of the app of this id runs.
+    pub fn has(&self, id: &str) -> bool {
+        self.listening.keys().any(|k| matches!(k, Key::App(_, i) if i == id))
+    }
+
     fn gone(&mut self, app: &Key) {
         if let Some(n) = self.listening.get_mut(app) {
             *n -= 1;
@@ -205,6 +210,9 @@ impl Comp {
         let closed = self.handle.insert_source(Generic::new(draft.close, Interest::EMPTY, Mode::Level), move |_, _, state| {
             state.handle.remove(listener);
             state.contexts.gone(&counted);
+            if let Key::App(_, id) = &counted {
+                state.awake_ended(id);
+            }
             Ok(PostAction::Remove)
         });
         match closed {

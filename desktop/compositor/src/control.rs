@@ -260,8 +260,12 @@ enum Request {
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
     /// What keeps count of an unused machine (idle.rs): `wakes`, how often
     /// its timer woke us; `asked`, the requests there are; `awake`, whether
-    /// something keeps the screen on.
+    /// something keeps the screen on; `keepers`, the surfaces that ask and are
+    /// counted; `stops`, the apps the person stopped (awake.rs).
     TestIdle,
+    /// Where units and apps are looked up from now on (awake.rs, `Places`), and
+    /// the control group each program that connects is taken to be in.
+    TestUnits { groups: std::path::PathBuf, entries: std::path::PathBuf, group: Option<String> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only); `reblur`: every material blurred again
@@ -985,6 +989,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestRadius { .. }
             | Request::TestFocus { .. }
             | Request::TestIdle
+            | Request::TestUnits { .. }
             | Request::TestTokens
             | Request::Bench { .. }
             if !state.test_input => {
@@ -1029,7 +1034,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::TestIdle => {
             let (wakes, asked, awake) = state.idle.report();
-            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake})
+            let (keepers, stops) = state.awake.report();
+            json!({"ok": true, "wakes": wakes, "asked": asked, "awake": awake, "keepers": keepers, "stops": stops})
+        }
+        Request::TestUnits { groups, entries, group } => {
+            state.awake.places = crate::awake::Places { groups, entries, group };
+            json!({"ok": true})
         }
         Request::TestQuietOver => {
             state.mode_quiet_over();

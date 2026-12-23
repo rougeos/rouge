@@ -135,7 +135,8 @@
 //!   feed                                         the focused window's feed (ROUGE_SHELL_FEED), read now:
 //!                                                {"lines":[...],"partial":N,"eof":B}, every line so far;
 //!                                                "feed none" without the variable
-//!   feed-write                                   a write to the feed: "wrote" or "refused KIND"
+//!   feed-write [HEX]                             a write to the feed, of these bytes (a line with an x if
+//!                                                not said): "wrote" or "refused KIND"
 //!   title TEXT                                   the window's title set
 //!   title-flood N LEN                            N titles of LEN characters set in a row
 //!   title-hex HEX                                the title set to these UTF-8 bytes (any character)
@@ -154,6 +155,7 @@
 //!   idle-drop NAME                               the notice destroyed
 //!   keep-awake on|off                            zwp_idle_inhibit_manager_v1 on the window's surface: one
 //!                                                more object; every one destroyed
+//!   keep-awake many N                            N more surfaces that ask, never shown
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
@@ -1889,6 +1891,16 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["keep-awake", "many", n] => {
+                let m: ZwpIdleInhibitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zwp_idle_inhibit_manager_v1");
+                for _ in 0..n.parse().unwrap() {
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    keepers.push(m.create_inhibitor(&surface, &cx.qh, ()));
+                }
+                m.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
             ["keep-awake", "off"] => {
                 keepers.drain(..).for_each(|k| k.destroy());
                 cx.roundtrip();
@@ -2157,11 +2169,14 @@ fn main() {
                     "closed".into()
                 }
             },
-            ["feed-write"] => match &feed {
+            ["feed-write", hex @ ..] => match &feed {
                 None => "feed none".into(),
                 Some(f) => {
                     let mut f: &std::fs::File = f;
-                    match f.write_all(b"x\n") {
+                    let hex = hex.first().copied().unwrap_or("780a").as_bytes();
+                    let digit = |b: u8| (b as char).to_digit(16).unwrap() as u8;
+                    let bytes: Vec<u8> = hex.chunks(2).map(|b| digit(b[0]) << 4 | digit(b[1])).collect();
+                    match f.write_all(&bytes) {
                         Ok(_) => "wrote".into(),
                         Err(e) => format!("refused {}", e.kind()),
                     }

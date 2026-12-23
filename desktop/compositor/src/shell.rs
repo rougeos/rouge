@@ -164,6 +164,10 @@ pub struct ShellProc {
     /// Lock, on its feed (`keys = system` in its piece file, which needs
     /// `feed = yes`; a `--shell` command never is): feed.rs, T555.
     pub keys: bool,
+    /// It is told on its feed which apps keep the screen on, and may stop one
+    /// (`awake = yes` in its piece file, which needs `feed = yes`; a `--shell`
+    /// command never is): awake.rs, T868.
+    pub awake: bool,
     /// It keeps space from windows (`reserves = yes` in its piece file,
     /// `--shell-reserving`): READY=1 waits until one of its layer surfaces
     /// holds a non-zero exclusive zone in the layout, not for its first
@@ -175,12 +179,12 @@ impl ShellProc {
     /// A `--shell` (or `--shell-reserving`) command line, run by
     /// `/bin/sh -c 'exec ...'`.
     pub fn new(cmd: String, reserves: bool) -> Self {
-        Self::with(cmd.clone(), Launch::Sh(cmd), reserves, false, false)
+        Self::with(cmd.clone(), Launch::Sh(cmd), reserves, false, false, false)
     }
 
     /// A piece from a folder: a program and its arguments, run with no shell.
-    pub fn piece(name: String, argv: Vec<String>, reserves: bool, feed: bool, keys: bool) -> Self {
-        Self::with(name, Launch::Argv(argv), reserves, feed, keys)
+    pub fn piece(name: String, d: crate::pieces::Decl) -> Self {
+        Self::with(name, Launch::Argv(d.argv), d.reserves, d.feed, d.keys, d.awake)
     }
 
     /// Its process runs now (not between two starts, not stopped).
@@ -193,13 +197,14 @@ impl ShellProc {
         &self.name
     }
 
-    fn with(name: String, launch: Launch, reserves: bool, feed: bool, keys: bool) -> Self {
+    fn with(name: String, launch: Launch, reserves: bool, feed: bool, keys: bool, awake: bool) -> Self {
         Self {
             name,
             launch,
             reserves,
             feed,
             keys,
+            awake,
             child: None,
             generation: 0,
             watch: None,
@@ -238,7 +243,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     // file asks for it only (never a `--shell` command, `feed` is false).
     let feed = match state.shell[i].feed {
         true => {
-            let (ours, theirs) = crate::feed::pair()?;
+            let (ours, theirs) = crate::feed::pair(state.shell[i].awake)?;
             Some((ours, above_stdio(theirs)?))
         }
         false => None,
@@ -502,8 +507,13 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
 /// A piece that took the system keys is left stopped: they are the focused
 /// client's again (state.rs, `system_keys_kept`), said in one line. A key
 /// held now stays kept until its release, and its repeat has ended with the
-/// piece's feed.
+/// piece's feed. And one that shows what keeps the screen on (awake.rs): no
+/// app does from the next frame pass on.
 fn keys_given_back(state: &mut Comp, i: usize) {
+    if state.shell[i].awake {
+        tracing::warn!("shell process `{}` is left stopped: no app keeps the screen on", state.shell[i].name);
+        state.schedule_redraw();
+    }
     if state.shell[i].keys {
         tracing::warn!("shell process `{}` is left stopped: the system keys go to the focused window again", state.shell[i].name);
     }

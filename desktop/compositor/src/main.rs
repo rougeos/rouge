@@ -3,6 +3,7 @@
 //! (`rouge-compositor.service`, spec 34 section 3). See README.md.
 
 mod activation;
+mod awake;
 mod backend;
 mod clients;
 mod control;
