@@ -10,6 +10,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@rouge-kit/fs": "*",
     "@rouge-kit/react": "*"
   },
   "devDependencies": {
