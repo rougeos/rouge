@@ -181,6 +181,25 @@ jobs:
         run-id: ${{ steps.built.outputs.run }}
         github-token: ${{ github.token }}
 
+    # A trial of T985, on this branch only: a virtual card with two connectors, the second unplugged.
+    - name: A virtual card
+      run: |
+        sudo modprobe vkms create_default_dev=0 || sudo modprobe vkms || { sudo dmesg | tail -5; exit 1; }
+        mountpoint -q /sys/kernel/config || sudo mount -t configfs none /sys/kernel/config
+        d=/sys/kernel/config/vkms/trial; sudo mkdir "$d"; ls "$d"
+        for i in 0 1; do
+          sudo mkdir "$d/crtcs/crtc$i" "$d/planes/plane$i" "$d/encoders/enc$i" "$d/connectors/conn$i"
+          echo 1 | sudo tee "$d/planes/plane$i/type" >/dev/null
+          sudo ln -s "$d/crtcs/crtc$i" "$d/planes/plane$i/possible_crtcs"
+          sudo ln -s "$d/crtcs/crtc$i" "$d/encoders/enc$i/possible_crtcs"
+          sudo ln -s "$d/encoders/enc$i" "$d/connectors/conn$i/possible_encoders"
+        done
+        ls "$d/connectors/conn1"
+        echo 2 | sudo tee "$d/connectors/conn1/status"
+        echo 1 | sudo tee "$d/enabled"
+        sudo chown -R "$(id -u)" "$d/connectors/conn1" || sudo chmod a+w "$d/connectors/conn1/status"
+        sleep 1; ls -l /sys/class/drm/ /dev/dri; sudo chmod a+rw /dev/dri/card*; sudo dmesg | grep -i 'vkms\|drm' | tail -8
+
     - name: Start the container
       timeout-minutes: 25
       env:
