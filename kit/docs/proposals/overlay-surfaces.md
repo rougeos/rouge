@@ -170,10 +170,9 @@ a shortening are read from it and sent as `placed`. Nothing else is needed from 
   frame is already blurred. The compositor draws its one fixed material; the tint stays our
   pixels. Its `state(drawn)` event says whether blur is drawn; when it is 0, the menu draws the
   opaque form. The backend needs the popup's `wl_surface` for this (P4).
-- **Not built (found on 2026-12-23):** the menu does not draw the opaque form. About 5% of what lies
-  under it shows through, light and dark, measured in pictures of a bar's menu over a window
-  (hosted job gh-51395560442).
-- **Until T530 lands,** a menu in its own surface is to draw the opaque form. That is a visible change
+- **Until T530 lands,** a menu in its own surface draws the opaque form: any element with a blur
+  behind it, built for a popup, has its color made opaque over the content's, and no blur. Before,
+  about 5% of what lay under a menu showed through, sharp. That is a visible change
   from today's menus, which blur their window's content. An owner's call (section 14).
 - **macOS.** Blur behind a panel needs the system's own material view under our drawing, whose
   look is Apple's, not D226's numbers exactly. Until decided, the opaque form there too.

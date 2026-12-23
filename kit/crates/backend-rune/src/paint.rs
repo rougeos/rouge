@@ -345,8 +345,13 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
         e = e.hidden(true)
     }
     // Paint
+    // A material in a popup's surface, which has nothing under it to blur (popups.rs).
+    #[cfg(feature = "overlay-surfaces")]
+    let is_solid = s.bblur.is_some() && crate::popups::is_building_in_one();
+    #[cfg(not(feature = "overlay-surfaces"))]
+    let is_solid = false;
     if let Some(c) = &s.fill {
-        e = e.fill(cv(c, dark))
+        e = e.fill(if is_solid { color(kit_core::theme::over_content(c.resolve(dark), dark)) } else { cv(c, dark) })
     }
     // An empty gradient is `bg-none`: no image.
     if let Some(g) = s.grad.as_ref().filter(|g| !g.stops.is_empty()) {
@@ -402,7 +407,7 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     if let Some(b) = s.blur {
         e = e.blur(b)
     }
-    if let Some(b) = s.bblur {
+    if let Some(b) = s.bblur.filter(|_| !is_solid) {
         e = match s.bsat {
             Some(k) if k != 1.0 => e.backdrop_blur(rune::BackdropBlur::new(b).saturate(k)),
             _ => e.backdrop_blur(b),

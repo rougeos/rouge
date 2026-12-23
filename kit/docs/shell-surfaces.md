@@ -160,8 +160,8 @@ Limits of this first version:
 
 - A screen reader does not read such a menu yet: its items are in no accessibility or inspect tree
   (T535, the next step).
-- Its material is not blurred, and not quite opaque: about 5% of what lies under the menu shows
-  through, sharp, a window's text included. The compositor's blur does not cover popups yet (T530).
+- Its material is opaque, in the material's own tone: the compositor's blur does not cover popups
+  yet (T530).
 - A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.
 - No key opens a menu of the bar yet: a popup takes the keyboard on a press only.
 
