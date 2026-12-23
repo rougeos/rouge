@@ -56,7 +56,7 @@ No service lists languages or layouts, so a program reads the image:
 ## What to know
 
 - **With an area that does not open**, the services answer as the image does. A new language, time zone or name is refused with an error.
-- **A new keyboard never gives an error:** localed says yes even when it could not write the file, and the layout is gone at the next start. To know that it is kept, look for `keyboard` in the list.
+- **For whoever draws Settings: do not trust the yes to a new keyboard.** localed says yes even when it could not write the file, and then repeats the new layout when it is asked, so reading it back there proves nothing. The layout is kept once `keyboard` is in the list of answered questions. One case stays open: a second layout that could not be written over a first one, on a full area, looks kept until the next start.
 - **The text console keeps the US layout.** systemd sets it from `/etc/vconsole.conf`, before the area is open.
 - **The network may see the image's name first:** the network starts before the area is open.
 - **A change is missed** if it lands in the few milliseconds between the program's last look and systemd watching the folder again. It is kept all the same, and applied at the next change or start.
