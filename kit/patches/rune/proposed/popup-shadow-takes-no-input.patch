@@ -21,12 +21,12 @@ pointer over the window just beside the anchor. The window hears it; without thi
 
 ---
  .../unreleased/2026-12-23-popup-shadow-takes-no-input.md  |  1 +
- crates/rune-shell/src/popup/wayland/wire/controller.rs    |  1 +
+ crates/rune-shell/src/popup/wayland/wire/controller.rs    |  3 ++-
  crates/rune-shell/src/popup/wayland/wire/present.rs       | 15 +++++++++++++++
  crates/rune-shell/src/popup/wayland/wire/types.rs         |  2 ++
  crates/rune/src/popup/wayland/wire/grab_focus_tests.rs    |  1 +
  crates/rune/src/popup/wayland/wire/input/tests.rs         |  1 +
- 6 files changed, 21 insertions(+)
+ 6 files changed, 22 insertions(+), 1 deletion(-)
 
 diff --git a/changelog/unreleased/2026-12-23-popup-shadow-takes-no-input.md b/changelog/unreleased/2026-12-23-popup-shadow-takes-no-input.md
 new file mode 100644
@@ -36,9 +36,18 @@ index 000000000..b2bbb8cbb
 @@ -0,0 +1 @@
 +- **A popup's shadow margin takes no input (`rune-shell`, Wayland).** With `PopupSpec::shadow_insets`, the surface of a popup reaches past the popup by the margin its shadow is drawn in, and that margin took the pointer: what lay under it beside a menu heard no hover, and a press there reached the popup's app as one outside. The input region is now the popup's own rectangle, its window geometry, and follows it at each configure. Passive popups take no input at all, as before.
 diff --git a/crates/rune-shell/src/popup/wayland/wire/controller.rs b/crates/rune-shell/src/popup/wayland/wire/controller.rs
-index 8b9a463d8..623bca8a2 100644
+index 8b9a463d8..07b3e862a 100644
 --- a/crates/rune-shell/src/popup/wayland/wire/controller.rs
 +++ b/crates/rune-shell/src/popup/wayland/wire/controller.rs
+@@ -43,7 +43,7 @@ use crate::window::display_queue::{DisplayQueueWatch, watch_display_queue};
+     watch: Option<DisplayQueueWatch>,
+     #[doc(hidden)] pub state: QueueState,
+     #[doc(hidden)] pub wm_base: XdgWmBase,
+-    compositor: WlCompositor,
++    pub(super) compositor: WlCompositor,
+     globals: Option<GlobalList>,
+     #[doc(hidden)] pub queue: EventQueue<QueueState>,
+     #[doc(hidden)] pub conn: Connection,
 @@ -430,6 +430,7 @@ impl DisplayPopups {
                  requested_width: params.width,
                  requested_height: params.height,
