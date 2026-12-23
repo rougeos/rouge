@@ -2,4 +2,4 @@
 @import "tailwindcss/theme" theme(inline);
 @import "tailwindcss/utilities";
 @import "@rouge-kit/style/utilities.css";
-@import "../../../design/theme.css" theme(inline);
+@import "../../design/theme.css" theme(inline);
