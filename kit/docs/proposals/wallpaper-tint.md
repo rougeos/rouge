@@ -376,3 +376,13 @@ the tint on for our apps.
 - Whether light and dark take the same share of the tint.
 - Whether a lightness that follows the wallpaper (macOS's way) is wanted on top.
 - Whether the switch to turn it off is a setting of its own, as on macOS since version 11.
+- **The search field on a tinted bar.** The library's field has two forms, and only one lets the tint
+  through.
+  - `base` is opaque (`surface-2`, `#262626` in dark): a neutral gray on the tinted bar, beside buttons
+    that take the tint.
+  - `light` has a see-through fill (`fill-2`, white at 12% in dark) and takes it as the buttons do.
+    Focused, it turns opaque like the other.
+  - Files and Tasks have `light` on their bars already. The Messages prototype and the test app's window
+    have `base`.
+  - "Wallpaper tint: choose" shows both in dark: `light` in Files' bar, `base` in Messages' side pane.
+  - The question: whether a field on a window's chrome is always `light`, so that no app has to choose.
