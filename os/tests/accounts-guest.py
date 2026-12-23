@@ -1952,8 +1952,11 @@ def _emptied(user):
     os.makedirs(d)
     for i in range(GB_FILES):
         data = os.urandom(GB_EACH)
-        with open(f"{d}/f{i}", "wb") as f:
-            f.write(data)
+        try:
+            with open(f"{d}/f{i}", "wb") as f:
+                f.write(data)
+        except OSError as e:
+            raise RuntimeError(f"file {i} of {GB_FILES}: {e}; the folder: {_folder(user)}; the last steps: {_ops_since(0, 'give_back')[-3:]}") from e
         if i >= GB_FILES - GB_KEEP:
             files[f"user/ag-gb/f{i}"] = hashlib.sha256(data).hexdigest()
     os.sync()
