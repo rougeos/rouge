@@ -32,8 +32,9 @@ export interface QuickLookItem {
   /** A small picture the caller already holds, shown until the file's own is ready. */
   readonly thumbnail: QuickLookPicture | undefined;
   /** Opens the file, read only. Called at most once each time the item is shown; the framework
-   *  closes the file, also when it comes after the item or the panel has gone. */
-  readonly open: () => Promise<OpenFile>;
+   *  closes the file, also when it comes after the item or the panel has gone. `signal` fires when
+   *  the item is no longer shown: an open that is still waiting can stop. */
+  readonly open: (signal: AbortSignal) => Promise<OpenFile>;
 }
 
 export interface QuickLookProps {

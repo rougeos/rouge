@@ -60,7 +60,8 @@ Each entry says what changed, and one of:
   `onStep`, `onOpen` and `onClose`; the app keeps the selection, and the list keeps the keys.
   - The app gives an open file, not a path (`open`), and a small picture it already holds. The panel
     closes the file, also when it comes too late. The type is `OpenFile`, a descriptor and `close`:
-    Node's `FileHandle` is one.
+    Node's `FileHandle` is one. `open` is given a signal that fires when the item is no longer
+    shown, for an open that waits.
   - Two standard commands: `ShowQuickLook` (Space), which the app handles in its list's scope, and
     `CloseQuickLook` (Escape), which the panel handles. Both go in the app's shortcut table.
   - A canvas entry gives its own pictures with `fake(useQuickLookPicture, …)`, and wraps the screen

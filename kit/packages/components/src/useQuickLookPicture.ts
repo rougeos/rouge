@@ -76,7 +76,7 @@ async function readPicture(item: QuickLookItem, signal: AbortSignal): Promise<Qu
   if (!item.kind.startsWith("image/")) {
     return { picture: undefined, failure: "unsupported" };
   }
-  const file = await item.open();
+  const file = await item.open(signal);
   try {
     signal.throwIfAborted();
     const stat = await statOf(file.fd);

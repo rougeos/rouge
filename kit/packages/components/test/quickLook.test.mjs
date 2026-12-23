@@ -52,9 +52,10 @@ function files() {
   /** An item whose content is `id`, under `name`. */
   all.item = (id, { name = `${id}.png`, thumbnail = THUMBNAIL, kind = "image/png" } = {}) => ({
     id, name, kind, thumbnail,
-    open: () => new Promise((resolve, reject) => {
+    open: (signal) => new Promise((resolve, reject) => {
       all.asked.push({
         id,
+        signal,
         fails: (code) => act(async () => { reject(Object.assign(new Error(code), { code })); }),
         /** Returns once the panel has closed the file, or with `isLong` at once: a file that
          *  takes long to read. `onUse` is told each time the descriptor is asked for. */
@@ -206,6 +207,44 @@ test("a file that opens, or is being read, once nothing shows it is closed", asy
   await f.asked[0].opens("A", { onUse: () => { isRead = true; } });
   assert.equal(f.held, 0);
   assert.equal(isRead, false, "closed without being read");
+  p.unmount();
+});
+
+test("an open is told when its item is no longer shown, and a file that comes all the same is closed", async () => {
+  const f = files();
+  const p = shown(f.item("a"));
+  p.show(f.item("a"));
+  assert.equal(f.asked[0].signal.aborted, false, "a render of the same item is no end");
+  p.show(f.item("b"));
+  assert.equal(f.asked[0].signal.aborted, true, "stepped away from");
+  assert.equal(f.asked[1].signal.aborted, false);
+  p.escape();
+  assert.equal(f.asked[1].signal.aborted, true, "dismissed");
+  await f.asked[0].opens("A");
+  await f.asked[1].opens("B");
+  assert.equal(f.held, 0);
+  p.show(f.item("c"));
+  p.unmount();
+});
+
+test("an open that stops because of the signal shows nothing and logs nothing", async (t) => {
+  const f = files();
+  const p = shown(f.item("a"));
+  const logged = ["error", "warn"].map((name) => t.mock.method(console, name, () => {}));
+  const unhandled = [];
+  const note = (reason) => unhandled.push(reason);
+  process.on("unhandledRejection", note);
+  p.show(f.item("b"));
+  await f.asked[0].fails(f.asked[0].signal.reason.name);
+  assert.ok(!p.has("failure"));
+  assert.ok(p.has("thumbnail"), "the item shown now is untouched");
+  p.escape();
+  await f.asked[1].fails(f.asked[1].signal.reason.name);
+  await new Promise((done) => setImmediate(done));
+  process.off("unhandledRejection", note);
+  assert.ok(p.isEmpty());
+  assert.deepEqual(unhandled, []);
+  assert.deepEqual(logged.flatMap((m) => m.mock.calls.map((c) => String(c.arguments[0]))), []);
   p.unmount();
 });
 

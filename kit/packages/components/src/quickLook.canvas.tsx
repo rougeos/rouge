@@ -66,7 +66,7 @@ const SAMPLES: readonly Sample[] = [
   sample("Lake at dusk.jpg", "image/jpeg", scene(1600, 1000, 210, 14), { picture: scene(1600, 1000, 210, 64) }),
   sample("Coastal trail.jpg", "image/jpeg", scene(1500, 1000, 20, 14), { picture: scene(1500, 1000, 20, 64) }),
   sample("Bell tower.png", "image/png", scene(400, 3200, 260, 24), { picture: scene(400, 3200, 260, 128) }),
-  sample("Mountain panorama.png", "image/png", scene(6400, 400, 190, 32), { picture: scene(6400, 400, 190, 200) }),
+  sample("Highland panorama.png", "image/png", scene(6400, 400, 190, 32), { picture: scene(6400, 400, 190, 200) }),
   sample("No thumbnail yet.png", "image/png", undefined, { picture: scene(1200, 1200, 330, 64) }),
   sample("Damaged.jpg", "image/jpeg", undefined, { failure: "corrupt" }),
   sample("Garden plan.pdf", "application/pdf", undefined, { failure: "unsupported" }),
@@ -215,6 +215,6 @@ export const Browse = entry("Over a List of Files", () => <Preview><Stepping /><
 export const Waiting = entry("Waiting for the Picture", () => <Preview><Still name="Lake at dusk.jpg" isWaiting /></Preview>, { ...settings, moving: ["ql-loading"] });
 export const Shown = entry("Picture", () => <Preview><Still name="Lake at dusk.jpg" /></Preview>, loading);
 export const Tall = entry("Very Tall", () => <Preview><Still name="Bell tower.png" /></Preview>, loading);
-export const Wide = entry("Very Wide", () => <Preview><Still name="Mountain panorama.png" /></Preview>, loading);
+export const Wide = entry("Very Wide", () => <Preview><Still name="Highland panorama.png" /></Preview>, loading);
 export const Damaged = entry("Damaged", () => <Preview><Still name="Damaged.jpg" /></Preview>, settings);
 export const NoPreview = entry("No Preview", () => <Preview><Still name="Garden plan.pdf" /></Preview>, settings);
