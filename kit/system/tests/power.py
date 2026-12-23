@@ -64,6 +64,15 @@ def threads_of(pid):
     return out
 
 
+# The JavaScript engine's own threads in an app: its platform's scheduler of delayed tasks and its
+# workers. They run work the engine posts for itself (a collector's or a compiler's task, the
+# memory reducer), at times of its own choosing: an app with no timer and no helper was seen to
+# wake them once, 5 s and more after its start, on a hosted runner (T570). Our code reaches them
+# only by running JavaScript on the main thread, whose wakeups are counted. So a resting app is
+# judged on its other threads, 0 wakeups; the engine's are told, and held to a stated most.
+ENGINE = ("DelayedTaskSche", "node-V8Worker")
+ENGINE_MOST = 4
+
 state = tempfile.mkdtemp(prefix="t570-power-")
 bus_path = os.path.join(state, "bus")
 daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1",
@@ -169,11 +178,13 @@ try:
         time.sleep(10)
         after = {p: threads_of(p) for p in pids}
         woke = {p: {t: sum(after[p][t][1:]) - sum(before[p][t][1:]) for t in before[p] if t in after[p]} for p in pids}
+        engine = {p: sum(n for t, n in woke[p].items() if before[p][t][0].startswith(ENGINE)) for p in pids}
         # Each thread that woke: its name, and its voluntary switches before and after (the other
         # switches after the slash).
         detail = {p: [f"{before[p][t][0]} {before[p][t][1]}->{after[p][t][1]}/{before[p][t][2]}->{after[p][t][2]}"
                       for t, n in woke[p].items() if n] for p in pids}
-        return {p: sum(w.values()) for p, w in woke.items()}, {p: (len(before[p]), len(after[p])) for p in pids}, detail
+        ours = {p: sum(w.values()) - engine[p] for p, w in woke.items()}
+        return ours, engine, {p: (len(before[p]), len(after[p])) for p in pids}, detail
 
     def settle(pids, deadline):
         """Waits until every thread of each process has been still for 3 s in a row, polled every
@@ -237,17 +248,20 @@ try:
     report(restless is None, "rest-reached",
            f"{window_at - ready_at['app']:.1f} s after the watching app's first value" if restless is None else
            f"{names[restless[0]]} not still for 3 s within 15 s: {', '.join(restless[1])}")
-    woke, threads, detail = at_rest(list(names))
+    woke, engine, threads, detail = at_rest(list(names))
     for p, k in names.items():
         if detail.get(p):
             print(f"INFO power.rest-threads: {k}, the window from {window_at - ready_at.get(k, window_at):.1f} s after its ready line: "
                   f"{', '.join(detail[p])}", flush=True)
     lines_at_rest = [l for l in (app_out.next(0.1), out.next(0.1)) if l]
     def counts(*keys):
-        return ", ".join(f"{k} {woke.get(pids[k])} wakeups ({threads.get(pids[k], ('-', '-'))[1]} threads)" for k in keys)
-    report(len(kids) == 1 and all(woke.get(pids[k]) == 0 for k in ("app", "its helper", "a helper alone")) and not lines_at_rest,
+        return ", ".join(f"{k} {woke.get(pids[k])} wakeups ({threads.get(pids[k], ('-', '-'))[1]} threads"
+                         + (f"; the engine's own {engine[pids[k]]}, at most {ENGINE_MOST}" if engine.get(pids[k]) else "") + ")"
+                         for k in keys)
+    calm = {k: woke.get(pids[k]) == 0 and engine.get(pids[k], 0) <= ENGINE_MOST for k in pids if pids[k]}
+    report(len(kids) == 1 and all(calm.get(k) for k in ("app", "its helper", "a helper alone")) and not lines_at_rest,
            "watching-adds-no-wakeups", (f"a line at rest: {lines_at_rest}; " if lines_at_rest else "") + counts("app", "its helper", "a helper alone"))
-    report(woke.get(pids["an app watching nothing"]) == 0, "a-resting-app-has-0-wakeups", counts("an app watching nothing"))
+    report(calm.get("an app watching nothing"), "a-resting-app-has-0-wakeups", counts("an app watching nothing"))
     if kids:
         print(f"INFO power.helper-memory: {memory(kids[0])}", flush=True)
     idle_kids = children(idle.pid)

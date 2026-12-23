@@ -169,7 +169,10 @@ python3 tests/licences.py --metadata        # the crates against the list below
   starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
   its helper; and an app that imports the package and watches nothing starts no process and does
   not wake. The 10 seconds begin once every process has been still for 3 seconds: Node's runtime
-  posts one worker job about 2 seconds after an app starts, and is still after it.
+  posts one worker job about 2 seconds after an app starts, and is still after it. An app's
+  wakeups are counted on its own threads; the JavaScript engine's (its scheduler of delayed tasks
+  and its workers, which run the engine's own housekeeping at times of its choosing, seen once
+  more after 5 seconds on a hosted runner) are told beside them and held to at most 4.
 - `tests/sound.py` runs the helper's sound family with stand-ins for `pw-dump` and `wpctl`
   (`tests/standin/`), which replay the real tools' output recorded under PipeWire 1.6.12 and
   WirePlumber with two null outputs (`tests/sound-recording.json`: the outputs and the default
