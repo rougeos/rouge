@@ -1,0 +1,102 @@
+---
+id: T634
+title: Files — Create a folder and rename an item in Home
+status: in-progress
+owner: Files actions agent
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T11:42Z
+waiting: the owner
+parent: T117
+preview: canvas kit/t634-files-cell: New folder and rename
+---
+
+## Goal
+
+Let a person make a folder where they are browsing, or rename a single file or folder. Keep the selected item in view.
+
+Start with an interactive design for the name field, keyboard commands and feedback for an unavailable name. T081 records the Finder shortcuts.
+
+The design preview must work with sample items only. The actual operations are a separate task and must never overwrite another item.
+
+## Thread
+
+- 2026-12-23T06:16Z agent, iteration 1: New Folder and Rename are beside Search in a sample Home. Changes stay in this preview.
+  - Press Shift-Command-N and try Projects for a conflict, then choose a different name. Return saves and Escape cancels.
+  - Select one item and press Return to rename it. The field shows the full name. Automatic selection before the extension is pending in T639.
+  - your turn: Does the name dialog feel right, or what should change?
+- 2026-12-23T07:27Z agent, iteration 2: Accepting an unchanged name now closes Rename and keeps the selection. There is no rename request or conflict warning.
+  - Try Return twice on Book list.txt. A change of capitalization still counts as an edit. An existing name such as Projects still gives a warning.
+  - your turn: How do Rename and New Folder feel with these cases?
+- 2026-12-23T07:42Z agent, iteration 3: Rename now selects the name up to the last extension. In Book list.txt, typing replaces Book list and keeps .txt. In report.tar.gz, it keeps .gz.
+  - A folder, .profile, a name ending in a dot and a name without an extension all start fully selected. The highlight appeared in all six focused offscreen samples. A mouse click places the caret where you click.
+  - your turn: Does opening Rename with Return give you the right selection in the interactive sample?
+- 2026-12-23T11:09Z owner: - Could we do inline rename rather than a dialog?
+  - Does macOS show extensions for all files by default? Could we maybe hide it for some files?
+- 2026-12-23T11:09Z agent, state: seen
+- 2026-12-23T11:10Z agent, state: Checking inline editing in the file list and how Finder handles extensions.
+- 2026-12-23T11:10Z agent: Yes. I’ll try Rename in the selected row, with Return to accept and Escape to cancel. The table currently supports text only, so I’ve asked for an editable cell. The current preview still uses the dialog.
+  - Finder usually hides extensions. Each file can have its own setting in Get Info, and Finder’s “Show all filename extensions” overrides those settings. [Apple’s guide](https://support.apple.com/guide/mac-help/show-or-hide-filename-extensions-on-mac-mchlp2304/mac)
+  - For the sample I’d try hiding familiar endings like .jpg and .pdf while browsing. I’d show the full name when editing, and keep both extensions visible when hiding them would make two names look identical, like Map.jpg and Map.pdf.
+- 2026-12-23T11:13Z agent, state: The extension example is drawn separately for review. Inline rename needs the new editor in Kit T754. The current preview still has the dialog.
+- 2026-12-23T11:14Z agent, iteration 4: Try the shorter names in the list. Book list, Garden plan and Lake at dusk show their file type under Kind. Map.jpg and Map.pdf keep their extensions so you can tell them apart. Scripts and names with multiple extensions stay explicit too.
+  - Press Return on Book list to see Book list.txt with the stem selected. Search still uses the full name. Rename still uses the dialog while the inline field is in progress. Changes affect only this sample.
+  - your turn: Which default feels better here, hiding familiar extensions when the names stay distinct or always showing the full name?
+- 2026-12-23T11:42Z agent, iteration 5: Rename now happens in the file list. Select Book list and press Return or click the pencil. The full name Book list.txt appears with Book list selected. Try typing a new name, then Return to accept or Escape to cancel. Try Projects to see a duplicate name.
+  - New Folder still opens a dialog. Everything here uses sample data. Hiding familiar extensions when names stay distinct is a proposal.
+  - Does inline rename feel right, and would you keep the shorter names in the list?
+
+## Done when
+
+- [ ] The owner can try New Folder, rename, cancellation and a name conflict through Open Preview and approves the design.
+- [ ] Connect the approved design to the real operations, preserve selection and listing speed, and verify keyboard, pointer and error paths.
+- [ ] Check the installed app from main on generated folders.
+
+## Log
+
+- 2026-12-23T06:10Z started
+- 2026-12-23T06:11Z T081 confirms Shift-Command-N for New Folder and Return for Rename. Escape cancels.
+  - Kit Table accepts text in a cell and has no editor. The first round uses Kit’s name dialog with the existing table and selection reveal.
+- 2026-12-23T06:11Z The offscreen snapshot needs a native rebuild because the cached module predates the current pin. Started it in the isolated worktree while preparing the interaction.
+- 2026-12-23T06:12Z Kit T639 covers initial text selection for a filename. The design can proceed with the existing input while Kit reviews that case.
+- 2026-12-23T06:13Z The interactive sample is wired to Files commands, selection and folder history. The draft checks names against all siblings, even under search.
+  - Kit typecheck passed. No real directory action is connected.
+- 2026-12-23T06:15Z The native module rebuild has passed four minutes. The offscreen draws are queued for the toolbar and both dialog states, including a duplicate folder name.
+- 2026-12-23T06:16Z Native rebuild took 260 seconds. Inspected the toolbar, New Folder, Rename and duplicate-name feedback in light and dark offscreen.
+  - Dialog pictures use preset sample states. Keyboard and pointer verification follows design approval.
+- 2026-12-23T06:16Z preview: canvas kit/t634-files-actions: New folder and rename
+- 2026-12-23T06:17Z Coordinator inspected the sample browser, Rename and conflict renders. The preview uses sample entries, with no user files touched. Selection of the filename stem is pending Kit T639.
+- 2026-12-23T06:19Z The preview is available and waiting on design feedback. The task thread and message listeners remain active.
+- 2026-12-23T07:17Z Applied the d3866e918 canvas launcher change locally. Reopening this preview can reuse its current module without waiting for unrelated builds. The dialog and sample data are unchanged.
+- 2026-12-23T07:26Z Kit’s rename operation reports a collision for a name renamed to itself. The current sample disables confirmation in that case. Updating it so accepting the original name ends editing without a request.
+- 2026-12-23T07:27Z Unchanged names close the dialog without calling the save handler. A case-only edit still reaches that handler. The focused typecheck passed and the four light and dark samples drew. The original-name action is enabled and the true collision still disables confirmation.
+- 2026-12-23T07:28Z Kit T639 landed on main at 1d35177c5. Try selecting the name stem at first focus for an ordinary file. Select the whole name for a folder or a file with no usable extension, including .profile. Keep a real pointer click responsible for its own caret.
+- 2026-12-23T07:28Z T639 is on the remote main branch at 1d35177c5. Preparing initial selection separately so the existing preview stays usable while checking native module availability.
+- 2026-12-23T07:29Z Kit confirmed I should start one matching build. The documented native-input comparison found no match among 38 stamped modules. One offscreen draw is queued with reuse enabled under the normal lock.
+  - The staged dialog preserves a file’s final extension only when the base and suffix are both nonempty. Folders, a lone dotfile, a trailing dot and names without extensions select the entire name.
+- 2026-12-23T07:32Z The shared queue began at 07:29:16 UTC. After three minutes, one native build remains ahead. The staged module targets 1d35177c5. Newer revisions require their own input comparison.
+- 2026-12-23T07:35Z The native build acquired the shared lock at 07:35:35 UTC, after 6 minutes 19 seconds in the queue. The existing preview is still available.
+- 2026-12-23T07:40Z The native module built in 262 seconds. Its stamp matches 1d35177c5. It does not match current main after the motion change. Files typecheck passed and all nine standard light and dark samples drew.
+- 2026-12-23T07:41Z The standard canvas suppresses initial focus. In one offscreen session only the first preset received it. Opened each preset in a fresh offscreen drawing, without synthetic input. All six accessibility trees report the name field focused.
+  - The highlights select Book list in Book list.txt and report.tar in report.tar.gz. Project.1 as a folder, .profile, Notes. and README are each selected in full. Awaiting review before updating the existing preview.
+- 2026-12-23T07:41Z Reviewed six individual offscreen renders with keyboard focus. Rename selects “Book list” in Book list.txt and “report.tar” in report.tar.gz. The whole name is selected for .profile, README, Notes. and the folder Project.1.
+  - Only the first field took focus in the combined render. Separate focused renders confirmed the behavior. Cleared the next sample for the design thread. This is a visual check without typing or changing any file.
+- 2026-12-23T07:42Z The preview was idle. Fast-forwarded its existing branch to 1d35177c5, verified all prior edits were preserved, and copied only the reviewed name field change. The focused entry’s draw reused the matching module and typecheck passed.
+  - Iteration 3 retains the single interactive entry. The isolated focus draws confirm the highlighted text, while the interactive keyboard path still awaits owner feedback.
+- 2026-12-23T09:42Z The local operations are now on main in 2eda27a39. Both Linux architectures passed the 50 Files checks, including the late collision and competing create cases. Keep the current interaction on generated data until the design is approved.
+- 2026-12-23T11:10Z Owner, 2026-12-23 11:09 UTC
+  - Could we do inline rename rather than a dialog?
+  - Does macOS show extensions for all files by default? Could we maybe hide it for some files?
+- 2026-12-23T11:12Z Kit T754 covers the inline Table editor. Preparing the extension example on a separate sample branch with generated filenames only. Keep the full name for search and editing, show the kind beside a shortened name, and check sibling ambiguity before filtering the listing.
+- 2026-12-23T11:12Z The separate sample typechecked and drew in light and dark with the existing module. Book list, Garden plan and Lake at dusk show their type under Kind. Map.jpg and Map.pdf keep their endings. Scripts, unknown types, dotfiles and double extensions stay explicit. All keys and names remain intact for search and editing.
+  - This is a generated display example. The registered canvas is unchanged while Kit T754 is pending.
+- 2026-12-23T11:14Z preview: canvas kit/t634-files-inline: New folder and rename
+- 2026-12-23T11:14Z Iteration 4 uses the reviewed extension sample on kit/t634-files-inline. The old preview process had closed and the earlier branch is retained. New Folder and Rename still use the same dialog during work on inline editing.
+- 2026-12-23T11:18Z Staged Files against the T754 proposed Table edit type, separately from iteration 4. Return supplies a full name and initial selection by row key. Invalid names retain the draft and produce a localized message below the table. New Folder keeps its dialog.
+  - The type-only trial passed with the proposed declaration. Kit’s control is pending, so there is no integrated render or claim about live focus yet.
+- 2026-12-23T11:33Z Applied the canvas panning fix T674 to this sample at 90a55eb0b and the prior one at a84c4dd00. The canvas sources match main and both typechecks passed. Files edits and the selected samples are unchanged. No gesture sent to the preview.
+- 2026-12-23T11:40Z Integrated the T754 Table editor from 4626b5c26 in a separate sample. The editor shows Book list.txt with Book list highlighted. The Projects collision keeps the field focused and marks it invalid, with a message below the rows even at 680 × 360. New Folder stays a dialog.
+  - Both light and dark preset drawings used an existing module. The interactive sample passed its focused typecheck, and canvas sources match main. No live key or pointer input tested. Iteration 4 remains available during review.
+- 2026-12-23T11:42Z preview: canvas kit/t634-files-cell: New folder and rename
+- 2026-12-23T11:42Z Iteration 5 uses the actual inline editor on kit/t634-files-cell. Canvas sources matched main before registration, with the old sample retained. No owner window was open or changed.
+  - For a real asynchronous rename, keeping the editor open while waiting would make a click on another row look refused. End the edit when the local check accepts it. If the operation reports a collision later, preserve the draft without taking focus or selection from subsequent work. The current sample edits generated data synchronously.

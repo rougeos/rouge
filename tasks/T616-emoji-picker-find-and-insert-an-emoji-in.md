@@ -1,0 +1,145 @@
+---
+id: T616
+title: Emoji picker: find and insert an emoji in any text field
+status: in-progress
+owner: emoji picker agent
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T11:54Z
+waiting: the owner
+preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: the Mac's emoji and ours, side by side; Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+---
+
+## Goal
+
+The owner, 2026-12-22, to the coordinator: "Now that we have our emoji font, we can also start building an emoji picker."
+
+The font itself is not chosen yet (T131: the owner asked to see Noto 3D drawn in our apps and its size first). The picker does not depend on which font wins, so its design starts now.
+
+What it is: the system's way to find and insert an emoji into whatever text field has the keyboard, in our apps first. Behavior follows the classic macOS guidelines (D63): opened by a shortcut and from the Edit menu, at the caret, searchable at once, usable from the keyboard alone.
+
+Design first, with the owner, in the canvas (design rounds): research, a written proposal, then prototype entries. Nothing is built into the library or the compositor before the owner says the design is right.
+
+## Thread
+
+- 2026-12-23T05:20Z agent, iteration 1: The emoji picker, first look: seven entries, the picker at the caret in a message field first.
+  - Type to search: names and keywords, every word must match, the emoji you use most come first among equals.
+  - Arrows move the selection, Return inserts it and the field gets the keyboard back.
+  - Option-Return (or a press with Option) opens the selected emoji's skin tones; the button at the foot sets one default tone.
+  - Escape clears the search; a second Escape closes the picker.
+  - The emoji drawn here are the Mac's own font. They stand for whichever font is chosen (T131).
+  - Control-Command-Space may be taken by macOS itself in this preview, so the face button beside the field opens the picker too.
+  - Your turn, by trying it:
+  - The key: Control-Command-Space as here, and Super-period as well (as on Windows)?
+  - After an insert: close (as now), or stay open for another?
+  - Density: 8, 9 or 10 emoji a row? The density entry switches between them.
+  - Skin tones: one default tone, a tone for each emoji, or both (as now)?
+  - Categories: at the foot (as now), or under the search?
+  - With no text field focused, should the key open the picker to copy an emoji, or do nothing?
+- 2026-12-23T06:56Z owner: Good first draft.
+  - Should scrollfade the list.
+  - Should crossblurfade the select emoji on the bar at the bottom.
+  - Category icons are too small.
+- 2026-12-23T06:56Z agent, state: seen
+- 2026-12-23T06:56Z agent, state: working on it: the list's scroll fade, the foot's cross-blur-fade, larger category icons
+- 2026-12-23T07:24Z agent, iteration 2: Your three remarks are in.
+  - The list fades toward its top and bottom as it scrolls. The arrows' selection stops clear of the fade.
+  - At the foot, the selected emoji and its name each cross-blur-fade to the next one, with the library's standard effect.
+  - The category icons are 16 points instead of 12, in larger buttons.
+  - One fix of mine: a press on a category now puts its title at the top of the list. Before, it stopped halfway down, or did not move.
+  - Please close the preview and open it again: the branch has taken in the latest main.
+  - Your turn: are the fade, the foot's effect and the icon size right?
+  - Still open from the first look: the key, close or stay open after an insert, 8, 9 or 10 a row, how skin tones are chosen, where the categories sit, and what the key does with no text field.
+- 2026-12-23T11:36Z owner: This is better.
+  - The crossfadeblur is distracting. Let's go back to instant.
+  - There's a scale of controls problem. At least the emojis and their boxes and the categories should be the same size I think.
+  - The input can remain a little smaller, but I'd like to try with its sides aligned with the selected emoji bounding boxes.
+  - The order of frequently used should not change as we select emojis.
+  - Let's have the scrollfade only at the top.
+  - Do we do some virtualization/templating so that we don't load all emojis from the get go?
+  - Density: 8 a row, 40 pt.
+  - Let's also have a side by side with our own emoji font (check with the agent working on it).
+- 2026-12-23T11:36Z agent, state: seen
+- 2026-12-23T11:36Z agent, state: working on it: 8 a row at 40 points, one size for the emoji boxes and the categories, the search aligned, no cross-fade, the fade at the top only, a still Frequently Used; asking the emoji font's agent for the side by side
+- 2026-12-23T11:47Z agent, state: iteration 3 is written; the preview's list of entries is being updated before I post it
+- 2026-12-23T11:54Z agent, iteration 3: One size for everything, 8 a row at 40 points, and the two emoji fonts side by side
+  - The emoji, the categories, the emoji at the foot and the skin tones now share one 40-point box, lined up in the same eight columns.
+  - Ten categories do not fit at that size, so there are eight: people joined smileys, and flags joined symbols. Inside the list each keeps its own title.
+  - The search field is a little smaller, at 32 points high, and its sides line up with the outer boxes.
+  - The foot changes instantly again, and the list fades only at the top.
+  - Frequently Used stays still while you insert. An emoji also keeps its place the next time you open the picker, as long as it is still among your 16 most used.
+  - Virtualization: yes. Only the rows near the view are built, 12 to 18 of 486 with every emoji loaded. The rest is plain data.
+  - New entry, "the Mac's emoji and ours, side by side": ours is Noto 3D, the candidate font, not chosen yet. It appears in that entry only; the others use the Mac's emoji.
+  - Also changed: section titles have a little more room above them, and the panel is taller, at 437 points.
+  - Please press Open Preview again: your earlier window is closed.
+  - Your turn: are the sizes and the alignment right, and are eight categories fine?
+  - Still open: the key, close or stay open after an insert, how skin tones are chosen, where the categories sit, and what the key does with no text field.
+
+## Done when
+
+- [ ] A written study of how macOS, Windows, GNOME and one phone system do it (public documentation and behavior seen from outside), and a proposal: layout, search, categories, skin tones, recents, keyboard, where it opens, how it inserts
+- [ ] Prototype entries in the canvas over invented data, and a design round with the owner; the owner says the design is right
+- [ ] The questions that are the owner's are put: the data for names and keywords in every language (a data set and its license), and how it reaches apps that are not ours
+- [ ] Built as a component and a system piece, checked, landed; the apps coordinator told
+
+## Log
+
+- 2026-12-23T04:46Z The owner, 2026-12-22, to the coordinator, right after: "The goal will be for it to work in all text fields. From our apps of course, but also 3rd party apps."
+  - So it is a piece of the system, not a control inside one app: the picker is one shell surface, and what it inserts reaches the focused field of any app, ours or not.
+  - The coordinator's reading: for apps that are not ours this means the compositor carrying text to a client's text field (the text-input and input-method protocols, and whatever apps under XWayland need), which is something new a client can receive from the compositor: designed first, read by both outside readers before it merges (as T609), and placed after the design round.
+- 2026-12-23T04:47Z started
+- 2026-12-23T04:58Z Study read (public documentation of macOS, Windows 11, GNOME and GTK, the phone; the Wayland text-input, input-method and virtual-keyboard texts; the data sets and their licenses) and the compositor surveyed as it is today
+  - The compositor has no text-input, input-method or virtual-keyboard protocol yet, no XWayland, and knows nothing of a caret; the system keys reach one shell piece through its feed (T555)
+  - The prototype's search measured at the full count: 3,813 emoji (the runtime's own Unicode 17 tables, names made up by a generator), median 0.24 ms, p95 0.46 ms a keystroke, search and the grid's rows together
+- 2026-12-23T05:12Z Prototype built and pictured off-screen: ten canvas entries in Prototypes/Emoji picker.
+  - The pictures draw stand-ins (a letter and a tone number), never emoji artwork; real glyphs only live, or locally on request.
+  - Search measured at 3,813 emoji with made-up names: about 0.24 ms median, 0.46 ms at the 95th percentile, per keystroke.
+  - Next: the written study and proposal.
+- 2026-12-23T05:16Z Study, proposal and prototype committed and pushed to kit/t616-emoji-picker (b4fde0568, signed, [skip ci]).
+  - The written study and proposal: kit/docs/proposals/emoji-picker.md.
+  - Ten canvas entries under Prototypes/Emoji picker, all pictured off-screen and looked at.
+  - Checks run: the prototypes' Node tests (48 pass), the components' tests (61 pass), the type check (clean).
+  - Reported to the coordinator; the thread waits for their look at the pictures.
+- 2026-12-23T05:19Z preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+- 2026-12-23T05:19Z The design stage is delivered on kit/t616-emoji-picker (b4fde056): the study and proposal (kit/docs/proposals/emoji-picker.md) and ten canvas entries over invented data. The coordinator looked at the pictures and set the preview; the first iteration goes to the owner's thread.
+  - Measured by the agent: search over 3,813 emoji in 0.24 ms a keystroke (median), 0.46 ms at the 95th percentile.
+  - Owed by the coordinator: the question on the names' data set and its license, and on apps that have no text-input, with the security design of the compositor's half; and a spec row to correct (specs/03-app-model.md says the compositor already implements text-input, which it does not).
+  - Not verified: live use in the canvas, Linux, the stand-ins in CI.
+- 2026-12-23T05:20Z Iteration 1 posted to the owner, after the coordinator looked at the pictures and set the preview.
+  - Follow-up pushed (7257e3cd5): the default-tone button has its tooltip; the library's gaps written in the proposal's last section.
+- 2026-12-23T06:10Z Waiting on the owner's answer to iteration 1: no message in the thread after 50 minutes. Still waiting.
+- 2026-12-23T06:56Z The owner on iteration 1: "Good first draft."
+  - "Should scrollfade the list."
+  - "Should crossblurfade the select emoji on the bar at the bottom."
+  - "Category icons are too small."
+- 2026-12-23T07:01Z The three remarks are written; their off-screen pictures wait for the shared native-build lock, held by another agent's build.
+- 2026-12-23T07:24Z Iteration 2 posted, for the owner's three remarks (a4326659b, pushed, no workflow run).
+  - The grid has the library's scroll fade; the foot's emoji and name are each in the library's CrossFade; the category icons go from 12 to 16 points.
+  - Found on the way: a pressed category's title was centered in the list, not put at its top. Fixed from the rows' heights; a list has no way to ask for it, so it is a fourth library gap in the proposal.
+  - Checked: ten entries pictured off-screen, 109 plain tests, the type check. Not seen: the cross-fade in motion.
+- 2026-12-23T08:14Z Waiting on the owner's answer to iteration 2: no message in the thread after 50 minutes. Still waiting.
+- 2026-12-23T11:32Z The canvas fix for a zoomed page (T674) taken from main into the branch (cae93a8f0), at the coordinator's request.
+  - The hot reload left the open preview blank for a few minutes: the changed hook made React drop the tree. A second reload brought it back, without closing the window; its entry, zoom and appearance went back to the defaults.
+  - No new iteration.
+- 2026-12-23T11:32Z Correction: the preview was blank for about one minute, not a few (11:30:57 to 11:31:53 UTC).
+- 2026-12-23T11:36Z The owner on iteration 2: "This is better."
+  - "The crossfadeblur is distracting. Let's go back to instant."
+  - "There's a scale of controls problem. At least the emojis and their boxes and the categories should be the same size I think."
+  - "The input can remain a little smaller, but I'd like to try with its sides aligned with the selected emoji bounding boxes."
+  - "The order of frequently used should not change as we select emojis."
+  - "Let's have the scrollfade only at the top."
+  - "Do we do some virtualization/templating so that we don't load all emojis from the get go?"
+  - Settled: "Density: 8 a row, 40 pt."
+  - "Let's also have a side by side with our own emoji font (check with the agent working on it)."
+- 2026-12-23T11:47Z Iteration 3 is written and pushed (737ca9444, signed, no workflow run); it is not posted yet: the preview's list of entries has to change first, which is the coordinator's.
+  - Done, for the owner's remarks: 8 a row at 40 points; every box one size, under the grid's columns; the search field's sides on the outer cells; the foot instant again; Frequently Used keeps its order; the fade at the top only.
+  - Eight category buttons instead of ten, because ten at 40 points do not fit: people go with smileys, flags with symbols.
+  - A new entry shows the picker with the Mac's emoji and with Noto 3D, the candidate font (T131), side by side. The density comparison is gone, its question being settled.
+  - Checked: ten entries pictured off-screen, 110 plain tests, the type check. Not seen: the live window, and the search's speed at 8 a row on a quiet machine.
+- 2026-12-23T11:47Z preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: the Mac's emoji and ours, side by side; Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+- 2026-12-23T11:54Z Iteration 3 posted (578e7726d, pushed, no workflow run), after the coordinator looked at the pictures and set the preview's entries.
+  - Checked in a canvas started off-screen by the preview's own script: the candidate font loads; 48 inserts leave Frequently Used in the same order; each of five pressed categories lands at the same place, 8 points under the list's top.
+  - Found and fixed there: a pressed category landed too low, by 12 points for each section title above it. Titles are now as high as a row.
+  - The emoji were drawn at 90% opacity, the text color's; they are now fully opaque in the picker.
+  - Not checked: the owner's own window, the pointer and the keyboard by hand, and the search's speed on a quiet machine.
+- 2026-12-23T11:54Z Correction: the check of Frequently Used made 49 inserts, not 48.

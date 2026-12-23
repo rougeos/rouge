@@ -254,6 +254,10 @@ shares no build with the renderer.
     headless output it reports the time the frame was drawn.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
     whose root is shown; a refused grab dismisses the popup (`popup_done`).
+  - A window's popup is kept within the usable area, the output less what the shell's pieces
+    reserve (the bar, a dock), as windows are placed: a menu that would reach under the bar
+    slides or flips off it, by the popup's own positioner rules, as a menu does on macOS. A
+    layer surface's popup (the bar's own menus) is kept within the whole output (T535).
 - **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
   `kit/docs/screen-corners.md`). Off by default: with the radius at 0 nothing of it is in the
   scene, and the picture is the one without it, byte for byte. When on:
@@ -674,6 +678,70 @@ shares no build with the renderer.
     which take their presses first: over a popup, the tint shows a grip that a press there does not
     reach.
 
+- **A dragged window resists where it lines up** (T451; `src/align.rs`, two pure functions called
+  by the move and resize grabs; the study of macOS, the measurements and the settled cases in
+  [docs/proposals/window-alignment.md](docs/proposals/window-alignment.md)). Not a pull and not
+  tiling: when an edge of the window being moved comes into line with something, the window stops
+  there for `hold` points of the pointer's further travel, then goes on.
+  - The lines: another window's facing edge where the two overlap on the other axis (stopping `gap`
+    short of it), another window's same-side edge only when the two already touch, and the edges
+    of the usable area and of the screen. The frames count, bar included, never the shadow. An edge
+    covered by a window above it does not count; a maximized or fullscreen window gives no lines
+    but covers. An output's edge where another output joins it is not a line.
+  - No pull: a window is only stopped when a step would land on or cross a line, never moved
+    toward one. A drag that starts on a line does not hold there, and a window that a fast drag
+    left exactly on a line goes on freely; a pointer that arrives slowly, stops on the line and
+    goes on is held.
+  - It lets go when the travel past the line goes over `hold`, when the pointer is faster than
+    `pass_speed` (over its last 50 ms, the press counting as its first sample, two samples never closer than
+    20 ms; a sample older than 100 ms is not used, so a jump at once after the press reads as fast,
+    and a careful start or a jump after a pause as slow), or while Alt (in Option's place) is held. Travel back lets go at once.
+  - After letting go the window goes on from the line and does not catch up: the pointer stays
+    ahead on the bar by what the hold took, at most `hold` outside the frame. Released while held,
+    it stays on the line. Each axis holds on its own, so a corner holds on both.
+  - Resizing by an edge or a corner: the moving edge holds the same way, then comes back under the
+    pointer at once. Travelling back during the hold, it stays on the line until the pointer is back
+    at it. It is judged on the size the compositor asked, not on what the client committed.
+  - Limits: a client that sizes itself in steps (a terminal's character cells) lands near the line,
+    not on it. Moving by the keyboard does not exist; a zoom by the bar does not drag.
+  - The values, changeable on a running session with `set_alignment` (below, "Control socket"),
+    the defaults in `Align::DEFAULT`:
+
+    | Value | Default | Where it comes from |
+    | --- | --- | --- |
+    | `hold` | 32 points of the pointer's travel (0: off) | macOS 27.0.1, measured in the macOS test VM: 33 to 34 |
+    | `pass_speed` | 250 points a second (0: speed never passes) | macOS always held at about 100 points a second, passed at 500; in between it varied |
+    | `gap` | 1 point between two windows that meet (none at the screen's or the usable area's edges) | macOS 27.0.1, measured: 1 between windows, 0 at the screen's side |
+
+  - To try them, in a terminal of the session (the control socket must be on, as in the test
+    image's session). Each command answers with the values in force; each takes effect at once,
+    keeps the others, and lasts until the compositor stops:
+
+    ```sh
+    align() {
+      python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.argv[2].encode()+b"\n"); print(s.makefile().readline())' \
+        "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" "$1"
+    }
+    align '{"cmd":"alignment"}'                          # the values now, and the defaults
+
+    # How much resistance: drag a window slowly across another's edge.
+    align '{"cmd":"set_alignment","hold":16}'            # lighter
+    align '{"cmd":"set_alignment","hold":48}'            # firmer
+    align '{"cmd":"set_alignment","hold":32}'            # the default
+
+    # Whether a quick drag passes: throw a window across the same edge.
+    align '{"cmd":"set_alignment","pass_speed":400}'     # only a faster drag passes
+    align '{"cmd":"set_alignment","pass_speed":0}'       # no speed passes, only Alt
+    align '{"cmd":"set_alignment","pass_speed":250}'     # the default
+
+    # The space between two windows that meet: rest one against the other.
+    align '{"cmd":"set_alignment","gap":0}'              # they touch
+    align '{"cmd":"set_alignment","gap":1}'              # the default
+
+    align '{"cmd":"set_alignment","hold":0}'             # no resistance at all, to compare
+    align '{"cmd":"set_alignment","default":true}'       # everything back
+    ```
+
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
   buttons, the drag region and the radius read the decoration mode the client acknowledged and
   committed (`decorations::decorated`), never the one only asked for: a client asked to change that
@@ -813,6 +881,8 @@ shares no build with the renderer.
   | `{"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}` | any of them set now, the others kept: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), `top` from 1 to 5 (1: no growth), `v_grow` above 0 and at most 20000; or `"gain":"default"` alone for all the defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"grips"}` | where a window's frame resizes it (above, "Where a window resizes"): `out`, `inside`, `corner_inside`, `corner_reach` (points, or `"curve"`), `corner_min`, all in points, the `default` of each, and whether they are tinted (`show`) |
   | `{"cmd":"set_grips","out":4,"inside":3,"corner_inside":6,"corner_reach":"curve","corner_min":12}` | any of them set now for every window, the others kept: `out` from 0 to 16, `inside` from 0 to 12, `corner_inside` from 0 to 24, `corner_reach` from 0 to 64 or `"curve"`, `corner_min` from 0 to 64; or `"default":true` without them for the defaults. `"show":true` (with either, or alone) tints every window's grips where a press resizes it, the edges blue and the corners' diagonal orange, each pixel asked of the rule; `"show":false` takes it away; off at every start. The cursor over a still pointer follows at once; held until the session ends, not saved. Answers as `grips`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"alignment"}` | how a dragged window resists where it lines up (above, "A dragged window resists where it lines up"): `hold` (points of the pointer's travel), `pass_speed` (points a second), `gap` (points), the `default` of each, and a note on the units |
+  | `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
@@ -833,9 +903,40 @@ shares no build with the renderer.
 
 What a client can and cannot do today:
 
-- Every client that can open the Wayland socket gets every global. Nothing privileged is
+- **Who a client is** (T609, `src/sandbox.rs`). The compositor offers `wp_security_context_manager_v1`:
+  a sandbox hands it a listening socket with its own name, the app's id and the instance's, and
+  whoever connects there is that app for as long as the connection lasts, whatever its windows
+  claim. A name or id is printable ASCII with no space, 255 bytes at most; anything else is none, and
+  the client is an app with no id. Each of its connections keeps the instance it came through. A client on the ordinary socket is a program of the person's,
+  and a process the compositor started is the shell's. A context only takes from what a client may
+  do. `windows` says it (`sandbox`: `engine`, `app`, `instance`, or null).
+- **What it is offered** is one list, `src/globals.rs`: every client, every client but an app in a
+  sandbox, or the shell only, which is also the rule for a global that is not in the list. It is
+  asked when a client is told of the globals and when it binds one. What an app may have is the
+  owner's to rule (D184, `docs/proposals/security-context.md`); until then an app gets what every client
+  got before, and only the security context's own global is kept from it. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
+- **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
+  soft limit on open descriptors to its hard limit, 32,768 at most; what it starts gets the
+  limit it had itself. A process has at most 128 connections through the Wayland socket, and an app in a
+  sandbox 512 with all its processes and all its sandboxes; one more is closed at once. An app is
+  counted by what its sandbox says, the sandbox's name and the app's id; with no id, each context is
+  one of its own. A process is the one that connected: a connection it hands on counts for it still,
+  and the kernel may give its number again once it has ended.
+  An app has at most 256 sandboxes listened to, those with no id 256 together, of 1,024 in all; each
+  is two descriptors that no client is counted for. A sandbox's end is known by a pipe (either end;
+  Flatpak gives the writing one) or a connected socket: anything else is refused, with a line in the
+  log. Whoever made the socket has it too, and is in no sandbox: it is set not to block before each
+  accept, which leaves the moment between the two; and one that is shut down is let go.
+  No connection is taken once only 256 descriptors are left (a quarter of
+  a limit under 1,024): those are for what runs already and for the shell's pieces. Whoever
+  connects then waits in the socket's queue, which is looked at again each second.
+  A pool of shared memory is one descriptor of the compositor's, whatever number of buffers it has,
+  and a buffer from the graphics card one for each plane, for as long as a client keeps them or a
+  surface shows them. No number of them is refused in ordinary use; when only
+  the 256 are left, the process or the app whose buffers hold the most is disconnected and told
+  why, if they hold 1,024 or more (or a sixteenth of the limit). The log names it.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
@@ -846,8 +947,7 @@ What a client can and cannot do today:
 - layer-shell, with which a client can put a surface above or below every window and take the
   keyboard while it is there, is offered only on the shell's connections: those the compositor
   made itself for the processes it started (`--shell`). An ordinary client, connected through
-  the Wayland socket, is not offered the global at all. Any later privileged global gets the
-  same filter (`shell::is_shell`). The command lines come from the compositor's own command line
+  the Wayland socket or a sandbox's, is not offered the global at all. The command lines come from the compositor's own command line
   (the session's unit), never from a client.
 - **The focused window's feed** (T431, `src/feed.rs`) is given to the shell's pieces that ask for
   it only: a piece from the shell's folders whose file says `feed = yes`. A piece without it, a
@@ -1379,6 +1479,32 @@ nothing moves when the bar is back) and released when the process is left stoppe
 process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
 
+Then the connections (task T609, step `connections`), with limits of 150 and 256 on the compositor's
+descriptors: the compositor raises its own limit and its shell piece has the first one; of 188
+connections of one process 128 are held and 60 closed, and another process's window opens beside
+them; with 300 connections asked by three processes the compositor stops at 192 descriptors, a window
+keeps its frames, a shell piece that ended is started again, and a client that connected meanwhile
+has its window once there is room; and the same with no descriptor to be had at all. And what
+clients' buffers hold (step `buffers_held`), with a limit of 4,096: a client that keeps 1,500 pools
+is let be, and one with 2,500 buffers of one pool, which is one descriptor; one that goes on past the
+ceiling, with pools, with buffers whose pool it destroyed, or with buffers that only its surfaces
+still hold, is disconnected and told so, while the other windows stay and a new one opens; and one that is quiet just
+under the ceiling is disconnected when a connection finds no room; an app in a sandbox counts as one
+with all its processes. Buffers from the graphics card are
+not offered headless, so their count is not checked.
+
+Then the apps in a sandbox (task T609, step `sandboxed`), with a stand-in for the sandbox written on the
+wire: an app is known by what its sandbox said while its window claims another id, also after the
+program that told of the sandbox has gone; the shell's piece, a program of the person's and an app
+are each offered what the table says, which the check writes down a second time; an app that binds
+the manager by its number is refused; once the sandbox closes its end (a pipe's writing end, its
+reading end, a socket) nobody new is taken and the app goes on, and waiting for it takes no time; a
+sandbox's socket that is made to block again, and one that is shut down; an id that is none in seven
+ways; two instances of an app, each known as itself; 512 connections and 256 sandboxes for one app,
+while another app and one with no id open their windows; 256 together for those with no id; the ends
+that are refused, each with its line in the log; and the protocol's errors. `zwp_linux_dmabuf_v1` is not
+offered headless and not compared.
+
 Then the session's `READY=1` (task T351, step `session_ready`), with `NOTIFY_SOCKET` a socket of
 the check's and `systemctl` a stand-in on `PATH` that writes down what it is asked: a shell process
 that gives its bottom zone at 0.4 s holds `READY=1` until then, and a tall window opened at
@@ -1426,8 +1552,23 @@ are the background's and those inside its own; the active window's shadow reache
 no further on all four sides; an inactive window's is the inactive piece, reaching 12; a maximized
 window gets nothing (its corners are its own). Then the frame time with six framed windows,
 drawn in full (`bench`, test input only), against a p95 bound per renderer
-(`FRAME_P95_BOUND_MS`); on a loaded machine (less than one free core, or the compositor waiting
-for a core more than a tenth of the time) it prints UNJUDGED, which is not a pass.
+(`FRAME_P95_BOUND_MS`).
+
+When a frame time is judged (T586; `judge_frames`, the same for every scene that has the bound):
+
+- **Inside the bound it is a PASS, whatever the load.** Load can only add time to a frame.
+- **Over the bound it is a FAIL, unless the load can be the reason.** Then it is UNJUDGED, which is
+  not a pass. That takes both: a loaded machine (less than one free core, or the compositor's main
+  thread waiting for a core more than a tenth of the time), and other programs that ran for at
+  least as long as what must come off the slowest frames for the p95 to be inside.
+- **The line shows what it was judged on:** the p95, the bound, the free cores, the wait, how long
+  other programs ran, and, over the bound, what must come off.
+- **The wait alone does not mean load.** With OpenGL ES in software the compositor draws on every
+  core, and its main thread waits mostly behind its own drawing threads. The scene with one window
+  fullscreen waits the most (2 to 20% of the time on hosted runners, the others 1 to 3%); why is
+  not known.
+- **What it can get wrong:** a machine more than five times slower than usual, for a reason that is
+  not processor time, is a FAIL.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
@@ -1445,7 +1586,7 @@ killed changes nothing on screen; at scale 2 the pieces are where expected; with
 frame is the fallback (a plain bar, gray buttons, no title), visibly paler when another window
 has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
 for client side; and the frame time with six
-server-framed windows, with the same bounds and the same UNJUDGED rule as above.
+server-framed windows, with the same bounds and judged the same way.
 Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
 field): set without a commit changes nothing, and at the commit the radius, drag region and
 controls are current; the buttons at the place asked; the corners cut and the shadow around; a
@@ -1457,7 +1598,7 @@ a server-framed window ignoring its
 shape; the shape destroyed, unshaped at the next commit; a region and a place outside the window
 clipped and clamped; 10,000 sets before one commit costing one recompute; a radius of 33, a
 region of 65 rectangles and a second shape object each a protocol error; and the frame time with
-six shaped windows, with the same bounds and UNJUDGED rule.
+six shaped windows, with the same bounds and judged the same way.
 
 Then the material (task T530, `materials`), on three compositors (scale 1, 2 and 1.5) over a
 background of one colour, so that each picture is known in advance: light, dark and off, each the
@@ -1819,10 +1960,11 @@ step is added or weighed again, cannot change a step's timings.
 
 ### Other toolkits: a check run by hand
 
-`test/toolkits/` runs real GTK 4, Qt 6 (Widgets and Quick), Firefox and Chromium windows under the
-headless backend and reads each one's own scroll position. It tells how far each toolkit's content
-moves for a finger's movement, and whether it adds a glide of its own to the compositor's.
-The findings and how to run it are in `docs/toolkits.md` (T479).
+`test/toolkits/` runs real GTK 4, GTK 3, Qt 6 (Widgets and Quick), Firefox and Chromium windows, and
+Electron's where its release is unpacked (`--electron`), under the headless backend and reads each
+one's own scroll position. It tells how far each toolkit's content moves for a finger's movement,
+and whether it adds a glide of its own to the compositor's. The findings and how to run it are in
+`docs/toolkits.md` (T479).
 
 - **What it takes**: Fedora's prebuilt packages, unpacked without root by `fetch.sh`: 456 MB
   downloaded in about 50 s, 1.4 GB unpacked. A window starts in 1.6 to 3 s. One toolkit with

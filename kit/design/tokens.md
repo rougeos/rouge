@@ -360,6 +360,8 @@ All overlays render into one overlay root per window, above the app root, which 
 
 ## Motion
 
+**The standard set** (D229, 2026-12-23): six purposes, each a spring with no bounce, as tokens `--motion-appear` 250 ms (`-out` 200), `--motion-move` 400 (`-out` 300), `--motion-resize` 300, `--motion-state` 200, `--motion-follow` 300, `--motion-dismiss` 400 (`-out` 250), and classes of the same names; what each is for and how to write it is in [docs/motion.md](../docs/motion.md). New motion takes the set. The table below is what the components use today; they move onto the set place by place, and the switch keeps its motion.
+
 The motion is quick and quiet: fades and a 2% scale for things that appear, colour cross-fades for state, springs only where something changes shape or position, and an overshoot only on the switch's thumb, played as the exact curve rather than as a spring.
 
 | What | Duration | Curve |

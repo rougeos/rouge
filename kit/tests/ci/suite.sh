@@ -26,7 +26,8 @@ build)
   # needs, and the headless scrolling tool of the conformance suite. /usr/bin/time reports the
   # largest single process's memory (the renderer's main crate).
   # With the checks' hooks (test-hooks: crates/backend-rune/Cargo.toml), which the image's build
-  # never names.
+  # never names. Overlays in a surface of their own (overlay-surfaces, T535) are built in by
+  # default, switched off but for the overlay-surfaces part's popup path (KIT_OVERLAY_SURFACES=1).
   stage build "/usr/bin/time -v -o /src/build/ci-logs/build-time.txt env KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh \
     && cargo build --release -p vinput && cargo build --release -p kit-backend-rune --example scroll_trace \
     && ls -la target/addon/kit_node_host.node target/release/vinput target/release/examples/scroll_trace" || failed=1
@@ -54,6 +55,10 @@ unit)
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
   stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
   stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
+  # Which earlier run's artifact a run takes (tests/ci/renderer.sh, find).
+  stage artifact-source "python3 tests/ci/unittest-lines.py ci.artifact tests/ci/renderer_test.py" || failed=1
+  # Which native module for macOS a worktree takes without compiling it (apps/canvas/dev/addon-prebuilt).
+  stage mac-module "python3 tests/ci/unittest-lines.py ci.mac-module tests/ci/mac_module_test.py" || failed=1
   # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
   # (tests/ci/locks.py; T570).
   stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }

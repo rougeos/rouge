@@ -56,9 +56,12 @@ pub(crate) fn apply(app: App<Host>, title_bar: TitleBar, shell: bool) -> App<Hos
     }
     if cfg!(target_os = "linux") && title_bar == TitleBar::Hidden && crate::shape::probe(shell) {
         // Bare: no decorations (the compositor is asked for none of its own), no frame of the
-        // renderer's, and `.window_drag()` moving the window while we answer.
+        // renderer's, and `.window_drag()` moving the window while we answer. Transparent: a
+        // frame whose chrome is the material (material.rs) is drawn translucent over the
+        // compositor's blur, which an opaque window (an opaque buffer, an opaque region over
+        // the whole window) would hide; in its opaque form it paints every pixel anyway.
         return app
-            .window_options(WindowOptions::default().borderless(true))
+            .window_options(WindowOptions::default().borderless(true).transparent(true))
             .chrome(Chrome { full_size_content: false, drag_regions: true, traffic_lights: None });
     }
     // An ordinary titled window: macOS's title bar above our content.
@@ -150,6 +153,7 @@ pub(crate) fn mover(e: El) -> El {
 /// them.
 pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     crate::shape::after_build(h);
+    crate::material::after_build(h);
     if !frameless() {
         return;
     }
@@ -169,8 +173,9 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
 }
 
 /// The inspect interface's `window` request: the title bar the app asked for, whether that
-/// changed the window here (`frameless`), the frames of its own controls over the content, and
-/// what draws it (`drawnOn`, as of the last build).
+/// changed the window here (`frameless`), its shape and its material as told to our compositor
+/// (null where nothing is asked), the frames of its own controls over the content, and what draws
+/// it (`drawnOn`, as of the last build).
 pub(crate) fn report() -> serde_json::Value {
     #[cfg(target_os = "macos")]
     let (controls, full_screen) = macos::controls();
@@ -182,6 +187,7 @@ pub(crate) fn report() -> serde_json::Value {
         "frameless": frameless(),
         "shaped": crate::shape::active(),
         "shape": crate::shape::report(),
+        "material": crate::material::report(),
         "controls": controls,
         "fullScreen": full_screen,
         "drawnOn": { "on": if drawn.on.is_empty() { "pending" } else { drawn.on }, "gpu": drawn.gpu, "why": drawn.why },

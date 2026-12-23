@@ -1,0 +1,143 @@
+---
+id: T622
+title: Windows: an app window with no title bar blends into the window behind at its top edge (light)
+status: in-progress
+owner: window edge agent
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T11:31Z
+waiting: the owner
+preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
+---
+
+## Goal
+
+The owner, 2026-12-22, on the laptop's trial, as relayed by the Mac coordinator: "On the window with a title bar, the shadow does its job and it properly stands out from the window behind it. With the other window, that's not the case, and the two windows almost blend with one another at the top."
+
+Read in the source by the Mac coordinator and confirmed by the kit coordinator: in light mode the window's shadow has no outline (it is transparent in light, 90% black in dark) and falls 18 pt downward, so above a window's top edge it is very faint. A window with the compositor's title bar gets a hairline from the bar; an app window that draws its own header gets none, since its frame's edge is turned off on the assumption that something else draws it. Two light grays then meet with nothing between them.
+
+A visual change: designed with the owner first.
+
+## Thread
+
+- 2026-12-23T05:59Z agent, iteration 1: Iteration 1: the window edge, today beside three candidates
+  - Look at the front window's top edge where it crosses the back window's sidebar (the same gray as its header): Today, then A, B and C, in light; flip the canvas to dark too.
+  - A: an outline of 1 pt at 10% in the light shadow, as dark mode already has in black at 90%. B: the frame's own hairline turned on for app windows. C: a second, tight shadow all round, 3 pt at 20%. Each slider is live.
+  - My pick is A: it reads at scale 1 and 2 without looking like a drawn border, and it is one value in the window shadow token, so the compositor draws it around every window, whoever draws its bar. C would reach every window the same way; B would reach only our own apps' windows, not another maker's.
+  - Windows with the compositor's title bar would get A or C as well, outside their bar's hairline (a soft line outside a crisp one, not a doubled line). Dark is unchanged by A and C; B adds a light rim inside in dark.
+  - your turn: which one (A, B or C)? If A or C, is the opacity right (and A's width, 1 pt or 0.5 pt)? Should a window without focus get the same, or a little less?
+- 2026-12-23T06:18Z owner: I remember previous window previews, when I was exploring materials, that had a border already. Where has that gone?
+- 2026-12-23T06:18Z agent, state: seen
+- 2026-12-23T06:22Z agent: It has not gone: it is the frame's own hairline (0.5 pt, line-2), and the materials desktop still has it, because its windows are drawn by the canvas (Files and Messages with their frame drawn, as a window with a title bar from us is). That is option B in this entry.
+  - What lacks it is an app's own window, opened without a title bar (the Tasks app on the laptop): the window frame turns its hairline off there, since on macOS the system draws that window's edge; on our compositor nothing draws it yet, so the edge is gone. Today in the entry shows that case.
+  - So B brings back exactly the border you saw, for our own apps' windows. A and C are drawn by the compositor around every window instead, a little softer. Your turn: B, the border you remember, or A or C?
+- 2026-12-23T06:29Z agent: A correction to what I wrote about reach: I said A and C are drawn around every window. I have now read the compositor's code, and that is too wide.
+  - They reach every window whose shadow our compositor draws: those with our title bar, whoever makes the app, and our own apps without one (the Tasks app). A window from another maker that draws its own frame and shadow gets neither A nor C, and B does not reach it either.
+  - So for the windows you saw blend, A, B and C all work. The difference left is the look, and that A and C also touch windows that already have our title bar.
+  - Your turn, the same question: B, the border you remember, or A or C?
+- 2026-12-23T06:55Z agent: A, B and C are withdrawn: you wrote in the wallpaper tint round (T612), "I like the style of windows here, with the border", and that the options here "were really bad". Next: the edge you like there, with the light double border once you have settled it in that round, goes onto the real windows, and this entry will show it on two overlapping windows with no title bar. Nothing for you to do here until then.
+- 2026-12-23T06:55Z agent, state: my turn: taking the border from the wallpaper tint round to the real windows; I'll post an iteration when it is on screen
+- 2026-12-23T11:17Z owner: Yes, let's double in both light and dark. Also, another agent has been working on window tint and might have touched the borders too. Make sure to coordinate so that you don't overwrite each other's changes.
+  - Also, in light mode, the outer border has transparnecy. But not in dark mode. Is it like this on macOS? Explain the choice. Maybe give me options.
+- 2026-12-23T11:17Z agent, state: seen
+- 2026-12-23T11:17Z agent, state: On it: I answer the transparency question with options for dark's outer line on screen, and settle with the window tint agent who changes what.
+- 2026-12-23T11:18Z agent: Yes, macOS does the same. We measured it earlier on macOS 27 in our test machine, just below a window's bottom edge:
+  - In light its outer line is faint and see-through: the shadow is 42% dark on the first pixel and 31% on the next, so the line itself adds about 16%. Ours is 22%.
+  - In dark it is nearly solid black: 98% on the window in front, 90% on the others. Ours is 90% and 85%.
+  - Why they differ: on a dark desktop a see-through black line barely changes what is under it, so it has to be nearly solid to show. In light a solid black line would look drawn on, and a see-through one is enough because the window is so much lighter.
+  - That is why I kept them different. I am putting options for dark's outer line in the entry now, with a slider for each appearance, and post them here when they are on screen.
+  - On the window tint: I have written to that agent. So far their branch only has prototype files, nothing in the real window. My proposal is that I change the edge and they change the fill.
+- 2026-12-23T11:20Z agent, iteration 2: The double line in light and dark, with three strengths of dark's outer line
+  - Open the preview, set the canvas to dark, and use the switch at the top. Light is the same in all three.
+  - Solid in Dark (90%): what the windows you liked have, and close to macOS. The line reads black over everything.
+  - Softer in Dark (60%): over the wallpaper it takes some of the color behind it. Over another dark window it is still clearly a dark line.
+  - Same in Both (22%, light's value): over another dark window the outer line almost disappears, and only the light inner line separates the two.
+  - The two sliders set the outer line in light and in dark freely.
+  - Today shows the real app windows as they are now. A correction: I told you dark already had its line. The windows our library draws do, but real app windows with no title bar have none, in light or in dark. This work gives it to both.
+  - My pick: Solid in Dark. It holds over any background, and it is the look you pointed to.
+  - Your turn: which one for dark? And is 22% right for light?
+
+## Done when
+
+- [ ] A compare entry: two overlapping app windows with no title bar, light and dark, today beside two or three candidates (an outline in the light shadow, as dark mode and macOS have; the frame's own hairline for app windows; a lighter upward shadow), on the wallpaper and on a window behind
+- [ ] The owner has chosen in the thread
+- [ ] Built where it belongs (every window, whoever draws its bar), checked on our compositor with a picture of the top edge at scale 1, 1.75 and 2, landed; the Mac coordinator told for a look on the laptop
+
+## Log
+
+- 2026-12-23T05:37Z started
+- 2026-12-23T05:45Z Compare entry written on kit/t622-window-edge (not pushed yet)
+  - "Window edge: an app window over another (compare)", Prototypes/Windows, in kit/apps/prototypes/windows/ (windowEdge.canvas.tsx, edgeScene.tsx, edgeWindow.tsx)
+  - three app windows with their own header (Files and Messages as isAppWindow) on the wallpaper, light and dark lines; Today, A (outline in the light shadow), B (the frame's hairline), C (a tight shadow all round), with sliders for A and C
+  - nothing outside the entry changed; type check and the structure, style and spelling checks pass
+  - the branch's native module is building for the off-screen pictures
+- 2026-12-23T05:58Z Stage 1 entry pushed: kit/t622-window-edge at fa1856ca2 ([skip ci], signed)
+  - entry "Window edge: an app window over another (compare)", Prototypes/Windows; the four options two by two, light and dark following the canvas's appearance (the snapshot's 1940 by 1100 holds no more)
+  - starting values: A an outline of 1 pt at 10% (reads at scale 1 and 2 without looking drawn; 14% and up reads as a border); C 3 pt at 20% (12% barely shows)
+  - off-screen pictures at scale 1 and 2 read at the top edge, light: today the front header (229) meets the darkened ground behind (211 to 213) with nothing between; A a line at 189 to 190 outside; B a line at 168 to 169 inside (a full pixel at scale 1 too); C a soft ramp to 193 to 196
+  - dark: today, A and C identical (the black outline at 2); B adds a light rim at 68 inside
+  - reported to the kit coordinator; waiting for the preview to be set before posting the iteration
+- 2026-12-23T05:58Z preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
+- 2026-12-23T05:58Z The coordinator looked at the entry's pictures (the whole entry in light at scale 2, and the four top edges zoomed, light and dark): the scene shows the fault as the owner described it (Today: the front window's top edge is lost over the back window's sidebar), and A, B and C each separate it. The preview is set: branch kit/t622-window-edge, entry "Window edge: an app window over another (compare)".
+  - The agent's pick is A at 1 pt and 10%: one value in the window shadow's light outline, drawn by the compositor for every window.
+  - Not verified: the sliders live, Linux, the laptop's scale.
+- 2026-12-23T05:59Z Iteration 1 posted to the thread after the kit coordinator looked at the pictures and set the preview
+  - asked: A, B or C; the opacity and A's width; the same or a little less for a window without focus
+  - waiting on the thread (up to 90 minutes this pass)
+- 2026-12-23T06:22Z The owner asked in the thread, 2026-12-23: "I remember previous window previews, when I was exploring materials, that had a border already. Where has that gone?"
+  - answered: that border is the frame's own hairline (option B), still on drawn frames such as the materials desktop's; an app's own window with no title bar has it turned off (macOS draws that edge; our compositor does not yet)
+  - asked again: B, A or C
+- 2026-12-23T06:29Z Correction, posted to the thread: A and C do not reach "every window, whoever draws its bar", as I had written there and to the coordinator without reading the compositor
+  - read in desktop/compositor/src/frames.rs (frames_prepare): the shadow piece is drawn for a window with our server frame and for one that declared its shape (our apps with no title bar); a client that draws its own frame gets none
+  - the same function always asks for the shadow piece in light (Appearance::Light), so on the compositor today a dark window has the light shadow, without dark's outline: A or C would show there in dark too, until it asks for dark
+  - the plain shadow made in code, used while there is no piece, has no outline
+  - this needs settling before the third "Done when" item is built
+- 2026-12-23T06:30Z The coordinator, on the agent's reading of the compositor: "every window" in the third Done-when item means every window our compositor draws a shadow for, that is our server frame and our own apps without a title bar. Another maker's window that draws its own frame keeps its own edge.
+  - Two faults found on the way are fixed with whichever option is chosen: the compositor always asks for the light shadow, also for a dark window, and its fallback shadow has no outline.
+- 2026-12-23T06:55Z A, B and C are withdrawn; the round is the agent's turn
+  - the owner, in T612's thread, 2026-12-23T06:43Z, on the windows of the wallpaper tint entry: "I like the style of windows here, with the border. Make sure to let the other agent who's working on window visibility know, their options were really bad."
+  - and: "Also: in dark mode there's what looks like a double border, light and dark. I like that effect. Can we try having the same effect in light mode?"
+  - T612 tries the light double border in its own iteration 2; this task draws no candidates of its own and takes the settled edge to the real windows
+  - next, behind the entry's switch: the frame, the compositor's window shadow in light and dark (dark windows asking for the dark shadow, the fallback shadow's outline), at scale 1, 1.5 and 2
+- 2026-12-23T06:59Z The entry is reworked (not committed yet): two overlapping app windows with no title bar on the window material, and a switch between today and the border
+  - the border, agreed with the T612 agent: a drawn frame's edge as the library has it; inside, 0.5 pt of line-2 (black 20% in light, white 20% in dark); outside, 1 pt of the shadow token, black 90% in dark (85% without focus), transparent in light
+  - so dark already has the double border; light has the inside line only, until T612 settles the light one
+  - type check and the structure, style and spelling checks pass
+  - the pictures at scale 1, 1.5 and 2 wait for the shared build lock on this machine: another branch's module is building
+- 2026-12-23T07:03Z The kit coordinator, on building the compositor part: once the look is settled it may use the remote build machine (one job), then a workflow run that the coordinator starts
+  - the task stays in the owner's inbox until then, on purpose
+- 2026-12-23T07:07Z The entry is pushed at 7033044e5 on kit/t622-window-edge, with main merged in ([skip ci], signed)
+  - the switch has three positions: Today, Border, Double in Light; three hidden stills in Lab/Fixtures serve the pictures
+  - Double in Light is what T612 tries, not yet judged by the owner: outside 1 pt of black at 22%, inside 0.5 pt of white at 90% in the place of the black hairline; dark unchanged
+  - type check and the structure, style and spelling checks pass; the pictures at scale 1, 1.5 and 2 wait for the shared build
+- 2026-12-23T07:08Z The entry's Today was wrong in dark; corrected at 12e09914f
+  - found by the kit coordinator: it drew dark's shadow token, with its black line outside, but the compositor asks for the light shadow always, so a dark app window has no line at its edge today
+  - so the first iteration's dark pictures, and "as dark mode already has" in the thread, hold for the token and the canvas, not for the real windows; to be said to the owner with the next iteration
+  - the pictures had not been taken yet
+- 2026-12-23T07:25Z Pictures of the entry at scale 1, 1.5 and 2 looked at; one fault of mine found in dark, fixed, being redrawn.
+  - Light, today: the back window meets the front one with nothing between (184 then 241 over the sidebar), at every scale.
+  - Light, border: one dark hairline, one device pixel at every scale (146).
+  - Light, double: a dark line outside (143) and a white one inside (248), which reads as a crisp edge with a faint light rim. Outside it is 1 pixel at scale 1, 1 and a half (one full, one at half strength) at 1.5, and 2 at scale 2. The inside line is 1 pixel at all three.
+  - The inside line is faint in light because the front window is nearly white already (248 against 241).
+  - Dark, today: no line, as on real windows.
+  - The fault: 'double in light' drew its inside line almost white in dark (236 against 102), where dark must not change. The class for dark's color was dropped because its width was not repeated beside it.
+- 2026-12-23T07:28Z The entry's inside line was drawn wrong; fixed at 17b215952, and the pictures redone. This replaces the inside line's numbers in the entry before.
+  - The fault: the line's color was mixed with what is behind the window. The library's frame mixes it with the window's own body. Found by drawing the library's own frames at the same places and comparing pixels.
+  - Border was therefore too strong in light (146 over the sidebar, where the library gives 193), and in dark too bright over the wallpaper (229, where the library gives 108).
+  - Now the entry is within one level of the library's frame over the content and the wallpaper, at scale 1 and 2, light and dark. Option B of the withdrawn iteration 1 had the same fault, so it was shown darker than it would have been.
+  - Light, border: a faint gray hairline, one pixel at every scale. Over the sidebar it is close to the tone behind it (193 beside 184).
+  - Light, double: a dark line outside (143 over the sidebar, 184 over the content) and a white one inside (254). The dark line is 1 pixel at scale 1, one and a half at 1.5, 2 at scale 2; the white one is 1 pixel at all three. Of the three it is the one that separates the windows most at the top edge.
+  - Dark: border and double are the same, a black line outside and a gray one inside. Today has none.
+  - Checks: types clean; the structure, style and spelling tests pass (13). Not checked: the switch used live, clicks in the app under the line, Linux, scale 1.75.
+- 2026-12-23T11:17Z The owner settled the edge in the thread, 2026-12-23T11:17Z, in their words:
+  - "Yes, let's double in both light and dark."
+  - "Also, another agent has been working on window tint and might have touched the borders too. Make sure to coordinate so that you don't overwrite each other's changes."
+  - Still open, asked in the same message: "Also, in light mode, the outer border has transparnecy. But not in dark mode. Is it like this on macOS? Explain the choice. Maybe give me options."
+  - Next: an answer and options for dark's outer line in the entry, then the real windows once that is chosen.
+- 2026-12-23T11:20Z Iteration 2 posted: the double line, with dark's outer line at 90%, 60% or 22%, and a slider for each appearance.
+  - Dark, front window's top edge over the sidebar behind it (65): the line is 6 at 90%, 26 at 60%, 50 at 22%. Over the wallpaper (226): 22, 90 and 175.
+  - Pictures looked at in dark and light at scale 1 and 2; pixels read in dark at 1, 1.5 and 2.
+  - The macOS answer given in the thread is from the measurements in kit/design/tokens.md (T142): below a window's bottom edge only; the top edge was not measured.
+  - Agreed with the window tint agent (T612): this task changes the real edge (shadow tokens, the frame's ring, the bar and shadow pieces, the compositor's shadow), theirs the fill and tint. This one lands first; they then remove their prototype's own edge.
+  - Checks: types clean, the structure, style and spelling tests pass (13).
+- 2026-12-23T11:31Z The canvas fix for panning when zoomed (T674) is on this branch, at fe0325b75, for the owner's reviews. The preview was closed, so it shows at the next Open Preview.

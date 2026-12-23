@@ -57,7 +57,7 @@ pub(crate) fn window_left(h: &crate::Host) {
 }
 
 /// Whether a node is in the window's tree: its parents lead to the root.
-fn attached(h: &crate::Host, mut id: NodeId) -> bool {
+pub(crate) fn attached(h: &crate::Host, mut id: NodeId) -> bool {
     for _ in 0..h.tree.nodes.len() + 1 {
         if h.tree.root.contains(&id) {
             return true;
@@ -85,6 +85,25 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) ->
         }
         (None, None) => None,
     };
+    // An overlay placed against a node or a point, in a surface of its own (popups.rs): the
+    // popup draws the overlay and takes its input; here stays a zero-size watch placed as the
+    // overlay would be, which follows the anchor. A point's popup is placed against its stand-in.
+    #[cfg(feature = "overlay-surfaces")]
+    if let Some(key) = anchor.clone().filter(|_| crate::popups::wants(o)) {
+        if o.modal {
+            content = content.modal_tx(o.outside, move |_h: &mut crate::Host, tx: &mut Tx| {
+                emit(Event::Dismiss { id });
+                tx.live_only();
+            });
+        }
+        // Its own name: a layout is told once per element, and an overlay that replaces another
+        // in one commit against the same anchor would take the old watch's place and be told
+        // nothing (a submenu the pointer opened, handed to the keyboard).
+        let watch = el().key(format!("kit-watch-{id}")).w(0.0).h(0.0).anchored(key.clone(), side(o.side), align(o.align), o.gap);
+        return owner.portal(LAYER, crate::popups::want(id, o, key, content, watch));
+    }
+    #[cfg(feature = "overlay-surfaces")]
+    crate::popups::note_in_window(id);
     if o.passive {
         content = content.inert()
     }

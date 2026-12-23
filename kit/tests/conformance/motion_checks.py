@@ -1,5 +1,6 @@
-"""The conformance groups of motion (run.py): motion, and first-frame (first_frame.py)."""
-import os, subprocess, time
+"""The conformance groups of motion (run.py): motion, enter-delay, and first-frame
+(first_frame.py)."""
+import math, os, subprocess, time
 
 from kitapp import App, NODE, RUN, find, ids, centre, pointer  # noqa: E402
 from verdicts import check, results
@@ -350,6 +351,123 @@ def t_motion():
         after = drawn("t-22")["t-22"]
         away = {"offset_before": 400, "offset_after": offset("tlist"), "t-22_before": seen and seen["bounds"][1], "t-22_after": after and after["bounds"][1]}
         check("lists.insert-above-keeps-view", seen is not None and after is not None and seen["bounds"][1] == after["bounds"][1], away)
+    finally:
+        a.stop()
+
+
+def t_enter_delay():
+    """An entrance that starts a set time after its element appears (`enter-delay-*`, T744;
+    tests/conformance/motion/delay.tsx), read from every frame the window draws (the backend's
+    frame recorder, KIT_WATCH_DRAWN):
+
+    - `enter-delay.on-time`: the fade starts within one frame (at 60 Hz) of the 40 ms asked,
+      while the app's thread is busy for 120 ms, because the renderer keeps the time;
+    - `enter-delay.a-timer-is-late`: the same content put there by the app's own 40 ms timer is
+      not within that frame, so the check above can tell one from the other;
+    - `enter-delay.takes-its-place`: what is beside it stands where it ends up from the first
+      frame, and nothing of the element is seen before its time;
+    - `enter-delay.removed-unseen`: removed while it waits, it goes without being drawn;
+    - `enter-delay.keeps-focus`: given the focus while it waits, it has it then and at the end;
+    - `enter-delay.scroll-area`: a scroll area waits too, though what enters is the wrapper that
+      holds its scroll bar;
+    - `enter-delay.reduced`: with reduced motion the wait stays and the entrance is a fade alone.
+
+    The start is worked out from each frame's opacity, on the spring it fades on (the standard's
+    Appear: 0.25 s, no bounce). So it does not depend on which frames the machine drew."""
+    kit = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    bundle = os.path.join(RUN, "motion-delay.mjs")
+    subprocess.run([NODE, os.path.join(kit, "packages", "cli", "node", "cli.mjs"), "build", "--entry", "tests/conformance/motion/delay.tsx",
+                    "--out", bundle, "--css", "tests/conformance/motion/app.css"], cwd=kit, check=True, capture_output=True, timeout=120)
+    a = App(bundle=bundle, size="420x240", n=5, env={"KIT_WATCH_DRAWN": "edge,late,next"})
+    ins = a.inspect
+    ASKED, FRAME = 40, 1000 / 60
+
+    def recorded(act):
+        """The frames drawn while `act` runs: (ms since the first one that draws `edge`, nodes)."""
+        ins.idle(5)
+        time.sleep(0.2)
+        ins.call("lists", record=True)
+        act()
+        ins.idle(5)
+        ins.present()
+        frames = [(f["at"], f["nodes"]) for f in ins.call("lists", record=False).get("drawn") or []]
+        t0 = next((t for t, n in frames if "edge" in n), None)
+        return [(round(t - t0, 1), n) for t, n in frames if t0 is not None and t >= t0]
+
+    def shown(case, span=0.7):
+        def act():
+            a.action(f"show-{case}")
+            time.sleep(span)
+        frames = recorded(act)
+        a.action(f"show-{case}")
+        return frames
+
+    def opacity(frames):
+        return [(t, round(n["late"]["opacity"], 3) if "late" in n else None) for t, n in frames]
+
+    def since_start(p):
+        """How long (ms) a spring of 0.25 s with no bounce takes to go `p` of its way."""
+        lo, hi = 0.0, 40.0
+        for _ in range(60):
+            x = (lo + hi) / 2
+            lo, hi = (x, hi) if 1 - (1 + x) * math.exp(-x) < p else (lo, x)
+        return lo / (2 * math.pi / 0.25) * 1000
+
+    def started(frames):
+        """When the fade began, the median over the frames that are well inside it."""
+        at = sorted(t - since_start(p) for t, p in opacity(frames) if p is not None and 0.05 < p < 0.95)
+        return round(at[len(at) // 2], 1) if at else None
+
+    def seen(frames):
+        return {"started_ms": started(frames), "asked_ms": ASKED, "opacity": opacity(frames)[:14]}
+
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        frames = shown("delay")
+        s = started(frames)
+        check("enter-delay.on-time", s is not None and abs(s - ASKED) <= FRAME, seen(frames))
+        early = [(t, p) for t, p in opacity(frames) if t < ASKED - FRAME and p]
+        places = {n["next"]["rect"][0] for _, n in frames if "next" in n}
+        check("enter-delay.takes-its-place", bool(frames) and all("late" in n for _, n in frames) and len(places) == 1 and not early,
+              {"places_of_the_next": sorted(places), "seen_early": early, "frames": len(frames)})
+        frames = shown("timer")
+        s = started(frames)
+        check("enter-delay.a-timer-is-late", s is not None and s - ASKED > FRAME, seen(frames))
+
+        def gone_early():
+            a.action("show-wait")
+            time.sleep(0.2)
+            a.action("show-wait")
+            time.sleep(0.8)
+        frames = recorded(gone_early)
+        waited = [p for _, p in opacity(frames) if p is not None]
+        check("enter-delay.removed-unseen", bool(waited) and max(waited) == 0 and find(a.tree(), "late") is None, {"opacity": opacity(frames)})
+
+        def focus():
+            n = find(a.tree(), "late")
+            return n is not None and "focused" in (n.get("states") or [])
+        a.action("show-wait")
+        time.sleep(0.2)
+        waiting = {"opacity": ins.call("drawn", ids=["late"])["late"]["opacity"], "focused": focus()}
+        time.sleep(1.0)
+        whole = {"opacity": ins.call("drawn", ids=["late"])["late"]["opacity"], "focused": focus()}
+        check("enter-delay.keeps-focus", waiting == {"opacity": 0, "focused": True} and whole == {"opacity": 1, "focused": True},
+              {"waiting": waiting, "whole": whole})
+        a.action("show-wait")
+
+        op = opacity(shown("scroll"))
+        first = next((t for t, p in op if p), None)
+        check("enter-delay.scroll-area", first is not None and first >= 200 - FRAME and op[-1][1] == 1, {"first_seen_ms": first, "asked_ms": 200, "opacity": op[:20]})
+
+        ins.call("reduced_motion", on=True)
+        frames = shown("delay")
+        ins.call("reduced_motion", on=None)
+        op = opacity(frames)
+        first = next((t for t, p in op if p), None)
+        scales = {n["late"]["scale"] for _, n in frames if n.get("late", {}).get("opacity")}
+        check("enter-delay.reduced", first is not None and first >= ASKED - FRAME and op[-1][1] == 1 and scales == {1},
+              {"first_seen_ms": first, "scales": sorted(scales), "opacity": op[:14]})
     finally:
         a.stop()
 

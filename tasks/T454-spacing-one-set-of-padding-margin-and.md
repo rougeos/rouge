@@ -5,8 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:53Z
-blocked: waiting for the owner's answer
+updated: 2026-12-23T11:34Z
 waiting: the owner
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
 ---
@@ -60,6 +59,10 @@ Nothing changes in any component until you choose. You can answer with five lett
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T04:57Z option 3: Not yet: I will say more in the thread
+
 ## Thread
 
 - 2026-12-22T08:34Z agent, iteration 1: The audit: 24 spacing values in 445 places of the library and the apps; 94% already sit on a ten-step scale, but places of one kind disagree (an icon to its label is 3 to 12 pt, a row's text 14 to 18 pt from its edge, a panel's padding 6 to 24).
@@ -67,6 +70,20 @@ Lean: 1
   - The switch at the top shows five screens (a window, a settings page, a dialog form, a menu, a list) in Today, A, B (no 10, no 20) and C (4, 8, 16, 24, 32). Only the spacing changes between them.
   - My pick is A: dialogs get macOS's 20 pt edge, toolbar items go 8 apart like the toolbar's own inset, and menus stay as you settled them.
   - Your turn: pick A, B or C, or tell me what to change in a screen.
+- 2026-12-23T04:57Z owner: I tend to think that less is often beneficial when it comes to this, at least early on. Could you try expanding C with 12?
+- 2026-12-23T05:08Z agent, iteration 2: Iteration 2: scale D, C with 12 (4, 8, 12, 16, 24, 32), is in the switch; the entry opens on it.
+  - D holds 75% of today's spacing as it is (A 94%). Each screen now says under it what moves, in points.
+  - What D cannot hold is shown, not hidden: the menu forced from your 10 and 9 onto 8 and 8; pages at 16 instead of 20 (the settings page moves most, its bottom 32 to 16).
+  - Inside the controls (6 and 10 pt sides, a 6 pt icon gap, the 2 pt segmented track), D bends: the panel at the bottom right draws them today, rounded down and rounded up. I kept them as they are in every set.
+  - Your turn: D or A? And under D, do the controls and the menu stay as exceptions?
+- 2026-12-23T11:01Z owner: I don't understand why the margins for the dialog and settings page are lower with option D than with option A? Are they not 12? Are they 10 instead?
+- 2026-12-23T11:02Z agent, state: reading your question about the edges; the answer and a D with a wider edge to compare, in a few minutes
+- 2026-12-23T11:03Z agent, iteration 3: They are 16 in D and 20 in A, for both the dialog and the settings page. Neither 12 nor 10.
+  - Why lower: 20 is not a step in D (4, 8, 12, 16, 24, 32), so the edge had to become 16 or 24. I chose 16, because dialogs have 16 today, and should have told you 24 was just as possible.
+  - The 12 in D is for other places: inside panels and boxes, and between a form's fields.
+  - New in the switch: "D, edge 24", at the end. Same six steps; only the edge of the dialog and the page changes, and the space above the dialog's buttons with it.
+  - At 24, the settings page keeps the side margins it has today, and the dialog gets 8 pt more on each side. At 16, it is the other way round: the dialog keeps its sides, the page loses 8.
+  - My pick is 24. Your turn: 16 or 24 for D's edge?
 
 ## Done when
 
@@ -101,3 +118,26 @@ Lean: 1
   - p-panel, gap-panel, px-inset-regular and ms-panel resolve to the same style objects in both resolvers (ms gives ml, the core's left, as everywhere); an unknown name is refused in both.
   - So named places need no new feature in the style system, on either side.
 - 2026-12-22T08:53Z Branch run 51011990595 on 26ce49ae passed: build, compositor, conformance, unit-pictures and behaviour 1 to 3 (arm64). x86_64 and macOS were not run (nothing architecture-specific changed). Stage 1 done; stage 2 waits for the owner's choice.
+- 2026-12-23T04:57Z answered: option 3 (Not yet: I will say more in the thread)
+- 2026-12-23T04:58Z The owner answered, 2026-12-23T04:57Z: option 3, "Not yet: I will say more in the thread", and in the thread: "I tend to think that less is often beneficial when it comes to this, at least early on. Could you try expanding C with 12?"
+  - The coordinator woke the spacing agent: a scale D (4, 8, 12, 16, 24, 32) joins the switch beside Today, A, B and C, with what it cannot express shown per screen, on the latest main.
+- 2026-12-23T04:58Z The owner's answer, 2026-12-23T04:57Z: option 3, "Not yet: I will say more in the thread".
+  - The owner, in the thread, the same minute: "I tend to think that less is often beneficial when it comes to this, at least early on. Could you try expanding C with 12?"
+  - Next: scale D (4, 8, 12, 16, 24, 32) added to the compare entry beside Today, A, B and C, with what D cannot express shown, worst cases included.
+- 2026-12-23T05:08Z Iteration 2 pushed on kit/t454-spacing (0f033d377, [skip ci]), after merging main.
+  - Scale D (4, 8, 12, 16, 24, 32) is in the compare entry beside Today, A, B and C; the entry opens on D.
+  - Measured on the merged tree: D holds 322 of 432 uses (75%), A 406 (94%). Of D's 110 misses, 84 are 2, 6, 10 and 20 pt.
+  - Under each screen, a line says what moves against today. The largest under D: the settings page's edge, 24, 20, 32 to 16.
+  - What D cannot hold is drawn too: the menu forced from T337's 10 and 9 onto 8 and 8; the controls' 6 and 10 (kept as an exception in every set), rounded down and rounded up; the segmented track 2 to 0 or 4.
+  - Pictures read at scale 1, light and dark, for all five sets. The proposal has a new section 4a.
+- 2026-12-23T05:08Z preview: canvas kit/t454-spacing: Spacing: one scale (compare)
+- 2026-12-23T06:32Z Correction to iteration 2 (pushed as 85f60aed3 on kit/t454-spacing, [skip ci]).
+  - The count called 'on the merged tree' was the one of 2026-12-22: the script had not written its new file. Counted again: 482 uses, 23 values. D holds 352 of 474 (74%), A 447 (94%), B 416 (88%), C 257 (54%). Of D's 122 misses, 95 are 2, 6, 10 and 20 pt.
+  - Two places move more than 4 pt under D, not one: a page's edge (up to -16) and the space between sections (+8, the same in A and B).
+  - Under B, C and D the selection in a sidebar, list or table is 2 pt wider on each side: not 'the same pixels', as the entry said for B's sidebar.
+  - The entry: captions corrected, C's dialog caption no longer cut off, the panel on the controls shown under D only. All five sets read again, light and dark.
+- 2026-12-23T11:03Z The owner, in the thread, 2026-12-23T11:01Z: "I don't understand why the margins for the dialog and settings page are lower with option D than with option A? Are they not 12? Are they 10 instead?"
+  - Answered: 16 in D, 20 in A (measured in the pictures). D has no 20, so the edge is 16 or 24; the entry had shown only 16.
+  - Iteration 3 (e8a31f71a on kit/t454-spacing, [skip ci]): the switch has "D, edge 24" beside D. Pictures of it read, light and dark. The proposal shows both and now picks 24.
+  - Nothing is settled yet: the scale and the edge wait for the owner.
+- 2026-12-23T11:34Z Took the canvas fix from main (T674: a zoomed page scrolls to its edges) into the branch, fb6d2b9b4, as the coordinator asked. The preview window was closed; the next Open Preview has it.

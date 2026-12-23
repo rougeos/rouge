@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T01:44Z
+updated: 2026-12-23T11:01Z
 ---
 
 ## Goal
@@ -40,3 +40,4 @@ Open points are Q167. Created by the OS coordinator from the owner's message; th
 
 - 2026-12-18T01:44Z assigned: kit coordinator
 - 2026-12-18T01:44Z Taken by the kit coordinator. Queued with the other compositor work (T106 to T111, T120): it starts when the shell's compositor is built (D66), and its requirements go into that design from the start.
+- 2026-12-23T11:01Z The owner, 2026-12-23, answering the review of Omarchy (T607), on a layout for each workspace and one key to switch: "We already planned on having tilling mode. So yes to quick switching between modes. Add to the spec for tilling/multi desktop." So the design has a quick way to change a desktop between floating and tiling, and says how it goes with several desktops (T629). Written into Q167 and the vision.

@@ -1,0 +1,32 @@
+---
+id: T645
+title: Settings — Common defaults, searchable file types and direct links
+status: queued
+owner: apps coordinator
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T09:03Z
+parent: T572
+---
+
+## Goal
+
+Show common defaults and a searchable list in Settings. Apps can invite someone to the relevant choice in Settings. The person changes it there.
+
+Keep the same values as Files. Coordinate with Kit T372 for the design and T625 for the chooser.
+
+## Done when
+
+- [ ] Design the common shortcuts and searchable list with the owner, including an unavailable saved app.
+- [ ] Open the requested choice from an app while Settings is running and from a fresh start. An invitation alone changes no preference.
+- [ ] Verify explicit choices from Files and Settings agree after restart.
+
+## Log
+
+- 2026-12-23T06:17Z The Settings design agent has the owner’s direction. T646 covers how a requesting app can reach a specific setting.
+- 2026-12-23T06:23Z The Settings designer added the common shortcuts, searchable list and links to individual choices to the T372 page map. The visible layouts still await their design review.
+- 2026-12-23T06:39Z Reviewed Kit’s T646 proposal. Apps agrees to the public page name apps.defaults and an optional file or link kind, separate from the page layout. A missing kind can fall back to the defaults page. The route and caller policy await review.
+- 2026-12-23T09:00Z The image supplies text-kinds.list for file types such as scripts and JSON (OS T576). Settings and Files need the same Kit interpretation of those types. Do not copy that list into an app.
+  - Asked Kit T625 about explicitly saving today’s only viewer before installing a second. An inferred choice can disappear as the installed apps change. An explicit choice must survive.
+- 2026-12-23T09:01Z Kit confirmed that a saved choice must be distinct from a default inferred from one installed app. If preferences cannot be read, show that problem separately from an unavailable app and leave the preferences untouched. Kit will read the OS text-type list.
+- 2026-12-23T09:03Z Kit confirmed the proposed result fields for T625. defaultFrom distinguishes a person, the image and the sole installed app. choicesUnreadable disables changing the preference, while savedAppUnavailable allows choosing a replacement. A text editor appearing for a script still saves the choice for the script type itself.

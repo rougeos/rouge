@@ -1,11 +1,11 @@
 ---
 id: T498
 title: Settings — Connect the approved Settings layout to a live system setting
-status: queued
-owner: apps coordinator
+status: in-progress
+owner: apps-t498
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T23:59Z
+updated: 2026-12-23T11:59Z
 parent: T118
 ---
 
@@ -35,3 +35,11 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-22T23:57Z Reviewed the local OS T571 branch at 6a24ee9a6. The pinned Kit package finds the helper beside the native module. Battery and sound each distinguish a missing device from an unavailable service.
   - Sent OS two cases where the image check accepts a value the Settings package cannot use, a boolean protocol number and a numeric mute flag. OS has yet to run the check on an image.
 - 2026-12-22T23:59Z Verified both corrections on the local OS branch at de01772e7. The image check requires protocol 1 as an integer and mute as a boolean or null. OS reports 13 sample lines checked. Image timing remains unmeasured.
+- 2026-12-23T01:55Z Verified Kit ed7230fc on main. A sound write that times out after two seconds returns unavailable with optional detail. Keep showing the last confirmed value.
+  - The helper tracks up to 256 nodes. If it cannot track the default output, its state can be unknown even with the service running.
+  - The current image trial pins 0b640296, which predates this change. No app change is required.
+- 2026-12-23T11:03Z The owner in T607 on 2026-12-23
+  - “Yes, let’s have a comprehensive battery/power panel in settings.”
+  - Keep the first live battery reading as a starting point. Coordinate the full panel with Kit T372 and OS T379.
+- 2026-12-23T11:58Z assigned: apps-t498
+- 2026-12-23T11:59Z started: Tracing the first live battery read through Kit and the Settings design in T372.

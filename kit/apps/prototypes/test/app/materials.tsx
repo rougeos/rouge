@@ -1,9 +1,9 @@
 // The Materials desktop example under test (test/behaviour.py, `materials`): two windows that move
 // by their title bars, on both apps' fixtures and the fixed time, as the canvas gives them. A
 // zero-size button (`test-slow`) makes the app answer each move of a drag 40 ms late; with
-// MAT_PLAIN_CHROME=1 the windows keep their opaque chrome (the drag bench's baseline); with
-// MAT_FOLLOW=0 they move only through the app, as before T135 (docs/drags.md). `test-loose` leaves
-// out the windows' declared limit below the menu bar, which the app still keeps (a disagreement).
+// MAT_PLAIN_CHROME=1 the windows keep their opaque chrome (the drag bench's baseline); `test-loose`
+// leaves out the windows' declared limit below the menu bar, which the app then keeps itself (a
+// disagreement; docs/drags.md).
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -40,8 +40,8 @@ const App: FC = () => {
   const [isLoose, setLoose] = useState(false);
   return (
     <Stage>
-      <MaterialsDesktop answerMs={isSlow ? 40 : 0} hasPlainChrome={process.env.MAT_PLAIN_CHROME === "1"} shouldFollow={process.env.MAT_FOLLOW !== "0"} hasFollowLimits={!isLoose} />
-      <TestSwitch role="button" aria-label="Loose Follow" testID="test-loose" onPress={() => setLoose((s) => !s)} />
+      <MaterialsDesktop answerMs={isSlow ? 40 : 0} hasPlainChrome={process.env.MAT_PLAIN_CHROME === "1"} hasDragLimits={!isLoose} />
+      <TestSwitch role="button" aria-label="Loose Limits" testID="test-loose" onPress={() => setLoose((s) => !s)} />
       <TestSwitch role="button" aria-label="Slow Answers" testID="test-slow" onPress={() => setSlow((s) => !s)} />
     </Stage>
   );

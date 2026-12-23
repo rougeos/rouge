@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:31Z
+updated: 2026-12-23T11:07Z
 ---
 
 ## Goal
@@ -35,3 +35,9 @@ Enables VA-API hardware video decode and encode on the Apple Video Decoder (H.26
   - A VA-API driver runs inside the decoding process: Flatpak players/browsers load VA-API drivers from their Flatpak runtime extension (not the host image) and require a D184 device-node ruling for V4L2/AVD access. Adding it only to the host image would ship files nothing loads today.
   - Must pin an immutable release tag (not a rebasable branch, or propose an org mirror with tag to the owner), zero GPL files/patches in rougeos/rouge, and exact driver path in allowed-paths.
   - Next: design the Flatpak VA-API extension + D184 device-node boundary with os-coordinator before packaging.
+- 2026-12-23T05:38Z Logged bare-metal M1 cold-boot observation from cee5fa24 (per os-coordinator #3706):
+  - apple_avd probed before rouge-apple-fwextract ran and requested apple/avd-fw-v2-t0.bin (error -2); keeping fwextract's allowlist untouched while T603 stays held pending a named consumer program and D184 device-node ruling.
+- 2026-12-23T11:07Z Verified open-source AVD firmware provenance (needed alongside libva-v4l2_request for apple/avd-fw-v2-t0.bin on M1 and avd-fw-v3..v5 on M2-M5):
+  - Upstream aurora-silicon/avd-fw (MIT license, ~119 KiB source, HEAD 47902511aa2f) builds all 8 bit-for-bit reproducible ARM Cortex-M3 firmware images (avd-fw-v2-t0.bin through avd-fw-v5-t2.bin) cleanly from C source using clang + lld + llvm-objcopy + meson (all already present in freedesktop-sdk 26.08.6), with a native host queue-test suite.
+  - Installs directly into sealed /usr/lib/firmware/apple/avd-fw-*.bin (no NVMe extraction, matching fwextract.py's sealed_image policy).
+  - Note: upstream currently has no release tags (branch main only); per os-coordinator #3519, packaging either pins an immutable tag (or org mirror tag with owner sign-off) once the Flatpak VA-API extension and D184 device-node ruling are lined up.

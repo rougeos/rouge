@@ -1,11 +1,11 @@
 ---
 id: T601
 title: Rouge-native keyboard backlight and ambient-light auto-brightness service (inspired by kbd-light)
-status: queued
+status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:24Z
+updated: 2026-12-23T11:45Z
 ---
 
 ## Goal
@@ -26,3 +26,28 @@ Drives keyboard backlight and optional display auto-brightness from the ambient 
   - 'For the upstream aurora things we could benefit from: I don't want some of it, I want all of it. Everything that we can benefit from.'
   - 'And still priviledge our own solution. For things like the audio daemon, and auto brightness, we might want to just take inspiration rather than taking their code fully.'
   - 'But in many cases, it makes sense to just use their fixes/patches as is.'
+- 2026-12-23T05:44Z Live bare-metal M1 (J313, cee5fa24) ALS & backlight check:
+  - /sys/class/leds/kbd_backlight (max_brightness=255) and /sys/class/backlight/apple-panel-bl (max_brightness=420) are present and writable by root; iio-sensor-proxy is already active in the base image (HasAmbientLight=true).
+  - /sys/bus/iio/devices/iio:device0 (aop-sensors-als) currently returns ENODATA on all channels because apple/aop-als-cal.bin is not yet extracted by fwextract (driver retries cleanly on first read once staged).
+  - Adding apple/aop-als-cal.bin to fwextract's allowlist (with os-coordinator review) will be part of T601 alongside the hardware-agnostic keyboard backlight & auto-brightness service design.
+- 2026-12-23T06:40Z started
+- 2026-12-23T06:42Z Aligned Settings/product shape with apps-coordinator (#3898):
+  - Per-user preferences (auto controls, keyboard idle timeout, manual level/offset) separated from machine-specific calibration/profiles.
+  - Expose availability and automatic-mode capability separately for keyboard and display, plus effective level separate from manual level/offset.
+  - Manual override vs lasting auto-curve bias stays an open product choice. Prototype in progress in build/worktrees/auto-brightness-t601.
+- 2026-12-23T06:52Z Landed session-owned auto-brightness state machine and J313 hardware curves on main (1e3568102e20149de2363526e6dcfab83f26fe92) under hardware/apple/auto-brightness/:
+  - Zero external crates, zero unsafe blocks, pure integer millilux/basis-point math, fail-closed bounded TOML parser, 13/13 tests pass with -D warnings.
+  - Follows os-coordinator #3909 (zero system daemon, zero UID, zero /dev/input; session calls logind SetBrightness + iio-sensor-proxy + compositor idle) and apps-coordinator #3898 / t372-settings #3900 (separate keyboard/display availability, auto capability, effective level vs manual level/offset, both TemporaryOverride and LastingBias modes).
+  - Remaining for T601: kit-coordinator session host placement, owner choice on manual override vs lasting bias, and os-coordinator ruling + outside readings for adding apple/aop-als-cal.bin to fwextract (after T600 speakers).
+- 2026-12-23T11:23Z The kit coordinator's answer on where it runs: inside the session's helper (kit-system), as a module that uses this crate, not a daemon of its own. The idle notice it needs from the compositor is T764.
+- 2026-12-23T11:24Z kit-coordinator (#5182) settled session placement for T601:
+  - Runs inside the existing session helper kit-system (no new daemon), using our state-machine crate.
+  - Relocate the hardware-agnostic state machine crate out of hardware/apple/ (to os/services/ or kit/system, aligned with os-coordinator), keeping only Apple hardware curves under hardware/apple/.
+  - Compositor idle notifications (ext-idle-notify-v1, session-only) are tracked in T764 (after T609).
+- 2026-12-23T11:38Z Answered T764 compositor idle requirements for t451-window-align and kit-coordinator (#5314): user-configurable keyboard backlight idle timeout (default 30 s, range 5..3600 s, 0=disabled), immediate resume on input activity, boolean idle-inhibit only (no program identity needed); dimming consumer runs in a compositor-started shell piece.
+- 2026-12-23T11:39Z t451-window-align (#5322) confirmed T764 ext-idle-notify-v1 fits T601 with zero protocol additions:
+  - get_input_idle_notification tracks input alone (dims keyboard backlight even during video playback); get_idle_notification respects wake-inhibitors (keeps display bright during video).
+  - Changing timeout destroys/recreates the request; setting 0 (off) makes no request.
+- 2026-12-23T11:45Z kit-coordinator (#5350) accepted T764 design and clarified T601 host placement:
+  - The dimming consumer runs as a compositor-started shell.d piece speaking Wayland (NOT inside kit-system, since apps can start kit-system and must not learn idle state).
+  - Protocol includes v2 get_input_idle_notification (input alone, ignoring wake inhibitors) for keyboard backlight dimming.

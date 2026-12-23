@@ -12,7 +12,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
+from kitapp import App, find, centre, pointer, window_rect, send_input  # noqa: E402
 import interrupted  # noqa: E402
 import rings  # noqa: E402
 import focusring  # noqa: E402
@@ -396,19 +396,18 @@ def slider_checks(a):
 
 
 def follow_slider_checks(a):
-    """A slider that follows the pointer (`follow`, T135, docs/drags.md), its app answering each
-    change 40 ms late: in every frame the knob is where the pointer was when the frame began, and
-    the fill ends at the knob's center in the same frame; the release ends where the app put it,
-    with no frame going back; Escape gives the value and the place back."""
+    """A slider's knob is a Draggable (T135, docs/drags.md). Its app answering each change 40 ms
+    late: in every frame the knob is where the pointer was when the frame began, and the fill ends
+    at the knob's center in the same frame; the release ends where the app put it, with no frame
+    going back; Escape gives the value and the place back; a press on the track has the knob and
+    the fill at the pointer before the app has answered it."""
     o = window_rect(a.p.pid)
     root, kb = bounds(a, "fs"), bounds(a, "fs-knob")
     # 0 to 100, 218 pt wide, an 18 pt knob: 200 pt of travel, 2 pt a unit; it starts at 50.
     x0, y0 = int(o["x"] + kb[0] + kb[2] / 2), int(o["y"] + kb[1] + kb[3] / 2)
-    from kitapp import SESSION
 
     def raw(*c):
-        with open(os.path.join(SESSION, "vinput"), "w") as f:
-            f.write(" ".join(str(x) for x in c) + "\n")
+        send_input(" ".join(str(x) for x in c) + "\n")
 
     def frames():
         return [(f["at"], f["nodes"]["fs-knob"]["rect"], (f["nodes"].get("fs-fill") or {}).get("rect"))
@@ -459,6 +458,25 @@ def follow_slider_checks(a):
     time.sleep(0.5)
     kb3 = bounds(a, "fs-knob")
     check("follow-slider.cancel", moved == "50" and out(a, "fs") == "80" and abs(kb3[0] - kb2[0]) < 0.51, [moved, out(a, "fs"), kb2[0], kb3[0]])
+    # A press on the track, 100 pt before the knob: every frame begun after the press was handled
+    # has the knob centered on the pointer and the fill ending there, those drawn before the app's
+    # answer (40 ms and more later) included.
+    pointer("move", x1 - 100, y0)
+    a.inspect.call("lists", record=True)
+    raw("down")
+    time.sleep(0.4)
+    fr = frames()
+    press = [m for m in a.inspect.call("drags").get("inputs", []) if m.get("phase") == "down"][-1]
+    pressed = press["input"] + press["ui"]
+    raw("up")
+    time.sleep(0.3)
+    want = kb3[0] - 100
+    due = [(at, k, f) for at, k, f in fr if at - 5 > pressed]
+    off = [[round(at - pressed, 1), round(k[0] - want, 2), f and round(f[0] + f[2] - k[0] - k[2] / 2, 2)] for at, k, f in due
+           if abs(k[0] - want) > 0.51 or not f or abs((f[0] + f[2]) - (k[0] + k[2] / 2)) > 0.51]
+    early = [at for at, _, _ in fr if pressed < at < pressed + 40]
+    check("follow-slider.press-on-track", bool(early) and not off and out(a, "fs") == "30",
+          {"frames": len(fr), "before the answer": len(early), "off": off[:6], "value": out(a, "fs")})
 
 
 def submenu_checks(a):

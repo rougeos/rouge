@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:48Z
-waiting: the owner
+updated: 2026-12-23T12:17Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -270,6 +269,38 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - The desktop behind the lock screen kept the keyboard focus until it was removed, at the very end. It is now removed as soon as the screen is in place (it is fully covered by then), about 1.3 s after Lock again, and the field can take the focus. The first try is undone.
   - live now; sign in, Lock again, then type as soon as the screen settles
   - waiting for: whether the field is ready then
+- 2026-12-23T06:34Z owner: Ok. What's left is testing the transition between gold to wallpaper when one user has set the wallpaper as their lock screen. We might want to crossblurfade in that case. Same in between two wallpapers actually. Also, there's a weird bug where moving from the wappaper to the wallpaper blurred option moves some elements on screen.
+- 2026-12-23T06:35Z agent, state: working on it, in this order: the elements that move between wallpaper and blurred, then people with different backgrounds (gold to wallpaper, wallpaper to wallpaper) crossing with a blur fade
+- 2026-12-23T06:37Z agent, iteration 29: Wallpaper to blurred: nothing moves any more
+  - The blurred wallpaper was drawn larger than the screen, to keep its edges from darkening, and the stand-in picture lays out its blocks by its size: they jumped to other places. It is now the same picture at the same place, blurred. The clock, the person and the bar were already at the same place in both.
+  - Still coming, next: people with different backgrounds, and the blur fade between gold and wallpaper and between two wallpapers
+  - live now; switch Background between Their wallpaper and Their wallpaper, blurred
+  - waiting for: nothing yet, unless something still moves
+- 2026-12-23T06:39Z agent, state: building: people with different backgrounds, and the blur fade between them
+- 2026-12-23T06:45Z agent, iteration 30: Gold to wallpaper, and wallpaper to wallpaper, cross with a blur fade
+  - Background has a new choice, Each their own: Ada has the gold, Tomás their wallpaper, Mei their wallpaper blurred. Choose another person (the pictures at the top right, or the arrow keys) to see each crossing
+  - the time crosses too, from lit by the gold to plain white; the date stays still
+  - two people who both have the gold still change color as before, with no crossing
+  - it takes 0.6 s, as the gold's change of color. One background into another, under Background, has 0.3 s to compare
+  - locking again now comes back to the person who was signed in, not always to the first
+  - live now, no need to reopen the preview
+  - waiting for: does the crossing look right, and 0.6 s or 0.3 s
+- 2026-12-23T06:55Z owner: Yeah that's good.
+  - Now last item of work: here on my mac, gold is too slow. Can we optimize performance without changing the look? Could this be written as a custom shader or something?
+- 2026-12-23T06:55Z agent, state: seen
+- 2026-12-23T06:55Z agent, state: looking at where the gold spends its time; it is already our own GPU shader, so I measure first
+- 2026-12-23T07:02Z agent, state: found the main cost: the shafts of light were worked out 36 times a pixel, twice a frame, where once gives the same picture. A new build is queued behind other agents' builds; I measure before and after, then post
+- 2026-12-23T07:48Z agent, state: found it: more than half the time went into the dark veil drawn over the gold, not the gold itself; both are cut down, building now
+- 2026-12-23T07:55Z agent, iteration 31: The gold is lighter on the GPU: about 8 ms a frame instead of 14, and it looks the same
+  - close the preview and open it again (this one is a rebuild; until you do, the open one shows the gold without its dark veil)
+  - it was already a custom shader of ours, so the gain is in what it does. The biggest cost was not the gold: it was the dark veil over it, drawn by the interface as a gradient over the whole screen. The scene now draws that veil itself. The light shafts, blurs and flakes are cheaper too
+  - the same: in stills of three people's colors and the three kinds of light, at rest and mid sign-in, no pixel differs by more than 2 levels out of 255
+  - measured off screen at the size your Mac draws it (2880 by 1800), not in your window: a frame has 16.7 ms at 60 Hz, so say if it still feels slow
+  - waiting for: is it smooth now?
+- 2026-12-23T11:50Z owner: That's better! There are still slowdowns during signin/signout though. Anything we can do to improve that? Maybe improvements to the blur effect cost?
+- 2026-12-23T11:50Z agent, state: seen
+- 2026-12-23T11:50Z agent, state: working on it: measuring a sign-in and a lock, frame by frame, to see what the blur costs
+- 2026-12-23T12:17Z agent, state: found it: the desktop is built in the first frame of the sign-in, and the zoom redraws everything each frame (the blur is the smaller half). Both are being fixed; one rebuild to come
 
 ## Done when
 
@@ -373,3 +404,35 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - the lens fade for the end of locking (iteration 24, 33422411) is after this run
 - 2026-12-22T16:42Z Owner, 2026-12-22 16:41Z, in the thread: 'Long glide is fine, but again, the curve needs to be steeper at the end. I want a BUTTER smooth ending (for the flakes, the UI can already be interactive and in final position by that point).' Long glide kept (iteration 25, 9e0dc646).
 - 2026-12-22T16:44Z Owner, 2026-12-22 16:43Z, in the thread: 'Ok that's good. But don't wait so long to focus the password again. It should be as soon as the UI animation is done, not the full animation.' The screen settling in 1.2 s and the flakes gliding for 3 s are settled (iteration 26, 75de38fc). The focus: iteration 27 (f7b9020b).
+- 2026-12-23T06:35Z Owner, 2026-12-23 06:34Z, in the thread: 'Ok. What's left is testing the transition between gold to wallpaper when one user has set the wallpaper as their lock screen. We might want to crossblurfade in that case. Same in between two wallpapers actually. Also, there's a weird bug where moving from the wappaper to the wallpaper blurred option moves some elements on screen.'
+  - Read as: iteration 28 (the password field's focus, 78adadc5) is accepted by the 'Ok.'
+  - Being worked on now, after a restart of the session
+- 2026-12-23T06:45Z Two iterations for the owner's 06:34Z remark, committed, not pushed.
+  - Iteration 29 (d7f77c36a): the blurred wallpaper no longer moves. It was drawn larger than the screen and its stand-in picture lays out its blocks by its size; now the same picture at the same place. The clock, the person and the bar were compared in the tree of both backgrounds: same places.
+  - Iteration 30: people with different backgrounds (Each their own), one crossing into another with a 12 pt blur fade over 0.6 s (0.3 s to compare), the time included.
+  - Checked off screen: a picture in the middle of gold to wallpaper shows both, blurred, with the time whole; the settled gold entry is the same picture as before, byte for byte, light and dark; type check clean.
+  - Not checked: the middle of a crossing between two wallpapers (the pictures fell at its ends), and the feel of the motion, which is the owner's to judge.
+  - The library's CrossFade takes a new length, 600 ms, for a whole screen's background.
+- 2026-12-23T06:55Z Owner, 2026-12-23 06:55Z, in the thread: 'Yeah that's good. Now last item of work: here on my mac, gold is too slow. Can we optimize performance without changing the look? Could this be written as a custom shader or something?'
+  - The first sentence settles iterations 29 and 30: the blur fade between backgrounds, at its default 0.6 s (a841a4726).
+  - Next: measure the gold's cost on the GPU, then make it cheaper with the same picture.
+- 2026-12-23T07:45Z Measured with a timer added to the scenes (KIT_SCENE_TIMES=1), the lock screen off screen at 2880 by 1800, GPU times of one frame, medians:
+  - the gold's own passes took 5.4 ms and take 2.4 ms with the shafts worked out once a ray: the pictures differ by 1 level in 255 at most on all but 0.02% of the pixels, never by more than 2.
+  - But the interface's pass is the larger part, about 11 ms of 14: the veil over the background (a full-screen gradient of black at 30% at the top and bottom) costs about 7 ms of it alone. Next: the scene draws the veil itself, for next to nothing.
+- 2026-12-23T07:55Z Iteration 31, commit ff436a111 (not pushed): the gold's speed.
+  - GPU time to the end of a frame, off screen at 2880 by 1800, medians of 60 frames: 13.9 to 14.1 ms before, 8.2 to 8.3 after; the scene's own passes 5.4 to 5.7 before, 2.4 to 2.5 after. The processor's part is under 0.1 of a core.
+  - The veil over the gold is drawn by the scene (number: veil, 0.3); the wallpapers keep the interface's.
+  - Stills old against new, light and dark, at scale 2: no pixel differs by more than 2 levels in 255 (six stills; one is mid sign-in).
+  - Not checked: the frame rate in the owner's own window; a crossing between the gold and a wallpaper was not drawn again after the veil moved; the scene's unit tests, with a new case for the veil, have not been run (they run on the remote machine in phase 2).
+- 2026-12-23T11:31Z The canvas's fix for panning a zoomed page (T674) is on this branch, taken from main as a patch: commit 60c192da4, pushed without a run. The preview was closed, so the next Open Preview has it, with iteration 31's faster gold. No native build is needed.
+- 2026-12-23T11:50Z Owner, 2026-12-23 11:50Z, in the thread: 'That's better! There are still slowdowns during signin/signout though. Anything we can do to improve that? Maybe improvements to the blur effect cost?'
+  - Iteration 31's faster gold is settled by the first sentence. Next: the cost of a sign-in and of locking, on the GPU and on the processor.
+- 2026-12-23T12:04Z Every frame of a sign-in measured off screen (KIT_SCENE_TIMES=each): at rest a frame every 16.7 ms; during the move one every 42 ms, about 24 a second.
+  - The GPU takes 24 ms of it (11 at rest, with other work on the machine), the processor about 20 ms a frame (1.5 at rest). So the blur is a part of it, and the processor's work each frame is as large. Next: what the processor does.
+- 2026-12-23T12:12Z What makes a sign-in's frames late, taken apart off screen (the Mac was busy with other builds, so the numbers are larger than when it is quiet; the shares are what counts):
+  - the start: the first two frames take about 100 ms each, because the whole desktop is mounted at that moment
+  - the zoom of the lock screen's interface: about 7 ms of processor a frame and 4 ms of GPU
+  - the blur: about 5 ms of GPU a frame
+  - the desktop behind, drawn under it: about 6 ms of each
+  - Next: the desktop mounted before the move, and the zoom and blur made cheaper, the look unchanged.
+- 2026-12-23T12:17Z The cures, agreed with the coordinator: the desktop stays mounted and hidden behind the lock screen; and Tailwind's own class will-change-transform, new in the library, draws a moving part once and moves the drawing. One native build for it, when the Mac's load is under 40.

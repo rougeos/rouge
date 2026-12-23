@@ -31,6 +31,10 @@
 //!   toplevel ... within                          at each `frame` with no size configured, shrunk into the
 //!                                                last bounds (as a toolkit that keeps within them)
 //!   popup-at X Y W H RRGGBB [grab SERIAL]        `popup` moved by (X, Y) (xdg_positioner.set_offset)
+//!   popup-up W H RRGGBB                          a popup above the window's point (10, 0), growing up,
+//!                                                that may only slide to stay in view (a menu over a
+//!                                                window's top edge); answers "ok X Y", where the
+//!                                                compositor put it in the window's coordinates
 //!   move-serial N                                xdg_toplevel.move with that serial
 //!   kfocus                                       where the keyboard is: "kfocus main|popup|submenu|other|none"
 //!   keys-on                                      where each key pressed since the last `keys-on` came:
@@ -68,6 +72,11 @@
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
+//!   popup-hide                                   hide it as Chromium and GTK 4 do: the xdg_popup and its
+//!                                                xdg_surface destroyed, then no buffer attached to the bare
+//!                                                surface and a commit; the surface is kept (T683)
+//!   popup-over W H RRGGBB [grab SERIAL]          `popup` on the kept surface; with a popup still open, that
+//!                                                one hidden and the new one asked for in one batch
 //!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
 //!   submenu W H RRGGBB grab SERIAL               a popup of the popup, with a grab: "ok done D"
 //!   popup-done                                   "done D configures C": popup_done and the popup's
@@ -304,6 +313,8 @@ struct State {
     size: (i32, i32),
     popup_configured: bool,
     popup_pending: bool,
+    /// Where the last xdg_popup.configure put the popup, in its parent's coordinates.
+    popup_xy: (i32, i32),
     decorations: u32,
     kde_modes: u32,
     enters: u32,
@@ -525,6 +536,17 @@ struct Popup {
     fractional: Option<WpFractionalScaleV1>,
 }
 
+impl Popup {
+    /// Its role destroyed, then its bare surface committed with no buffer.
+    fn hide(self) -> WlSurface {
+        self.popup.destroy();
+        self.xdg.destroy();
+        self.surface.attach(None, 0, 0);
+        self.surface.commit();
+        self.surface
+    }
+}
+
 struct Ctx {
     conn: Connection,
     queue: EventQueue<State>,
@@ -553,6 +575,8 @@ fn main() {
     let mut popup: Option<Popup> = None;
     // A popup of `popup` (`submenu`).
     let mut submenu: Option<Popup> = None;
+    // `popup-hide`: the hidden popup's surface, for `popup-over`.
+    let mut kept: Option<WlSurface> = None;
     // Drags started (`drag`): their sources and devices, kept alive.
     let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
@@ -1252,7 +1276,7 @@ fn main() {
                 cx.roundtrip();
                 format!("configures {} modes {}", cx.state.configures - before, cx.state.kde_modes - mbefore)
             }
-            ["popup" | "popup-at", ..] => {
+            ["popup" | "popup-at" | "popup-up" | "popup-over", ..] => {
                 // `popup-at X Y W H RGB`: moved by (X, Y) from where `popup` puts it.
                 let (offset, rest) = if a[0] == "popup-at" {
                     ((a[1].parse::<i32>().unwrap(), a[2].parse::<i32>().unwrap()), &a[3..])
@@ -1274,9 +1298,25 @@ fn main() {
                 let parent = &win.as_ref().unwrap().xdg;
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                 pos.set_size(w, h);
-                pos.set_anchor_rect(10, 10, 1, 1);
+                if a[0] == "popup-up" {
+                    use wayland_protocols::xdg::shell::client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
+                    pos.set_anchor_rect(10, 0, 1, 1);
+                    pos.set_anchor(Anchor::Top);
+                    pos.set_gravity(Gravity::Top);
+                    pos.set_constraint_adjustment(ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY);
+                } else {
+                    pos.set_anchor_rect(10, 10, 1, 1);
+                }
                 pos.set_offset(offset.0, offset.1);
-                let surface = cx.compositor.create_surface(&cx.qh, ());
+                let surface = if a[0] == "popup-over" {
+                    let surface = popup.take().map(Popup::hide).or_else(|| kept.take()).expect("a popup or a hidden one");
+                    // As Chromium does before the role is made again.
+                    surface.attach(None, 0, 0);
+                    surface.commit();
+                    surface
+                } else {
+                    cx.compositor.create_surface(&cx.qh, ())
+                };
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
                 let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
                 let fs = fractional.then(|| {
@@ -1303,7 +1343,9 @@ fn main() {
                 surface.commit();
                 cx.roundtrip();
                 popup = Some(Popup { surface, xdg, popup: p, fractional: fs });
-                if grab.is_empty() {
+                if a[0] == "popup-up" {
+                    format!("ok {} {}", cx.state.popup_xy.0, cx.state.popup_xy.1)
+                } else if grab.is_empty() {
                     "ok".into()
                 } else {
                     cx.dispatch_for(Duration::from_millis(300));
@@ -1390,6 +1432,13 @@ fn main() {
                 }
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["popup-hide"] => {
+                kept = popup.take().map(Popup::hide);
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead ({e})"),
+                }
             }
             ["popup-destroy"] => {
                 // Its material object outlives it, inert (material.rs); a new
@@ -1685,6 +1734,12 @@ fn main() {
                 }
                 cx.roundtrip();
                 "ok".into()
+            }
+            // Every global it is offered, sorted.
+            ["globals"] => {
+                let mut names = cx.globals.contents().with_list(|l| l.iter().map(|g| g.interface.clone()).collect::<Vec<_>>());
+                names.sort();
+                names.join(" ")
             }
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
@@ -2563,7 +2618,10 @@ impl Dispatch<XdgToplevel, ()> for State {
 impl Dispatch<XdgPopup, ()> for State {
     fn event(st: &mut Self, _: &XdgPopup, ev: xdg_popup::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
-            xdg_popup::Event::Configure { .. } => st.popup_pending = true,
+            xdg_popup::Event::Configure { x, y, .. } => {
+                st.popup_pending = true;
+                st.popup_xy = (x, y);
+            }
             xdg_popup::Event::PopupDone => st.popup_done += 1,
             _ => {}
         }

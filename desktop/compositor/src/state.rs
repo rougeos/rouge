@@ -21,7 +21,6 @@ use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
 
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::element::memory::MemoryRenderBuffer},
-    delegate_dispatch2,
     desktop::{
         LayerSurface, PopupKind, PopupManager, Space, Window, WindowSurfaceType, find_popup_root_surface,
         get_popup_toplevel_coords, layer_map_for_output,
@@ -41,13 +40,14 @@ use smithay::{
             shell::server::xdg_toplevel,
         },
         wayland_server::{
-            Client, DisplayHandle, Resource,
+            Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
             protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
     wayland::{
+        Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
         compositor::{
             CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface, with_states,
@@ -169,6 +169,10 @@ pub struct Comp {
     pub dh: DisplayHandle,
     pub handle: LoopHandle<'static, Comp>,
     pub loop_signal: LoopSignal,
+    /// Who has connections, and how many there may be (clients.rs).
+    pub peers: crate::clients::Peers,
+    /// The sandboxes whose apps may connect (sandbox.rs).
+    pub contexts: crate::sandbox::Contexts,
 
     pub space: Space<Window>,
     pub popups: PopupManager,
@@ -296,6 +300,9 @@ pub struct Comp {
     /// Where a window's frame resizes it (grips.rs): the values in force,
     /// `set_grips` on the control socket.
     pub grips: crate::grips::Grips,
+    /// How a dragged window resists where it lines up (align.rs): the values
+    /// in force, `set_alignment` on the control socket.
+    pub align: crate::align::Align,
     /// Whether the grips are tinted over every window (grips_show.rs,
     /// `set_grips` `"show"`), and the tints.
     pub grips_show: bool,
@@ -376,9 +383,9 @@ impl Comp {
         let clock = Clock::<Monotonic>::new();
         let compositor_state = CompositorState::new_v6::<Self>(&dh);
         let xdg_shell_state = XdgShellState::new::<Self>(&dh);
-        // Layer-shell lets a client cover the screen and take the keyboard
-        // for itself: offered to the shell's own processes only.
-        let layer_shell_state = WlrLayerShellState::new_with_filter::<Self, _>(&dh, crate::shell::is_shell);
+        // Who is offered each global is in one list (globals.rs), asked in
+        // `can_view` below: none is filtered here.
+        let layer_shell_state = WlrLayerShellState::new::<Self>(&dh);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&dh);
         let kde_decoration_state = smithay::wayland::shell::kde::decoration::KdeDecorationState::new::<Self>(
             &dh,
@@ -396,10 +403,11 @@ impl Comp {
         let presentation_state = PresentationState::new::<Self>(&dh, clock.id() as u32);
         let cursor_shape_state = CursorShapeManagerState::new::<Self>(&dh);
         let pointer_gestures_state = smithay::wayland::pointer_gestures::PointerGesturesState::new::<Self>(&dh);
-        // The painter's protocol: the shell's processes only (painter.rs).
+        // The painter's protocol (painter.rs).
         let painter = crate::painter::Painter::new(&dh);
         let shape_global = crate::shape::ShapeGlobal::new(&dh);
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
+        let contexts = crate::sandbox::Contexts::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -430,6 +438,9 @@ impl Comp {
             dh,
             handle,
             loop_signal,
+            // Room for nobody until main says the limit.
+            peers: crate::clients::Peers::new(0),
+            contexts,
             space,
             popups: PopupManager::default(),
             output,
@@ -488,6 +499,7 @@ impl Comp {
             test_fault: None,
             scroll_feel: crate::scroll::Feel::DEFAULT,
             grips: crate::grips::Grips::DEFAULT,
+            align: crate::align::Align::DEFAULT,
             grips_show: false,
             grip_tints: Default::default(),
             scroll_speed: Default::default(),
@@ -899,8 +911,12 @@ impl Comp {
         (out.w, out.h.saturating_sub(bar).max(1)).into()
     }
 
-    /// The output in the popup's parent's coordinates. The popup's offsets
-    /// are the client's numbers: the sums saturate rather than overflow.
+    /// Where a popup is kept, in its parent's coordinates: a window's within
+    /// the usable area (the output less the reserving pieces, as windows are
+    /// placed), so that a menu slides or flips off the bar and the dock rather
+    /// than under them, as a menu does on macOS; a layer surface's (the bar's
+    /// own menus) within the whole output. The popup's offsets are the
+    /// client's numbers: the sums saturate rather than overflow.
     pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
         fn sub(a: Point<i32, Logical>, b: Point<i32, Logical>) -> Point<i32, Logical> {
             (a.x.saturating_sub(b.x), a.y.saturating_sub(b.y)).into()
@@ -909,11 +925,11 @@ impl Comp {
             (popup.x.saturating_add(root.x), popup.y.saturating_add(root.y)).into()
         }
         let Ok(root) = find_popup_root_surface(&PopupKind::Xdg(popup.clone())) else { return };
-        let out = self.output_rect();
-        let mut target = out;
+        let mut target = self.output_rect();
         if let Some(window) = self.window_for_surface(&root)
             && let Some(geo) = self.space.element_geometry(&window)
         {
+            target = self.usable_rect();
             target.loc = sub(target.loc, add(get_popup_toplevel_coords(&PopupKind::Xdg(popup.clone())), geo.loc));
         } else {
             let map = layer_map_for_output(&self.output);
@@ -1158,7 +1174,7 @@ impl Comp {
         let edges = if crate::mode::mode_of(w) == crate::mode::Mode::Normal { edges } else { 0 };
         match xdg_toplevel::ResizeEdge::try_from(edges) {
             Ok(e) if edges != 0 => {
-                let grab = ResizeGrab::start(start_data, w.clone(), e, rect);
+                let grab = ResizeGrab::start(start_data, w.clone(), e, rect, Some((time.micros() / 1000) as u32));
                 // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
                 self.cancel_hold();
                 pointer.set_grab(self, grab, serial, Focus::Clear);
@@ -1166,7 +1182,7 @@ impl Comp {
             _ => {
                 // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
                 self.cancel_hold();
-                pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc), serial, Focus::Clear);
+                pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc, Some((time.micros() / 1000) as u32)), serial, Focus::Clear);
             }
         }
         self.grab_window = Some(w.clone());
@@ -1773,6 +1789,11 @@ pub struct ClientState {
     /// connection the compositor made and handed to a process it started
     /// (shell.rs).
     pub shell: Option<usize>,
+    /// The process or the app it is of, for a connection taken from a
+    /// socket (clients.rs).
+    pub peer: Option<Arc<crate::clients::Peer>>,
+    /// The app it is, for one from a sandbox's socket (sandbox.rs).
+    pub app: Option<Arc<crate::sandbox::App>>,
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,
@@ -2195,7 +2216,9 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
 }
 
 impl BufferHandler for Comp {
-    fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
+    fn buffer_destroyed(&mut self, buffer: &WlBuffer) {
+        crate::clients::buffer_destroyed(buffer);
+    }
 }
 
 impl ShmHandler for Comp {
@@ -2430,7 +2453,7 @@ impl XdgShellHandler for Comp {
         let pointer = seat.get_pointer().unwrap();
         // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
         self.cancel_hold();
-        pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial), serial, Focus::Clear);
+        pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial, None), serial, Focus::Clear);
         self.grab_window = Some(window);
         self.note_client_grab(surface.wl_surface(), serial);
     }
@@ -2452,7 +2475,7 @@ impl XdgShellHandler for Comp {
         }
         let rect = Rectangle::new(loc, crate::shape::geometry(&window).size);
         self.activate_for(serial);
-        let grab = ResizeGrab::start(start_data, window.clone(), edges, rect);
+        let grab = ResizeGrab::start(start_data, window.clone(), edges, rect, None);
         let pointer = seat.get_pointer().unwrap();
         // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
         self.cancel_hold();
@@ -2677,7 +2700,32 @@ impl WaylandDndGrabHandler for Comp {
 impl OutputHandler for Comp {}
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
-delegate_dispatch2!(Comp);
+// As Smithay's `delegate_dispatch2!` writes them, with `after_request`.
+impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp {
+    fn request(
+        state: &mut Self, client: &Client, resource: &I, request: I::Request, data: &U, dh: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        data.request(state, client, resource, request, dh, init);
+        if crate::clients::leaves_descriptors(I::interface().name) {
+            crate::clients::after_request(state);
+        }
+    }
+
+    fn destroyed(state: &mut Self, client: ClientId, resource: &I, data: &U) {
+        data.destroyed(state, client, resource);
+    }
+}
+
+impl<I: Resource, U: GlobalDispatch2<I, Comp>> GlobalDispatch<I, U> for Comp {
+    fn bind(state: &mut Self, dh: &DisplayHandle, client: &Client, resource: New<I>, data: &U, init: &mut DataInit<'_, Self>) {
+        data.bind(state, dh, client, resource, init);
+    }
+
+    fn can_view(client: Client, data: &U) -> bool {
+        crate::globals::offered(I::interface().name, &client) && data.can_view(&client)
+    }
+}
 
 #[cfg(test)]
 mod tests {

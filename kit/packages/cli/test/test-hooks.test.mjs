@@ -1,5 +1,8 @@
 // The behaviour checks' hooks (the `test-hooks` cargo feature: KIT_QUIET_FOR_MS,
-// KIT_HOLD_BEFORE_RELEASE_MS, KIT_TEST_PANIC_IN_CALL, KIT_TEST_MIME_DIR)
+// KIT_HOLD_BEFORE_RELEASE_MS, KIT_TEST_PANIC_IN_CALL, KIT_TEST_DEFERRED_ENDS, KIT_TEST_SLOW_ROOT_MS,
+// KIT_TEST_FOREIGN_COMM, KIT_TEST_MIME_DIR, KIT_TEST_SLOW_STAT_MS, KIT_TEST_TAKEN_AFTER,
+// KIT_TEST_SERVING_ENDS, KIT_TEST_LATE_CALL, KIT_TEST_OWN_USERNS, KIT_TEST_ROOT,
+// KIT_TEST_HOLD_BEFORE_SEND_MS, and the native call testSurface)
 // are built into the checks' native module only, never into the image's (T558).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,5 +32,7 @@ test("no crate turns the hooks on by default", () => {
 
 test("the checks' build is the only place that asks for them", () => {
   const suite = read("../../../tests/ci/suite.sh");
-  assert.match(suite, /KIT_ADDON_FEATURES=test-hooks crates\/node-host\/build-addon\.sh/);
+  // The test hooks first, then any of our own crates' features the checks need (T535:
+  // kit-backend-rune/overlay-surfaces), quoted as one word when there are several.
+  assert.match(suite, /KIT_ADDON_FEATURES=(test-hooks|'test-hooks( kit-[a-z-]+\/[a-z-]+)+') crates\/node-host\/build-addon\.sh/);
 });

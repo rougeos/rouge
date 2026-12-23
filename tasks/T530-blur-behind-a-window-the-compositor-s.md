@@ -5,7 +5,8 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:09Z
+updated: 2026-12-23T09:49Z
+blocked: the laptop trial: the owner looks at a real window whose chrome shows the wallpaper through
 ---
 
 ## Goal
@@ -357,3 +358,99 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - windowFrame.tsx's unified variant held two utilities on one line; now one a line, as the file's other variants.
   - tasks.title-bar-window-reported compares the whole window report, which now carries material (null on the session's compositor). It belongs in the report: the Tasks check expects material null, and backend.md's description of the report names it. No other check compares a whole window report.
   - b90cb0d3f, pushed with [skip ci]. Job 20261223-040945-6770: npm test for the workspace, the Tasks check, and the material part.
+- 2026-12-23T04:27Z App half job 20261223-040945-6770 on b90cb0d3f: the Tasks check 118 passed, 0 failed (title-bar-window-reported among them); the material part 29 of 29.
+  - npm test failed on one Files test, 'Linux byte names retain selection...'. It fails on main as well, on the remote machine (job 20261223-041404-1d25 at 6318c8ab): the slot's folder is a Mac-backed virtiofs mount, where the two undecodable names collapse into one (EEXIST at mkdir). Not the branch's: it touches nothing under apps/.
+- 2026-12-23T04:27Z The app half's run 51240118790 on 97895dea failed on two faults of the branch, read by the coordinator: the window frame's unified variant held two utilities on one line (the component-structure test), and the Tasks check compares the whole window report, which gained a material field.
+  - Fixed at b90cb0d3: one utility a line; the field kept in the report and the check's expected report and the backend's docs updated; no other check compares a whole report.
+  - On the build machine: the Tasks check 118 passed, the material part 29 of 29.
+  - One Files test fails there, on main as well: the slot's shared mount does not keep file names that are not valid UTF-8. Not the branch's; noted in the remote machine's docs.
+  - The full hosted run started again on b90cb0d3 (Linux on both architectures and macOS).
+- 2026-12-23T04:28Z The coordinator started the app half's full hosted run (ci all) on b90cb0d3f; nothing is pushed while it runs.
+  - The changes.md entry is in its final wording, as lists, dated 2026-12-23: a local commit, 9b99e0ad1, not pushed.
+  - It adds that the window is told when the compositor turns its blur off, and that the inspect report's window gains material.
+- 2026-12-23T04:51Z The app half's second hosted run, 51247055728 on b90cb0d3, failed on one line (arm64; x86_64 skipped after it): material.scale-1.resized-no-stale. Everything else was green, the two earlier faults included.
+  - The coordinator's reading: the ten frames seen during the resize are the translucent tint; the odd value is the baseline, taken at rest, which was the opaque fill. So after the blur came back on, at scale 1 the screen still showed the opaque frame when the check looked.
+  - Either the check looks before the compositor has presented that frame, or a window really stays opaque on screen until something else makes it draw. The agent finds which by evidence (the frame sequence, and the part run 20 times pinned at 2 and at 4 CPUs) before anything is changed; a bound is not loosened.
+- 2026-12-23T04:52Z App half, hosted run 51247055728 on b90cb0d3f failed on one line: material.scale-1.resized-no-stale, the baseline 229 (the opaque fill) where the frames during the resize read the tint (253).
+  - The check now waits for the event: after on-again, the compositor's frames are read until the band's pixel is no longer the opaque fill (at most 10 frames, or 3 s if none come). The baseline is taken after that; the bound is unchanged.
+  - A new case, on-again-shown, fails if the tint does not show with no other input. Its trace (frames after the report, pixel) is printed.
+  - c3ddfa1eb, pushed with [skip ci] (with the changes entry, 9b99e0ad1). Job 20261223-045201-d714 runs the material part 20 times pinned at 2 CPUs and 20 at 4, to tell the check's fault from a real one by the traces.
+- 2026-12-23T05:15Z The failing line is the check's fault, not a fault a person would see. Job 20261223-045201-d714 (c3ddfa1eb), the material part 20 times pinned at 2 CPUs and 20 at 4: 40 runs, 31 passed each, 0 failed.
+  - The traces: right after the app reports the translucent form, the compositor's last frame still shows the opaque fill (229) in 11 of 40 runs at scale 1 and 5 of 40 at scale 2. Every time, the very next frame the compositor draws shows the tint (253), with no other input.
+  - So the old baseline, read once at once, would have failed about one run in four at scale 1. Scale 2 is not different in kind: it passed on the hosted run by chance.
+  - The jump case had the same pattern behind a 0.3 s pause: now it waits for the frames too (2f721e593). Job 20261223-051524-ef9d runs the part 10 times at 2 and 4 CPUs on it.
+- 2026-12-23T05:15Z The failure of run 51247055728 was the check's, by evidence: the agent's job ran the part 40 times pinned at 2 and at 4 CPUs with a frame-by-frame trace. After the app reports it is translucent again the compositor's last frame is sometimes still the opaque one (11 of 40 at scale 1, 5 of 40 at scale 2), and the next frame always shows the tint, with no other input.
+  - The check now waits for the compositor's frames, and a new line fails if the tint does not come on its own. A fixed pause in the jump case was replaced the same way. No bound was loosened.
+  - Read by the coordinator; hosted run started on 2f721e59.
+- 2026-12-23T05:16Z The coordinator accepted the evidence and the check's change and started the hosted run on 2f721e593 (ci all). The header line on why an app's report can precede the screen by a frame is a local commit, d7938b039, unpushed while the run goes.
+- 2026-12-23T05:57Z Job 20261223-051524-ef9d on 2f721e593 (the jump's wait by frames): the material part 10 times pinned at 2 CPUs and 10 at 4, 20 runs, 0 with a failure; the old single-read baseline would have read the opaque fill in 5 of them at scale 1.
+- 2026-12-23T06:02Z Merged origin/main (104 commits) into the app half: 1df2215d5, and the header line on top, 04c6f4259, pushed with [skip ci].
+  - Two conflicts, both kept both sides: the Tasks check (material null in the expected report; drawnOn and main's inactive left to their own checks) and changes.md (the material's entry beside main's motion and player entries, under 2026-12-23).
+  - inspect.rs, lib.rs and view.rs merged by themselves; main's changes there (the window report's inactive, the overlay surfaces' hooks, the focus handler) touch nothing of the material's. The app half changes no file under desktop/.
+- 2026-12-23T06:04Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
+- 2026-12-23T06:05Z The app half's first full run read by the coordinator: kit run 51254540756 on 2f721e59, success on both architectures and macOS; 0 FAIL, no failed stage; behaviour-2 passes 588 lines on arm64. The agent's pinned runs of the material part: 60 at 2 and 4 CPUs, 0 failures (the old single read would have seen the opaque fill in 16 of them). Main had moved 104 commits with five files in common, so the branch was merged with main (04c6f425; two conflicts, both sides kept) and that tree is on its own run, 51261832421.
+- 2026-12-23T06:27Z Kit run 51261832421 on 04c6f425 (the blur's app half merged with main alone), read by the coordinator: every job passed but behaviour-2 on arm64, where one line failed, hold.edge.home (the scroll hold check: the list read at 10.3 points after the lift, 631 other lines of the part passing). Nothing in the branch touches scrolling, and the same check passed on the train's larger tree. It is filed as its own task and does not hold the landing, which rests on the train's run.
+- 2026-12-23T06:29Z The app half's hosted run 51261832421 on 04c6f4259: every job passed but one line in behaviour-2 on arm64, hold.edge.home (the scroll hold check, not this branch's; filed as T649), as read by the coordinator.
+  - The landing rests on the train's run 51262188453, in progress. Nothing is pushed until the coordinator says it has landed; then the scratch goes (the renderer copies).
+- 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.
+- 2026-12-23T06:55Z The scratch renderer copies are removed from the worktree (about 870 MB): both held only what the fork has.
+  - Pictures of a translucent app window: the landed run 51262188453 has none.
+  - Its material check reads pixels and keeps no picture, and its window lies over the compositor's plain background.
+  - The canvas scenes with windows on a desktop are drawn by the renderer in one picture, opaque, with no compositor in them.
+  - Next: one job on the remote machine makes them from main: the app window on our headless compositor, over a colorful background and over another window, light and dark.
+- 2026-12-23T06:57Z Pictures of a real app over color: job 20261223-065712-8d7d is in the remote machine's line, on main as it is.
+  - The Files app (its chrome is the material) on our headless compositor, over a colorful background and partly over another window: light and dark, scale 1 and 2, CPU painter and OpenGL ES in software, and the opaque form at scale 1 to compare.
+  - The coordinator has agreed to the job (it builds the renderer).
+- 2026-12-23T07:12Z FAULT on main, found by looking at the pictures: an app's translucent chrome shows no blur.
+  - Job 20261223-065712-8d7d, the Files app over a colorful background: the chrome is one flat color everywhere, (253, 253, 254) in light and (28, 29, 29) in dark, on both painters.
+  - The compositor blurs correctly (its own test window does show the color). The app's tint is mixed with the opaque background our backend paints as the root of every app's window (view.rs, kit-root, #f4f5f8 and #16171b), which lies under the frame.
+  - It has been so since the app half was written; the landed check missed it: it asks only that the band's pixel is not the opaque form's, and its window lies over a plain background.
+  - Next: the smallest fix, and a check that judges the color behind.
+- 2026-12-23T07:16Z The fix is written: f900a4ede on kit/t530-chrome-ground (from main, no workflow run).
+  - The backend leaves out its own window background while the window is translucent and has a material.
+  - The material check has a new case: over a window of two flat colors the chrome must show each, in light and dark, the same after small repaints, and so for a panel.
+  - Job 20261223-071636-089b runs the check three times with the fix, once without it (it must fail there), and takes the Files pictures again.
+- 2026-12-23T07:16Z The coordinator, 2026-12-23, on the fault: the landing of the app half was judged on a check that could not see it, and no picture of a real app window was looked at first.
+  - Before the fix lands: the first frame of a window already shows the blur, and a part an app leaves unpainted shows the ordinary background.
+- 2026-12-23T07:22Z The coordinator's two points on the first version are in b59e0c98a.
+  - The first frame: the compositor's answer is asked while the first frame with a marked element is built, and the rectangles go with that frame's own commit, so the opaque form is no longer shown first.
+  - What an app forgets to paint: our background is painted beside the material's rectangles, read from the layout before the frame is painted; left out only in a frame where the material moves; nothing is declared opaque that was not painted.
+  - New cases: every frame of a window being opened, and a window that marks a panel and paints nothing else.
+  - The first job was stopped while it waited (its commit is replaced); job 20261223-072211-9000 takes its place, at the end of the line.
+- 2026-12-23T08:04Z Job 20261223-072211-9000 (kit/t530-chrome-ground at b59e0c98a): the chrome now shows the blur, one fault left.
+  - Unit cases 4 of 4. The material check three times: 43 pass, 2 fail each time, the same two: resized-no-stale at scale 1 and 2.
+  - The new cases pass at both scales (light and dark over two known colors, repainted, the first frame, a panel that jumps, a panel alone).
+  - The control, main's backend under the new check: 35 pass, 10 fail, as wanted.
+  - The fault: on a resize the new strip shows the tint over a backdrop that is not blurred, for one frame. Likely cause, not yet confirmed: the new rectangle is told one commit after the resized frame; our opaque background hid that before.
+- 2026-12-23T08:09Z The resize's flash: cause confirmed in the code, fixed in a90f02d5a on kit/t530-chrome-ground (signed, [skip ci]), not yet run.
+  - Cause: the resized content and the new rectangle were not in the same commit. The rectangle was told after the frame was drawn, so it went with the next one.
+  - Fix: the rectangle is told before the frame is painted, from its layout, on every frame. An element that moves on a curve is still told one frame late.
+  - The same commit matches our shape and material objects to a window by address and by the surface being alive, for an app whose window is closed and opened again.
+  - Job 20261223-080934-74d5 runs the check three times, then twice with the backend as it was before, and measures what the extra layout read costs a resize.
+- 2026-12-23T08:28Z Job 20261223-080934-74d5 (a90f02d5a), exit 1: the resize's flash is gone; two faults left, both in the test code.
+  - With the fix, three runs: 49 pass, 1 fail each. resized-no-stale passes at both scales, and no rectangle is told late through an opening, a resize and a jump.
+  - The control, the backend before, twice: 43 pass, 7 fail, resized-no-stale among them at both scales.
+  - The one failure with the fix is the new case of a window opened again: it stopped on a folder that already existed, so it has judged nothing.
+  - The resize's cost was not measured (an inspect request that does not exist), and that stopped the two scenes of Files at scale 1 before their pictures.
+- 2026-12-23T08:28Z Both test faults fixed in 3030d1f2c (signed, [skip ci]); job 20261223-082814-af97 runs the same list again.
+- 2026-12-23T08:46Z Job 20261223-082814-af97 (3030d1f2c), exit 0: 5 unit cases of 5, the material check 50 of 50 in three runs, 12 pictures of Files.
+  - The control, the backend before, twice: 44 pass, 6 fail, the resize's flash among them at both scales.
+  - A window opened again: passes with the fix, and with the control too (12 closes), so the fault feared there was not seen. The liveness test stays as a precaution, and the check's text says so.
+  - A resize's cost, Files, one measurement each: 60 views for 20 resizes against 40. Median 0.07 ms of view and 0.75 ms of update a frame, against 0.06 and 0.69.
+  - Seen in the pictures: on the software painter at scale 2 the app's window has square corners. The set taken before this fix has them too. Every other picture is round.
+  - Likely T377's known limit (a buffer shown through a viewport); the next job prints the compositor's own reason.
+  - Merged with main in 206a4655e (T623 changed the same file); job 20261223-084603-2161 checks the merged tree with the material, shape, lifetime and compositor-gone parts.
+- 2026-12-23T08:46Z The coordinator looked at the new pictures of the real Files window, 2026-12-23: light and dark at scale 2 on the GPU painter, beside the same from before the fix.
+  - The chrome now shows the wall and the window behind it, blurred, and the content card stays solid. Before the fix the chrome was plain white.
+  - Without a GPU, at scale 2, the window's corners are square. That is older than this change and goes to T563.
+  - Next: the merged tree's checks, then the joint hosted run.
+- 2026-12-23T08:46Z Coordinator's ruling on the pictures (agentcom #4588): the chrome is the blurred material on both painters, the content card solid, the corners round on the GPU painter.
+  - The square corners on the software painter at scale 2 go to T563, not held here.
+  - The head goes into the next joint tree once job 20261223-084603-2161 is green.
+- 2026-12-23T08:55Z Head 206a4655e is in the joint tree kit/joint-train-1223b (49e70324d); the coordinator reads its full run. Nothing is pushed to this branch until then.
+  - Job 20261223-084603-2161 stopped while queued, at the coordinator's word: the joint run covers the same merge. So the merged tree was not checked on its own.
+  - The square corners are written into T563.
+- 2026-12-23T09:48Z On main as bea912c79: a real app window's chrome shows the blur of what is behind it, on our compositor. Run 51291503298: the 50 material checks pass at both scales on arm64 (x86_64 has no compositor in that part).
+  - Left: the owner looks at a real window, at the laptop trial.
+- 2026-12-23T09:48Z blocked: the laptop trial: the owner looks at a real window whose chrome shows the wallpaper through
+- 2026-12-23T09:49Z Landed on main as bea912c79 (the coordinator read run 51291503298: 50 material checks pass at both scales). The agent's scratch folder build/t530 and the worktree in it are removed. What is left is the trial on the laptop, which is the coordinator's.

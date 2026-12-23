@@ -1,10 +1,11 @@
 # @rouge-kit/system
 
-System values for a TSX app: the battery, the sound output and the media player shown. Each is a
-typed source, read with `useSystemValue` (and the output and the player set with `useSystemWrite`) in a controller hook of the
-app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a canvas entry fakes
-the controller and shows the screen in any state with no service running. The design is D228;
-the study is [docs/proposals/system-values.md](../../docs/proposals/system-values.md).
+System values for a TSX app: the battery, the sound output, the media player shown, and the
+person's Documents, Downloads and Projects folders. Each is a typed source, read with
+`useSystemValue` (and the output and the player set with `useSystemWrite`) in a controller hook of
+the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a canvas entry
+fakes the controller and shows the screen in any state with no service running. The design is
+D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system-values.md).
 
 ```ts
 // src/useBatteryStatus.ts
@@ -78,10 +79,13 @@ interface, MPRIS), which `useSystemWrite` also presses:
 | --- | --- |
 | `isPresent` | false with no player. Not `noService` |
 | `player` | a number for the player shown; a write names it |
+| `track` | a number for its song; `player.artwork` names the song by it |
 | `name` | the player's own ("Music") |
 | `title`, `artist` | the item playing; the artists joined with ", " |
 | `state` | `playing`, `paused`, `stopped` |
 | `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` | what the player says it can do now |
+| `length` | the track's length in seconds; `undefined` for a stream, or where the player does not say |
+| `position` | `{ seconds, rate, at }`: where the track was at `at` (the app's `performance.now()`), moving at `rate` (0 when it does not); `undefined` where the player does not say or did not answer in 2 s |
 
 The player shown is the last to start playing; when it goes, the one before it. With none seen to
 start since the app began watching, the first playing one, then the first paused, then the first,
@@ -95,8 +99,88 @@ that follow it within 100 ms are held to the end of the 100 ms, the last one win
 `noService` when there is no session bus. `unknown` while a player is there that the helper has not
 read (it did not answer, or more than 32 are there) and none of those read is playing.
 
+The position is a point in time, not a running count: a new one comes with each change of track,
+state or rate and each seek, and none while the track merely plays on. The app advances it
+itself with `mediaPositionAt(position, length, performance.now())` (the position moved on at its
+rate, within 0 and the length), and only while it draws it: a timer that runs while the row is on
+screen, at the step its text needs (a second for "1:23"), and stops with it, so that a playing
+track costs an app that does not show it nothing. `at` is stamped once, as the helper's line
+comes, on the app's own clock, and kept with the value: a component that mounts later advances
+from the same moment, and no clock is shared with another process. A new track's position is
+never the last one's.
+
+What the app cannot know: a player that plays but does not move (buffering) says nothing, so the
+position is ahead in the app until the player's next change or seek. Nothing guesses at it. A
+length or position that cannot be (negative, not a number, past a week) is `undefined`, never
+passed on.
+
 A sandboxed app sees what its own bus shows it: its own player only, unless its manifest may talk
 to the others'.
+
+### `player.artwork`
+
+The picture of the song that `player.current` shows (`MediaArtwork`):
+
+| Field | |
+| --- | --- |
+| `player`, `track` | the player and the song it is of, by their numbers in `player.current` |
+| `pixels` | `{ width, height, rgba }`, 128 by 128, as `decodedImage` takes them; `undefined` for none |
+
+- **Show it only when its `track` is the song's.** The song comes first and its picture after:
+  usually well within a second, but a browser may name one 2 seconds into the song.
+- **None is not told apart** from one that has not come yet. An app shows its own stand-in for both.
+- While the song is the same, its picture stays until another has come.
+- It is asked for only while this source is watched, since each picture starts a program. So watch
+  it where it is drawn, and nowhere else.
+- What gives a picture: a player that sends it inside its message, and a sandboxed app that names
+  a file of its own. A web address, or a file elsewhere, gives none for now.
+
+### `folders.standard`
+
+The person's Documents, Downloads and Projects (`StandardFolders`, D407), as their account's
+settings name them (`user-dirs.dirs` in `XDG_CONFIG_HOME`, the file every toolkit reads):
+
+| Field | |
+| --- | --- |
+| `documents`, `downloads`, `projects` | the folder's path from Home (`$HOME/user`), exactly as on disk: `"Documents"`, `"Work/Incoming"`; `undefined` for none |
+
+A path is given only for a directory that is there now, strictly inside Home. None is: no file, no
+line for it, a folder missing or that is not one, Home itself, a place outside Home. A folder is
+never guessed by its name: an older account with no file has none, whatever its Home holds.
+
+- **Links are followed**, and the path is the real folder's: with `Downloads` a link to
+  `Work/Incoming`, it is `"Work/Incoming"`. A link leading outside Home is none.
+- **A name that is not UTF-8** makes the path a `Uint8Array` of its bytes, not a string: a string
+  with replacement characters would name another folder. `typeof path === "string"` tells them
+  apart.
+- **Two of them may be one folder.** The app decides how to show that.
+- **Changes are followed** while it is watched, within about 0.1 s: the file, the folders, any
+  folder or link on the way. A folder being replaced may be none for a moment.
+- `unknown` until the first read is over, so a screen draws before it and never waits; never
+  `noService`.
+- **`projects` is the newest of the three** (`XDG_PROJECTS_DIR`): an account whose file was written
+  before it has no line for it, and gives none though a folder of that name may be there. The app
+  decides what to do then.
+- There is no translated name in it.
+
+```ts
+// src/useStandardFolders.ts
+import { controller } from "@rouge-kit/react";
+import { folders, useSystemValue, type StandardFolders } from "@rouge-kit/system";
+
+export interface StandardFoldersController {
+  /** Undefined until they are read. */
+  readonly folders: StandardFolders | undefined;
+}
+
+export const useStandardFolders = controller(function useStandardFolders(): StandardFoldersController {
+  const standard = useSystemValue(folders.standard);
+  return { folders: standard.kind === "value" ? standard.value : undefined };
+});
+```
+
+What it does not see: a change in a directory the app may not read, or once the system has no
+watch left to give. What was there at the last read then stays until another change is seen.
 
 ## Setting a value
 
@@ -176,12 +260,60 @@ export const useNowPlaying = controller(function useNowPlaying(): NowPlayingCont
 });
 ```
 
+The position, advanced while the row is drawn: the hook runs in the row's component, so that its
+timer starts with the row and ends with it.
+
+```ts
+// src/usePlayerTime.ts
+import { controller } from "@rouge-kit/react";
+import { mediaPositionAt, type MediaPlayer } from "@rouge-kit/system";
+import { useEffect, useState } from "react";
+
+export interface PlayerTimeController {
+  /** Seconds into the track now; undefined when the player does not say. */
+  readonly seconds: number | undefined;
+  readonly length: number | undefined;
+}
+
+export const usePlayerTime = controller(function usePlayerTime(p: MediaPlayer): PlayerTimeController {
+  const position = p.position;
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    setNow(performance.now());
+    if (position === undefined || position.rate === 0) return;
+    // Each tick on the next whole second of the track, the step "1:23" needs.
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const t = performance.now();
+      setNow(t);
+      const seconds = mediaPositionAt(position, p.length, t);
+      // At the track's end it stays: the next track is a new value.
+      if (p.length !== undefined && seconds >= p.length) return;
+      timer = setTimeout(tick, ((Math.floor(seconds) + 1 - seconds) / position.rate) * 1000 + 5);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [position, p.length]);
+  return {
+    seconds: position === undefined ? undefined : mediaPositionAt(position, p.length, now),
+    length: p.length,
+  };
+});
+```
+
 ## What runs
 
 The values come from the framework's helper, `kit-system` ([kit/system](../../system/README.md)),
 one process per family (`power`, `sound`, `player`), started at the family's first watch and ended after
 its last. An app that reads no source starts nothing and loads nothing more. A helper that ends shows its
 values as unknown, and is started again after a pause.
+
+`folders.standard` starts no process: it is files alone, read in the app's own, one operation at
+a time, with watches on the directories on the way and nothing running between changes. Measured on
+the build machine (2026-12-23, aarch64): the first value 0.6 to 2.8 ms after the watch, which itself
+returns at once, and one wakeup in 2 seconds at rest. A change by any program directly inside a
+folder on the way (Home itself, the settings folder) wakes the app; one that is not of a name it
+follows is passed over with nothing read.
 
 The helper is found through `KIT_SYSTEM_HELPER`, else beside the framework's native module
 (`KIT_ADDON`), else, in a checkout, in `kit/system/target/release`. Not found, the values stay unknown, and the app's
@@ -191,5 +323,6 @@ standard error says why, once.
 
 `npm test -w @rouge-kit/system`: first the package's typecheck (the node tests run with type
 stripping, which checks no type), then the helper's processes as the package runs them, with a stand-in
-helper (`test/fakeHelper.mjs`), and the values read from its lines. The helper with an app's side
+helper (`test/fakeHelper.mjs`), and the values read from its lines; then the standard folders over
+accounts made for the test, on Linux. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.
