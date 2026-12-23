@@ -30,9 +30,6 @@ pub struct Host {
     pub reduced_motion_override: Option<bool>,
     /// The window is not the active one (the platform's window activation), for `inactive:`.
     pub window_inactive: bool,
-    /// Our compositor draws a blur of what is behind the window behind its material
-    /// (material.rs), for `translucent:`.
-    pub translucent: bool,
     /// The window has had the focus since it last lost it: only then does losing it close the
     /// open overlays (`overlay::window_left`), never in a window that starts without it.
     pub window_focused: bool,

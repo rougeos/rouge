@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:30Z
+updated: 2026-12-23T08:32Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ A follow-up of its own: T660 is in a joint run and is not changed.
   - Still to run: the package's tests on Linux.
 - 2026-12-23T08:30Z T660 is on main; main is merged into kit/t660-projects, head 2b9837cd2. Against main it is this change alone, five files; the type check is clean.
   - The package's files are the same as at 269facd0c, which the waiting job tests (second in the line at 08:31Z).
+- 2026-12-23T08:32Z The coordinator has it in a full run with T635 (kit/joint-t635-t689), about 50 minutes from 08:32Z. This agent's own Linux job was stopped before it began: that run has the package's tests.

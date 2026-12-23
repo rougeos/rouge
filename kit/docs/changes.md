@@ -56,6 +56,12 @@ Each entry says what changed, and one of:
     A title on one line keeps `truncate`.
   - The text needs a width to wrap at. Beside a button that is a `Column` with `flex-1`. The canvas
     shows it under Components, Text, "Text: long names".
+- **Note. A window's chrome now does show the blur of what is behind it, on our compositor**
+  (T530). Since `translucent:` landed, the framework's own window background lay under the frame,
+  so the tint was over that background and the chrome was one flat color. The background is now
+  painted beside the window's material only. Nothing to change in an app.
+  - A window is translucent from the first frame that has its content. Before, its first frames
+    were the opaque form.
 
 - **New. The person's Documents and Downloads: `folders.standard` in `@rouge-kit/system`** (T660,
   D407). Read with `useSystemValue(folders.standard)` in a controller of the app's: each folder's
