@@ -5,9 +5,9 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:31Z
+updated: 2026-12-23T13:28Z
 waiting: the owner
-preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: the looks, scrolled (compare); Header navigation: under the header (compare)
+preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: three windows (compare)
 ---
 
 ## Goal
@@ -58,6 +58,26 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - Springs: with the title in the page, the small title now comes and goes in the header on the standard Appear spring. A change of title uses our cross-fade, already a 0.25 s spring with no bounce here; it leaves in 0.25 s where the standard says 0.2 s. That belongs to the shared component, so I am passing it to the coordinator.
   - Close the preview and open it again.
   - your turn: should the title sit on the toolbar's line, or below it with more room? Then its size, and what is under the header.
+- 2026-12-23T13:18Z owner: - I kind of like the heading option combine d with the Back Names the Parent pattern (D), and with the soft header.
+  - This same option for messages doesn't really work as is. At a minimum, I think we need to center the title for messages too, so that it's farther away from the toolbar.
+  - But more generally, there is a world where we will occasionally need icons inside of this header. In which case we also need a solution for that. But maybe your solution of the floating back button. Let's try adding two buttons to the message conversation, on the right maybe, to see how that would work. It might be a sign that our system doesn't work as-is and that we need to either do away with the content panel look, or that we need to lower the traffic lights and toolbar icons to match the header.
+- 2026-12-23T13:18Z agent, state: seen
+- 2026-12-23T13:18Z agent, state: working on it: Heading with Back naming the parent and the soft header, Messages centered with two buttons on the right, and the two ways out you name (no content panel; the lights and toolbar icons lowered to the header)
+- 2026-12-23T13:18Z owner: Also, I don't understand what the backfilled/back plain option does.
+- 2026-12-23T13:18Z agent, state: seen
+- 2026-12-23T13:20Z agent: Back Filled and Back Plain choose whether the Back button has its gray rounded background, or is only the arrow with nothing behind it until you press it. The names were poor.
+  - In the next iteration it reads Buttons: With Background or Icon Only, and it applies to every button in the header, the two new ones in Messages included. Heading, the one you lean to, has the background.
+- 2026-12-23T13:24Z agent, iteration 5: Your pick is in (Heading, Back naming the parent, Soft), Messages has a centered name and two buttons, and a new Window control tries the two ways out you named
+  - I think you are right that the system does not work as it is. In today's panel, the Messages buttons sit 16 pt lower than New Message, two rows of the same buttons that just miss each other.
+  - Window, near the top of the panel of controls, has three choices. "Three windows" shows them side by side in both apps.
+  - Panel: as it is today.
+  - Lowered: the same panel, with the lights and the toolbar's buttons brought down to the header. They line up, but the sidebar starts 32 pt lower, under an empty band.
+  - No Panel, my pick, and what it opens on: the content reaches the window's edges, and the lights, the toolbar's button, Back, the title and the header's buttons share one line. The sidebar starts 16 pt lower than today.
+  - In Messages, Call and Video Call have the same background as Back and keep their room when the name is long. They are examples and do nothing.
+  - Back Filled / Back Plain is now With Background / Icon Only, for every button in the header.
+  - No Panel would change every window with this layout, Files included. If you choose it, I take that to the coordinator as a decision of its own.
+  - Close the preview and open it again.
+  - your turn: which window, Panel, Lowered or No Panel? And do the two buttons in Messages look right to you?
 
 ## Done when
 
@@ -124,3 +144,21 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
 - 2026-12-23T11:31Z The canvas fix for panning a zoomed page (T674) taken from main, commit 57ffd9f81, on the coordinator's word: four files of kit/apps/canvas/src, now the same as main's. Type check clean.
   - No preview window was open to take it by hot reload; the next Open Preview starts with it.
   - Before each iteration from now on: check whether main has a newer kit/apps/canvas/src, and take it the same way.
+- 2026-12-23T13:18Z The owner on iteration 4, 2026-12-23 13:18Z, in their words:
+  - "I kind of like the heading option combine d with the Back Names the Parent pattern (D), and with the soft header."
+  - "This same option for messages doesn't really work as is. At a minimum, I think we need to center the title for messages too, so that it's farther away from the toolbar."
+  - "But more generally, there is a world where we will occasionally need icons inside of this header. In which case we also need a solution for that. But maybe your solution of the floating back button. Let's try adding two buttons to the message conversation, on the right maybe, to see how that would work. It might be a sign that our system doesn't work as-is and that we need to either do away with the content panel look, or that we need to lower the traffic lights and toolbar icons to match the header."
+  - Leaning, not settled: Heading (20 pt), pattern D, Soft. Asked for: Messages' title centered, two buttons at the right of its header, and the window itself put in question.
+- 2026-12-23T13:20Z The owner, 13:18Z: "Also, I don't understand what the backfilled/back plain option does." Answered in the thread; the control is renamed in the next iteration.
+- 2026-12-23T13:24Z preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: three windows (compare)
+- 2026-12-23T13:24Z Iteration 5 posted (commit 5cab869e8): Heading with pattern D and Soft, a Window control with three shapes (Panel, Lowered, No Panel), Messages with a centered name and two buttons at its end.
+  - Measured in No Panel at 60 pt: the lights, New Message, the name and both buttons center on one line (y = 34 in the rendered tree). In Panel the two rows are 16 pt apart.
+  - The preview's entries are now two: "Header navigation (compare)" and "Header navigation: three windows (compare)". The looks and the under-the-header entries are gone; the panel still has every choice they showed.
+  - Found and fixed before posting: a long name in Messages ran over the two buttons.
+  - Library, previews only: WindowFrame takes barPreview, and chromePreview has a "no-card" value. Six window and toolbar entries and the four ordinary Messages entries render byte for byte as before, light and dark.
+  - Checked: tsc clean; both entries rendered light and dark and looked at, in both apps, with a long title in each.
+  - Not checked: anything in a live window. No test suite was run.
+- 2026-12-23T13:28Z Two gaps in the library, each to get its own task once the design is settled (coordinator, 2026-12-23):
+  - A Button's label cannot hold a CrossFade: with pattern D, the parent's name on Back changes at once while the title fades.
+  - There is no blur that weakens toward an edge: Soft is 15 stacked backdrop blurs, fine to judge the look and not to ship.
+  - If the owner picks No Panel, the coordinator brings it as a decision for every window.

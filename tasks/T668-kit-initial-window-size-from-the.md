@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
+updated: 2026-12-23T14:03Z
 parent: T643
 ---
 
@@ -86,3 +86,25 @@ Please advise on requesting a size for a newly opened document and keeping the w
   - Not from the first-size patch. In one kept trace the app also asked something of a surface already destroyed, through freed memory.
   - Fix: both objects go in the renderer's window-released hook, before the window does. A new check, content-size.released, reads that order from the app's requests. To be proved at 2 and 4 CPUs.
 - 2026-12-23T12:39Z The fix and its check are committed, not pushed yet: the job that proves them waits in the remote machine's queue, behind six others.
+- 2026-12-23T12:54Z The closed-window fault is fixed on a branch of its own, from main: `kit/t668-closed-window`, 69bfc7f27.
+  - What we told the compositor for a window (shape and material) goes as the window is released, and nothing is made for one on its way out.
+  - The check `lifetime.ours.closes` closes and opens a window 8 times in one process, and reads the order from the app's own requests.
+  - Not compiled and not run yet. Still to be seen: green with the fix, and failing without it.
+- 2026-12-23T12:55Z Waiting for the build machine: the proof job is fifth of 13 in the line, two at a time.
+  - The next job is written: the closed-window check with the fix, then with the fix taken out. It is sent when the first one ends, or in its place if the coordinator says so.
+- 2026-12-23T12:56Z The closed-window proof goes first, on the coordinator's word: 20261223-125629-07dc, next in the line, with the fix and then with it taken out. The hosted run is 51337509650.
+  - The first proof job of this task is stopped before it began; it is sent again on a head that has the fix from main.
+- 2026-12-23T13:07Z The closed-window fix is proven on the build machine (20261223-125629-07dc, on 69bfc7f27).
+  - With it, `lifetime` passes at 4 and 2 processors, and `material`, `shape` and `closing` at 4.
+  - Without it, `lifetime.ours.closes` fails in two runs of two: at each of 8 closes the shape and the material were still there when their window went.
+  - The app did not die in those two runs, so the crash itself is not shown again here. This task's own proof run does that.
+  - Pushed: `kit/t668-content-size` at 077206e5a, with the fix merged in. Its proof waits for the renderer's pin branch to take it.
+- 2026-12-23T13:33Z Main, with the closed-window fix, and this task's branch are merged into the renderer's pin branch: `kit/t668-pinned-2` at fd797299a.
+  - The types and the plain tests pass. The native part has not compiled since the merge.
+  - The proof job is in the line (20261223-133345-f001); the coordinator has the head for a hosted run on both architectures and macOS.
+- 2026-12-23T13:59Z Proven on the build machine (20261223-133345-f001, `kit/t668-pinned-2` at fd797299a, arm64): no failure.
+  - The crash is gone where it was seen: windows one after another on the GPU painter at 2 processors, 0 of 20 runs failed, against 6 of 20 before the fix.
+  - The content-size part passes at 4 and 2 processors, and six other parts at 4. Four launch cases are not judged there: the container allows no user namespace.
+  - Left: the hosted run on both architectures and macOS, then the joint pin, then a look at Preview and the real launcher on the image.
+- 2026-12-23T14:03Z The owner's answer on T685 reached this task from the apps side: at 100%, one image pixel is one point.
+  - The prop is in points already, so nothing changes in the framework. The design says it now, on `kit/t668-content-size`.

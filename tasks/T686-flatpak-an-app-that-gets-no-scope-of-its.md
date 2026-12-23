@@ -1,11 +1,11 @@
 ---
 id: T686
 title: Flatpak: an app that gets no scope of its own does not start
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T10:56Z
+updated: 2026-12-23T12:51Z
 ---
 
 ## Goal
@@ -20,11 +20,11 @@ T661's rule for a second start of an app (kit/docs/proposals/second-start.md) re
 
 ## Done when
 
-- [ ] Flatpak on our image refuses to start an app whose scope was not made, with a line that says why; checked by reading the process's own control group after the request, not only the answer
-- [ ] A line for a folder under xdg-run/app is refused in the ceiling's file and in a grant file (T661, question 1)
-- [ ] Image tests: the manager's socket hidden (T213's case) starts nothing; the normal start, a start by the portal and one with a grant still work
-- [ ] Tried: many starts at once through the portal; the result is written here
-- [ ] os/docs/service.md, os/peer's notes, os/docs/flatpak-ceiling.md and os/docs/upstream.md say what holds now
+- [x] Flatpak on our image refuses to start an app whose scope was not made, with a line that says why; checked by reading the process's own control group after the request, not only the answer
+- [x] A line for a folder under xdg-run/app is refused in the ceiling's file and in a grant file (T661, question 1)
+- [x] Image tests: the manager's socket hidden (T213's case) starts nothing; the normal start, a start by the portal and one with a grant still work
+- [x] Tried: many starts at once through the portal; the result is written here
+- [x] os/docs/service.md, os/peer's notes, os/docs/flatpak-ceiling.md and os/docs/upstream.md say what holds now
 
 ## Log
 
@@ -49,3 +49,10 @@ T661's rule for a second start of an app (kit/docs/proposals/second-start.md) re
 - 2026-12-23T10:04Z Main merged into the branch (app delivery and the Mac variant had landed); the full run is 51304843662.
 - 2026-12-23T10:56Z The full run 51304843662 is green on every job that ran, at a0c373806, with main merged in. F11 passes there with the patched Flatpak built into the image, in 1.8 seconds; F9 passes with the refused folders.
   - Ready for the coordinator. The trigger-line commit is to be taken out at the merge.
+- 2026-12-23T12:50Z checked: Flatpak on our image refuses to start an app whose scope was not made, with a line that says why; checked by reading the process's own control group after the request, not only the answer
+- 2026-12-23T12:50Z checked: A line for a folder under xdg-run/app is refused in the ceiling's file and in a grant file (T661, question 1)
+- 2026-12-23T12:50Z checked: Image tests: the manager's socket hidden (T213's case) starts nothing; the normal start, a start by the portal and one with a grant still work
+- 2026-12-23T12:50Z checked: Tried: many starts at once through the portal; the result is written here
+- 2026-12-23T12:51Z checked: os/docs/service.md, os/peer's notes, os/docs/flatpak-ceiling.md and os/docs/upstream.md say what holds now
+- 2026-12-23T12:51Z Coordinator: landed on main in 5f90945bc. Run 51321122960 green, F11 among its tests
+- 2026-12-23T12:51Z done

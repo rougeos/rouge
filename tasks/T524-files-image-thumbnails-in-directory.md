@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T12:44Z
-blocked: Waiting on the T642 edge and size comparison and T767 integration. T775 already shows sample thumbnails in the three views.
+updated: 2026-12-23T13:20Z
+blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
@@ -221,3 +221,4 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - In T775 the large icons need a fresh visible row report when switching from the list. Retire the previous keys before any new background reads.
 - 2026-12-23T12:16Z blocked: Waiting on the T642 edge and size comparison and T767 integration. T775 already shows sample thumbnails in the three views.
 - 2026-12-23T12:44Z T711 landed in 5d5dad814, with a bounded in-memory queue and the common picture reader. This does not enable the table preview. T767 and the appearance round continue separately.
+- 2026-12-23T13:20Z blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.

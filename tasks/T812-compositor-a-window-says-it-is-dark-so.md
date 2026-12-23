@@ -1,11 +1,11 @@
 ---
 id: T812
 title: Compositor: a window says it is dark, so that its shadow and outer line are dark's
-status: queued
+status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:27Z
+updated: 2026-12-23T14:03Z
 ---
 
 ## Goal
@@ -33,3 +33,25 @@ It comes after T622's first part, which puts the light line on the real windows.
 - [ ] A window that says nothing is drawn as today (light)
 - [ ] Both outside reviews are read before it merges, since any client can send the request
 - [ ] Pictures of a dark window over a dark and a light one, at scale 1, 1.75 and 2, looked at
+
+## Log
+
+- 2026-12-23T12:57Z started
+- 2026-12-23T12:57Z Started while T622's runs go, on kit/t812-dark-windows, cut from T622's branch. It lands after T622.
+- 2026-12-23T13:03Z Written on kit/t812-dark-windows at 4b75c3e4e, on top of T622's branch. Not compiled yet: a quick build and check is queued on the build machine.
+  - The window shape protocol has a version 2 with one request: the window is drawn light or dark. It waits for the commit like the rest, light is the default, and any other value is a protocol error.
+  - The compositor asks the painter for the window's shadow, outside line and buttons in that appearance. The shadow it makes itself follows it too.
+  - Our framework sends it for an app's own window, after the frame that draws it, as with the rest of the shape.
+  - The title bar the compositor draws: it follows the same request in the compositor, but our framework does not send it for those windows yet. So a dark app under our title bar still has a light bar, as today. Whether that changes here or in a task of its own is the coordinator's to say.
+  - New checks: said, committed and taken back; a bad value; a server-framed window's bar; the shadow with no painter at scale 1 and 2; and a real app window turned dark and light.
+  - The prompt for the two outside readers is written (171 KB). It is sent only once the code has compiled and its checks pass.
+- 2026-12-23T13:19Z T622's corner fix is merged into kit/t812-dark-windows (signed, pushed, [skip ci]): the dark shadow the compositor makes itself has the same room for the corner.
+  - The job in line on the build machine checks the commit before this merge; it says whether the Rust compiles.
+- 2026-12-23T13:56Z T622's checked head and main are merged into kit/t812-dark-windows (signed, pushed, [skip ci]); one conflict, an import. Types and the components' 100 Node tests pass.
+  - The Rust of this branch is still not compiled: its first job is in line on the build machine.
+- 2026-12-23T14:03Z First check on the build machine (job 20261223-130250-e08f, 4b75c3e4e): it compiles, and a dark window has dark's outside line on our compositor.
+  - Our app's window at scale 1 and 2: the line reads 2 where the shadow beside it reads 24; back in light it is light's again. The shape part: 53 passed, 0 failed.
+  - The shadow the compositor makes itself follows too.
+  - Not run: the protocol's refusals and the bar of a server-framed window (I named a step wrongly).
+  - A fuller job is in line on the merged head, 7dd902857: those, both renderers, and pictures of a dark window over a dark and a light one.
+- 2026-12-23T14:03Z Correction to the last entry: the shape part passed 57 checks, not 53; 0 failed.

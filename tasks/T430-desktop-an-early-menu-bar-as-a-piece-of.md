@@ -16,7 +16,7 @@ An early menu bar as a real piece of the shell, on the laptop.
 
 The owner, 2026-12-21, after trying the desktop on the laptop with the Mac hardware's coordinator:
 
-"Now that we've been abke to test the desktop on qbookair with the mac coordinator, I'd love to have an early version of the menu bar + the rounded corners on the wallpaper."
+"Now that we've been abke to test the desktop on [the laptop] with the mac coordinator, I'd love to have an early version of the menu bar + the rounded corners on the wallpaper."
 
 The look is the one the owner tried in the canvas and kept building on (T133, T225, T226): a black bar along the top, outside the desktop, with the desktop in a rounded area under it.
 

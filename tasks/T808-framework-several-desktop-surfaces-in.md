@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:41Z
+updated: 2026-12-23T13:59Z
 ---
 
 ## Goal
@@ -39,3 +39,6 @@ What must hold: a script error in one surface leaves the others standing, a surf
 - 2026-12-23T12:41Z Correction to my first entry: an error in an event handler is caught and logged today (T809's agent, and seen in reconciler.ts). Timers, promises and async handlers do end the app's thread.
   - Proposed split with T809, if the coordinator agrees: T809 writes <Part>, its tries, the handler and the exit when the thread ends. This task does the surfaces.
   - Accepted from T809's design (kit/docs/proposals/desktop-program.md on its branch): a surface is known by its name, so one removed and mounted again in one update stays on screen; a second one of the same name is not shown, with a line.
+- 2026-12-23T12:55Z The memory job is written, not sent: 1, 2, 3 and 5 surfaces in one process, beside one process each, on both painters; then five with four removed.
+  - It uses a trial of several surfaces that has never been compiled. It goes after T668's and T762's jobs.
+- 2026-12-23T13:59Z The memory job is in the line (20261223-135909-1a90).

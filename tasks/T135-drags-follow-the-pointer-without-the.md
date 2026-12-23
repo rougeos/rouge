@@ -5,7 +5,8 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T11:52Z
+updated: 2026-12-23T13:32Z
+blocked: Waiting for one drag of a window by the owner, on their next canvas; the code is on main. The follow-up is T822, after T817.
 parent: T115
 ---
 
@@ -420,3 +421,4 @@ Lean: 1
   - the owner's word on the feel.
   - One drag of a window in the canvas's Materials desktop gives both: the feel, and the numbers read afterwards with the drags request.
   - Not in this task: the split view's divider, which needs a split view component and a task of its own; Draggable as an element in Rust, once crates/kit starts; snapToEdges, siblings and minVisible, when a drag asks for them.
+- 2026-12-23T13:32Z blocked: Waiting for one drag of a window by the owner, on their next canvas; the code is on main. The follow-up is T822, after T817.
