@@ -17,7 +17,7 @@ mkdirSync(join(pkg, "node_modules"), { recursive: true });
 const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 await build({
-  stdin: { contents: `export * from "./src/index.ts"; export { readWith } from "./src/helper.ts";`, resolveDir: pkg, loader: "ts" },
+  stdin: { contents: `export * from "./src/index.ts"; export { readWith } from "./src/readPicture.ts";`, resolveDir: pkg, loader: "ts" },
   outfile: join(dir, "pictures.mjs"),
   bundle: true,
   platform: "node",
