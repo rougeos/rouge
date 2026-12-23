@@ -1,0 +1,79 @@
+# @rouge-kit/apps
+
+Opening a file in another app, and the apps that open it. It runs in the calling app, with that
+app's permissions; there is no service behind it. How a default is found, and why, is in
+[docs/proposals/default-apps.md](../../docs/proposals/default-apps.md); how it is built is in
+[docs/proposals/open-file.md](../../docs/proposals/open-file.md).
+
+```ts
+// src/useOpenItem.ts
+import { useState } from "react";
+import { openFile, type OpenResult } from "@rouge-kit/apps";
+import { controller } from "@rouge-kit/react";
+
+export interface OpenItemController {
+  readonly isOpening: boolean;
+  /** What the last request came to, unless the app took the file. */
+  readonly failure: OpenResult | undefined;
+  readonly open: (path: string) => Promise<void>;
+}
+
+export const useOpenItem = controller(function useOpenItem(): OpenItemController {
+  const [isOpening, setIsOpening] = useState(false);
+  const [failure, setFailure] = useState<OpenResult>();
+  const open = async (path: string) => {
+    setIsOpening(true);
+    const result = await openFile(path);
+    setFailure(result.kind === "delivered" || result.kind === "cancelled" ? undefined : result);
+    setIsOpening(false);
+  };
+  return { isOpening, failure, open };
+});
+```
+
+| Call | |
+| --- | --- |
+| `openFile(path, options?)` | Opens a file in the default app for its kind: a double click, Open. |
+| `openFileWith(path, appId, options?)` | Opens it in this app, once: a line of the Open With menu. It changes no default. |
+| `appsForFile(path)` | The apps that declare the file's kind, by name, and the default's id if there is one. It starts nothing. |
+
+- **`path`** is absolute. A string is passed as UTF-8. A `Uint8Array` is passed byte for byte, for a
+  Linux name that is not text. No result repeats it.
+- **No call shows a window.** With no default, `openFile` answers `needsChoice` with the apps, and
+  opened nothing: show them, and call `openFileWith`.
+- **Show that it waits.** The answer comes when the app has taken the file, usually well within a
+  second, but it can take about 35 seconds: 10 for a disk that does not answer, 10 for the app to
+  start and 12 for its answer. Do not send the same open twice meanwhile.
+- **`options.signal`** gives the request up, and the promise settles at once: `cancelled` if nothing
+  was handed over, which then never is, else `noAnswer`.
+- **A promise rejects only for a mistake in the code**: a path that is not absolute, or a native
+  module older than the package.
+
+## What a request came to
+
+Only `delivered` handed the file over, and `noAnswer` may have. No second app is ever tried.
+
+| `kind` | With | |
+| --- | --- | --- |
+| `delivered` | `app` | The running app took the file, or was started with it. Never say "opened": the app may still decline it. |
+| `cancelled` | | Given up through the `signal` before anything was handed over. |
+| `needsChoice` | `fileKind`, `apps`, `reason` | `noDefault`: several apps could, and nobody chose. `savedAppUnavailable`: the app the person chose is gone, or no longer opens this kind; `apps` may then hold only one. |
+| `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
+| `fileMissing` | | Nothing has this path. |
+| `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed (`ETIMEDOUT` when it did not answer). No `code`: the app could not read it. |
+| `appMissing` | | `openFileWith`: that app is not installed any more, or is disabled. |
+| `kindNotOpened` | `app`, `fileKind` | The app does not open this kind. |
+| `nameNotCarried` | `app` | The app cannot be given this name: it is not text, which our own apps cannot take yet, or it is too long. |
+| `refused` | `reason`, `app` | `byApp`: the app refused for another reason of its own. `sandboxed` (no `app`): this app runs in a sandbox, where files are not opened this way yet. |
+| `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
+| `startFailed` | `app` | The app could not be started. |
+
+- **`fileKind`** is a MIME type, for code and never to show.
+- **An app's `name`** is safe to show, and is the only text of a result that is.
+- **On a Mac, in development,** no app is installed this way: every file gives `noApp`.
+
+## Checks
+
+`npm test` in this folder. The rules and hostile entries are checked in Rust
+(`crates/core/src/apps.rs`, `crates/core/tests/entries_hostile.rs`). `test/openFile.test.mjs` opens
+files in real processes, on Linux, with the native module built with the checks' hooks.

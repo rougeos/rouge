@@ -1,9 +1,9 @@
 # Opening a file from an app: the caller's interface, and where the code lives
 
-A proposal (T625, step 1), nothing built. It is the caller's side of "One way to open a file" in
-[default-apps.md](default-apps.md), written for Files (T644) and for any app of ours that opens a
-file in another. What it says of our own code was read there; what it says of an app being started
-is a design, not tried.
+The design of T625's step 1, being built on `kit/t625-default-apps`. It is the caller's side of
+"One way to open a file" in [default-apps.md](default-apps.md), written for Files (T644) and for any
+app of ours that opens a file in another. How to use it is in the package's
+[README](../../packages/apps/README.md).
 
 ## What an app calls
 
@@ -20,11 +20,16 @@ export interface InstalledApp {
   readonly name: string;
 }
 
+export interface OpenOptions {
+  /** Gives the request up: the promise settles at once. */
+  readonly signal?: AbortSignal;
+}
+
 /** Opens a file in the app that is the default for its kind: a double click, Open. */
-export function openFile(path: FilePath): Promise<OpenResult>;
+export function openFile(path: FilePath, options?: OpenOptions): Promise<OpenResult>;
 
 /** Opens a file in this app, once. Changes no default: a line of the Open With menu. */
-export function openFileWith(path: FilePath, appId: string): Promise<OpenResult>;
+export function openFileWith(path: FilePath, appId: string, options?: OpenOptions): Promise<OpenResult>;
 
 /** The apps that declare the file's kind, for the Open With menu. Starts nothing. */
 export function appsForFile(path: FilePath): Promise<AppsResult>;
@@ -38,7 +43,8 @@ export type AppsResult =
       readonly defaultId: string | undefined;
     }
   | { readonly kind: "fileMissing" }
-  | { readonly kind: "fileUnreadable"; readonly code: string };
+  | { readonly kind: "fileUnreadable"; readonly code: string | undefined }
+  | { readonly kind: "refused"; readonly reason: "sandboxed" };
 ```
 
 - **A name that is not text** is passed as bytes: Files already builds that `Buffer` from its row's
@@ -59,15 +65,15 @@ export type AppsResult =
 | `kind` | With | What happened |
 | --- | --- | --- |
 | `delivered` | `app` | The running app took the file, or the app was started with it. Never "opened": the app may still decline it. |
-| `cancelled` | | The person dismissed the chooser. Not given before step 2, in the type from the start. |
+| `cancelled` | | The caller gave the request up before anything was handed over; from step 2, also the person who dismissed the chooser. |
 | `needsChoice` | `fileKind`, `apps`, `reason` | No default, several apps. `reason` is `noDefault`, or `savedAppUnavailable`: the app the person chose is gone, or no longer opens this kind. There `apps` may hold only one. |
-| `noApp` | `fileKind` | No installed app declares this kind. |
+| `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
 | `fileMissing` | | Nothing has this path. |
 | `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed or did not answer. Found before any app starts. |
 | `appMissing` | | `openFileWith` only: that app is no longer installed, or is disabled. |
 | `kindNotOpened` | `app`, `fileKind` | `openFileWith`: the app does not declare this kind. Either call: the running app refused it for that. |
 | `nameNotCarried` | `app` | This app cannot be given this name, because it is not text or is too long. |
-| `refused` | `app` | The app refused the request for another reason: a folder outside what it shows (T630), too many calls. |
+| `refused` | `reason`, `app` | `byApp`: the app refused for another reason: a folder outside what it shows (T630), too many calls. `sandboxed`, with no `app`: the caller runs in a sandbox. |
 | `noAnswer` | `app` | The app was asked and did not answer in time. It may have the file: nothing is sent again. |
 | `startFailed` | `app` | The app could not be started. |
 
@@ -78,15 +84,19 @@ export type AppsResult =
 - **`needsChoice` is this step's stand-in for the chooser.** Files can show `apps` and call
   `openFileWith`. From step 2, `openFile` shows the chooser itself and gives `delivered` or
   `cancelled` in its place; `needsChoice` then leaves the type, with an entry in `changes.md`.
-- **A call can take seconds**: up to 10 for a disk that wakes slowly, 10 for the app's unit to start
-  and 12 for the app's answer. The caller shows that it waits, and does not send the same open twice.
+- **A call can take about 35 seconds**: 10 for a disk that wakes slowly, 10 for the app's unit to
+  start and 12 for the app's answer. The caller shows that it waits, and does not send the same open
+  twice. Its `signal` gives the request up: `cancelled` when nothing was handed over, which then never
+  is, and `noAnswer` when the file was already on its way.
+- **A sandboxed caller gets `refused`** until the way through the portal is ruled on. Nothing is read
+  or started for it: what it could read is its sandbox's, not the system's.
 - **`fileKind` is a MIME type, for code and never to show.** A few names match two kinds equally:
   then `apps` holds those that declare either, and `fileKind` is the first.
 - **On a Mac, in development,** there are no desktop entries: every file gives `noApp`.
 
 **Our own apps cannot be given a name that is not text today**: `onLaunch` gives paths as strings, so
 the app refuses (`NotText`) and Files gets `nameNotCarried`. An app started by its `Exec` line gets
-the exact bytes. Changing `onLaunch` is question 4.
+the exact bytes. Changing `onLaunch` is T663.
 
 ## Where the code lives
 
@@ -94,9 +104,11 @@ It runs in the calling app, with that app's permissions. No service, bus name or
 
 | Part | Where |
 | --- | --- |
-| Reading desktop entries and the default lists, the effective default, the `Exec` line made into arguments | `kit_core::apps`, new: plain functions over bytes, each file and folder read within a bound |
+| Reading desktop entries and the default lists, the `Exec` line made into arguments | `kit_core::entries`, new: plain functions over bytes, each file and folder read within a bound. This is the shared reader |
+| The effective default, the apps for a file, the results | `kit_core::apps`, new |
 | The file's kind | `kit_core::opens`, as today, taking a path's bytes too. Only the matching of a name to a kind reads it as text; the file is handed by its bytes |
 | `Open` on the bus, the check of who holds the app's name, starting its unit | `backend-rune/src/bus.rs`, where every use of the bus is, beside the forwarding of a second start, whose checks it shares |
+| Starting a program held until it has its scope | `backend-rune/src/start.rs`, new |
 | The calls for JavaScript | `node-host`, on threads of their own: never the interface thread or Node's pool. Reads stuck on a dead disk are counted and capped (`kit_core::stuck`) |
 | The package | `kit/packages/apps` |
 
@@ -135,17 +147,41 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
 - An app started by its `Exec` line goes on after the caller ends.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).
 
-## For the kit coordinator to decide
+## What the reader decides beyond the specification
 
-1. **In the calling app, or in the helper?** Lean: in the app, the reader shared through `kit_core`.
-2. **The package's name**, `@rouge-kit/apps`. Lean: yes.
-3. **Text files.** By the exact rule, an editor that declares only `text/plain` is not offered for
-   a `.py` or `.toml` file, though the app itself would accept it (opens.md). The image's own
-   database says they are text, and no installed app can change that database. Lean: build the exact
-   rule now; then let `text/plain` editors be offered for the image's text kinds, as a choice of its
-   own. The interface does not change.
-4. **Names that are not text, in our own apps.** Lean: a task of its own, for `onLaunch` to give
-   bytes when a name is not text. Until then such a picture does not open in Preview.
-5. **Outside readers.** The entries are files that any program of the person can write. Lean: the
-   condition set for app-names.md holds here, both readers before the merge, once for the shared
-   reader.
+- An entry with no place for a file in its `Exec` line, or one that needs a terminal, is not offered:
+  the file would be lost, and there is no terminal of ours to open.
+- A place for a file inside quotes makes the line unusable. It is there for a shell to read, and the
+  file's name would then be read as a command.
+- `type/*` in `MimeType=` counts for nothing. An app names its kinds.
+- `Hidden=true` removes an app from every folder after it, but never one that the image names.
+- `[Removed Associations]` and the lists under `/etc/xdg` are not read: only the person's list and the
+  image's are.
+
+## The chooser, and Files drawing it (step 2, not built)
+
+The owner's answer of 2026-12-23 (T651) is that Files draws the chooser, in its own process. What
+that changes here:
+
+- **`openFile` still can ask by itself**, but over the bus: the calling app sends the question to
+  Files and waits for the choice. That name is the one of the file dialogs and the portal's backend,
+  so this waits for its review. The person may take any time, so the 35 seconds do not hold while a
+  chooser is open.
+- **`needsChoice` stays in the type.** It is the answer when no chooser can be shown, and the one
+  Files itself uses: it draws the chooser in its own window, with no call to itself.
+- **What `needsChoice` holds is enough to draw it** but for one thing: the kind's name in words
+  ("PNG image"), for "Always open this kind with…". Step 2 adds it to the answer.
+- **Setting a new default stays reachable in Files when a valid one exists**: its Open With menu
+  opens the chooser itself, from `appsForFile`. Opening once with another app never changes the
+  default.
+
+## Decided
+
+By the kit coordinator, 2026-12-23:
+
+1. It runs in the calling app. The reader is `kit_core`'s, and the system helper uses the same one.
+2. The package is `@rouge-kit/apps`.
+3. The exact rule: an editor that declares only `text/plain` is not offered for a `.py` file. A wider
+   rule is a choice of its own, once an editor exists.
+4. Names that are not text, in our own apps: a task of its own (T663).
+5. Both outside readers read the shared reader before it merges.

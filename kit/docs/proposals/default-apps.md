@@ -269,12 +269,23 @@ which is why the list cannot simply name the whole database.
 
 The database puts 37 text kinds below programs: scripts, but also JSON, notebooks and glTF models,
 through JavaScript. Leaving them off has an effect of its own. For a kind that no app declares, GIO
-climbs to its parents, and some of these meet `application/x-executable` before `text/plain`: 13 at
-least, shell and Python scripts among them, and 36 at most, JSON with them. Which depends on the
-order in which the database keeps a kind's parents (computed, not tried). So with only an editor that
-declares `text/plain`, a Python script clicked in a sandboxed app gets the refusal. An app that
-declares the kind itself, or the person's own choice, comes first. When we ship a text editor, the
-list can name it for these 37, which the same rule computes.
+climbs to its parents in the order the database keeps them, and 36 of the 37 meet
+`application/x-executable` before `text/plain` (read in a container of the image, T576). So with an
+editor that declares only `text/plain`, a script or a JSON file clicked in a sandboxed app is refused.
+
+**The remedy: a MIME package of ours in the image** that names `text/plain` as a parent of those 37
+kinds, `/usr/share/mime/packages/com.rougeos.text.xml`.
+- The database tool keeps a kind's parents in the order it reads them, and reads the packages by
+  file name: ours comes before `freedesktop.org.xml`.
+- The rule that derives the list derives these kinds too: each kind left off it that has a listed kind
+  above it. The lint checks that GIO meets `text/plain` before any listed kind for each of them.
+- It takes nothing from the protection. Programs stay refused, a script opens as text in an editor,
+  and with no editor it is refused.
+- It is the base system's to build, once a trial with the real tools holds (the kit coordinator,
+  2026-12-23).
+
+A shorter list was weighed and set aside. Without `application/x-executable` on it, an installed app
+can take programs, and 7 of the 37 still reach no editor.
 
 ### What stays uncovered
 
@@ -289,7 +300,16 @@ app then gets that one file, inside its sandbox. It covers:
 A list cannot close these. The place that can is the install: Flatpak already strips `magic` from
 an app's MIME package and lowers its globs, and could drop there each `sub-class-of` and `alias`
 line about a kind the image already knows. That is a patch to carry, or a step of ours after an
-install: the base system's to weigh, not chosen here.
+install. It is later work, wanted first of all for the links: such an app receives whole addresses.
+
+**A known limit, accepted** (the kit and OS coordinators, 2026-12-23). One installed package that
+declares its own kind as an alias of a program and of pdf makes pdf stop opening from sandboxed apps,
+even with a pdf app installed (read by T576): the list's line for the program then holds for pdf too.
+- The app gets no file by it, and our own entry point is not affected.
+- The person's saved choice wins over it, and removing the app undoes it.
+- A shorter list does not help, since one listed kind is enough.
+- Settings' page of default apps shows such a kind as having no working app, so that the person can
+  repair it there (T645).
 
 ### A line proposed beside them: folders
 
@@ -299,6 +319,10 @@ is read first (by reading), and our entry point would ask, there being two. The 
 word is needed.
 
 ### To be read on the image
+
+All four are read (T576): the first two are above; an app that gives `https` a parent or an alias of its
+own is handed web addresses when no browser is installed; and with the line for folders, Files stays
+their default.
 
 - With the list in place and one entry that declares `text/plain`: what GIO answers for
   `application/json`, `text/x-python3` and `application/x-perl`.

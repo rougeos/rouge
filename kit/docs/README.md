@@ -37,7 +37,8 @@ A new document goes under the heading of its kind (records in `records/`, propos
 
 Package and crate references live beside their code: `packages/style/README.md` (styling and the
 class compiler), `packages/components/README.md` (the component library),
-`packages/icons/README.md` (the icon set), `crates/kit-macros/README.md` (`tiwi!`),
+`packages/icons/README.md` (the icon set), `packages/apps/README.md` (opening a file in another app),
+`crates/kit-macros/README.md` (`tiwi!`),
 `packages/style/vendor/README.md` (Tiwi, vendored), `patches/rune/README.md` (each patch we carry
 on the renderer, and how the fork is rebased).
 

@@ -29,6 +29,19 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Opening a file in another app: `@rouge-kit/apps`** (T625;
+  [packages/apps/README.md](../packages/apps/README.md)).
+  - `openFile(path)` opens it in the default app for its kind, `openFileWith(path, appId)` in a
+    chosen one, and `appsForFile(path)` gives the apps for the Open With menu.
+  - Each answers what became of the request by name, and never tries a second app. With several
+    apps and no default it answers `needsChoice` with the apps: there is no chooser yet.
+  - An answer can take about 35 seconds when a disk or an app does not answer: show that the app
+    waits. A `signal` gives the request up.
+  - An app is offered only for the kinds its entry declares by name: `image/*` counts for none.
+  - Our own apps cannot be given a name that is not text yet (T663): the answer is `nameNotCarried`.
+  - To use it: add `"@rouge-kit/apps": "*"` to the app's dependencies, run `npm install` at the
+    root, and build the native module again.
+
 - **Note. An open on a slow disk no longer holds the app's other launches** (T584, step 3;
   [proposals/opens.md](proposals/opens.md), "A running app"). An open whose paths are not read
   within 20 ms is answered later, when they are (within 10 s as before), and the app takes other
