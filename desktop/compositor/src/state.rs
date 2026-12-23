@@ -308,6 +308,17 @@ pub struct Comp {
     pub grips_show: bool,
     pub grip_tints: crate::grips_show::Tints,
     pub scroll_speed: crate::scroll::Speed,
+    /// What the protocol's steps left out of the last scroll sent (scroll.rs).
+    pub scroll_rest: crate::scroll::Rest,
+    /// The glide after a flick for apps of other toolkits, and whose it is
+    /// (glide.rs).
+    pub glides: crate::glide::Glides,
+    pub glide_of: crate::glide::GlideOf,
+    /// The screen's time of its last refresh, in microseconds, where it gives
+    /// one.
+    pub last_refresh_us: Option<u64>,
+    /// Which toolkit each client draws with (toolkit.rs).
+    pub toolkits: crate::toolkit::Reads,
     /// The touchpad hold in progress, as sent to clients (scroll.rs, T449).
     pub holds: crate::scroll::Holds,
     /// The touchpads' settings and the touchpads the input library has
@@ -436,6 +447,7 @@ impl Comp {
             clock,
             socket_name,
             dh,
+            toolkits: crate::toolkit::Reads::new(&handle),
             handle,
             loop_signal,
             // Room for nobody until main says the limit.
@@ -503,6 +515,10 @@ impl Comp {
             grips_show: false,
             grip_tints: Default::default(),
             scroll_speed: Default::default(),
+            scroll_rest: Default::default(),
+            glides: Default::default(),
+            glide_of: Default::default(),
+            last_refresh_us: None,
             holds: Default::default(),
             touchpads: crate::touchpad::Pads::new(crate::touchpad::Settings::DEFAULT),
             pings: Default::default(),
@@ -1254,6 +1270,8 @@ impl Comp {
         // its window and is remembered for its client: a kept key gives no
         // client a serial of input to present, nor a ping to time.
         if pressed && kept.is_none() {
+            // An app may read a scroll otherwise with it held (a zoom).
+            self.glide_end();
             if let Some(w) = focus.as_ref().and_then(|f| self.window_of(f)) {
                 self.ping_window(&w);
             }
@@ -1347,6 +1365,7 @@ impl Comp {
         // own handling starts then).
         let others_held = self.buttons_down.iter().any(|b| *b != button);
         if state == smithay::backend::input::ButtonState::Pressed {
+            self.glide_end();
             if !self.buttons_down.contains(&button) && self.buttons_down.len() < 32 {
                 self.buttons_down.push(button);
             }
@@ -1618,6 +1637,7 @@ impl Comp {
     /// The pointer moved to `pos`.
     pub fn pointer_to(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
         let under = self.surface_under(pos);
+        self.glide_over(under.as_ref().map(|u| &u.0));
         let pointer = self.seat.get_pointer().unwrap();
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
@@ -1792,6 +1812,11 @@ pub struct ClientState {
     /// The process or the app it is of, for a connection taken from a
     /// socket (clients.rs).
     pub peer: Option<Arc<crate::clients::Peer>>,
+    /// The process that connected, as it is known here; also of an app in a
+    /// sandbox. For reading its toolkit only (toolkit.rs): it may be gone,
+    /// and its number another's.
+    pub pid: Option<libc::pid_t>,
+    pub toolkit: std::sync::Mutex<crate::toolkit::Known>,
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
     pub app: Option<Arc<crate::sandbox::App>>,
     /// Set when the client is disconnected, before its objects are
@@ -2115,6 +2140,7 @@ impl Comp {
         let pointer = self.seat.get_pointer().unwrap();
         let pos = pointer.current_location();
         let under = self.surface_under(pos);
+        self.glide_over(under.as_ref().map(|u| &u.0));
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         let time = smithay::backend::input::InputTime::now();
         pointer.motion(self, under, &smithay::input::pointer::MotionEvent { location: pos, serial, time });
@@ -2177,13 +2203,14 @@ impl Comp {
     }
 }
 
-fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
+pub fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
     if let Some(window) = state.window_for_surface(surface) {
         let toplevel = window.toplevel().unwrap();
         let sent = with_states(surface, |states| {
             states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
-        if !sent {
+        // (With its client's toolkit known, toolkit.rs.)
+        if !sent && state.toolkit_first(surface) {
             let bounds = state.first_bounds(toplevel);
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
             toplevel.send_configure();

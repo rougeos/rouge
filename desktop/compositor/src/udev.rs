@@ -550,8 +550,6 @@ impl Udev {
 
 impl Comp {
     pub fn render_udev(&mut self) {
-        let pointer = self.scene_pointer();
-        let input = scene_input!(self, pointer);
         let Backend::Udev(u) = &mut self.backend else { return };
         if !u.active {
             // The session's return draws it.
@@ -564,6 +562,10 @@ impl Comp {
             return;
         }
         self.dirty = false;
+        self.glide_frame();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        let Backend::Udev(u) = &mut self.backend else { return };
         let t = Instant::now();
         let (mut failed, mut spared) = (None, None);
         let result = match (&mut u.renderer, &mut u.screen) {
@@ -669,7 +671,6 @@ impl Comp {
     fn on_vblank(&mut self, meta: &mut Option<DrmEventMetadata>) {
         let frame = self.frame_duration();
         let now = self.clock.now();
-        let Backend::Udev(u) = &mut self.backend else { return };
         let (time, flags) = match meta.as_ref().map(|m| m.time) {
             Some(DrmEventTime::Monotonic(tp)) if !tp.is_zero() => (
                 tp.into(),
@@ -679,7 +680,9 @@ impl Comp {
             ),
             _ => (now, wp_presentation_feedback::Kind::Vsync),
         };
+        self.last_refresh_us = flags.contains(wp_presentation_feedback::Kind::HwClock).then(|| std::time::Duration::from(time).as_micros() as u64);
         let seq = meta.as_ref().map(|m| m.sequence).unwrap_or(0) as u64;
+        let Backend::Udev(u) = &mut self.backend else { return };
         match on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}"))) {
             Ok(Some(Some(mut fb))) => fb.presented(time, Refresh::fixed(frame), seq, flags),
             Ok(_) => {}
@@ -862,6 +865,9 @@ impl Comp {
                 }
             }
             InputEvent::PointerMotion { event } => {
+                if crate::touchpad::is_touchpad(&event.device()) {
+                    self.glide_pointed();
+                }
                 let out = self.output_rect();
                 let pointer = self.seat.get_pointer().unwrap();
                 let mut pos = pointer.current_location() + event.delta();

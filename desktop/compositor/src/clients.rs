@@ -391,10 +391,11 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
             Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::Interrupted) => continue,
             Err(e) => return Err(e),
         };
+        let pid = pid_of(&stream);
         let key = match app {
             Some(app) => Key::of_app(app),
-            None => match pid_of(&stream) {
-                Ok(pid) => state.peers.process(pid),
+            None => match &pid {
+                Ok(pid) => state.peers.process(*pid),
                 Err(e) => {
                     tracing::warn!("client: whose it is cannot be read ({e}): closed");
                     continue;
@@ -402,7 +403,8 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
             },
         };
         let Some(peer) = state.peers.one_more(key) else { continue };
-        let data = ClientState { peer: Some(peer), app: app.cloned(), ..ClientState::default() };
+        let pid = pid.ok().filter(|p| *p > 0);
+        let data = ClientState { peer: Some(peer), pid, app: app.cloned(), ..ClientState::default() };
         if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {
             tracing::warn!("client: {e}");
         }

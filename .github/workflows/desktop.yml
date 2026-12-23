@@ -13,7 +13,7 @@
 # (desktop/touchpad/: unit tests, clippy) and replays its synthetic trace into the headless
 # compositor (the check's step `touchpad_replay`, run by name), so the four parts keep their time.
 # It needs the compositor and the probe too, so it builds both; it saves nothing to the cache
-# either. A branch that changes only desktop/touchpad/ runs it alone.
+# either. A branch that changes only desktop/touchpad/ (but its glide/) runs it alone.
 #
 # Named `desktop`, never `base`: the OS tools look for "the latest base run" by name.
 name: desktop
@@ -24,7 +24,8 @@ on:
     paths:
       - desktop/compositor/**
       - '!desktop/compositor/**/*.md'
-      # The touchpad library and its tools (T478): the touchpad job only.
+      # The touchpad library and its tools (T478): the touchpad job only, but for its glide/,
+      # which is part of the compositor (T755).
       - desktop/touchpad/**
       - '!desktop/touchpad/**/*.md'
       # The cursor theme and what it is made from (T106, D218).
@@ -77,6 +78,7 @@ jobs:
         ours() { # on.push.paths above, in the same order: a later line wins over an earlier one
           case "$1" in
             desktop/compositor/*.md|desktop/touchpad/*.md) return 1 ;;
+            desktop/touchpad/glide/*) return 0 ;; # the compositor is built with it (T755)
             desktop/touchpad/*) return 2 ;;
             desktop/compositor/*|desktop/cursor-theme/*|kit/design/cursors/ours/*|kit/packages/components/src/window-context.ts|kit/packages/components/src/scale.ts|.github/workflows/desktop.yml) return 0 ;;
           esac

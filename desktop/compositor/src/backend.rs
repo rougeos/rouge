@@ -329,6 +329,7 @@ impl Comp {
             return;
         }
         self.dirty = false;
+        self.glide_frame();
         let t = Instant::now();
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);

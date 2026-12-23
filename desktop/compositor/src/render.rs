@@ -1982,6 +1982,7 @@ impl Comp {
     /// one frame, so a client that commits without damage cannot make us
     /// spin.
     pub fn after_frame(&mut self, drawn: bool) {
+        self.glide_next(drawn);
         self.render_failures = 0;
         self.frames_shown();
         self.last_empty_pass = (!drawn).then(Instant::now);
