@@ -1,7 +1,7 @@
-// Where scales C (4, 8, 16, 24, 32) and D (4, 8, 12, 16, 24, 32) bend, for the spacing comparison (T454): the places
+// Where scale D (4, 8, 12, 16, 24, 32) bends, for the spacing comparison (T454): the places
 // inside the controls that no set moves (the control scale's 6 and 10 pt, scale.ts; the
 // segmented control's 2 pt track, segmentedControl.tsx), drawn as they are today and as they
-// would be if C or D held there too, rounded down and rounded up. Copies of the controls' look: the
+// would be if D held there too, rounded down and rounded up. Copies of the controls' look: the
 // library's controls take their metrics from SCALE and do not change here.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -132,9 +132,9 @@ const SelectedSegment = tiwi(Segment)`
 export const SpacingBends: FC = () => {
   return (
     <Panel>
-      <Title><Tr>Where C and D bend: inside the controls</Tr></Title>
+      <Title><Tr>Where D bends: inside the controls</Tr></Title>
       <Note>
-        <Tr>C and D have no 2, 6 or 10. Every set above keeps the controls' own spacing (the control scale, settled in T035), so under C or D the controls are an exception. If the scale held there too, the controls would change as below; each row is one choice for all three sizes.</Tr>
+        <Tr>D has no 2, 6 or 10. Every set above keeps the controls' own spacing (the control scale, settled in T035), so under D the controls are an exception. If D held there too, the controls would change as below; each row is one choice for all three sizes.</Tr>
       </Note>
       {VARIANTS.map(v => (
         <Line key={v.key}>

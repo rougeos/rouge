@@ -25,7 +25,8 @@ place right now."
   say which step each kind of place takes. Two alternatives with fewer steps, B and C, are shown
   in the same entry.
 - **Scale D, the owner's ask (2026-12-23):** C with 12, so 4, 8, 12, 16, 24, 32. It holds every
-  layout place within 4 pt of today but a page's edge. It cannot hold the controls' own 6 and
+  layout place within 4 pt of today but two: a page's edge (up to −16) and the space between
+  sections (+8, as in A and B). It cannot hold the controls' own 6 and
   10 pt or the menu's 9 and 10. Section 4a says where it bends, screen by screen.
 - **Enforced** by a check that refuses a spacing value outside the scale. Each deliberate value
   is a named token with a comment and a task, so it cannot grow.
@@ -134,18 +135,19 @@ comes to this, at least early on. Could you try expanding C with 12?"
 D is 4, 8, 12, 16, 24, 32: six steps where A has ten. It keeps 12, the most common panel and field
 value, which C lost. Against A it has no 2, 6, 10 or 20.
 
-Counted again on the tree merged with `main` on 2026-12-23: 440 uses, the same 24 values. D holds
-322 of the 432 uses of 32 pt or less (75%). Of the 110 it does not hold, 84 are A's four extra
-steps:
+Counted again on the tree merged with `main` on 2026-12-23, without this comparison's own copies:
+482 uses, 23 values (the count of 2026-12-22, in sections 1 and 4, had 440 above zero, and 24). D
+holds 352 of the 474 uses of 32 pt or less (74%); A holds 447 (94%), B 416 (88%), C 257 (54%). Of
+the 122 that D does not hold, 95 are A's four extra steps:
 
 | Step D lacks | Uses | Where | Under D |
 | --- | --- | --- | --- |
-| 2 | 17 | the segmented control's track; a shortcut's strokes; the toolbar subtitle's −2; the Tasks app's optical 2 pt nudges; the prototypes' tight clusters | 4, or 0, or an exception |
-| 6 | 41 | a row's text from its selection (list, Tasks list); the text area's inset; a sidebar badge; the code view's header; most of the prototypes' docks, cards and clusters | 4 or 8 |
-| 10 | 24 | every row's inset from its list's edge (list, sidebar, table); the menu row's sides; the toolbar's items; the launcher's and Messages' rows | 8 or 12 |
-| 20 | 2 | the Tasks details pane's top; the markdown list's indent | 16 or 24 |
+| 2 | 19 | the segmented control's track; a shortcut's strokes; the toolbar subtitle's −2; the Tasks app's optical 2 pt nudges; the prototypes' tight clusters | 4, or 0, or an exception |
+| 6 | 45 | a row's text from its selection (list, Tasks list); the text area's inset; a sidebar badge; the code view's header; most of the prototypes' docks, cards and clusters | 4 or 8 |
+| 10 | 27 | every row's inset from its list's edge (list, sidebar, table); the menu row's sides; the toolbar's items; the launcher's and Messages' rows | 8 or 12 |
+| 20 | 4 | the top of the Tasks app's details and report panes; the markdown list's indent; a prototype's layout | 16 or 24 |
 
-Not counted in those 440 uses, because they are numbers in `scale.ts` and not classes: every
+Not counted in those 482 uses, because they are numbers in `scale.ts` and not classes: every
 control's side inset, 6, 8 and 10 by size, and its icon to its label, 4, 6 and 6. The owner settled
 that scale in T035. D holds the 8 and the 4. The 6s and the 10 are an exception to D, or the
 controls change.
@@ -156,11 +158,11 @@ What moves on each of the five screens under D, and where it bends. The entry dr
 
 | Screen | Under D | The largest move |
 | --- | --- | --- |
-| A window | Toolbar items 10 to 8 apart. Sidebar: rows 8 in with 8 inside; the icon stays at 16, the label moves 38 to 40, because no 6 pt step is left for the icon's gap. Table: text 18 to 16 from the card; icon to name 4 to 8. | +4, the table's icon to its name |
-| A settings page | Page edge 24, 20, 32 to 16, because D has no 20. Sections 16 to 24 apart; label to value 12 to 8; title to rows 6 to 8. | −16, the page's bottom; −8 its sides |
+| A window | Toolbar items 10 to 8 apart. Sidebar: rows 8 in with 8 inside, so the selection is 2 pt wider on each side; the icon stays at 16, the label moves 38 to 40, because no 6 pt step is left for the icon's gap. Table: text 18 to 16 from the card; icon to name 4 to 8. | +4, the table's icon to its name |
+| A settings page | Page edge 24, 20, 32 to 16, because D has no 20. Sections 16 to 24 apart; label to value 12 to 8; title to rows 6 to 8. | −16, the page's bottom; −8 its sides; +8 between sections |
 | A form in a dialog | Top 14 to 16; sides and bottom stay 16; body 8 to 12. | +4 |
 | A menu | Forced: sides 10 to 8, icon to label 9 to 8, separator and group label 14 to 12 from the edge. These are the values the owner settled in T337. | −2 |
-| A list | Rows 10 to 8 in, content 6 to 8 inside: the text stays at 16. Ends 3 to 4. | ±2, the same pixels |
+| A list | Rows 10 to 8 in, content 6 to 8 inside: the picture and the text stay where they are, and the selection is 2 pt wider on each side. Ends 3 to 4. | 2, the selection's edge |
 | Inside the controls | Kept as today in every set of the entry: sides 6, 8, 10; icon to label 4, 6, 6; the segmented track 2. If D held there, it would be 4, 8, 8 and 4, 4, 4 with track 0 (rounded down), or 8, 8, 12 and 4, 8, 8 with track 4 (rounded up). The entry draws all three rows. | ±2 a control's side, ±2 its icon; the track 2 to 0 or 4 |
 
 ### Where D truly bends
@@ -178,7 +180,8 @@ What moves on each of the five screens under D, and where it bends. The entry dr
 - **Pages and dialogs.** Without 20, the edge is 16, as dialogs are today, or 24. The entry uses 16.
   macOS's documented default is 20 (section 9).
 - **A row's inset.** macOS's measured 10 pt sidebar inset becomes 8, with the row's content 8
-  inside instead of 6. The text lands where it does today, so this one does not show.
+  inside instead of 6. The icon or picture stays where it is; what shows is the selection, 2 pt
+  wider on each side.
 
 Nothing was added back to D. The places above are where it would need a step it does not have.
 
@@ -336,13 +339,13 @@ spacing changed:
 - a menu, a copy of the library's;
 - a list of two lines with pictures, under a header.
 
-Under each screen, a line says what moves on it against today, in points. Under C and D, a panel
-beside the list draws what they cannot hold inside the controls: buttons of the three sizes and a
+Under each screen, a line says what moves on it against today, in points. Under D, a panel
+beside the list draws what it cannot hold inside the controls: buttons of the three sizes and a
 segmented control, as today, rounded down onto D and rounded up onto D.
 
 Each set also has a hidden entry in Lab/Spacing, for pictures.
 
-**What is not shown:** controls' insides, except in the panel of C and D (the screens' controls are
+**What is not shown:** controls' insides, except in D's panel (the screens' controls are
 the library's and do not change); the
 popover, the code view, the empty state and the key caps; the prototypes' own screens; the frame's
 title bar without a toolbar. Today's copies were compared by eye with the library's own menu and
@@ -365,8 +368,8 @@ an entry in `changes.md`.
 
 ### After D (2026-12-23)
 
-1. **The scale:** D, or A? Under D the layout places hold within 4 pt of today, except pages, which
-   go to 16.
+1. **The scale:** D, or A? Under D the layout places hold within 4 pt of today, except a page's
+   edge, which goes to 16, and the space between sections, 16 to 24 (24 in A too).
 2. **The controls under D:** keep the control scale (6, 8, 10; icon 4, 6, 6; track 2) as the one
    exception, in `scale.ts`, or move the controls onto D, rounded down or rounded up? My pick: keep
    it. It was settled in T035, and every control would change.

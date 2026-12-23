@@ -104,7 +104,7 @@ export const SpacingSettings: FC = () => {
   const section = { gap: s.titleToRows };
   const body = { gap: s.fieldGap };
   return (
-    <WindowFrame title={t`Settings`} width={560} height={430}>
+    <WindowFrame title={t`Settings`} width={560} height={410}>
       <Page style={{ pl: s.pageX, pr: s.pageX, pt: s.pageTop, pb: s.pageBottom, gap: s.sectionGap }}>
         <Section style={section}>
           <SectionTitle><Tr>General</Tr></SectionTitle>

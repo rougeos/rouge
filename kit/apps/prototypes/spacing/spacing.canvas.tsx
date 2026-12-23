@@ -8,7 +8,7 @@ import { SpacingPage } from "./spacingPage.tsx";
 // Constants.
 //
 
-const OPTIONS = { group: "Foundations/Spacing", size: [1900, 1080] as [number, number], background: "sunken" as const, padding: 24 };
+const OPTIONS = { group: "Foundations/Spacing", size: [1900, 1096] as [number, number], background: "sunken" as const, padding: 24 };
 const LAB = { ...OPTIONS, group: "Lab/Spacing", hidden: true };
 
 //

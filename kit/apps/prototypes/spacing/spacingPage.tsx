@@ -1,8 +1,8 @@
 // The spacing comparison's page (T454; kit/docs/proposals/spacing.md): a switch between today's
 // spacing and the four proposed scales, and five screens drawn with the set chosen (a window
 // with its toolbar, sidebar and table; a form in a dialog; a menu; a list; a settings page), each
-// with what moves on it against today. Under C and D, which have no 2, 6 or 10, the controls'
-// own spacing that they cannot hold is drawn below. Nothing in the library changes with the
+// with what moves on it against today. Under D, which has no 2, 6 or 10, the controls' own
+// spacing that it cannot hold is drawn beside the list. Nothing in the library changes with the
 // switch: the screens are this folder's copies.
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
@@ -49,7 +49,7 @@ const SwitchLabel = tiwi.text`
 `;
 
 const Summary = tiwi.text`
-  w-[1100px]
+  w-[1800px]
   text-xs
   text-secondary
   whitespace-normal
@@ -123,7 +123,7 @@ export const SpacingPage: FC<SpacingPageProps> = props => {
             <SpacingList />
             {moves("list", 360)}
           </Screen>
-          {set.name === "c" || set.name === "d" ? <SpacingBends /> : undefined}
+          {set.name === "d" ? <SpacingBends /> : undefined}
         </Screens>
       </Layout>
     </SpacingContext.Provider>

@@ -224,7 +224,7 @@ export const SpacingWindow: FC = () => {
     </SidebarRow>
   );
   return (
-    <WindowFrame title={t`Documents`} layout="unified" width={780} height={430} toolbar={
+    <WindowFrame title={t`Documents`} layout="unified" width={780} height={410} toolbar={
       <Toolbar label={t`Documents`}>
         <ToolbarRow style={{ gap: s.toolbarGap }}>
           <ToolbarGroup label={t`Navigation`}>
