@@ -117,7 +117,13 @@ Next to it, since they change the same patch of Flatpak and its tests, in this o
 
 The Mac variant's Touch ID service is on `main` since 2026-12-23 (T477): only root can reach it, and nothing uses it yet. What a matching finger may unlock is the owner's decision and has not been asked.
 
-The first run of a new computer, before anybody has an account (T863), waits for the owner's answer on where setup ends and the signed-in desktop begins (T864). Today the image has none of it: accounts are made by a command, and a language, keyboard or time zone that is set is forgotten at the next start. Its design is written meanwhile, so that it holds for either answer.
+The first run of a new computer, before anybody has an account (T863). Today the image has none of it: accounts are made by a command, and a language, keyboard or time zone that is set is forgotten at the next start. The design is accepted since 2026-12-23. Its first stage is in work: systemd's own services keep the computer's answers in the machine's encrypted area, and we write no store of our own. Two answers of the owner's are open and hold up neither this stage nor the next two: whether the computer itself remembers language, keyboard and time zone, and where setup ends and the signed-in desktop begins (T864).
+
+The way out of a session (T878, since 2026-12-23): one call with which the desktop signs a person out, restarts or shuts down. Today only root can, so a menu with Sign Out in it has nothing to call. The design is accepted: a small service without privilege that checks who asks and what must finish first. It is built right after T863's first stage, by the same agent. What a restart does with a second person signed in is the owner's answer to come.
+
+The desktop's portal service in the image (T341, with the fonts of T381; branch `base/portal-service`, since 2026-12-23): how an app that is not ours learns light or dark, the accent, the font. The program is the desktop's (T340) and is read by both outside harnesses first. The image gives it its unit, its folder and the tests with a sandboxed app. The file dialogs come later through the same service (T692).
+
+A stalled download no longer costs a run (T877, since 2026-12-23): on that day one stopped download cost a run on `main` its result after 100 minutes. It goes beside the bricks, because every landing waits on these downloads.
 
 Task Manager ships with the desktop, in the image (the owner, T787, 2026-12-23). It needs no service: it reads its own account's running apps from the kernel's groups. It goes in with the desktop's pin that first has the app (T853).
 

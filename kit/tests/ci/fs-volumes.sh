@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# The lasting identity of items (`identify_entries`, crates/core/src/fs/identity.rs) on volumes of
+# their own, which a test cannot mount: what a volume mounted again answers for the same items, and
+# for one made again under its name; then the checks of every file operation (crates/core/src/fs*) on
+# btrfs and ext4. On GitHub's runner, after the unit suite, whose test program and example it runs in
+# the suite's container; the volumes are images mounted by the runner.
+#
+#   kit/tests/ci/fs-volumes.sh      # needs sudo, docker and the box started (box.sh)
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/../../.." && pwd)
+image=$(docker inspect -f '{{.Image}}' kit-box)
+dir=$(mktemp -d); t0=$SECONDS; failed=0
+unmount() { mountpoint -q "$dir/$1" && sudo umount "$dir/$1"; }
+trap 'for v in btrfs ext4 exfat vfat; do unmount $v || true; done; rm -rf "$dir"' EXIT
+
+check() { # check NAME yes|no SEEN
+  if [ "$2" = yes ]; then echo "PASS fs-volumes.$1: $3"; else echo "FAIL fs-volumes.$1: $3"; failed=$((failed + 1)); fi
+}
+identified() { grep -cE ': [0-9a-f]{36,}$' <<<"$1" || true; } # of ANSWER: how many have an identity
+same() { if [ "$1" = "$2" ]; then echo yes; else echo no; fi; }
+differ() { if [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ]; then echo yes; else echo no; fi; }
+# A container for each look: one started earlier does not see a volume mounted since.
+inside() { docker run --rm --network none -u "$(id -u):$(id -g)" -v "$repo:/src" -v "$dir:/v" -w /v "$image" "$@"; }
+identify() { inside /src/kit/target/debug/examples/identify "$@"; }
+of() { sed -n "s/^$2: \([0-9a-f]\{36,\}\)$/\1/p" <<<"$1"; } # of ANSWER NAME: its identity, if it has one
+mount_() { sudo mount -o loop "$dir/$1.img" "$dir/$1" ${2:+-o "$2"}; }
+
+missing=()
+command -v mkfs.btrfs >/dev/null || missing+=(btrfs-progs)
+command -v mkfs.exfat >/dev/null || missing+=(exfatprogs)
+command -v mkfs.vfat >/dev/null || missing+=(dosfstools)
+[ ${#missing[@]} = 0 ] || sudo apt-get install -y -q --no-install-recommends "${missing[@]}" >/dev/null
+
+for fs in btrfs ext4; do
+  mkdir "$dir/$fs"; truncate -s 256M "$dir/$fs.img"; "mkfs.$fs" -q "$dir/$fs.img"
+  mount_ "$fs"; sudo chown "$(id -u):$(id -g)" "$dir/$fs"
+  echo one >"$dir/$fs/a"; mkdir "$dir/$fs/folder"; echo one >"$dir/$fs/last"
+  first=$(identify "$fs" a folder last)
+  check "$fs.identified" "$(same "$(identified "$first")" 4)" "$(tr '\n' ' ' <<<"$first")"
+  unmount "$fs"; mount_ "$fs"
+  again=$(identify "$fs" a folder last)
+  check "$fs.mounted-again.the-same" "$(same "4 $first" "$(identified "$again") $again")" "$(tr '\n' ' ' <<<"$again")"
+  # The last one made, gone, and the volume mounted again: btrfs then gives its number again.
+  number=$(stat -c %i "$dir/$fs/last"); rm "$dir/$fs/last"
+  unmount "$fs"; mount_ "$fs"
+  echo one >"$dir/$fs/last"
+  other=$(identify "$fs" last)
+  check "$fs.made-again.another" "$(differ "$(of "$first" last)" "$(of "$other" last)")" "number $number, then $(stat -c %i "$dir/$fs/last"); $(tail -1 <<<"$other")"
+done
+sudo btrfs subvolume snapshot "$dir/btrfs" "$dir/btrfs/snapshot" >/dev/null
+here=$(identify btrfs a) restored=$(identify btrfs/snapshot a)
+check btrfs.snapshot.another "$(differ "$(of "$here" a)" "$(of "$restored" a)")" "$(tr '\n' ' ' <<<"$here $restored")"
+
+# Sticks: their file systems make an item's number up at each mount.
+for fs in exfat vfat; do
+  mkdir "$dir/$fs"; truncate -s 64M "$dir/$fs.img"; "mkfs.$fs" "$dir/$fs.img" >/dev/null
+  if ! why=$(mount_ "$fs" "uid=$(id -u)" 2>&1); then
+    echo "UNJUDGED fs-volumes.$fs.unavailable: this runner does not mount it: $why"; continue
+  fi
+  echo one >"$dir/$fs/a"
+  answer=$(identify "$fs" a)
+  check "$fs.unavailable" "$(same "$(grep -c 'cannot prove which item it is$' <<<"$answer")" 2)" "$(tr '\n' ' ' <<<"$answer")"
+done
+
+# Every file operation's own checks, with btrfs (a person's home) and then ext4 as the temporary
+# folder they work in.
+for fs in btrfs ext4; do
+  out=$(inside env TMPDIR="/v/$fs" KIT_FS_VOLUMES="/v/$fs" bash -c '
+    for f in $(ls -t /src/kit/target/debug/deps/kit_core-* | grep -v "\.d$"); do
+      if [ -x "$f" ] && "$f" --list 2>/dev/null | grep -q "^fs::identity::"; then exec "$f" fs:: --nocapture; fi
+    done; echo "no test program of kit-core"; exit 1' 2>&1) && ok=yes || ok=no
+  grep -E "^/v/.*(numbers|names in|identities)|skipped" <<<"$out" || true
+  [ $ok = yes ] || echo "$out" | tail -60
+  check "$fs.all-checks" "$ok" "$(grep -E '^test result' <<<"$out" || echo 'no result')"
+done
+echo "fs-volumes.sh: $((SECONDS - t0)) s, $failed failed"
+exit "$failed"

@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t496
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:44Z
+updated: 2026-12-23T14:58Z
 blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
 waiting: the owner
 parent: T118
@@ -66,3 +66,6 @@ Start with durable notes in one local library. Preserve library identity so a se
 - 2026-12-23T14:44Z preview: canvas kit/t496-app: Apps/Notes/Local library; Apps/Notes/Long note; Apps/Notes/Unsaved changes at minimum size
 - 2026-12-23T14:44Z Reviewed the long note and regular draft at 860 × 550 and the compact failure at 600 × 390. The warning and Retry fit on one line. Posted the second iteration at 8874f63db. Keyboard behavior and a live retry are still to check.
 - 2026-12-23T14:44Z blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
+- 2026-12-23T14:53Z Reviewed the proposed DocumentTitle and DocumentText in T791. Keep the two fields under a single Page keyed by library and note. Test the save warning below the editable page in a narrow window. Focus the title only on creation. Arrow navigation in the list must keep its focus.
+- 2026-12-23T14:58Z T791 has a TypeScript candidate at 2a5cbb519. Trying it in isolation with the current Notes samples. Leave iteration 2 unchanged while the Kit design and live input checks are pending.
+- 2026-12-23T14:58Z Trying T791 at 2a5cbb519 under build on a copy of Notes 8874f63db. Keep the registered preview unchanged. Compare the blank writing area, long notes, empty library and save warning at both sizes and in both themes. No input or persistence checks during this round.
