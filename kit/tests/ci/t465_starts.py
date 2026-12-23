@@ -2,6 +2,8 @@
 several, the shaders kept from an earlier start removed (`cold`) or not (`kept`).
 
     python3 t465_starts.py TURNS NAME=MODULE[,VARIABLE=VALUE...] ... -- BUNDLE ...
+    python3 t465_starts.py passes PROGRAM            # what each built-in pass takes, with and without libraries
+    python3 t465_starts.py snapshots TURNS NAME=MODULE ...   # a canvas snapshot of one entry, whole
 
 A cold start removes the renderer's own cache (its home folder is one of ours), the system's kept
 shaders and the system's shader compiler, so it is run on a hosted runner only."""
@@ -83,14 +85,49 @@ def main():
             v = [r[what] for r in runs if what in r]
             if v:
                 print(f"MEASURE {b} {name} {state} {what}: median {statistics.median(v):.0f} ms of {len(v)} ({' '.join(f'{x:.0f}' for x in v)})", flush=True)
-    # What each compiles as it starts: the renderer writes the pipelines its libraries lack.
-    for name, path, extra in modules:
-        for bundle in bundles:
-            got = os.path.join(WORK, f"missed-{name}-{os.path.basename(bundle)}"); shutil.rmtree(got, ignore_errors=True); os.makedirs(got)
-            start(path, dict(extra, RUNE_METAL_CAPTURE=got), bundle)
-            files = os.listdir(got)
-            print(f"MISSED {os.path.basename(bundle)} {name}: {sum(f.endswith('.row') for f in files)} functions of {sum(f.endswith('.source') for f in files)} shaders: "
-                  + " ".join(sorted(f[:-7] for f in files if f.endswith(".source"))), flush=True)
 
 
-main()
+def passes(program):
+    """Each pass's time, with nothing kept: compiled from its text (`none`), or from the libraries."""
+    times = {}
+    for turn in range(5):
+        for name in ("none", "libraries") if turn % 2 == 0 else ("libraries", "none"):
+            remove()
+            env = dict(os.environ, HOME=HOME, RUNE_GPU_BACKEND="metal", **({"RUNE_DISABLE_METALLIB": "1"} if name == "none" else {}))
+            out = subprocess.run([program, "pipelines"], env=env, capture_output=True, text=True, timeout=120)
+            if out.returncode:
+                sys.exit(f"{program}: {out.stderr[-1500:]}")
+            for what, t in re.findall(r"^(\w+): ([\d.]+) ms$", out.stdout, re.M):
+                times.setdefault(what, {}).setdefault(name, []).append(float(t))
+    for what, by in times.items():
+        print(f"PASS-TIME {what}: " + ", ".join(f"{n} {statistics.median(v):.1f} ms ({' '.join(f'{x:.0f}' for x in v)})" for n, v in sorted(by.items())), flush=True)
+
+
+def snapshots(turns, modules):
+    """The measurement of 2026-12-22 (T347): from the command's start to its end, with a new home
+    folder (`home`), the same with the system's shaders removed too (`all`), and again (`kept`)."""
+    times = {}
+    for turn in range(turns):
+        for name, module in modules if turn % 2 == 0 else modules[::-1]:
+            for state in ("home", "all"):
+                if state == "all":
+                    remove()
+                home = os.path.join(WORK, f"home-{name}-{turn}-{state}"); os.makedirs(home)
+                for s in (state, "kept"):
+                    at = time.time()
+                    out = subprocess.run(["node", os.path.join(KIT, "packages", "canvas", "node", "cli.mjs"), "snapshot", os.path.join(KIT, "apps", "canvas", "entries"),
+                                          "--only", "Pill ends", "--scale", "2", "--out", os.path.join(WORK, "pictures")], cwd=KIT, capture_output=True, text=True, timeout=120,
+                                         env=dict(os.environ, HOME=home, KIT_ADDON=module, XDG_STATE_HOME=os.path.join(WORK, "state"), KIT_CANVAS_RUN=os.path.join(WORK, "run")))
+                    times.setdefault((name, s), []).append(time.time() - at)
+                    if turn == 0 or out.returncode:
+                        print(f"  {name} {s}: exit {out.returncode}: " + " | ".join(out.stderr.strip().splitlines()[-4:])[:700], flush=True)
+    for (name, s), v in times.items():
+        print(f"MEASURE snapshot {name} {s}: median {statistics.median(v):.2f} s of {len(v)} ({' '.join(f'{x:.2f}' for x in v)})", flush=True)
+
+
+if sys.argv[1] == "passes":
+    passes(os.path.abspath(sys.argv[2]))
+elif sys.argv[1] == "snapshots":
+    snapshots(int(sys.argv[2]), [tuple(a.split("=", 1)) for a in sys.argv[3:]])
+else:
+    main()

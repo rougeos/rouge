@@ -25,6 +25,8 @@ parts() {
   git -C "$work/rune" add -A crates
   git -C "$work/rune" diff --cached --stat | cat
   git -C "$work/rune" diff --cached --binary >"$work/metal-libraries.patch"; ls -l "$work/metal-libraries.patch"
+  (cd "$work/rune" && find crates -name '*.metallib' | sort | xargs shasum -a 256)
+  part passes 300 python3 kit/tests/ci/t465_starts.py passes "$work/rune/target/debug/examples/kit_metal_libraries"
   rm -rf "${work:?}/rune/target"
 
   # The module with them.
@@ -32,4 +34,5 @@ parts() {
   for c in rune-gpu rune-render-core rune-media-surface; do (cd kit && cargo clean --release -p "$c"); done
   part module.fresh 2700 env CARGO_BUILD_JOBS=3 KIT_ADDON="$f" kit/crates/node-host/build-addon.sh
   part starts.both 1500 python3 kit/tests/ci/t465_starts.py 7 "stale=$s,$gpu" "fresh=$f,$gpu" -- "$checks/firstContent.mjs" "$checks/main.mjs" kit/apps/demo/dist/app.mjs
+  part snapshots 900 python3 kit/tests/ci/t465_starts.py snapshots 4 "stale=$s" "fresh=$f"
 }

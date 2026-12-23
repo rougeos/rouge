@@ -72,6 +72,12 @@ def make(root):
             stop(f"{SCRIPT} no longer runs --test {test} once: read it and change this script")
     if "cargo test" in script:
         stop(f"{SCRIPT} has a test run this script does not know: read it and change this script")
+    # Afterwards, with the new libraries: every pipeline once more, and none may be compiled.
+    script += f"""
+RUNE_GPU_BACKEND=metal {run} pipelines >"$cap/after.txt"
+cat "$cap/after.txt"
+grep -qx 'compiled at run time: Some(0)' "$cap/after.txt" || {{ echo "error: the new libraries lack some pipelines" >&2; exit 1; }}
+"""
     ours = {f"{EXAMPLES}/kit_metal_libraries.rs": (HERE / "metal_libraries.rs").read_text(),
             f"{EXAMPLES}/kit_metal_inventory.rs": shader_list(root),
             "scripts/kit-metal-libraries.sh": script}
