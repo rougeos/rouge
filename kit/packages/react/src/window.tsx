@@ -9,7 +9,7 @@
 // window's close ends the process as before (`onClosing`, reason `closed`).
 import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import {
-  claimWindow, loadWindow, releaseWindow, setWindowControls, showWindow, sizeWindow, type WindowClaim,
+  claimWindow, limitWindow, loadWindow, releaseWindow, setWindowControls, showWindow, sizeWindow, type WindowClaim,
 } from "./reconciler.ts";
 
 //
@@ -24,6 +24,13 @@ export interface ContentSize {
   /** Whether a size too big for the screen is made smaller in proportion, as a picture is;
    *  otherwise each side is cut on its own, as a text document wants. Default false. */
   readonly isProportional?: boolean;
+}
+
+/** The size of a window, in points: all that the app draws, its title bar included. On a platform
+ *  that draws a title bar of its own above the app, that bar is outside it. */
+export interface WindowSize {
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface WindowProps {
@@ -57,9 +64,15 @@ export interface WindowProps {
   readonly isLoading?: boolean;
   /** The size of the window's content when it is first shown: a picture's own size, a page's. The
    *  title bar, the insets and a sidebar are added to it, and the window is held to the room on the
-   *  screen and to `kit.minSize`. The last value given before the window is shown counts; a later
+   *  screen and to its smallest size. The last value given before the window is shown counts; a later
    *  one does nothing. Left out, the window opens at `kit.size`. */
   readonly initialContentSize?: ContentSize;
+  /** The smallest the window may be made, by the person or by the app. It may change while the
+   *  window is open: a window smaller than its new minimum grows to it. For a window whose minimum
+   *  depends on what it shows; one that is always the same is `kit.minSize`, which this goes over.
+   *  Left out, that one, or 420 by 400 when the app declares none (lowered, on each side, to
+   *  `kit.size`). */
+  readonly minSize?: WindowSize;
   /** The window's content, mounted while the window is open. */
   readonly children?: ReactNode;
 }
@@ -70,7 +83,7 @@ export interface WindowProps {
 
 export const Window: FC<WindowProps> = props => {
   const {
-    isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, onClose, children,
+    isClosable = true, isMinimizable = true, isShown = true, isLoading = false, initialContentSize, minSize, onClose, children,
   } = props;
 
   const [isOpen, setOpen] = useState(true);
@@ -108,6 +121,10 @@ export const Window: FC<WindowProps> = props => {
   useLayoutEffect(() => {
     if (claimRef.current) setWindowControls(claimRef.current, isClosable, isMinimizable);
   }, [isClosable, isMinimizable]);
+
+  useLayoutEffect(() => {
+    if (claimRef.current) limitWindow(claimRef.current, minSize);
+  }, [minSize?.width, minSize?.height]);
 
   useLayoutEffect(() => {
     isLoadingRef.current = isLoading;

@@ -38,6 +38,7 @@ mod keys;
 mod launches;
 mod live;
 mod material;
+mod min_size;
 mod motion;
 mod multiline;
 mod overlay;
@@ -87,9 +88,6 @@ use view::Host;
 
 static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
 pub(crate) static HANDLE: OnceLock<Handle> = OnceLock::new();
-/// The smallest size the window states to the platform, in points (run_loop), for the log line
-/// of a resize that was given less than it asked (inspect.rs).
-pub(crate) static MIN_SIZE: OnceLock<(f32, f32)> = OnceLock::new();
 
 /// Where work for the tree goes: through the app's state, or, once a shell surface has been
 /// mounted, that of the overlay that draws it (shell.rs).
@@ -325,11 +323,9 @@ fn run_loop(w: WindowSpec) {
     }
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
-    // The smallest the window may be made: always kit's (the app's `kit.minSize`, else kit's
-    // default lowered to the window's size), never the renderer's own default.
-    let min_size = kit_core::backend::window_min_size(w.min_size, (w.width, w.height));
-    let _ = MIN_SIZE.set(min_size);
-    spec.min_size = Some(min_size);
+    // The smallest the window may be made: always kit's (min_size.rs), never the renderer's own
+    // default.
+    spec.min_size = Some(min_size::start(w.min_size, (w.width, w.height)));
     // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens
     // so the first frame uses them. Monospace text is shaped with ligatures off by the renderer.
     let interface = register_fonts("interface", &w.fonts.interface);
@@ -504,6 +500,7 @@ impl Backend for RuneBackend {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         display_scale::connected();
         window::connected();
+        min_size::connected();
         unfinished::set(None);
         busy::connected();
     }

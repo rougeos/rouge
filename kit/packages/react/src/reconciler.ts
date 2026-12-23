@@ -16,7 +16,7 @@ import { PictureScale, setWindowScale } from "./displayScale.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
-import type { ContentSize } from "./window.tsx";
+import type { ContentSize, WindowSize } from "./window.tsx";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -269,7 +269,8 @@ function flush(force = false) {
   const loading = isLoadingNow();
   const controls = controlsNow();
   const contentSize = contentSizeNow();
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent && contentSize === contentSizeSent && controls === thread.controlsSent) {
+  const minSize = minSizeNow();
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent && contentSize === contentSizeSent && minSize === minSizeSent && controls === thread.controlsSent) {
     // Nothing to send: whether these commits were to land at once or move is moot, and must not
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
@@ -300,6 +301,10 @@ function flush(force = false) {
     msg.content_size = JSON.parse(contentSize);
     // In development, one that comes after the window is shown is said by the backend, which knows.
     if (process.env.NODE_ENV !== "production") msg.tells_late_size = true;
+  }
+  if (minSize !== minSizeSent) {
+    minSizeSent = minSize;
+    msg.min_size = JSON.parse(minSize);
   }
   answeredInput = undefined;
   answering = undefined;
@@ -358,6 +363,7 @@ export interface WindowClaim {
   isClosable: boolean;
   isMinimizable: boolean;
   contentSize: ContentSize | undefined;
+  minSize: WindowSize | undefined;
   isClosed: boolean;
   /** `onClose` has been called for the close under way. */
   isTold: boolean;
@@ -395,6 +401,21 @@ function contentSizeNow(): string {
     return "null";
   }
   return JSON.stringify({ width, height, ...(isProportional ? { is_proportional: true } : {}) });
+}
+/** What the backend was last told of the open window's smallest size (`min_size` on a batch, as its
+ *  text): the declaration's (`kit.minSize`), or the framework's, while the app gives none. */
+let minSizeSent = "null";
+let saidBadMinSize = false;
+function minSizeNow(): string {
+  const size = [...thread.windows].find((c) => c.isOpen)?.minSize;
+  if (!size) return "null";
+  const { width, height } = size;
+  if (![width, height].every((side) => Number.isFinite(side) && side > 0)) {
+    if (!saidBadMinSize) log(`[react] <Window minSize>: ${width} by ${height} is not a size in points; the window keeps the smallest size in the package file`);
+    saidBadMinSize = true;
+    return "null";
+  }
+  return JSON.stringify({ width, height });
 }
 let saidSecond = false;
 let saidFragmentRef = false;
@@ -446,7 +467,7 @@ export function claimWindow(gone: () => void, told: () => void, isShown = true, 
   const isToTell = thread.closedUnclaimed && !wasClosed;
   const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
-  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosable: true, isMinimizable: true, contentSize, isClosed, isTold: isClosed, gone, told };
+  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosable: true, isMinimizable: true, contentSize, minSize: undefined, isClosed, isTold: isClosed, gone, told };
   thread.windows.add(claim);
   // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
@@ -491,6 +512,12 @@ export function setWindowControls(claim: WindowClaim, isClosable: boolean, isMin
 /** A `<Window>`'s `initialContentSize` changed: sent with the next batch. */
 export function sizeWindow(claim: WindowClaim, contentSize: ContentSize | undefined) {
   claim.contentSize = contentSize;
+  scheduleFlush();
+}
+
+/** The smallest a `<Window>`'s window may be: sent with the next batch. */
+export function limitWindow(claim: WindowClaim, minSize: WindowSize | undefined) {
+  claim.minSize = minSize;
   scheduleFlush();
 }
 

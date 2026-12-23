@@ -319,13 +319,15 @@ Declared once, in the `kit` section of the app's `package.json`:
   opened. Kit always states a minimum, so no renderer's own default decides it. A person's resize
   is the compositor's, held to that minimum; a compositor's own command (sway's `resize set`) is
   not held by any window's minimum, and an app has no call to resize its own window. It is a fact
-  about the app's layout, so it is declared here once, never on a command line.
-  - **On Linux a window is never smaller than the minimum it states** (since 2026-12-22, T410):
-    a size asked below it (the inspect interface's `resize`, which the agent canvas fits its
-    window with) is given the minimum on that axis. The renderer holds to it because xdg-shell
-    lets a compositor treat a smaller window as a protocol error. The `resize` answer is the size
-    the window was given, and the app's log says it once: `kit: the window was asked to be
-    528x288 points and was given 528x400, its minimum size 420x400`.
+  about the app's layout, so it is declared here, never on a command line.
+  - **A window can give a minimum of its own**, over this one: `<Window minSize={{ width, height }}>`
+    (T439; [app-structure.md](app-structure.md), "The smallest a window may be"). It may change while
+    the window is open.
+  - **A size the app asks is held to the minimum too**, on Linux and on macOS: one asked below it
+    (the inspect interface's `resize`, which the agent canvas fits its window with) is given the
+    minimum on that axis. The `resize` answer is the size the window was given, and the app's log
+    says it: `kit: the window was asked to be 528x288 points and was given 528x400, its minimum
+    size 420x400`.
 - **`size`**: for an app with a window, the size its window first opens at, `[width, height]` in
   points, two whole numbers from 1 to 10000, at least `minSize` on each side (`"size": [980,
   600]`; T561). It is the window's first size, not a fixed one: the person resizes the window, and
@@ -339,12 +341,6 @@ Declared once, in the `kit` section of the app's `package.json`:
   the unit and the desktop entry the image ships (which carry no window flag), a start by the
   session bus, and a window a kept app opens again (docs/app-structure.md, "An app that runs
   without a window").
-  - A launcher whose window is not an app's states its own minimum with `launch({ minSize })`
-    (`packages/cli/node/launch.mjs`): the agent canvas, whose stage may be any size, states 1 by 1.
-  - On macOS a size asked is given as asked, below the minimum too (AppKit holds only a person's
-    resize to it): seen on the macOS test VM on 2026-12-22, 248x148 asked of a window whose
-    minimum is 420x400, and given.
-  - A window cannot change its minimum while it is open: there is no window prop for it.
 - **`readsShellFeed`**: with `hasWindow` false, `true` for a piece that reads the compositor's
   feed ("The compositor's feed", above). The default is `false`.
 - **`takesSystemKeys`**: with `readsShellFeed`, `true` for the one piece told of the system keys
