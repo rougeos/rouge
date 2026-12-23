@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-23T06:32Z
+updated: 2026-12-23T09:59Z
 ---
 
 ## Goal
@@ -116,3 +116,6 @@ Lean: 1
 - 2026-12-23T06:32Z The owner, 2026-12-23 UTC
   - “Quick look is more important than preview by the way. Even though they will probably share some code.”
   - Prioritize Quick Look in Files (T650) with Kit (T102). Preview remains the next standalone app. Its editing scope does not block Quick Look.
+- 2026-12-23T09:59Z The owner, 2026-12-23 UTC
+  - “We have a full OS to build. There's going to be no stopping for months.”
+  - Keep an independent assignment ready when a review or a dependency holds one change. The next Files work is the real Quick Look reader in T706 and independent dialog requests in T707.
