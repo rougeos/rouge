@@ -159,7 +159,7 @@ What moves on each of the five screens under D, and where it bends. The entry dr
 | Screen | Under D | The largest move |
 | --- | --- | --- |
 | A window | Toolbar items 10 to 8 apart. Sidebar: rows 8 in with 8 inside, so the selection is 2 pt wider on each side; the icon stays at 16, the label moves 38 to 40, because no 6 pt step is left for the icon's gap. Table: text 18 to 16 from the card; icon to name 4 to 8. | +4, the table's icon to its name |
-| A settings page | Page edge 24, 20, 32 to 16, because D has no 20. Sections 16 to 24 apart; label to value 12 to 8; title to rows 6 to 8. | −16, the page's bottom; −8 its sides; +8 between sections |
+| A settings page | Page edge 24, 20, 32 to 16, because D has no 20. Groups 16 to 24 apart; a group's title to its panel 6 to 8; a label to the description under it 2 to 0. A panel's sides (12) and a row's top and bottom (8) are on D and stay. | −16, the page's bottom; −8 its sides; +8 between groups |
 | A form in a dialog | Top 14 to 16; sides and bottom stay 16; body 8 to 12. | +4 |
 | A menu | Forced: sides 10 to 8, icon to label 9 to 8, separator and group label 14 to 12 from the edge. These are the values the owner settled in T337. | −2 |
 | A list | Rows 10 to 8 in, content 6 to 8 inside: the picture and the text stay where they are, and the selection is 2 pt wider on each side. Ends 3 to 4. | 2, the selection's edge |
@@ -184,6 +184,10 @@ What moves on each of the five screens under D, and where it bends. The entry dr
 - **A row's inset.** macOS's measured 10 pt sidebar inset becomes 8, with the row's content 8
   inside instead of 6. The icon or picture stays where it is; what shows is the selection, 2 pt
   wider on each side.
+
+- **A row's description.** The settings prototype sets it 2 pt under its label. D has no 2, so it is
+  0 in the entry, and a row with a description is 2 pt shorter. The two lines of the library's list
+  already sit like that.
 
 Nothing was added back to D. The places above are where it would need a step it does not have.
 
@@ -337,7 +341,13 @@ spacing changed:
 
 - a window: the library's frame and toolbar controls, a copy of the sidebar's rows and of a
   table's header and rows, in the unified card;
-- a settings page in a window, laid out as the Tasks app's details pane, with a notice and buttons;
+- a settings page in a window, with grouped rows as in the settings prototype (T372; the owner,
+  2026-12-23: "In the setting panel, can you show grouped rows like we have in the settings
+  prototype."): a title, rows on a rounded panel with hairlines between them, the label at the start
+  and a small control at the end, a footnote. "Today" there is the prototype's own spacing inside
+  and between the groups, which is not on `main` yet, and the Tasks app's details pane's for the
+  page's edge. A label and its control are at least 12 apart today and 8 in the sets; no row of this
+  screen is long enough to show it;
 - the Tasks app's new task form in a copy of the dialog, with large controls;
 - a menu, a copy of the library's;
 - a list of two lines with pictures, under a header.

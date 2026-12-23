@@ -60,6 +60,10 @@ const Screens = tiwi(Row)`
   gap-6
 `;
 
+const Side = tiwi(Column)`
+  gap-6
+`;
+
 const Screen = tiwi(Column)`
   gap-2
 `;
@@ -96,34 +100,40 @@ export const SpacingPage: FC<SpacingPageProps> = props => {
           <Summary>{set.summary}</Summary>
         </Head>
         <Screens>
-          <Screen>
-            <Caption><Tr>A window: toolbar, sidebar, table</Tr></Caption>
-            <SpacingWindow />
-            {moves("window", 780)}
-          </Screen>
-          <Screen>
-            <Caption><Tr>A settings page</Tr></Caption>
-            <SpacingSettings />
-            {moves("settings", 560)}
-          </Screen>
-        </Screens>
-        <Screens>
-          <Screen>
-            <Caption><Tr>A form in a dialog</Tr></Caption>
-            <SpacingDialog />
-            {moves("dialog", 512)}
-          </Screen>
-          <Screen>
-            <Caption><Tr>A menu</Tr></Caption>
-            <SpacingMenu />
-            {moves("menu", 248)}
-          </Screen>
-          <Screen>
-            <Caption><Tr>A list</Tr></Caption>
-            <SpacingList />
-            {moves("list", 360)}
-          </Screen>
-          {set.name === "d" || set.name === "d24" ? <SpacingBends /> : undefined}
+          <Side>
+            <Screen>
+              <Caption><Tr>A window: toolbar, sidebar, table</Tr></Caption>
+              <SpacingWindow />
+              {moves("window", 780)}
+            </Screen>
+            <Screens>
+              <Screen>
+                <Caption><Tr>A form in a dialog</Tr></Caption>
+                <SpacingDialog />
+                {moves("dialog", 512)}
+              </Screen>
+              <Screen>
+                <Caption><Tr>A menu</Tr></Caption>
+                <SpacingMenu />
+                {moves("menu", 248)}
+              </Screen>
+            </Screens>
+          </Side>
+          <Side>
+            <Screen>
+              <Caption><Tr>A settings page: grouped rows</Tr></Caption>
+              <SpacingSettings />
+              {moves("settings", 560)}
+            </Screen>
+            <Screens>
+              <Screen>
+                <Caption><Tr>A list</Tr></Caption>
+                <SpacingList />
+                {moves("list", 360)}
+              </Screen>
+              {set.name === "d" || set.name === "d24" ? <SpacingBends /> : undefined}
+            </Screens>
+          </Side>
         </Screens>
       </Layout>
     </SpacingContext.Provider>

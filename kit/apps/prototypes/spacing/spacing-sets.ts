@@ -77,26 +77,23 @@ export interface SpacingSet {
   /** The text to the accessory at the row's end (list.tsx `Accessory`, `ms-2`). */
   readonly accessoryGap: number;
 
-  // The settings page (the Tasks app's details pane, details.tsx, and its notice).
+  // The settings page: the settings prototype's grouped rows (T372: formGroup.tsx, formRow.tsx) in
+  // a page with the edge of the Tasks app's details pane (details.tsx).
   /** A window's content that is a page (details.tsx `Pane`: `px-6 pt-5 pb-8`). */
   readonly pageX: number;
   readonly pageTop: number;
   readonly pageBottom: number;
-  /** Between a page's sections (details.tsx `Pane`, `gap-4`). */
+  /** Between a page's groups (T372's thingSection.tsx, `gap-4`; details.tsx `Pane`, the same). */
   readonly sectionGap: number;
-  /** A section's title to its first row. */
+  /** A group's title to its panel, and the panel to its footnote (T372's formGroup.tsx, `gap-1.5`). */
   readonly titleToRows: number;
-  /** Between rows of label and value (details.tsx `Fields`, `gap-1`). */
-  readonly infoRowGap: number;
-  /** A label to its value on one line (details.tsx `Field`, `gap-3`). */
+  /** A row's label to its control, at the least (T372's formRow.tsx, `gap-3`). */
   readonly labelToValue: number;
-  /** A box of text in a page (details.tsx `Notice`, `px-3 py-2`). */
+  /** A row's label to the description under it (T372's formRow.tsx, `gap-0.5`). */
+  readonly labelToDescription: number;
+  /** A panel's sides, and the room above and below each of its rows (T372: `px-3`, `py-2`). */
   readonly boxX: number;
   readonly boxY: number;
-  /** An icon to its text in a box or a line of text (details.tsx `Notice`, `gap-2`). */
-  readonly iconGap: number;
-  /** A popover's or a card's padding (popover.tsx `Surface`, `p-3`). */
-  readonly panelPad: number;
 }
 
 //
@@ -142,12 +139,10 @@ export const TODAY: SpacingSet = {
   pageBottom: 32,
   sectionGap: 16,
   titleToRows: 6,
-  infoRowGap: 4,
   labelToValue: 12,
+  labelToDescription: 2,
   boxX: 12,
   boxY: 8,
-  iconGap: 8,
-  panelPad: 12,
 };
 
 /** The pick: macOS's own steps. The 4 pt grid to 24, then 32, with 2, 6 and 10 for tight places. */
@@ -158,7 +153,7 @@ export const SET_A: SpacingSet = {
   summary: t`A, the pick: 2, 4, 6, 8, 10, 12, 16, 20, 24, 32. Rows keep macOS's 10 pt inset; pages and dialogs take its 20 pt edge; menus stay as settled.`,
   moves: {
     window: t`Toolbar items 10 to 8 apart (−2). Sidebar: the same pixels. Table: text 18 to 16 from the card (−2), icon to name 4 to 6 (+2).`,
-    settings: t`Page edge 24, 20, 32 to 20 (−4 at the sides, −12 at the bottom). Sections 16 to 24 apart (+8). Label to value 12 to 8 (−4). Title to rows 6 to 8 (+2).`,
+    settings: t`Page edge 24, 20, 32 to 20 (−4 at the sides, −12 at the bottom). Groups 16 to 24 apart (+8). Title to panel 6 to 8 (+2). Inside the panels: the same pixels.`,
     dialog: t`Edge 14 and 16 to 20 (+6 at the top, +4 elsewhere). Body 8 to 12 (+4). Body to buttons 16 to 20 (+4).`,
     menu: t`Unchanged: kept as settled in T337 (10 pt sides and 9 pt to the label are named exceptions).`,
     list: t`Ends 3 to 4 (+1). Otherwise unchanged.`,
@@ -196,12 +191,10 @@ export const SET_A: SpacingSet = {
   pageBottom: 20,
   sectionGap: 24,
   titleToRows: 8,
-  infoRowGap: 4,
   labelToValue: 8,
+  labelToDescription: 2,
   boxX: 12,
   boxY: 8,
-  iconGap: 6,
-  panelPad: 12,
 };
 
 /** Fewer steps: no 10 and no 20. Rows inset 8 with 8 inside, pages and dialogs 16, menus on the scale. */
@@ -212,7 +205,7 @@ export const SET_B: SpacingSet = {
   summary: t`B: 2, 4, 6, 8, 12, 16, 24, 32. Rows 8 in with 8 inside (text still at 16); pages and dialogs 16; menus' 10 and 9 become 8.`,
   moves: {
     window: t`Toolbar items −2. Sidebar: the selection 2 pt wider on each side, icons and labels as today. Table: text 18 to 16 (−2), icon to name 4 to 6 (+2).`,
-    settings: t`Page edge 24, 20, 32 to 16 (−8 at the sides, −4 at the top, −16 at the bottom). Sections +8. Label to value −4.`,
+    settings: t`Page edge 24, 20, 32 to 16 (−8 at the sides, −4 at the top, −16 at the bottom). Groups 16 to 24 apart (+8). Title to panel 6 to 8 (+2). Inside the panels: the same pixels.`,
     dialog: t`Top 14 to 16 (+2). Body 8 to 12 (+4).`,
     menu: t`Moved to the scale: sides 10 to 8 (−2), icon to label 9 to 8 (−1); labels 3 pt nearer the edge.`,
     list: t`Rows 10 to 8 in (−2), content 6 to 8 inside (+2): the picture as today, the selection 2 pt wider on each side. Ends +1.`,
@@ -250,12 +243,10 @@ export const SET_B: SpacingSet = {
   pageBottom: 16,
   sectionGap: 24,
   titleToRows: 8,
-  infoRowGap: 4,
   labelToValue: 8,
+  labelToDescription: 2,
   boxX: 12,
   boxY: 8,
-  iconGap: 6,
-  panelPad: 12,
 };
 
 /** The fewest: 4, 8, 16, 24, 32. Airier: 16 where today has 12, 24 at the edges. */
@@ -266,7 +257,7 @@ export const SET_C: SpacingSet = {
   summary: t`C: 4, 8, 16, 24, 32 (controls keep their 6 inside). Panels and boxes 16 wide; pages and dialogs 24; rows 8 and 8, icons 8 from their label.`,
   moves: {
     window: t`Toolbar items −2. Sidebar: icon at 16 as today, label 38 to 40 (+2). Table: text 18 to 16 (−2), icon to name 4 to 8 (+4).`,
-    settings: t`Page edge 24, 24, 24 (+4 at the top, −8 at the bottom). Sections 16 to 32 (+16). Label to value −4. Notice 12 to 16 wide (+4).`,
+    settings: t`Page edge 24, 24, 24 (+4 at the top, −8 at the bottom). Groups 16 to 32 apart (+16). Title to panel 6 to 8 (+2). A panel's sides 12 to 16 (+4). Label to description 2 to 0 (−2).`,
     dialog: t`Edge 14 and 16 to 24 (+10 at the top, +8 elsewhere). Text to body +4, body +8, fields +4, body to buttons +8.`,
     menu: t`Moved to the scale: sides −2, icon to label −1.`,
     list: t`Rows −2 in, +2 inside. Ends +1.`,
@@ -304,12 +295,10 @@ export const SET_C: SpacingSet = {
   pageBottom: 24,
   sectionGap: 32,
   titleToRows: 8,
-  infoRowGap: 4,
   labelToValue: 8,
+  labelToDescription: 0,
   boxX: 16,
   boxY: 8,
-  iconGap: 8,
-  panelPad: 16,
 };
 
 /** C with 12, as the owner asked (2026-12-23): 4, 8, 12, 16, 24, 32. Nothing at 2, 6, 10 or 20. */
@@ -320,7 +309,7 @@ export const SET_D: SpacingSet = {
   summary: t`D, C with 12: 4, 8, 12, 16, 24, 32 (controls keep their 6 and 10 inside). Rows 8 in with 8 inside; icons 8 from their label; panels and boxes 12; pages and dialogs 16; menus forced onto 8.`,
   moves: {
     window: t`Toolbar items 10 to 8 (−2). Sidebar: the selection 2 pt wider on each side, icon as today, label 38 to 40 (+2): no 6 pt step for an icon's gap. Table: text 18 to 16 (−2); icon to name 4 to 8 (+4), the largest move here.`,
-    settings: t`The largest moves of all: page edge 24, 20, 32 to 16 (−8 at the sides, −4 at the top, −16 at the bottom). D has no 20: the edge is 16 here, 24 in the next set. Sections 16 to 24 (+8). Label to value 12 to 8 (−4). Title to rows 6 to 8 (+2).`,
+    settings: t`The largest moves of all: page edge 24, 20, 32 to 16 (−8 at the sides, −4 at the top, −16 at the bottom). D has no 20: the edge is 16 here, 24 in the next set. Groups 16 to 24 apart (+8). Title to panel 6 to 8 (+2). Label to description 2 to 0 (−2): D has no 2.`,
     dialog: t`Top 14 to 16 (+2); sides and bottom 16 as today (D has no 20; the next set has 24). Body 8 to 12 (+4).`,
     menu: t`Forced by D, which has no 10 and no 9: sides 10 to 8 (−2), icon to label 9 to 8 (−1), separator and group label 14 to 12 (−2). The alternative is keeping T337's values as named exceptions.`,
     list: t`Rows 10 to 8 in (−2), content 6 to 8 inside (+2): the picture as today, the selection 2 pt wider on each side. Ends 3 to 4 (+1).`,
@@ -358,12 +347,10 @@ export const SET_D: SpacingSet = {
   pageBottom: 16,
   sectionGap: 24,
   titleToRows: 8,
-  infoRowGap: 4,
   labelToValue: 8,
+  labelToDescription: 0,
   boxX: 12,
   boxY: 8,
-  iconGap: 8,
-  panelPad: 12,
 };
 
 /** D again, with the other step a page's and a dialog's edge can take there: 24 in place of 16, and
@@ -375,7 +362,7 @@ export const SET_D24: SpacingSet = {
   summary: t`D with a wider edge: the same six steps, 4, 8, 12, 16, 24, 32. Pages and dialogs 24 in place of 16; everything else as in D.`,
   moves: SET_D.moves && {
     ...SET_D.moves,
-    settings: t`Page edge 24, 20, 32 to 24 (the sides as today, +4 at the top, −8 at the bottom). Sections 16 to 24 (+8). Label to value 12 to 8 (−4).`,
+    settings: t`Page edge 24, 20, 32 to 24 (the sides as today, +4 at the top, −8 at the bottom). Groups 16 to 24 apart (+8). Title to panel 6 to 8 (+2). Label to description 2 to 0 (−2).`,
     dialog: t`Edge 14 and 16 to 24 (+10 at the top, +8 elsewhere). Body 8 to 12 (+4). Body to buttons 16 to 24 (+8).`,
   },
   dialogTop: 24,
