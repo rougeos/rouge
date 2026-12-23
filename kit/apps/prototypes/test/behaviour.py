@@ -1313,9 +1313,10 @@ def materials_checks(a):
         time.sleep(0.1)
         end = place("messages")
     check("materials.follow-lands", end[0] == start[0] + 120 and end[1] == start[1], [start, end])
-    # Pressed again before the app has answered the release (it takes 40 ms to answer each input):
-    # the second drag goes on from where the window is drawn. No frame shows it going back to
-    # where the app had got to, and it lands where the pointer took it over both drags.
+    # Pressed again at once, the app 40 ms late on each input. The window holds a press until the
+    # app has answered what came before it (backend-rune's busy.rs, T444), so the second drag
+    # starts from the app's own placement. No frame shows the window going back, and it lands
+    # where the pointer took it over both drags.
     settle()
     start = place("messages")
     x, y = bar_point("messages")
@@ -1339,12 +1340,17 @@ def materials_checks(a):
     shown = [(f["at"], f["nodes"]["mat-desk-messages"]["rect"][0]) for f in drawn if "mat-desk-messages" in f.get("nodes", {})]
     back = [(p, q) for (_, p), (_, q) in zip(shown, shown[1:]) if q > p + 0.01]
     # As in follow-first-frame, over both presses: each frame shows at least the travel of every
-    # input handled before it began.
-    inputs = a.inspect.call("drags").get("inputs", [])[-39:]
-    phases = [m.get("phase") for m in inputs]
-    travel, handled = 0, []
-    for m in inputs:
-        travel += 6 if m.get("phase") == "move" else 0
+    # input handled before it began. Moves that reach the window in one frame are merged into the
+    # last of them (those behind the held press are), so the n-th move handled has gone at least
+    # n steps; a release has gone all of its press's.
+    inputs = a.inspect.call("drags").get("inputs", [])
+    downs = [i for i, m in enumerate(inputs) if m.get("phase") == "down"][-2:]
+    inputs = inputs[downs[0]:] if len(downs) == 2 else []
+    phases = "".join({"down": "D", "move": "m", "up": "U"}.get(m.get("phase"), "?") for m in inputs)
+    both = re.fullmatch(r"D(m{1,20})U(D)(m{1,15})U", phases)
+    travel, ups, handled = 0, [120, 210], []
+    for m in inputs if both else []:
+        travel = ups.pop(0) if m["phase"] == "up" else travel + (6 if m["phase"] == "move" else 0)
         handled.append((m["input"] + m["ui"], travel))
     behind = []
     for at, x in shown:
@@ -1352,9 +1358,9 @@ def materials_checks(a):
         if due and start[0] - x < due[-1] - 0.01:
             behind.append([round(start[0] - x, 1), due[-1]])
     check("materials.follow-press-again",
-          phases == ["down"] + ["move"] * 20 + ["up", "down"] + ["move"] * 15 + ["up"] and len(shown) > 5 and not back and not behind
+          both is not None and len(shown) > 5 and not back and not behind
           and end[0] == start[0] - 210 and end[1] == start[1],
-          {"start": start, "end": end, "inputs": len(inputs), "back": back[:5], "behind": behind[:5], "shown": [round(start[0] - x) for _, x in shown]})
+          {"start": start, "end": end, "phases": phases, "back": back[:5], "behind": behind[:5], "shown": [round(start[0] - x) for _, x in shown]})
     # Back where it was, clear of the rows of Files that the checks after this one press.
     drag("messages", (210, 0))
     until = time.time() + 5
