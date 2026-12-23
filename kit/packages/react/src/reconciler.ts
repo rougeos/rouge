@@ -6,7 +6,7 @@ import { createContext, type ReactNode } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { ScrollPlace } from "./elements.ts";
+import type { Glyph, ScrollPlace } from "./elements.ts";
 import { dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
@@ -1275,11 +1275,21 @@ export interface SystemMenu {
   readonly entries: readonly SystemMenuEntry[];
   /** A select's chosen value: its item opens over the element. */
   readonly selected?: string;
+  /** The narrowest it and its submenus may be. An element's menu is at least as wide as it is. */
+  readonly minWidth?: number;
+  /** The space between the element and the menu below it. */
+  readonly gap?: number;
+  /** How the entries' icons are drawn: their size in points, their stroke in the icon's units. */
+  readonly iconSize?: number;
+  readonly iconStroke?: number;
 }
 
 export type SystemMenuEntry =
-  | { readonly value: string; readonly label: string; readonly shortcut?: string; readonly isDisabled?: boolean; readonly isChecked?: boolean }
-  | { readonly label: string; readonly isDisabled?: boolean; readonly entries: readonly SystemMenuEntry[] }
+  | {
+    readonly value: string; readonly label: string; readonly icon?: Glyph; readonly shortcut?: string;
+    readonly isDisabled?: boolean; readonly isChecked?: boolean; readonly isDestructive?: boolean;
+  }
+  | { readonly label: string; readonly icon?: Glyph; readonly isDisabled?: boolean; readonly entries: readonly SystemMenuEntry[] }
   | { readonly separator: true }
   | { readonly group: string };
 

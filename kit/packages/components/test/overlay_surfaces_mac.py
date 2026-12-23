@@ -12,14 +12,15 @@ opens, escape, leaves (the panel leaves the window at its bottom edge), keys, ho
 outside, longer, submenu, submenu-press and closing (Command-W with the menu open). Their own
 measure: from the view that asks for a menu to its first frame. `system` takes the steps a menu
 of the system's has, found by its window: opens, leaves, escape, keys, typing, press, held (a
-press held on the trigger, dragged and released on an item), outside, select, submenu, chord (an
+press held on the trigger, dragged and released on an item), place (as far under its button and
+no narrower than ours), outside, select, submenu, chord (an
 item's shortcut with the menu open, told and not judged), running (the window's frames and a
 timer of the app's go on while the menu is open) and closing.
 
 Then, each in an app of its own so that none can take another's lines with it:
-- pictures (with OS_MAC_KEEP, in that folder), light and dark: the menu, the select, and the
-  context menu with its submenu, on every path, for a person to compare; our own app's windows
-  only (macpicture.swift);
+- pictures (with OS_MAC_KEEP, in that folder), light and dark: the menu, the select, the context
+  menu with its submenu, and the same with its destructive item highlighted, on every path, for a
+  person to compare; our own app's windows only (macpicture.swift);
 - last, desktop: a press on the desktop beside the window. It can reach the desktop, and macOS
   then moves every window aside.
 
@@ -449,6 +450,9 @@ def system(work, pointer):
         if not r:
             return
         check("os.system.leaves", r[1] + r[3] > bottom + 1, {"menu": r, "window": w})
+        b = find(a.tree(), "edge")["bounds"]
+        gap = r[1] - (w["y"] + b[1] + b[3])
+        check("os.system.place", abs(gap - 2) <= 1 and r[2] >= 160, {"points under its button": round(gap, 1), "width": r[2]})
         a.run("key", ESC)
         by_key = wait_for(lambda: not menus(a), 3)
         if not by_key:
@@ -599,6 +603,15 @@ def pictures(work, pointer, path, shooter, out):
                 time.sleep(0.6)
                 file = os.path.join(out, f"{name}-{look}-{path}.png")
                 taken.append(f"{os.path.basename(file)} {picture_of(a, shooter, file)}")
+                if name == "context":
+                    # The pointer onto Delete, the last row but one: how red reads when highlighted.
+                    new = [i for i in opened_ids(a) if i not in before]
+                    m = menus(a)[-1] if path == "system" else menu_rect(a, w, CONTEXT, new[0] if new else None)
+                    a.run("move", m[0] + 50, m[1] + m[3] - 38)
+                    a.run("move", m[0] + 60, m[1] + m[3] - 40)
+                    time.sleep(1.2)
+                    file = os.path.join(out, f"destructive-{look}-{path}.png")
+                    taken.append(f"{os.path.basename(file)} {picture_of(a, shooter, file)}")
                 for _ in range(3):
                     if is_open(a, node):
                         a.run("key", ESC)

@@ -76,6 +76,11 @@ import type { Text } from "@rouge-kit/intl";
 
 const TYPEAHEAD_MS = 1000;
 
+/** The stroke of a menu's icons, in units of their 24 unit grid. */
+const ICON_STROKE = 1.75;
+/** The system's menu is no narrower than ours (Surface's min-w-40). */
+const MIN_WIDTH = 160;
+
 const far = (a: Pt, p: Pt) => Math.hypot(p[0] - a[0], p[1] - a[1]) >= APEX_STEP;
 
 /** Whether `p` is inside the triangle from `a` to the near edge of `r` ([x, y, w, h], window points). */
@@ -88,13 +93,13 @@ function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
   return !(neg && pos);
 }
 
-/** The entries as the system's menu takes them (it draws no icon, and no item in red). */
+/** The entries as the system's menu takes them. */
 function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): SystemMenuEntry[] {
   return entries.map((e) => {
     if ("separator" in e) return { separator: true };
     if ("group" in e) return { group: e.group };
-    if (e.submenu) return { label: String(e.label), isDisabled: e.isDisabled, entries: systemEntries(e.submenu, isOn) };
-    return { value: e.value, label: String(e.label), shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: isOn(e) };
+    if (e.submenu) return { label: String(e.label), icon: e.icon, isDisabled: e.isDisabled, entries: systemEntries(e.submenu, isOn) };
+    return { value: e.value, label: String(e.label), icon: e.icon, shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: isOn(e), isDestructive: e.isDestructive };
   });
 }
 
@@ -295,7 +300,8 @@ export const MenuList: FC<MenuListProps> = props => {
     if (!isSystem) return;
     const place = overlay.at ? { at: overlay.at } : { anchor: control ?? overlay.anchor };
     const isOn = (e: MenuItem) => (role === "listbox" ? e.value === selected : !!e.isChecked);
-    return native.openSystemMenu({ ...place, entries: systemEntries(entries, isOn), selected }, (v) => (v === undefined ? answer.current.onClose() : answer.current.onPick(v)));
+    const look = { minWidth: role === "menu" ? MIN_WIDTH : undefined, gap: overlay.gap, iconSize: m.icon, iconStroke: ICON_STROKE };
+    return native.openSystemMenu({ ...place, ...look, entries: systemEntries(entries, isOn), selected }, (v) => (v === undefined ? answer.current.onClose() : answer.current.onPick(v)));
   }, []);
 
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
@@ -501,7 +507,7 @@ export const MenuList: FC<MenuListProps> = props => {
         keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
         onKeyDown={keysTo ? undefined : onKey}
       >
-        <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
+        <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
             if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;

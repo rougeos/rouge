@@ -14,9 +14,11 @@
 use std::sync::OnceLock;
 
 use kit_core::protocol::Event;
+use kit_core::props::Glyph;
 use kit_core::system_menu::{MenuEntry, MenuPlace, SystemMenu};
 use rune::{PopupAnchor, PopupItem, PopupMenu, Shortcut};
 
+use crate::icons;
 use crate::view::Host;
 
 pub(crate) fn enabled() -> bool {
@@ -48,7 +50,7 @@ pub(crate) fn open(id: u64, menu: SystemMenu) -> Result<(), String> {
 /// that list: the renderer refuses a menu where two are the same, which two of our values may be.
 fn build(menu: &SystemMenu) -> (PopupMenu, Vec<String>) {
     let mut values = Vec::new();
-    let mut shown = level(&menu.entries, &mut values);
+    let mut shown = level(menu, &menu.entries, &mut values).gap(menu.gap);
     // A select's, whose list has no submenus.
     if let Some(at) = menu.selected.as_ref().and_then(|s| values.iter().position(|v| v == s)) {
         shown = shown.selected(at.to_string());
@@ -56,16 +58,26 @@ fn build(menu: &SystemMenu) -> (PopupMenu, Vec<String>) {
     (shown, values)
 }
 
-fn level(entries: &[MenuEntry], values: &mut Vec<String>) -> PopupMenu {
-    entries.iter().fold(PopupMenu::new(), |menu, e| match e {
+/// One menu of `of`, itself or a submenu. The system colours an icon as it does its item's title.
+fn level(of: &SystemMenu, entries: &[MenuEntry], values: &mut Vec<String>) -> PopupMenu {
+    let drawn = |g: &Glyph| icons::drawing(g, of.icon_stroke, false);
+    entries.iter().fold(PopupMenu::new().min_width(of.min_width), |menu, e| match e {
         MenuEntry::Separator => menu.separator(),
-        MenuEntry::Submenu { label, is_disabled, entries } => {
-            let inner = level(entries, values);
+        MenuEntry::Submenu { label, icon, is_disabled, entries } => {
+            let inner = level(of, entries, values);
+            let inner = match icon {
+                Some(g) => inner.icon(drawn(g), of.icon_size),
+                None => inner,
+            };
             menu.submenu_enabled(label, inner, !is_disabled)
         }
         MenuEntry::Group(label) => menu.item(item(label, "", values).enabled(false)),
         MenuEntry::Item(i) => {
-            let shown = item(&i.label, &i.value, values).enabled(!i.is_disabled).checked(i.is_checked);
+            let shown = item(&i.label, &i.value, values).enabled(!i.is_disabled).checked(i.is_checked).destructive(i.is_destructive);
+            let shown = match &i.icon {
+                Some(g) => shown.icon(drawn(g), of.icon_size),
+                None => shown,
+            };
             // One the renderer cannot write (two strokes) is left out: it is only a hint.
             menu.item(match i.shortcut.as_deref().and_then(|s| s.parse::<Shortcut>().ok()) {
                 Some(s) => shown.key_equivalent(s),
@@ -87,7 +99,11 @@ mod tests {
     use rune::PopupEntry;
 
     fn entry(value: &str) -> MenuItem {
-        MenuItem { value: value.into(), label: value.to_uppercase(), shortcut: None, is_disabled: false, is_checked: false }
+        MenuItem { value: value.into(), label: value.to_uppercase(), icon: None, shortcut: None, is_disabled: false, is_checked: false, is_destructive: false }
+    }
+
+    fn below(key: &str, entries: Vec<MenuEntry>) -> SystemMenu {
+        SystemMenu { place: MenuPlace::Element(key.into()), entries, selected: None, min_width: 160.0, gap: 2.0, icon_size: 14.0, icon_stroke: 1.75 }
     }
 
     fn items(m: &PopupMenu) -> Vec<&PopupItem> {
@@ -97,17 +113,14 @@ mod tests {
     #[test]
     fn every_item_has_an_id_of_its_own_and_its_value_back() {
         // "copy" twice: in the menu, and in its submenu, before it.
-        let menu = SystemMenu {
-            place: MenuPlace::Element("edit".into()),
-            selected: Some("paste".into()),
-            entries: vec![
-                MenuEntry::Submenu { label: "More".into(), is_disabled: true, entries: vec![MenuEntry::Item(entry("copy"))] },
-                MenuEntry::Separator,
-                MenuEntry::Group("Edit".into()),
-                MenuEntry::Item(entry("copy")),
-                MenuEntry::Item(MenuItem { is_checked: true, is_disabled: true, ..entry("paste") }),
-            ],
-        };
+        let entries = vec![
+            MenuEntry::Submenu { label: "More".into(), icon: None, is_disabled: true, entries: vec![MenuEntry::Item(entry("copy"))] },
+            MenuEntry::Separator,
+            MenuEntry::Group("Edit".into()),
+            MenuEntry::Item(entry("copy")),
+            MenuEntry::Item(MenuItem { is_checked: true, is_disabled: true, ..entry("paste") }),
+        ];
+        let menu = SystemMenu { selected: Some("paste".into()), ..below("edit", entries) };
         let (shown, values) = build(&menu);
         assert_eq!(values, ["copy", "", "copy", "paste"]);
         let own = items(&shown);
@@ -122,10 +135,22 @@ mod tests {
     }
 
     #[test]
+    fn it_has_our_width_gap_icons_and_red() {
+        let line = || Some(Glyph { v: 24, o: "M4 12h16".into(), f: None });
+        let delete = MenuEntry::Item(MenuItem { icon: line(), is_destructive: true, ..entry("delete") });
+        let more = MenuEntry::Submenu { label: "More".into(), icon: line(), is_disabled: false, entries: vec![MenuEntry::Item(entry("copy"))] };
+        let (m, _) = build(&below("edit", vec![delete, more]));
+        assert_eq!((m.min_width, m.gap), (160.0, Some(2.0)));
+        assert!(items(&m)[0].is_destructive());
+        assert_eq!(items(&m)[0].icon.as_ref().map(|(_, points)| *points), Some(14.0));
+        assert!(matches!(&m.entries()[1], PopupEntry::Submenu { menu, .. } if menu.icon.is_some() && menu.min_width == 160.0));
+    }
+
+    #[test]
     fn a_shortcut_is_written_where_it_can_be() {
         let of = |s: &str| {
             let e = MenuEntry::Item(MenuItem { shortcut: Some(s.into()), ..entry("a") });
-            let (m, _) = build(&SystemMenu { place: MenuPlace::Point(0.0, 0.0), selected: None, entries: vec![e] });
+            let (m, _) = build(&below("edit", vec![e]));
             items(&m)[0].key_equivalent_shortcut().map(|s| s.to_string())
         };
         assert_eq!(of("Shift+Mod+N"), Some(if cfg!(target_os = "macos") { "shift+super+n" } else { "ctrl+shift+n" }.into()));

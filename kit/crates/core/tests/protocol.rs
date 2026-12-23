@@ -2,6 +2,7 @@
 
 use kit_core::backend::GlideLaunch;
 use kit_core::protocol::{Batch, Event, Kind, Op, Request, decode_batch, encode_batch};
+use kit_core::props::Glyph;
 use kit_core::system_menu::{MenuEntry, MenuItem, MenuPlace};
 use serde_json::{Value, json};
 
@@ -199,24 +200,31 @@ fn decodes_a_menu_shown_by_the_system() {
     };
     assert_eq!(Request::decode(r#"{"op":"system-menus"}"#).unwrap(), Request::SystemMenus);
     let (id, m) = menu(
-        r#"{"op":"system-menu","id":7,"anchor":"edit","selected":"copy","entries":[
-            {"value":"copy","label":"Copy","shortcut":"Mod+C","isChecked":true},
+        r#"{"op":"system-menu","id":7,"anchor":"edit","selected":"copy","minWidth":160,"gap":2,"iconSize":14,"iconStroke":1.5,"entries":[
+            {"value":"copy","label":"Copy","icon":{"v":24,"o":"M4 12h16"},"shortcut":"Mod+C","isChecked":true},
             {"separator":true},
             {"group":"Change"},
-            {"label":"More","isDisabled":true,"entries":[{"value":"upper","label":"Upper","isDisabled":true}]}]}"#,
+            {"label":"More","icon":{"v":24,"o":"M4 12h16"},"isDisabled":true,"entries":[{"value":"upper","label":"Upper","isDisabled":true,"isDestructive":true}]}]}"#,
     )
     .unwrap();
-    let item = |value: &str, label: &str| MenuItem { value: value.into(), label: label.into(), shortcut: None, is_disabled: false, is_checked: false };
+    let item = |value: &str, label: &str| MenuItem { value: value.into(), label: label.into(), icon: None, shortcut: None, is_disabled: false, is_checked: false, is_destructive: false };
+    let line = Some(Glyph { v: 24, o: "M4 12h16".into(), f: None });
     assert_eq!(id, 7);
     assert_eq!(m.place, MenuPlace::Element("edit".into()));
     assert_eq!(m.selected.as_deref(), Some("copy"));
+    assert_eq!((m.min_width, m.gap, m.icon_size, m.icon_stroke), (160.0, 2.0, 14.0, 1.5));
     assert_eq!(
         m.entries,
         vec![
-            MenuEntry::Item(MenuItem { shortcut: Some("Mod+C".into()), is_checked: true, ..item("copy", "Copy") }),
+            MenuEntry::Item(MenuItem { icon: line.clone(), shortcut: Some("Mod+C".into()), is_checked: true, ..item("copy", "Copy") }),
             MenuEntry::Separator,
             MenuEntry::Group("Change".into()),
-            MenuEntry::Submenu { label: "More".into(), is_disabled: true, entries: vec![MenuEntry::Item(MenuItem { is_disabled: true, ..item("upper", "Upper") })] },
+            MenuEntry::Submenu {
+                label: "More".into(),
+                icon: line,
+                is_disabled: true,
+                entries: vec![MenuEntry::Item(MenuItem { is_disabled: true, is_destructive: true, ..item("upper", "Upper") })],
+            },
         ]
     );
     assert_eq!(menu(r#"{"op":"system-menu","id":1,"at":[12,34.5],"entries":[]}"#).unwrap().1.place, MenuPlace::Point(12.0, 34.5));
@@ -229,6 +237,7 @@ fn decodes_a_menu_shown_by_the_system() {
         r#"{"op":"system-menu","id":1,"anchor":"a"}"#,
         r#"{"op":"system-menu","id":1,"anchor":"a","entries":[{"value":"x"}]}"#,
         r#"{"op":"system-menu","id":1,"anchor":"a","entries":[{"label":"X"}]}"#,
+        r#"{"op":"system-menu","id":1,"anchor":"a","entries":[{"value":"x","label":"X","icon":{"v":24}}]}"#,
     ] {
         assert!(menu(bad).is_err(), "{bad}");
     }

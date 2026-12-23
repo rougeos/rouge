@@ -21,33 +21,36 @@ Gains, the strongest first:
   system's material: nothing of ours blurs what is behind it.
 - Keys, type-ahead, Escape, a press held and released on an item: the system's own.
 
-Losses that small changes of ours would fix. The sizes are estimates from reading; nothing of it
-is written, and it goes in only if macOS takes the system's menus.
+Losses that small changes of ours fix. The width and the gap are written, in one patch of the
+renderer with the icons and the red below (`patches/rune/proposed/popup-menu-items.patch`,
+2026-12-23), for new pictures; not compiled yet. The look is not written: it goes in only if macOS
+takes the system's menus.
 
 - **The look**, about 15 lines in our backend, none in the renderer: the whole application is
   given the look, not only its window (`NSApplication.appearance`, macOS 10.14). Today the menu
   follows the system's light or dark, not the app's. Nobody meets this: only our tests and the
   canvas can give an app a look of its own. Nothing should stay lost after it.
-- **The width**, about 10 lines in the renderer. A button's menu is as wide as its text or its
-  button, not our 160 points. A select's is already as wide as its button. After it, a submenu is
-  still as wide as its text.
-- **The gap**, about 10 lines in the renderer. The menu covers about 5 points of its button's
-  bottom edge, where ours leaves 2: AppKit puts the menu's content, not its edge, at the place it
-  is given. After it, the 5 points are still a number we measured, on macOS 15.8.3 alone, so the
-  gap may be off by a little on another version.
+- **The width.** Without the patch a button's menu is as wide as its text or its button. With it, a
+  menu and its submenus are 160 points or more, as ours are. A select's list is as wide as its
+  button either way.
+- **The gap.** Without the patch the menu covers about 5 points of its button's bottom edge, where
+  ours leaves 2: AppKit puts the menu's content, not its edge, at the place it is given. The patch
+  reads that space from AppKit: half the height of a menu with no items, 5 points on macOS 27.0.1.
 
 Losses of the trial, not of macOS. The first version of this note, and the question put to the
 owner, gave the first two as things a Mac menu cannot do. That was wrong: AppKit's public
-interface has both, and neither has been built or seen here.
+interface has both. The same patch has them.
 
-- **Icons**, about 100 to 150 lines in the renderer, and a field in the protocol. A menu item takes
-  an image (`NSMenuItem.image`). The renderer passes only one of the system's own symbols, by
-  name, so ours were dropped. From macOS 27 the system typically hides these images unless the app
-  asks for them (`preferredImageVisibility`, in AppKit's header); the renderer asks already.
-- **Red for a destructive item**, about 20 lines in the renderer, and a field in the protocol. AppKit
-  has no "destructive" mark for a menu item, but an item's title can carry a color
-  (`NSMenuItem.attributedTitle`). The renderer has the mark and ignores it on macOS. How the red
-  looks on the highlighted row and on a disabled item has to be looked at.
+- **Icons.** A menu item takes an image (`NSMenuItem.image`). The renderer passes only one of the
+  system's own symbols, by name, so ours were dropped. With the patch ours are template images,
+  which the system colors as it does the title. From macOS 27 the system typically hides these
+  images unless the app asks for them (`preferredImageVisibility`, in AppKit's header); it does.
+- **Red for a destructive item.** AppKit has no "destructive" mark for a menu item, but an item's
+  title can carry a color (`NSMenuItem.attributedTitle`). Looked at on macOS 27.0.1, light and dark,
+  in a menu made by a script:
+  - On the highlighted row the title keeps its red, hard to read on the blue. So the menu's delegate,
+    told before a row is highlighted, makes the title and the icon white there, as the system's are.
+  - On a disabled item the red turns pale, not gray. So a disabled one is left as the system draws it.
 - **A group's label** as a section header (macOS 14), and **center and end alignment**: sizes at the
   end of this note.
 
@@ -79,9 +82,9 @@ a shortcut shown beside the title, placed at a point or over an item as a pop-up
 | `shortcut` | Shown beside the title, from the same `Mod+Shift+N` form. It registers nothing. One of two strokes is not shown: the renderer cannot write it. |
 | `submenu` | A native submenu, its title only. |
 | `separator` | A native separator. |
-| `icon` | Dropped in the trial. AppKit takes an image; the renderer passes only a system symbol's name. |
+| `icon` | The item's image, a template drawn from our glyph: the system colors it. Needs the proposed patch. |
 | `group` | A disabled item with the group's label. |
-| `isDestructive` | Drawn plain in the trial. AppKit can color an item's title; the renderer does not on macOS. |
+| `isDestructive` | Red, its icon too; white while highlighted, and as any disabled item when disabled. Needs the proposed patch. |
 
 ## Each kind of menu
 
@@ -185,13 +188,11 @@ posted through the system. The second judged everything: 37 PASS, 0 FAIL, 0 UNJU
 
 ## What a real version would want from the renderer
 
-None of these is in the trial.
+None of these is in the trial. The icons, the red, the least width and the gap were on this list;
+they are in `patches/rune/proposed/popup-menu-items.patch`.
 
 - A call that closes an open menu, for an app that takes its menu away: not sized.
-- A minimum width and a gap under the button: about 20 lines together ("The verdict so far").
-- An item's image from our icon, drawn as a template image: about 100 to 150 lines.
 - Section headers for a group's label (macOS 14 and later; a disabled item before): about 40 to
   60 lines.
 - Center and end alignment: the menu's size measured before it opens, as already done for right
   to left: about 30 to 50 lines.
-- A destructive item drawn red, by coloring its title: about 20 lines.

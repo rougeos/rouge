@@ -7,6 +7,8 @@
 // submenu is its first item, so that the way to it crosses the rows below (the safe triangle);
 // Wider makes the submenu's labels longer a moment later, as Longer does the menu's rows. Tick
 // counts for a few seconds: whether the window goes on while the system's own menu is open (T624).
+// The context menu's items have icons, and its last two are destructive, the second disabled.
+import { caseSensitive, clipboardPaste, copy, scissors, trash2 } from "@rouge-kit/icons";
 import { useRef, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -41,9 +43,13 @@ const LONG: MenuEntry[] = [
 ];
 
 const CLIPBOARD: MenuEntry[] = [
-  { value: "cut", label: "Cut", shortcut: "Mod+X" },
-  { value: "copy", label: "Copy", shortcut: "Mod+C" },
-  { value: "paste", label: "Paste", shortcut: "Mod+V" },
+  { value: "cut", label: "Cut", icon: scissors, shortcut: "Mod+X" },
+  { value: "copy", label: "Copy", icon: copy, shortcut: "Mod+C" },
+  { value: "paste", label: "Paste", icon: clipboardPaste, shortcut: "Mod+V" },
+];
+const DELETE: MenuEntry[] = [
+  { value: "delete", label: "Delete", icon: trash2, shortcut: "Mod+Backspace", isDestructive: true },
+  { value: "delete-all", label: "Delete All", icon: trash2, isDestructive: true, isDisabled: true },
 ];
 const TRANSFORM: MenuEntry[] = [
   { value: "upper", label: "Make Upper Case" },
@@ -141,9 +147,11 @@ const App: FC = () => {
     }, TICK_MS);
   };
   const edit: MenuEntry[] = [
-    { value: "transform", label: "Transformations", submenu: isWide ? TRANSFORM_WIDE : TRANSFORM },
+    { value: "transform", label: "Transformations", icon: caseSensitive, submenu: isWide ? TRANSFORM_WIDE : TRANSFORM },
     { separator: true },
     ...CLIPBOARD,
+    { separator: true },
+    ...DELETE,
   ];
   return (
     <Page>

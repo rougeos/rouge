@@ -52,11 +52,12 @@ const { render, Button, ContextMenu, Menu, Select } = await import(pathToFileURL
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 const picked = [];
+const drawing = { v: 24, o: "M4 12h16" };
 const entries = [
-  { value: "transform", label: "Transformations", submenu: [{ value: "upper", label: "Upper", isDestructive: true }] },
+  { value: "transform", label: "Transformations", icon: drawing, submenu: [{ value: "upper", label: "Upper", isDestructive: true }] },
   { separator: true },
   { group: "Clipboard" },
-  { value: "copy", label: "Copy", shortcut: "Mod+C" },
+  { value: "copy", label: "Copy", icon: drawing, shortcut: "Mod+C" },
   { value: "wrap", label: "Wrap", isChecked: true, isDisabled: true },
 ];
 const sizes = [{ value: "s", label: "Small" }, { value: "m", label: "Medium" }];
@@ -92,12 +93,14 @@ test("a menu asks for the system's, draws nothing, and its choice is onAction's"
   const m = await asked(() => press("edit"));
   assert.equal(m.anchor, "edit");
   assert.deepEqual(m.entries, [
-    { label: "Transformations", entries: [{ value: "upper", label: "Upper", isChecked: false }] },
+    { label: "Transformations", icon: drawing, entries: [{ value: "upper", label: "Upper", isChecked: false, isDestructive: true }] },
     { separator: true },
     { group: "Clipboard" },
-    { value: "copy", label: "Copy", shortcut: "Mod+C", isChecked: false },
+    { value: "copy", label: "Copy", icon: drawing, shortcut: "Mod+C", isChecked: false },
     { value: "wrap", label: "Wrap", isDisabled: true, isChecked: true },
   ]);
+  // As our own menu is: no narrower, as far below its trigger, its icons of the same size.
+  assert.deepEqual([m.minWidth, m.gap, m.iconSize, m.iconStroke], [160, 2, 14, 1.75]);
   assert.deepEqual(await closed(m, "upper"), ["upper"]);
   assert.deepEqual(overlays, []);
   // Closed with nothing chosen, it can be opened again.
@@ -126,6 +129,7 @@ test("a select's opens over its trigger, at the chosen value", async () => {
   const m = await asked(() => press("size"));
   assert.equal(m.anchor, "size");
   assert.equal(m.selected, "m");
+  assert.equal(m.minWidth, undefined, "as wide as its trigger");
   assert.deepEqual(m.entries.map((e) => [e.value, e.isChecked]), [["s", false], ["m", true]]);
   assert.deepEqual(await closed(m, "s"), ["s"]);
   assert.equal((await asked(() => press("size"))).selected, "s");

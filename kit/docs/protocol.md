@@ -480,8 +480,8 @@ Where the system can show an app's menus and is asked to (macOS, a trial behind
 true, and the client sends a menu as data instead of drawing it as an overlay:
 
 ```json
-{"op": "system-menu", "id": 7, "anchor": "edit", "entries": [
-  {"value": "copy", "label": "Copy", "shortcut": "Mod+C"},
+{"op": "system-menu", "id": 7, "anchor": "edit", "minWidth": 160, "gap": 2, "iconSize": 14, "entries": [
+  {"value": "copy", "label": "Copy", "icon": {"v": 24, "o": "M4 12h16"}, "shortcut": "Mod+C"},
   {"separator": true},
   {"group": "Change"},
   {"value": "wrap", "label": "Wrap Lines", "isChecked": true},
@@ -492,10 +492,15 @@ true, and the client sends a menu as data instead of drawing it as an overlay:
 - Where it opens is one of `anchor`, the test id of an element in the window (the menu opens below
   it, at its start, and is at least as wide), and `at`, a point `[x, y]` in window points.
 - `selected`, for a select: the chosen item's value. That item then lies over the anchor.
+- `minWidth` is the narrowest it and its submenus may be, and `gap` the space between the anchor and
+  the menu below it, both in points and 0 when absent.
 - An entry is a separator, a group's label, a submenu (`label` with `entries`) or an item. `value`
   is what comes back when it is chosen; two items may have the same. `shortcut` is in our notation
-  and only shown: one the system cannot write is left out. `isDisabled` and `isChecked` are false
-  when absent.
+  and only shown: one the system cannot write is left out. `isDisabled`, `isChecked` and
+  `isDestructive` are false when absent.
+- `icon`, on an item or a submenu, is a drawing in the form of an icon element's `glyph`. The system
+  colors it as it does the label. `iconSize` (points, 16 when absent) and `iconStroke` (units of the
+  icon's grid, 1.75 when absent) are the same for the whole menu.
 
 The menu is what it was when asked for: a later change of the entries does not reach it. The
 system has the pointer and the keys until it closes, and a press held on the anchor becomes the
