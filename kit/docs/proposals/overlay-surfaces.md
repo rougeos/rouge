@@ -324,9 +324,10 @@ submenu past the edge with its safe triangle; the held press released on an item
 
 ## 16. What the default waits for
 
-The backend's `overlay-surfaces` feature is built by default; the popup path runs only with
+The backend's `overlay-surfaces` feature is built into the native module by default (not yet
+into the image's, whose element names its own features); the popup path runs only with
 `KIT_OVERLAY_SURFACES=1`. It becomes the default only once all of these hold (the coordinator,
-2026-12-22):
+2026-12-22 and 2026-12-23):
 
 - **Screen readers (P2).** With the switch on, a popup menu's items are in no inspect or
   accessibility tree, so a screen reader cannot read a menu. P2 brings them in, once, in window
@@ -336,4 +337,10 @@ The backend's `overlay-surfaces` feature is built by default; the popup path run
 - **The safe triangle across surfaces,** with a check that moves through it and one that leaves
   it (`os.<path>.triangle`, `triangle-out`).
 - **The cost:** one frame at 60 Hz at most over the in-window menu, from the press to the first
-  frame, on the laptop's GPU (measured at its trial).
+  frame, on the laptop's GPU (measured at its trial). On the CPU painter it is about 8 ms, all
+  after the view (the surface's creation, its configure and its first paint); the figures are in
+  [../overlays.md](../overlays.md).
+- **The compositor's popup keyboard (T583):** done. On main since ef3e554d, the press that closes
+  a menu reaches no window and the keyboard goes back to the menu's own (D63); the check's lines
+  (`os.surface.focus-away-consumed`, `focus-away-second`, `reactivated`) pass, and no
+  right-click needs a second press.

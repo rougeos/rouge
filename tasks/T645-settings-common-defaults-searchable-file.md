@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:23Z
+updated: 2026-12-23T06:39Z
 parent: T572
 ---
 
@@ -25,3 +25,4 @@ Keep the same values as Files. Coordinate with Kit T372 for the design and T625 
 
 - 2026-12-23T06:17Z The Settings design agent has the owner’s direction. T646 covers how a requesting app can reach a specific setting.
 - 2026-12-23T06:23Z The Settings designer added the common shortcuts, searchable list and links to individual choices to the T372 page map. The visible layouts still await their design review.
+- 2026-12-23T06:39Z Reviewed Kit’s T646 proposal. Apps agrees to the public page name apps.defaults and an optional file or link kind, separate from the page layout. A missing kind can fall back to the defaults page. The route and caller policy await review.

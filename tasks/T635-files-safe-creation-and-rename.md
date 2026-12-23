@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:29Z
+updated: 2026-12-23T06:39Z
+blocked: Waiting on the T641 Kit module to wire the actual operation and verify atomic file, folder and concurrent collision cases on Linux.
 parent: T117
 ---
 
@@ -48,3 +49,13 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
 - 2026-12-23T06:29Z assigned: Files actions agent
 - 2026-12-23T06:29Z The cache will pass T641 its freshly verified directory handle and the source key as text or exact bytes. Only Kit may decide whether a destination exists.
   - Checks will supply deterministic Kit results and generated listings. The actual system rename and collision race still require T641.
+- 2026-12-23T06:30Z Added an injectable exclusive rename and shared directory identity checks with creation. The cache rejects an unlisted source and never checks whether the target exists.
+  - The test operation supplies successful and refused outcomes. A successful result refreshes the listing and invalidates both affected subtrees.
+- 2026-12-23T06:31Z First cache checks passed. Linux arm64 passed all 25, macOS passed 19 with six Linux-only skips.
+  - The injected results confirmed exact source bytes, failure mapping, handle closure and the refreshed parent listing. No real rename was attempted by the injected operation.
+- 2026-12-23T06:32Z Signed local commit b9958fd27 on kit/t635-files-operations. The no-watch check now exercises nested listings at the old and new locations, including a cached missing folder.
+  - Final checks passed on Linux arm64 (25) and macOS (19, six Linux-only skips), Files typecheck and git diff --check. T634 remains separate and unchanged.
+- 2026-12-23T06:32Z blocked: Waiting on the T641 Kit module to wire the actual operation and verify atomic file, folder and concurrent collision cases on Linux.
+- 2026-12-23T06:37Z Reviewed b9958fd27 and both logs. Linux arm64 passed 25 tests. macOS passed 19 and skipped the six Linux cases.
+  - These checks supply the operation and verify exact names, errors and refreshed folders. The native rename and a concurrent collision on real files still need T641.
+- 2026-12-23T06:39Z Kit reports the no-replace guarantee is unavailable on SMB and NFS in T641. Keep these unsupported and explain the refusal in Files. D505 rules out retrying the rename with a weaker guarantee.

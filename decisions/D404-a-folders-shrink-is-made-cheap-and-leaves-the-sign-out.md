@@ -82,7 +82,27 @@ T617's experiments, on the build machine and then on the lab PC, changed how thi
 - **The full shrink gives almost nothing beyond cutting the empty end.** On ten used folders of 10 GiB it gave nothing more. On two used folders of 100 GiB on the lab PC it gave back 0.1 and 1.3 GiB more, after writing 21 GB each and taking 17 to 19 s.
 - **Cutting the empty end is quick and moves nothing:** 0.03 s and under 1 MB written on those folders, and never refused in 41 tries on the two machines.
 
-So the full shrink is dropped, and the sign-out only cuts the empty end. Nothing is left to run in the background, no new state is needed, and a folder is closed when the screen says so. A used folder still keeps the free space inside its partly filled blocks (10 to 17 GiB on the two of 100 GiB) until its person signs in again.
+So the coordinator ruled, on those folders, that the full shrink is dropped and the sign-out only cuts the empty end.
+
+**One case then showed that this is not enough (the same day).** A folder of 20 GiB that was filled and then mostly emptied, its files deleted here and there: the files left used 2.3 GiB, and after the cut the folder still held 20.6 GiB, because a few files kept a block at its end. The full shrink brought it to 3.5 GiB in 7 s, writing 3.2 GiB. Someone who deletes a large part of their files would leave the other people of the machine without that space until they sign in again.
+
+So the cut alone is the sign-out's part, and something has to move the last blocks down while the person is still signed in, in the background, only when it would give back much. A folder is still closed when the screen says so. A used folder still keeps the free space inside its partly filled blocks (10 to 17 GiB on the two of 100 GiB) until its person signs in again.
+
+**How the last blocks are moved, chosen from a measurement (the coordinator, the same day).** The kernel's own shrink, asked for one block at a time: the new end is where the folder's last block begins, so a step moves that block and no other. When the steps are done the folder takes its former size again.
+
+Measured on a folder of 6.5 GiB that was filled and then emptied at random, on the lab PC with the test's disk in memory, so the amounts count and the times do not:
+
+| Files left | Way | Written | Held after the cut |
+| --- | --- | --- | --- |
+| 704 MiB | the cut alone | nothing | 6,623 MiB |
+| 704 MiB | the full shrink, in one go | 488 MiB | 833 MiB |
+| 704 MiB | the shrink a block at a time (4 steps) | 489 MiB | 811 MiB |
+| 2,509 MiB | the full shrink, in one go | 2,748 MiB | 3,662 MiB |
+| 2,509 MiB | the shrink a block at a time (3 steps) | 2,634 MiB | 3,499 MiB |
+
+It writes what the full shrink writes, and it can stop between any two blocks, or in the middle of one with nothing lost. Moving blocks one by one with the file system's balance command was tried too and gave back less (2,155 MiB held).
+
+It runs only where someone can use the space: the machine has another account, and much would be given back. A machine with one account does nothing. It is not built yet, and what it costs on a real disk with a large folder is measured when it is.
 
 ## Not measured
 

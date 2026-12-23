@@ -9,6 +9,17 @@
 set -euo pipefail
 source "$(dirname "$0")/mac-env.sh"
 cd "$KIT"
+# A preview or a picture (KIT_ADDON_REUSE=1) whose own module is current, and whose packages are
+# installed, has nothing to build: it ends here, without the lock below. Behind it, three previews
+# waited minutes for another worktree's compile (2026-12-23, T295). Only this checkout's own module is
+# taken here: another checkout's is cloned under the lock, since its file and its stamp are
+# replaced one after the other.
+if [[ ${KIT_ADDON_REUSE:-} == 1 && -z ${KIT_RUNE_PATCH:-} && ! -d node_modules && -f $KIT_ADDON && -f $KIT_ADDON.inputs ]] &&
+  [[ $(cat ../node_modules/.lock-hash-darwin 2>/dev/null) == "$(shasum -a 256 ../package-lock.json | cut -c1-64)" ]] &&
+  "$CANVAS_DEV/addon-inputs" match "$(git rev-parse --show-toplevel)" "$KIT_ADDON.inputs"; then
+  mlog "native module current (its Rust inputs are unchanged): $KIT_ADDON"
+  exit 0
+fi
 # One build-and-copy at a time per target folder: the worktrees share release/, and another
 # worktree's build could replace the library between this build and its copy.
 if [[ -z ${KIT_ADDON_LOCKED:-} ]]; then

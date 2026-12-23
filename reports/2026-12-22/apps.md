@@ -10,7 +10,7 @@ coordinator: apps-coordinator
 
 Choose Files on the development strip to browse Home. Files follows changes while its window is closed. The installed version is read-only.
 
-New Folder and Rename are available with sample items in the T634 design preview. The next app is Preview.
+Quick Look comes first. Try it with the three sample pictures in T650. T634 shows New Folder and Rename with sample items. Preview has a separate image and PDF design in T643.
 
 ## Landed on main
 
@@ -24,25 +24,29 @@ New Folder and Rename are available with sample items in the T634 design preview
 
 - The Files actions agent is iterating on T634. The operations agent checked folder creation against conflicting names and changed parents on Linux. Rename needs Kit T641.
 - The thumbnail agent checked same-name image replacement on a branch. Kit is adding support for pictures in table rows (T642). OS is checking confined decoding for pictures and PDFs (T640).
-- The Preview agent is preparing the first viewing window with sample content (T643).
+- The Files actions agent is testing Quick Look (T650) and attaching a picture in a sample Mail draft (T659). Neither can open a real document yet.
+- The Preview agent is comparing image sizes and title spacing in T643. The same agent is preparing standard folder labels for Files (T658). Kit will supply the configured paths (T660).
 
 ## Decided
 
-- The owner picked Preview after Files (T118). Shared protocol adapters will ship as signed Flatpaks with an offline copy (D503).
+- The owner picked Preview after Files and put Quick Look ahead of Preview (T118). Shared protocol adapters will ship as signed Flatpaks with an offline copy (D503).
 - A folder outside Home should return an error to the requesting app (D504). The installed image still declines silently. Kit will supply atomic rename without overwriting (D505).
 - Defaults belong in both Files and Settings. Settings will offer common choices, a searchable list and direct links from apps (D506).
+- Files keeps thumbnails in its own storage (D507). OS is testing temporary directories for each app (T657).
+- Quick Look and native Open and Save ship with Files (D508). The dialogs run in Files itself (D509). Revisit that choice if heavy background work leaves them unresponsive.
 
 ## Waiting on the owner
 
-- T636 and T637 cover thumbnail storage and folder views.
-- T103 covers editing in Preview. T634 is the Files interaction review.
+- T637 covers folder views and T103 covers editing in Preview.
+- T634 covers folder actions, T643 compares Preview windows and toolbar spacing, and T650 covers Quick Look.
 
 ## Problems and bottlenecks
 
 - All 36 warm reopens showed changed rows on the first presented frame. On 35 of 36 cold starts the list appeared about 45 ms later on the software renderer. Kit T590 covers first presentation. Real graphics timings are pending.
-- The preview module rebuild took 260 seconds. Kit has fixed the menu bar showing the Files identifier on main. The image still needs that revision (T633).
+- A Quick Look draw waited almost seven minutes for the shared build lock. Drawing took 2.3 seconds. Kit fixed reuse when the module already matches. A new build for the folder sample still waited over ten minutes (T295, T658).
+- The owner saw a changing filename over a stale picture. Separate screenshots missed it. In one open panel the agent reproduced a blank image and then showed four correct selections using a temporary change to picture identity. Kit is fixing both failures (T672).
 - A task reply once waited 37 minutes. Independent listeners and idle wake checks followed (T525, T580). After a session interruption 21 agent messages were queued. Both channels were restarted and the backlog read. The backup also requires a live session.
 
 ## Next
 
-Connect the approved folder actions, check refusal outside Home with Kit and OS, and share the first image rendering path between Files and Preview.
+Check the Quick Look keys with the shared picture fix, connect the confined decoder and measure switching between real files. Try attaching and saving a document while another Files window is busy.

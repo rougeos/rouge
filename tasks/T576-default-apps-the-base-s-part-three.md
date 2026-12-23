@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T05:53Z
+updated: 2026-12-23T07:00Z
 ---
 
 ## Goal
@@ -112,3 +112,16 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - A removal works only from /etc/xdg and only by naming the app, so it is no general answer.
   - Open: a kind the list does not name can still be taken; the hole app stays among GIO's registered apps.
   - My reading: the image ships a system mimeapps.list naming one entry of ours ('this cannot be opened') for every kind that must not open by a click, and the lint checks the list covers them. Waiting for the desktop coordinator's entry and list of kinds
+- 2026-12-23T06:34Z Coordinator: from the apps coordinator (its #3789, 2026-12-23): Settings will offer the common choices and a searchable list of default apps, Files can change a default too, and an app can open Settings at that page to invite the person to change one (T644, T645, kit T646).
+  - For the base nothing changes: a choice made in either place is the person's own saved choice, which wins over the image's list, as measured. The image's list still waits for the desktop's design commit with the 'cannot be opened' entry and its kinds
+- 2026-12-23T06:44Z started
+- 2026-12-23T06:44Z Coordinator: the desktop's design for the refused kinds is on main; the base's part started with an agent (branch base/refused-kinds): the refusing entry, the list derived from the image's own database, the lint that derives it again, and the four readings on the image.
+  - No filter of Flatpak packages at install for now: it would be another patch of ours to carry. What stays open without it is written in the design
+- 2026-12-23T06:44Z Delegated agent (branch base/refused-kinds, from base/desktop-pin3): started on the refusing entry, its program, the derived list of defaults and their lint.
+  - Asking the apps coordinator whether the list also names Files for folders.
+- 2026-12-23T06:51Z Delegated agent: the apps coordinator's word on folders is yes (its #3928): the list names Files for folders, only where Files' installed entry declares them.
+  - Built on base/refused-kinds and pushed, with the aarch64 image and the lint named: rouge/not-opened.bst (the entry, its program, and an integration command that derives the list when the image is composed), os/tools/not-opened-kinds (write, check, self-test), a lint step in every image, and F10 with an installed app that declares programs.
+  - Not seen on an image yet. The four readings' scripts are written; they wait for this run's aarch64 image.
+- 2026-12-23T07:00Z Delegated agent: the tool tried inside an earlier dev image on the Mac's build machine, writing and checking there.
+  - The rule gives the design's 20 kinds from the image's database, gio mime names the refusing entry for all 20, and no other list of defaults is in that image.
+  - Run on the image as it was, before the list, the check fails, as it should. The run on the branch (51270015438) is in progress.

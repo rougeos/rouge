@@ -287,7 +287,7 @@ None of these stops an app with network access from reading documents and sendin
 │   │   ├── exports/share/applications/, icons/         launcher entries and icons the desktop reads
 │   │   └── overrides/<id>              written by the store from app.toml
 │   └── xdg/data/flatpak/db/            portal permission store and document grants (all apps)
-└── user/                               documents, downloads, …: read-write for every app (D26)
+└── user/                               Documents, Downloads, Projects (D407): read-write for every app (D26)
 
 /var/lib/flatpak/overrides/global       with the patch (D108): in memory, linked from the image each boot: !host:reset;~/user
                                         with the launch helper: mounted read-only over the user installation's overrides/global
