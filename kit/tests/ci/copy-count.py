@@ -5,7 +5,9 @@
 # the part the device has written by then of all it writes for the copy. The data is alike from its
 # beginning to its end, so this holds for data that the file system compresses too.
 #
-# A step is 16 MiB, or follows the disk (T914): what it wrote in the last AIM seconds, 1 to 16 MiB.
+# A step is 16 MiB, or follows the disk (T914): what it writes in AIM seconds, 1 to 16 MiB, by the
+# slower of two speeds, the last step's and the whole copy's. The last step's alone is too high where a
+# disk ends newer writes first: the count catches up, and the next step comes out too large.
 #
 #   copy-count.py NAME FOLDER DEVICE random|text MIB SECONDS     # the source is made in memory
 import ctypes, json, os, statistics, sys, time
@@ -43,7 +45,7 @@ def copy(source, step):
         now = time.perf_counter()
         still, last = max(still, now - last), now
         counts.append((n, written() - before))
-        series.append((round((now - start) * 1000), n // MIB))
+        series.append((round((now - start) * 1000), n // MIB, round(counts[-1][1] / MIB)))
 
     def wait(begin, end):
         for at in range(begin, end, MIB):
@@ -64,7 +66,8 @@ def copy(source, step):
                 wait(done, told)
                 now = time.perf_counter()
                 if step == FOLLOW:
-                    now_step = int(min(max((told - done) / (now - since) * AIM, MIB), MOST))
+                    speed = min((told - done) / (now - since), told / (now - start))
+                    now_step = int(min(max(speed * AIM, MIB), MOST))
                 done, since = told, now
             else:
                 since = time.perf_counter()
@@ -105,5 +108,5 @@ for w in ways:
           f"{(m / plain - 1) * 100:+.0f}% (by rounds {cost * 100:+.0f}%), last flush {statistics.median(flush) * 1000:.0f} ms ({statistics.median(flush) / m * 100:.0f}%), "
           f"count still for {statistics.median(still) * 1000:.0f} ms, ahead of the device by {max(ahead) * 100:.1f}% of the file at most")
     if w and "MB/s" in name:
-        # Milliseconds since the copy began, and the MiB counted then: of the last round.
+        # Milliseconds since the copy began, the MiB counted then, and what the disk had written: the last round.
         print(f"SERIES {name}, {'steps by speed' if w == FOLLOW else 'steps of 16 MiB'}: {json.dumps(seen[w][-1][4], separators=(',', ':'))}")
