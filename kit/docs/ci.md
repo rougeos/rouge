@@ -441,6 +441,9 @@ split, from estimates, left shard 3 at 12m13s (`prototypes` took 259 s, not the 
 | 3 | `prototypes` 259, `motion-set` 118, `shell-appearance` 15, then `tasks` 88 | 480 |
 | 4 | `caret` 156, `animated-number` 63, `desktop` 56, `fade` 53, `canvas-reload` 50, `assistive` 26, `table-columns` 22, `pseudo-entries` 21, `fallback-fonts` 15, `min-size` 10, `template` 9, `blur` 9 (last), and twelve parts of 1 to 7 s | 520 |
 
+`caret` is longer since T909 by its run between the whole scales: 39 s on a hosted arm64 runner
+(gh-51393706331), so shard 4 comes to about 560 s until the parts are evened again.
+
 Four parts came after that run, each in the shard with room for it: `shell-feed` (T431, 5 s) in
 shard 1, `closing` (T432, under our compositor, 3 s) and `image-fonts` (T371, 16 s on the remote
 machine, with the fonts' fetch) in shard 2, `back-to-back` (T440, 36 s) in shard 3.
