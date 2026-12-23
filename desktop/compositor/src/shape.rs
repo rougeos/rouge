@@ -272,8 +272,8 @@ impl Dispatch2<RougeWindowShapeV1, Comp> for ShapeObject {
                 d.pending.controls = Some(((x as i64).clamp(-SANE, SANE), (y as i64).clamp(-SANE, SANE)));
                 d.dirty = true;
             }),
-            // Since version 2: on an object of version 1 the library ends the
-            // client itself (`invalid_method`), and this is not reached.
+            // The two below are of later versions: on an older object the library ends the client itself
+            // (`invalid_method`), and they are not reached.
             shape::Request::SetDisabledControls { controls } => {
                 if controls & !(CLOSE_BIT | MINIMIZE_BIT) != 0 {
                     violation(res, shape::Error::BadControl as u32, "bad_control", "a control that is neither close nor minimize");

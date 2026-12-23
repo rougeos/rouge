@@ -3931,10 +3931,11 @@ def shapes(renderer, target, work):
         f6 = byid(id6)
         bar = (f6["x"] + 8 + 3, f6["y"] - 14)
         dim = wait_for(lambda: close(pixel(pic(), *bar), DIMMED), 5)
+        drawn = pixel(pic(), *bar)
         c0 = closes()
         click(*bar)
         check(f6["decorated"] and dim and wait_for(lambda: closes() == c0 + 1, 3),
-              f"{name}: the same in a server frame: drawn {pixel(pic(), *bar)}, and its press asks the client (disabled)")
+              f"{name}: the same in a server frame: drawn {drawn}, and its press asks the client (disabled)")
         time.sleep(1.1)
         p6("freeze")
         click(f6["x"] + 150, f6["y"] + 100)
