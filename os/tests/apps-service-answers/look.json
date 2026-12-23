@@ -1,0 +1,47 @@
+[
+  {
+    "parameters": {
+      "id": "org.rouge.Test",
+      "source": "rouge-test",
+      "branch": "stable",
+      "name_missing": "no-catalogue",
+      "developer_missing": "no-catalogue",
+      "version_missing": "no-catalogue",
+      "commit": "1111111111111111111111111111111111111111111111111111111111111111",
+      "download": 353,
+      "disk": 1536,
+      "brings": [
+        {
+          "id": "org.rouge.Test.Platform",
+          "branch": "1",
+          "download": 11063883,
+          "disk": 24908800
+        }
+      ],
+      "can": "yes",
+      "permissions": {
+        "gets": [
+          {
+            "what": {
+              "kind": "folder",
+              "name": "~/user",
+              "level": "write"
+            },
+            "from": "image",
+            "asked": false
+          }
+        ],
+        "refused": [
+          {
+            "what": {
+              "kind": "folder",
+              "name": "home",
+              "level": "write"
+            },
+            "part": []
+          }
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,28 @@
+[
+  {
+    "parameters": {
+      "step": "asking"
+    },
+    "continues": true
+  },
+  {
+    "parameters": {
+      "step": "fetching",
+      "percent": 0
+    },
+    "continues": true
+  },
+  {
+    "parameters": {
+      "step": "fetching",
+      "percent": 100
+    },
+    "continues": true
+  },
+  {
+    "parameters": {
+      "step": "done",
+      "changed": true
+    }
+  }
+]

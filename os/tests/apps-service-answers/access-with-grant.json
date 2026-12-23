@@ -1,0 +1,49 @@
+[
+  {
+    "parameters": {
+      "id": "org.rouge.Test.Ceil.GetsPart",
+      "place": "account",
+      "source": "rouge-test",
+      "branch": "stable",
+      "commit": "4444444444444444444444444444444444444444444444444444444444444444",
+      "access": {
+        "gets": [
+          {
+            "what": {
+              "kind": "share",
+              "name": "network"
+            },
+            "from": "app",
+            "asked": true
+          },
+          {
+            "what": {
+              "kind": "socket",
+              "name": "wayland"
+            },
+            "from": "app",
+            "asked": true
+          },
+          {
+            "what": {
+              "kind": "device",
+              "name": "all"
+            },
+            "from": "app",
+            "asked": true
+          },
+          {
+            "what": {
+              "kind": "folder",
+              "name": "~/user",
+              "level": "write"
+            },
+            "from": "image",
+            "asked": false
+          }
+        ],
+        "refused": []
+      }
+    }
+  }
+]

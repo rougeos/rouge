@@ -11,7 +11,8 @@ network to the outside. The image is not written to: the folder of the
 sources it names, and later its ceiling, are stood in for with a bind mount.
 
 Beside this file, would-get.json holds the examples of os/tests/flatpak-would-get
-as the service answers them: {"all.at-install": {"gets": …, "refused": …}, …}.
+as the service answers them: {"all.at-install": {"gets": …, "refused": …}, …},
+and answers.json the whole answers of os/tests/apps-service-answers, by name.
 
 Its last line is JSON: {"checks": {name: bool}, "evidence": text}.
 """
@@ -192,6 +193,27 @@ chmod -R a+rX "$repo"
 checks, evidence = {}, []
 
 
+def beside(name):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name)) as f:
+        return json.load(f)
+
+
+def shape(x, key=""):
+    """The names and types in an answer; an error keeps its name."""
+    if isinstance(x, dict):
+        return {k: shape(v, k) for k, v in x.items()}
+    if isinstance(x, list):
+        return [shape(v) for v in x]
+    return x if key == "error" else type(x).__name__
+
+
+def alike(messages, example):
+    """The same end, and no message before it that the example has not. How
+    often Refresh tells of its progress is not the same each time."""
+    seen, want = shape(messages), shape(example)
+    return bool(seen) and seen[-1] == want[-1] and all(m in want for m in seen)
+
+
 def note(name, ok, seen):
     checks[name] = bool(ok)
     evidence.append(f"--- {name}: {'ok' if ok else 'NOT AS IT MUST BE'}\n{str(seen)[-1500:]}")
@@ -202,6 +224,7 @@ class Service:
         self.user, self.uid = user, fg.uid_of(user)
         self.folder = f"/run/user/{self.uid}/rouge-apps"
         self.socket, self.rules = f"{self.folder}/apps", f"{self.folder}/rules"
+        self.kept = {}
 
     def client(self, method, parameters=None, more=False, socket=None):
         return f"python3 -I {WORK}/client.py {socket or self.socket} {method} '{json.dumps(parameters or {})}'" + (" more" if more else "")
@@ -212,12 +235,16 @@ class Service:
         except (ValueError, IndexError):
             return {"answers": [], "seconds": 0, "raw": result}
 
-    def ask(self, method, parameters=None, more=False):
-        """A call of the person's own: every answer, and how long it took."""
-        return self.read(fg.as_user(self.user, self.client(method, parameters, more), timeout=180))
+    def ask(self, method, parameters=None, more=False, keep=None):
+        """A call of the person's own: every answer, and how long it took.
+        `keep` names the example in os/tests/apps-service-answers it is like."""
+        r = self.read(fg.as_user(self.user, self.client(method, parameters, more), timeout=180))
+        if keep:
+            self.kept[keep] = r["answers"]
+        return r
 
-    def one(self, method, parameters=None):
-        a = self.ask(method, parameters)["answers"]
+    def one(self, method, parameters=None, keep=None):
+        a = self.ask(method, parameters, keep=keep)["answers"]
         return (a[0].get("parameters") or {}, a[0].get("error")) if len(a) == 1 else ({}, f"{len(a)} answers")
 
     def show(self, what):
@@ -294,8 +321,7 @@ def permissions(s, test):
     under the image's own ceiling and under a strict one, before the install
     and after it, and with a grant."""
     user, share = s.user, f"{WORK}/share"
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "would-get.json")) as f:
-        examples = json.load(f)
+    examples = beside("would-get.json")
     apps = {name: f"org.rouge.Test.Ceil.{app}" for name, app in EXAMPLES.items()}
     answers, unlike = {}, []
 
@@ -305,7 +331,8 @@ def permissions(s, test):
         for name, app in apps.items():
             method, field, command = (("Look", "permissions", f"flatpak remote-info --user {SOURCE}") if look
                                       else ("Access", "access", "flatpak info --user"))
-            answer = s.one(method, {"id": app, **(test if look else {})})[0].get(field)
+            keep = "access-with-grant" if (when, name) == ("after, granted", "part") else None
+            answer = s.one(method, {"id": app, **(test if look else {})}, keep=keep)[0].get(field)
             printed = [fg.as_user(user, f"{command} --show-{o} {app}") for o in ("permissions", "refused")]
             answers[f"{when} {name}"] = answer
             if any(rc for rc, _ in printed) or not answer or said(answer) != typed(*(text for _, text in printed)):
@@ -329,7 +356,7 @@ def permissions(s, test):
          {k: (answers[k], v) for k, v in want.items() if answers[k] != v})
 
     # Past the limits there is no answer, never a part of one.
-    many = s.one("Look", {"id": MANY, **test})[0], s.one("Look", {"id": BIG, **test})[0]
+    many = s.one("Look", {"id": MANY, **test}, keep="look-too-many")[0], s.one("Look", {"id": BIG, **test})[0]
     note("an app that asks for too much is told as such", all(
         x.get("permissions_missing") == "too-many" and "permissions" not in x and x.get("can") == "yes" for x in many), many)
 
@@ -396,7 +423,8 @@ def permissions(s, test):
     broken = {}
     for how, command in (("broken", f"echo nonsense >> {share}/ceiling"), ("missing", f"rm {share}/ceiling")):
         fg.sh(command)
-        broken[how] = (s.one("Look", {"id": apps["all"], **test})[0], s.one("Access", {"id": apps["all"]})[0])
+        broken[how] = (s.one("Look", {"id": apps["all"], **test}, keep="look-rules-not-readable")[0],
+                       s.one("Access", {"id": apps["all"]}, keep="access-rules-not-readable")[0])
     note("with no rules to read, it does not say that all is refused", all(
         look.get("permissions_missing") == access.get("access_missing") == "rules-not-readable" and "permissions" not in look and "access" not in access
         for look, access in broken.values()), broken)
@@ -466,11 +494,11 @@ def run(user):
     evidence.append(f"--- set up\n{web}\n{added}")
     test = {"source": SOURCE}
 
-    look = s.one("Look", {"id": APP, **test})
+    look = s.one("Look", {"id": APP, **test}, keep="look")
     note("Look says what an install would bring", look[1] is None and look[0].get("can") == "yes" and look[0].get("branch") == "stable" and len(look[0].get("commit", "")) == 64
          and look[0].get("download", 0) > 0 and [b["id"] for b in look[0].get("brings", [])] == ["org.rouge.Test.Platform"]
          and "permissions" in look[0] and "version" not in look[0] and look[0].get("version_missing") == "no-catalogue", look)
-    note("an unknown app is UnknownApp", s.one("Look", {"id": "org.rouge.Nothing", **test})[1] == "io.rouge.Apps.UnknownApp", "")
+    note("an unknown app is UnknownApp", s.one("Look", {"id": "org.rouge.Nothing", **test}, keep="look-unknown-app")[1] == "io.rouge.Apps.UnknownApp", "")
     note("a source the image does not name is UnknownSource", s.one("Look", {"id": APP, "source": "elsewhere"})[1] == "io.rouge.Apps.UnknownSource", "")
 
     # Translations: a runtime with its languages apart, as Flathub's are.
@@ -479,7 +507,7 @@ def run(user):
     brings = {b["id"]: b.get("partial", False) for b in translated.get("brings", [])}
     note("Look says that translations come in part", brings == {"org.rouge.Test.WordsRt": False, "org.rouge.Test.WordsRt.Locale": True}, (words, translated))
 
-    r = s.ask("Refresh", test, more=True)
+    r = s.ask("Refresh", test, more=True, keep="refresh")
     steps = [a.get("parameters", {}).get("step") for a in r["answers"]]
     note("Refresh fetches the catalogue, step by step", r["answers"] and r["answers"][-1] == {"parameters": {"step": "done", "changed": True}}
          and all(a.get("continues") for a in r["answers"][:-1]) and set(steps[:-1]) <= {"waiting", "asking", "fetching"}, r)
@@ -518,7 +546,7 @@ def run(user):
          and s.show("MainPID") == main and s.show("OOMPolicy") == "continue", (hostile, main, s.show("MainPID"), s.show("Result")))
 
     installed = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {APP}", timeout=900)
-    listed = s.one("List")[0]
+    listed = s.one("List", keep="list")[0]
     app = {a["id"]: a for a in listed.get("apps", [])}.get(APP, {})
     note("List has an app once it is installed", installed[0] == 0 and app.get("source") == SOURCE and app.get("place") == "account"
          and app.get("in_image") is False and app.get("update") is False and app.get("commit") == look[0].get("commit")
@@ -534,7 +562,7 @@ def run(user):
     after = {a["id"]: a.get("running") for a in s.one("List")[0].get("apps", [])}
     note("List says whether an app is open", app.get("running") is False and opened.get(APP) is True and after.get(APP) is False, (opened, closed, after))
     note("Look knows it is installed", s.one("Look", {"id": APP, **test})[0].get("can") == "AlreadyInstalled", "")
-    access = s.one("Access", {"id": APP}), s.one("Access", {"id": OTHER})
+    access = s.one("Access", {"id": APP}, keep="access"), s.one("Access", {"id": OTHER})
     note("Access answers for an installed app only", access[0][1] is None and "access" in access[0][0]
          and {k: access[0][0].get(k) for k in ("id", "place", "source", "branch", "commit")}
          == {"id": APP, "place": "account", "source": SOURCE, "branch": "stable", "commit": look[0].get("commit")}
@@ -543,14 +571,18 @@ def run(user):
 
     # Flathub: a network with nothing behind it, then none at all.
     out = {"id": "org.gnome.Maps", "source": "flathub"}
-    r = s.ask("Look", out)
+    r = s.ask("Look", out, keep="look-source-down")
     note("a source that does not answer is SourceDown, in time", [a.get("error") for a in r["answers"]] == ["io.rouge.Apps.SourceDown"] and r["seconds"] < 31, r)
     routes = fg.sh("ip -4 route show default; ip -6 route show default")
     gone = fg.sh("while ip -4 route del default 2>/dev/null; do :; done; while ip -6 route del default 2>/dev/null; do :; done; ip -4 route show default; ip -6 route show default")
-    r = s.ask("Look", out)
+    r = s.ask("Look", out, keep="look-offline")
     note("no network is Offline", routes[1] != "" and gone[1] == "" and [a.get("error") for a in r["answers"]] == ["io.rouge.Apps.Offline"] and r["seconds"] < 31, (routes, gone, r))
     for line in routes[1].splitlines():
         fg.sh(f"ip {'-6' if ':' in line else '-4'} route replace {line}")
+
+    told = beside("answers.json")
+    unlike = {name: (s.kept.get(name), told.get(name)) for name in {*s.kept, *told} if not alike(s.kept.get(name), told.get(name) or [{}])}
+    note("its answers have the names and types of the examples", told and not unlike, (unlike, "not alike:", sorted(unlike)))
 
     # Who may not call. Each on a service just started: the first refusal is
     # logged.
