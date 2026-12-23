@@ -57,7 +57,10 @@ export interface BaseProps {
   testID?: string;
   id?: string;
   role?: Role;
+  /** The accessible name: short, what the element is. */
   "aria-label"?: HostText;
+  /** The accessible description: a longer text that assistive technology offers after the name. */
+  "aria-description"?: HostText;
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;

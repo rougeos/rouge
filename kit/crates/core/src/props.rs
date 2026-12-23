@@ -315,6 +315,8 @@ pub struct Props {
     pub role: Option<Role>,
     /// The accessible name.
     pub label: Option<String>,
+    /// The accessible description: a longer text that assistive technology offers after the name.
+    pub description: Option<String>,
     pub checked: Option<bool>,
     /// Neither on nor off (a checkbox for some of a group); `checked` is then true for styles.
     pub mixed: bool,
