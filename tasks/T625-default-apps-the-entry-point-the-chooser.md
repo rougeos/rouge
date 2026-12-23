@@ -5,7 +5,9 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:31Z
+updated: 2026-12-23T08:36Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -15,6 +17,25 @@ Build what kit/docs/proposals/default-apps.md designs: one entry point that open
 Why it moved up, read on the image by the OS coordinator on 2026-12-23: with no backend, a sandboxed app's request to open a link or a file in another app fails outright. So today a link pressed in any Flatpak (a browser, a mail app) opens nothing.
 
 Also read that day: an installed Flatpak can make itself GIO's default for programs through its own MIME package. Our entry point is safe only if it counts the kinds an entry declares and never asks GIO which apps are registered; that is a rule with a check here.
+
+## Choice
+
+When you pick a file in an Open dialog, may the app also save changes to that file?
+
+This is about apps in a sandbox: they see none of your files until you pick one. Our Files app will draw the Open dialog for all of them.
+
+- If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it.
+- If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this.
+
+What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick.
+
+My pick is the first. You chose that file for that app, and the file history we plan would let you go back.
+
+1. Yes, the app may read and save the file you picked (my pick)
+2. Yes, with a "read only" checkbox in the dialog, as the GTK one has
+3. No, reading only: the app has to ask again to save
+
+Lean: 1
 
 ## Done when
 
@@ -99,3 +120,9 @@ Also read that day: an installed Flatpak can make itself GIO's default for progr
   - The fixed parts go back to that reader before a landing.
 - 2026-12-23T08:31Z The second outside reader of step 1 has answered, the security part included: 15 findings. The coordinator read each against the code: 13 to fix in one round, two written as known limits.
   - Fixing them now, each with a check that fails without it where one can be written.
+- 2026-12-23T08:35Z The trial with a real portal has run and agrees with the file dialogs design
+  - A hung Files ends a request within the bound when the service is between, and never when Files answers the portal itself.
+  - One gap found and closed in the design: a Close that reaches Files before its dialog is up.
+  - The owner's two questions are with the kit coordinator.
+- 2026-12-23T08:36Z asked: When you pick a file in an Open dialog, may the app also save changes to that file? This is about apps in a sandbox: they see none of your files until you pick one. Our Files app will draw the Open dialog for all of them. - If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it. - If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this. What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick. My pick is the first. You chose that file for that app, and the file history we plan would let you go back. (1: Yes, the app may read and save the file you picked (my pick); 2: Yes, with a "read only" checkbox in the dialog, as the GTK one has; 3: No, reading only: the app has to ask again to save)
+- 2026-12-23T08:36Z The coordinator decided the other question of the trial: the desktop's one portal service (T340) answers for Open and Save, as already agreed there, and Files draws the dialogs (D509). A hung Files then ends only the requests that wait on it.

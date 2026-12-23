@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:24Z
+updated: 2026-12-23T08:37Z
 ---
 
 ## Goal
@@ -68,3 +68,14 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - Next: both outside readers, started by the coordinator.
 - 2026-12-23T08:24Z Correction to the entry above: 25 launch checks pass, 0 fail, 4 not judged.
 - 2026-12-23T08:24Z Main merged into the branch (one conflict, in the changes file); the head is 2ad602ae1. Sent to the coordinator with the readers' prompt.
+- 2026-12-23T08:35Z The private /tmp change is read by both outside readers.
+  - No way in for a sandboxed app was found, beyond the case accepted in the design.
+  - The checks have a gap: the second start ran outside the private /tmp. Fixed in one round, with a read at the start instead of at the first call.
+  - The image's own test of a sandbox without a scope is asked of the OS coordinator.
+- 2026-12-23T08:35Z Both outside readers answered on the private /tmp change; the coordinator ruled: one round of six small changes, mostly in the checks.
+  - No way in for a sandboxed app was found beyond the case already accepted.
+- 2026-12-23T08:37Z The review round on the private /tmp change is written, at 63774b215; one remote job is in line for it.
+  - A second start in the checks runs where the first runs, and must tell the owner by its name; a new check has it refuse an owner named as the bus proxy.
+  - The app reads its own namespace once, as it claims its name.
+  - The three reasons a machine makes no user namespace are three lines; tried here against stand-ins for the program.
+  - The note lists each further caller that is taken now, and what holds if the proxy is ever renamed.

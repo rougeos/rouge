@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:15Z
+updated: 2026-12-23T08:32Z
 ---
 
 ## Goal
@@ -80,3 +80,5 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - Passed: the unit tests (13 of the program, 38 of the helper), the player's checks, the licence list.
   - Not shown: the program's own checks stopped before the first one, a fault of the script's reader (it lost the second of two lines that came together); fixed. The package's tests ran, but my filter hid their result.
   - Next: the run again at the head with both put right, after T689's tests.
+- 2026-12-23T08:32Z main is merged in (T660 landed); the head is 3a64fbade, the program and the package unchanged by it.
+  - Second remote run started at 08:32Z at that head, in the line: all the checks, the package's tests shown this time, and a real status at the end.

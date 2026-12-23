@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:19Z
+updated: 2026-12-23T08:39Z
 parent: T594
 ---
 
@@ -20,7 +20,7 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
 ## Done when
 
 - [ ] Tell Apps how to declare the scope and what error the caller receives. Avoid including private paths in errors.
-- [ ] Check refusal outside Home with no window and with a window open. Keep valid opens of Home and its child folders working.
+- [x] Check refusal outside Home with no window and with a window open. Keep valid opens of Home and its child folders working.
 - [ ] Land and tell OS and Apps which revision enables the image check.
 
 ## Log
@@ -57,3 +57,9 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
   - the change's own checks all pass: launches.within.* 21 of 21, launches.from-bus.not-in-home, the core's unit tests (opens 24, launch 27) and the launcher's node tests (18);
   - 11 other checks of the launches part failed and 1 was unjudged. The job built the native module without the checks' hooks, my script's mistake, and several of the lines say so. That this explains all of them is not shown yet;
   - the whole part is run again with the hooks: 20261223-081931-4792.
+- 2026-12-23T08:39Z Ready for the two outside readers, at 761af390e (main merged at 2b2d09d6c, pushed [skip ci]).
+  - The whole launches part with the checks' hooks, at 7bfe58e7a before the merge: 133 PASS, 0 FAIL, 3 UNJUDGED (job 20261223-081931-4792). The first job's 11 failures were its build without the hooks.
+  - The 3 unjudged need a root of their own, which that container lets no process make.
+  - Home is looked for at each open, not once at the start as the design said: a Home made later is taken.
+  - Left: the two readings, a hosted run on the merged head, the landing, then telling Apps (T632) and OS (T631) the revision.
+- 2026-12-23T08:39Z checked: Check refusal outside Home with no window and with a window open. Keep valid opens of Home and its child folders working.

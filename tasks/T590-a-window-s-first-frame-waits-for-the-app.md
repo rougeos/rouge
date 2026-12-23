@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:53Z
+updated: 2026-12-23T08:42Z
 ---
 
 ## Goal
@@ -169,3 +169,12 @@ Lean: 1
 - 2026-12-23T07:52Z The fork's follow-up is pushed by the coordinator (0a1cf38f, tag first-present-hold-2); its tree equals the one tested. Pinned, main merged (b2051e51b), pushed [skip ci] at 887f88a8f: the head for the full run.
 - 2026-12-23T07:53Z The motion fault is fixed: a window drawn on the processor kept its animations stopped after its hold ended. 493 checks pass and none fails on Linux arm64 with the fix.
   - The full hosted run is going at 887f88a8f, both processors and macOS.
+- 2026-12-23T08:41Z The full run is green: 51280405072 on 887f88a8f, arm64, x86_64 and macOS, its logs read by the agent: 0 FAIL in every job.
+  - The parts the motion fault broke (main, prototypes, lists, fade, table-columns, conformance) pass on both architectures. first-content 36 of 36 on arm64.
+  - macOS: the first shown window holds its content, PASS; the flick under reduced motion is judged now, PASS.
+  - Unjudged on macOS: the surface half of os.mac after its desktop step. The window does not come back after a press on the desktop. main's last two runs and the train's stop on the same message, earlier in the check, so it is not from this change.
+  - Unjudged on x86_64: the parts that need our compositor, not built there.
+  - Left: the landing, with the fork's branch moved to 0a1cf38f in the same step.
+- 2026-12-23T08:42Z main merged at 2b2d09d6c, pushed [skip ci]: two conflicts, the workflow (both new macOS steps kept) and changes.md. The green run judged the head before this merge; job 20261223-084201-5b4c checks the merged one on Linux.
+- 2026-12-23T08:42Z The full run 51280405072 is read by the coordinator: 0 failed on arm64, x86_64 and macOS.
+  - main has moved under seven of its files, so the landing waits for one run of the joint tree (kit/joint-train-1223 at 352755f82): main, T590, T539 with T649, T674 with T656 and the shared picture's fix, and T689.
