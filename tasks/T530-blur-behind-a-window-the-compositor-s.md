@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:50Z
+updated: 2026-12-23T01:51Z
 ---
 
 ## Goal
@@ -282,3 +282,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Frozen kept: decided per frame from the grab flag and the picture's own record.
   - schedule.rs is 400 lines with its tests (was 1700).
 - 2026-12-23T00:50Z The cut pushed (f9126cde4) and its job started: 20261223-005045-e0a1 (build, unit cases, the materials step, clippy, the whole check on both painters). T588's job was stopped, parked by the coordinator.
+- 2026-12-23T01:16Z The cut's first job, 20261223-005045-e0a1 at f9126cde4:
+  - unit cases 20 of 21 (one helper case expected an unsaturated width: the test was wrong, fixed);
+  - the materials step 108 passed, 0 failed, both painters; clippy clean; the whole check exit 0, 2601 passes.
+  - 8 materials of about an output: 2 admitted, at most 2 blurs a frame, 2.77 (pixman) and 3.11 (OpenGL ES) outputs held.
+  - Then 665869c2e for the coordinator's four questions: the retry blurs a small picture of the compositor's own; a drag in front and geometry at i32's ends as checks; README words. Job 20261223-011640-46a0 runs it.
+- 2026-12-23T01:51Z Job 20261223-014140-9795 (the materials step): geometry at i32's ends passes on both painters (6 blurs, 0 failed, alive). The drag-in-front case had its second press within the double press's time, so it zoomed the window instead of moving it; fixed with a pause. The full job runs again: 20261223-015146-89b9.

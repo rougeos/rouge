@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T00:59Z
+updated: 2026-12-23T01:50Z
 ---
 
 ## Goal
@@ -72,3 +72,22 @@ The framework's side keeps a window's active look while its own popup holds the 
 - 2026-12-23T00:59Z On the merged head 35a26c21 (main with T578): the steps popup_grabs, popup_keyboard, focus_after_menu, desktop_press, first_click, stuck, holds, scale_review, system_keys, focus_feed and modes give 582 PASS, 0 FAIL, 0 tracebacks, unit tests 109/109, clippy clean (job 20261223-003825-01fd).
   - The coordinator added the rule for a press outside a menu (D63: consumed, no client gets it, the keyboard stays on the menu's window), and the menus agent's case: no focus at the first click on the menu's window after such a dismissal.
   - Case 5 now covers both, on another app's window and on nothing (7d764e4e). Job 20261223-005509-3a4d runs it on main's state.rs and on the branch. It is queued.
+- 2026-12-23T01:08Z Waiting: job 20261223-005509-3a4d has been queued for a slot since 00:55Z (both kit slots busy).
+- 2026-12-23T01:14Z Press outside a menu (the coordinator's rule, D63):
+  - Today the dismissing press IS delivered to the other client (button events 2 = the press and its release), on main and on the branch. Smithay's PopupPointerGrab::button delivers it after it ungrabs.
+  - A press on nothing already passes.
+  - Proposed to the coordinator: consume it in button_input before pointer.button. Waiting for the answer.
+  - The menus agent's 'no focus at the first click after' does not reproduce in the probe, on main or on the branch.
+- 2026-12-23T01:14Z The coordinator, 2026-12-23: a third part, agreed. Today the press that dismisses a menu is also delivered to the window of the other app under the pointer (the library's popup grab does so), which then takes the press and its release. By the coordinator's ruling (the classic behaviour, D63) that press is consumed: the chain is dismissed, no client gets the press or its release, nothing is activated or raised, and the menu's own window keeps the keyboard. Done in our input path, not in the library, with its lines in the check and a row in the list of differences we keep.
+  - The menus agent's second finding (the menu's own window without focus at the next click) did not reproduce in the agent's probe; it is tried again with the menus agent once the consumed press is in.
+- 2026-12-23T01:18Z The coordinator agreed: a press outside a menu chain is consumed (D63). Its conditions: nothing activated or raised, the next press there a normal first press, a press on the menus' own app still goes through the grab, the bar counts as another client, the README says what a wheel turn and touch do, and an upstream row says it is a difference we keep.
+  - Commit 5a…: menu_press_outside in button_input, with checks on another app, the bar and nothing, the next first press, the own-window press and the wheel. README and docs/upstream.md updated.
+  - Merged main again (f7b43c98). Job 20261223-011811-3ac7: the step on main's state.rs, then the branch's unit tests, clippy and the popup steps.
+- 2026-12-23T01:32Z Hosted run 51217000611 on f7b43c98 failed in part 4: the check itself died on pixman. After B was raised, the search for a free point of A found none (on_a None, TypeError). The run was started by my merge push, whose commit message had no [skip ci]: my mistake.
+  - The consumed-press lines all passed there.
+  - Fix (3e64766b): the step places its windows itself with the compositor's drag. Each point is checked clear of the other windows, and a FAIL line with the windows' rectangles is printed where one is not. Nothing is ever indexed when None.
+  - Job 20261223-013201-9389: the popup steps at 2 and 4 CPUs.
+- 2026-12-23T01:38Z Waiting: job 20261223-013201-9389 has been queued since 01:32Z behind two kit jobs.
+- 2026-12-23T01:50Z Job 9389 at 2 CPUs: the step's new point helper was named free, which shadowed the step's free grabs value, so 8 lines a renderer failed though their readings were right. Renamed in 143b90f3.
+  - The new lines passed there: the own window's press, the wheel, and the next first press.
+  - Job 20261223-015038-50e3 runs again at 2 and 4 CPUs.
