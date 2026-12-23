@@ -1,11 +1,11 @@
 # Who gets the keyboard: activation tokens (T511)
 
-**The design. The first part is being built** (below, "In two parts"). What is decided is D225, point 4 (the
+**The first part is built, the second is a design** (below, "In two parts"). What is decided is D225, point 4 (the
 owner): a window that opens without the person having asked for it opens without the keyboard and asks for
 attention. It never takes the keyboard from where the person is typing. Everything else here is proposed.
 
-Today every new window takes the keyboard when it opens, and an app that is already running has no way to
-come forward. The protocol for both is `xdg-activation-v1`.
+Every new window still takes the keyboard when it opens: the second part ends that. An app that is already running
+comes forward with a token, since the first. The protocol for both is `xdg-activation-v1`.
 
 **(R)** marks what was read in the source or a public document. **(M)** marks what was measured. The rest is
 design.
@@ -149,19 +149,19 @@ Whoever got the press.
 | A shortcut the compositor keeps | The compositor makes the token and sends it in the feed's key line. No such key launches anything today |
 | The session, restoring apps (T426) | Nobody: no press, no token, no keyboard |
 
-### What our own side must change
+### What our own side does
 
 - **The renderer needs no change (R).** It names the last press or release of an ordinary window, and the last
   press or key of a layer surface. It has a call that gives a layer surface a token for a program it starts, and
   one that activates a window with a token handed to it. At its first window it reads `XDG_ACTIVATION_TOKEN` and
   removes it from the environment, as the protocol asks, so that what it starts does not inherit it.
-- **The framework drops the token it is handed** (`take_token` in `launches.rs`) **(R)**. It must activate the
-  window with it.
-- **One call in the framework** gives the environment a started program needs for this, from a layer surface
-  (the strip, the launcher). An app's author does not handle the token itself. An ordinary window that starts a
-  program has no such call in the renderer yet: it is needed when one of our apps does.
-- **The strip** starts apps through the image's `rouge-dev-app`, which must pass `XDG_ACTIVATION_TOKEN` on by
-  its name alone. That file is under `os/`, so it is the OS coordinator's change.
+- **The framework hands on the token a launch brings** (`show` in `launches.rs`), with the window it brings
+  forward or opens. A start's own token is kept out of the environment of what the app starts.
+- **One call in the framework,** `launchEnvironment()`, gives the environment a started program needs for this,
+  from a layer surface (the strip, the launcher). An app's author does not handle the token itself. An ordinary
+  window that starts a program has no such call in the renderer yet: it is needed when one of our apps does.
+- **The strip** asks at the press and starts the app through the image's `rouge-dev-app`, which must pass
+  `XDG_ACTIVATION_TOKEN` on by its name alone. That file is under `os/`, so it is the OS coordinator's change.
 
 ## Other toolkits
 
@@ -217,7 +217,7 @@ one that started itself. This is the visible cost of D225's point 4, for people 
 a press of its own a client gets a token that opens nothing, and is not told so. The most it can cause is a
 mark on its own window. It learns nothing about other clients.
 
-The global comes with step 2. Its commit is told to the OS coordinator, for the image test's list (T611).
+The global comes with the first part. Its commit is told to the OS coordinator, for the image test's list (T611).
 
 ## In two parts
 
