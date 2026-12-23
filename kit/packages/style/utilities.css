@@ -175,6 +175,11 @@
 @utility truncate-fade { --ui-truncate: fade; }
 @utility truncate-fade-* { --ui-truncate: fade; --ui-truncate-fade: calc(var(--spacing) * --value(number)); --ui-truncate-fade: --value([length]); }
 
+/* A text cut to one line that keeps both its ends where it is cut, the ellipsis in its middle
+   (packages/style/README.md, "Middle truncation"): a file's name, whose end tells two revisions
+   apart. truncate, text-ellipsis or truncate-fade after it wins, text-clip turns it off. */
+@utility truncate-middle { --ui-truncate: middle; }
+
 /* A scrolling element whose content fits still stretches under a drag and springs back, as at
    the end of one that scrolls (UIKit's alwaysBounceVertical and alwaysBounceHorizontal): on
    the vertical axis, the horizontal, or both. Off by default. */
