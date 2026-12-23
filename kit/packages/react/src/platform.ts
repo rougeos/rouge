@@ -89,6 +89,14 @@ export interface NativeHost {
     | { kind: "notRegular" | "missing" | "invalidName" }
     | { kind: "failed"; errno: number }
   >;
+  /** The lasting identities of an open directory and of entries of it (`@rouge-kit/fs`; absent from
+   *  older modules): `names` one after the other, each as long as its number in `lengths` says. The
+   *  answers' form is read by the package's `identifyEntries.ts`. */
+  identifyEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{
+    kinds: Uint8Array;
+    values: Int32Array;
+    identities: Uint8Array;
+  }>;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;

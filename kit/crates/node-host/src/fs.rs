@@ -10,7 +10,7 @@ use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 
-use kit_core::fs::{MoveError, OpenError, RenameError, Which};
+use kit_core::fs::{Identities, IdentityError, MoveError, OpenError, RenameError, Unavailable, Which};
 use napi::bindgen_prelude::*;
 use napi::{Env, Task};
 use napi_derive::napi;
@@ -257,4 +257,80 @@ impl Task for Open {
 #[napi]
 pub fn open_regular_file(directory: i32, name: Uint8Array) -> AsyncTask<Open> {
     AsyncTask::new(Open { directory: duplicate(directory), name: name.to_vec() })
+}
+
+/// The answers for the directory and then for each name, in three arrays rather than an object an
+/// answer: the JavaScript thread has thousands to take.
+#[napi(object)]
+pub struct IdentityAnswers {
+    /// One of `IDENTIFIED` and the numbers after it, for each answer.
+    pub kinds: Uint8Array,
+    /// The length of the identity, the system's `errno`, or 0.
+    pub values: Int32Array,
+    /// The identities, one after the other.
+    pub identities: Uint8Array,
+}
+
+// The package reads them by these numbers (packages/fs/src/identifyEntries.ts, `KINDS`).
+const IDENTIFIED: u8 = 0;
+const MISSING: u8 = 1;
+const INVALID_NAME: u8 = 2;
+const FILE_SYSTEM: u8 = 3;
+const OTHER_MOUNT: u8 = 4;
+const FAILED: u8 = 5;
+
+pub struct Identify {
+    directory: io::Result<OwnedFd>,
+    names: Vec<u8>,
+    lengths: Vec<u32>,
+}
+
+impl Task for Identify {
+    type Output = (Vec<u8>, Vec<i32>, Vec<u8>);
+    type JsValue = IdentityAnswers;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let mut rest = self.names.as_slice();
+        let names = self.lengths.iter().map(|&n| {
+            let (name, after) = rest.split_at(rest.len().min(n as usize));
+            rest = after;
+            OsStr::from_bytes(name)
+        });
+        let Identities { directory, entries } = match &self.directory {
+            Ok(fd) => kit_core::fs::identify_entries(fd.as_fd(), names),
+            Err(e) => Identities {
+                directory: Err(IdentityError::Other(again(e))),
+                entries: self.lengths.iter().map(|_| Err(IdentityError::Other(again(e)))).collect(),
+            },
+        };
+        let (mut kinds, mut values, mut identities) = (Vec::new(), Vec::new(), Vec::new());
+        for answer in std::iter::once(directory).chain(entries) {
+            let (kind, value) = match answer {
+                Ok(identity) => {
+                    identities.extend_from_slice(identity.as_bytes());
+                    (IDENTIFIED, identity.as_bytes().len() as i32)
+                }
+                Err(IdentityError::Missing) => (MISSING, 0),
+                Err(IdentityError::InvalidName) => (INVALID_NAME, 0),
+                Err(IdentityError::Unavailable(Unavailable::FileSystem)) => (FILE_SYSTEM, 0),
+                Err(IdentityError::Unavailable(Unavailable::OtherMount)) => (OTHER_MOUNT, 0),
+                Err(IdentityError::Other(e)) => (FAILED, errno(&e)),
+            };
+            kinds.push(kind);
+            values.push(value);
+        }
+        Ok((kinds, values, identities))
+    }
+
+    fn resolve(&mut self, _env: Env, (kinds, values, identities): Self::Output) -> Result<IdentityAnswers> {
+        Ok(IdentityAnswers { kinds: kinds.into(), values: values.into(), identities: identities.into() })
+    }
+}
+
+/// JavaScript thread: the lasting identities of the open directory `directory` (a descriptor) and of
+/// the entries of it whose names are in `names`, one after the other, each as long as its number in
+/// `lengths` says (kit_core::fs).
+#[napi]
+pub fn identify_entries(directory: i32, names: Uint8Array, lengths: Uint32Array) -> AsyncTask<Identify> {
+    AsyncTask::new(Identify { directory: duplicate(directory), names: names.to_vec(), lengths: lengths.to_vec() })
 }

@@ -1,9 +1,9 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Three today: renaming an item without
+What Node's own calls cannot do safely with a person's files. Four today: renaming an item without
 ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving one to
-another folder in the same way, and opening an item only if it is a regular file. Everything else an
-app does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no
+another folder in the same way, opening an item only if it is a regular file, and knowing later
+whether an item is still the same one. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no
 service behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
@@ -149,7 +149,65 @@ try {
 - `OpenFile`, the type of `file`, is `{ fd, close }`. A `FileHandle` is one too, so what takes an
   `OpenFile` takes both.
 
+## `identifyEntries(directory, names)`
+
+For an app that remembers an item and later asks whether it is still the same one, as Files does
+before it highlights a saved selection again
+([D517](../../../decisions/D517-restoring-files-selection.md)). A name does not prove it, nor does an
+inode number: once a file is gone, its number is given to another.
+
+```ts
+const { directory: folder, entries } = await identifyEntries(directory, names);
+const isSame = entries.map((entry, i) => entry.kind === "identified" && Buffer.compare(entry.identity, saved[i]) === 0);
+```
+
+- **`directory` and `names`**: an open directory as for the rename, and any number of names of its
+  entries, each a string or its bytes. One call for all of them. `[]` asks for the directory alone.
+- **`identity` is opaque**, some tens of bytes. Keep it as it is and compare it for equality, whole.
+  It means something on this computer only.
+- **It opens nothing**, follows no link and changes nothing. A pipe, a folder or a file the app may
+  not read has an identity like any other.
+- It does not block: it runs on Node's thread pool, a single call for the whole list. An answer that
+  comes too late is the app's to drop.
+
+Each answer, the directory's and each entry's, in the order of the names:
+
+| `kind` | |
+| --- | --- |
+| `identified` | `identity` is the item's. |
+| `missing` | No entry has the name. |
+| `unavailable` | Nothing proves which item it is. `reason` is `fileSystem` (this file system cannot; the directory and all its entries answer so, whether or not they are there) or `otherMount` (another volume is mounted at that name). |
+| `invalidName` | As for the rename. |
+| `failed` | Any other reason, as the system's `code`. |
+
+**What it stays through, and what it does not:**
+
+- It stays through an edit in place, a rename, a move on the same volume, a change of permissions and
+  a restart of the computer.
+- **It is the item's, not its content's.** Many apps save by writing a new file and giving it the old
+  one's name: that is another item, with another identity.
+- It is not the name's either: two hard links of one file have one identity. To find an item at its
+  place, compare its name too.
+- **After a snapshot is restored, every item in it has another identity.** A btrfs snapshot keeps the
+  items' numbers in another subvolume. A copy, or a backup put back, is made of new items as well.
+- A disk copied block by block has the identities of the first.
+- **In a memory file system, such as `/dev/shm`, it ends with the mount**: nothing there lasts
+  through a restart, and no identity from before it is met again.
+
+**Which file systems prove an item** is a list, not a guess: btrfs (a person's home), ext4, XFS and
+the memory file system on Linux, APFS on macOS. Every other is `unavailable`, whatever it answers: a
+FAT or exFAT stick makes its numbers up at each mount, a network share's are the server's, and a
+document shared through a portal is in a file system that is a program and may use a number again.
+
 ## Platforms
+
+The identity:
+
+- **Linux**: `name_to_handle_at`, which gives the kernel's own handle of an item (its number, the
+  generation it was made in, and its subvolume on btrfs), with the volume's UUID
+  (`FS_IOC_GETFSUUID`, Linux 6.9). Both are open to any program. On an older kernel the answer is
+  `unavailable`.
+- **macOS**: `getattrlistat`, for the item's 64-bit number and the volume's UUID.
 
 The open:
 
@@ -189,6 +247,8 @@ The operations are in `kit_core::fs`, with the same results:
 - `rename_without_replacing` (`crates/core/src/fs.rs`): `Result<(), RenameError>`.
 - `move_without_replacing` (`crates/core/src/fs/moving.rs`): `Result<(), MoveError>`.
 - `open_regular_file` (`crates/core/src/fs/open.rs`): `Result<File, OpenError>`.
+- `identify_entries` (`crates/core/src/fs/identity.rs`): `Identities`, the directory's
+  `Result<Identity, IdentityError>` and one for each name.
 
 They block, as `std::fs` does: call them away from the interface thread. The Rust interface's crate
 (`crates/kit`, not started) will export them.
@@ -198,5 +258,9 @@ They block, as `std::fs` does: call them away from the interface thread. The Rus
 - `cargo test -p kit-core fs::`: the operations, with 4,000 renames and 4,000 moves against another
   thread that creates the new name, and 4,000 opens of an entry that another thread keeps changing.
   The other volume is the memory file system at `/dev/shm`, on Linux only.
+  - The identities are checked on every volume at hand that gives them, and on the folders in
+    `KIT_FS_VOLUMES` (a list as in `PATH`), which must.
+- `cargo run -p kit-core --example identify -- FOLDER [NAME ...]`: what a volume answers, to compare
+  before and after it is mounted again.
 - `npm test -w @rouge-kit/fs`: the same through the native module. Without a module they are
   skipped, and say so; where `CI` is set they fail instead.

@@ -116,6 +116,15 @@ Each entry says what changed, and one of:
   or at the size it last had, until the window was resized. It is now drawn at the box's size. An app
   that gave each its own `testID` to get around it may go back to one.
 
+- **New. Knowing later whether an item is still the same one: `identifyEntries` in `@rouge-kit/fs`**
+  (T794; [packages/fs/README.md](../packages/fs/README.md)). For an app that remembers a file and
+  must not take another of the same name for it.
+  - `identifyEntries(directory, names)` gives the open folder's identity and one answer for each name:
+    `identified` with opaque bytes to keep and compare, `missing`, `unavailable`, `invalidName` or
+    `failed`. It opens nothing.
+  - It stays through an edit in place, a rename and a restart. A save that replaces the file makes
+    another item. On a USB stick, a share or a portal's document the answer is `unavailable`.
+
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
   limit on its starts: three a minute with `kit.runsWithoutWindow`, five in 10 s for the others. The

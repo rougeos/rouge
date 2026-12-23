@@ -1,9 +1,10 @@
 //! What the platform's ordinary calls cannot do safely with the person's files
-//! (packages/fs/README.md; D505). Three today: opening an entry only if it is a regular file
+//! (packages/fs/README.md; D505). Four today: opening an entry only if it is a regular file
 //! (`open.rs`), moving an entry to another open directory without replacing anything (`moving.rs`),
-//! and, here, renaming an entry of an open directory only if its new name is free, which never
-//! replaces another item, even one created a moment before by another program. The check and the
-//! rename are one call of the system's, so nothing can come between them.
+//! the lasting identity of an entry (`identity.rs`), and, here, renaming an entry of an open
+//! directory only if its new name is free, which never replaces another item, even one created a
+//! moment before by another program. The check and the rename are one call of the system's, so
+//! nothing can come between them.
 //!
 //! - Linux: `renameat2` with `RENAME_NOREPLACE`. A file system that does not take the flag answers
 //!   `EINVAL` (NFS, 9p, a FUSE file system whose program has no such call): the operation answers
@@ -45,9 +46,11 @@ use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
 use std::os::unix::ffi::OsStrExt;
 
+mod identity;
 mod moving;
 mod open;
 
+pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_entries};
 pub use moving::{MoveError, move_without_replacing};
 pub use open::{OpenError, open_regular_file};
 
@@ -166,7 +169,7 @@ mod sys {
     }
 
     /// The type of the file system that `fd` is on.
-    fn file_system(fd: libc::c_int) -> io::Result<u32> {
+    pub fn file_system(fd: libc::c_int) -> io::Result<u32> {
         let mut stat = std::mem::MaybeUninit::<libc::statfs>::uninit();
         // SAFETY: `fstatfs` writes one `statfs` to the pointer, or fails.
         if unsafe { libc::fstatfs(fd, stat.as_mut_ptr()) } != 0 {
