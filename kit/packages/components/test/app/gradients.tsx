@@ -122,8 +122,14 @@ const Thin = tiwi(Ramp)`
     size: {
       hair: "h-px",
       thin: "h-[3px]",
-      post: "w-px h-[40px]",
-      bar: "w-[3px] h-[40px]",
+      post: `
+        w-px
+        h-[40px]
+      `,
+      bar: `
+        w-[3px]
+        h-[40px]
+      `,
     },
   }}
 `;
