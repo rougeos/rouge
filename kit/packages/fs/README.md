@@ -125,10 +125,13 @@ if (trashed.kind === "trashed") {
   `files`, and reads a record when it needs one.
 - They do not block: they run on Node's thread pool.
 
-**`moveToTrash(from, trash, { path, deletedAt })`** gives `trashed` with `name`, the item's exact name
+**`moveToTrash(from, trash, { path, deletedAt }, { item })`** gives `trashed` with `name`, the item's exact name
 in the Trash. A second `Map.jpg` is `Map 2.jpg` there, and a very long name is shortened; the record
 has the real one. `path` is the item's place from the top of the volume, which only the app knows.
 Do not give it an item that is in the Trash already: it would get a second name and a second record.
+
+Give `item`, the identity the item had when the person saw it, and one that has come under its name
+since is not moved: the answer is `otherItem`.
 
 **`putBack(trash, name, to, { item })`** gives `restored`. After any other answer the item and its
 record are still in the Trash.
@@ -157,7 +160,7 @@ The other answers:
 | --- | --- | --- |
 | `missing` | all | No such item; for a record, the item has none. |
 | `exists` | `putBack` | The destination has an item of that name. |
-| `otherItem` | `putBack` | The Trash's item of that name is not `item`, or nothing proves that it is. |
+| `otherItem` | both moves | The item of that name is not `item`, or nothing proves that it is: leave `item` out on a volume without identities. |
 | `unreadable` | `readTrashRecord` | What has the record's name is not a record. |
 | `noTrash` | all | The folder has no `files` and `info` that are the person's own, on its volume and not links. |
 | `otherVolume`, `intoItself`, `unsupported` | both moves | As for `moveWithoutReplacing`. An item on another volume is not copied. |

@@ -2,15 +2,10 @@
 // is the framework's core's (crates/core/src/fs/trash.rs), run by the native module on Node's thread
 // pool.
 import type { FileHandle } from "node:fs/promises";
-import { getSystemErrorName, types } from "node:util";
+import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-import { directoryDescriptor, nameBytes, type EntryName } from "./entry.ts";
+import { directoryDescriptor, itemBytes, nameBytes, type EntryName, type ItemOptions } from "./entry.ts";
 import type { Entry } from "./moveWithoutReplacing.ts";
-
-export interface PutBackOptions {
-  /** The item's identity, from its record: another item of that name is not moved. */
-  readonly item?: Uint8Array;
-}
 
 /** How it ended. After anything but `restored`, the item and its record are still in the Trash. */
 export type PutBackResult =
@@ -40,7 +35,8 @@ export type PutBackResult =
 
 /**
  * Moves the item `name` of the open Trash folder `trash` to `to`, only if the destination has no
- * entry of that name, and removes its record.
+ * entry of that name, and removes its record. Given `item`, from the record, another item of that
+ * name is not moved.
  *
  * Both directories may be closed as soon as this returns its promise. Rejects only for a mistake in
  * the caller's code (an argument of another type) or a native module that is missing or older than
@@ -50,17 +46,13 @@ export async function putBack(
   trash: FileHandle | number,
   name: EntryName,
   to: Entry,
-  options: PutBackOptions = {},
+  options: ItemOptions = {},
 ): Promise<PutBackResult> {
   // No `await` before the native call: it duplicates the descriptors, which the caller may close
   // as soon as it has the promise.
   const trashDirectory = directoryDescriptor(trash, "putBack");
   const directory = directoryDescriptor(to.directory, "putBack");
-  const { item } = options;
-  // Anything else would be read as no identity asked for.
-  if (item !== undefined && !types.isUint8Array(item)) {
-    throw new TypeError("putBack: expected item as a Uint8Array");
-  }
+  const item = itemBytes(options, "putBack");
   const from = nameBytes(name, "putBack");
   if (!from) {
     return { kind: "invalidName", name: "from" };
