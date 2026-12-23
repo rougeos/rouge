@@ -301,6 +301,31 @@ boxes on that line), the highlighted rows run without a gap from the first line'
 last selected line's caret bottom, within a hundredth of a pixel, whether the selection ends at a
 line's start, starts on the blank line, or covers everything.
 
+## A press under the text
+
+A press in the empty space under the last line of a text area puts the caret at the end of the
+text, wherever the pointer is along the line. A drag from there selects from the end, a drag down
+into it selects to the end, and a double click there takes the last word (T901).
+
+Read on 2026-12-23 on macOS 27.2 from AppKit itself: a text view in no window, with 20 pt of
+padding, was asked with its public `characterIndexForInsertion(at:)` for points at four places
+along the line. No press was made.
+
+| The point is | The text view with the older layout manager | With the newer one |
+|---|---|---|
+| under the last line, in the padding or further down | the end of the text | the end of the text |
+| the same, right-to-left text | the end of the text | the end of the text |
+| the same, a line break at the text's end | after the line break, on the empty last line | the same |
+| on the last line | the nearest character | the nearest character |
+| above the first line, in the padding | the start of the text | the end of the text |
+
+Ours differs above the first line: a press there goes to the nearest character of the first line.
+
+The renderer's change is `patches/rune/proposed/press-under-the-text.patch`, in the one function
+that every press, drag and drop into a field asks. It is for editable text. Text that is only
+selectable, and a field whose app gives the renderer its own line boxes, are as before. The check
+is `packages/components/test/text_foot.py`.
+
 ## Why the renderer needed a change
 
 The renderer's smooth caret was a cosine pulse: opacity between 0.15 and 1, never off, no hold.
