@@ -5,7 +5,7 @@ status: in-progress
 owner: t885-store-access
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:34Z
+updated: 2026-12-23T15:42Z
 blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 parent: T508
 ---
@@ -40,3 +40,5 @@ Make unavailable information clear. An app can have access from the system or th
 - 2026-12-23T15:32Z Kit accepted bcd2e707d for the next joint run. Its T817 dependency now merges cleanly at 47802e2d8. The only change in the reader exports brings in the running app source from main.
 - 2026-12-23T15:34Z Run 51369992705 includes bcd2e707d and the same Kit system sources as 47802e2d8. Compared the reader source directly because the permission changes were applied separately in the joint tree.
 - 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+- 2026-12-23T15:41Z OS T807 has added the source’s default branch when given, and a required branch in both offered and installed access. Preparing the matching replies separately from the current joint run.
+- 2026-12-23T15:42Z Checking the required branch in both generated replies against the queued 5dfa68d00 reader and revised T817 at ad2c7b2fd. The original run stays untouched.
