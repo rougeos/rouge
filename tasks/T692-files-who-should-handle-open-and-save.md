@@ -5,9 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:38Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T13:55Z
 parent: T659
 ---
 
@@ -31,6 +29,10 @@ A dedicated helper would isolate that failure but add a process. A direct reques
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T13:52Z option 1: Use the shared desktop portal service
+
 ## Done when
 
 - [ ] Record the choice for the connection to Files. Confirm ownership with Kit and OS.
@@ -43,3 +45,6 @@ Lean: 1
   - A person could keep choosing beyond the deadline while the dialog responded. A late confirmation after cancellation gave the caller nothing. The installed Files app still needs these checks.
 - 2026-12-23T08:38Z asked: If Files freezes while you attach a picture in Mail, who should tell Mail the request failed? I recommend the desktop’s planned portal service. It can end a stuck request without killing Files or interrupting a copy. You can take as long as you like in a responsive dialog. A fault in that service could also interrupt other desktop requests until it restarts. A dedicated helper would isolate that failure but add a process. A direct request to Files needs no intermediary, but Mail could wait indefinitely. In every option Files still draws the dialog. (1: Use the shared desktop portal service; 2: Use a dedicated helper just for dialog requests; 3: Have Files answer the portal directly)
 - 2026-12-23T08:38Z checked: Carry the failure and recovery checks into T659, including a cancelled request arriving before the window appears.
+- 2026-12-23T13:52Z answered: option 1 (Use the shared desktop portal service)
+- 2026-12-23T13:53Z Owner, 2026-12-23 at 13:52 UTC, chose option 1, “Use the shared desktop portal service”. Files keeps drawing Open and Save. The shared service handles an unresponsive Files process.
+- 2026-12-23T13:55Z Kit confirmed the shared backend, routing and parent window. OS confirmed activation, image wiring and image checks for a frozen Files window and a stopped service. Apps owns cancellation and making sure a pending copy can continue. T625 separately settled file access in D239.
