@@ -111,7 +111,7 @@ In work, one branch, `base/desktop-pin4` (T704): the desktop's work of 2026-12-2
 
 With the desktop pin that holds its T609: a sandboxed app is known to the compositor as what it is, by the protocol Flatpak already speaks, and the image test fails if the compositor does not offer it (T699).
 
-Decided by the owner on 2026-12-23 (T682), design first: each app's folder holds `data`, `cache` and `tmp`, named to the app by the usual variables, and history and backups leave `cache` and `tmp` out (T756; the desktop's half is T757). It comes after the full mark and the desktop's pin. It is here and not later because the Files app keeps its thumbnails in memory until then, and because every app installed before it makes the move of existing data larger.
+Decided by the owner on 2026-12-23 (T682), design first: each app's folder holds `data`, `cache` and `tmp`, named to the app by the usual variables, and history and backups leave `cache` and `tmp` out (T756; the desktop's half is T757). It comes after the full mark and the desktop's pin. It is here and not later because the Files app keeps its thumbnails in memory until then, and because every app installed before it makes the move of existing data larger. After it: deleting `~/apps/<id>` removes the app, its program and permissions included (T770; decided in D32, never built; asked about by the owner on 2026-12-23). Files' list of apps (T771, Apps) needs it for its delete.
 
 Answered, and waiting for the owner on T723: the trash. Nothing can be moved to a trash on our image today; the account service can offer one inside a person's Home that is fast, and closed to sandboxed apps if the owner wants it so (T724).
 

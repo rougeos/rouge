@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:26Z
+updated: 2026-12-23T11:40Z
+blocked: Reviewed the import resolution, both app trees and lockfile. Pushed 0c180092d and sent Kit the joint run requirements including the T730 correction. Waiting for the T681 workflow.
 parent: T524
 ---
 
@@ -46,3 +47,20 @@ Use generated content and a controlled Kit call until T681 exists. Keep thumbnai
 - 2026-12-23T11:24Z Kit T757 provides an optional app-specific cache path. The T758 trial remains isolated until the platform supplies an excluded directory. Keep Quick Look independent of the cache worker and skip cache use if unavailable.
 - 2026-12-23T11:25Z Kit pushed the new picture reader on kit/t681-pictures at 35738c8dd. Use it in the production path with a controlled test reader. Cover noRoom separately from a damaged file. Keep the existing thumbnail formats, two background slots and cancellation checks.
 - 2026-12-23T11:26Z Kit T681 is available at 35738c8dd. Signed local merge 1d35c5175 contains its exact 15 paths on main 78b004ab1. Replacing the provisional picture contract. A direct Node import reaches Kit React’s TypeScript parameter properties. Keeping the generic queue independent and bundling the production adapter for its test with the same setup as Kit.
+- 2026-12-23T11:27Z The controlled arm64 Linux trial at 87ccea9e3 acquired the slot at 11:26:27 UTC after 304s. It passed in 1.30s. Both background calls were held for 237 ms, 26 foreground calls completed with median 1.04 ms and maximum 6.42 ms. All 25 superseded opens aborted, every one of 55 handles closed once, and two late results released once.
+  - This check exercised the session, hook and queue. The host supplied generated handles, controlled picture answers and explicit queue teardown. It measures handoff and lifetime, without a decoder, automatic UI wiring or real helper scheduling.
+- 2026-12-23T11:27Z Reviewed the arm64 result. With two occupied thumbnail slots, 26 controlled foreground opens completed in a median 1.04 ms, slowest 6.42 ms. The two late images were released, all 55 handles closed and the independent Save survived Open cancellation. This measures opening only, before a real decoder or UI.
+- 2026-12-23T11:29Z Signed 16ca99903 locally on kit/t711-pictures after main 78b004ab1 plus 35738c8dd. The change is seven Files paths plus the workspace lock. Kit unchanged. Default readPicture, typed display size and results, four thumbnail formats, two shared background slots. noRoom leaves the icon until the row leaves and returns. No published image is released while it may still be held.
+  - Offline workspace dry-run, whitespace, types and Mac Files suite passed with 88 checks and 15 Linux skips. The real Kit call returned unsupported on macOS and canceled with an aborted signal. No helper was launched.
+  - Merge-tree clean with T709 views and newer T681 at 086279893. Staged T709, T722, T727, T102 and the latest T726 and T681 packages separately. Only the Files cache imports overlap T722. Combined types and the held-slot case passed.
+  - The larger scratch run initially saw an old kind in the T730 eviction check. Its isolated repeat and the unchanged full rerun passed with 109 passes and 23 skips. Reported the intermittent failure for review in #5228.
+- 2026-12-23T11:30Z blocked: Local Kit integration, combined selection checks and the signed change are ready. Waiting on the joint hosted run with T681.
+- 2026-12-23T11:30Z Reviewed 16ca99903. The existing pool owns the two background slots. A noRoom response retains the ordinary icon and does not loop. A late unpublished picture is released. Checked the isolated macOS result of 88 passes and 15 skips. The combined rerun passed 109 with 23 skips after a T730 failure that is under investigation.
+- 2026-12-23T11:34Z unblocked: Preparing the local integration over T681 with the saved-name, move, views and T730 test changes. Keeping Kit and Apps commits separate.
+- 2026-12-23T11:38Z Combined Files check passed with 109 checks and 23 skips on macOS using the T102 and T726 packages. The only conflict resolving T722 was the reviewed cache imports. T730 matches e4e4e9a0d.
+  - Adding T765 on T738 for the same joint run, with Kit T681 still at 086279893. No further queue requests after the prior 304s wait.
+- 2026-12-23T11:39Z Signed combined review head 0c180092d. It includes T681 086279893 unchanged, T722 and T727, the Files views with T730, and T765 on T738. For the joint run include T102 b68b1d7c6 and T726 1d50f40bd.
+  - Both app types passed with those packages. macOS Files passed 109 checks with 23 skips including the extra controlled trial among the passes. Preview passed 15 with one native skip. All 55 generated handles closed exactly once.
+  - After the prerequisites the separate app patches reproduce both app directories and their lock byte for byte. No Kit code is needed in either app patch. The workflow and Linux results remain with the coordinators.
+- 2026-12-23T11:39Z blocked: Combined signed change is ready for coordinator review and the joint workflow with Kit T681, T102 and T726.
+- 2026-12-23T11:40Z blocked: Reviewed the import resolution, both app trees and lockfile. Pushed 0c180092d and sent Kit the joint run requirements including the T730 correction. Waiting for the T681 workflow.

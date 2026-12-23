@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:51Z
+updated: 2026-12-23T11:32Z
 waiting: the owner
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
@@ -83,3 +83,5 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T09:40Z Kit landed Projects in 62a80091b. Compared its entire system package with the T689 candidate used in the earlier Linux account tests and found no differences. The new and legacy account checks therefore used the same reader now on main.
   - This is a separate landing from T635. The current sample and the installed account checks remain open.
 - 2026-12-23T09:51Z The next OS image pin is 4b175fa05 (T704). It contains the Kit reader. Its Files sidebar still looks for Desktop, Documents and Downloads by name. Projects appears as an ordinary folder under Home when it exists. Told OS and Kit what to expect.
+- 2026-12-23T10:16Z OS reports that the installed image at c972fac7a supplied Documents, Downloads and Projects for a fresh account on the lab machine. The Files sidebar in that image still uses the older folder names. Its replacement remains in design review.
+- 2026-12-23T11:32Z Updated only canvas panning for T674 on the registered worktree. Typecheck passed at local 3de49db01. Both folder samples are unchanged.
