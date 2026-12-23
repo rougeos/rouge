@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T09:27Z
+updated: 2026-12-23T09:29Z
 ---
 
 ## Goal
@@ -219,3 +219,6 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
   - delivery/framework.bst was built again with the same key: only delivery/repo.bst is kept in the cache, so when it changes all three are built, 32 s here. A run that reuses repo.bst has still not been seen.
   - Ready to land. At the merge: the branch comes out of base.yml's trigger line (39a5d46d0).
   - The scratch folder build/t245 with the VM's disk is removed; the worktree stays until the merge.
+- 2026-12-23T09:29Z OS coordinator: stage 2 landed on main at 45370f859, after the green full run 51288207933 on 6fcc97e7d.
+  - Next, on a small branch with the next pin of the desktop's elements: kit-react package (at 4582bb74d or later) in place of our stand-in.
+  - Waiting for the owner, when a first real app is near: the address, the storage, the real keys

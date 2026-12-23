@@ -39,6 +39,15 @@ Each entry says what changed, and one of:
   - `<ViewTransition>` draws its children and animates nothing: motion is the elements' classes.
   - A ref on a `<Fragment>` stays `null`, and the app's log says so once. Put it on an element.
 
+- **New. A List that is a window's sidebar: `isInSidebar`** (T691; `packages/components/src/list.tsx`).
+  For a sidebar of conversations or mailboxes, drawn with `List` rather than `Sidebar`:
+  `<List isInSidebar … />`.
+  - Its rows fade out at both ends as the Sidebar's do. In a unified window it keeps 8 points under
+    its last row at the end, and its scroll bar stops where the Sidebar's does. So give the pane no
+    bottom padding of its own, and let the list run to the window's bottom.
+  - Its first row keeps the List's own 3 points above it. The other lists are unchanged.
+  - The Messages prototype uses it.
+
 - **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
   says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a
   caller by its user, its control group and its name. A sandboxed app's launch is still refused.
@@ -149,6 +158,20 @@ Each entry says what changed, and one of:
   - The path is a string, or a `Uint8Array` where a name on it is not UTF-8.
   - It is `unknown` until read, and follows changes while watched
     ([packages/system/README.md](../packages/system/README.md), "`folders.standard`").
+
+- **New. Opening an item only if it is a regular file: `openRegularFile` in `@rouge-kit/fs`** (T690;
+  [packages/fs/README.md](../packages/fs/README.md)). For an app that opens what a folder lists, to
+  show it: a thumbnail, a preview.
+  - `openRegularFile(directory, name)` gives a `kind`: `opened`, `notRegular` (a link, a folder, a
+    pipe, a socket, a device), `missing`, `invalidName` or `failed` (with the system's `code`).
+  - `opened` has `file`, an `OpenFile { fd, close }`, and `facts`: `dev`, `ino`, `size`, `mtimeNs`
+    and `ctimeNs` as it was opened, to compare with `fstat` once the file has been read.
+  - The app closes `file`, also after a failure or when it no longer wants it, and keeps the object
+    for as long as it uses the `fd`.
+  - On Linux a pipe or a device is never opened. A Mac cannot promise that: use it there on made-up
+    files only.
+  - The native module must be built again.
+  - A Rust app has the same operation as `kit_core::fs::open_regular_file`.
 
 - **New. A rename that never replaces another item: `@rouge-kit/fs`** (T641, D505;
   [packages/fs/README.md](../packages/fs/README.md)).

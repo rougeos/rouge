@@ -4,8 +4,10 @@
 // while it is handled); the app's code never sees a `gc`; and where V8
 // refuses the collection that gives pages back, a full one is asked, said once.
 // The reconciler, the `<Window>` and the release are compiled together with esbuild and run against
-// a fake native host (`globalThis.__kitHost`), as an app that runs without a window. The clock is
-// the test's own: the wait passes when a test says so, however busy the machine is (T731).
+// a fake native host (`globalThis.__kitHost`), as an app that runs without a window.
+// No verdict rests on how fast the machine is (T705). A test waits for the state it judges
+// (`until`). The first runs on the real clock and compares the times the reconciler recorded; the
+// others stop the clock and move it themselves, so what must come before the collection does.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -46,15 +48,15 @@ globalThis.__kitHost = {
 process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
 const { render, stats, Window, collectWith, RELEASE_AFTER_MS } = await import(pathToFileURL(join(dir, "kept.mjs")).href);
 
-// Mocked once React is loaded: it keeps the timers it was loaded with, the release takes these.
-mock.timers.enable({ apis: ["setTimeout", "Date"] });
-const pass = (ms) => mock.timers.tick(ms);
-// A commit and its passive effects: turns of the event loop, in which no time passes.
-const settle = async () => {
-  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
-};
-// Long past the release's wait: a collection still due, or a second one, would have come.
-const LONG = RELEASE_AFTER_MS * 10;
+/** Waits for `isSo`, a turn of the event loop at a time. The limit is only for giving up. */
+const GIVE_UP_MS = 30_000;
+async function until(isSo, what) {
+  const end = performance.now() + GIVE_UP_MS;
+  while (!isSo()) {
+    assert.ok(performance.now() < end, `given up after ${GIVE_UP_MS / 1000} s waiting for ${what}`);
+    await new Promise((r) => setImmediate(r));
+  }
+}
 
 let setOpen;
 const App = () => {
@@ -68,75 +70,104 @@ const noGc = () => {
   assert.equal(runInNewContext("typeof gc"), "undefined", "nor has a context the app makes");
 };
 
+/** Commits the window's content; done once the commit is, its `<Window>` open. */
+async function opened(show) {
+  const { commits } = stats;
+  show();
+  await until(() => stats.commits > commits && stats.nodes > 0, "the window's content");
+}
+
+/** The person's close; done once the window's tree is released, its collection due by then. */
+async function closed() {
+  deliver({ t: "windowclosed" });
+  await until(() => stats.nodes === 0, "the window's tree to be released");
+}
+
+/** Stops the clock the collection waits on, `setTimeout` and `Date`, for the rest of the test `t`. */
+function stopClock(t) {
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  t.after(() => mock.timers.reset());
+}
+
 test("the person's close is followed by one collection, once the tree is released", async () => {
-  render(h(App));
-  await settle();
+  await opened(() => render(h(App)));
   noGc();
   const before = { ...stats };
+  const closedAt = Date.now();
   deliver({ t: "windowclosed" });
-  await settle();
+  await until(() => stats.releases > before.releases, "the collection");
   assert.equal(stats.nodes, 0, "the window's tree is released");
-  pass(RELEASE_AFTER_MS - 1);
-  assert.equal(stats.releases, before.releases, "not yet");
-  pass(1);
   assert.equal(stats.releases, before.releases + 1, "one collection");
-  assert.equal(stats.lastReleaseAt - stats.releaseArmedAt, RELEASE_AFTER_MS, "after the wait, from the release");
+  assert.ok(stats.releaseArmedAt >= closedAt, "due from the close on");
+  assert.ok(stats.lastReleaseAt - stats.releaseArmedAt >= RELEASE_AFTER_MS - 1, "after the wait, from the release");
   noGc();
-  pass(LONG);
+});
+
+test("it comes when the whole wait has passed, not before, and only once", async (t) => {
+  stopClock(t);
+  await opened(() => setOpen(true));
+  const before = { ...stats };
+  await closed();
+  mock.timers.tick(RELEASE_AFTER_MS - 1);
+  assert.equal(stats.releases, before.releases, "not yet");
+  mock.timers.tick(1);
+  assert.equal(stats.releases, before.releases + 1, "one collection");
+  assert.equal(stats.lastReleaseAt - stats.releaseArmedAt, RELEASE_AFTER_MS);
+  mock.timers.tick(20 * RELEASE_AFTER_MS);
   assert.equal(stats.releases, before.releases + 1, "and only one");
 });
 
-test("a launch that comes first holds it, from its arrival", async () => {
-  setOpen(true);
-  await settle();
+test("a launch that comes first holds it, from its arrival", async (t) => {
+  stopClock(t);
+  await opened(() => setOpen(true));
   const before = { ...stats };
-  deliver({ t: "windowclosed" });
-  await settle();
-  pass(RELEASE_AFTER_MS - 1);
+  await closed();
+  mock.timers.tick(RELEASE_AFTER_MS - 1);
   deliver({ t: "launch", kind: "activate" });
-  pass(LONG);
-  assert.equal(stats.releases, before.releases, "no collection");
   assert.equal(stats.releasesCancelled, before.releasesCancelled + 1, "the one due is cancelled");
+  mock.timers.tick(20 * RELEASE_AFTER_MS);
+  assert.equal(stats.releases, before.releases, "no collection");
 });
 
-test("an action that shows no window holds it only while it is handled: one collection, after it", async () => {
-  setOpen(true);
-  await settle();
+test("an action that shows no window holds it only while it is handled: one collection, after it", async (t) => {
+  stopClock(t);
+  await opened(() => setOpen(true));
   const before = { ...stats };
-  deliver({ t: "windowclosed" });
-  await settle();
-  pass(RELEASE_AFTER_MS - 1);
+  await closed();
+  mock.timers.tick(RELEASE_AFTER_MS - 1);
   deliver({ t: "launch", kind: "action", name: "echo", input: "a" });
+  const handled = Date.now();
   assert.equal(stats.releasesCancelled, before.releasesCancelled + 1, "held by the action's arrival");
-  pass(RELEASE_AFTER_MS - 1);
-  assert.equal(stats.releases, before.releases, "the whole wait after the action");
-  pass(LONG);
+  mock.timers.tick(RELEASE_AFTER_MS - 1);
+  assert.equal(stats.releases, before.releases, "the whole wait again after the action");
+  mock.timers.tick(1);
   assert.equal(stats.releases, before.releases + 1, "and asked again once it was handled");
+  assert.equal(stats.lastReleaseAt - handled, RELEASE_AFTER_MS);
+  mock.timers.tick(20 * RELEASE_AFTER_MS);
+  assert.equal(stats.releases, before.releases + 1, "and only one");
 });
 
-test("a window that opens first holds it", async () => {
-  setOpen(true);
-  await settle();
+test("a window that opens first holds it", async (t) => {
+  stopClock(t);
+  await opened(() => setOpen(true));
   const before = { ...stats };
-  deliver({ t: "windowclosed" });
-  await settle();
-  pass(RELEASE_AFTER_MS - 1);
-  setOpen(true);
-  await settle();
-  pass(LONG);
+  await closed();
+  mock.timers.tick(RELEASE_AFTER_MS - 1);
+  await opened(() => setOpen(true));
+  assert.equal(stats.releasesCancelled, before.releasesCancelled + 1, "the one due is cancelled");
+  mock.timers.tick(20 * RELEASE_AFTER_MS);
   assert.equal(stats.releases, before.releases, "no collection while the window is open");
-  assert.equal(stats.releasesCancelled, before.releasesCancelled + 1);
 });
 
-test("the process's end holds it", async () => {
+test("the process's end holds it", async (t) => {
+  stopClock(t);
   const before = { ...stats };
-  deliver({ t: "windowclosed" });
-  await settle();
-  pass(RELEASE_AFTER_MS - 1);
+  await closed();
+  mock.timers.tick(RELEASE_AFTER_MS - 1);
   deliver({ t: "closing", reason: "quit" });
-  pass(LONG);
-  assert.equal(stats.releases, before.releases);
   assert.equal(stats.releasesCancelled, before.releasesCancelled + 1);
+  mock.timers.tick(20 * RELEASE_AFTER_MS);
+  assert.equal(stats.releases, before.releases);
 });
 
 test("where the last-resort collection is refused, a full one is asked, said once", () => {
