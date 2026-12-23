@@ -7,20 +7,22 @@ the menus in the window, then in child panels of their own (KIT_OVERLAY_SURFACES
 module built with the backend's `overlay-surfaces` feature). Both with KIT_OVERLAY_TRACE=1.
 
 The same steps as the Linux check, under the same names (`os.<path>.…`): opens, escape, leaves
-(the panel leaves the window at its bottom edge), keys, hover, press, outside, desktop (a press
-on the desktop, beside the window), longer, submenu, submenu-press and closing (Command-W with
-the menu open). Its own measure: from the view that asks for a menu to its first frame.
+(the panel leaves the window at its bottom edge), keys, hover, press, outside, longer, submenu,
+submenu-press and closing (Command-W with the menu open). Then desktop (a press on the desktop,
+beside the window), last of all and in an app of its own: macOS can take that press as the one
+that reveals the desktop, which moves the window aside and does not always bring it back.
+Its own measure: from the view that asks for a menu to its first frame.
 
 macOS only, with a display and a session that takes posted input (the macOS test VM, or the
 workflow's macOS runner). Other sessions may share the screen: before a press on the window or
-the desktop, the window under the point is checked, and the check stops UNJUDGED otherwise,
+the desktop, the window under the point is checked, and the group stops UNJUDGED otherwise,
 saying what was on screen. A press on the window is never made on its own three buttons, which
 lie over the content's top left in a window without its title bar.
 
     KIT_ADDON=… python3 packages/components/test/overlay_surfaces_mac.py   # after building the bundle
 
-Exit status: 1 with any failure, 2 with UNJUDGED when the session took no input, else 0. The
-workflow's macOS job runs it after `npm ci` and the bundle's build, and takes 2 as a warning."""
+Exit status: 1 with any failure, else 2 when a group was UNJUDGED, else 0. The workflow's macOS
+job runs it after `npm ci` and the bundle's build, and takes 2 as a warning."""
 import json, os, statistics, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,7 +32,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # No pictures here: the macOS runner's python has no PIL, which behaviour.py imports.
 from verdicts import check, failures, known_or_check  # noqa: E402
-from kitapp import find, line_call  # noqa: E402
+from kitapp import find, inspect_path, line_call  # noqa: E402
 from overlay_surfaces import BUNDLE, CONTEXT, MENU, TRIES, fields, lines, opened_ids, placed, readout  # noqa: E402
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
@@ -44,16 +46,20 @@ class Unjudged(RuntimeError):
     pass
 
 
+class NoInput(Unjudged):
+    """The session takes no posted input: no group can be judged."""
+
+
 class MacApp:
     """The app in a window of its own; the inspect interface on a socket beside it."""
 
-    def __init__(self, work, pointer, surfaces):
+    def __init__(self, work, pointer, surfaces, group="steps"):
         self.pointer = pointer
         self.surfaces = surfaces
         path = "surface" if surfaces else "window"
-        # Relative: a socket's path is limited to 104 bytes on macOS.
-        self.sock = os.path.relpath(os.path.join(work, f"{path}.sock"), KIT)
-        self.err_path = os.path.join(work, f"app-{path}.err")
+        # Relative, and in kit/build (main), so that it stays short.
+        self.sock = inspect_path(os.path.relpath(os.path.join(work, f"{path}-{group}.sock"), KIT))
+        self.err_path = os.path.join(work, f"app-{path}-{group}.err")
         env = dict(os.environ, KIT_INSPECT=self.sock, RUNE_CPU_FIRST="off", KIT_OVERLAY_TRACE="1", KIT_OVERLAY_SURFACES="1" if surfaces else "0")
         self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", WINDOW, "--title-bar", "hidden"],
                                   cwd=KIT, env=env, stdout=subprocess.DEVNULL, stderr=open(self.err_path, "w"))
@@ -62,7 +68,11 @@ class MacApp:
             if self.p.poll() is not None:
                 raise RuntimeError(open(self.err_path).read()[-2000:])
             time.sleep(0.05)
-        self.call("idle", wait=10, timeout=5)
+        try:
+            self.call("idle", wait=20, timeout=5)
+        except Exception:
+            self.stop()
+            raise
         time.sleep(0.5)
 
     def call(self, op, wait=30, **kw):
@@ -148,22 +158,11 @@ def not_ours(a, x, y):
     return f"the window at {x:.0f},{y:.0f} is not ours {json.dumps(seen, default=str)}"
 
 
-def back(a, w, desk):
-    """Brings the window back where it was after the desktop was revealed: a second press on the
-    wallpaper, then the app made active; UNJUDGED with what was seen if it does not come back."""
-    home = {k: w[k] for k in ("x", "y", "width", "height")}
-    tried = []
-    for how in ("wallpaper", "activate"):
-        if how == "wallpaper":
-            a.run("click", *desk)
-        else:
-            tried.append(a.run("activate", a.p.pid).stdout.strip())
-        if wait_for(lambda: a.frame() == home, 3, 0.1):
-            print(f"kit-check: the window came back after the desktop was revealed ({how})", file=sys.stderr, flush=True)
-            a.settle()
-            return
-        tried.append(a.frame())
-    raise Unjudged(f"the window did not come back after a press revealed the desktop: {json.dumps({'home': home, 'seen': tried})}")
+def frame_of(a):
+    w = a.frame()
+    if not w:
+        raise Unjudged("the app's window is not on screen")
+    return w
 
 
 def press_window(a, w, x, y):
@@ -230,11 +229,11 @@ def offsets_of(a, menu, rows):
 
 def run(work, pointer, surfaces, offsets):
     path = "surface" if surfaces else "window"
+    if surfaces and not {"alpha", "bravo", "delta", "ctx-transform", "sub-upper"} <= offsets.keys():
+        raise Unjudged(f"where the rows lie in a menu was not learned in the window's path: {sorted(offsets)}")
     a = MacApp(work, pointer, surfaces)
     try:
-        w = a.frame()
-        if not w:
-            raise Unjudged("the app's window is not on screen")
+        w = frame_of(a)
         if surfaces:
             check(f"os.{path}.bound", bool(lines(a, "overlays in surfaces of their own: on")), lines(a, "surfaces of their own")[:1])
         trigger = on_screen(a, w, "edge")
@@ -245,7 +244,7 @@ def run(work, pointer, surfaces, offsets):
             ms, _ = open_menu(a, w, trigger)
             if ms is None:
                 if not times and not surfaces and not is_open(a):
-                    raise Unjudged("a press on the trigger opened nothing: the session takes no posted input")
+                    raise NoInput("a press on the trigger opened nothing: the session takes no posted input")
                 close_menu(a)
                 continue
             times.append(ms)
@@ -304,31 +303,6 @@ def run(work, pointer, surfaces, offsets):
         check(f"os.{path}.outside", not is_open(a) and readout(a, "out-presses") == before,
               {"open": is_open(a), "presses": [before, readout(a, "out-presses")], "at": behind, "window": w, "controls": a.controls()})
         close_menu(a)
-
-        # The desktop beside the window: nothing on screen there.
-        desk = (w["x"] - 40, w["y"] + 20) if w["x"] > 60 else (right + 200, w["y"] + 20)
-        open_menu(a, w, trigger)
-        if a.top(*desk):
-            print(f"UNJUDGED os.{path}.desktop: a window lies at {desk}", flush=True)
-        else:
-            a.run("click", *desk)
-            wait_for(lambda: not is_open(a), 3)
-            a.settle()
-            # The press reaches the desktop, and macOS's "click wallpaper to reveal desktop" can
-            # move every window aside (hosted run 51250785762: ours went to y -204, Finder in
-            # front). Said in the line, and the window brought back before the next step.
-            moved = a.frame()
-            aside = moved != {k: w[k] for k in ("x", "y", "width", "height")}
-            seen = {"open": is_open(a), "at": desk, "front": a.run("front").stdout.strip(), "window moved aside": aside, "frame": moved}
-            if aside:
-                seen = {"note": "(the press also reached the desktop: T621)", **seen}
-            check(f"os.{path}.desktop", not is_open(a), seen)
-            if aside:
-                back(a, w, desk)
-        close_menu(a)
-        # The window takes back its activation from the next press.
-        press_window(a, w, *behind)
-        a.settle()
 
         a.action("longer")
         _, f = open_menu(a, w, trigger)
@@ -394,34 +368,68 @@ def run(work, pointer, surfaces, offsets):
         a.stop()
 
 
+def desktop(work, pointer, surfaces):
+    """A press on the desktop beside the window, with a menu open: the menu closes. The press can
+    reach the desktop as well, and macOS's "click wallpaper to reveal desktop" then moves every
+    window aside (hosted run 51250785762: ours went to y -204, Finder in front)."""
+    path = "surface" if surfaces else "window"
+    a = MacApp(work, pointer, surfaces, "desktop")
+    try:
+        w = frame_of(a)
+        desk = (w["x"] - 40, w["y"] + 20) if w["x"] > 60 else (w["x"] + w["width"] + 200, w["y"] + 20)
+        open_menu(a, w, on_screen(a, w, "edge"))
+        if a.top(*desk):
+            raise Unjudged(f"a window lies at {desk}")
+        if not is_open(a):
+            raise Unjudged("no menu opened to press beside")
+        a.run("click", *desk)
+        wait_for(lambda: not is_open(a), 3)
+        a.settle()
+        moved = a.frame()
+        aside = moved != w
+        seen = {"open": is_open(a), "at": desk, "front": a.run("front").stdout.strip(), "window moved aside": aside, "frame": moved}
+        if aside:
+            seen = {"note": "(the press also reached the desktop: T621)", **seen}
+        check(f"os.{path}.desktop", not seen["open"], seen)
+    finally:
+        a.stop()
+
+
 def main():
     if sys.platform != "darwin":
         print("UNJUDGED os.mac: SKIPPED, macOS only", flush=True)
         return 0
-    with tempfile.TemporaryDirectory(prefix="kit-os-", dir=os.path.join(KIT, "build") if os.path.isdir(os.path.join(KIT, "build")) else None) as work:
+    keep = os.environ.get("OS_MAC_KEEP")
+    scratch = os.path.join(KIT, "build")
+    os.makedirs(scratch, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="kit-os-", dir=scratch) as work:
         pointer = os.path.join(work, "macpointer")
         built = subprocess.run(["swiftc", "-O", "-o", pointer, POINTER_SRC], capture_output=True, text=True)
         if built.returncode != 0:
             check("os.mac.helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
             return 1
         offsets = {}
-        for surfaces in (False, True):
-            try:
-                run(work, pointer, surfaces, offsets)
-            except Unjudged as e:
-                print(f"UNJUDGED os.mac.{'surface' if surfaces else 'window'}: {e}", flush=True)
-                return 2
-            except Exception as e:
-                check(f"os.{'surface' if surfaces else 'window'}.run", False, {"error": str(e)[:600]})
-            finally:
-                out = os.environ.get("OS_MAC_KEEP")
-                if out:
-                    os.makedirs(out, exist_ok=True)
-                    for f in os.listdir(work):
-                        if f.endswith(".err"):
-                            with open(os.path.join(work, f), errors="replace") as src, open(os.path.join(out, f), "w") as dst:
-                                dst.write(src.read())
-    return 1 if failures else 0
+        all_judged = True
+        try:
+            # What one group could not judge does not stop the others: each has its own app.
+            for name, group, surfaces in (("window", run, False), ("surface", run, True), ("window.desktop", desktop, False), ("surface.desktop", desktop, True)):
+                try:
+                    group(work, pointer, surfaces, *((offsets,) if group is run else ()))
+                except Unjudged as e:
+                    print(f"UNJUDGED os.mac.{name}: {e}", flush=True)
+                    all_judged = False
+                    if isinstance(e, NoInput):
+                        break
+                except Exception as e:
+                    check(f"os.{name}.run", False, {"error": str(e)[:600]})
+        finally:
+            if keep:
+                os.makedirs(keep, exist_ok=True)
+                for f in os.listdir(work):
+                    if f.endswith(".err"):
+                        with open(os.path.join(work, f), errors="replace") as src, open(os.path.join(keep, f), "w") as dst:
+                            dst.write(src.read())
+    return 1 if failures else 0 if all_judged else 2
 
 
 if __name__ == "__main__":
