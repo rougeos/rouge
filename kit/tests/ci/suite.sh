@@ -55,6 +55,8 @@ unit)
   # The two style resolvers agree (a class list and components); the task tool the Tasks app runs.
   stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
   stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
+  # Which earlier run's artifact a run takes (tests/ci/renderer.sh, find).
+  stage artifact-source "python3 tests/ci/unittest-lines.py ci.artifact tests/ci/renderer_test.py" || failed=1
   # The three Cargo workspaces stay apart: kit's, the compositor's and the system helper's
   # (tests/ci/locks.py; T570).
   stage cargo-lock "git diff --exit-code -- Cargo.lock system/Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }

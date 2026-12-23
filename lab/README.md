@@ -12,6 +12,10 @@ The machine is an Alienware Aurora ACT1250: Core Ultra 9 285 (24 cores, AVX2, no
 
 The owner approved wiping this machine's whole disk on 2026-12-14. That approval covers this machine only.
 
+## Who uses it
+
+One at a time, in slots agreed by message (task T678). The OS coordinator holds the machine: updates, restarts, the KVM, the plug, firmware, and anything as root. The Flatpak coordinator, which packages apps in another repository, tests them here over SSH as the test account (owner, 2026-12-23: "Yes, I vouch for flatpak-coordinator."). Its key runs commands as that account and nothing else; the key is put back by hand after a restart. No other agent uses the machine without the owner's word.
+
 ## Tools
 
 - `lab/kvm.sh shot [name]` saves a screenshot under `build/lab/shots/` and prints its path.

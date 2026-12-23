@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:11Z
+updated: 2026-12-23T07:51Z
 parent: T594
 ---
 
@@ -43,3 +43,5 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
 - 2026-12-23T06:11Z Read before building (kit/packages/cli/node/launch.mjs, claimInstance):
   - every refused launch from the command line arrives as the native claim's error and ends the same way: its message on one line, status 1, nothing sent; a NotInHome refusal will take that path with no change to the launcher;
   - the launcher's messages are plain English strings, none through the intl package; the refusal's sentence will match its neighbours, to be raised with the coordinator if the command line is to be localized.
+- 2026-12-23T07:51Z Waits for T590, whose hosted run comes next: the same agent holds both, and this branch is built on it. Nothing is blocked on anyone else.
+- 2026-12-23T07:51Z Building begins, on kit/t630-opens-within cut from main at b2051e51b (the T584 train landed). T590 keeps its priority: this goes on while its renderer commit is pending.

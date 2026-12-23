@@ -82,6 +82,34 @@ Keep a window's Home-relative folder, selected names and sort direction in its o
 
 The app can take a specific key to restore a window. The current launcher supplies no key. Kit T423 and T426 cover the desktop handoff and placement. A second launch must never take another window's saved state based on its position in a list.
 
+### Folder sort options
+
+**Under review in T637 (Q507).** Today the window keeps its sort direction when it changes folders. The owner suggested making a change local to one folder in one window, with an explicit way to set a default.
+
+#### What other file managers remember
+
+| File manager | Scope and controls |
+| --- | --- |
+| Finder on macOS | [Sort order persists for a folder](https://support.apple.com/guide/mac-help/mchlp1745/mac). [Use as Defaults](https://support.apple.com/guide/mac-help/mchldaafb302/mac) applies view settings to folders using the same view. Column view lacks this action. |
+| File Explorer on Windows | [Explorer’s view state](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iexplorerbrowser-setpropertybag) can come from a saved location or the folder type’s template. [Microsoft’s moderator guidance](https://learn.microsoft.com/en-us/answers/questions/6048002/windows-11-file-explorer-changes-the-order-and-vie) describes applying a view separately for each type. |
+| GNOME Files on Linux | [Clicking a list heading](https://help.gnome.org/gnome-help/files-sort.html) changes the sort. [The implementation](https://github.com/GNOME/nautilus/blob/main/src/nautilus-files-view.c#L492-L547) reads and writes the sort key and direction as metadata for ordinary folders. Some special locations impose their own order. |
+| KDE Dolphin on Linux | [Display style](https://docs.kde.org/stable_kf6/en/dolphin/dolphin/view-properties.html) includes sorting. It can be shared or remembered per folder. In the latter mode, a person can apply changes to a folder, a subtree or all folders, and set defaults for folders without custom settings. |
+| Directory Opus on Windows | A [column click changes the current format](https://docs.dopus.com/doku.php?id=basic_concepts:folder_options). [Save](https://docs.dopus.com/doku.php?id=basic_concepts:folder_options:folder_options_dialog) explicitly targets one folder, a new default or a favorite format. |
+
+#### Proposal
+
+Keep one default in Files. Sorting Downloads by most recent affects only Downloads in this window. Opening Documents uses the default. Returning to Downloads in the same window brings back the change, including after restoring that window. A second window has its own choices.
+
+When the current sort differs, offer **Use as Default for All Folders** and **Reset to Default** in the Sort menu. Show the column and direction being saved. Keep folder grouping, selection and other view settings independent. Changing the default must leave rows in other open windows where they are.
+
+| Alternative | Difference for the person |
+| --- | --- |
+| Explicit folder exception | A separate **Remember for This Folder** action could keep Downloads newest first in every window. The user would need a way to find and remove that exception. |
+| Visit only | Back restores the previous order. Clicking Downloads in the sidebar starts fresh, even in this window. |
+| Window only | Sorting Downloads changes the order used when browsing Documents in that window too. This is closest to the current window state. |
+
+Check two windows on the same folder, Back and Forward, revisiting from the sidebar, a restart compared with explicitly closing a window, and a rename followed by reuse of the old name. A new folder must never inherit a previous folder’s exception just because the path matches. An Open or Save dialog must not silently change a browser window’s order.
+
 ## The owner's leaning, not decided
 
 - A containerized app's home goes inside that app's own data folder ("For flatpak apps, I think we'll put their home inside the folder mounted in their own app data or something"), so that what an app writes to its home is not among the user's files. It is the app model's to settle (Q205, with the OS coordinator).
@@ -90,8 +118,8 @@ The app can take a specific key to restore a window. The current launcher suppli
 
 - **Dialog routing (T659, T664).** How does the portal request a window in Files, attach it to the caller and handle a stalled process? T340 and T341 cover the desktop portal service.
 
-- **Thumbnail lifetime (T524, D507).** How long should Files retain thumbnails, and can Quick Look reuse them without exposing the cache directory? Check how to exclude a rebuildable cache inside app storage from history and backups.
-- **Folder views (T637, Q507).** A saved window can restore its sort direction. Should visiting the same folder in a different window use a preference saved in Files, metadata on the folder or the window's own setting?
+- **Thumbnail lifetime (T524, D507).** Should thumbnails survive sign-out and be included in history and backups (T682, Q511)? At 2×, 10,000 thumbnails in the proportions of the five sample images would take about 27 MiB of raw pixels. The proposed 32 MiB limit would also need to cover storage overhead. Quick Look reuse and the limit remain open.
+- **Folder views (T637, Q507).** [Compare the options](#folder-sort-options) for how long a local sort should last and what a person can explicitly save as a default.
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.

@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:37Z
+updated: 2026-12-23T06:55Z
 ---
 
 ## Goal
@@ -145,3 +145,4 @@ Lean: 1
   - origin/main merged into the branch (bf8fe8528), no conflict; the joint state.rs and the check's step list read by eye.
   - The step's measured time is in the check's table (d6d2871d4, the head).
   - The joint tree has not been run yet; the coordinator starts the desktop run on it.
+- 2026-12-23T06:55Z Stage 2 is on main at d7a3c538, after run 51267649567 (2,769 passes, 0 failed, 0 unjudged). Its values are for the owner to try on the laptop.

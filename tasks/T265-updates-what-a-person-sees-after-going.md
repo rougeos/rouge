@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T06:05Z
+updated: 2026-12-23T07:27Z
 ---
 
 ## Goal
@@ -210,3 +210,5 @@ Lean: 1
 - 2026-12-23T05:18Z Stage B agent: follow-ups done. Part B alone (run 51251628462) green, and its verdict real: it merged the one report under parts/B and judged B1 to B7, all pass (before the fix, run 51241071936's verdict failed on the copy).
   - Branch base/update-order at 8a85f60c; no run without job words started; the run before the merge is the coordinator's.
 - 2026-12-23T06:05Z Coordinator: the combined run 51252427430 is green on every job; going back's second stage lands on main as its own merge (f6714b56), D185 and the plan updated in it. Owed after main's run: lab/update.sh and the new status wording tried on the lab PC
+- 2026-12-23T07:25Z Coordinator: the owner shares the lab PC with the Flatpak coordinator, in agreed slots (2026-12-23). First the machine takes main's image of run 51262368424
+- 2026-12-23T07:27Z Coordinator: on the lab PC with 1.20261223.3401: the update took 53 s in all (84 MiB fetched in 5 s), and rouge-update status names the running version, the one kept to go back to and 'nothing changes' at the next restart

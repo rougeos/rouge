@@ -1,11 +1,11 @@
 ---
 id: T668
 title: Kit — Initial window size from the document being opened
-status: queued
-owner: unassigned
+status: in-progress
+owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:02Z
+updated: 2026-12-23T07:52Z
 parent: T643
 ---
 
@@ -23,3 +23,10 @@ Please advise on requesting a size for a newly opened document and keeping the w
 
 - [ ] Agree with Apps how to request the initial content size before the first presentation. Explain display scale, the work area, window chrome and when a restored size wins.
 - [ ] Demonstrate normal, very small and oversized pictures, a second document, and a restored window. Check the desktop launcher and an already running app.
+
+## Log
+
+- 2026-12-23T07:52Z assigned: t258-painter
+- 2026-12-23T07:52Z Assigned. The way in: a window holds its first picture until there is content (T590), so a size the app gives with that first content can apply before anything is shown.
+  - A design note first, agreed with Apps; code once T590 is on main.
+- 2026-12-23T07:52Z started
