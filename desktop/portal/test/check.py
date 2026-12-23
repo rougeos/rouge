@@ -42,6 +42,9 @@ SOON, AT_ONCE, STARTED = 1.0, 0.25, 0.4
 # D-Bus's own limits: 64 MiB a list, 128 MiB a message. The bus cuts off who sends more.
 LONGEST = "a" * 67_000_000
 
+# What reading /proc says of a process or a thread that is no longer there.
+GONE = (FileNotFoundError, ProcessLookupError)
+
 failures = []
 
 
@@ -188,6 +191,15 @@ def until(is_true, within=SOON):
         GLib.MainContext.default().iteration(False)
         time.sleep(0.002)
     return result
+
+
+def has_ended(pid):
+    """Asked in one step: a process may go between a first question and a second. One that is dead
+    and not yet waited for has ended too."""
+    try:
+        return "State:\tZ" in Path(f"/proc/{pid}/status").read_text()
+    except GONE:
+        return True
 
 
 def refused(call):
@@ -418,14 +430,20 @@ def rests(bus):
     bus.clear()
     until(lambda: False, 1.5)
     pid = bus.pid()
-    threads = sorted(int(name) for name in os.listdir(f"/proc/{pid}/task"))
-    # Asked outside the bus, whose every question would wake it: only the program's own numbers.
-    wakes = lambda: sum(int(line.split()[1]) for thread in threads for line in Path(f"/proc/{pid}/task/{thread}/status").read_text().splitlines()
-                        if line.startswith(("voluntary_ctxt", "nonvoluntary_ctxt")))
+
+    def wakes():
+        """How often each thread ran. Asked outside the bus, whose every question would wake it."""
+        counts = {}
+        for thread in os.listdir(f"/proc/{pid}/task"):
+            with contextlib.suppress(*GONE):  # it ended since the list was read
+                lines = Path(f"/proc/{pid}/task/{thread}/status").read_text().splitlines()
+                counts[thread] = sum(int(line.split()[1]) for line in lines if line.startswith(("voluntary_ctxt", "nonvoluntary_ctxt")))
+        return counts
+
     before = wakes()
     time.sleep(5)
-    woken = wakes() - before
-    check("nothing asked for 5 s: it does not wake", woken == 0 and len(threads) == 2, f"{woken} wakeups, {len(threads)} threads")
+    after = wakes()
+    check("nothing asked for 5 s: it does not wake", after == before and len(before) == 2, f"{sum(after.values()) - sum(before.values())} wakeups, {len(before)} threads, then {len(after)}")
     descriptors = len(os.listdir(f"/proc/{pid}/fd"))
     for number in range(30):
         bus.put({"colorScheme": "dark" if number % 2 else "light"})
@@ -498,7 +516,7 @@ def bus_ends(bus):
     bus.read_all()
     pid = bus.pid()
     os.kill(bus.daemon.pid, signal.SIGKILL)
-    check("the bus ended: so does the program", until(lambda: not Path(f"/proc/{pid}").exists() or "State:\tZ" in Path(f"/proc/{pid}/status").read_text()))
+    check("the bus ended: so does the program", until(lambda: has_ended(pid)))
     check("and it says why", "the session bus went away" in bus.log.read_text())
 
 

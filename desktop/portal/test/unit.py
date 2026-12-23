@@ -79,7 +79,8 @@ def main():
         # Once the bus has seen it go: a call before that is lost with the program.
         portal.until(lambda: not has_owner())
         seconds = portal.timed(read_all)
-        portal.check("a call in the longest delay does not wait for it", seconds < 1, f"{seconds:.1f} s")
+        # The delay is 5 s by now. Measured: 0.1 s, and 1.2 s on a machine busy with other work.
+        portal.check("a call in the longest delay does not wait for it", seconds < 2.5, f"{seconds:.1f} s")
     finally:
         systemctl("stop", UNIT)
         for file in installed:
