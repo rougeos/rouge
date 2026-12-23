@@ -230,8 +230,8 @@ The owner's standing wish, elsewhere: "great, fast search".
     wrong about the category sizes. Revert to a smaller size."
 - **Pressing one** clears the search and scrolls the grid so that its header is at the top, just
   under the fade. The button marked is the selected emoji's category. Following the category in
-  view as the grid scrolls is not in the prototype: the list does not yet report its scroll
-  (section 8).
+  view as the grid scrolls is not in the prototype: when it was written, the list did not report
+  its scroll. It does now (section 8).
 - **Where the bar sits** is an owner question. A compare entry shows the foot, as on the Mac and
   the phone, or under the search. I propose the foot: it keeps the search next to the grid it
   filters, and it is where the Mac puts it.
@@ -458,8 +458,6 @@ clients, which needs a security design and the two outside reviews before anythi
   dictation, D146) and T332 (text-input toward apps, an input method toward an engine, its
   candidate window as a shell surface) are the same machinery. The picker should be built as
   its first user, not beside it.
-- **A spec error.** `specs/03-app-model.md`, the row on input methods, says our compositor
-  implements text-input-v3. It does not yet.
 
 ### 4.2 Proposed shape
 
@@ -467,7 +465,8 @@ clients, which needs a security design and the two outside reviews before anythi
   The compositor sends it to the shell piece that hosts the picker, on the existing feed (T555).
   - The Edit menu's Emoji & Symbols item, in our apps, sends the same request to the
     compositor.
-  - Super-period too, for those coming from Windows: an owner question.
+  - Not Super-period, which people coming from Windows know: on our desktop it is Command-period,
+    which means Cancel on a Mac. The owner is asked (section 6).
 - **Who draws it.** A shell piece of ours: a kit app started by the compositor, as the menu
   bar is. It draws the panel as a layer surface and keeps its own database (recents, tones).
 - **Where the caret is.** The focused app tells the compositor through text-input-v3: its
@@ -598,7 +597,10 @@ question is theirs too.
 The design of the panel is settled. The owner, 2026-12-23, on the fourth iteration: "Ok. That looks
 good. Ship it."
 
-1. **The key.** Control-Command-Space (the Mac's), with Super-period as well (Windows')?
+Questions 1, 6, 7 and 8 were put to the owner on 2026-12-23, as one question on T876.
+
+1. **The key.** I propose Control-Command-Space, the Mac's, alone. Windows' own, Super-period, is
+   Command-period on our desktop, which means Cancel on a Mac.
 2. **After an insert:** settled by the owner, 2026-12-23: "closes after an insert."
 3. **Density:** settled by the owner, 2026-12-23: "Density: 8 a row, 40 pt."
 4. **Skin tones:** settled by the owner, 2026-12-23: "Skin tone choice looks good.", on the picker
@@ -607,9 +609,11 @@ good. Ship it."
    by name; the picker the owner approved has them there.
 6. **No text field focused:** should the key open the picker to copy an emoji, or do nothing?
    I propose nothing, in a first version.
-7. **The data set** for names and keywords in every language, and its license (section 5).
-8. **Apps that speak no text-input:** the copy-with-a-notice fallback, and whether XWayland apps
-   are in the first version at all (section 4.4).
+7. **The data set** for names and keywords in every language, and its license (section 5). I
+   propose the two Unicode sets. Their license asks that its notice go with the copies or in the
+   documentation.
+8. **Apps that speak no text-input,** X11 apps among them: I propose that the picker opens, says
+   so, and copies the chosen emoji (section 4.4).
 
 ## 7. The canvas entries
 
@@ -624,19 +628,14 @@ Under Prototypes/Emoji picker:
 - Emoji picker: where the categories sit (compare)
 - Emoji picker: every emoji, made-up names
 
-## 8. What the library lacks (for kit tasks, once the design is right)
+## 8. What the library lacks
 
-**A held press in a template list.**
+**A held press in a template list** (T872).
 - Smallest example: a `TemplateList` row with `<Cell onPress={…} onLongPress={…}>`, a press held
   for 500 ms calling the second and not the first.
 - Blocks: press and hold for an emoji's skin tones (today only Option-press and Option-Return).
 
-**A scroll position from a template list.**
-- Smallest example: `<TemplateList onScroll={(firstRow) => …}>` telling which record is at the
-  top after each scroll, at most once a frame.
-- Blocks: the category bar checking the category in view while the grid scrolls.
-
-**A text field's caret rectangle, and an insert at the caret.**
+**A text field's caret rectangle, and an insert at the caret** (T873).
 - Smallest example: `native.caretRect(input)` returning the caret's rectangle in the window,
   and `native.insertText(input, "👍")` inserting at the caret, replacing the selection, as typing
   would (one undo step).
@@ -644,9 +643,18 @@ Under Prototypes/Emoji picker:
   text in for the caret and append what they insert. In the system both come through the
   compositor (section 4), so this is for the canvas and for an in-app fallback only.
 
-**A row shown at a list's top.**
+**A row shown at a list's top** (T874).
 - Smallest example: `native.show(list, { top: "h:food" })` putting that record at the list's
   start, clear of its fade (today a row can only be centered, or brought into view).
 - Blocks: nothing. The prototype works the offset out from its rows' heights, which every list with
   sections would have to repeat, and which is right only when every row has the list's one height
   (section 2.1).
+
+**The caret beside the insertion point** (T821).
+- Every field draws its caret from the insertion point to the right, so in an empty field it
+  covers the placeholder's first letter.
+
+**No longer missing: a scroll position from a template list.** `TemplateList` has
+`onVisibleRange` since T642: the indexes of the rows in view, at most once a frame. It should be
+enough for the category bar to follow the category in view, since the picker's rows all have one
+height. Not tried yet.
