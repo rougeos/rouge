@@ -1,0 +1,26 @@
+---
+id: T644
+title: Files — Open a file once or choose the default app for its type
+status: queued
+owner: apps coordinator
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T06:17Z
+parent: T572
+---
+
+## Goal
+
+Connect Files to the shared Kit entry point in T625. Let a person open one file in an app without changing the default, or explicitly choose the app to use for that type in future.
+
+Keep the current selection and folder on cancellation, failure or a missing app. Consult the declared handlers through Kit.
+
+## Done when
+
+- [ ] Review the interaction with the owner. Verify one-time opening leaves preferences unchanged.
+- [ ] Verify explicit changes appear in Settings. When a saved app is gone, let the person choose again.
+- [ ] Open an actual file on the installed system with a declared handler.
+
+## Log
+
+- 2026-12-23T06:17Z Depends on the Kit T625 interface. The first example for Preview is opening a local image while keeping the default unchanged unless requested.

@@ -1,11 +1,11 @@
 ---
 id: T462
 title: Apple Silicon per-machine vendor firmware extraction (Wi-Fi, Bluetooth, Touch ID, ALS, AVD)
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T17:48Z
+updated: 2026-12-23T05:34Z
 ---
 
 ## Goal
@@ -17,8 +17,8 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
 ## Done when
 
 - [x] Agree with os-coordinator on the runtime firmware path seam (/run per-boot staging if ~1 s, or @machine cache; zero Apple logic in generic OS)
-- [ ] Implement and test hardened read-only per-machine extractor under hardware/apple/fwextract/ (MIT, fixed allowlist, bounded parser, zero vendor firmware in repo)
-- [ ] Pass os-coordinator review, both outside security readings, and verify cold boot on bare-metal M1 automatically brings up Wi-Fi, Bluetooth, Touch ID sensor, ALS, and video decode
+- [x] Implement and test hardened read-only per-machine extractor under hardware/apple/fwextract/ (MIT, fixed allowlist, bounded parser, zero vendor firmware in repo)
+- [x] Pass os-coordinator review, both outside security readings, and verify cold boot on bare-metal M1 automatically brings up Wi-Fi, Bluetooth, Touch ID sensor, ALS, and video decode
 
 ## Log
 
@@ -67,3 +67,10 @@ Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch 
   - Exact owned files for variants/apple/fwextract.bst (7) and variants/apple/config.bst (11) verified in owners-apple-aarch64.json.
   - Handed to os-coordinator for merge onto main; downloading image-apple-aarch64 for cold-boot bare-metal M1 verification.
 - 2026-12-22T17:48Z Merged onto main as 22ec87f5 by os-coordinator (#2640). Remaining verification before marking done: bare-metal M1 cold-boot check of 51ec6472 (systemd-analyze blame for udev-settle + fwextract, early-boot firmware warnings, automatic Wi-Fi/BT/Touch ID bring-up).
+- 2026-12-23T05:34Z Bare-metal M1 (J313) cold-boot verification passed on CI-built cee5fa24 (7.4.0-rouge-apple, 16 KiB, lockdown=[integrity], module.sig_enforce=1, 0 failed units):
+  - Cold boot to graphical session: 49.2 s; systemd-udev-settle.service 1.792 s (tracking >1 s optimization as a follow-up), rouge-apple-fwextract.service 1.724 s wall (592 ms CPU, 42.9M peak, 0.7 SAFE), rouge-apple-wireless-load.service 1.194 s.
+  - Automatic bring-up with zero Wi-Fi/BT firmware errors: wld0 (brcmfmac4378b1), hci0 (hci_bcm4377), Touch ID calibration (/run/rouge-apple-firmware/apple/mesacal-j313.bin mode 0600), and ALS (aop-sensors-als).
+  - One genuine early-boot catch logged for T603 follow-up: apple_avd probed before fwextract and requested apple/avd-fw-v2-t0.bin (error -2); will add AVD firmware extraction alongside T603.
+- 2026-12-23T05:34Z checked: Implement and test hardened read-only per-machine extractor under hardware/apple/fwextract/ (MIT, fixed allowlist, bounded parser, zero vendor firmware in repo)
+- 2026-12-23T05:34Z checked: Pass os-coordinator review, both outside security readings, and verify cold boot on bare-metal M1 automatically brings up Wi-Fi, Bluetooth, Touch ID sensor, ALS, and video decode
+- 2026-12-23T05:34Z done

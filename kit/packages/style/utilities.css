@@ -10,6 +10,17 @@
 /* The design's named springs (theme.css, --spring-*): growing, collapsing. */
 @utility spring-expand { --ui-spring: 0.35 0.25; }
 @utility spring-settle { --ui-spring: 0.35 0.15; }
+/* The standard motion (D229, docs/motion.md): a purpose's spring, no bounce, its duration the
+   token of the same name in theme.css (--motion-*); -out for the way away. */
+@utility motion-appear { --ui-spring: 0.25 0; }
+@utility motion-appear-out { --ui-spring: 0.2 0; }
+@utility motion-move { --ui-spring: 0.4 0; }
+@utility motion-move-out { --ui-spring: 0.3 0; }
+@utility motion-resize { --ui-spring: 0.3 0; }
+@utility motion-state { --ui-spring: 0.2 0; }
+@utility motion-follow { --ui-spring: 0.3 0; }
+@utility motion-dismiss { --ui-spring: 0.4 0; }
+@utility motion-dismiss-out { --ui-spring: 0.25 0; }
 
 /* Enter and exit transitions: played when the element mounts or unmounts. */
 @utility enter-fade { --ui-enter: fade; }

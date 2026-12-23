@@ -37,6 +37,8 @@ mod paint;
 mod painter;
 mod paragraph;
 mod picture;
+#[cfg(feature = "overlay-surfaces")]
+mod popups;
 mod platform;
 mod present;
 mod pointer;
@@ -338,8 +340,28 @@ fn run_loop(w: WindowSpec) {
         drags::frame_encoded(f);
         if f.outcome() == rune::FrameOutcome::Drawn {
             present::frame_drawn(f.seq());
+            #[cfg(feature = "overlay-surfaces")]
+            popups::frame_drawn(f);
         }
     });
+    // Overlays in a surface of their own (popups.rs): their host hangs from the window, made on
+    // the thread that holds the tree, and is told when the window closes.
+    #[cfg(feature = "overlay-surfaces")]
+    let app = app
+        .on_window(|window: &rune::WindowHandle| {
+            if !popups::enabled() {
+                popups::built_in_but_off();
+                return;
+            }
+            let win = window.clone();
+            if let Some(h) = HANDLE.get() {
+                h.update_if(move |_h, _tx| {
+                    popups::bind(&win);
+                    false
+                });
+            }
+        })
+        .on_close(|_h: &mut Host, _tx| popups::parent_closed());
     let _ = HANDLE.set(Handle { app: app.handle() });
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
@@ -521,7 +543,13 @@ impl Backend for RuneBackend {
                     "forgets": s.forgets, "forgotNodes": s.forgot_nodes, "forgetUs": s.forget_us, "maxForgetUs": s.max_forget_us,
                     "assistive": ASSISTIVE.load(std::sync::atomic::Ordering::Relaxed)})
             }
-            Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),
+            Request::Rect { id } => {
+                let r = live::shared().rects.get(&id).map(|l| l.get());
+                // A node drawn in a popup of its own has its rect in the popup's points.
+                #[cfg(feature = "overlay-surfaces")]
+                let r = r.map(|r| crate::popups::rect_in_window(id, r));
+                json!(r)
+            }
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Value { name } => json!(live::shared().values.get(&name)),
             Request::Language { tag } => {
@@ -559,11 +587,14 @@ impl Backend for RuneBackend {
                 // frame draws them. The renderer applies the request after this handler.
                 let app = h.app.clone();
                 closing::WINDOW_OPEN.store(open, std::sync::atomic::Ordering::Relaxed);
-                h.app.update_if(move |_, _| {
+                h.app.update_if(move |host, tx| {
                     if open {
                         // A launch's activation token is for this window; dropped until the
                         // compositor can be handed it (launches.rs, T511).
                         let _ = launches::take_token();
+                        // Its first content: what is applied already, else the next batch's.
+                        launches::window_opened();
+                        launches::first_content(tx, !host.tree.nodes.is_empty());
                         app.open()
                     } else {
                         app.close()

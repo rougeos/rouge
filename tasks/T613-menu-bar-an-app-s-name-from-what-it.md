@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:25Z
+updated: 2026-12-23T06:30Z
 ---
 
 ## Goal
@@ -21,8 +21,8 @@ Two steps:
 
 ## Done when
 
-- [ ] Every app in the image shows its name in the bar; a check holds it for Files
-- [ ] A design for names from installed declarations and desktop entries, read by the coordinator
+- [x] Every app in the image shows its name in the bar; a check holds it for Files
+- [x] A design for names from installed declarations and desktop entries, read by the coordinator
 - [ ] Built: the table removed; an app that is not ours shows its desktop entry's name; checks; landed on main
 
 ## Log
@@ -43,3 +43,16 @@ Two steps:
   - Step 2's design note read by the coordinator and accepted as the direction: names from our installed declarations and from other apps' desktop entries, read by the system helper as one map; an id the image names keeps the image's name.
   - The coordinator's rulings: with no entry the whole id is shown, never its last part alone; our apps' names in other languages come from the apps' catalogs, to agree with the apps coordinator; a sandboxed app's real id waits for the compositor's security-context work.
   - Conditions for the build: the reader parses files any process of the person can write, so both outside readers read it before it merges and its parser is tested against hostile entries with stated bounds.
+- 2026-12-23T04:26Z The coordinator accepted the note as the direction, with rulings (2026-12-23), now in its sections 8 and 9 (commit 8aebe9d4, held locally so as not to cancel the hosted run on the branch).
+  - No entry: the whole id.
+  - Localized names: through the declaration and the intl catalogs (D217); kit.name until then.
+  - A sandboxed app's id waits for the compositor's security-context work (T609); when known, the bar takes it over the window's claim.
+  - Icons later, same family.
+  - Build conditions: both outside readers, a property test over hostile entries with bounds as numbers, the inotify crate and licence named first, the first scan measured with 500 entries.
+- 2026-12-23T05:00Z The note with the coordinator's rulings on its own branch: kit/t613-names-note at cd7d9811 [skip ci], cut from main at ed451b36 (step 1, landed). Markdown only. Step 2's build waits for the coordinator's word.
+- 2026-12-23T05:00Z Step 1 landed on main as ed451b36: the bar names Files, and its check reads every shipped app's id from the app's own declaration. Read on kit run 51245394418, green on both architectures. The proposal for names read by the system helper is in the tree; nothing of it is built. Not checked: in the image, on a screen.
+- 2026-12-23T05:00Z checked: Every app in the image shows its name in the bar; a check holds it for Files
+- 2026-12-23T05:00Z checked: A design for names from installed declarations and desktop entries, read by the coordinator
+- 2026-12-23T05:00Z The design note with the coordinator's rulings and the two conditions for the build is on main (kit/docs/proposals/app-names.md). Step 2 is not started: it waits for the now-playing round and for the coordinator's word.
+- 2026-12-23T06:07Z The apps coordinator, 2026-12-23, on step 2's names: agreed on app catalogs and one marked name for the bar, the launcher and the desktop entry; Files has a plain kit.name today and uses the intl package for its interface, with nothing in its build against it; the stable id stays for storage and launch.
+- 2026-12-23T06:30Z The apps side agreed to app names from the app's catalogs, with one marked name for the bar, the launcher and the desktop entry (told by the coordinator). Step 2's build still waits for the coordinator's word.
