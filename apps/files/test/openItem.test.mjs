@@ -14,7 +14,12 @@ const dir = await mkdtemp(join(root, "files-open-"));
 after(() => rm(dir, { recursive: true, force: true }));
 const bundle = join(dir, "open.mjs");
 await build({
-  entryPoints: [join(app, "src/useOpenItem.ts")],
+  stdin: {
+    contents: `export { useOpenItem } from "./useOpenItem.ts";
+      export { useOpenSelection } from "./useOpenSelection.ts";
+      export { MAX_FILES } from "@rouge-kit/apps";`,
+    resolveDir: join(app, "src"),
+  },
   outfile: bundle,
   platform: "node",
   format: "esm",
@@ -25,7 +30,7 @@ await build({
 globalThis.__kitHost = {};
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
-const { useOpenItem } = await import(pathToFileURL(bundle).href);
+const { useOpenItem, useOpenSelection, MAX_FILES } = await import(pathToFileURL(bundle).href);
 
 const imageApp = Object.freeze({ id: "sample.view", name: "View" });
 const image = Object.freeze({ kind: "file", name: "sample.png" });
@@ -33,8 +38,9 @@ const imageApps = Object.freeze({ kind: "apps", apps: [imageApp], defaultId: ima
 
 async function openController(t, apps, selection = image, path = "") {
   const result = {};
+  const useOpen = Array.isArray(selection) ? useOpenSelection : useOpenItem;
   const Read = ({ folder, entry }) => {
-    result.current = useOpenItem(dir + "/", folder, entry, apps);
+    result.current = useOpen(dir + "/", folder, entry, apps);
     return undefined;
   };
   let root;
@@ -353,4 +359,148 @@ test("a single noDefault option still needs a choice, and a later temporary refu
     [[expected], undefined], [[expected], imageApp.id],
   ]);
   assert.equal(host.copyWithoutReplacing.mock.callCount(), 0);
+});
+
+const photos = count => Array.from({ length: count }, (_, i) => ({ kind: "file", name: (count - i) + ".png" }));
+const delivered = { kind: "delivered", app: imageApp };
+const canceled = { kind: "canceled" };
+
+function selectionHost(t, send, giveUp) {
+  const host = {
+    OpenRequest: class {
+      constructor(count) { this.count = count; }
+      giveUp() { return giveUp(this.count); }
+    },
+    openFiles: t.mock.fn(send),
+  };
+  globalThis.__kitHost = host;
+  t.after(() => { globalThis.__kitHost = {}; });
+  return host.openFiles.mock;
+}
+
+test("one press delivers sixteen distinct photos in selection order, preserving nested byte names", async t => {
+  const raw = { kind: "file", name: "\0fe", label: "\\xFE" };
+  const literal = { kind: "file", name: raw.label };
+  const items = [raw, literal, ...photos(14)];
+  const sent = selectionHost(t, async paths => paths.map(() => delivered));
+  const selected = Object.freeze([...items.slice(0, 4), { ...raw }, ...items.slice(4)]);
+  const browser = await openController(t, undefined, selected, "Pictures/\0ff");
+  const press = browser.current;
+  await act(async () => {
+    const first = press.open();
+    assert.equal(sent.callCount(), 1);
+    await Promise.all([first, press.open()]);
+  });
+  const [paths, appId, request] = sent.calls[0].arguments;
+  assert.equal(appId, undefined);
+  assert.equal(request.count, 16);
+  const prefix = Buffer.concat([Buffer.from(dir + "/Pictures/"), Buffer.of(255, 47)]);
+  assert.deepEqual(paths, items.map(item => Buffer.concat([prefix, item === raw ? Buffer.of(254) : Buffer.from(item.name)])));
+  const { answers } = browser.current.state;
+  assert.equal(answers.length, items.length);
+  answers.forEach(({ item, result }, i) => {
+    assert.equal(item, items[i]);
+    assert.deepEqual(result, delivered);
+  });
+  await act(() => press.open());
+  assert.equal(sent.callCount(), 1);
+});
+
+test("the document limit applies before sending, without splitting or opening a folder", async t => {
+  const sent = selectionHost(t, async paths => paths.map(() => delivered));
+  const items = photos(MAX_FILES);
+  const browser = await openController(t, undefined, [...items, items[0]]);
+  await act(() => browser.current.open());
+  assert.equal(sent.calls[0].arguments[0].length, MAX_FILES);
+  await browser.select([...items, image]);
+  assert.equal(browser.current.state.kind, "tooMany");
+  assert.equal(browser.current.canOpen, false);
+  await act(() => browser.current.open());
+  for (const rows of [[], [image], [image, image], [...items, { kind: "directory", name: "Work" }]]) {
+    await browser.select(rows);
+    assert.equal(browser.current.canOpen, false);
+    await act(() => browser.current.open());
+  }
+  await assert.rejects(openController(t, undefined, [image, { kind: "file", name: "\0ff2f" }]), TypeError);
+  await assert.rejects(openController(t, undefined, items, "A/../B"), TypeError);
+  assert.equal(sent.callCount(), 1);
+});
+
+test("a per-app start limit leaves other apps' answers and a missing default on the right rows", async t => {
+  const items = photos(19);
+  const choice = { kind: "needsChoice", fileKind: "image/png", apps: [imageApp], reason: "savedAppUnavailable" };
+  const refused = { kind: "refused", reason: "tooMany" };
+  const replies = [refused, delivered, choice, ...Array(16).fill(refused)];
+  const sent = selectionHost(t, async () => replies);
+  const browser = await openController(t, undefined, items);
+  await act(() => browser.current.open());
+  await browser.select([...items]);
+  assert.deepEqual(browser.current.state.answers, items.map((item, i) => ({ item, result: replies[i] })));
+  assert.equal(sent.callCount(), 1);
+});
+
+test("cancel preserves known answers, never resends an uncertain delivery and ignores stale cancel", async t => {
+  const late = Promise.withResolvers();
+  const items = photos(3);
+  let replies = items.map(() => canceled);
+  const sent = selectionHost(t, () => late.promise, () => replies);
+  const browser = await openController(t, undefined, items);
+  const press = browser.current;
+  await act(async () => {
+    const opening = press.open();
+    press.cancel();
+    await opening;
+  });
+  assert.deepEqual(browser.current.state.answers.map(answer => answer.result), replies);
+  let opening;
+  await act(() => { opening = browser.current.open(); });
+  await browser.select([...items]);
+  await act(() => press.cancel());
+  assert.equal(browser.current.state.kind, "opening");
+  replies = [delivered, { kind: "noAnswer", app: imageApp }, canceled];
+  await act(async () => {
+    browser.current.cancel();
+    await opening;
+    late.resolve(items.map(() => delivered));
+  });
+  assert.deepEqual(browser.current.state.answers.map(answer => answer.result), replies);
+  assert.equal(browser.current.canOpen, false);
+  await act(() => browser.current.open());
+  assert.equal(sent.callCount(), 2);
+});
+
+test("a replaced row, changed selection or navigation retires the request even on returning", async t => {
+  const items = photos(2);
+  const late = Promise.withResolvers();
+  const abort = t.mock.fn(count => Array(count).fill(canceled));
+  const sent = selectionHost(t, () => late.promise, abort);
+  const browser = await openController(t, undefined, items);
+  for (const [rows, path] of [[[{ ...items[0] }, items[1]]], [[...items].reverse()], [items, "Pictures"]]) {
+    const old = browser.current;
+    let opening;
+    await act(() => { opening = old.open(); });
+    await browser.select(rows, path);
+    await opening;
+    assert.equal(browser.current.state, undefined);
+    await browser.select(items);
+    await act(() => old.open());
+    assert.equal(browser.current.state, undefined);
+  }
+  await act(() => { late.resolve(items.map(() => delivered)); });
+  assert.equal(browser.current.state, undefined);
+  assert.equal(sent.callCount(), 3);
+  assert.equal(abort.mock.callCount(), 3);
+});
+
+test("a broken or incomplete reply cannot be attached to the wrong document or retried", async t => {
+  const sent = selectionHost(t, async () => [delivered]);
+  sent.mockImplementationOnce(async () => { throw new Error("interrupted"); });
+  const browser = await openController(t, undefined, photos(2));
+  for (const folder of ["", "Work"]) {
+    await browser.select(photos(2), folder);
+    await act(() => browser.current.open());
+    assert.equal(browser.current.state.kind, "unavailable");
+    await act(() => browser.current.open());
+  }
+  assert.equal(sent.callCount(), 2);
 });
