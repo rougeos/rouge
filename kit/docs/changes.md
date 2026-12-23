@@ -29,6 +29,23 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Act. A class that does nothing where it is written now fails the build** (T679, T700;
+  [packages/style/README.md](../packages/style/README.md), "What a class means here"). No module on
+  `main` holds one. Until now these were dropped without a word:
+  - half of a ring, a shadow or a gradient in one variant of a component and the other half in
+    another (`isLow: "from-50%"`, `isLit: "bg-linear-to-b …"`). Write both in the base or in one
+    variant, or one of them in the base;
+  - the same in a plain `className` string (`cn("ring-2 ring-line-1", isOn && "ring-accent")`). Write
+    the whole ring in each string, or use a variant of a Tiwi component;
+  - in a variant, what a state cannot change (`hover:px-4`), when the base also says something of
+    that state.
+- **New. A ring, a shadow, a gradient and an offset can be written across `dark:`, `md:` and the
+  states** (T679, T700). `ring-2 ring-line-1 dark:ring-line-2` keeps its width in dark, and
+  `dark:from-10%` moves a stop of the gradient at rest. The part under the variant had no effect
+  before; `ring-0` under one takes the ring away.
+- **Note. A spring wins over a `transition` beside it** (T614; [motion.md](motion.md)). `transition
+  motion-move` moves on Move, in 0.4 s; it moved in 0.15 s. A `duration-*` or an `ease-*` beside a
+  spring is an error. On `main` only the notch's title pill wrote the pair, and it keeps its 0.15 s.
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
   survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".

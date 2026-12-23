@@ -17,9 +17,9 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PSEUDO, RANK, STATE_PROPS, VARIANTS, splitVariants, variantError } from "./resolve/variants.mjs";
-import { bezierForEase, springForEase, splitTop, substitute, timedEase } from "./resolve/values.mjs";
-import { PROPS } from "./resolve/properties.mjs";
+import { PSEUDO, RANK, STATE_PROPS, VARIANTS, hasPart, layersOf, pathOf, splitVariants, variantError } from "./resolve/variants.mjs";
+import { bezierForEase, evalNum, springForEase, splitTop, substitute, timedEase } from "./resolve/values.mjs";
+import { COMPOSED, PROPS } from "./resolve/properties.mjs";
 
 // What this module exported before it was split, from where it now lives.
 export { NESTED, STATE_PROPS, splitVariants } from "./resolve/variants.mjs";
@@ -35,6 +35,10 @@ export const THEME_FILE = join(OWN_DIR, "..", "..", "..", "design", "theme.css")
 export const DEFAULT_CSS = '@import "tailwindcss/theme" theme(inline); @import "tailwindcss/utilities"; @import "@rouge-kit/style/utilities.css"; @import "@rouge-kit/style/theme.css";';
 
 // ------------------------------------------------------------------ the resolver
+
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** What the properties made of several classes are called in a message. */
+const NAMES = { ring: "ring", shadow: "shadow", grad: "gradient", off: "offset" };
 
 function parseRule(css) {
   // One rule per utility: `.cls { decl; decl; @supports (...) { ... } }`. Nested blocks are
@@ -132,14 +136,16 @@ export async function createResolver({ cssFile, css } = {}) {
 
   /**
    * Resolves a list of classes into one style object. Cross-class variables (gradient stops,
-   * ring and shadow colours, border style) are combined per variant group, as in CSS.
+   * ring and shadow colours, border style) are combined as in CSS: a class under some variants is
+   * drawn with the variables of every class that applies when it does (`ring-2 dark:ring-accent`).
    * Returns { style, issues: [{cls, level: "error", message}] }.
    */
   function resolveClasses(classes) {
     const issues = [];
-    const err = (cls, message) => issues.push({ cls, level: "error", message });
-    const groups = new Map(); // variant path -> [{cls, decls}]
-    for (const raw of classes) {
+    const err = (cls, message) => { if (!issues.some((i) => i.cls === cls && i.message === message)) issues.push({ cls, level: "error", message }); };
+    const groups = new Map(); // set of variants (layersOf) -> [{cls, at, decls}], `at` its place in the list
+    const groupOf = (path) => { const k = layersOf(path); if (!groups.has(k)) groups.set(k, []); return groups.get(k); };
+    for (const [at, raw] of classes.entries()) {
       const cls = raw.replace(/^!|!$/g, "");
       if (!cls) continue;
       const { variants, utility } = splitVariants(cls);
@@ -160,29 +166,39 @@ export async function createResolver({ cssFile, css } = {}) {
       if (path.filter((p) => RANK[p] >= 3).length > 1) { err(cls, `two states at once (${path.filter((p) => RANK[p] >= 3).join(", ")})`); continue; }
       const states = path.filter((p) => RANK[p] === 3);
       if (states.length > 1) { err(cls, `two interaction states at once (${states.join(", ")})`); continue; }
-      path.sort((a, b) => RANK[a] - RANK[b]);
-      const key = path.join(".");
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push({ cls, decls: d.decls });
+      groupOf(path).push({ cls, at, decls: d.decls });
       // An opacity token with a dark value: the same class under `dark:` with that value, first in
       // its group so a `dark:` class the author wrote still wins.
       const dv = !path.includes("dark") && utility.startsWith("opacity-") ? darkVars.get(`--${utility}`) : undefined;
-      if (dv != null) {
-        const dkey = ["dark", ...path].join(".");
-        if (!groups.has(dkey)) groups.set(dkey, []);
-        groups.get(dkey).unshift({ cls, decls: [["opacity", dv]] });
+      if (dv != null) groupOf(["dark", ...path]).unshift({ cls, at, decls: [["opacity", dv]] });
+    }
+    // The sets of variants to work out: those written and, where classes that make one property
+    // together are under different ones, those in which they meet (`focus:ring-2 dark:ring-accent`
+    // meet in dark, focused).
+    const meets = new Map([...groups.keys()].map((k) => [k, []])); // set of variants -> the COMPOSED properties to work out in it
+    for (const c of COMPOSED) {
+      const sets = new Set();
+      for (const [k, items] of groups) {
+        if (!items.some((it) => it.decls.some(([p]) => p === c.prop || c.vars.test(p)))) continue;
+        for (const m of [...sets]) sets.add(m | k);
+        sets.add(k);
       }
+      for (const m of sets) { if (!meets.has(m)) meets.set(m, []); meets.get(m).push(c); }
     }
     const style = {};
-    const baseVars = { __theme: themeVar };
     const basePlace = { pos: null, ins: {} };
-    for (const [key, items] of [...groups].sort((a, b) => a[0].split(".").length - b[0].split(".").length || (a[0] === "" ? -1 : 0))) {
-      const vars = { ...baseVars };
-      const own = new Set();
-      for (const it of items) for (const [p, v] of it.decls) if (p.startsWith("--tw-")) { vars[p] = v; own.add(p); }
-      if (key === "") Object.assign(baseVars, vars);
+    const parts = []; // what each set gave, the lowest first: { layers, part, isSprung }
+    for (const layers of [...meets.keys()].sort((a, b) => a - b)) {
+      const items = groups.get(layers) ?? [];
+      // The classes that apply when these variants do, the ones on top last, and their variables.
+      const under = [...groups.keys()].filter((k) => (k & layers) === k).sort((a, b) => a - b).flatMap((k) => groups.get(k));
+      const vars = { __theme: themeVar };
+      for (const it of under) for (const [p, v] of it.decls) if (p.startsWith("--tw-")) vars[p] = v;
+      const own = new Set(items.flatMap((it) => it.decls.map(([p]) => p)).filter((p) => p.startsWith("--tw-")));
       vars.__own = own;
+      const below = parts.filter((x) => (x.layers & layers) === x.layers);
       const part = {};
+      const from = {}; // style property -> the class to name when it cannot stand here
       let dur = null, ease = null, none = false, pos = null, ins = {}, bw = null, insetCls = null;
       for (const it of items) {
         for (const [prop, rawV] of it.decls) {
@@ -196,9 +212,11 @@ export async function createResolver({ cssFile, css } = {}) {
           const res = map(val, vars);
           if (res.no) { err(it.cls, `not supported: ${res.no}`); continue; }
           for (const [k, v] of Object.entries(res.ok)) {
+            from[k] = it.cls;
             if (k === "__dur") dur = v;
             else if (k === "__ease") ease = { v, cls: it.cls };
-            else if (k === "__none") none = true;
+            else if (k === "__none") { none = true; delete part.motion; }
+            else if (k === "motion") { part.motion = v; none = false; }
             else if (k === "__pos") pos = v;
             else if (k === "__inset") { ins = { ...ins, ...v }; insetCls ??= it.cls; }
             else if (k === "__bw") bw = { ...(bw ?? {}), ...v };
@@ -217,21 +235,29 @@ export async function createResolver({ cssFile, css } = {}) {
         if (w.every((x) => x === w[0])) part.bw = w[0];
         else part.bws = w;
       }
+      // A spring wins over a transition beside it, or at rest under a variant's.
+      const isSprung = part.motion != null || (!none && (below.findLast((x) => x.part.motion)?.isSprung ?? false));
       if (none) part.motion = { d: 0, b: 0 };
-      else if (ease && timedEase(ease.v)) {
-        // A curve that leaves 0..1 (an overshoot) plays exactly, on its duration (timedEase).
-        part.motion = { d: dur ?? 0.15, e: timedEase(ease.v) };
-      } else if (dur != null || ease != null) {
+      else if (dur != null || ease != null) {
+        // One of the two under a variant keeps the other as it is without.
+        dur ??= evalNum(substitute(vars["--tw-duration"] ?? "", vars))?.n ?? 0.15;
+        if (!ease && vars["--tw-ease"]) ease = { v: substitute(vars["--tw-ease"], vars).trim(), cls: items.find((i) => i.decls.some(([p]) => p === "--tw-duration"))?.cls };
+        const timed = ease ? timedEase(ease.v) : null;
         // Tailwind's settling curves become springs of the same duration (springForEase above).
         const sp = ease ? springForEase(ease.v) : { bounce: 0 };
         // Name the class that chose the curve (ease-in), not the one that applies it (transition).
         const easeCls = items.find((i) => i.decls.some(([p]) => p === "--tw-ease"))?.cls ?? ease?.cls;
         // A curve no spring draws (ease-in, linear) is drawn exactly on an entrance or an exit,
         // which are tweens: on an element with enter-* or exit-*, it times those alone.
-        const bez = sp.no && (part.enter || part.exit) ? bezierForEase(ease.v) : null;
-        if (bez) part.presence = { d: dur ?? 0.15, e: bez };
+        const bez = !timed && sp.no && (part.enter || part.exit) ? bezierForEase(ease.v) : null;
+        if (bez) part.presence = { d: dur, e: bez };
+        else if (isSprung) {
+          for (const it of items) if (it.decls.some(([p]) => p === "--tw-duration" || p === "--tw-ease")) err(it.cls, "does nothing beside a spring, which has a time and a curve of its own (use another spring-* or motion-* class, or none)");
+        }
+        // A curve that leaves 0..1 (an overshoot) plays exactly, on its duration (timedEase).
+        else if (timed) part.motion = { d: dur, e: timed };
         else if (sp.no) err(easeCls, `not supported: ${sp.no}${part.enter || part.exit ? "" : " (on an element with enter-* or exit-* classes it times the entrance and exit, which it draws exactly)"}`);
-        else part.motion = { d: dur ?? 0.15, b: sp.bounce };
+        else part.motion = { d: dur, b: sp.bounce };
       }
       if (pos === "abs") {
         // Free edges are null: the element keeps its place in the flow on that axis.
@@ -241,21 +267,39 @@ export async function createResolver({ cssFile, css } = {}) {
       } else if (pos === "flow") {
         part.abs = false;
         if (Object.keys(ins).length) err(insetCls, "insets on an element in the flow do nothing");
-      } else if (Object.keys(ins).length && basePlace.pos === "abs" && key !== "") {
+      } else if (Object.keys(ins).length && basePlace.pos === "abs" && layers) {
         // `md:left-4` on an element the base classes place: the base's edges, this one changed.
         const all = { ...basePlace.ins, ...ins };
         const e = (s) => (all[s] == null || all[s] === "auto" ? null : all[s]);
         const [l, t, rr, b] = ["left", "top", "right", "bottom"].map(e);
         part.abs = rr == null && b == null ? [l, t] : [l, t, rr, b];
       } else if (Object.keys(ins).length) err(insetCls, "insets without `absolute` do nothing");
-      if (key === "") Object.assign(basePlace, { pos, ins });
+      if (!layers) Object.assign(basePlace, { pos, ins });
+      const path = pathOf(layers);
+      // A property several classes make together, where this set changes a part of it only: worked
+      // out from all of them, and said here unless what lies below says the same.
+      for (const c of meets.get(layers)) {
+        const made = under.filter((it) => it.decls.some(([p]) => p === c.prop || c.vars.test(p)));
+        const decl = made.flatMap((it) => it.decls).findLast(([p]) => p === c.prop);
+        if (!decl) continue; // a color with nothing to color
+        const all = { ...vars, __own: new Set(Object.keys(vars)) };
+        const res = PROPS[c.prop](substitute(decl[1], all), all);
+        const { cls } = made.reduce((a, b) => (b.at > a.at ? b : a)); // the last one written: in a variant's string, one of its own
+        if (res.no) { err(cls, `not supported: ${res.no}`); continue; }
+        for (const k of c.keys) {
+          if (k in part || !(k in res.ok) || eq(res.ok[k], below.findLast((x) => k in x.part)?.part[k])) continue;
+          if (!hasPart(path)) { err(cls, `${path.join(" and ")} at once would draw a ${NAMES[k]} made of classes under each, which is not a part of a style (write all of the ${NAMES[k]}'s classes under each)`); continue; }
+          part[k] = res.ok[k];
+          from[k] = cls;
+        }
+      }
+      parts.push({ layers, part, isSprung });
       // Place the part at its path, checking what interaction states can carry.
-      const path = key ? key.split(".") : [];
       const state = path.find((p) => STATE_PROPS[p]);
       if (state) {
         for (const k of Object.keys(part)) {
           if (!STATE_PROPS[state].has(k)) {
-            err(items[0].cls, `"${k}" cannot change on ${state} (${state} states are painted without a rebuild; supported: ${[...STATE_PROPS[state]].join(", ")})`);
+            err(from[k] ?? items.at(-1).cls, `"${k}" cannot change on ${state} (${state} states are painted without a rebuild; supported: ${[...STATE_PROPS[state]].join(", ")})`);
             delete part[k];
           }
         }
@@ -267,10 +311,11 @@ export async function createResolver({ cssFile, css } = {}) {
         const [from, to] = pseudo;
         for (const k of Object.keys(part)) {
           if (k === from) { part[to] = part[from]; delete part[from]; }
-          else { err(items[0].cls, `"${k}" cannot be set on ${path[path.length - 1]}: (only ${from === "fill" ? "a background colour" : "a text colour"})`); delete part[k]; }
+          else { err(from[k] ?? items.at(-1).cls, `"${k}" cannot be set on ${path[path.length - 1]}: (only ${from === "fill" ? "a background colour" : "a text colour"})`); delete part[k]; }
         }
         path.pop();
       }
+      if (!Object.keys(part).length) continue;
       let target = style;
       for (const p of path) target = target[p] ??= {};
       Object.assign(target, part);

@@ -489,9 +489,8 @@ impl Resolver {
             } else {
                 (sign * v.parse::<f64>().map_err(|_| bad())?, None)
             };
-            let mut out = vec![Var("grad_a", n(a)), Trigger("grad")];
-            if let Some(c) = corner { out.push(Var("grad_c", json!(c))) }
-            return ok(out);
+            // No corner is said too: it replaces the corner of a direction under this one.
+            return ok(vec![Var("grad_a", n(a)), Var("grad_c", json!(corner)), Trigger("grad")]);
         }
         if u == "bg-none" { return ok(vec![Set("grad", json!({"a": 180, "s": []}))]) }
         if after("bg-radial").is_some() || after("bg-conic").is_some() { return no("radial and conic gradients are not mapped yet") }

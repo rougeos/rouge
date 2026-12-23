@@ -82,6 +82,37 @@ test("styled templates: an undrawable class is an error at its own line and colu
   assert.deepEqual(errs.map((d) => [d.cls, d.line, d.column]), [["cursor-pointer", 7, 5]]);
 });
 
+test("styled templates: a class whose other half is in another variant of the component is an error", () => {
+  const compile = (body) => transformSource(`import { tiwi } from "@rouge-kit/style";\nexport const A = tiwi.view\`${body}\`;\n`, "/app/src/A.tsx", r);
+  const errors = (body) => compile(body).diagnostics.map((d) => `${d.line}:${d.column} ${d.cls}`);
+  const grad = "bg-linear-to-b from-red-500 via-green-500 to-blue-500";
+  for (const pos of ["from-10%", "via-45%", "to-90%"]) {
+    // Two variants are compiled apart and laid over each other when the app runs: nothing could
+    // bring this position to that gradient.
+    assert.deepEqual(errors(`p-2\n  \${{ isLow: "${pos}", isLit: "${grad}" }}`), [`3:15 ${pos}`], pos);
+    // With the gradient in the base, or in the same variant, it is drawn.
+    assert.deepEqual(errors(`${grad}\n  \${{ isLow: "${pos}" }}`), [], pos);
+    assert.deepEqual(errors(`p-2 \${{ isLit: "${pos} ${grad}" }}`), [], pos);
+    // In the base, for a variant's gradient.
+    assert.deepEqual(errors(`${pos}\n  \${{ isLit: "${grad}" }}`), [], pos);
+  }
+  assert.match(compile("p-2 \${{ isA: `ring-red-500`, isB: `ring-2 ring-blue-500` }}").diagnostics[0].message, /^ring-red-500: has no effect/);
+  // Under a CSS variant as without one (T679).
+  assert.deepEqual(errors("p-2 dark:ring-red-500"), ["2:32 dark:ring-red-500"]);
+});
+
+test("styled templates: what a state cannot change is an error in a variant, whatever the base says of that state", () => {
+  const src = 'import { tiwi } from "@rouge-kit/style";\nexport const A = tiwi.view`hover:bg-red-500 ${{ isWide: "hover:px-4 hover:border" }}`;\n';
+  assert.deepEqual([...new Set(transformSource(src, "/app/src/A.tsx", r).diagnostics.map((d) => d.cls))], ["hover:px-4", "hover:border"]);
+});
+
+test("a class of a plain string that does nothing in it is an error too", () => {
+  const errors = (cls) => transformSource(`export const A = () => <view className="${cls}" />;`, "/a.tsx", r).diagnostics.map((d) => [d.level, d.cls]);
+  assert.deepEqual(errors("p-2 dark:ring-red-500"), [["error", "dark:ring-red-500"]]);
+  assert.deepEqual(errors("p-2 from-50%"), [["error", "from-50%"]]);
+  assert.deepEqual(errors("p-2 ring-1 ring-black dark:ring-red-500"), []);
+});
+
 test("styled templates: the source map points into the original", async () => {
   const { SourceMapConsumer } = await import("source-map-js");
   const out = transformSource(STYLED, "/app/src/Card.tsx", r);

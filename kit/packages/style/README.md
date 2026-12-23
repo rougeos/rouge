@@ -41,8 +41,18 @@ const BigCard = tiwi(Card)`rounded-2xl ${{ size: { huge: "p-8" } }}`; // extensi
 ## What a class means here
 
 The rule: **a class we cannot draw exactly is a build error naming the class, file, line and
-column**, never an approximation. A class that does nothing alone and nothing with its
-component's other classes (a shadow colour with no shadow) is an error too. Among the cases:
+column**, never an approximation. A class that does nothing, alone and with the classes it is
+compiled with, is an error too: a shadow colour with no shadow, or `from-50%` in one variant of a
+component and the gradient in another. The two variants are compiled apart, so write what makes one
+thing together in the base, in one variant, or part in the base and part in a variant.
+
+Classes under different CSS variants do work together, as in CSS: `ring-2 ring-line-1
+dark:ring-line-2` is a ring of 2 in dark too, and `bg-linear-to-b from-black to-white
+dark:from-10%` moves the first stop in dark. This holds for a ring, a shadow, a gradient and an
+offset. Two states that apply at once are not a part of a style, so
+`ring-line-1 open:ring-2 selected:ring-line-2` is an error: write the whole ring under each.
+
+Among the cases:
 
 - Window units are window-relative (`w-screen`, `h-[calc(100vh-2rem)]`); `inset-x-0` keeps both
   edges; a `cubic-bezier` whose curve leaves 0..1 (an overshoot: `ease-overshoot`,
@@ -167,10 +177,15 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,
   "Motion"; D70). It moves only when its classes ask: `transition` and `transition-all` animate
-  every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
+  every change (with `duration-*` and `ease-*`), `spring-*` and `motion-*` set a spring, `enter-*` and
   `exit-*` play an entrance and an exit, `exit-children-*` says how the children a change
   removes leave (a counter's roll), `blur-fade-*` blurs whatever of these fades, `loop-*`
-  repeats (the last six are ours, `utilities.css`). Property-scoped transitions are errors.
+  repeats (all but the first two are ours, `utilities.css`). Property-scoped transitions are errors.
+- A spring wins over a `transition` beside it, whatever the order, at rest or under a variant
+  (T614): nobody writes a spring to have it ignored. A `duration-*` or an `ease-*` beside a spring
+  is an error, as it would do nothing; but on an element with `enter-*` or `exit-*`, a curve no
+  spring draws (`ease-in`) and its duration time the entrance and the exit alone. Of a spring and
+  `transition-none`, the later one wins.
 - A blur fade (ours, `utilities.css`; the owner, 2026-12-21: "It should blur fade and not just
   fade. That will be the case for many animations"): with `blur-fade`, every entrance and exit
   of the element that fades (`enter-*`, `exit-*`, and its `exit-children-*`, a roll included)
