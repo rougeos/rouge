@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. `enter-scale` and `exit-scale` are the standard's 4% now** (T291; [motion.md](motion.md)):
+  they start from 96% of the element's size and end there, where they drew 90%. No control uses
+  them. The point they turn about is `transformOrigin` in the element's `style`, the center unless
+  given.
+
 - **New. The standard motion: six purposes as classes, each a spring with no bounce** (T291,
   D229; [motion.md](motion.md)). Something that moves names what it is doing and takes its class,
   the same in TSX and in Rust's `tiwi!`:
