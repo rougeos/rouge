@@ -5,8 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:44Z
-blocked: Waiting for Kit native checks of Files on both Linux targets, aarch64 and x86_64.
+updated: 2026-12-23T17:47Z
+blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
 parent: T659
 ---
 
@@ -44,3 +44,4 @@ Start with an isolated trial. A confirmed row is still a selection inside Files.
 - 2026-12-23T17:31Z Reviewed all four files and verified the signed patch against the approved version. Sent b05d6263c to Kit for joint verification on both Linux targets.
 - 2026-12-23T17:32Z Kit confirmed b05d6263c for the next shared build with T928, T930 and T932. The updated design keeps multiple files and multiple folders as distinct capabilities.
 - 2026-12-23T17:44Z checked: Agree the supported shapes and cancellation rules with Kit T935. Keep the simple one-file Open and Save cases working.
+- 2026-12-23T17:47Z blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.

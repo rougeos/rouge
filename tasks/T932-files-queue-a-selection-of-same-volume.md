@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:34Z
-blocked: Waiting for Kit native Files producer checks on both Linux targets, aarch64 and x86_64.
+updated: 2026-12-23T17:47Z
+blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
 parent: T797
 ---
 
@@ -43,3 +43,4 @@ Use the existing T846 rename checks. Respect any operation that committed before
 - 2026-12-23T17:23Z blocked: Waiting for Kit native Files producer checks on both Linux targets, aarch64 and x86_64.
 - 2026-12-23T17:23Z Verified the signed two-file change 8449b9501 against the reviewed patch. The source, destination and selected row checks are shared with copies. Sent to Kit for the next joint run after T930.
 - 2026-12-23T17:34Z Kit accepted 8449b9501 for the next shared build after T930.
+- 2026-12-23T17:47Z blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.

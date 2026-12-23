@@ -1,11 +1,11 @@
 ---
 id: T941
 title: Files — Remember which item was selected in an Open dialog
-status: in-progress
+status: done
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:44Z
+updated: 2026-12-23T17:45Z
 parent: T659
 ---
 
@@ -42,3 +42,9 @@ Try the identity supplied by Kit when a person selects a row. Compare with ident
   - Recommendation for T935 is one batch on selection, keeping the full typed folder and item answers through the same listing checks. The current restore projection loses failures and unavailable reasons. A real RequestTurn, grants and T929 remain separate. Findings and repeat commands are in the isolated build report.
 - 2026-12-23T17:44Z Reviewed the selection comparison and replay with Kit. A single batch at selection avoids work on unrelated rows. Selection and restoration need different information.
   - Retain all typed results until the choice ends. File links and folder navigation are tracked separately in T943. The T935 request object is still a proposal.
+- 2026-12-23T17:45Z done
+
+## Result
+
+Recorded the trial on main in ff6505ba2. A batch at selection took 0.37 ms for one item and 1.18 ms for 1,000. No handles stayed open while choosing.
+Linux arm64 used generated folders in memory and a simulated confirmation. T946 covers the real Files logic, T935 the bridge and T929 the response to replacement.
