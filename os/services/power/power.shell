@@ -1,0 +1,3 @@
+# /usr/share/rouge/shell.d/power.shell
+command = /usr/libexec/rouge-power/rouge-power
+order = 20

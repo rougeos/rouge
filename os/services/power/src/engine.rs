@@ -1,0 +1,894 @@
+// SPDX-License-Identifier: MIT
+//! Pure deterministic integer-math power and brightness state machine.
+//!
+//! Zero floating-point arithmetic. All brightness levels are integer basis
+//! points (`0..=10_000`, where `10_000 == 100.00%`) and illuminance values are
+//! integer millilux (`1 lux = 1_000 mlux`).
+//!
+//! Strict precedence (highest first):
+//! 1. `Session.Active == false` -> make no hardware writes; wait silently until
+//!    foregrounded, then apply current targets once.
+//! 2. `LidClosed == true` -> force keyboard backlight to `0`; restore on open.
+//! 3. Keyboard input-idle (`ext_idle_notifier_v1` v2) -> smooth fade keyboard
+//!    backlight to `0`; first input fades back up immediately.
+//! 4. Manual brightness key or Settings slider -> wins immediately over ALS
+//!    using the single `policy` rule (`T601`).
+//! 5. Ambient light curve -> integer millilux EMA, hysteresis deadband, rate
+//!    limiting (`>= 1200 ms`), and bright-room keyboard cutoff.
+
+use serde::{Deserialize, Serialize};
+
+use crate::policy::{self, MAX_IDLE_TIMEOUT_SEC, Preferences};
+use crate::profiles::{
+    BPS_MAX, CurvePoint, DisplayCurveConfig, HardwareProfile, KeyboardCurveConfig,
+};
+use crate::state::PersistedState;
+
+/// Smooth fade tick cadence (25 ms == 40 Hz), armed ONLY while a fade is active.
+pub const FADE_STEP_MS: u64 = 25;
+/// Minimum rate-limiting interval for automatic ALS updates (`>= 1200 ms`).
+pub const MIN_RATE_LIMIT_MS: u64 = 1_200;
+
+/// Evaluates a validated piecewise-linear lux-to-brightness curve using exact
+/// integer arithmetic (zero floats).
+pub fn evaluate_curve_bps(curve: &[CurvePoint], lux_mlux: u64) -> u16 {
+    if curve.is_empty() {
+        return 0;
+    }
+    if lux_mlux <= curve[0].lux_mlux {
+        return curve[0].brightness_bps.min(BPS_MAX);
+    }
+    let last = curve[curve.len() - 1];
+    if lux_mlux >= last.lux_mlux {
+        return last.brightness_bps.min(BPS_MAX);
+    }
+    for win in curve.windows(2) {
+        let (p0, p1) = (win[0], win[1]);
+        if lux_mlux >= p0.lux_mlux && lux_mlux <= p1.lux_mlux {
+            let dx = u128::from(p1.lux_mlux.saturating_sub(p0.lux_mlux));
+            if dx == 0 {
+                return p1.brightness_bps.min(BPS_MAX);
+            }
+            let num = u128::from(lux_mlux - p0.lux_mlux);
+            let out = if p1.brightness_bps >= p0.brightness_bps {
+                let dy = u128::from(p1.brightness_bps - p0.brightness_bps);
+                u128::from(p0.brightness_bps) + (num * dy + dx / 2) / dx
+            } else {
+                let dy = u128::from(p0.brightness_bps - p1.brightness_bps);
+                u128::from(p0.brightness_bps).saturating_sub((num * dy + dx / 2) / dx)
+            };
+            return out.min(u128::from(BPS_MAX)) as u16;
+        }
+    }
+    last.brightness_bps.min(BPS_MAX)
+}
+
+/// Converts normalized brightness in basis points (`0..=10_000`) to a raw
+/// integer hardware value in `0..=max_brightness` using half-up rounding.
+pub fn bps_to_raw(bps: u16, max_brightness: u32) -> u32 {
+    if bps == 0 || max_brightness == 0 {
+        return 0;
+    }
+    let b = u64::from(bps.min(BPS_MAX));
+    let m = u64::from(max_brightness);
+    ((b * m + u64::from(BPS_MAX) / 2) / u64::from(BPS_MAX)).min(m) as u32
+}
+
+/// Converts a raw hardware brightness value in `0..=max_brightness` to basis
+/// points (`0..=10_000`) using half-up rounding.
+pub fn raw_to_bps(raw: u32, max_brightness: u32) -> u16 {
+    if max_brightness == 0 {
+        return 0;
+    }
+    let r = u64::from(raw.min(max_brightness));
+    let m = u64::from(max_brightness);
+    ((r * u64::from(BPS_MAX) + m / 2) / m).min(u64::from(BPS_MAX)) as u16
+}
+
+/// Pure integer exponential moving average (`alpha = num / den`).
+/// Locks immediately to the first sample when `prev` is `None`.
+pub fn smooth_ema_mlux(prev: Option<u64>, sample_mlux: u64, num: u32, den: u32) -> u64 {
+    let Some(p) = prev else {
+        return sample_mlux;
+    };
+    if den == 0 || num >= den {
+        return sample_mlux;
+    }
+    let num128 = u128::from(num);
+    let den128 = u128::from(den);
+    let keep = den128 - num128;
+    let weighted = u128::from(p)
+        .saturating_mul(keep)
+        .saturating_add(u128::from(sample_mlux).saturating_mul(num128));
+    (weighted.saturating_add(den128 / 2) / den128).min(u128::from(u64::MAX)) as u64
+}
+
+/// Returns `true` when `current_mlux` differs from `anchor_mlux` by at least
+/// `max(anchor * pct / 100, min_mlux)`.
+pub fn exceeds_lux_hysteresis(
+    anchor_mlux: u64,
+    current_mlux: u64,
+    pct: u16,
+    min_mlux: u64,
+) -> bool {
+    let diff = current_mlux.abs_diff(anchor_mlux);
+    let pct_thresh = ((u128::from(anchor_mlux) * u128::from(pct) + 50) / 100)
+        .min(u128::from(u64::MAX)) as u64;
+    let threshold = pct_thresh.max(min_mlux);
+    if threshold == 0 {
+        diff > 0
+    } else {
+        diff >= threshold
+    }
+}
+
+/// Time-based linear fade interpolation in basis points (zero drift/floats).
+pub fn interpolate_fade_bps(
+    start_bps: u16,
+    target_bps: u16,
+    elapsed_ms: u64,
+    duration_ms: u64,
+) -> u16 {
+    let start = start_bps.min(BPS_MAX);
+    let target = target_bps.min(BPS_MAX);
+    if duration_ms == 0 || elapsed_ms >= duration_ms || start == target {
+        return target;
+    }
+    let e = u128::from(elapsed_ms);
+    let d = u128::from(duration_ms);
+    if target > start {
+        let delta = u128::from(target - start);
+        (u128::from(start) + (delta * e + d / 2) / d).min(u128::from(target)) as u16
+    } else {
+        let delta = u128::from(start - target);
+        u128::from(start)
+            .saturating_sub((delta * e + d / 2) / d)
+            .max(u128::from(target)) as u16
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Target {
+    Display,
+    Keyboard,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SensorState {
+    Ok,
+    NoData,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct HardwareCapabilities {
+    pub kbd_max_brightness: Option<u32>,
+    pub kbd_initial_raw: Option<u32>,
+    pub panel_max_brightness: Option<u32>,
+    pub panel_initial_raw: Option<u32>,
+}
+
+/// Public Varlink channel snapshot (`io.rouge.Power.GetState` / `Subscribe`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChannelSnapshot {
+    pub available: bool,
+    pub auto_capable: bool,
+    pub auto_enabled: bool,
+    pub effective_bps: u16,
+    pub manual_bps: u16,
+    pub dimmed: bool,
+    pub sensor_state: SensorState,
+}
+
+/// Public Varlink state snapshot (`io.rouge.Power.GetState` / `Subscribe`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PowerStateSnapshot {
+    pub display: ChannelSnapshot,
+    pub keyboard: ChannelSnapshot,
+    pub prefs: Preferences,
+}
+
+/// Hardware write matching `org.freedesktop.login1.Session.SetBrightness`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrightnessWrite {
+    pub subsystem: &'static str,
+    pub device_name: String,
+    pub raw_brightness: u32,
+}
+
+#[derive(Debug, Clone)]
+struct ChannelRuntime {
+    subsystem: &'static str,
+    device_name: Option<String>,
+    max_brightness: u32,
+    current_bps: u16,
+    fade_start_bps: u16,
+    fade_target_bps: u16,
+    fade_start_ms: u64,
+    fade_duration_ms: u64,
+    last_written_raw: Option<u32>,
+    als_anchor_mlux: Option<u64>,
+    last_auto_update_ms: Option<u64>,
+    override_active: bool,
+    override_anchor_mlux: Option<u64>,
+}
+
+impl ChannelRuntime {
+    fn new(
+        subsystem: &'static str,
+        device_name: Option<String>,
+        max_brightness: Option<u32>,
+        initial_raw: Option<u32>,
+        desired_bps: u16,
+        start_ms: u64,
+    ) -> Self {
+        let max_b = max_brightness.unwrap_or(0);
+        let available = device_name.is_some() && max_b > 0;
+        let target = if available {
+            desired_bps.min(BPS_MAX)
+        } else {
+            0
+        };
+        let written_raw = if available {
+            initial_raw.map(|raw| raw.min(max_b))
+        } else {
+            None
+        };
+        Self {
+            subsystem,
+            device_name,
+            max_brightness: max_b,
+            current_bps: target,
+            fade_start_bps: target,
+            fade_target_bps: target,
+            fade_start_ms: start_ms,
+            fade_duration_ms: 0,
+            last_written_raw: written_raw,
+            als_anchor_mlux: None,
+            last_auto_update_ms: None,
+            override_active: false,
+            override_anchor_mlux: None,
+        }
+    }
+
+    fn is_available(&self) -> bool {
+        self.device_name.is_some() && self.max_brightness > 0
+    }
+
+    fn is_fading(&self) -> bool {
+        self.is_available() && self.current_bps != self.fade_target_bps
+    }
+
+    fn set_target(&mut self, target_bps: u16, duration_ms: u64, now_ms: u64) {
+        let target = if self.is_available() {
+            target_bps.min(BPS_MAX)
+        } else {
+            0
+        };
+        if target == self.fade_target_bps {
+            if duration_ms == 0 && self.current_bps != target {
+                self.current_bps = target;
+                self.fade_start_bps = target;
+                self.fade_start_ms = now_ms;
+                self.fade_duration_ms = 0;
+            }
+            return;
+        }
+        self.fade_start_bps = self.current_bps;
+        self.fade_target_bps = target;
+        self.fade_start_ms = now_ms;
+        self.fade_duration_ms = duration_ms;
+        if duration_ms == 0 {
+            self.current_bps = target;
+        }
+    }
+
+    fn snap_to_target(&mut self, now_ms: u64) {
+        self.current_bps = self.fade_target_bps;
+        self.fade_start_bps = self.fade_target_bps;
+        self.fade_start_ms = now_ms;
+        self.fade_duration_ms = 0;
+    }
+
+    fn clear_written_cache(&mut self) {
+        self.last_written_raw = None;
+    }
+
+    fn advance_fade(&mut self, now_ms: u64, session_active: bool) -> Option<BrightnessWrite> {
+        if !self.is_available() {
+            return None;
+        }
+        if !session_active {
+            // While session is inactive, never emit hardware writes.
+            return None;
+        }
+        let elapsed = now_ms.saturating_sub(self.fade_start_ms);
+        self.current_bps = interpolate_fade_bps(
+            self.fade_start_bps,
+            self.fade_target_bps,
+            elapsed,
+            self.fade_duration_ms,
+        );
+        let raw = bps_to_raw(self.current_bps, self.max_brightness);
+        if self.last_written_raw != Some(raw) {
+            self.last_written_raw = Some(raw);
+            return self.device_name.as_ref().map(|name| BrightnessWrite {
+                subsystem: self.subsystem,
+                device_name: name.clone(),
+                raw_brightness: raw,
+            });
+        }
+        None
+    }
+}
+
+pub struct PowerEngine {
+    profile: HardwareProfile,
+    prefs: Preferences,
+    display_manual_bps: u16,
+    keyboard_manual_bps: u16,
+    kbd: ChannelRuntime,
+    disp: ChannelRuntime,
+    sensor_state: SensorState,
+    smoothed_mlux: Option<u64>,
+    session_active: bool,
+    lid_closed: bool,
+    keyboard_idle: bool,
+    kbd_bright_suppressed: bool,
+}
+
+impl PowerEngine {
+    pub fn new(
+        profile: HardwareProfile,
+        persisted: PersistedState,
+        caps: HardwareCapabilities,
+        session_active: bool,
+        lid_closed: bool,
+        start_ms: u64,
+    ) -> Result<Self, String> {
+        profile.validate_for_runtime()?;
+        persisted.validate()?;
+        let prefs = persisted.preferences().sanitized();
+        let kbd_initial_target = if lid_closed {
+            0
+        } else {
+            persisted.keyboard_manual_bps
+        };
+        let kbd = ChannelRuntime::new(
+            "leds",
+            profile.devices.kbd_led_name.clone(),
+            caps.kbd_max_brightness,
+            caps.kbd_initial_raw,
+            kbd_initial_target,
+            start_ms,
+        );
+        let disp = ChannelRuntime::new(
+            "backlight",
+            profile.devices.panel_backlight_name.clone(),
+            caps.panel_max_brightness,
+            caps.panel_initial_raw,
+            persisted.display_manual_bps,
+            start_ms,
+        );
+        Ok(Self {
+            profile,
+            prefs,
+            display_manual_bps: persisted.display_manual_bps.min(BPS_MAX),
+            keyboard_manual_bps: persisted.keyboard_manual_bps.min(BPS_MAX),
+            kbd,
+            disp,
+            sensor_state: SensorState::Unavailable,
+            smoothed_mlux: None,
+            session_active,
+            lid_closed,
+            keyboard_idle: false,
+            kbd_bright_suppressed: false,
+        })
+    }
+
+    pub fn preferences(&self) -> Preferences {
+        self.prefs
+    }
+
+    pub fn persisted_state(&self) -> PersistedState {
+        PersistedState::from_parts(self.prefs, self.display_manual_bps, self.keyboard_manual_bps)
+    }
+
+    pub fn is_session_active(&self) -> bool {
+        self.session_active
+    }
+
+    pub fn is_lid_closed(&self) -> bool {
+        self.lid_closed
+    }
+
+    pub fn is_keyboard_idle(&self) -> bool {
+        self.keyboard_idle
+    }
+
+    /// Snapshot exposed over Varlink (`GetState` and `Subscribe`).
+    pub fn snapshot(&self) -> PowerStateSnapshot {
+        PowerStateSnapshot {
+            display: ChannelSnapshot {
+                available: self.disp.is_available(),
+                auto_capable: self.display_auto_capable(),
+                auto_enabled: self.prefs.display_auto,
+                effective_bps: self.disp.current_bps,
+                manual_bps: self.display_manual_bps,
+                dimmed: false,
+                sensor_state: self.sensor_state,
+            },
+            keyboard: ChannelSnapshot {
+                available: self.kbd.is_available(),
+                auto_capable: self.keyboard_auto_capable(),
+                auto_enabled: self.prefs.keyboard_auto,
+                effective_bps: self.kbd.current_bps,
+                manual_bps: self.keyboard_manual_bps,
+                dimmed: self.lid_closed || self.keyboard_idle,
+                sensor_state: self.sensor_state,
+            },
+            prefs: self.prefs,
+        }
+    }
+
+    /// Returns `Some(FADE_STEP_MS)` ONLY when a fade is actively running and
+    /// the session is foregrounded; `None` when steady (zero periodic timer).
+    pub fn next_fade_delay_ms(&self) -> Option<u64> {
+        if self.session_active && (self.kbd.is_fading() || self.disp.is_fading()) {
+            Some(FADE_STEP_MS)
+        } else {
+            None
+        }
+    }
+
+    /// Precedence 1: `org.freedesktop.login1.Session.Active` changed.
+    ///
+    /// While `false`, zero hardware writes are emitted. When transitioning
+    /// `false -> true`, clears the written cache and snaps/applies the current
+    /// targets once on the next `flush_writes`.
+    pub fn set_session_active(&mut self, active: bool, now_ms: u64) -> Vec<BrightnessWrite> {
+        if self.session_active == active {
+            return Vec::new();
+        }
+        self.session_active = active;
+        if !active {
+            // Snap in-progress fades to their target in memory and clear the
+            // written cache so foregrounding re-applies the target once.
+            self.kbd.snap_to_target(now_ms);
+            self.disp.snap_to_target(now_ms);
+            self.kbd.clear_written_cache();
+            self.disp.clear_written_cache();
+            Vec::new()
+        } else {
+            self.kbd.snap_to_target(now_ms);
+            self.disp.snap_to_target(now_ms);
+            self.kbd.clear_written_cache();
+            self.disp.clear_written_cache();
+            self.flush_writes(now_ms)
+        }
+    }
+
+    /// Called when a racing `logind.Session.SetBrightness` returns an inactive
+    /// session error (`AccessDenied` / `"Session is not in foreground"`).
+    /// Enters inactive-wait with zero retries; target will be applied once
+    /// when `Active` transitions back to `true`.
+    pub fn on_inactive_session_race(&mut self, now_ms: u64) {
+        self.session_active = false;
+        self.kbd.snap_to_target(now_ms);
+        self.disp.snap_to_target(now_ms);
+        self.kbd.clear_written_cache();
+        self.disp.clear_written_cache();
+    }
+
+    /// Precedence 2: `org.freedesktop.login1.Manager.LidClosed` changed.
+    /// While closed, keyboard backlight is forced to `0` and restored on open.
+    pub fn set_lid_closed(&mut self, closed: bool, now_ms: u64) -> Vec<BrightnessWrite> {
+        if self.lid_closed == closed {
+            return Vec::new();
+        }
+        self.lid_closed = closed;
+        if closed {
+            self.kbd.set_target(0, 0, now_ms);
+        } else if !self.keyboard_idle {
+            let fade_in = self
+                .profile
+                .keyboard
+                .as_ref()
+                .map(|k| k.fade_in_ms)
+                .unwrap_or(0);
+            let target = self.compute_keyboard_awake_target();
+            self.kbd.set_target(target, fade_in, now_ms);
+        }
+        self.flush_writes(now_ms)
+    }
+
+    /// Precedence 3: Wayland `ext_idle_notifier_v1` v2 input-idle event
+    /// (`get_input_idle_notification`).
+    pub fn set_keyboard_idle(&mut self, idle: bool, now_ms: u64) -> Vec<BrightnessWrite> {
+        if self.keyboard_idle == idle {
+            return Vec::new();
+        }
+        self.keyboard_idle = idle;
+        if self.lid_closed {
+            // LidClosed has higher precedence: keyboard stays at 0.
+            self.kbd.set_target(0, 0, now_ms);
+        } else if idle {
+            let fade_out = self
+                .profile
+                .keyboard
+                .as_ref()
+                .map(|k| k.fade_out_ms)
+                .unwrap_or(0);
+            self.kbd.set_target(0, fade_out, now_ms);
+        } else {
+            let fade_in = self
+                .profile
+                .keyboard
+                .as_ref()
+                .map(|k| k.fade_in_ms)
+                .unwrap_or(0);
+            let target = self.compute_keyboard_awake_target();
+            self.kbd.set_target(target, fade_in, now_ms);
+        }
+        self.flush_writes(now_ms)
+    }
+
+    /// Precedence 4: User sets explicit brightness via Varlink `SetBrightness`.
+    /// Returns the resulting effective level in basis points and any immediate
+    /// hardware writes.
+    pub fn set_brightness(
+        &mut self,
+        target: Target,
+        level_bps: u16,
+        now_ms: u64,
+    ) -> (u16, Vec<BrightnessWrite>) {
+        let level = level_bps.min(BPS_MAX);
+        match target {
+            Target::Display => {
+                self.display_manual_bps = level;
+                if self.prefs.display_auto && self.display_auto_capable() {
+                    self.disp.override_active = true;
+                    self.disp.override_anchor_mlux = self.smoothed_mlux;
+                } else {
+                    self.disp.override_active = false;
+                    self.disp.override_anchor_mlux = None;
+                }
+                self.disp.set_target(level, 0, now_ms);
+                let writes = self.flush_writes(now_ms);
+                (self.disp.current_bps, writes)
+            }
+            Target::Keyboard => {
+                self.keyboard_manual_bps = level;
+                self.keyboard_idle = false;
+                if self.prefs.keyboard_auto && self.keyboard_auto_capable() {
+                    self.kbd.override_active = true;
+                    self.kbd.override_anchor_mlux = self.smoothed_mlux;
+                } else {
+                    self.kbd.override_active = false;
+                    self.kbd.override_anchor_mlux = None;
+                }
+                if self.lid_closed {
+                    // LidClosed outranks manual key/slider.
+                    self.kbd.set_target(0, 0, now_ms);
+                } else {
+                    self.kbd.set_target(level, 0, now_ms);
+                }
+                let writes = self.flush_writes(now_ms);
+                (self.kbd.current_bps, writes)
+            }
+        }
+    }
+
+    /// Preview the target basis-point level that `step_brightness` will apply,
+    /// allowing callers to persist `state.json` BEFORE mutating in-memory state.
+    pub fn preview_step_level(&self, target: Target, delta_bps: i16) -> u16 {
+        let base = match target {
+            Target::Display => self.disp.fade_target_bps,
+            Target::Keyboard => {
+                if self.lid_closed || self.keyboard_idle {
+                    self.compute_keyboard_awake_target()
+                } else {
+                    self.kbd.fade_target_bps
+                }
+            }
+        };
+        (i32::from(base) + i32::from(delta_bps)).clamp(0, i32::from(BPS_MAX)) as u16
+    }
+
+    /// Precedence 4: Relative brightness adjustment (`StepBrightness`).
+    pub fn step_brightness(
+        &mut self,
+        target: Target,
+        delta_bps: i16,
+        now_ms: u64,
+    ) -> (u16, Vec<BrightnessWrite>) {
+        let next = self.preview_step_level(target, delta_bps);
+        self.set_brightness(target, next, now_ms)
+    }
+
+    /// Apply preference updates (`SetPreferences`).
+    pub fn set_preferences(
+        &mut self,
+        display_auto: Option<bool>,
+        keyboard_auto: Option<bool>,
+        keyboard_idle_timeout_sec: Option<u32>,
+        now_ms: u64,
+    ) -> Vec<BrightnessWrite> {
+        if let Some(enabled) = display_auto {
+            self.prefs.display_auto = enabled;
+            self.disp.override_active = false;
+            self.disp.override_anchor_mlux = None;
+            let fade = self.profile.display.as_ref().map(|d| d.fade_ms).unwrap_or(0);
+            let target = self.compute_display_target();
+            self.disp.set_target(target, fade, now_ms);
+        }
+        if let Some(enabled) = keyboard_auto {
+            self.prefs.keyboard_auto = enabled;
+            self.kbd.override_active = false;
+            self.kbd.override_anchor_mlux = None;
+            if !self.lid_closed && !self.keyboard_idle {
+                let ramp = self
+                    .profile
+                    .keyboard
+                    .as_ref()
+                    .map(|k| k.ramp_ms)
+                    .unwrap_or(0);
+                let target = self.compute_keyboard_awake_target();
+                self.kbd.set_target(target, ramp, now_ms);
+            }
+        }
+        if let Some(timeout) = keyboard_idle_timeout_sec {
+            self.prefs.keyboard_idle_timeout_sec = timeout.min(MAX_IDLE_TIMEOUT_SEC);
+            if self.prefs.keyboard_idle_timeout_sec == 0 && self.keyboard_idle {
+                self.keyboard_idle = false;
+                if !self.lid_closed {
+                    let fade_in = self
+                        .profile
+                        .keyboard
+                        .as_ref()
+                        .map(|k| k.fade_in_ms)
+                        .unwrap_or(0);
+                    let target = self.compute_keyboard_awake_target();
+                    self.kbd.set_target(target, fade_in, now_ms);
+                }
+            }
+        }
+        self.flush_writes(now_ms)
+    }
+
+    /// Precedence 5: Ambient light sensor delivered a calibrated millilux reading.
+    pub fn on_als_lux_mlux(&mut self, raw_mlux: u64, now_ms: u64) -> Vec<BrightnessWrite> {
+        let smoothed = smooth_ema_mlux(
+            self.smoothed_mlux,
+            raw_mlux,
+            self.profile.sampling.als_smoothing_num,
+            self.profile.sampling.als_smoothing_den,
+        );
+        self.smoothed_mlux = Some(smoothed);
+        self.sensor_state = SensorState::Ok;
+        self.update_keyboard_from_als(smoothed, now_ms);
+        self.update_display_from_als(smoothed, now_ms);
+        self.flush_writes(now_ms)
+    }
+
+    /// Ambient light sensor timed out or returned no data (`ReleaseLight` done).
+    pub fn on_als_no_data(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
+        self.sensor_state = SensorState::NoData;
+        self.smoothed_mlux = None;
+        self.kbd_bright_suppressed = false;
+        self.apply_als_fallback(now_ms);
+        self.flush_writes(now_ms)
+    }
+
+    /// No ambient light sensor present (`HasAmbientLight == false`).
+    pub fn on_als_unavailable(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
+        self.sensor_state = SensorState::Unavailable;
+        self.smoothed_mlux = None;
+        self.kbd_bright_suppressed = false;
+        self.apply_als_fallback(now_ms);
+        self.flush_writes(now_ms)
+    }
+
+    /// Advance active fades and return any hardware writes whose integer raw
+    /// step changed (empty when steady or when `session_active == false`).
+    pub fn flush_writes(&mut self, now_ms: u64) -> Vec<BrightnessWrite> {
+        let mut writes = Vec::new();
+        if let Some(w) = self.kbd.advance_fade(now_ms, self.session_active) {
+            writes.push(w);
+        }
+        if let Some(w) = self.disp.advance_fade(now_ms, self.session_active) {
+            writes.push(w);
+        }
+        writes
+    }
+
+    fn keyboard_auto_capable(&self) -> bool {
+        self.kbd.is_available()
+            && self.profile.keyboard.is_some()
+            && self.sensor_state == SensorState::Ok
+    }
+
+    fn display_auto_capable(&self) -> bool {
+        self.disp.is_available()
+            && self.profile.display.is_some()
+            && self.sensor_state == SensorState::Ok
+    }
+
+    fn apply_als_fallback(&mut self, now_ms: u64) {
+        if !self.lid_closed && !self.keyboard_idle {
+            let ramp = self
+                .profile
+                .keyboard
+                .as_ref()
+                .map(|k| k.ramp_ms)
+                .unwrap_or(0);
+            self.kbd.set_target(self.keyboard_manual_bps, ramp, now_ms);
+        }
+    }
+
+    fn update_keyboard_from_als(&mut self, smoothed_mlux: u64, now_ms: u64) {
+        let Some(kbd_cfg) = self.profile.keyboard.clone() else {
+            return;
+        };
+
+        if self.kbd.override_active
+            && let Some(ov_anchor) = self.kbd.override_anchor_mlux
+            && policy::should_clear_manual_override(ov_anchor, smoothed_mlux)
+        {
+            self.kbd.override_active = false;
+            self.kbd.override_anchor_mlux = None;
+            self.kbd.als_anchor_mlux = None;
+        }
+
+        // Bright-room hysteresis cutoff (`bright_off_mlux > bright_on_mlux`).
+        let prev_suppressed = self.kbd_bright_suppressed;
+        if self.kbd_bright_suppressed {
+            if smoothed_mlux <= kbd_cfg.bright_on_mlux {
+                self.kbd_bright_suppressed = false;
+            }
+        } else if smoothed_mlux >= kbd_cfg.bright_off_mlux {
+            self.kbd_bright_suppressed = true;
+        }
+        let bright_flipped = prev_suppressed != self.kbd_bright_suppressed;
+
+        let min_interval = self
+            .profile
+            .sampling
+            .min_change_interval_ms
+            .max(MIN_RATE_LIMIT_MS);
+        let should_update = match (self.kbd.als_anchor_mlux, self.kbd.last_auto_update_ms) {
+            (None, _) => true,
+            _ if bright_flipped => true,
+            (Some(anchor), Some(last_ms)) => {
+                now_ms.saturating_sub(last_ms) >= min_interval
+                    && exceeds_lux_hysteresis(
+                        anchor,
+                        smoothed_mlux,
+                        self.profile.sampling.lux_hysteresis_pct,
+                        self.profile.sampling.lux_hysteresis_min_mlux,
+                    )
+            }
+            (Some(anchor), None) => exceeds_lux_hysteresis(
+                anchor,
+                smoothed_mlux,
+                self.profile.sampling.lux_hysteresis_pct,
+                self.profile.sampling.lux_hysteresis_min_mlux,
+            ),
+        };
+
+        if should_update {
+            self.kbd.als_anchor_mlux = Some(smoothed_mlux);
+            self.kbd.last_auto_update_ms = Some(now_ms);
+            if !self.lid_closed
+                && !self.keyboard_idle
+                && self.prefs.keyboard_auto
+                && !self.kbd.override_active
+            {
+                let target = self.compute_keyboard_auto_target(&kbd_cfg, smoothed_mlux);
+                let duration = if bright_flipped {
+                    if self.kbd_bright_suppressed {
+                        kbd_cfg.fade_out_ms
+                    } else {
+                        kbd_cfg.fade_in_ms
+                    }
+                } else {
+                    kbd_cfg.ramp_ms
+                };
+                self.kbd.set_target(target, duration, now_ms);
+            }
+        }
+    }
+
+    fn update_display_from_als(&mut self, smoothed_mlux: u64, now_ms: u64) {
+        let Some(disp_cfg) = self.profile.display.clone() else {
+            return;
+        };
+
+        if self.disp.override_active
+            && let Some(ov_anchor) = self.disp.override_anchor_mlux
+            && policy::should_clear_manual_override(ov_anchor, smoothed_mlux)
+        {
+            self.disp.override_active = false;
+            self.disp.override_anchor_mlux = None;
+            self.disp.als_anchor_mlux = None;
+        }
+
+        let min_interval = disp_cfg.min_change_interval_ms.max(MIN_RATE_LIMIT_MS);
+        let should_update = match (self.disp.als_anchor_mlux, self.disp.last_auto_update_ms) {
+            (None, _) => true,
+            (Some(anchor), Some(last_ms)) => {
+                now_ms.saturating_sub(last_ms) >= min_interval
+                    && exceeds_lux_hysteresis(
+                        anchor,
+                        smoothed_mlux,
+                        disp_cfg.lux_hysteresis_pct,
+                        disp_cfg.lux_hysteresis_min_mlux,
+                    )
+            }
+            (Some(anchor), None) => exceeds_lux_hysteresis(
+                anchor,
+                smoothed_mlux,
+                disp_cfg.lux_hysteresis_pct,
+                disp_cfg.lux_hysteresis_min_mlux,
+            ),
+        };
+
+        if should_update {
+            self.disp.als_anchor_mlux = Some(smoothed_mlux);
+            self.disp.last_auto_update_ms = Some(now_ms);
+            if self.prefs.display_auto && !self.disp.override_active {
+                let target = self.compute_display_auto_target(&disp_cfg, smoothed_mlux);
+                self.disp.set_target(target, disp_cfg.fade_ms, now_ms);
+            }
+        }
+    }
+
+    fn compute_keyboard_auto_target(&self, cfg: &KeyboardCurveConfig, lux_mlux: u64) -> u16 {
+        if self.kbd_bright_suppressed {
+            return 0;
+        }
+        let base = evaluate_curve_bps(&cfg.curve, lux_mlux);
+        if base > 0 && base < cfg.min_visible_bps {
+            cfg.min_visible_bps
+        } else {
+            base
+        }
+    }
+
+    fn compute_display_auto_target(&self, cfg: &DisplayCurveConfig, lux_mlux: u64) -> u16 {
+        evaluate_curve_bps(&cfg.curve, lux_mlux)
+            .clamp(cfg.min_brightness_bps, cfg.max_brightness_bps)
+    }
+
+    fn compute_keyboard_awake_target(&self) -> u16 {
+        if self.prefs.keyboard_auto && self.keyboard_auto_capable() && !self.kbd.override_active
+            && let Some(ref cfg) = self.profile.keyboard
+        {
+            let lux = self
+                .kbd
+                .als_anchor_mlux
+                .or(self.smoothed_mlux)
+                .unwrap_or(0);
+            return self.compute_keyboard_auto_target(cfg, lux);
+        }
+        self.keyboard_manual_bps.min(BPS_MAX)
+    }
+
+    fn compute_display_target(&self) -> u16 {
+        if self.prefs.display_auto && self.display_auto_capable() && !self.disp.override_active
+            && let Some(ref cfg) = self.profile.display
+        {
+            let lux = self
+                .disp
+                .als_anchor_mlux
+                .or(self.smoothed_mlux)
+                .unwrap_or(0);
+            return self.compute_display_auto_target(cfg, lux);
+        }
+        self.display_manual_bps.min(BPS_MAX)
+    }
+}
