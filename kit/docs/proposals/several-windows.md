@@ -150,10 +150,12 @@ a folder in a new window would raise another window and leave the new one withou
 
   | The answer | What comes forward, with the keyboard |
   | --- | --- |
-  | a window's `id` | that window, once the commit that follows has it |
-  | nothing | the window that the commit that follows opens, or else the window used last |
+  | a window's `id` | that window: at once when it is open, else at the commit that opens it |
+  | nothing | the window that the handler's own changes opened, or else the window used last |
   | `false` | none: the app refused what was asked |
 
+- **No commit is waited for in vain.** What the handler changed is drawn as it returns, or as its promise
+  ends, so an app that had nothing to change (the folder is open already) is answered at once.
 - **Each launch has an answer of its own.** Two that overlap, or a transfer that changes meanwhile, do not
   answer for one another. An app that does other work while it opens a folder returns the `id`, so that no
   other commit is taken for its answer.
@@ -227,6 +229,10 @@ beside the operations of a batch (`loading`, `first_size`, `content_size`, `min_
 the request that opens and closes the one window, become the node's own props. The events
 `windowclosed`, `windowresized` and `navigate` get a `root`, as `key` and `displayscale` have, and so
 does the request `closeWindow`. The published commands are kept by window.
+
+Two more events name their window, for T949, which gives them their public form: `presented`, once for each
+window whose frame is on the screen, where today it names a batch; and one for the keyboard that comes to
+a window or leaves it, with room for the cause.
 
 **The backend** keeps these once for the program today, and must keep them for each window (R):
 
