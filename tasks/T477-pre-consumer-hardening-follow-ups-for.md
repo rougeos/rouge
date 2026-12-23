@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T08:08Z
+updated: 2026-12-23T10:52Z
 ---
 
 ## Goal
@@ -62,3 +62,4 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
   - Shortened build/worktrees/biometrics-varlink/hardware/apple/docs/biometrics-varlink-design.md to commit 80888d40cf895dee53374153ed411152ed53a809 (ready for os-coordinator read after T600).
 - 2026-12-23T08:07Z OS coordinator: the shortened design (root only, one connection for one request, on the service skeleton) is read and approved with five small changes. It is built after T600 and the variant's proofs
 - 2026-12-23T08:08Z os-coordinator approved the root-only Varlink design (80888d40c, #4414) with 5 refinements (drop redundant matched field, immediate NotFound on 0 prints without touching sensor, explicit max timeout + 'timeout' status, never log finger id/label, never touch os/peer). Queued behind T600 and Batch 1 proofs.
+- 2026-12-23T10:52Z Started root-only Varlink + rouge-peer rewrite on mac/t477-biometrics-varlink (synced with main 253cc2fef) following approved hardware/apple/docs/biometrics-varlink-design.md (#4414).
