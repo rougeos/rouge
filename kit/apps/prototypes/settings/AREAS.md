@@ -77,6 +77,7 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
   - **What used it**, for the range or the hour chosen: each app with its share and what it did (on screen, in the background, with the camera), then the share no app can be given, said plainly as "The Screen and the System". A footnote says these are estimates.
   - **Health**, where the hardware reports it: a plain condition first ("Normal", or "Service Recommended" below 80%), then the capacity now against when new, as a bar and in watt-hours, and the charge cycles.
   - **Limit charging to 80%**, where the hardware supports it (the standard interface's charge thresholds).
+  - **What the last sleep used** (from the owner's answer of 2026-12-23 on a comprehensive battery panel, T607). Not drawn yet; lean: one row under the history.
   - **On a desktop with no battery** (lean): the room is named "Power & Storage" and shows the power mode and sleep only; the battery's level, history, usage, health and limit are not there. The other way, an empty battery section saying there is none, adds a row that answers no question.
   - **What the computer cannot say** (the desktop coordinator, 2026-12-23; drawn in the entries "Settings: battery missing: …"). A missing figure is a missing row, never a zero and never an older value, and search does not offer the row either.
     - No battery: nothing about a battery on the page. Only this answer makes it the desktop's page.
@@ -91,6 +92,7 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
     - Health: capacity now against design capacity, and the cycle count, from the same interface, where the hardware reports them. Nothing shown where it does not.
     - Charge limit: the start and end thresholds, where supported, set by the battery service on Settings' behalf.
 - **Storage**: the disk at a glance; erasing the computer; resetting your account. D25, spec 04 §10, D155, Q31.
+  - **Where the space goes** (asked for by the owner, 2026-12-23: "good storage management (to understand what takes space, what apps, what files, what users, and so on)"). Not drawn in this round; its own task draws it (T802, with the figures from T803). It belongs to Storage's own page, one step in from the bar: apps, files, people.
   - A part that has not been measured is left out of the key, and what the parts do not account for is "Everything Else", so the bar still adds up to what the disk says is used. When the disk cannot be read, the bar's row is not there.
 
 ### Accessibility
