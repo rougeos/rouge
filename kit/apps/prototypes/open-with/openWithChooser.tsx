@@ -4,6 +4,8 @@
 // - The suggested apps are those that say they open the kind. The others come after them and can be
 //   tried once: "Always" is not offered for them.
 // - Nobody chose: nothing is chosen here either, and Open waits for a press.
+// - A default says whose choice it is. The person's own cannot be chosen again; the system's, and an app
+//   that is the only one, can be made theirs.
 // - "Always" is off at first, and off again at each choice of another app.
 // - No app says it opens the kind: the way to the Store takes the place of "Always".
 import { useState, type FC } from "react";
@@ -22,8 +24,6 @@ interface OpenWithChooserProps {
   /** Entries only: what is chosen as it comes up. */
   readonly initialChoice?: string;
   readonly isInitiallyAlways?: boolean;
-  /** The person's choices cannot be read: nothing can be saved among them. */
-  readonly isUnreadable?: boolean;
   readonly testID: string;
   readonly onOpen: (id: string, isAlways: boolean) => void;
   readonly onFindInStore: () => void;
@@ -55,6 +55,11 @@ const TypeName = tiwi.text`
   truncate
 `;
 
+// "Always", and why it cannot be used.
+const Remember = tiwi(Column)`
+  gap-1
+`;
+
 const StoreLine = tiwi(Row)`
   items-center
 `;
@@ -70,13 +75,14 @@ const Why = tiwi.text`
 //
 
 export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
-  const { asked, initialChoice, isInitiallyAlways = false, isUnreadable = false, testID, onOpen, onFindInStore, onCancel } = props;
-  const { fileName, fileType, suggested, others, defaultId } = asked;
+  const { asked, initialChoice, isInitiallyAlways = false, testID, onOpen, onFindInStore, onCancel } = props;
+  const { fileName, fileType, suggested, others, defaultId, defaultFrom, isDefaultGone, isUnreadable } = asked;
   const [chosen, setChosen] = useState(initialChoice ?? defaultId);
   const [isAlways, setIsAlways] = useState(isInitiallyAlways);
   const hasSuggested = suggested.length > 0;
   const hasApps = hasSuggested || others.length > 0;
-  const canBeAlways = !isUnreadable && chosen !== defaultId && suggested.some(a => a.id === chosen);
+  const isTheirs = chosen === defaultId && defaultFrom === "person";
+  const canBeAlways = !isUnreadable && !isTheirs && suggested.some(a => a.id === chosen);
 
   const choose = (id: string) => {
     if (id !== chosen) {
@@ -88,8 +94,10 @@ export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
   return (
     <Dialog
       title={t`Open With`}
-      description={hasSuggested ? t`Choose an app for “${fileName}”.`
+      description={hasSuggested
+        ? isDefaultGone ? t`Your default app is unavailable. Choose another app for “${fileName}”.` : t`Choose an app for “${fileName}”.`
         : hasApps ? t`No installed app is made for “${fileName}”. You can try one, or look for another in the Store.`
+        : isDefaultGone ? t`Your default app is unavailable. No other installed app can open “${fileName}”.`
         : t`No installed app can open “${fileName}”.`}
       confirmLabel={hasApps ? t`Open` : t`Find Apps in Store`}
       isConfirmDisabled={hasApps && !chosen}
@@ -113,6 +121,7 @@ export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
             suggested={suggested}
             others={others}
             defaultId={defaultId}
+            defaultNote={defaultFrom === "onlyApp" ? t.string`Only app` : defaultFrom === "system" ? t.string`System default` : t.string`Default`}
             chosen={chosen}
             testID={`${testID}-apps`}
             onChoose={choose}
@@ -120,15 +129,17 @@ export const OpenWithChooser: FC<OpenWithChooserProps> = props => {
           />
         ) : undefined}
         {hasSuggested ? (
-          <Checkbox isChecked={isAlways && canBeAlways} isDisabled={!canBeAlways} testID={`${testID}-always`} onChange={setIsAlways}>
-            {t.string`Always use this app for this file type`}
-          </Checkbox>
+          <Remember role="none">
+            <Checkbox isChecked={isAlways && canBeAlways} isDisabled={!canBeAlways} testID={`${testID}-always`} onChange={setIsAlways}>
+              {t.string`Always use this app for this file type`}
+            </Checkbox>
+            {isUnreadable ? <Why><Tr>Can’t read your default app settings.</Tr></Why> : undefined}
+          </Remember>
         ) : hasApps ? (
           <StoreLine role="none">
             <Button testID={`${testID}-store`} onPress={onFindInStore}><Tr>Find Apps in Store</Tr></Button>
           </StoreLine>
         ) : undefined}
-        {isUnreadable ? <Why><Tr>Can’t read your default app settings.</Tr></Why> : undefined}
       </Content>
     </Dialog>
   );

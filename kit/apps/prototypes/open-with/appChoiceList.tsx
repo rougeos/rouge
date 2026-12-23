@@ -46,6 +46,8 @@ interface AppChoiceListProps {
   readonly suggested: readonly LauncherApp[];
   readonly others: readonly LauncherApp[];
   readonly defaultId: string | undefined;
+  /** Beside the default's name: whose choice it is. */
+  readonly defaultNote: string;
   readonly chosen: string | undefined;
   readonly testID: string;
   readonly onChoose: (id: string) => void;
@@ -151,19 +153,19 @@ const Mark = tiwi.text`
 //
 
 export const AppChoiceList: FC<AppChoiceListProps> = props => {
-  const { suggested, others, defaultId, chosen, testID, onChoose, onOpen } = props;
+  const { suggested, others, defaultId, defaultNote, chosen, testID, onChoose, onOpen } = props;
   const list = useRef<HostNode>(null);
   const typed = useRef({ text: "", at: 0 });
   const apps = useMemo(() => [...suggested, ...others], [suggested, others]);
   const rows = useMemo(() => {
     const row = (app: LauncherApp): Rec => ({
-      key: app.id, kind: "app", title: app.name, note: app.id === defaultId ? t.string`Default` : "", icon: app.icon, tint: app.tint, isChosen: app.id === chosen,
+      key: app.id, kind: "app", title: app.name, note: app.id === defaultId ? defaultNote : "", icon: app.icon, tint: app.tint, isChosen: app.id === chosen,
     });
     return [
       ...(suggested.length > 0 ? [heading("h:suggested", t.string`Suggested`, ""), ...suggested.map(row)] : []),
       ...(others.length > 0 ? [heading("h:others", t.string`Other Apps`, t.string`Open once only`), ...others.map(row)] : []),
     ];
-  }, [suggested, others, defaultId, chosen]);
+  }, [suggested, others, defaultId, defaultNote, chosen]);
   const height = rows.reduce((sum, r) => sum + (r.kind === "heading" ? HEADING : ROW), 8);
 
   useLayoutEffect(() => {

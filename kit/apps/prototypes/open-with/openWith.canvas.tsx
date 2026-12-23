@@ -1,23 +1,17 @@
-// The chooser's design round (T625): the window that asks which app opens a file. It starts from what
-// T644 has drawn for Files (its words, its rules) and adds the apps' icons, long lists, the other apps
-// after the suggested ones, no app at all, and what is said when the file opened and the choice was not
-// saved. Everything is made up: nothing is opened, saved or installed.
-import { useState, type FC, type ReactNode } from "react";
+// The chooser's design round (T625, in T644's thread): the window that asks which app opens a file. It
+// starts from what T644 has drawn for Files (its words, its rules, its six examples) and adds the apps'
+// icons, long lists, the other apps after the suggested ones, no app at all, and what is said when the
+// file opened and the choice was not saved. Everything is made up: nothing is opened, saved or installed.
+import type { FC, ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { Button, Column, Preview, Row, SegmentedControl } from "@rouge-kit/components";
+import { Column, Preview, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
-import { Files } from "../files/files.tsx";
 import { FIXTURE, NOW } from "../files/fixture.ts";
-import { LEASE_ROW, LONG_NAMES, MANY, NO_APP, NO_DEFAULT, OTHER, type Asked } from "./fixture.ts";
+import { DEFAULT_GONE, LONG_NAMES, MANY, NO_APP, NO_DEFAULT, ONLY_ONE, OTHER, UNREADABLE, type Asked } from "./fixture.ts";
 import { OpenWithAnswers, type Answers } from "./openWithAnswers.tsx";
 import { OpenWithChooser } from "./openWithChooser.tsx";
+import { OpenWithPlay } from "./openWithPlay.tsx";
 import { OpenWithRadios } from "./openWithRadios.tsx";
-
-//
-// Types.
-//
-
-type Outcome = Exclude<Answers, "othersChanged"> | "both";
 
 //
 // Constants.
@@ -25,28 +19,35 @@ type Outcome = Exclude<Answers, "othersChanged"> | "both";
 
 const GROUP = "Prototypes/Open With";
 
-const OUTCOMES: { value: Outcome; label: string }[] = [
-  { value: "both", label: "Both go well" },
-  { value: "notSaved", label: "Not saved" },
-  { value: "notKnown", label: "Not known" },
-  { value: "notOpened", label: "Not opened" },
-];
-
 const nothing = () => {};
 
 //
 // Props.
 //
 
-interface PlayProps {
-  readonly asked: Asked;
-  readonly testID: string;
-}
+type StageHeight = "answers" | "chooser" | "low";
 
 interface CaseProps {
   readonly caption: string;
-  readonly height: "answers" | "chooser" | "low";
+  readonly height: StageHeight;
   readonly children: ReactNode;
+}
+
+interface ChooserCaseProps {
+  readonly caption: string;
+  readonly height?: StageHeight;
+  readonly asked: Asked;
+  readonly initialChoice?: string;
+  readonly isInitiallyAlways?: boolean;
+  readonly testID: string;
+}
+
+interface AnswersCaseProps {
+  readonly caption: string;
+  readonly answers: Answers;
+  readonly isOnce?: boolean;
+  readonly hadDefault?: boolean;
+  readonly testID: string;
 }
 
 //
@@ -54,23 +55,12 @@ interface CaseProps {
 //
 
 const Page = tiwi(Column)`
-  gap-4
+  gap-6
 `;
 
 const Cases = tiwi(Row)`
   items-start
   gap-6
-`;
-
-const Knobs = tiwi(Row)`
-  items-center
-  gap-3
-`;
-
-const Caption = tiwi.text`
-  text-xs
-  text-secondary
-  whitespace-normal
 `;
 
 const Labelled = tiwi(Column)`
@@ -85,23 +75,17 @@ const Labelled = tiwi(Column)`
   }}
 `;
 
-const Behind = tiwi.view`
-  relative
-  w-[980px]
-  h-[600px]
-`;
-
-// A window clips what it draws over itself to its own corners.
-const Over = tiwi.view`
-  absolute
-  inset-0
-  overflow-hidden
-  rounded-[18px]
-  corner-continuous
+// Two lines, so that the stages of a row start level.
+const Caption = tiwi.text`
+  h-8
+  text-xs
+  text-secondary
+  whitespace-normal
 `;
 
 const Stage = tiwi.view`
   relative
+  w-full
   rounded-xl
   corner-continuous
   overflow-hidden
@@ -109,18 +93,9 @@ const Stage = tiwi.view`
 
   ${{
     height: {
-      answers: `
-        w-[432px]
-        h-[280px]
-      `,
-      chooser: `
-        w-[432px]
-        h-[540px]
-      `,
-      low: `
-        w-[680px]
-        h-[360px]
-      `,
+      answers: "h-[264px]",
+      chooser: "h-[536px]",
+      low: "h-[360px]",
     },
   }}
 `;
@@ -139,59 +114,39 @@ const Case: FC<CaseProps> = props => {
   );
 };
 
-const Play: FC<PlayProps> = props => {
-  const { asked, testID } = props;
-  const [outcome, setOutcome] = useState<Outcome>("both");
-  const [shown, setShown] = useState<"chooser" | "answers" | "nothing">("chooser");
-  const [did, setDid] = useState("");
-  const apps = [...asked.suggested, ...asked.others];
-  const [appName, setAppName] = useState("");
-
-  const open = (id: string, isAlways: boolean) => {
-    const name = apps.find(a => a.id === id)?.name ?? "";
-    setAppName(name);
-    setDid(isAlways ? `Opened in ${name}, and set as the default` : `Opened once in ${name}`);
-    setShown(isAlways && outcome !== "both" ? "answers" : "nothing");
-  };
-
+const ChooserCase: FC<ChooserCaseProps> = props => {
+  const { caption, height = "chooser", asked, initialChoice, isInitiallyAlways, testID } = props;
   return (
-    <Page>
-      <Knobs>
-        <SegmentedControl label="With Always on" options={OUTCOMES} value={outcome} testID={`${testID}-outcome`} onChange={setOutcome} />
-        <Button testID={`${testID}-again`} onPress={() => setShown("chooser")}>Ask Again</Button>
-        <Caption>{shown === "nothing" ? did : "What happens when Open is pressed with Always on"}</Caption>
-      </Knobs>
-      <Behind>
-        <Files initialSelection={[LEASE_ROW]} testID={`${testID}-files`} />
-        {shown === "nothing" ? undefined : (
-          <Preview><Over>
-            {shown === "chooser" ? (
-              <OpenWithChooser
-                asked={asked}
-                testID={testID}
-                onOpen={open}
-                onFindInStore={() => setShown("nothing")}
-                onCancel={() => {
-                  setDid("Canceled: nothing was opened");
-                  setShown("nothing");
-                }}
-              />
-            ) : (
-              <OpenWithAnswers
-                answers={outcome === "both" ? "notSaved" : outcome}
-                fileName={asked.fileName}
-                fileType={asked.fileType}
-                appName={appName}
-                hadDefault={!!asked.defaultId}
-                testID={`${testID}-answers`}
-                onRepair={() => setShown(outcome === "notOpened" ? "chooser" : "nothing")}
-                onClose={() => setShown("nothing")}
-              />
-            )}
-          </Over></Preview>
-        )}
-      </Behind>
-    </Page>
+    <Case caption={caption} height={height}>
+      <OpenWithChooser
+        asked={asked}
+        initialChoice={initialChoice}
+        isInitiallyAlways={isInitiallyAlways}
+        testID={testID}
+        onOpen={nothing}
+        onFindInStore={nothing}
+        onCancel={nothing}
+      />
+    </Case>
+  );
+};
+
+const AnswersCase: FC<AnswersCaseProps> = props => {
+  const { caption, answers, isOnce, hadDefault = false, testID } = props;
+  return (
+    <Case caption={caption} height="answers">
+      <OpenWithAnswers
+        answers={answers}
+        fileName="Lease.pdf"
+        fileType="PDF document"
+        appName="Preview"
+        isOnce={isOnce}
+        hadDefault={hadDefault}
+        testID={testID}
+        onRepair={nothing}
+        onClose={nothing}
+      />
+    </Case>
   );
 };
 
@@ -199,80 +154,60 @@ const Play: FC<PlayProps> = props => {
 // Entries.
 //
 
-export const NoAppSet = entry("Open With: no app is set", () => (
-  <Play asked={NO_DEFAULT} testID="choose" />
-), { group: GROUP, size: [1028, 700], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
-
-export const FromMenu = entry("Open With: from Open With > Other", () => (
-  <Play asked={OTHER} testID="other" />
-), { group: GROUP, size: [1028, 700], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+export const InFiles = entry("Open With: to try", () => <OpenWithPlay />, { group: GROUP, size: [1028, 700], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
 export const Forms = entry("Open With: a list or radio buttons (compare)", () => (
-  <Page>
-    <Cases>
-      <Case caption="A, my pick: a list with the apps' icons, the suggested ones first. A suggested app is chosen and Always is on." height="chooser">
-        <OpenWithChooser asked={NO_DEFAULT} initialChoice="preview" isInitiallyAlways testID="form-list" onOpen={nothing} onFindInStore={nothing} onCancel={nothing} />
-      </Case>
-      <Case caption="B: radio buttons, only the apps that say they open the file (as drawn for Files in T644)." height="chooser">
-        <OpenWithRadios asked={NO_DEFAULT} initialChoice="preview" testID="form-radio" onDone={nothing} />
-      </Case>
-    </Cases>
-  </Page>
-), { group: GROUP, size: [936, 640], padding: 24, background: "sunken" });
-
-export const Sizes = entry("Open With: long names, many apps, another app", () => (
   <Cases>
-    <Case caption="A long file name and a long app name; the default is marked." height="chooser">
-      <OpenWithChooser asked={LONG_NAMES} initialChoice="budget" testID="long" onOpen={nothing} onFindInStore={nothing} onCancel={nothing} />
-    </Case>
-    <Case caption="Fourteen suggested apps of a hundred and fifty: the list keeps its height and scrolls." height="chooser">
-      <OpenWithChooser asked={MANY} testID="many" onOpen={nothing} onFindInStore={nothing} onCancel={nothing} />
-    </Case>
-    <Case caption="An app that does not say it opens the file: once only, so Always is not offered." height="chooser">
-      <OpenWithChooser asked={NO_DEFAULT} initialChoice="browser" testID="another" onOpen={nothing} onFindInStore={nothing} onCancel={nothing} />
+    <ChooserCase caption="A, my pick: a list with the apps’ icons, the suggested ones first." asked={NO_DEFAULT} initialChoice="preview" testID="form-list" />
+    <Case caption="B: radio buttons, only the apps that say they open the file (T644’s drawing)." height="chooser">
+      <OpenWithRadios asked={NO_DEFAULT} initialChoice="preview" testID="form-radio" onDone={nothing} />
     </Case>
   </Cases>
-), { group: GROUP, size: [1392, 640], padding: 24, background: "sunken" });
+), { group: GROUP, size: [936, 636], padding: 24, background: "sunken" });
+
+export const Situations = entry("Open With: when it comes up", () => (
+  <Page>
+    <Cases>
+      <ChooserCase caption="No app is set: nothing is chosen, and Open waits." asked={NO_DEFAULT} testID="no-default" />
+      <ChooserCase caption="From Open With > Other: the default is marked, and chosen at first." asked={OTHER} testID="other" />
+      <ChooserCase caption="The default app is not installed any more." asked={DEFAULT_GONE} testID="gone" />
+    </Cases>
+    <Cases>
+      <ChooserCase caption="Only one app says it opens the file. It can be made the person’s choice." asked={ONLY_ONE} isInitiallyAlways testID="only" />
+      <ChooserCase caption="The person’s choices cannot be read: every app opens once." asked={UNREADABLE} initialChoice="preview" testID="unreadable" />
+      <ChooserCase caption="To be decided: an app that does not say it opens the file. Once only, so Always is not offered." asked={NO_DEFAULT} initialChoice="browser" testID="another" />
+    </Cases>
+  </Page>
+), { group: GROUP, size: [1392, 1240], padding: 24, background: "sunken" });
+
+export const Sizes = entry("Open With: long names, many apps, a low window", () => (
+  <Page>
+    <Cases>
+      <ChooserCase caption="A long file name and a long app name; the system’s default is marked." asked={LONG_NAMES} initialChoice="budget" testID="long" />
+      <ChooserCase caption="Fourteen suggested apps of a hundred and fifty: the list keeps its height and scrolls." asked={MANY} testID="many" />
+    </Cases>
+    <ChooserCase caption="Files’ smallest window, 680 by 360." height="low" asked={NO_DEFAULT} testID="low" />
+  </Page>
+), { group: GROUP, size: [936, 1060], padding: 24, background: "sunken" });
 
 export const NoApp = entry("Open With: no app opens it", () => (
   <Cases>
-    <Case caption="No app says it opens the file: any other can be tried, or one found in the Store (its words are a proposal)." height="chooser">
-      <OpenWithChooser asked={NO_APP} testID="none" onOpen={nothing} onFindInStore={nothing} onCancel={nothing} />
-    </Case>
-    <Case caption="The same if other apps may not be tried." height="answers">
-      <OpenWithChooser asked={{ ...NO_APP, others: [] }} testID="none-strict" onOpen={nothing} onFindInStore={nothing} onCancel={nothing} />
-    </Case>
+    <ChooserCase caption="No app says it opens the file. If others may be tried (to be decided), they are listed. The Store’s words are a proposal." asked={NO_APP} testID="none" />
+    <ChooserCase caption="The same if others may not be tried." height="answers" asked={{ ...NO_APP, others: [] }} testID="none-strict" />
+    <ChooserCase caption="And when the person’s own app is gone, with no other." height="answers" asked={{ ...NO_APP, others: [], isDefaultGone: true }} testID="none-gone" />
   </Cases>
-), { group: GROUP, size: [936, 640], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1392, 636], padding: 24, background: "sunken" });
 
 export const AnswersApart = entry("Open With: the file and the choice each have an answer", () => (
   <Page>
     <Cases>
-      <Case caption="It opened; the choice was not saved." height="answers">
-        <OpenWithAnswers answers="notSaved" fileName="Lease.pdf" fileType="PDF document" appName="Preview" hadDefault={false} testID="not-saved" onRepair={nothing} onClose={nothing} />
-      </Case>
-      <Case caption="It opened; no answer about the choice." height="answers">
-        <OpenWithAnswers answers="notKnown" fileName="Lease.pdf" fileType="PDF document" appName="Preview" hadDefault={false} testID="not-known" onRepair={nothing} onClose={nothing} />
-      </Case>
+      <AnswersCase caption="It opened; the choice was not saved." answers="notSaved" testID="not-saved" />
+      <AnswersCase caption="It opened; no answer about the choice." answers="notKnown" testID="not-known" />
+      <AnswersCase caption="Both went well, but another program changed other choices meanwhile." answers="othersChanged" hadDefault testID="others-changed" />
     </Cases>
     <Cases>
-      <Case caption="The choice was saved; the app did not start." height="answers">
-        <OpenWithAnswers answers="notOpened" fileName="Lease.pdf" fileType="PDF document" appName="Preview" hadDefault={false} testID="not-opened" onRepair={nothing} onClose={nothing} />
-      </Case>
-      <Case caption="Both went well, but another program changed other choices meanwhile." height="answers">
-        <OpenWithAnswers answers="othersChanged" fileName="Lease.pdf" fileType="PDF document" appName="Preview" hadDefault testID="others-changed" onRepair={nothing} onClose={nothing} />
-      </Case>
+      <AnswersCase caption="The choice was saved; the app did not start." answers="notOpened" testID="not-opened" />
+      <AnswersCase caption="Opened once: the app did not start." answers="notOpened" isOnce testID="not-opened-once" />
     </Cases>
   </Page>
-), { group: GROUP, size: [936, 700], padding: 24, background: "sunken" });
-
-export const Tight = entry("Open With: a low window, unreadable settings", () => (
-  <Cases>
-    <Case caption="Files' smallest window, 680 by 360." height="low">
-      <OpenWithChooser asked={NO_DEFAULT} testID="low" onOpen={nothing} onFindInStore={nothing} onCancel={nothing} />
-    </Case>
-    <Case caption="The person's choices cannot be read: every app opens once." height="chooser">
-      <OpenWithChooser asked={NO_DEFAULT} initialChoice="preview" isUnreadable testID="unreadable" onOpen={nothing} onFindInStore={nothing} onCancel={nothing} />
-    </Case>
-  </Cases>
-), { group: GROUP, size: [1184, 640], padding: 24, background: "sunken" });
+), { group: GROUP, size: [1392, 690], padding: 24, background: "sunken" });

@@ -37,6 +37,8 @@ interface OpenWithAnswersProps {
   readonly fileName: string;
   readonly fileType: string;
   readonly appName: string;
+  /** Opened once: nothing was to be saved. */
+  readonly isOnce?: boolean;
   /** The kind had an app before this. */
   readonly hadDefault: boolean;
   readonly testID: string;
@@ -95,7 +97,7 @@ const Detail = tiwi.text`
 //
 
 export const OpenWithAnswers: FC<OpenWithAnswersProps> = props => {
-  const { answers, fileName, fileType, appName, hadDefault, testID, onRepair, onClose } = props;
+  const { answers, fileName, fileType, appName, isOnce, hadDefault, testID, onRepair, onClose } = props;
   const opened: Words = answers === "notOpened"
     ? { mark: "bad", title: t`Couldn’t start ${appName}`, detail: t`“${fileName}” didn’t open.` }
     : { mark: "good", title: t`Opened in ${appName}`, detail: t`“${fileName}”` };
@@ -132,7 +134,7 @@ export const OpenWithAnswers: FC<OpenWithAnswersProps> = props => {
       onCancel={onClose}
     >
       <Lines role="none">
-        {[opened, saved].map((words, at) => (
+        {(isOnce ? [opened] : [opened, saved]).map((words, at) => (
           <Line key={at} role="status">
             <Mark role="none" $ink={words.mark}><Icon icon={ICONS[words.mark]} size={18} /></Mark>
             <Words role="none">

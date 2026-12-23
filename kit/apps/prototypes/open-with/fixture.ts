@@ -17,6 +17,12 @@ export interface Asked {
   /** Every other app that takes files, by name. */
   readonly others: readonly LauncherApp[];
   readonly defaultId?: string;
+  /** Whose choice the default is. `onlyApp`: nobody's, it is the only one until another is installed. */
+  readonly defaultFrom?: "person" | "system" | "onlyApp";
+  /** The app the person chose is not installed any more. */
+  readonly isDefaultGone?: boolean;
+  /** The person's choices cannot be read, so nothing can be saved among them. */
+  readonly isUnreadable?: boolean;
 }
 
 //
@@ -42,8 +48,16 @@ export const LEASE_ROW = 279;
 /** Nobody chose an app for the kind, and three say they open it. */
 export const NO_DEFAULT: Asked = { fileName: "Lease.pdf", fileType: "PDF document", ...among(["preview", "books", "quill"]) };
 
-/** The same file from Open With > Other: Preview is the default. */
-export const OTHER: Asked = { ...NO_DEFAULT, defaultId: "preview" };
+/** The same file from Open With > Other: the person chose Preview before. */
+export const OTHER: Asked = { ...NO_DEFAULT, defaultId: "preview", defaultFrom: "person" };
+
+/** The app that the person chose is gone. */
+export const DEFAULT_GONE: Asked = { ...NO_DEFAULT, isDefaultGone: true };
+
+/** One app opens the kind, and nobody chose it. */
+export const ONLY_ONE: Asked = { ...NO_DEFAULT, ...among(["preview"]), defaultId: "preview", defaultFrom: "onlyApp" };
+
+export const UNREADABLE: Asked = { ...NO_DEFAULT, isUnreadable: true };
 
 /** An app whose name is longer than its row, and a file whose name is longer than its line. */
 export const LONG_NAMES: Asked = {
@@ -51,6 +65,7 @@ export const LONG_NAMES: Asked = {
   fileType: "OpenDocument spreadsheet",
   ...among(["ledger", "budget"]),
   defaultId: "ledger",
+  defaultFrom: "system",
 };
 
 /** Fourteen that say they open it, on a machine with a hundred and fifty. */
@@ -63,3 +78,6 @@ export const MANY: Asked = {
 
 /** No app says it opens the kind. */
 export const NO_APP: Asked = { fileName: "scan 0042.xcf", fileType: "GIMP image", ...among([]) };
+
+/** The app that the person chose is gone, and no other says it opens the kind. */
+export const NO_OTHER_APP: Asked = { ...NO_APP, isDefaultGone: true };
