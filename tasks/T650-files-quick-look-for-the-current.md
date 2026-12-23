@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:57Z
+updated: 2026-12-23T08:05Z
 waiting: the owner
 parent: T102
-preview: canvas kit/t650-files-quick-look: Quick Look
+preview: canvas kit/t650-shared-panel: Quick Look
 ---
 
 ## Goal
@@ -55,6 +55,10 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - In one open panel offscreen, I watched noon change to dusk, then dawn, then noon again. I also applied Kit’s cursor fix so the arrows start from the selected row.
   - The centered panel now opens from 75% size on the faster standard Appear spring.
   - your turn: How does it feel to open and step through the pictures now?
+- 2026-12-23T08:03Z agent, iteration 6: Quick Look now uses the shared Kit panel. It stays centered with room around it in smaller windows. The faster Appear spring starts at 75% for this design, compared with Kit’s usual 96%.
+  - Try Space on a picture, move with Up and Down, then press Escape. Try the eye button too. I checked the picture changes offscreen with sample data. I haven’t tested live keys or clicks in this Files preview.
+  - Kit is tracking a blank picture that may appear when the same file is reopened immediately.
+  - your turn: How do the opening motion, picture changes and return to the list feel?
 
 ## Done when
 
@@ -143,3 +147,15 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T07:55Z The shared Mac lock cleared after about 2 minutes 37 seconds. The package install finished at 07:54:52 UTC and the module began compiling around 07:55 UTC. Offscreen fixtures are prepared at standard and small sizes, plus a waiting picture and successive selections.
 - 2026-12-23T07:57Z The newer T675 x86_64 measurement includes the call from a running Node program through the last pixel byte. A reduced JPEG took 84 ms, or 96 ms at the larger size. The progressive JPEG took 226 ms. Four thumbnails did not delay that first case on the lab machine.
   - The 100 ms goal still needs measurement from key press to the first visible picture. Thumbnails will use the background flag.
+- 2026-12-23T07:58Z The Mac module built in 223 seconds, finished at 07:58:43 UTC and its input stamp matches 534e88374. Shared the reuse location with Kit. The Files typecheck also passed against this checkout’s own installed packages.
+- 2026-12-23T07:59Z I inspected the first offscreen pass on the matching module. The selected row, title and picture agreed through Last light, Dawn and High noon again. The waiting image was visible. These were timed selection changes without key presses.
+  - The small sample exposed a layout error. A 516 × 366 panel overhangs a 500 × 350 window by 8 pt on every edge. Asked the agent to size against the window itself and repeat both sizes.
+- 2026-12-23T08:00Z The first small draw measured the canvas gutter too, putting the panel 8 pt outside the Files window. Scoped the in-place host to the window. In the new light and dark draws a 500 × 350 window contains a 468 × 318 panel with 16 pt margins. The 980 × 600 window keeps a centered 520 × 369 panel.
+  - The same open panel showed High noon, Last light, Dawn and High noon again. A delayed sample showed its thumbnail while loading and another used a picture icon. Selection changed through the generated controller. No keyboard or pointer input.
+  - The original Kit waiting example showed the lake alone in 49 ms but was blank after another example in 6049 ms. The trial panel showed it alone and in the group at 993 and 1020 ms. Shared that reproduction with Kit. The slower redraw could mask the fault.
+- 2026-12-23T08:03Z Reviewed the corrected margins and the full sequence of pictures in the shared Kit panel. Cleared it for the next design iteration. Live keys, pointer behavior and timing remain to be checked in Files.
+  - The grouped Kit example still needs a regression check for dismissing and reopening the same file immediately. Kit is tracing it in T102. The full run stays on hold.
+- 2026-12-23T08:03Z preview: canvas kit/t650-shared-panel: Quick Look
+- 2026-12-23T08:03Z Checked the previous preview’s recorded process and found it inactive. Registered kit/t650-shared-panel, retained the old branch, and posted iteration 6. The entry drew with the existing 534e88374 module. No owner window was opened or closed.
+- 2026-12-23T08:05Z The next step is shared with T524. Pass one read-only file from the selected row to the viewer. Resolve the exact name from the listing and check that a thumbnail still belongs to the same file before displaying it.
+  - This can be exercised on disposable files without decoding personal pictures or settling thumbnail retention. Kit has queued both immediate reopen checks in T102.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T07:57Z
+updated: 2026-12-23T08:05Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -129,3 +129,4 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - All nine isolated queue checks and the focused type check passed. New cases include a late result after a format change, an unsupported replacement with the same name, and names that only look like image files. No changes to the generated sample, live file reads or persistent storage. T681 will still have to check the file’s contents against the list.
 - 2026-12-23T07:57Z Kit will mark each listing request as background in T681. OS reported 84 ms for the 24 MP JPEG to 975 × 650 pixels during four background decodes on the lab PC. With four processors the background flag kept the foreground read at 84 ms versus 101 ms without it.
   - This was a trial from a running Node program through the last byte. The time from pressing Space to seeing a picture remains unmeasured. Keep two slots for the trial.
+- 2026-12-23T08:05Z The shared file operation is with T650. Agreed on a handle for the exact listed row, checked again for current identity and read access before publishing. T524 will hold it through the T681 request, close it on every exit and reject a late result if the listing has moved. Awaiting the shared handle and picture interfaces.
