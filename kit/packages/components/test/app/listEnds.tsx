@@ -47,6 +47,7 @@ const Line = tiwi.view`
 
 const Words = tiwi.text`
   w-full
+  whitespace-normal
   text-[13px]
   leading-[20px]
 `;
