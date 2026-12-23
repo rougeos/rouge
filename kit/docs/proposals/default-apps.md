@@ -286,7 +286,10 @@ kinds, in `/usr/share/mime/packages/`.
   text editor, all 37 go to it and a program is still refused; with none, all 37 are refused. The list is
   the same, and no name's kind changed. With a file name that sorts after `freedesktop.org.xml`, only 24
   of the 37 reach the editor, so the lint must hold the order.
-- The base system builds and names it, with T576's list.
+- The base system builds it with T576's list, as `00-rouge-text-first.xml` (on its branch, not landed
+  yet). The 37 kinds are in the image, one a line, in `/usr/share/rouge/default-apps/text-kinds.list`:
+  that file is the one to read, never a copy of it here. Its set is the one derived here (compared,
+  2026-12-23).
 
 A shorter list was weighed and set aside. Without `application/x-executable` on it, an installed app
 can take programs, and 7 of the 37 still reach no editor.
