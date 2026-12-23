@@ -619,3 +619,95 @@ test("the first notification can request Quit and cancel one job from a complete
   assert.equal(quits(), 1);
   assert.ok(snapshots.every(snapshot => snapshot.length === 4));
 });
+
+test("queued and completed rows stay stable across progress while active rates follow each read", async () => {
+  const { queue, start, calls, advance, row } = controlled();
+  const first = start("first");
+  const second = start("second");
+  const third = start("third");
+  const fourth = start("fourth");
+  const waiting = row(third);
+  const later = row(fourth);
+  assert.equal(row(third), waiting);
+  assert.equal(Reflect.set(waiting, "isQueued", false), false);
+  await calls[0].finish(copied(10));
+  const completed = row(first);
+  assert.notEqual(row(third), waiting);
+  assert.equal(waiting.isQueued, true);
+  assert.equal(row(third).isQueued, false);
+  assert.equal(Reflect.set(completed.result, "kind", "failed"), false);
+  calls[1].progress(0, 200);
+  advance(1_000);
+  let measured;
+  let stalled;
+  const offFirst = queue.subscribe(() => {
+    measured = row(second);
+    advance(2_000);
+  });
+  const offSecond = queue.subscribe(() => { stalled = queue.snapshot(); });
+  calls[1].progress(120, 200);
+  offFirst();
+  offSecond();
+  assert.equal(measured.bytesPerSecond, 120);
+  assert.equal(stalled.bytesPerSecond, 0);
+  assert.equal(row(second).bytesPerSecond, 0);
+  assert.equal(measured.bytesPerSecond, 120);
+  assert.equal(row(first), completed);
+  assert.equal(row(fourth), later);
+  queue.cancel(later);
+  assert.equal(row(fourth).result.kind, "canceled");
+  assert.equal(later.isQueued, true);
+  assert.equal("binding" in completed, false);
+  await calls[1].finish(copied(200));
+  await calls[2].finish(copied(20));
+});
+
+test("a second reader sees nested conflict, cancel, Quit and dismissal actions immediately", async () => {
+  const { queue, start, calls, work, question, row } = withHost();
+  const a = start("a");
+  const b = start("b");
+  const c = start("c");
+  await calls[0].finish(copied(10));
+  const completed = row(a);
+  const running = row(c);
+  let conflict;
+  const seen = [];
+  let sameResult;
+  queue.subscribe(() => {
+    const item = row(b);
+    if (conflict || item.result?.kind !== "exists") return;
+    conflict = item;
+    sameResult = row(b).result;
+    queue.keepBoth(item, "other");
+    queue.cancel(item);
+    queue.cancel(running);
+    work.at(-1).onQuitRequest();
+    queue.dismiss(completed);
+  });
+  queue.subscribe(() => seen.push(queue.snapshot()));
+  const result = { kind: "exists", sizes: { incoming: 50, existing: 20 } };
+  await calls[1].finish(result);
+  assert.equal(conflict.result, sameResult);
+  result.sizes.incoming = 15;
+  assert.equal(Reflect.set(conflict.result.sizes, "incoming", 100), false);
+  assert.equal(conflict.result.sizes.incoming, 50);
+  assert.equal(conflict.attempt, 1);
+  assert.equal(calls.length, 4);
+  assert.equal(calls[3].signal.aborted, false);
+  assert.equal(running.isCanceling, false);
+  assert.equal(seen[0].transfers[0], completed);
+  assert.equal(seen[0].transfers[2].isCanceling, false);
+  assert.ok(seen[1].transfers[2].isCanceling);
+  assert.equal(seen[2].quit, question());
+  assert.equal(seen[2].transfers.length, 3);
+  assert.equal(seen.length, 5);
+  for (const snapshot of seen.slice(-2)) {
+    assert.deepEqual(snapshot.transfers.map(job => job.id), [b, c]);
+    assert.equal(snapshot.transfers[0].attempt, 2);
+    assert.equal(snapshot.transfers[1].isCanceling, true);
+    assert.equal(snapshot.quit.phase, "question");
+  }
+  queue.answerQuit(question(), "cancel");
+  await calls[2].finish({ kind: "canceled" });
+  await calls[3].finish(copied(50));
+});

@@ -1,7 +1,7 @@
 // One Files queue for all views of the same operations (T814).
 import { plural, t } from "@rouge-kit/intl";
 import { isNameKey } from "./byteNames.ts";
-import { TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
+import { combinedRate, TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
 export interface TransferRequest {
   readonly operation: "copy" | "move";
@@ -83,6 +83,7 @@ interface Job {
   readonly binding: TransferBinding | undefined;
   controller?: AbortController;
   result?: TransferResult;
+  row?: QueuedTransfer;
 }
 
 function resultPhase(result: TransferResult) {
@@ -131,19 +132,27 @@ export class TransferQueue {
 
   // Views read on changes and on their own clock ticks while showing rates.
   snapshot(): QueueSnapshot {
-    const { transfers, bytesPerSecond } = this.meter.snapshot(this.now());
-    const byId = new Map(transfers.map(row => [row.id, row]));
-    return {
-      quit: this.quit,
-      transfers: Array.from(this.jobs.values(), ({ request, controller, result }) => ({
+    const now = this.now();
+    const transfers: QueuedTransfer[] = [];
+    for (const job of this.jobs.values()) {
+      if (job.row) {
+        transfers.push(job.row);
+        continue;
+      }
+      const { request, controller, result } = job;
+      const row = {
         ...request,
-        ...byId.get(request.id)!,
+        ...this.meter.get(request.id, now)!,
         isQueued: !controller && !result,
         isCanceling: controller?.signal.aborted ?? false,
         result,
-      })),
-      bytesPerSecond,
-    };
+      };
+      // Only running jobs need a fresh clock reading. A conflict still has
+      // an editable target, so give each view its own copy of that row.
+      if (!controller && result?.kind !== "exists") job.row = Object.freeze(row);
+      transfers.push(row);
+    }
+    return { quit: this.quit, transfers, bytesPerSecond: combinedRate(transfers) };
   }
 
   private readonly requestQuit = () => {
@@ -347,6 +356,7 @@ export class TransferQueue {
   private async run(job: Job) {
     const { id, operation } = job.request;
     const controller = new AbortController();
+    job.row = undefined;
     job.controller = controller;
     if (operation === "move") {
       this.meter.observe({ id, phase: "renaming", completedBytes: 0 }, this.now());
@@ -381,7 +391,11 @@ export class TransferQueue {
   }
 
   private record(job: Job, result: TransferResult) {
-    job.result = result;
+    job.row = undefined;
+    // The same result identifies this attempt for every view and action.
+    job.result = Object.freeze(result.kind === "exists" && result.sizes
+      ? { ...result, sizes: Object.freeze({ ...result.sizes }) }
+      : { ...result });
     const { id } = job.request;
     // A partial, unpublished copy contributes no bytes to the summary.
     const written = result.kind === "copied" && !result.isShared ? result.completedBytes : undefined;

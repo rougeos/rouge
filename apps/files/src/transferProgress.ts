@@ -94,6 +94,16 @@ function progress({ observation, samples }: Transfer, now: number): TransferProg
   return { ...observation, fraction, bytesPerSecond };
 }
 
+export function combinedRate(transfers: readonly TransferProgress[]) {
+  let sum: number | undefined;
+  for (const row of transfers) {
+    if (row.phase !== "copying" || row.totalBytes === 0) continue;
+    if (row.bytesPerSecond === undefined) return undefined;
+    sum = (sum ?? 0) + row.bytesPerSecond;
+  }
+  return sum;
+}
+
 // Feed one meter from the source of progress. Use one monotonic clock in
 // milliseconds for both methods. Reading it never changes the measurements.
 export class TransferMeter {
@@ -125,11 +135,14 @@ export class TransferMeter {
     this.transfers.set(id, { observation: { id, phase, completedBytes, totalBytes: total }, at, samples });
   }
 
+  get(id: string, now: number) {
+    const transfer = this.transfers.get(id);
+    return transfer && progress(transfer, now);
+  }
+
   snapshot(now = performance.now()): TransferSnapshot {
     const transfers = Array.from(this.transfers.values(), transfer => progress(transfer, now));
-    const rates = transfers.filter(row => row.phase === "copying" && row.totalBytes !== 0).map(row => row.bytesPerSecond);
-    const bytesPerSecond = rates.length > 0 && rates.every(rate => rate !== undefined)
-      ? rates.reduce((sum, rate) => sum + rate, 0) : undefined;
+    const bytesPerSecond = combinedRate(transfers);
     return { transfers, bytesPerSecond };
   }
 
