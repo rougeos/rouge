@@ -370,7 +370,7 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   open (above).
 - **Windows and Linux.** `Mod` is Control; `Meta` never matches. Where `{ default, mac }` differs,
   the default applies (Redo is also `Ctrl+Y`, Settings has no key). The menus are drawn in the
-  window, under the title bar (T083's fallback).
+  window, under the title bar.
 - **Our desktop** follows the classic macOS guidelines (D63): `Mod` is Command, the macOS entries
   apply, and the shell's global menu bar (D80) draws the key window's menus. The desktop prototype
   does this now for Files: it makes Files' registry, gives it to the window, and draws
@@ -378,12 +378,12 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   menu row all come from `files/commands.ts`. The real shell will read the same `cm` document from
   the core instead of sharing a JavaScript object.
 
-## The global menu bar (D80) and the fallback (T083)
+## The global menu bar (D80), and a window without one
 
 The registry publishes a document to the core in the same batch as the commit that changed it
 (`native.publishCommands`, the `cm` operation). It holds the menus as drawn, with each item's
 state. That document is what the shell's menu bar will read (D80), and what a window without a
-global bar draws in the window (T083). The shell runs an item by its value; the request for that
+global bar draws in the window. The shell runs an item by its value; the request for that
 is the next step of D80 and is not built (the desktop prototype calls the registry directly).
 
 ## What the inspect interface reports

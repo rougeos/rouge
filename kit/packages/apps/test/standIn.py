@@ -1,9 +1,10 @@
-"""Stand-ins on the session bus of openFile.test.mjs, for what no test container has.
+"""Stand-ins on the session bus of this folder's tests, for what no test container has.
 
     python3 standIn.py manager FILE [ANSWER ...]
     python3 standIn.py ending ID MS
     python3 standIn.py taking ID FILE
     python3 standIn.py busy ID FILE
+    python3 standIn.py service
 
 - `manager`: the person's service manager, for the one call that starts a program: it writes what it
   was asked to FILE, as JSON, starts the program as it was told, and says how that went once its
@@ -15,9 +16,15 @@
 - `taking`: an app that takes every launch. Each is a line of FILE, as JSON: its files' addresses (null
   when it is only asked to come forward) and the token it carries.
 - `busy`: the same, but it answers every one that it is judging another open.
+- `service`: the desktop's portal service, as it asks Files for a dialog. It does what each line of its
+  input says, as JSON: `{"owns": true}` takes the service's name and false lets it go;
+  `{"n": 1, "member": "Choose", "args": "('1', 'open', @a{sv} {})"}` calls Files, with GVariant's text. Its
+  output has a line for each: `{"owns": true}`, and `{"n": 1}` with the answer's `body` and the facts of the
+  descriptors that came with it, or with the name of the `error`. It does not wait for one answer before the
+  next call.
 
-Prints "ready" once it owns its name. Built on GIO through ctypes, as tests/lib/fake_portal.py."""
-import ctypes, json, os, subprocess, sys, time
+Prints "ready" once it owns its name (`service`: once it is on the bus). Built on GIO through ctypes, as tests/lib/fake_portal.py."""
+import ctypes, fcntl, json, os, select, subprocess, sys, time
 
 gio = ctypes.CDLL("libgio-2.0.so.0")
 glib = ctypes.CDLL("libglib-2.0.so.0")
@@ -43,10 +50,22 @@ parse = declare(glib, "g_variant_parse", P, P, S, P, P, P)
 type_of = declare(glib, "g_variant_get_type_string", S, P)
 string_of = declare(glib, "g_variant_get_string", S, P, P)
 uint_of = declare(glib, "g_variant_get_uint32", ctypes.c_uint32, P)
+numbers = {
+    b"b": declare(glib, "g_variant_get_boolean", I, P),
+    b"y": declare(glib, "g_variant_get_byte", ctypes.c_ubyte, P),
+    b"u": uint_of,
+    b"h": declare(glib, "g_variant_get_handle", I, P),
+    b"t": declare(glib, "g_variant_get_uint64", ctypes.c_uint64, P),
+}
 inside = declare(glib, "g_variant_get_variant", P, P)
 count = declare(glib, "g_variant_n_children", ctypes.c_size_t, P)
 child = declare(glib, "g_variant_get_child_value", P, P, ctypes.c_size_t)
 iterate = declare(glib, "g_main_context_iteration", I, P, I)
+Answered = ctypes.CFUNCTYPE(None, P, P, P)
+begin = declare(gio, "g_dbus_connection_call_with_unix_fd_list", None, P, S, S, S, S, P, P, I, I, P, P, Answered, P)
+finish = declare(gio, "g_dbus_connection_call_with_unix_fd_list_finish", P, P, P, P, P)
+steal = declare(gio, "g_unix_fd_list_steal_fds", ctypes.POINTER(I), P, P)
+error_name = declare(gio, "g_dbus_error_get_remote_error", S, P)
 
 MANAGER = """<node><interface name="org.freedesktop.systemd1.Manager">
 <method name="StartTransientUnit"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a(sv)" direction="in"/><arg type="a(sa(sv))" direction="in"/><arg type="o" direction="out"/></method>
@@ -75,6 +94,8 @@ def value(v):
     kind = type_of(v)
     if kind in (b"s", b"o"):
         return string_of(v, None).decode()
+    if kind in numbers:
+        return bool(numbers[kind](v)) if kind == b"b" else numbers[kind](v)
     return value(inside(v)) if kind == b"v" else [value(child(v, i)) for i in range(count(v))]
 
 
@@ -150,8 +171,58 @@ def taking(name, file, is_busy=False):
     serve(name, "/" + name.replace(".", "/"), APPLICATION, "org.freedesktop.Application", open_file)
 
 
+def service():
+    conn = bus_get(2, None, None)
+    name = "org.freedesktop.impl.portal.desktop.rouge"
+
+    def say(line):
+        print(json.dumps(line), flush=True)
+
+    def own(is_ours):
+        method, args = (b"RequestName", "('%s', uint32 4)") if is_ours else (b"ReleaseName", "('%s',)")
+        call(conn, b"org.freedesktop.DBus", b"/org/freedesktop/DBus", b"org.freedesktop.DBus", method, variant(args % name), None, 0, 5000, None, None)
+        say({"owns": is_ours})
+
+    def facts(fd):
+        about, to = os.fstat(fd), os.readlink("/proc/self/fd/%d" % fd)
+        flags = fcntl.fcntl(fd, fcntl.F_GETFL)
+        os.close(fd)
+        return {"to": to, "leadsOnly": bool(flags & os.O_PATH), "device": about.st_dev, "inode": about.st_ino}
+
+    def answered(_conn, result, n):
+        files, error, count_of = P(), P(), I()
+        body = finish(conn, ctypes.byref(files), result, ctypes.byref(error))
+        if not body:
+            say({"n": n, "error": (error_name(error) or b"none").decode()})
+            return
+        fds = steal(files, ctypes.byref(count_of)) if files else []
+        say({"n": n, "body": value(body), "files": [facts(fds[i]) for i in range(count_of.value)]})
+
+    on_answer = Answered(answered)
+    print("ready", flush=True)
+    rest = b""
+    while True:
+        while iterate(None, 0):
+            pass
+        if not select.select([0], [], [], 0.005)[0]:
+            continue
+        read = os.read(0, 1 << 16)
+        if not read:
+            return
+        *lines, rest = (rest + read).split(b"\n")
+        for line in map(json.loads, lines):
+            if "owns" in line:
+                own(line["owns"])
+                continue
+            path, interface = b"/com/rougeos/Files", b"com.rougeos.FileDialogs1"
+            # It starts nothing (1), and has no bound of its own: a person takes the time they take.
+            begin(conn, b"com.rougeos.Files", path, interface, line["member"].encode(), variant(line["args"]), None, 1, 0x7FFFFFFF, None, None, on_answer, line["n"])
+
+
 if sys.argv[1] == "manager":
     manager(sys.argv[2], sys.argv[3:])
+elif sys.argv[1] == "service":
+    service()
 elif sys.argv[1] in ("taking", "busy"):
     taking(sys.argv[2], sys.argv[3], sys.argv[1] == "busy")
 else:

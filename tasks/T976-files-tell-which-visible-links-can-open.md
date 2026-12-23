@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:14Z
+updated: 2026-12-23T22:28Z
 parent: T943
 ---
 
@@ -17,8 +17,8 @@ Agree with Apps which layer can resolve a small set of displayed links asynchron
 
 ## Done when
 
-- [ ] Agree on the smallest interface and its owner with Apps. Cover visible links first, cancellation on leaving, unavailable or changed results, and checking the actual destination again when entering.
-- [ ] Record the supported scope and evidence for T943 and T935. Keep the first folder listing independent of link resolution. A link itself must never become the answer to a file request.
+- [x] Agree on the smallest interface and its owner with Apps. Cover visible links first, cancellation on leaving, unavailable or changed results, and checking the actual destination again when entering.
+- [x] Record the supported scope and evidence for T943 and T935. Keep the first folder listing independent of link resolution. A link itself must never become the answer to a file request.
 
 ## Log
 
@@ -59,3 +59,14 @@ Agree with Apps which layer can resolve a small set of displayed links asynchron
   - Two checks each measure the two seconds that a hanging mount is waited for. Calls take turns, so side by side they measured each other's wait. In gh-51427168114, 8 of 15 runs pass without the repair and 15 of 15 with it.
   - The change is now one commit on main 8297f3d5e: kit/e-linked-folders at 408b0e57a, in place of kit/t976-linked-folders.
   - A kit run is started on it, for the unit stage and fs-volumes.sh, as the kit coordinator asked.
+- 2026-12-23T20:48Z The kit run 51428098620 is green at 408b0e57a (kit/e-linked-folders), on arm64 and macOS. x86_64 was not part of it; the same code passed there in gh-51417640317.
+  - fs-volumes.sh: 102 of 102 file checks on btrfs and on ext4. A real mount that never answers holds the first call for 2.0 s and the second for 1.6 ms or less. The script takes 28 s.
+  - The supported scope, for T943 and T935:
+  - Linux, on every file system. On macOS every answer is 'unknown'.
+  - Checked on btrfs, ext4, the memory file system and a container's overlay.
+  - The listing never waits: the call has a thread of its own, and the app asks after it has shown the folder.
+  - A link is never the answer to a file request. The call opens nothing for the app, and gives the real place of folders only.
+  - Not checked: a network share, an automatic mount that is not mounted yet, and a folder that is hidden under a later mount.
+- 2026-12-23T20:48Z checked: Agree on the smallest interface and its owner with Apps. Cover visible links first, cancellation on leaving, unavailable or changed results, and checking the actual destination again when entering.
+- 2026-12-23T20:48Z checked: Record the supported scope and evidence for T943 and T935. Keep the first folder listing independent of link resolution. A link itself must never become the answer to a file request.
+- 2026-12-23T22:28Z My part is done and in the joint tree (408b0e57a). Nothing is being worked on here: it waits for that tree to land on main, and the coordinator then marks it done.

@@ -5,7 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:05Z
+updated: 2026-12-23T21:45Z
+blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.
 parent: T947
 ---
 
@@ -39,3 +40,4 @@ Check the shared control and give Files a supported way to expose Open only wher
   - Not checked: x86_64, macOS, a real screen reader.
 - 2026-12-23T20:05Z checked: Exercise an accessible Open during an edit and on a selectable row without an action. Keep the draft and selection intact when the action is unavailable.
 - 2026-12-23T20:05Z checked: Provide a shared supported pattern for rows with different actions. Confirm eligible folders still open once and let Apps know how T634, T644 and T943 should use it.
+- 2026-12-23T21:45Z blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.

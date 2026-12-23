@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:49Z
+updated: 2026-12-23T21:29Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ How to see it: a screen of 1200 by 800, an app's window asked by its own code to
   - Not run: x86_64, a GPU painter, and the whole behaviour suite on the patched renderer.
 - 2026-12-23T19:49Z checked: It is shown with the framework's own app, and who does it is known
 - 2026-12-23T19:49Z checked: A window keeps the size it has when a message without a size comes; a check sees it and fails without the repair
+- 2026-12-23T21:29Z In the fifth joint tree (ad3cc006b on kit/joint-e0), with its check. Nothing is left to do here but the landing of that tree, which is the coordinator's.

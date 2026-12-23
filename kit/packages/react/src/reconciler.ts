@@ -8,7 +8,7 @@ import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/in
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { AccessibleAction, FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
-import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
+import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
@@ -723,13 +723,14 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p["aria-invalid"] ?? p.invalid) w.invalid = true;
   if (p["aria-sort"] === "ascending" || p["aria-sort"] === "descending") w.sort = p["aria-sort"];
   if (p["aria-multiselectable"]) w.multiselectable = true;
-  if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => String(a.name));
+  if (p.accessibleActions?.length) w.actions = p.accessibleActions.map((a: AccessibleAction) => (a.isDisabled ? null : String(a.name)));
   if (p.pressSelects) w.press_selects = true;
   if (p.inactive) w.inactive = true;
   if (p.appearance === "dark" || p.appearance === "light") w.appearance = p.appearance;
   if (p.reveal === "hover" || p.reveal === "rest") w.reveal = p.reveal;
   if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
   if (p["aria-activedescendant"]) w.active_descendant = String(p["aria-activedescendant"]);
+  if (p.readerFocus) w.reader_focus = true;
   if (p.focusGroup) w.focus_group = true;
   if (p.focusFollows) w.focus_follows = true;
   if (p.defaultAction) w.default_action = true;
@@ -1030,8 +1031,9 @@ function handle(m: any, traced = false) {
     // collection at rest is not asked from its arrival on. An action asks no window: once it is
     // handled, the collection held is due again, unless the action claimed a window.
     const wasDue = holdRelease();
-    const { t: _, ...launch } = m;
-    runLaunch(launch as Launch);
+    const { t: _, ...sent } = m;
+    const launch = readLaunch(sent as SentLaunch);
+    runLaunch(launch);
     if (wasDue && launch.kind === "action") {
       releaseDue = true;
       armRelease();

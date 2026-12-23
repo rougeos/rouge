@@ -20,6 +20,16 @@ of 2026-12-22 (T042):
   configure as the late answer to a size it has left must not set aside one that comes long
   after (kit/patches/rune/README.md, "a floating configure of a size the window has since left").
 
+- **A size of its own lasts when the keyboard leaves the window** (ours only: sway gives a window
+  its size with every message). The press is on the desktop.
+  - `room-held-once` (T980): the app makes its window wider than the room it was told as it opened.
+    A message that gives no size does not hold the window to that room again
+    (kit/patches/rune/README.md, "a room is held to once").
+  - `own-after-person` (T983): a person resizes the window by its edge, then the app gives it
+    another size. The person's size does not come back. The keyboard leaves more than a second
+    after that: until then the renderer sets aside by itself a size the window has just left, and
+    the check would not see the fault.
+
 The app is the plain lists app (test/app/lists.tsx, built by behaviour.sh). Our compositor's
 binary as for the painter's check (painter.py): KIT_COMPOSITOR, or target/compositor/
 rouge-compositor; without one its half prints UNJUDGED, except on arm64 in the workflow, where a missing one is a
@@ -34,7 +44,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 
@@ -44,6 +54,10 @@ SHRINK, GROW = (700, 500), (900, 640)
 ROUNDS = 5
 # Below the default minimum's height (400): the canvas's small stage, 480x240 and its margins.
 SMALL, FLOORED = (528, 288), (528, 400)
+# On our compositor's 1600x1000: wider than the room a window is told, 8 points less at each end.
+WIDE = (1595, 700)
+# The renderer sets aside a size the window left less than a second ago (STALE_ECHO_WINDOW).
+LEFT_LONG_AGO_S = 1.2
 TAKE_S = 2.0  # a size is taken in a few ms (2 to 17 measured); the rest is room for a loaded runner
 
 
@@ -93,7 +107,42 @@ def shrink_then_grow(a):
             s.close()
 
 
-def run(where, env):
+def keyboard_leaves(a, ctl):
+    """A press on the desktop, at a corner no window covers: the window has no keyboard, and has
+    drawn what that changed. Its size then."""
+    ask(ctl, {"cmd": "test_click", "x": 10, "y": 990})
+    gone = wait_for(lambda: not any(w["focused"] for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    return gone, [round(x) for x in window(a)]
+
+
+def own_sizes(a, ctl):
+    """A size the app gives its window lasts when the keyboard leaves it."""
+    given = a.inspect.call("resize", width=WIDE[0], height=WIDE[1])
+    had = [round(x) for x in settles_at(a, WIDE)]
+    gone, got = keyboard_leaves(a, ctl)
+    check("window-size.ours.room-held-once", gone and had == got == list(WIDE),
+          {"asked": list(WIDE), "given": given, "had": had, "no keyboard": gone, "then": got})
+
+    a.inspect.call("resize", width=1000, height=700)
+    settles_at(a, (1000, 700))
+    w = ask(ctl, {"cmd": "windows"})["windows"][0]
+    x, y = w["x"] + w["width"] + 3, w["y"] + 300
+    ask(ctl, {"cmd": "test_click", "x": w["x"] + 500, "y": w["y"] + 300})
+    ask(ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + 40, "to_y": y})
+    person = [round(x) for x in settles_at(a, (1040, 700))]
+    a.inspect.call("resize", width=GROW[0], height=GROW[1])
+    had = [round(x) for x in settles_at(a, GROW)]
+    time.sleep(LEFT_LONG_AGO_S)
+    gone, got = keyboard_leaves(a, ctl)
+    check("window-size.ours.own-after-person", gone and person == [1040, 700] and had == got == list(GROW),
+          {"by the person": person, "asked": list(GROW), "had": had, "no keyboard": gone, "then": got})
+    a.inspect.call("resize", width=1000, height=700)
+    settles_at(a, (1000, 700))
+
+
+def run(where, env, ctl=None):
     a = App(bundle=BUNDLE, size=OPENS_AT, n=0, painter="cpu", env=env, cwd=KIT)
     try:
         a.wait_first_frame(30)
@@ -123,6 +172,9 @@ def run(where, env):
             a.inspect.call("resize", width=1000, height=700)
             settles_at(a, (1000, 700))
 
+        if ctl:
+            own_sizes(a, ctl)
+
         # Below the minimum: the minimum, in the answer, the window and the log.
         given = a.inspect.call("resize", width=SMALL[0], height=SMALL[1])
         got = settles_at(a, FLOORED)
@@ -138,7 +190,7 @@ def ours(work):
     name = "window-size"
     rt = os.path.join(work, name)
     os.mkdir(rt, 0o700)
-    env = dict(os.environ, XDG_RUNTIME_DIR=rt)
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1")
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
     log_path = os.path.join(rt, "compositor.log")
@@ -149,7 +201,7 @@ def ours(work):
         if not wait_for(lambda: os.path.exists(os.path.join(rt, name + ".control")), 15):
             check("window-size.ours.start", False, {"log": open(log_path, errors="replace").read()[-1500:]})
             return
-        run("ours", {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name})
+        run("ours", {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}, os.path.join(rt, name + ".control"))
     finally:
         comp.send_signal(signal.SIGTERM)
         try:

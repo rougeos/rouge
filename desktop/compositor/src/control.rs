@@ -7,7 +7,7 @@
 //! display's scale, the finger's scrolling, the touchpads, where a window
 //! resizes, how a dragged window resists where it lines up and the
 //! desktop's corners, until settings exist), and `test_click`, `test_drag`, `test_key`,
-//! `test_scroll`, `test_axis`, `test_hold` and `close`,
+//! `test_scroll`, `test_axis`, `test_hold`, `test_pinch` and `close`,
 //! which answer only on the headless backend started with
 //! `ROUGE_COMPOSITOR_TEST_INPUT=1`, for the check.
 //! It is not the product's way to read the screen (README, "Security notes").
@@ -90,6 +90,7 @@
 //! `test_axis` (one axis frame sent as given, past scroll.rs: a value of 0
 //! that is not a stop, stops alone or together; T479's toolkit check),
 //! `test_hold` (fingers resting on a touchpad, through scroll.rs),
+//! `test_pinch` (fingers that spread, close or turn, the same way),
 //! `test_piece` (a painter's piece shown at a place), `test_radius` (a
 //! window's corner radius, until the shape protocol), `test_focus` (the
 //! keyboard on a window, mapped or not: the feed's check), `test_keys_held`
@@ -224,6 +225,9 @@ enum Request {
     /// The focused window's feed (feed.rs): the state lines built so far and
     /// the pieces that have one. Never a line's text.
     Feed,
+    /// The launcher's panel (launcher.rs): how it stands, and how long its last
+    /// openings took, from the key to the screen.
+    Launcher,
     /// Test input, refused unless the check turned it on (headless only).
     /// `slow_frame_ms`: the loop then held that long (at most 5000) after
     /// the click, in the same turn, before anything the click made is sent,
@@ -264,11 +268,26 @@ enum Request {
     /// T479's check of what other toolkits do with a glide sent as finger
     /// frames and its stop held back.
     TestAxis { source: String, dx: Option<f64>, dy: Option<f64>, stop_x: Option<bool>, stop_y: Option<bool>, v120_y: Option<f64>, time_us: Option<u64> },
-    /// A touchpad's hold, as the input library gives it (scroll.rs, Hold):
+    /// A touchpad's hold, as the input library gives it (scroll.rs, Holds):
     /// `phase` begin with `fingers` (1 to 5), or end, `cancelled` or not;
     /// `time_us` as for `test_scroll`; `device`: which of the check's
     /// touchpads it comes from (default 0).
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
+    /// A touchpad's pinch, the same way: `phase` begin and end as for
+    /// `test_hold`, or change, with `scale` (since the begin), `turn` (degrees
+    /// clockwise since the last change) and `dx` and `dy` (the travel of the
+    /// fingers' middle since then), each left out for none.
+    TestPinch {
+        phase: String,
+        fingers: Option<u32>,
+        cancelled: Option<bool>,
+        scale: Option<f64>,
+        turn: Option<f64>,
+        dx: Option<f64>,
+        dy: Option<f64>,
+        time_us: Option<u64>,
+        device: Option<u32>,
+    },
     /// What keeps count of an unused machine (idle.rs): `wakes`, how often
     /// its timer woke us; `asked`, the requests there are; `awake`, whether
     /// something keeps the screen on; `keepers`, the surfaces that ask and are
@@ -300,6 +319,8 @@ enum Request {
     TestKeysHeld { on: bool },
     /// How many activation tokens are remembered (activation.rs); never what they are.
     TestTokens,
+    /// The windows' handles that open something, and their uses (foreign.rs).
+    TestHandles,
     /// The answers on who started a program are held, or no more (launched.rs).
     TestLaunchedHold { hold: bool },
     /// A painter's piece shown at a place (logical points), for the check.
@@ -717,6 +738,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 | Request::TestKey { .. }
                 | Request::TestScroll { .. }
                 | Request::TestHold { .. }
+                | Request::TestPinch { .. }
         )
     {
         state.person_input();
@@ -911,6 +933,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             }})
         }
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
+        Request::Launcher => json!({"ok": true, "launcher": state.launcher_report()}),
         Request::Material => json!({
             "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
             "fill": state.backend.material_fills(), "tint": state.tint.by.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
@@ -1012,6 +1035,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestScroll { .. }
             | Request::TestAxis { .. }
             | Request::TestHold { .. }
+            | Request::TestPinch { .. }
             | Request::TestPieceClear
             | Request::TestMaxTexture { .. }
             | Request::TestShadow { .. }
@@ -1023,6 +1047,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             | Request::TestIdle
             | Request::TestUnits { .. }
             | Request::TestTokens
+            | Request::TestHandles
             | Request::TestLaunchedHold { .. }
             | Request::Bench { .. }
             if !state.test_input => {
@@ -1192,14 +1217,34 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             json!({"ok": true})
         }
         Request::TestHold { phase, fingers, cancelled, time_us, device } => {
-            use crate::scroll::Hold;
-            let hold = match (phase.as_str(), fingers, cancelled) {
-                ("begin", Some(n @ 1..=5), None) => Hold::Begin { fingers: n },
-                ("end", None, c) => Hold::End { cancelled: c.unwrap_or(false) },
+            use crate::scroll::{Kind, Step};
+            let step = match (phase.as_str(), fingers, cancelled) {
+                ("begin", Some(n @ 1..=5), None) => Step::Begin { fingers: n },
+                ("end", None, c) => Step::End { cancelled: c.unwrap_or(false) },
                 _ => return (json!({"ok": false, "error": "phase begin with fingers 1 to 5, or end with cancelled or not"}), None),
             };
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
-            state.hold_input(&format!("test:{}", device.unwrap_or(0)), hold, time);
+            state.gesture_input(&format!("test:{}", device.unwrap_or(0)), Kind::Hold, step, time);
+            json!({"ok": true})
+        }
+        Request::TestPinch { phase, fingers, cancelled, scale, turn, dx, dy, time_us, device } => {
+            use crate::scroll::{Kind, Step};
+            let given = [scale, turn, dx, dy];
+            let bare = given.iter().all(Option::is_none);
+            let within = given.iter().flatten().all(|v| v.is_finite() && v.abs() <= 1e4) && scale.is_none_or(|s| s > 0.0);
+            let step = match (phase.as_str(), fingers, cancelled) {
+                ("begin", Some(n @ 2..=5), None) if bare => Step::Begin { fingers: n },
+                ("change", None, None) if !bare && within => {
+                    Step::Change { by: [dx.unwrap_or(0.0), dy.unwrap_or(0.0)], scale: scale.unwrap_or(1.0), turn: turn.unwrap_or(0.0) }
+                }
+                ("end", None, c) if bare => Step::End { cancelled: c.unwrap_or(false) },
+                _ => {
+                    let error = "phase begin with fingers 2 to 5, change with one of scale (above 0), turn, dx and dy, or end with cancelled or not";
+                    return (json!({"ok": false, "error": error}), None);
+                }
+            };
+            let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
+            state.gesture_input(&format!("test:{}", device.unwrap_or(0)), Kind::Pinch, step, time);
             json!({"ok": true})
         }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {
@@ -1250,6 +1295,10 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::TestToken if matches!(state.backend, crate::backend::Backend::Headless(_)) => json!({"ok": true, "token": state.activation.press_token()}),
         Request::TestToken => json!({"ok": false, "error": "headless only"}),
         Request::TestTokens => json!({"ok": true, "tokens": state.activation.tokens()}),
+        Request::TestHandles => {
+            let (given, uses) = state.foreign.counts();
+            json!({"ok": true, "given": given, "uses": uses})
+        }
         Request::TestLaunchedHold { hold } => {
             crate::launched::HOLD.store(hold, std::sync::atomic::Ordering::Relaxed);
             json!({"ok": true})
@@ -1450,6 +1499,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "mode": crate::mode::report(w),
                 "untouched": crate::state::untouched_now(w),
                 "opaque": opaque,
+                "dialog": state.dialog_report(w),
             })
         })
         .collect()

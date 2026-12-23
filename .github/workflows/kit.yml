@@ -276,6 +276,7 @@ jobs:
             kit/packages/components/test/scroll_into_view.py|kit/packages/components/test/app/scrollIntoView.tsx|\
             kit/packages/components/test/description.py|kit/packages/components/test/app/description.tsx|kit/packages/components/test/macax.swift|\
             kit/packages/components/test/back_forward.py|kit/packages/components/test/app/backForward.tsx|\
+            kit/packages/components/test/control_tab_mac.py|kit/packages/components/test/mac_input.py|kit/packages/components/test/app/controlTab.tsx|\
             kit/apps/tasks/test/macpointer.swift) return 0 ;;
           esac
           return 1
@@ -1063,6 +1064,31 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.window-stays: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+    - &mac-control-tab
+      name: An app hears Control-Tab (os.mac.control-tab, T991)
+      # T991: the app of kit/packages/components/test/app/controlTab.tsx, with the native module and
+      # the workspace above; its keys are posted through the system. UNJUDGED (2): no press or key
+      # reached the window.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/control-tab-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry controlTab.tsx --css app.css --out dist/controlTab.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.control-tab: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/control_tab_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.control-tab: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.control-tab UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.control-tab: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
     - &mac-back-forward
       name: The mouse's back and forward buttons run Back and Forward (back-forward.mac, T548)
       # The Linux part's own script and app, with the native module and the workspace above; input is
@@ -1242,6 +1268,7 @@ jobs:
     - *mac-kept-size
     - *mac-view-size
     - *mac-window-stays
+    - *mac-control-tab
     - *mac-back-forward
     - *mac-first-size
     - *mac-scroll-into-view

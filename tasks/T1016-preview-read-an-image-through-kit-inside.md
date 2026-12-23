@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:35Z
+updated: 2026-12-23T22:30Z
 parent: T681
 ---
 
@@ -40,3 +40,27 @@ Use the confined route from T675 with the shared framework extension and one ope
   - Now a cancel sends no signal in a Flatpak. It closes the helper's output, and the helper ends itself then, as its page says. 63 package tests pass with a stand-in; the real trial runs on both architectures.
   - The same trial kills flatpak-spawn 200 times, to see whether --watch-bus can leave a process behind too.
   - arm64 (hosted run 51431179748, before this change): the real helper's 15 checks pass there too, and the public calls read the same kinds. A sandbox takes 79 ms on that runner, a JPEG of 24 megapixels 127.
+- 2026-12-23T20:49Z Two things said earlier were wrong, seen in the trials of 78671ab77 (hosted runs 51433208903, x86_64, and 51433218916, arm64).
+  - "Two or three canceled reads overlap": on a slower x86_64 runner ten did, and a cancel took up to 118 ms. The real helper's check failed there for it.
+  - "--watch-bus left nothing behind in 400 tries": in the next 400 it left one sandbox half made, for good (arm64).
+  - Changed:
+  - A new read waits while two canceled ones are leaving, and one canceled as it waits is never started. The new test fails without it.
+  - --watch-bus is out. Nothing sends the helper a signal: it ends itself when its output closes, also when the app dies.
+  - The trials of both architectures run again, with 400 apps that die as they read.
+- 2026-12-23T20:54Z Ready for the outside readers: kit/t1016-flatpak-pictures at c2c3bfb7e (the code is that of 1a98a3508, tried in a real Flatpak on both architectures: hosted runs 51434846204 and 51434856309).
+  - The real helper's 15 checks pass. Of twenty quick changes, at most two helpers ran at once.
+  - 180 cancels on each: at most 58 ms on x86_64, 86 on arm64. An earlier x86_64 runner, a slower one, took up to 118, nearly all of it the start of the sandbox.
+  - Nothing left behind after 400 readers killed as they read, nor after 41 whole apps.
+  - Not tried: AVIF, JPEG XL, PDF, and the helper in our real extension (T1017).
+- 2026-12-23T21:05Z The coordinator read it whole and found nothing. Both outside readers have it now.
+- 2026-12-23T21:19Z Read by both outside readers; repairs under way.
+- 2026-12-23T22:20Z The repairs after the outside readings are written, each with a check that was seen to fail without it (91 in the package, on macOS and on both Linux architectures).
+  - Found in a real Flatpak on the way: of the signals flatpak-spawn hands on, only SIGINT ends what the portal started. A program that sleeps ended in 4 ms by it, and was left behind by SIGTERM, SIGHUP and SIGQUIT. The call sends it to a helper that has not ended at nine tenths of its 15 s.
+  - The app's environment does not reach the new sandbox.
+  - Running: the whole trial on the final code, on both architectures.
+- 2026-12-23T22:27Z Head for the coordinator's reading and the full run: kit/t1016-flatpak-pictures at 132b817b7. Tried in a real Flatpak on both architectures (hosted runs 51451938220 and 51451948685): the package's 91 tests, the real helper's 15 checks, and nothing left behind after 180 cancels, 400 readers killed and 41 whole apps killed.
+  - A helper that goes on with its output closed is ended by the signal, and is gone when the answer comes. One that ignores that signal outlives the call, as the call's text now says.
+  - Not tried: AVIF, JPEG XL, PDF, and our real extension (T1017).
+- 2026-12-23T22:29Z The check that each helper has an open file of its own was seen to fail on Linux with the caller's file handed on instead (hosted run 51453234137). It fails at the caller's place in the file; the writing half of it was not reached there. With that, every check of the repairs has been seen to fail.
+- 2026-12-23T22:29Z The repairs after both outside readings are read by the coordinator at 132b817b7 and accepted. Tried in a real Flatpak on both architectures. It goes in with the next joint tree, whose full run is its run.
+- 2026-12-23T22:30Z Read whole and accepted by the coordinator. Last head, with the fifth tree merged in: f8a32b91c.

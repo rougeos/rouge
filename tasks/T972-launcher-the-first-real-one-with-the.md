@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:37Z
+updated: 2026-12-23T22:36Z
 ---
 
 ## Goal
@@ -64,3 +64,20 @@ The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it
 - 2026-12-23T20:37Z Step 1 with the repairs: kit/t972-compositor b1a60c025. Nine steps of the compositor's check pass on both renderers (gh-51430091232), and each repair that has a check was seen to fail without it.
   - The whole check, every step on both renderers, runs now (gh-51432525300).
   - From the key to the screen: 17 ms at the median, once the key does not come in the closing's own frame. That was the reason for the 33 ms, in the compositor's check at least; the real panel is measured again in its next run.
+- 2026-12-23T20:57Z The launcher's part under our compositor, with the repairs: all five parts pass (gh-51432755619).
+  - From the key to the screen 17 ms at the median and 18 at the most, with 40 and with 500 apps, without a graphics card. The first letter 44 and 52 ms, a later one 18 ms.
+  - The panel is ready at the same time as the bar, 2.6 to 3.0 s after the compositor's start there.
+- 2026-12-23T21:23Z Step 1 is in the fifth joint tree, as 963d87491 (the coordinator, 21:19Z). The whole check passed before that on both renderers (gh-51432525300).
+  - Next: T455's first landing on top of it, then the launcher's part itself.
+- 2026-12-23T21:32Z The launcher itself is ready to be read: kit/t972-framework 3f4ac9a6b, on T455's first landing and the fifth tree. Its five parts pass under our compositor (gh-51440409332).
+  - Open: the image still builds the bar alone, so it has no launcher until its element builds the desktop's program; the panel's background is opaque for now; the first letter takes three frames without a graphics card.
+- 2026-12-23T22:21Z On the hold's new head: the four small things of the reading, and the order of the first pictures.
+  - The app's name has the cell's whole width.
+  - The word that asks for the panel back names the opening that the app was started at.
+  - The panel is made only once the bar's first frame is on the screen, as one thread draws both. A line in the part `launcher` holds it.
+  - The five parts, the pictures and the order turned round run now.
+- 2026-12-23T22:36Z Pushed on the hold's head: kit/t972-framework, with the launcher's five parts green on a hosted arm64 runner (gh-51452173486).
+  - From the key to the screen: 17 ms at the median, 18 at the most, with 40 and with 500 apps.
+  - "Task Manager" is whole in the pictures.
+  - The bar's first frame is out before the panel is made; with the order turned round, that line fails.
+  - It waits for the full run of the compositor's check on the head below it (T455).

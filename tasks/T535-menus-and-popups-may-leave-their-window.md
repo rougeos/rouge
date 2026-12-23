@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:37Z
+updated: 2026-12-23T21:22Z
 ---
 
 ## Goal
@@ -614,3 +614,13 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - macOS, the select: tried with a panel of my own that records what reaches a row. When rows sit directly in a LIST, VoiceOver marks the row with the focus as selected, and the renderer answers that with a click, which chooses it. With a group between, it does not, and its press still reaches the row.
   - So a menu must hold its rows directly, and a select's list must not.
   - Next: the surface itself as the menu, with the keys on it, and the column inside only for layout.
+- 2026-12-23T21:05Z The menus are heard right with VoiceOver, in panels and inside the window (e17deec10): the menu's name and number of items (the same number the Mac's own menu gives), each row, the submenu, and VoiceOver's press chooses the row it is on. In the select's list the arrows no longer choose.
+  - How it is now: the menu's surface takes the keys and holds its rows; the column around them is layout only for a reader. A select's list keeps its group.
+  - What stays wrong, and was the same with the menu list as it was before: in a select's list drawn by us, VoiceOver's press can choose the value that was chosen as the list opened, not the row just said. Return is right. It needs the renderer, so it is a task of its own.
+  - Running for this head: gh-51437540315 on Linux, and the macOS trial.
+- 2026-12-23T21:22Z Step 3, macOS, handed to the coordinator: kit/t535-macos-readers at c8a0b0d16, with popup-accessibility-macos.patch for the fork.
+  - Linux, gh-51437540315 on e17deec10: 23, 61 and 231 PASS, 0 FAIL, 1 KNOWN (T577). After it only text changed.
+  - macOS, run 51437524040: 40 PASS, 0 FAIL, 1 KNOWN (T621). Its build was heard on the test VM, menus in panels.
+  - It merges clean into the next tree's base.
+  - Not checked: any automatic check that listens on macOS, a submenu of a submenu, a real screen reader on Linux, x86_64, the full kit run.
+  - Left for a task of its own: VoiceOver's press in a select's list that we draw.

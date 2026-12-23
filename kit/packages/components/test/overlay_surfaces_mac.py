@@ -10,7 +10,8 @@ input posted through the system (CGEvent, apps/tasks/test/macpointer.swift). Run
 
 The first two take the same steps as the Linux check, under the same names (`os.<path>.…`):
 opens, escape, leaves (the panel leaves the window at its bottom edge), keys, hover, press,
-outside, longer, submenu, submenu-press and closing (Command-W with the menu open). Their own
+outside, longer, submenu, submenu-press and closing (Command-W with the menu open). One more here:
+select, how a select's list is told to a screen reader, and a row chosen in it. Their own
 measure: from the view that asks for a menu to its first frame. `system` takes the steps a menu
 of the system's has, found by its window: opens, leaves, escape, keys, typing, press, held (a
 press held on the trigger, dragged and released on an item), place (as far under its button and
@@ -390,6 +391,20 @@ def run(work, pointer, path, offsets):
             wait_for(lambda: not is_open(a), 3)
             a.settle()
         check(f"os.{path}.press", readout(a, "out-picked") == "bravo", {"picked": readout(a, "out-picked")})
+        close_menu(a)
+
+        # A select's list is told as a menu, its chosen option as the item with the check: as a
+        # list, VoiceOver's press chose another row than the one it had said (T1058).
+        open_menu(a, w, on_screen(a, w, "edge-select"))
+        told = find(a.tree(), "edge-select-list") or {}
+        rows = [(n.get("role"), n.get("label"), "checked" in (n.get("states") or [])) for n in told.get("children") or []]
+        a.run("key", DOWN)
+        a.settle()
+        a.run("key", ENTER)
+        wait_for(lambda: not is_open(a, "edge-select-list"), 3)
+        a.settle()
+        check(f"os.{path}.select", told.get("role") == "menu" and rows == [("menuitem", s, s == "Medium") for s in ("Small", "Medium", "Large", "Larger", "Largest")]
+              and readout(a, "out-picked") == "large", {"told as": told.get("role"), "rows": rows, "picked": readout(a, "out-picked")})
         close_menu(a)
 
         before = readout(a, "out-presses")

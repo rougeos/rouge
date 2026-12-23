@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:30Z
+updated: 2026-12-23T22:29Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Read in the code on 2026-12-23 (T984), not yet tried: on Linux the renderer can 
 
 - [x] On Linux, a reader is told one dot for each character of a password field, and each change of their number, on the lock screen too
 - [x] A check reads the whole accessibility tree and its events while a password is typed, and finds no letter of it
-- [ ] macOS is looked at, and does the same or has its own task
+- [x] macOS is looked at, and does the same or has its own task
 
 ## Log
 
@@ -50,3 +50,18 @@ Read in the code on 2026-12-23 (T984), not yet tried: on Linux the renderer can 
 - 2026-12-23T20:10Z On the main of tree D (8297f3d5e), after T984 and T981: `kit/t996-on-d` at dcd3b4fa9, this task's own change the same as before. A hosted job runs the checks again there, with the parts for several surfaces too (gh-51427374754).
 - 2026-12-23T20:30Z On the new main with all three together (kit/t996-on-d, dcd3b4fa9, both renderer patches; hosted run gh-51427374754, arm64): description twice, assistive twice (stored trees 114 and 312 match), lock-screen (39 and the 2 about the dots), prototypes (288), shell, shell-inspect and several-surfaces pass; no FAIL.
   - Not judged there for want of our compositor: overlay-surfaces and several-surfaces' half in ours. The joint tree's run judges them.
+- 2026-12-23T22:10Z Read in the fifth tree's run (51443097444, kit/joint-e1 at 0658efee2):
+  - Linux arm64: description.password, description.password-typed and the lock screen's two lines pass, with the patch in the renderer's pin.
+  - macOS, looked at: the field reads as eight dots for eight letters, with no letter anywhere.
+  - Not looked at on macOS: what a reader is told while a password is typed. That check runs on Linux only. So the last item stays open until the coordinator says whether it is a task of its own.
+- 2026-12-23T22:27Z macOS, heard with VoiceOver on the test VM, in a build whose renderer pin has the dots (680fcd534). Three letters typed with real keys, one taken away.
+  - No letter is said. In a plain field of ours, the control, each letter is.
+  - Another process reads one dot for each character: 1, 2, 3, then 2. In a build from before the patch it reads no value at all.
+  - VoiceOver's caption shows nothing new for a character, in our field and in the Mac's own password field alike. Whether it makes a sound is not in a caption, so not known.
+  - One difference: the Mac's own password field gives another process an empty text, not dots, so ours tells the length there and the Mac's does not.
+  - The number of letters that VoiceOver says in the test app is that app's own readout, silenced for this.
+- 2026-12-23T22:27Z checked: macOS is looked at, and does the same or has its own task
+- 2026-12-23T22:27Z On the one difference: I propose to keep the dots on macOS too, for the coordinator to decide.
+  - Safari does the same there: a password field's value is its mask characters, and a maintainer refused an empty text in their place (source above). The Mac's own field gives an empty text.
+  - What it costs: another process that may read the screen learns the length, which the window already shows as dots.
+- 2026-12-23T22:29Z Decided by the coordinator (2026-12-23T22:29Z): the dots stay on macOS, so the length is told there too. Whoever may read the screen sees them in the window anyway, and Safari does the same.

@@ -117,9 +117,9 @@ export type AppsResult =
   then `apps` holds those that declare either, and `fileKind` is the first.
 - **On a Mac, in development,** there are no desktop entries: every file gives `noApp`.
 
-**Our own apps cannot be given a name that is not text today**: `onLaunch` gives paths as strings, so
-the app refuses (`NotText`) and Files gets `nameNotCarried`. An app started by its `Exec` line gets
-the exact bytes. Changing `onLaunch` is T663.
+**An app reached on the bus is given a name that is not text** by its address, whose escapes stand for
+any bytes. An app of ours gets it from `onLaunch` as a `Buffer` (T663). One started by its command line
+through the user manager is not given it: that way carries text alone.
 
 ## Where the code lives
 
@@ -187,8 +187,9 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
   opened, and the refusing entry is never offered or started. An editor of plain text is offered for the
   kinds of the image's list, and for no other.
 - Whose choice the default is, and an open once in a chosen app while the choices cannot be read.
-- A name that is not text gives `nameNotCarried`, also where its address would be text; without a user
-  manager it reaches an `Exec` app byte for byte.
+- A name that is not text reaches an app on the bus by its address (T663). An `Exec` app gives
+  `nameNotCarried`, also where its address would be text; without a user manager it reaches one byte for
+  byte.
 - A file in a temporary folder, or reached through one by a link, is refused and starts nothing.
 - Sixteen files opened at one moment, on two processors, all reach a program started for them. At most four
   files are read at once, so that a dead disk leaves no more threads than that; the others wait their turn
@@ -273,7 +274,8 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 - **A sandboxed app can change the file it is opened with,** as the owner has decided (D239). For an app that
   only shows files, the next section says how it gets reading alone. Until that is built, no app may say
   that it cannot change the file.
-- **A name that is not text goes to no app where there is a user manager:** the bus carries only text. The
+- **A name that is not text goes to no app that is started by its command line where there is a user
+  manager:** the manager is given that line as text. The
   answer is `nameNotCarried`, and nothing starts. An app that takes an address (`%u`) could be given one,
   since an address is always plain letters; it is held to the same rule, so that the answer for a file does
   not hang on how an app's entry is written.
@@ -490,5 +492,5 @@ By the kit coordinator, 2026-12-23:
 3. The exact rule, but for text: an editor that declares only `text/plain` is offered for the kinds of the
    image's own list (scripts, JSON). At first it was not; the image's rule of the same day decided it
    (T576).
-4. Names that are not text, in our own apps: a task of its own (T663).
+4. Names that are not text, in our own apps: a task of its own (T663, built 2026-12-23).
 5. Both outside readers read the shared reader before it merges.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:40Z
+updated: 2026-12-23T22:05Z
 ---
 
 ## Goal
@@ -71,3 +71,19 @@ To settle first, by measurement: the saving for an ordinary app with its window 
   - Start: two pools cost nothing that shows (-5 to +5 ms, both signs). Huge pages off cost 4 to 21 ms on arm64.
   - Frames: alike in all arms to the 95th percentile. Over 25 ms: 2 frames of about 110,000, one with two pools and one with huge pages off.
 - 2026-12-23T20:40Z Decided by the coordinator: a limit of two pools, set in the two launcher scripts before Node starts and taken out of Node's environment there. Files' second start of itself goes. A value someone has set stays. Next: that, its check, then the desktop's own program and the system helper.
+- 2026-12-23T20:54Z The limit is set in both launcher scripts and taken out of the app's environment (kit/t522-pools, 6a7c05098). Tried on both architectures at 219a81c2c (hosted runs 51433767368 and 51433776686).
+  - The new check passes: 1 pool beside the first, 33 to 35 MB private for a small app, and neither the app nor a program it starts has the variable.
+  - Seen to fail: with the scripts setting nothing (15 or 16 pools; 60 to 62 MB on arm64), and with the launcher leaving the variable (the program has it).
+  - The check's memory bound was too wide to catch that; it is 48 MB now, and at most 2 pools. Those bounds are not run yet.
+  - lifetime, launches and start-failures pass. Not judged there: four cases of launches that need rights the runner lacks, and on x86_64 the part of lifetime that needs our compositor.
+  - Now running: the desktop's own programs and the system helper, with t323's bench.
+- 2026-12-23T21:07Z The desktop's own programs and the system helper are measured (hosted runs 51436745040 and 51436753831, four starts each way, the processor's painter). Private memory with nothing set, then with two pools:
+  - The desktop's program: 141 to 97 MB on arm64, 77 to 76 on x86_64. It starts by the image's script, so it has the limit already.
+  - The windows' painter: 37 to 23 MB, and 22 to 21.
+  - The system helper, the larger of the two: 14.3 to 2.3 MB, and no change on x86_64. It did not get the limit, since the launcher takes it out; the system package gives it now, with a test seen to fail without it.
+  - About 70 MB for the desktop on arm64, 2 on x86_64.
+  - The branch has kit/joint-e0 and T663 merged in; the handing on to a second start is gone. Checks of the merge are running at 32a1f7440.
+- 2026-12-23T21:28Z The merged branch is tried at 32a1f7440 (kit/joint-e0 and T663 in it; hosted runs 51438335747 arm64 and 51438353029 x86_64): launcher-pools passes with the tighter bounds (1 pool, 33 to 36 MB against 48), launches 192 with both of the odd names' checks for a kept app, lifetime 56, start-failures 29. Nothing failed.
+  - Not judged there: four cases of launches that need rights the runner lacks, and lifetime with our compositor.
+  - Files itself, opened on a folder whose name is not text, is not tried yet: my script gave it a home it does not take. Running again.
+- 2026-12-23T22:05Z Files itself opens a folder whose name is not text, and shows what is in it, as it does for a plain name (hosted run 51447806939, x86_64, at 32a1f7440). Its first start with the folder on the command line; while it runs was not tried with Files, only with the test's own kept app.

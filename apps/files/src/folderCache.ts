@@ -1,11 +1,11 @@
 import { constants, fstat, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { promisify, types } from "node:util";
 import type { FilePath } from "@rouge-kit/apps";
 import {
   identifyEntries, moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type DirectoryIdentities, type FileFacts,
-  type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
+  type linkedFolders, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
 } from "@rouge-kit/fs";
 import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
@@ -194,6 +194,46 @@ export class FolderCache {
     }
     if (!await current()) return;
     return { listed, result };
+  }
+
+  async linkedFolders(
+    path: string, snapshot: FolderSnapshot, keys: readonly string[], signal: AbortSignal, lookup: typeof linkedFolders,
+  ) {
+    const folder = this.folders.get(path);
+    const stamp = folder?.stamp;
+    if (!folder || !stamp || !keys.length || keys.length > 256
+      || keys.some(key => folderIndex(snapshot).get(key)?.kind !== "symlink")) return;
+    // An overlapping watch can return the same listing. Neither the
+    // request nor Table will ask again in that case. Wait at most once.
+    let waited = false;
+    const current = async () => {
+      if (!waited && !signal.aborted && folder.isStale && folder.pending) {
+        waited = true;
+        await folder.pending.promise;
+      }
+      return !signal.aborted && this.folders.get(path) === folder
+        && !folder.isStale && folder.snapshot === snapshot && folder.stamp === stamp;
+    };
+    if (!await current()) return;
+    const within = await this.pinFolder("");
+    try {
+      const directory = await this.pinFolder(path);
+      try {
+        if (signal.aborted) return;
+        const answers = await lookup(directory, keys.map(entryBytes), { within, signal });
+        if (answers.length !== keys.length || signal.aborted || await this.currentStamp(path, directory) !== stamp
+          || !await current()) return;
+        return answers.map(answer => {
+          if (answer.kind !== "folder" || answer.path.some(part => part.includes(0))) return;
+          const parts = answer.path.map(part => nameKey(Buffer.from(part)));
+          if (parts.every(isNameKey)) return parts.join("/");
+        });
+      } finally {
+        await directory.close();
+      }
+    } finally {
+      await within.close();
+    }
   }
 
   async observeSelection(state: WindowState, signal: AbortSignal, identify: typeof identifyEntries) {
@@ -713,9 +753,19 @@ export class FolderCache {
     }
   }
 
-  // Ordinary launch requests accept exactly one decoded folder.
-  async prepareRequest(paths: readonly string[], signal: AbortSignal): Promise<string | undefined> {
-    if (paths.length !== 1 || typeof paths[0] !== "string") return;
+  // A confirmed chooser location belongs to this cache's Home. Keep each
+  // Linux component in its original bytes, even when its label is ambiguous.
+  folderBytes(path: string): Buffer {
+    if (!path) return Buffer.from(this.home);
+    const parts = path.split("/");
+    if (!parts.every(isNameKey)) throw new TypeError("Invalid folder key");
+    return Buffer.concat([Buffer.from(this.home), ...parts.flatMap(part => [Buffer.from("/"), entryBytes(part)])]);
+  }
+
+  // A launch names exactly one folder, in text or its original bytes.
+  async prepareRequest(paths: readonly FilePath[], signal: AbortSignal): Promise<string | undefined> {
+    if (!Array.isArray(paths) || paths.length !== 1) return;
+    if (typeof paths[0] !== "string" && !types.isUint8Array(paths[0])) return;
     return this.prepareFolderHint(paths[0], signal);
   }
 

@@ -5,7 +5,8 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:09Z
+updated: 2026-12-23T22:21Z
+blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.
 ---
 
 ## Goal
@@ -41,3 +42,5 @@ It matters for an app of ours that ships a font of its own on macOS. On our desk
   - The Linux build passes, with the parts caret and inline-text at 155 passes, 0 failures (job gh-51425501068).
   - Ready for the coordinator: kit/t653-font-bytes, head 4c47f9f5f. No check guards it: main's macOS job runs on macOS 15, where the fault cannot show.
 - 2026-12-23T20:09Z checked: The second copy is named, with a measurement A font registered from bytes on macOS costs about its own size once, or the reason it cannot is written down
+- 2026-12-23T21:45Z blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.
+- 2026-12-23T22:21Z The fault has a check now (T1080, by the agent of the hosted jobs): on macOS 27.0.1 a font of 23.3 MB counts 1.00 times its size with the repair and 2.00 times without it (run 51451543452). It lands after the repair. Until now nothing guarded it.

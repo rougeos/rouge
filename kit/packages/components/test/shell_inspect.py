@@ -30,7 +30,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import InspectError, RUN, find, surface_picture  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from shell import log_tail, near, output_size, shell, shown_surface, window  # noqa: E402
 
 SURFACE = "inspect-bar"

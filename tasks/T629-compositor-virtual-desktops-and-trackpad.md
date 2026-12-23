@@ -5,7 +5,9 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:38Z
+updated: 2026-12-23T22:17Z
+waiting: the owner
+preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
 ---
 
 ## Goal
@@ -20,6 +22,17 @@ What it means for the compositor, as the coordinator reads it:
 What exists to build on: the touchpad is read by our own library (D222), whose sixth stage is gestures; today it reaches scrolling, tapping and the glide. The motion standard (D229) gives the springs a gesture would end on.
 
 What is the owner's to say when it starts: how the desktops are laid out and shown (a row as on macOS, something else), which gestures do what, and what the menu bar and the launcher show of them. Behavior follows the classic macOS guidelines where they speak (D63).
+
+## Thread
+
+- 2026-12-23T22:17Z agent, iteration 1: Several desktops in a row, and the swipe from one to the next, in two looks behind the switch at the top.
+  - Swipe sideways with two fingers over the screen: where you lift decides. Two fingers stand in for three here, as the canvas gets no three-finger swipe.
+  - The arrow keys and the dots in the bar go to a desktop as well. The sliders under the screen set the gap and the distance. The second entry shows both looks held between two desktops.
+  - Only a script has made these strokes so far: yours are the first real fingers. The first swipe after opening may catch once.
+  - your turn: Does the wallpaper move with its desktop (A) or stand still (B)? (my pick: A)
+  - How wide is the gap between two desktops? (my pick: 24 points, as it opens)
+  - Small dots in the bar for the desktops? (my pick: yes, only when there is more than one)
+  - How far do the fingers go for one desktop? (my pick: 400 points, as it opens)
 
 ## Done when
 
@@ -42,3 +55,68 @@ What is the owner's to say when it starts: how the desktops are laid out and sho
   - Seven steps, five questions for the owner with a pick each, and a canvas prototype proposed before step 2.
   - Not reached: three user threads cited for macOS were read only as a search's summary, and the page says so.
 - 2026-12-23T20:38Z started: The canvas prototype is begun on kit/t629-desktops: a drawn screen with three desktops, moved by the two-finger swipe made for T973. It is there to judge by hand: the wallpaper moving with its desktop or standing still, the gap, how far the fingers go, the dots in the bar. A hosted trial draws it and makes the strokes now. It is not posted to anyone until the coordinator says so.
+- 2026-12-23T21:11Z The canvas prototype is drawn and answers strokes, on kit/t629-desktops (2da21b9e3). The owner has not been asked anything, and no preview is set.
+  - One entry to try with two fingers: three desktops in a row, the wallpaper behind a switch (moves with its desktop, or stands still), sliders for the gap and for the distance of one desktop, the dots in the bar on or off. Past the third there is an empty desktop, which goes when it is left. The second entry is the row held between two desktops, both ways.
+  - Tried by a script on Linux arm64 (hosted trial gh-51437936443), in a window alone and in the focused canvas: a far stroke and a quick short one go one desktop on, a short slow one goes back, the row gives a little past both ends, fingers that come down while it settles stop it there, three quick keys go three desktops, a press on a dot goes to it.
+  - Not known yet:
+  - How smooth it is: the runner draws without a graphics card, and showed 9 to 13 frames in half a second.
+  - macOS, where it would be opened, and real fingers.
+  - Strokes with the wallpaper standing still: only its held picture was drawn.
+- 2026-12-23T21:16Z The coordinator has looked at the pictures and wants three changes before anything is posted. All three are on kit/t629-desktops (123ea8890):
+  - The row gives less past its ends: never a tenth of the screen's width, and stiff from the first point. It was an eighth, reached early.
+  - The second entry shows both ways of the wallpaper whole in one picture.
+  - A line under the entry says that the bar names the app you come from until the lift, as that is a choice.
+  - One macOS trial is allowed and runs now (kit/t629-mac-trial, never to land). It makes the strokes with the wallpaper both ways, measures the give and counts the frames after the lift.
+  - The design page still says an eighth. It gets the values when the owner has judged them.
+- 2026-12-23T21:25Z The macOS trial passed on what it checks (run 51440032188): strokes both ways, quick ones, the empty desktop, both wallpapers. No error in the log, and the focused canvas opens.
+  - The give past the end is 69 pt on a screen 900 pt wide, under the tenth that was asked for.
+  - The motion after the lift is not good enough to show yet. It moved in steps 53 ms apart.
+  - The cause is most likely in the prototype: it waited to hear that a frame was shown, for 50 ms at most. A virtual machine's display never says it.
+  - What a real Mac's display would have given is not known.
+  - The trial counted the prototype's own steps, not the frames on the screen.
+  - The same wait was in the Linux trial, so its 9 to 13 frames in half a second do not only say how slow drawing without a graphics card is.
+  - Changed (5686aa0cd): the motion goes by the clock, a step every 4 ms. A Linux trial that counts the drawn frames runs now.
+- 2026-12-23T21:34Z The Linux trial of the changed motion is read (gh-51441812520). All 26 cases are as wanted, but the frames are not even.
+  - On a 60 Hz display the entry's own window drew a frame every 37 to 39 ms, and the canvas one every 50 to 51 ms.
+  - That is about as many as before the change, so on Linux the old wait was not what held them.
+  - The gap grows with the window's area, which points at painting without a graphics card. That is not proven yet.
+  - The second macOS trial is allowed only if Linux is even, so it is not started.
+  - A second Linux run (gh-51443324908) now measures each frame's own work, the compositor's drawing, the steps of the motion, and the same motion on a small screen.
+- 2026-12-23T21:39Z What holds the frames on Linux is found (gh-51443324908): painting without a graphics card, not the prototype's motion.
+  - Full window, 1000x860: a frame every 32 to 33 ms, and each frame's own work is 32 to 33 ms. Of that, 31 to 32 ms is the painting.
+  - The same scene and the same motion at three tenths of the size: a frame every 16.7 ms, which is every refresh of the 60 Hz display. Each frame's own work is 5 to 6 ms. 3 of 247 gaps were longer than a refresh.
+  - The motion gives the row its place 132 to 147 times in 0.65 s in both, and that takes 53 to 79 ms of the app's own time.
+  - The compositor's drawing takes under 1 ms.
+  - Not known: how even it is with a graphics card, at the full size. No hosted Linux runner can say that. The second macOS trial could, and it waits for the coordinator's word, as Linux was not even at the full size.
+- 2026-12-23T21:44Z The coordinator allowed the second macOS trial, and it is started (kit/t629-mac-trial at f771b1b3d, never to land). It counts the frames drawn after each lift, with the display's rate and each frame's own work.
+- 2026-12-23T21:50Z The second macOS trial (run 51445263732) stopped after its first stroke, by a mistake in the trial's own script: two functions had one name. It was not the prototype. So there is one lift measured, and no pictures from this run.
+  - What the one lift shows, on a 60 Hz display with a virtual graphics card:
+  - Once frames came, they came evenly: 26 frames, one every 16.9 ms, the longest gap 20.3 ms. Each frame's own work was about 2 ms.
+  - But no frame was drawn for 266 ms, from 186 ms before the lift to 80 ms after it. The app was ready, and the window system gave it nothing to draw into in time.
+  - The same happened once at the app's start. This was the app's first stroke, so it is not known whether later strokes have such a hole.
+  - The script is mended and was run to its end against the recorded file, with a stand-in for the app. A third run needs the coordinator's word.
+- 2026-12-23T21:56Z The coordinator allowed one more macOS run, with the mended script (892959e10), and it is started. What decides is the count of holes from the last frame before each lift, over all 13 lifts in both looks.
+  - If the hole is in every stroke, its cause is looked for first, beginning with a plain test app given the same strokes.
+- 2026-12-23T22:05Z The third macOS trial passed whole (run 51447570077, 892959e10): 13 strokes in both looks, no error, the focused canvas opens. The three pictures were looked at and are right.
+  - The frames after the lift, on a 60 Hz display with a virtual graphics card:
+  - 332 frames drawn of about 345 due, over 13 lifts. The usual gap is 16 to 18 ms, one refresh. Each frame's own work is about 2 ms.
+  - 17 gaps were longer than 25 ms. Sixteen of them were 25 to 49 ms, which is mostly one refresh missed.
+  - One was 136 ms, from 0.30 s after a lift, when the row had only a few points left to go.
+  - The long freeze is not in every stroke. It is in the first stroke after the app starts, while the fingers move: 192 ms in this run, 244 ms in the run before.
+  - In both runs the frame before it was slow to paint (24 and 31 ms), and then the window system gave nothing to draw into for a while. So it looks like something made on first use. That is not proven.
+  - Not known: a real Mac's figures, and whether the single missed refreshes are the prototype's or the virtual machine's.
+  - The trial's own column 'longest hole' also counts the time the fingers rest before the lift, so it is not to be read alone. The figures above count only what was waiting to be drawn.
+- 2026-12-23T22:11Z The third macOS trial is read and the pictures are looked at: both looks are drawn right. The prototype goes to the owner with the questions on its look only.
+- 2026-12-23T22:12Z The coordinator allowed posting the prototype, on the condition that its branch opens with main's native module. It does not, so nothing is posted yet.
+  - The prototype itself is TypeScript only. It stands on the swipe event of the back and forward prototype (T973), which is Rust, about 180 lines, and not on main.
+  - Put alone on a branch from main it would have the keys and the dots, but no swipe. Main's scroll areas tell where they are, not when the fingers lift.
+  - The Rust is the same as in T973's branch, and no module with it is built yet. The first of the two previews to be opened compiles it, and the other then takes that module.
+  - The preview's own estimate for that build is now 11 to 12 minutes, the waiting for other builds included. T973's log says three and a half.
+  - Which way to go is asked of the coordinator.
+- 2026-12-23T22:14Z The coordinator chose a fourth way: the one native build that both prototypes' previews need is made now, while the owner's machine is idle, so that nobody waits for it later. It is running.
+  - The iteration is posted after that, once both previews are shown to find the module without a build.
+- 2026-12-23T22:17Z preview: canvas kit/t629-desktops: Several desktops: to try; Several desktops: held between two
+- 2026-12-23T22:17Z The first iteration is posted with the four questions on the look: the wallpaper, the gap, the dots and the distance. The next step is the owner's.
+  - The native build is made: 162 seconds, on this branch at 5686aa0cd. This preview and T973's both find that module, and each gives its own estimate as 5 seconds. Neither was opened to see it.
+  - The thread says that two fingers stand in for three here, and that the first swipe after opening may catch once.
+  - No real fingers have tried it yet. The five questions of the design stay held.
