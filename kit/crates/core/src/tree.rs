@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
-use crate::props::{Props, WindowName};
+use crate::props::{Props, WindowProps};
 use crate::protocol::{Kind, Op};
 use crate::template::{ListData, TNode};
 use crate::unread::{Unread, without_unread};
@@ -594,20 +594,25 @@ impl Tree {
 
     /// What is drawn for `root`, in order: its own node, and with the first root's what is at the
     /// top in no root. For [`ROOT`], the one window of an app that has no node for it: all of the
-    /// top.
+    /// top. For [`crate::NOWHERE`]: nothing.
     pub fn drawn_in(&self, root: NodeId) -> impl Iterator<Item = NodeId> {
         let holds_loose = root == self.root_of_loose();
         self.root.iter().copied().filter(move |id| root == ROOT || *id == root || (holds_loose && self.nodes.get(id).is_some_and(|n| !n.kind.is_root())))
     }
 
-    /// What the window that `root` is of is called: nothing said in an app whose window has no node.
-    pub fn window_name(&self, root: NodeId) -> Option<&WindowName> {
+    /// What the app says of the window that `root` is of: nothing in an app whose window has no node.
+    pub fn window_props(&self, root: NodeId) -> Option<&WindowProps> {
         self.nodes.get(&root).and_then(|n| n.props.window.as_ref())
     }
 
-    /// Whether there is something to draw: the node of a window, or of a surface, is nothing alone.
-    pub fn has_content(&self) -> bool {
-        self.root.iter().filter_map(|id| self.nodes.get(id)).any(|n| !n.kind.is_root() || !n.children.is_empty())
+    /// The windows at the top of the tree, in order, each with its `id`.
+    pub fn windows(&self) -> impl Iterator<Item = (NodeId, Option<&str>)> {
+        self.roots().filter(|(_, n)| n.kind == Kind::Window).map(|(at, n)| (at, n.props.window.as_ref().and_then(|w| w.id.as_deref())))
+    }
+
+    /// Whether `root` has something to draw: the node of a window, or of a surface, is nothing alone.
+    pub fn has_content(&self, root: NodeId) -> bool {
+        self.drawn_in(root).filter_map(|id| self.nodes.get(&id)).any(|n| !n.kind.is_root() || !n.children.is_empty())
     }
 
     /// The shell surfaces at the top of the tree, in order, with their place on the display

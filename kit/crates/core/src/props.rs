@@ -283,15 +283,50 @@ pub enum Reveal {
     Rest,
 }
 
-/// What a window of the app is called (the `window` prop of a `window` node).
-#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+/// What the app says of one of its windows (the `window` prop of a `window` node).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
-pub struct WindowName {
+pub struct WindowProps {
     /// The app's own name for it, the same after a restart. None in an app with one window.
     pub id: Option<String>,
     /// What a person reads and hears it called: where the desktop lists windows, in the platform's
     /// title bar, by a screen reader. None: the app's name.
     pub title: Option<String>,
+    /// It shows its loading state (`isLoading`): its first present waits a little more for its
+    /// content while it does (docs/proposals/first-content.md).
+    pub loading: bool,
+    /// The person may close it.
+    pub closable: bool,
+    /// The person may minimize it.
+    pub minimizable: bool,
+    /// The size it is first shown at (`initialSize`), its width and height in points; over
+    /// `content_size`. What counts is what it says when it is shown.
+    pub first_size: Option<(f32, f32)>,
+    /// The size its content has, for its first size (`initialContentSize`;
+    /// docs/proposals/window-content-size.md).
+    pub content_size: Option<crate::backend::ContentSize>,
+    /// The smallest it may be made (`minSize`), in points. None: the one the app declares
+    /// ([`crate::backend::window_min_size`]).
+    pub min_size: Option<(f32, f32)>,
+    /// The interface runs in development: a `content_size` that comes too late to be used, or one
+    /// used while the window's layout was still changing, is said in the app's log.
+    pub tells_late_size: bool,
+}
+
+impl Default for WindowProps {
+    fn default() -> WindowProps {
+        WindowProps {
+            id: None,
+            title: None,
+            loading: false,
+            closable: true,
+            minimizable: true,
+            first_size: None,
+            content_size: None,
+            min_size: None,
+            tells_late_size: false,
+        }
+    }
 }
 
 /// How a trackpad gesture moves a scroll area that scrolls both ways.
@@ -456,8 +491,8 @@ pub struct Props {
     pub shape: Option<String>,
     /// A shell surface's place on the display ([`crate::shell::ShellSurface`]).
     pub shell: Option<crate::shell::ShellSurface>,
-    /// What a `window` node says of its window ([`WindowName`]).
-    pub window: Option<WindowName>,
+    /// What a `window` node says of its window ([`WindowProps`]).
+    pub window: Option<WindowProps>,
     /// An image element's picture: where from, how it fits, where it sits ([`crate::image`]).
     pub image: Option<crate::image::Image>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;

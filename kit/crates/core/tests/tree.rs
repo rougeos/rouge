@@ -366,6 +366,7 @@ fn what_is_at_the_top_in_no_root_is_drawn_with_the_first() {
     assert_eq!(roots(&t), vec![3, 5]);
     assert_eq!(drawn(&t, 3), vec![1, 3, 2]);
     assert_eq!(drawn(&t, 5), vec![5]);
+    assert!(drawn(&t, kit_core::NOWHERE).is_empty());
     assert_eq!([1, 3, 4, 5].map(|id| t.root_of(id)), [Some(3), Some(3), Some(3), Some(5)]);
     // A surface is a root as a window is.
     apply(&mut t, r#"[["c",6,"shell_surface",{"shell":{"name":"bar","level":"aboveWindows"}}],["a",0,6,0],["d",0,1],["d",0,2]]"#);
@@ -384,11 +385,11 @@ fn what_is_at_the_top_in_no_root_is_drawn_with_the_first() {
 fn a_window_says_what_it_is_called() {
     let mut t = Tree::default();
     apply(&mut t, r#"[["c",1,"window",{"window":{"id":"browser","title":"Documents"}}],["a",0,1,0],["c",2,"window",{}],["a",0,2,0]]"#);
-    let title = |t: &Tree| t.window_name(1).and_then(|n| n.title.clone());
-    assert_eq!(t.window_name(1).and_then(|n| n.id.as_deref()), Some("browser"));
+    let title = |t: &Tree| t.window_props(1).and_then(|n| n.title.clone());
+    assert_eq!(t.window_props(1).and_then(|n| n.id.as_deref()), Some("browser"));
     assert_eq!(title(&t).as_deref(), Some("Documents"));
     // Nothing said, and a window with no node: the app's own name.
-    assert!(t.window_name(2).is_none() && t.window_name(kit_core::ROOT).is_none());
+    assert!(t.window_props(2).is_none() && t.window_props(kit_core::ROOT).is_none());
     // A title that changes is a change of that window only.
     t.take_touched();
     apply(&mut t, r#"[["u",1,{"window":{"id":"browser","title":"Pictures"}}]]"#);
@@ -397,16 +398,41 @@ fn a_window_says_what_it_is_called() {
 }
 
 #[test]
+fn a_window_says_how_it_opens_and_what_a_person_may_do_with_it() {
+    let mut t = Tree::default();
+    apply(
+        &mut t,
+        r#"[["c",1,"window",{"window":{"loading":true,"closable":false,"minimizable":false,"first_size":[640,480],
+            "content_size":{"width":300,"height":200,"is_proportional":true},"min_size":[200,100]}}],["a",0,1,0],
+            ["c",2,"window",{"window":{"title":"Documents","content_size":{"width":300,"height":200},"min_size":null}}],["a",0,2,0]]"#,
+    );
+    let first = t.window_props(1).unwrap();
+    assert!(first.loading && !first.closable && !first.minimizable);
+    assert_eq!((first.first_size, first.min_size), (Some((640.0, 480.0)), Some((200.0, 100.0))));
+    assert_eq!(first.content_size.map(|c| (c.width, c.height, c.is_proportional)), Some((300.0, 200.0, true)));
+    // Left out: the person may close and minimize it, and it has no size of its own.
+    let second = t.window_props(2).unwrap();
+    assert!(!second.loading && second.closable && second.minimizable);
+    assert_eq!((second.first_size, second.min_size, second.content_size.map(|c| c.is_proportional)), (None, None, Some(false)));
+    assert_eq!(second.title.as_deref(), Some("Documents"));
+    assert!(t.take_warnings().is_empty());
+}
+
+#[test]
 fn a_window_alone_is_no_content() {
     let mut t = Tree::default();
-    assert!(!t.has_content());
+    assert!(!t.has_content(kit_core::ROOT));
     apply(&mut t, r#"[["c",1,"window",{}],["a",0,1,0]]"#);
-    assert!(!t.has_content());
+    assert!(!t.has_content(1));
     apply(&mut t, r#"[["c",2,"text",{"text":"a"}],["a",1,2,0]]"#);
-    assert!(t.has_content());
+    assert!(t.has_content(1));
+    // Of another window it says nothing.
+    apply(&mut t, r#"[["c",4,"window",{"window":{"id":"second"}}],["a",0,4,0]]"#);
+    assert!(t.has_content(1) && !t.has_content(4) && !t.has_content(kit_core::NOWHERE));
+    assert_eq!(t.windows().collect::<Vec<_>>(), vec![(1, None), (4, Some("second"))]);
     // An app whose window has no node.
-    apply(&mut t, r#"[["d",0,1],["c",3,"view",{}],["a",0,3,0]]"#);
-    assert!(t.has_content());
+    apply(&mut t, r#"[["d",0,1],["d",0,4],["c",3,"view",{}],["a",0,3,0]]"#);
+    assert!(t.has_content(kit_core::ROOT) && t.windows().next().is_none());
 }
 
 #[test]
