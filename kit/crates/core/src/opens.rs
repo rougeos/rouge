@@ -711,10 +711,20 @@ fn stalled(late: Late, at: &Mutex<Option<String>>) -> Refusal {
     }
 }
 
-/// What a path of an open on the bus is read by: [`path_kind`], or in the behaviour checks' build
-/// (the `test-hooks` feature), with KIT_TEST_SLOW_STAT_MS, the same after that many milliseconds
-/// for a path whose last part begins with `kit-slow`: a slow disk the checks can make; and a path
-/// whose last part begins with `kit-panic` makes the judging's thread panic.
+/// In the behaviour checks' build (the `test-hooks` feature), with KIT_TEST_SLOW_STAT_MS: a slow disk
+/// that the checks can make, of files and of programs. It waits that many milliseconds for a path whose last
+/// part begins with `kit-slow`.
+#[cfg(feature = "test-hooks")]
+pub(crate) fn wait_as_a_slow_disk(path: &Path) {
+    if path.file_name().is_some_and(|name| name.as_encoded_bytes().starts_with(b"kit-slow")) {
+        let ms = std::env::var("KIT_TEST_SLOW_STAT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+        std::thread::sleep(Duration::from_millis(ms));
+    }
+}
+
+/// What a path of an open on the bus is read by: [`path_kind`], or in the behaviour checks' build, with
+/// KIT_TEST_SLOW_STAT_MS, the same from a slow disk ([`wait_as_a_slow_disk`]); and a path whose last
+/// part begins with `kit-panic` makes the judging's thread panic.
 fn kind_of() -> fn(&str) -> std::io::Result<PathKind> {
     #[cfg(feature = "test-hooks")]
     if std::env::var_os("KIT_TEST_SLOW_STAT_MS").is_some() {
@@ -722,10 +732,7 @@ fn kind_of() -> fn(&str) -> std::io::Result<PathKind> {
             if name_of(path.trim_end_matches('/')).starts_with("kit-panic") {
                 panic!("a panic the checks asked for (a path named kit-panic)");
             }
-            if name_of(path.trim_end_matches('/')).starts_with("kit-slow") {
-                let ms = std::env::var("KIT_TEST_SLOW_STAT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-                std::thread::sleep(Duration::from_millis(ms));
-            }
+            wait_as_a_slow_disk(Path::new(path));
             path_kind(path)
         };
     }
