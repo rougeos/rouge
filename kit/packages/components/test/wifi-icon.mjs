@@ -3,8 +3,8 @@
 //   node test/wifi-icon.mjs <snapshot folder> [scale]
 //
 // Read at one point in the middle of each part (the wedge and the two bands, on the drawing's 24
-// unit grid), in every icon of the entry: on the menu bar's black and on a window's chrome at 16,
-// 20 and 32 pt, and in the list's rows, at rest and selected in the accent, light and dark:
+// unit grid), in every icon of the entry: on the menu bar's black, on a window's chrome and on a
+// selected row's accent at 16, 20 and 32 pt, and in a list's rows, light and dark:
 //   - a part that is lit has the icon's full ink, that of the same part of the full icon beside it,
 //     and it is drawn at all, though nothing asks for a filled icon (its outline is empty);
 //   - a part that is not lit is 30% of the way from the ground to that ink;
@@ -56,7 +56,7 @@ function hold(name, size, centers, grounds) {
 
 const NAMES = [...Object.keys(LIT), "wifi-off"];
 for (const mode of ["light", "dark"]) {
-  for (const ground of ["bar", "window"]) for (const size of [16, 20, 32]) {
+  for (const ground of ["bar", "window", "selected"]) for (const size of [16, 20, 32]) {
     const nodes = NAMES.map((n) => byId.get(`wi-${mode}-${ground}-${size}-${n}`));
     if (nodes.some((n) => !n)) { check(`wifi-icon.levels.${mode}.${ground}.${size}`, false, "an icon is missing from the tree"); continue; }
     const centers = Object.fromEntries(nodes.map((n, k) => [NAMES[k], [n.bounds[0] - ox + n.bounds[2] / 2, n.bounds[1] - oy + n.bounds[3] / 2]]));
@@ -69,14 +69,12 @@ for (const mode of ["light", "dark"]) {
   }
   // The list's rows: the icon is not in the tree; it is 16 pt, in the middle of a cell of 22 after
   // the row's 6 of padding (list.tsx).
-  for (const state of ["rest", "selected"]) {
-    const rows = NAMES.map((n) => byId.get(`wi-${mode}-${state}-${n}`));
-    if (rows.some((n) => !n)) { check(`wifi-icon.levels.${mode}.list-${state}`, false, "a row is missing from the tree"); continue; }
-    const boxes = rows.map((n) => [n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]]);
-    const centers = Object.fromEntries(NAMES.map((n, k) => [n, [boxes[k][0] + 17, boxes[k][1] + boxes[k][3] / 2]]));
-    const grounds = Object.fromEntries(NAMES.map((n, k) => [n, dominant(pic, [boxes[k][0] + 7, boxes[k][1] + 3, boxes[k][2] - 14, boxes[k][3] - 6])]));
-    hold(`${mode}.list-${state}`, 16, centers, grounds);
-  }
+  const rows = NAMES.map((n) => byId.get(`wi-${mode}-list-${n}`));
+  if (rows.some((n) => !n)) { check(`wifi-icon.levels.${mode}.list`, false, "a row is missing from the tree"); continue; }
+  const boxes = rows.map((n) => [n.bounds[0] - ox, n.bounds[1] - oy, n.bounds[2], n.bounds[3]]);
+  const centers = Object.fromEntries(NAMES.map((n, k) => [n, [boxes[k][0] + 17, boxes[k][1] + boxes[k][3] / 2]]));
+  const grounds = Object.fromEntries(NAMES.map((n, k) => [n, dominant(pic, [boxes[k][0] + 7, boxes[k][1] + 3, boxes[k][2] - 14, boxes[k][3] - 6])]));
+  hold(`${mode}.list`, 16, centers, grounds);
 }
 // Not process.exit() (toolbar-size.mjs says why).
 process.exitCode = failed;

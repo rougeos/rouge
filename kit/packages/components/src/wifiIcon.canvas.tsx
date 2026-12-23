@@ -1,7 +1,7 @@
 // The Wi-Fi icon (T676): our own drawing, from the menu bar's round with the owner (T430), its
 // three weaker levels and its off form (kit/design/icons/solid/wifi.mjs), at 16, 20 and 32 pt, in
-// light and dark, on the menu bar's black and on a window's chrome; then in a list, at rest and
-// selected in the accent. The owner, 2026-12-23, of the five with the bars that are not lit at 30%:
+// light and dark, on the menu bar's black, on a window's chrome and on a selected row's accent; then
+// in a list of networks. The owner, 2026-12-23, of the five with the bars that are not lit at 30%:
 // "Yes. Good. Ship it."
 //
 // Nothing here asks for a filled icon: a drawing that is only filled is drawn so by itself, and its
@@ -21,7 +21,7 @@ import { Row } from "./row.tsx";
 //
 
 type Appearance = "light" | "dark";
-type GroundName = "bar" | "window";
+type GroundName = "bar" | "window" | "selected";
 
 interface Level {
   readonly icon: IconData;
@@ -42,8 +42,14 @@ const LEVELS: readonly Level[] = [
 
 const SIZES: readonly number[] = [16, 20, 32];
 
-const ROWS: readonly ListItem[] = LEVELS.map(level => ({ id: level.icon.name, title: level.caption, icon: level.icon }));
-const ALL: readonly string[] = ROWS.map(row => row.id);
+/** Made up: no real network. */
+const NETWORKS: readonly ListItem[] = [
+  { id: wifi.name, title: "Home", icon: wifi },
+  { id: wifiHigh.name, title: "Studio 5G", icon: wifiHigh },
+  { id: wifiLow.name, title: "Corner Cafe", icon: wifiLow },
+  { id: wifiZero.name, title: "Neighbors", icon: wifiZero },
+  { id: wifiOff.name, title: "No Network", icon: wifiOff },
+];
 
 //
 // Props.
@@ -98,6 +104,10 @@ const Ground = tiwi(Column)`
         bg-chrome
         text-primary
       `,
+      selected: `
+        bg-accent
+        text-accent-ink
+      `,
     },
   }}
 `;
@@ -131,8 +141,9 @@ const Label = tiwi.text`
   text-secondary
 `;
 
+// Five rows of 24 and the list's own 3 points at each end.
 const ListBox = tiwi(Column)`
-  h-[120px]
+  h-[126px]
 `;
 
 //
@@ -168,15 +179,10 @@ const AppearanceColumn: FC<AppearanceColumnProps> = props => {
     <Sheet appearance={appearance}>
       <OnGround label="On the menu bar's black: 16, 20 and 32 pt" ground="bar" appearance={appearance} />
       <OnGround label="On a window" ground="window" appearance={appearance} />
+      <OnGround label="On a selected row" ground="selected" appearance={appearance} />
       <Block>
-        <Label>In a list</Label>
-        <ListBox><List label="Signals" items={ROWS} testID={`wi-${appearance}-rest`} /></ListBox>
-      </Block>
-      <Block>
-        <Label>In a list, selected</Label>
-        <ListBox>
-          <List label="Signals" items={ROWS} selectionMode="multiple" look="accent" forceState={["focus"]} defaultSelected={ALL} testID={`wi-${appearance}-selected`} />
-        </ListBox>
+        <Label>In a list of networks</Label>
+        <ListBox><List label="Networks" items={NETWORKS} testID={`wi-${appearance}-list`} /></ListBox>
       </Block>
     </Sheet>
   );
