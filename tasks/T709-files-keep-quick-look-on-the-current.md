@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:06Z
+updated: 2026-12-23T10:09Z
 parent: T650
 ---
 
@@ -25,3 +25,5 @@ Reuse the shared reader in T706. Keep the design in T650 and the panel in Kit T1
 
 - 2026-12-23T10:06Z started
 - 2026-12-23T10:06Z Working from main 7859d9759 with T706’s current openForQuickLook signature and T102 at f2f2b5fe9. The file version comes from the exact FolderEntry object, which T706 refreshes when a named picture changes. Reusing Kit’s cancellation signal and leaving decoding and panel ownership with Kit.
+- 2026-12-23T10:09Z The standalone selection source uses a caller-supplied MIME hint. T524’s queue supplies a thumbnail only for the same path and exact entry. Once retained, the picture survives scrolling. Closing or changing selection aborts a pending open. Kit owns a handle after it has been returned.
+  - Mac checks passed with the actual T706 reader and a controlled native open. The cases include equal labels with different byte keys, a late handoff, scrolling and a replacement under the same name. Checking the combined T706 and T707 branch with Kit T102 and T690 in an isolated copy.

@@ -25,3 +25,5 @@ A late load must never put the previous page under a new title. Never modify an 
 
 - 2026-12-23T10:08Z started: Preparing the nonvisual document loader in its own branch. Checking the current Kit contract and offline workspace inputs before binding generated documents.
 - 2026-12-23T10:09Z Kit supplied a draft picture request and result in #4813. Each page result includes the original dimensions and page count. Keep a file open through cancellation until the outstanding request settles. Use generated input while Kit confirms the interface.
+- 2026-12-23T10:09Z Use the revised draft from Kit. Keep the OpenFile object alive. Pass an explicit list of formats and whether the work is in the background. The first picture can supply the document dimensions if they reach Kit T668 before the window appears.
+- 2026-12-23T10:09Z Kit updated the draft in #4816. Hold an OpenFile, request foreground containment for one page in display pixels and supply the full format list. Use the result for the page count and original size. No separate probe or helper launch.

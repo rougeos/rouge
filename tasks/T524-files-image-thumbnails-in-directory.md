@@ -201,3 +201,4 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T09:52Z Kit T102 at f2f2b5fe9 accepts a queued DecodedImage as the item thumbnail. A generated item held the same image id after scrolling and after queue close. Collection left 24 visible thumbnails plus that one, then just that one after close, then zero when the item was dropped.
   - The caller must retain the selected item’s thumbnail while it is needed. Releasing on row removal would invalidate it. No panel or table was drawn.
 - 2026-12-23T10:09Z Kit proposed a maximum of two picture requests in Preview. Asked whether that also covers Files. If so, test the existing one-slot thumbnail queue with the remaining slot reserved for Quick Look.
+- 2026-12-23T10:09Z Kit clarified in #4816 that Preview and Files have separate budgets. Keep Files’ two background slots across all listings. Quick Look remains independent. Always mark thumbnail work as background.
