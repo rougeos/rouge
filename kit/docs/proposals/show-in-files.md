@@ -47,7 +47,7 @@ therefore leaves an open window as it was, and opens none
 | `refused` | The folder leads out of Home, the caller is in a sandbox, another request is under way, or this Files does not know the request | Nothing | "Files can’t show this item here." |
 | `changed` | The folder or the item is gone, or is another one now | Nothing | "This file is no longer at that location. Refresh Storage to see the latest files." |
 | `unconfirmed`, `noProof` | The file system cannot prove an item, or the folder could not be read | Nothing | "Files didn’t confirm whether it showed this item." |
-| `unconfirmed`, `noAnswer` | Files did not start or answer in time, quit, or no frame was presented | Not known: it may still show it | The same. Settings never asks again by itself |
+| `unconfirmed`, `noAnswer` | Files did not start or answer in time, quit, or the visit was overtaken before its frame was presented | Not known: it may still show it | The same. Settings never asks again by itself |
 
 - The words are proposed by the apps coordinator.
 - No answer, error or log line holds a path, a name or an identity.
@@ -66,7 +66,9 @@ therefore leaves an open window as it was, and opens none
 | Files | Folder and item are the measured ones, compared just before the visit. The selection is on screen |
 
 The match holds for that moment only: the file can be replaced just after. Nothing is opened or changed
-on the strength of it. A new size is no `changed`: a file edited in place stays the same item.
+on the strength of it. Files saves the identity it matched in the same write as the selection. It does not look
+again after the visit: a second look can take a replacement of the same size for the item (T1042). Before it says
+`shown`, it checks that the visit and the listing in that frame are still the ones it matched. A new size is no `changed`: a file edited in place stays the same item.
 
 **To build:** in Kit, the two calls above, one method on the bus and `comeForward`. In Files, the visit (tried in
 T1042). A reply sent later, a start without a window, the check of the caller, the rule for Home and the word
@@ -90,6 +92,7 @@ Each on generated files, with Files not running and with a window open that has 
 2. Two items with the same label, one of them not text: the right one each time.
 3. The item is missing; replaced under the same name and size; a hard link to it in a replaced folder:
    `changed`. Edited in place: `shown`.
+   Replaced between the match and the frame: never `shown` for the replacement, and its identity is not saved.
 4. For each refusal and each `changed`: the window's row in the database, selection, filter, history and place among the
    windows are as before. With Files not running, no window opened.
 5. A folder that is a link out of Home, a caller in a sandbox, and a second request meanwhile: `refused`.
