@@ -7,13 +7,18 @@ here starts a machine.
 Written after the second crash-consistency review (finding 9), which
 reproduced each case below against the harness by mocking the client."""
 
+import importlib.machinery
 import importlib.util
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import unittest
+import unittest.mock
 
 sys.dont_write_bytecode = True
 
@@ -103,6 +108,45 @@ class FirstFrameLines(unittest.TestCase):
         cut = '{"event":"trace-launch","what":"{"event":"trace-launch","what":"claimed","ms":10.6}first-commit","ms":389.9,"hold":"held"}\n'
         self.assertEqual(self.times(cut + self.WHOLE), {"first-commit": 390.1, "first-frame": 495.5})
         self.assertEqual(self.times(cut), {})
+
+
+class MacVmSlots(unittest.TestCase):
+    """mac-vm's holder of a shared slot (T704), with a lock that only runs its command."""
+
+    def setUp(self):
+        loader = importlib.machinery.SourceFileLoader("mac_vm_host", os.path.join(HERE, "../tools/mac-vm"))
+        self.m = importlib.util.module_from_spec(importlib.util.spec_from_loader("mac_vm_host", loader))
+        loader.exec_module(self.m)
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.out = os.path.join(root.name, "test-g7")
+        os.makedirs(self.out)
+        os.makedirs(os.path.join(root.name, "build", "locks"))
+        open(os.path.join(root.name, "build", "locks", "heavy"), "w").close()
+        self.holders, popen = [], subprocess.Popen
+
+        def local(cmd, **kw):
+            # The holder's own command, without the OrbStack machine and the lock.
+            self.holders.append(popen(cmd[cmd.index("sh"):], **kw))
+            return self.holders[-1]
+        for target, name, value in ((self.m, "ROOT", root.name), (self.m, "log", lambda msg: None),
+                                    (self.m.subprocess, "Popen", local)):
+            p = unittest.mock.patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(lambda: [(h.kill(), h.wait()) for h in self.holders])
+
+    def test_a_second_run_right_after_the_first_lets_its_slot_go(self):
+        first = self.m.hold_slot(self.out)
+        self.m.release_slot(first)
+        # What the next run does at once: its folder emptied, a slot taken.
+        shutil.rmtree(self.out)
+        os.makedirs(self.out)
+        second = self.m.hold_slot(self.out)
+        self.assertEqual(self.holders[0].wait(timeout=10), 0)
+        self.assertIsNone(self.holders[1].poll())
+        self.m.release_slot(second)
+        self.assertEqual(self.holders[1].wait(timeout=10), 0)
 
 
 class NoTpmWaits(unittest.TestCase):

@@ -51,6 +51,7 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import zlib
 
@@ -487,7 +488,6 @@ def cmd_test(args):
         die(f"no TPM state in {TPM}: start the VM once after `make` (its first start makes the machine area)")
     sys.path.insert(0, os.path.join(CHECKOUT, "os", "tests"))
     sys.path.insert(0, HERE)
-    import tempfile
     import types
     import integrity
     import vmtest
@@ -545,8 +545,11 @@ def hold_slot(out):
     heavy = os.path.join(ROOT, "build", "locks", "heavy")
     if not os.path.exists(heavy):
         die(f"{heavy} is missing (the shared lock; AGENTS.md)")
-    f = os.path.join(out, "holding-a-slot")
-    open(f, "w").close()
+    # A name of its own for each run: with one name for all, a run started
+    # within the holder's 2 seconds made the file again, and the first run's
+    # holder kept its slot with nothing running (T704).
+    fd, f = tempfile.mkstemp(prefix="holding-a-slot.", dir=out)
+    os.close(fd)
     # Up to 2 hours: past that the lock stops the holder, and the test goes
     # on without the slot (said in the log by the lock's exit).
     held = f + ".held"
