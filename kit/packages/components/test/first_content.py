@@ -19,9 +19,11 @@ painters, for an app that runs without a window and for one that does not:
 - `first-content.no-empty-frame.*`: every window holds its first present until the app's first
   commit: the first frame drawn holds the app's tree, never nothing. FAIL on main on the CPU
   painter, which draws a frame of nothing first (12 starts of 12, T590's measurement).
-- `first-content.first-commit-bound.*`: an app whose first render comes 3 s late (its JavaScript
-  busy): its window is presented at the bound, 1 s from the backend's start (0.9 to 1.5 s here),
-  with nothing in it, and its tree after. FAIL on main, where it is presented at once.
+- `first-content.first-commit-held.*`: an app whose first render comes 3 s late (its JavaScript
+  busy): nothing is presented until its first commit, whose frame is the first presented, and at
+  1 s the journal says the window is still held, naming the app (the default at hold 1's edge, until
+  the owner answers: docs/proposals/first-content.md). FAIL on main, where a frame of nothing is
+  presented at once.
 - `first-content.launch-during-hold.*`, `first-content.quit-during-hold.*`: an Activate sent while
   the window is held (the app's JavaScript busy for its first 1.5 s) is answered before any frame
   is presented and reaches the app once it runs; a quit sent then ends the process with no frame
@@ -48,9 +50,9 @@ PLAIN = {"id": "com.rougeos.test.FirstContentPlain"}
 # The bound the framework holds a window for (docs/proposals/first-content.md), and the room
 # around it that a loaded machine needs.
 BOUND_MS = 150
-# Every window's hold until the app's first commit is bound at 1 s from the window's making
-# (docs/proposals/first-content.md); the room around it for a loaded machine.
-FIRST_COMMIT_BOUND_FROM_MS, FIRST_COMMIT_BOUND_TO_MS = 900, 1500
+# At 1 s from the window's making with no first commit, the journal says the window is still held
+# (docs/proposals/first-content.md).
+STILL_HELD = "its window is still held: no first commit"
 BLOCK_MS = 3000
 HELD_BLOCK_MS = 1500
 BOUND_FROM_MS, BOUND_TO_MS = 100, 400
@@ -188,15 +190,15 @@ def main():
             finally:
                 r.stop()
 
-            # Hold 1's bound: the first render 3 s late.
+            # Hold 1's edge, the default: the first render 3 s late, the window held until it.
             r = Run(work, f"late-{kind}-{painter}", {**kit, "id": kit["id"] + "Late"}, painter, {"FIRST_CONTENT_BLOCK_MS": str(BLOCK_MS)})
             try:
-                wait_for(lambda: r.presented() or r.a.p.poll() is not None, 10, 0.01)
                 wait_for(lambda: any(k["held"] != "none" for k in r.keys()) or r.a.p.poll() is not None, BLOCK_MS / 1000 + 10, 0.02)
+                time.sleep(0.3)
                 shown, k = r.presented(), r.keys()
-                check(f"first-content.first-commit-bound.{name}", bool(shown) and FIRST_COMMIT_BOUND_FROM_MS <= shown[0] <= FIRST_COMMIT_BOUND_TO_MS
-                      and bool(k) and k[0]["held"] == "none" and any(f["held"] != "none" for f in k),
-                      {"first_presented_ms": round(shown[0]) if shown else None, "frames": k[:3]})
+                said = [l for l in open(r.a.err_path, errors="replace") if STILL_HELD in l]
+                check(f"first-content.first-commit-held.{name}", bool(shown) and bool(k) and k[0]["held"] != "none" and len(said) == 1 and kit["id"] + "Late" in said[0],
+                      {"first_presented_ms": round(shown[0]) if shown else None, "frames": k[:3], "journal": [l.strip()[-160:] for l in said[:2]]})
             finally:
                 r.stop()
 

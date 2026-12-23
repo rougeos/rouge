@@ -123,11 +123,29 @@ They are kept apart in code and in checks:
 2. **A window with `isLoading` holds further**: until `isLoading` is false, or until 150 ms from
    the window's first commit, counted once. A later `true` never hides a shown window.
 
-Hold 1 has its own bound, for an app whose first commit never comes (a start that hangs in its
-JavaScript). The person must still see that something opened, and be able to close it.
+   By the owner's rule, what shows at 150 ms is the app's loading state: UI painted, not blank. An
+   app whose loading state is itself an empty window breaks the rule. A line for the review
+   checklist is proposed: "A window's loading state (`isLoading`) draws the window's frame and
+   what is known (a title, a sidebar, a placeholder), never an empty window."
 
-**The bound for hold 1: 1 s from the window's creation.** At the bound the window is shown with
-what it has: nothing, as today's first frame.
+**The owner's rule** (2026-12-22, word for word): "One thing for the compositor and our own app
+framework: I never want to have a window open blank. We need to have UI painted from the first
+frame. Of course, for 3rd party apps that slightly out of our control. Though Electron on Mac can
+decide to keep a window hidden until the content is ready. I hope the same thing will be possible
+for Electron apps on rouge." (A window of another toolkit is T620, not this task.)
+
+**What happens at hold 1's edge is the owner's** (put to them by the coordinator on T590: never
+shown until content; a frame the framework draws, with its close button, after 1 s; or empty after
+1 s as the one exception). Until they answer, it is one policy in one place in the backend:
+
+- **Keep holding** (the default) or **show**.
+- At 1 s from the window's making, with no first commit, a line goes to the journal naming the
+  app: "its window is still held: no first commit".
+- The checks are written for the default.
+- The renderer's patch takes no bound as well as a bound: our backend gives none while the policy
+  is to keep holding.
+
+The 1 s figures below are kept for whichever answer has a bound.
 
 - **Measured:** the first commit came about 20 ms after the backend's start in the fixture (the
   first loading frame at 22 ms on the CPU painter).
@@ -136,9 +154,9 @@ what it has: nothing, as today's first frame.
   (`PREPARE_FOR`, `window/state/first_frame.rs:20`).
 - **Not measured:** a cold start of Files on the image.
 
-**What the bound costs (the coordinator's addition).** An app whose JavaScript hangs, or whose
-cold start is slower than 1 s to its first commit, shows nothing for a second. Today it shows an
-empty window at once.
+**What the edge costs (the coordinator's addition).** An app whose JavaScript hangs, or whose cold
+start is slower than 1 s to its first commit, shows nothing for a second (with a bound that shows),
+or nothing until it commits (keep holding). Today it shows an empty window at once.
 
 Before this lands, Files' cold first-commit figure on the image is read against the bound: T465's,
 or one the OS coordinator gives. If a normal cold start can pass 300 ms, the bound is revisited
@@ -291,9 +309,9 @@ sway).
 
 - **Hold 1, no frame of nothing:** `first-content.no-empty-frame.*`. An app with no `isLoading`: the
   first presented frame holds its tree. It failed on main 12 of 12 on the CPU painter.
-- **Hold 1's bound:** `first-content.first-commit-bound.*`. An app whose first render waits 3 s: the
-  window is presented at about 1 s, between 0.9 and 1.5 s from the backend's start, empty, and the
-  app's first commit is presented after it.
+- **Hold 1's edge, the default:** `first-content.first-commit-held.*`. An app whose first render
+  waits 3 s: no frame is presented until its first commit, whose frame is the first presented, and
+  the journal has the line naming the app at about 1 s.
 - **Hold 2:** `first-content.holds.*`, `bound.*`, `stays.*` and `unasked.*`, as they are on the
   branch. `unasked` now asserts that the first presented frame is the loading state, never nothing.
 - **The launches during the hold:** `first-content.launch-during-hold`. A second launch during a 2 s
