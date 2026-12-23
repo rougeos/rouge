@@ -340,6 +340,22 @@ pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, 
     answer(backend().claim(id.as_deref(), kit_core::backend::Start::Own(own), is_single))
 }
 
+/// The thread that loads the app's code, once it has (`true`) or once it has failed to (`false`,
+/// before `exitNow`): the launches the bus handed this start meanwhile are answered (T714).
+#[napi]
+pub fn app_loaded(is_loaded: bool) {
+    backend().app_loaded(is_loaded)
+}
+
+/// Main thread, in the process an app's unit runs as it stops (`kit-react did-not-start`; T714):
+/// answers what the session's bus holds for `id` when the unit's last run was not seen to start.
+/// Throws with the reason when it could not. The caller then ends the process at once with
+/// `exitNow`, and writes nothing before: the name may be held until it ends.
+#[napi]
+pub fn did_not_start(id: String) -> Result<()> {
+    backend().did_not_start(&id).map_err(Error::from_reason)
+}
+
 fn answer(claim: kit_core::backend::Claim) -> Result<String> {
     match claim {
         kit_core::backend::Claim::First => Ok("first".into()),

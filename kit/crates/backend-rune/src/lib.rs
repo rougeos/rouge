@@ -535,6 +535,16 @@ impl Backend for RuneBackend {
         claim
     }
 
+    #[cfg(target_os = "linux")]
+    fn did_not_start(&self, id: &str) -> Result<(), String> {
+        bus::did_not_start(id)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn app_loaded(&self, is_loaded: bool) {
+        bus::app_loaded(is_loaded);
+    }
+
     fn closing_done(&self) {
         closing::done();
     }
