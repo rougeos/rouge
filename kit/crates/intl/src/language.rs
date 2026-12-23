@@ -47,7 +47,7 @@ impl Rules {
     /// three digits after the point.
     pub fn number(&self, n: f64, is_whole: bool) -> String {
         match rounded(n, if is_whole { 0 } else { FRACTION_DIGITS }) {
-            Some(n) => self.decimal.format_to_string(&n),
+            Some(n) => self.decimal.format(&n).to_string(),
             None if n.is_nan() => "NaN".to_owned(),
             None if n < 0.0 => "-∞".to_owned(),
             None => "∞".to_owned(),
