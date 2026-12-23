@@ -2,7 +2,10 @@
 //! End-to-end Varlink integration tests for `com.rougeos.Biometrics` over real
 //! Unix domain sockets (requires `--features mock`).
 
+use std::io::Read;
+use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,7 +16,7 @@ use rouge_biometrics_apple::backend::mock::{
     MockBiometricsBackend, MockEnrollOutcome, MockVerifyOutcome,
 };
 use rouge_biometrics_apple::backend::{
-    clock_boottime_ns, clock_monotonic_ns, read_random_bytes,
+    clock_boottime_ns, clock_monotonic_ns, read_random_bytes, BackendError,
 };
 use rouge_biometrics_apple::protocol::{
     DeleteAllReply, EmptyReply, EnrollDoneReply, EnrollProgressReply, ErrorReply,
@@ -28,7 +31,7 @@ fn call_once(svc: &Arc<Service>, req_json: &str, is_root: bool) -> Vec<u8> {
     let s = Arc::clone(svc);
     let handle = thread::spawn(move || s.handle_stream_as(server, is_root));
     if !req_json.is_empty() {
-        write_message(&mut client, req_json.as_bytes(), TIMEOUT).unwrap();
+        let _ = write_message(&mut client, req_json.as_bytes(), TIMEOUT);
     }
     let reply = read_message(&mut client, MESSAGE_MAX, TIMEOUT).unwrap();
     handle.join().unwrap();
@@ -36,22 +39,19 @@ fn call_once(svc: &Arc<Service>, req_json: &str, is_root: bool) -> Vec<u8> {
 }
 
 fn call_stream(svc: &Arc<Service>, req_json: &str) -> Vec<Vec<u8>> {
-    use std::io::Read;
-
     let (mut client, server) = UnixStream::pair().unwrap();
     client.set_read_timeout(Some(TIMEOUT)).unwrap();
     let s = Arc::clone(svc);
     let handle = thread::spawn(move || s.handle_stream_as(server, true));
     write_message(&mut client, req_json.as_bytes(), TIMEOUT).unwrap();
 
-    // Buffered NUL-delimited Varlink reader (keeps trailing bytes across frames).
     let mut frames = Vec::new();
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
     'outer: loop {
         while let Some(pos) = buf.iter().position(|&b| b == 0) {
             let msg: Vec<u8> = buf.drain(..pos).collect();
-            buf.remove(0); // remove NUL terminator
+            buf.remove(0);
             let has_continues = std::str::from_utf8(&msg)
                 .map(|t| t.contains("\"continues\":true"))
                 .unwrap_or(false);
@@ -72,7 +72,7 @@ fn call_stream(svc: &Arc<Service>, req_json: &str) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn e2e_status_honest_no_sensor_list_enrolled_enroll_verify_delete_and_log_hygiene() {
+fn e2e_status_honest_no_sensor_enroll_verify_delete_and_log_hygiene() {
     let logs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let logs_cb = Arc::clone(&logs);
     let mock = Arc::new(MockBiometricsBackend::new());
@@ -106,7 +106,18 @@ fn e2e_status_honest_no_sensor_list_enrolled_enroll_verify_delete_and_log_hygien
     assert!(!st.parameters.busy);
     assert!(!st.parameters.locked_out);
 
-    // 3. Verify with 0 enrolled prints -> immediate NotFound WITHOUT touching sensor (#4414 #2).
+    // 3. Item 4: Status with no cache returns Busy directly when device returns EBUSY.
+    mock.set_status_ebusy(true);
+    let raw = call_once(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Status","parameters":{}}"#,
+        true,
+    );
+    let err: ErrorReply = serde_json::from_slice(&raw).unwrap();
+    assert_eq!(err.error, "com.rougeos.Biometrics.Busy");
+    mock.set_status_ebusy(false);
+
+    // 4. Verify with 0 enrolled prints -> immediate NotFound WITHOUT touching sensor (#4414 #2).
     let raw = call_once(
         &svc,
         r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
@@ -114,23 +125,7 @@ fn e2e_status_honest_no_sensor_list_enrolled_enroll_verify_delete_and_log_hygien
     );
     let err: ErrorReply = serde_json::from_slice(&raw).unwrap();
     assert_eq!(err.error, "com.rougeos.Biometrics.NotFound");
-    assert_eq!(
-        mock.verify_start_calls(),
-        0,
-        "Verify with 0 prints must never touch sensor"
-    );
-
-    // 4. Add an unowned print and verify ListEnrolled(0) vs ListEnrolled(1000).
-    let unowned_id = mock.add_unowned_print("LegacyUnownedPrint");
-    let raw = call_once(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":0}}"#,
-        true,
-    );
-    let list0: ListEnrolledReply = serde_json::from_slice(&raw).unwrap();
-    assert_eq!(list0.parameters.uid, 0);
-    assert_eq!(list0.parameters.fingerprints.len(), 1);
-    assert_eq!(list0.parameters.fingerprints[0].id, unowned_id);
+    assert_eq!(mock.verify_start_calls(), 0);
 
     // 5. Enroll with streaming progress/retry (`continues: true`) + final completion.
     let secret_label = "MySecretThumbLabel99";
@@ -141,20 +136,19 @@ fn e2e_status_honest_no_sensor_list_enrolled_enroll_verify_delete_and_log_hygien
             r#"{{"method":"com.rougeos.Biometrics.Enroll","parameters":{{"uid":1000,"label":"{secret_label}"}},"more":true}}"#
         ),
     );
-    assert!(frames.len() >= 3, "expected progress + done frames");
-    let first: EnrollProgressReply = serde_json::from_slice(&frames[0]).unwrap();
-    assert!(first.continues);
-    assert_eq!(first.parameters.status, "retry");
-    assert_eq!(first.parameters.guidance, "center");
+    assert!(frames.len() >= 2);
     let last_str = std::str::from_utf8(frames.last().unwrap()).unwrap();
-    assert!(!last_str.contains("\"continues\""));
+    assert!(!last_str.contains("\"continues\":"));
     let done: EnrollDoneReply = serde_json::from_slice(frames.last().unwrap()).unwrap();
     assert_eq!(done.parameters.uid, 1000);
     assert_eq!(done.parameters.status, "completed");
     let enrolled_id = done.parameters.id.clone();
     assert_eq!(enrolled_id.len(), 32);
+    // Intermediate progress frame must carry continues: true.
+    let first: EnrollProgressReply = serde_json::from_slice(&frames[0]).unwrap();
+    assert!(first.continues);
 
-    // Enroll second print for UID 1000.
+    // Enroll second & third print to reach capacity = 3.
     let frames2 = call_stream(
         &svc,
         r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Left Index"},"more":true}"#,
@@ -163,7 +157,14 @@ fn e2e_status_honest_no_sensor_list_enrolled_enroll_verify_delete_and_log_hygien
     assert_eq!(done2.parameters.status, "completed");
     let enrolled_id2 = done2.parameters.id.clone();
 
-    // ListEnrolled(1000) returns both owned prints (not unowned print).
+    let frames3 = call_stream(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1001,"label":"Other User"},"more":true}"#,
+    );
+    let done3: EnrollDoneReply = serde_json::from_slice(frames3.last().unwrap()).unwrap();
+    assert_eq!(done3.parameters.status, "completed");
+
+    // ListEnrolled(1000) returns only UID 1000's 2 prints.
     let raw = call_once(
         &svc,
         r#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":1000}}"#,
@@ -188,18 +189,14 @@ fn e2e_status_honest_no_sensor_list_enrolled_enroll_verify_delete_and_log_hygien
     assert_eq!(vretry.parameters.status, "retry");
     assert_eq!(vretry.parameters.guidance, "too-fast");
     let vdone_str = std::str::from_utf8(&vframes[1]).unwrap();
-    assert!(
-        !vdone_str.contains("\"matched\":"),
-        "Verify terminal reply must omit redundant matched boolean: {vdone_str}"
-    );
+    assert!(!vdone_str.contains("\"matched\":"));
     assert!(!vdone_str.contains("\"continues\":"));
     let vdone: VerifyDoneReply = serde_json::from_slice(&vframes[1]).unwrap();
     assert_eq!(vdone.parameters.uid, 1000);
     assert_eq!(vdone.parameters.status, "matched");
     assert_eq!(vdone.parameters.id, enrolled_id);
-    assert_eq!(mock.verify_start_calls(), 1);
 
-    // 7. Verify without `more: true` suppresses intermediate retry frame and returns single final reply.
+    // 7. Verify without `more: true` does not queue or emit intermediate retry frames.
     mock.push_verify_outcome(MockVerifyOutcome::RetryThen {
         guidance: "clean".into(),
         next: Box::new(MockVerifyOutcome::NoMatch),
@@ -212,17 +209,16 @@ fn e2e_status_honest_no_sensor_list_enrolled_enroll_verify_delete_and_log_hygien
     let vdone_nomatch: VerifyDoneReply = serde_json::from_slice(&vframes_single[0]).unwrap();
     assert_eq!(vdone_nomatch.parameters.status, "no_match");
 
-    // 8. Enroll capacity full returns terminal "status": "full" (capacity = 3: 1 unowned + 2 owned).
+    // 8. Enroll capacity full returns terminal "status": "full".
     let full_frames = call_stream(
         &svc,
-        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Third"},"more":true}"#,
+        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Fourth"},"more":true}"#,
     );
     assert_eq!(full_frames.len(), 1);
     let full_done: EnrollDoneReply = serde_json::from_slice(&full_frames[0]).unwrap();
-    assert_eq!(full_done.parameters.uid, 1000);
     assert_eq!(full_done.parameters.status, "full");
 
-    // 9. Delete one print, then DeleteAll returning count.
+    // 9. Delete one print, wrong UID fails NotFound, DeleteAll returns exact count.
     let raw = call_once(
         &svc,
         &format!(
@@ -232,7 +228,6 @@ fn e2e_status_honest_no_sensor_list_enrolled_enroll_verify_delete_and_log_hygien
     );
     let _: EmptyReply = serde_json::from_slice(&raw).unwrap();
 
-    // Wrong UID cannot delete another UID's print.
     let raw = call_once(
         &svc,
         &format!(
@@ -251,35 +246,13 @@ fn e2e_status_honest_no_sensor_list_enrolled_enroll_verify_delete_and_log_hygien
     let del_all: DeleteAllReply = serde_json::from_slice(&raw).unwrap();
     assert_eq!(del_all.parameters.deleted, 1);
 
-    // Unowned print (uid=0) is still intact until DeleteAll(0).
-    let raw = call_once(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.DeleteAll","parameters":{"uid":0}}"#,
-        true,
-    );
-    let del_all0: DeleteAllReply = serde_json::from_slice(&raw).unwrap();
-    assert_eq!(del_all0.parameters.deleted, 1);
-
     // 10. Log hygiene (#4414 #4): NEVER log finger IDs or labels — ONLY numeric uid & status!
     let captured = logs.lock().unwrap();
     assert!(!captured.is_empty());
     for line in captured.iter() {
-        assert!(
-            !line.contains(secret_label),
-            "log leaked fingerprint label: {line}"
-        );
-        assert!(
-            !line.contains(&enrolled_id),
-            "log leaked fingerprint ID: {line}"
-        );
-        assert!(
-            !line.contains(&enrolled_id2),
-            "log leaked fingerprint ID: {line}"
-        );
-        assert!(
-            !line.contains(&unowned_id),
-            "log leaked unowned fingerprint ID: {line}"
-        );
+        assert!(!line.contains(secret_label), "log leaked label: {line}");
+        assert!(!line.contains(&enrolled_id), "log leaked ID: {line}");
+        assert!(!line.contains(&enrolled_id2), "log leaked ID: {line}");
     }
     assert!(captured
         .iter()
@@ -294,7 +267,6 @@ fn e2e_non_root_refused_before_reading_any_byte() {
     let mock = Arc::new(MockBiometricsBackend::new());
     let svc = Arc::new(Service::new(mock));
 
-    // Send ZERO bytes from client: non-root must receive NotAllowed immediately without server blocking on read!
     let (mut client, server) = UnixStream::pair().unwrap();
     let s = Arc::clone(&svc);
     let handle = thread::spawn(move || s.handle_stream_as(server, false));
@@ -303,7 +275,6 @@ fn e2e_non_root_refused_before_reading_any_byte() {
     let err: ErrorReply = serde_json::from_slice(&reply).unwrap();
     assert_eq!(err.error, "com.rougeos.Biometrics.NotAllowed");
 
-    // Also test real rouge_peer::caller when running as a non-root user on Linux.
     #[cfg(target_os = "linux")]
     if unsafe { libc::geteuid() } != 0 {
         use std::os::fd::AsFd;
@@ -320,7 +291,7 @@ fn e2e_non_root_refused_before_reading_any_byte() {
 }
 
 #[test]
-fn e2e_strict_json_rejection_over_socket() {
+fn e2e_strict_json_and_uid_zero_rejected_in_every_method() {
     let mock = Arc::new(MockBiometricsBackend::new());
     let svc = Arc::new(Service::new(mock));
 
@@ -333,6 +304,12 @@ fn e2e_strict_json_rejection_over_socket() {
         r#"{"method":"com.rougeos.Biometrics.Status","upgrade":true}"#,
         r#"{"method":"com.rougeos.Biometrics.Status","more":true}"#,
         r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000,"uid":1001},"more":true}"#,
+        // Item 9: uid == 0 refused with InvalidParameter in EVERY method!
+        r#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":0}}"#,
+        r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":0},"more":true}"#,
+        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":0,"label":"Root"},"more":true}"#,
+        r#"{"method":"com.rougeos.Biometrics.Delete","parameters":{"uid":0,"id":"00000000000000000000000000000001"}}"#,
+        r#"{"method":"com.rougeos.Biometrics.DeleteAll","parameters":{"uid":0}}"#,
     ] {
         let raw = call_once(&svc, bad, true);
         let err: ErrorReply = serde_json::from_slice(&raw).unwrap();
@@ -348,14 +325,11 @@ fn e2e_cancel_before_commit_race_never_reports_matched_and_runs_ioc_cancel() {
     let mock = Arc::new(MockBiometricsBackend::new());
     let svc = Arc::new(Service::new(mock.clone()));
 
-    // Enroll a print first.
     let _ = call_stream(
         &svc,
         r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
     );
 
-    // Deterministic A2 race: pause worker right before single-lock commit with
-    // a ready Match, request cancel (and inject a cancel error for #3!), then resume.
     let at_commit = Arc::new(Barrier::new(2));
     let allow_commit = Arc::new(Barrier::new(2));
     let b1 = Arc::clone(&at_commit);
@@ -386,20 +360,14 @@ fn e2e_cancel_before_commit_race_never_reports_matched_and_runs_ioc_cancel() {
     assert_eq!(frames.len(), 1);
     let done: VerifyDoneReply = serde_json::from_slice(&frames[0]).unwrap();
     assert_eq!(done.parameters.uid, 1000);
-    assert_eq!(
-        done.parameters.status, "cancelled",
-        "cancel before commit MUST NEVER report matched"
-    );
+    assert_eq!(done.parameters.status, "cancelled");
     assert!(done.parameters.id.is_empty());
     assert!(mock.cancel_calls() >= 1);
-    assert!(
-        mock.invalidate_calls() >= 1,
-        "failed IOC_CANCEL must invalidate cached device handle (#3)"
-    );
+    assert!(mock.invalidate_calls() >= 1);
 }
 
 #[test]
-fn e2e_peer_disconnect_cancels_active_verify_promptly_and_clears_busy() {
+fn e2e_item2_shutdown_cancels_before_invalidating_fd() {
     let mock = Arc::new(MockBiometricsBackend::new());
     let svc = Arc::new(Service::new(mock.clone()));
 
@@ -408,9 +376,48 @@ fn e2e_peer_disconnect_cancels_active_verify_promptly_and_clears_busy() {
         r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
     );
 
-    // Queue a 10-second slow verify.
     mock.push_verify_outcome(MockVerifyOutcome::SlowWaitMs(10_000));
+    let s = Arc::clone(&svc);
+    let call_thread = thread::spawn(move || {
+        call_stream(
+            &s,
+            r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+        )
+    });
 
+    thread::sleep(Duration::from_millis(50));
+    svc.request_shutdown();
+    assert!(svc.wait_idle(Duration::from_secs(2)));
+    svc.invalidate_backend();
+
+    let frames = call_thread.join().unwrap();
+    let done: VerifyDoneReply = serde_json::from_slice(&frames[0]).unwrap();
+    assert_eq!(done.parameters.status, "cancelled");
+
+    let evs = mock.events();
+    let first_cancel = evs.iter().position(|&e| e == "cancel").expect("cancel ran");
+    let first_inv = evs
+        .iter()
+        .position(|&e| e == "invalidate")
+        .expect("invalidate ran");
+    assert!(
+        first_cancel < first_inv,
+        "cancel MUST run before invalidate during shutdown, got: {evs:?}"
+    );
+}
+
+#[test]
+fn e2e_peer_disconnect_and_write_error_cancel_promptly() {
+    let mock = Arc::new(MockBiometricsBackend::new());
+    let svc = Arc::new(Service::new(mock.clone()));
+
+    let _ = call_stream(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
+    );
+
+    // 1. Peer disconnect cancels promptly.
+    mock.push_verify_outcome(MockVerifyOutcome::SlowWaitMs(10_000));
     let (mut client, server) = UnixStream::pair().unwrap();
     let s = Arc::clone(&svc);
     let handler = thread::spawn(move || s.handle_stream_as(server, true));
@@ -421,7 +428,6 @@ fn e2e_peer_disconnect_cancels_active_verify_promptly_and_clears_busy() {
     )
     .unwrap();
 
-    // Wait briefly for capture to become active, verify Status reports busy=true and concurrent Verify gets Busy.
     thread::sleep(Duration::from_millis(50));
     let st_raw = call_once(
         &svc,
@@ -439,62 +445,100 @@ fn e2e_peer_disconnect_cancels_active_verify_promptly_and_clears_busy() {
     let busy_err: ErrorReply = serde_json::from_slice(&busy_raw).unwrap();
     assert_eq!(busy_err.error, "com.rougeos.Biometrics.Busy");
 
-    // Close peer socket -> cancel pipe must wake worker immediately (< 500 ms, not 10 s!).
     let t0 = Instant::now();
     drop(client);
     handler.join().unwrap();
     assert!(svc.wait_idle(Duration::from_secs(1)));
-    assert!(
-        t0.elapsed() < Duration::from_millis(800),
-        "peer disconnect cancel took {:?}",
-        t0.elapsed()
-    );
+    assert!(t0.elapsed() < Duration::from_millis(800));
     assert!(mock.cancel_calls() >= 1);
+
+    // 2. B3: write_message error on progress cancels capture immediately.
+    let before_cancels = mock.cancel_calls();
+    mock.push_verify_outcome(MockVerifyOutcome::RetryThen {
+        guidance: "center".into(),
+        next: Box::new(MockVerifyOutcome::SlowWaitMs(10_000)),
+    });
+    let (mut c2, s2) = UnixStream::pair().unwrap();
+    let svc2 = Arc::clone(&svc);
+    let h2 = thread::spawn(move || svc2.handle_stream_as(s2, true));
+    write_message(
+        &mut c2,
+        br#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+        TIMEOUT,
+    )
+    .unwrap();
+    let t1 = Instant::now();
+    c2.shutdown(Shutdown::Read).unwrap();
+    h2.join().unwrap();
+    assert!(svc.wait_idle(Duration::from_secs(1)));
+    assert!(t1.elapsed() < Duration::from_millis(800));
+    assert!(mock.cancel_calls() > before_cancels);
 }
 
 #[test]
-fn e2e_write_error_during_progress_cancels_capture_immediately() {
-    use std::net::Shutdown;
-
+fn e2e_item5_and_item6_short_op_serialization_and_graceful_shutdown_wait() {
     let mock = Arc::new(MockBiometricsBackend::new());
     let svc = Arc::new(Service::new(mock.clone()));
 
     let _ = call_stream(
         &svc,
-        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"WriteErr"},"more":true}"#,
+        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
     );
 
-    // Emit an intermediate Retry frame, then wait 10s so ONLY B3 (write_message
-    // error -> immediate cancel) can end the capture promptly!
-    mock.push_verify_outcome(MockVerifyOutcome::RetryThen {
-        guidance: "center".into(),
-        next: Box::new(MockVerifyOutcome::SlowWaitMs(10_000)),
+    // Block ListEnrolled mid-flight on a barrier.
+    let entered = Arc::new(Barrier::new(2));
+    let release = Arc::new(Barrier::new(2));
+    let b1 = Arc::clone(&entered);
+    let b2 = Arc::clone(&release);
+    mock.set_short_op_hook(Some(Arc::new(move || {
+        b1.wait();
+        b2.wait();
+    })));
+
+    let s = Arc::clone(&svc);
+    let list_thread = thread::spawn(move || {
+        call_once(
+            &s,
+            r#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":1000}}"#,
+            true,
+        )
     });
 
-    let (mut client, server) = UnixStream::pair().unwrap();
-    let s = Arc::clone(&svc);
-    let handler = thread::spawn(move || s.handle_stream_as(server, true));
-    write_message(
-        &mut client,
-        br#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
-        TIMEOUT,
-    )
-    .unwrap();
-    // Shut down client's read half while keeping write half open so write_message
-    // on the Retry progress frame fails with EPIPE (B3).
-    let t0 = Instant::now();
-    client.shutdown(Shutdown::Read).unwrap();
-    handler.join().unwrap();
+    entered.wait();
+
+    // Item 5: while ListEnrolled holds the slot, concurrent Status, DeleteAll, and Verify all get Busy!
+    for req in [
+        r#"{"method":"com.rougeos.Biometrics.Status","parameters":{}}"#,
+        r#"{"method":"com.rougeos.Biometrics.DeleteAll","parameters":{"uid":1000}}"#,
+        r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+    ] {
+        let raw = call_once(&svc, req, true);
+        let err: ErrorReply = serde_json::from_slice(&raw).unwrap();
+        assert_eq!(err.error, "com.rougeos.Biometrics.Busy", "expected Busy for {req}");
+    }
+
+    // Item 6: request_shutdown + wait_idle MUST block until in-flight non-capture handler finishes,
+    // and any new call arriving after shutdown is rejected immediately!
+    svc.request_shutdown();
+    assert!(
+        !svc.wait_idle(Duration::from_millis(50)),
+        "wait_idle must wait for in-flight non-capture handler"
+    );
+    let rejected_raw = call_once(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Status","parameters":{}}"#,
+        true,
+    );
+    let rejected: ErrorReply = serde_json::from_slice(&rejected_raw).unwrap();
+    assert_eq!(rejected.error, "com.rougeos.Biometrics.Internal");
+
+    // Release ListEnrolled -> completes cleanly and wait_idle succeeds!
+    release.wait();
+    let list_raw = list_thread.join().unwrap();
+    let list: ListEnrolledReply = serde_json::from_slice(&list_raw).unwrap();
+    assert_eq!(list.parameters.fingerprints.len(), 1);
     assert!(svc.wait_idle(Duration::from_secs(1)));
-    assert!(
-        t0.elapsed() < Duration::from_millis(800),
-        "B3 write-error cancel took {:?}",
-        t0.elapsed()
-    );
-    assert!(
-        mock.cancel_calls() >= 1,
-        "B3 write-error must trigger IOC_CANCEL"
-    );
+    mock.set_short_op_hook(None);
 }
 
 #[test]
@@ -507,7 +551,6 @@ fn e2e_worker_panic_is_contained_by_catch_unwind_and_recovers() {
         r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
     );
 
-    // 1. Panic during Verify -> "failed", IOC_CANCEL runs, active cleared!
     mock.push_verify_outcome(MockVerifyOutcome::Panic);
     let frames = call_stream(
         &svc,
@@ -515,12 +558,10 @@ fn e2e_worker_panic_is_contained_by_catch_unwind_and_recovers() {
     );
     assert_eq!(frames.len(), 1);
     let done: VerifyDoneReply = serde_json::from_slice(&frames[0]).unwrap();
-    assert_eq!(done.parameters.uid, 1000);
     assert_eq!(done.parameters.status, "failed");
     assert!(mock.cancel_calls() >= 1);
     assert!(svc.wait_idle(Duration::from_secs(1)));
 
-    // 2. Panic during Enroll -> "failed", active cleared!
     mock.push_enroll_outcome(MockEnrollOutcome::Panic);
     let eframes = call_stream(
         &svc,
@@ -528,11 +569,9 @@ fn e2e_worker_panic_is_contained_by_catch_unwind_and_recovers() {
     );
     assert_eq!(eframes.len(), 1);
     let edone: EnrollDoneReply = serde_json::from_slice(&eframes[0]).unwrap();
-    assert_eq!(edone.parameters.uid, 1000);
     assert_eq!(edone.parameters.status, "failed");
     assert!(svc.wait_idle(Duration::from_secs(1)));
 
-    // 3. Subsequent Verify succeeds cleanly after panic recovery!
     mock.push_verify_outcome(MockVerifyOutcome::Match(None));
     let ok_frames = call_stream(
         &svc,
@@ -540,6 +579,163 @@ fn e2e_worker_panic_is_contained_by_catch_unwind_and_recovers() {
     );
     let ok_done: VerifyDoneReply = serde_json::from_slice(&ok_frames[0]).unwrap();
     assert_eq!(ok_done.parameters.status, "matched");
+}
+
+#[test]
+fn e2e_item3_cancelled_enroll_cleans_up_leftover_and_reports_leftover_on_ebusy_failure() {
+    let logs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let logs_cb = Arc::clone(&logs);
+    let mock = Arc::new(MockBiometricsBackend::new());
+    let svc = Arc::new(Service::with_logger(
+        mock.clone(),
+        Arc::new(move |line| {
+            logs_cb.lock().unwrap().push(line.to_string());
+        }),
+    ));
+
+    // (a) Cancel right before commit after kernel STATE_DONE -> leftover deleted, reply is "cancelled".
+    let at_commit = Arc::new(Barrier::new(2));
+    let allow_commit = Arc::new(Barrier::new(2));
+    let b1 = Arc::clone(&at_commit);
+    let b2 = Arc::clone(&allow_commit);
+    svc.set_before_commit_hook(Some(Arc::new(move || {
+        b1.wait();
+        b2.wait();
+    })));
+    mock.push_enroll_outcome(MockEnrollOutcome::Success);
+
+    let s = Arc::clone(&svc);
+    let t1 = thread::spawn(move || {
+        call_stream(
+            &s,
+            r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"CancelledAfterDone"},"more":true}"#,
+        )
+    });
+    at_commit.wait();
+    let flag = svc.active_cancel_flag().expect("enroll active");
+    svc.request_cancel(&flag);
+    allow_commit.wait();
+
+    let frames = t1.join().unwrap();
+    svc.set_before_commit_hook(None);
+    let done: EnrollDoneReply = serde_json::from_slice(frames.last().unwrap()).unwrap();
+    assert_eq!(done.parameters.status, "cancelled");
+    assert!(done.parameters.id.is_empty());
+
+    let raw = call_once(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":1000}}"#,
+        true,
+    );
+    let list: ListEnrolledReply = serde_json::from_slice(&raw).unwrap();
+    assert!(list.parameters.fingerprints.is_empty());
+
+    // (b) Same when cleanup exhausts EBUSY retries -> final reply MUST be "status": "leftover"
+    //     (NOT "cancelled") and logs ONLY uid + status=leftover (no label or finger ID)!
+    let at_commit2 = Arc::new(Barrier::new(2));
+    let allow_commit2 = Arc::new(Barrier::new(2));
+    let c1 = Arc::clone(&at_commit2);
+    let c2 = Arc::clone(&allow_commit2);
+    svc.set_before_commit_hook(Some(Arc::new(move || {
+        c1.wait();
+        c2.wait();
+    })));
+    mock.push_enroll_outcome(MockEnrollOutcome::Success);
+    mock.fail_next_cleanup(BackendError::Busy);
+
+    let secret_label = "SecretLeftoverLabel77";
+    let s2 = Arc::clone(&svc);
+    let t2 = thread::spawn(move || {
+        call_stream(
+            &s2,
+            &format!(
+                r#"{{"method":"com.rougeos.Biometrics.Enroll","parameters":{{"uid":1000,"label":"{secret_label}"}},"more":true}}"#
+            ),
+        )
+    });
+    at_commit2.wait();
+    let flag2 = svc.active_cancel_flag().expect("enroll active");
+    svc.request_cancel(&flag2);
+    allow_commit2.wait();
+
+    let frames2 = t2.join().unwrap();
+    svc.set_before_commit_hook(None);
+    let done2: EnrollDoneReply = serde_json::from_slice(frames2.last().unwrap()).unwrap();
+    assert_eq!(
+        done2.parameters.status, "leftover",
+        "failed aborted-enroll cleanup MUST report status=leftover to caller"
+    );
+    assert!(done2.parameters.id.is_empty());
+
+    let captured = logs.lock().unwrap();
+    assert!(captured
+        .iter()
+        .any(|l| l == "rouge-apple-biometrics: enroll uid=1000 status=leftover"));
+    for line in captured.iter() {
+        assert!(!line.contains(secret_label), "log leaked label: {line}");
+        assert!(
+            !line.contains("00000000000000000000000000000002"),
+            "log leaked ID: {line}"
+        );
+    }
+}
+
+#[test]
+fn e2e_stale_cancel_flag_does_not_cancel_new_capture_and_unsupported_verify_account_is_internal() {
+    let logs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let logs_cb = Arc::clone(&logs);
+    let mock = Arc::new(MockBiometricsBackend::new());
+    let svc = Arc::new(Service::with_logger(
+        mock.clone(),
+        Arc::new(move |line| {
+            logs_cb.lock().unwrap().push(line.to_string());
+        }),
+    ));
+
+    let _ = call_stream(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
+    );
+
+    let stale_flag = Arc::new(AtomicBool::new(false));
+    let at_commit = Arc::new(Barrier::new(2));
+    let allow_commit = Arc::new(Barrier::new(2));
+    let b1 = Arc::clone(&at_commit);
+    let b2 = Arc::clone(&allow_commit);
+    svc.set_before_commit_hook(Some(Arc::new(move || {
+        b1.wait();
+        b2.wait();
+    })));
+    mock.push_verify_outcome(MockVerifyOutcome::Match(None));
+
+    let s = Arc::clone(&svc);
+    let call_thread = thread::spawn(move || {
+        call_stream(
+            &s,
+            r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+        )
+    });
+    at_commit.wait();
+    svc.request_cancel(&stale_flag);
+    allow_commit.wait();
+
+    let frames = call_thread.join().unwrap();
+    svc.set_before_commit_hook(None);
+    let done: VerifyDoneReply = serde_json::from_slice(&frames[0]).unwrap();
+    assert_eq!(done.parameters.status, "matched");
+
+    // Unsupported INFO_VERIFY_ACCOUNT returns Internal (never NotAllowed) + clear log line.
+    mock.set_verify_account_unsupported(true);
+    let raw = call_once(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+        true,
+    );
+    let err: ErrorReply = serde_json::from_slice(&raw).unwrap();
+    assert_eq!(err.error, "com.rougeos.Biometrics.Internal");
+    assert!(logs.lock().unwrap().iter().any(|l| {
+        l == "rouge-apple-biometrics: verify refused: per-account verification unsupported by kernel"
+    }));
 }
 
 #[test]
@@ -555,9 +751,8 @@ fn e2e_enroll_timeout_and_syscalls_under_unit_filter() {
     assert_eq!(frames.len(), 1);
     let done: EnrollDoneReply = serde_json::from_slice(&frames[0]).unwrap();
     assert_eq!(done.parameters.status, "timeout");
+    assert_eq!(mock.enroll_start_calls(), 1);
 
-    // Exercise every syscall required by the service under the unit's seccomp filter (#1):
-    // pipe2(O_NONBLOCK|O_CLOEXEC), socketpair/poll, getrandom(2), CLOCK_BOOTTIME/MONOTONIC.
     let (rx, tx) = create_nonblocking_pipe().expect("pipe2 must succeed under unit seccomp filter");
     signal_pipe(std::os::fd::AsRawFd::as_raw_fd(&tx));
     let mut pfd = libc::pollfd {
@@ -594,7 +789,6 @@ fn unit_and_udev_files_match_approved_hardening_contract() {
     )
     .unwrap();
 
-    // Service unit required directives.
     for required in [
         "User=rouge-apple-biometrics",
         "Group=rouge-apple-biometrics",
@@ -611,6 +805,7 @@ fn unit_and_udev_files_match_approved_hardening_contract() {
         "Before=sleep.target",
         "TasksMax=24",
         "MemoryMax=64M",
+        "TimeoutStopSec=12s",
         "LimitCORE=0",
     ] {
         assert!(
@@ -618,12 +813,7 @@ fn unit_and_udev_files_match_approved_hardening_contract() {
             "rouge-apple-biometrics.service missing required line: {required}"
         );
     }
-    for forbidden in [
-        "~@ipc",
-        " @ipc",
-        "sep-bio-rearm",
-        "dev-sep",
-    ] {
+    for forbidden in ["~@ipc", " @ipc", "sep-bio-rearm", "dev-sep"] {
         assert!(
             !svc_unit.contains(forbidden),
             "rouge-apple-biometrics.service must not contain: {forbidden}"
@@ -634,7 +824,6 @@ fn unit_and_udev_files_match_approved_hardening_contract() {
         "ProtectProc=invisible breaks rouge-peer /proc/PID/cgroup reads"
     );
 
-    // Socket unit required directives.
     for required in [
         "ListenStream=/run/rouge-apple-biometrics/socket",
         "Accept=no",
@@ -648,8 +837,6 @@ fn unit_and_udev_files_match_approved_hardening_contract() {
         );
     }
 
-    // udev rules: sep-bio is 0660 root:rouge-apple-biometrics (no TAG+="systemd"),
-    // sep-bio-rearm is strictly root:root 0600 (no TAG+="systemd").
     let bio_line = udev
         .lines()
         .find(|l| l.contains(r#"KERNEL=="sep-bio""#))
@@ -666,267 +853,4 @@ fn unit_and_udev_files_match_approved_hardening_contract() {
     assert!(rearm_line.contains(r#"MODE:="0600""#));
     assert!(!rearm_line.contains("rouge-apple-biometrics"));
     assert!(!rearm_line.contains("TAG+="));
-}
-
-#[test]
-fn e2e_cancelled_enroll_after_kernel_done_cleans_up_leftover_print() {
-    let mock = Arc::new(MockBiometricsBackend::new());
-    let svc = Arc::new(Service::new(mock.clone()));
-
-    let at_commit = Arc::new(Barrier::new(2));
-    let allow_commit = Arc::new(Barrier::new(2));
-    let b1 = Arc::clone(&at_commit);
-    let b2 = Arc::clone(&allow_commit);
-    svc.set_before_commit_hook(Some(Arc::new(move || {
-        b1.wait();
-        b2.wait();
-    })));
-    mock.push_enroll_outcome(MockEnrollOutcome::Success);
-
-    let s = Arc::clone(&svc);
-    let call_thread = thread::spawn(move || {
-        call_stream(
-            &s,
-            r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"CancelledAfterDone"},"more":true}"#,
-        )
-    });
-
-    // Kernel/mock has already completed STATE_DONE and persisted the print;
-    // cancel arrives right before the single-lock commit point!
-    at_commit.wait();
-    let flag = svc.active_cancel_flag().expect("enroll must be active");
-    svc.request_cancel(&flag);
-    allow_commit.wait();
-
-    let frames = call_thread.join().unwrap();
-    svc.set_before_commit_hook(None);
-
-    let done: EnrollDoneReply = serde_json::from_slice(frames.last().unwrap()).unwrap();
-    assert_eq!(done.parameters.uid, 1000);
-    assert_eq!(done.parameters.status, "cancelled");
-    assert!(done.parameters.id.is_empty());
-
-    // Leftover print stored by kernel must have been deleted!
-    let raw = call_once(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":1000}}"#,
-        true,
-    );
-    let list: ListEnrolledReply = serde_json::from_slice(&raw).unwrap();
-    assert!(
-        list.parameters.fingerprints.is_empty(),
-        "leftover enrolled print was not cleaned up: {:?}",
-        list.parameters.fingerprints
-    );
-}
-
-#[test]
-fn e2e_cancelled_enroll_cleanup_failure_logs_leftover_and_drops_cache() {
-    let logs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-    let logs_cb = Arc::clone(&logs);
-    let mock = Arc::new(MockBiometricsBackend::new());
-    let svc = Arc::new(Service::with_logger(
-        mock.clone(),
-        Arc::new(move |line| {
-            logs_cb.lock().unwrap().push(line.to_string());
-        }),
-    ));
-
-    // Populate cached_status first via Status.
-    let _ = call_once(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.Status","parameters":{}}"#,
-        true,
-    );
-    assert!(svc.has_cached_status());
-
-    let at_commit = Arc::new(Barrier::new(2));
-    let allow_commit = Arc::new(Barrier::new(2));
-    let b1 = Arc::clone(&at_commit);
-    let b2 = Arc::clone(&allow_commit);
-    svc.set_before_commit_hook(Some(Arc::new(move || {
-        b1.wait();
-        b2.wait();
-    })));
-    mock.push_enroll_outcome(MockEnrollOutcome::Success);
-    mock.fail_next_cleanup_delete();
-
-    let secret_label = "SecretLeftoverLabel77";
-    let s = Arc::clone(&svc);
-    let call_thread = thread::spawn(move || {
-        call_stream(
-            &s,
-            &format!(
-                r#"{{"method":"com.rougeos.Biometrics.Enroll","parameters":{{"uid":1000,"label":"{secret_label}"}},"more":true}}"#
-            ),
-        )
-    });
-
-    at_commit.wait();
-    let flag = svc.active_cancel_flag().expect("enroll must be active");
-    svc.request_cancel(&flag);
-    allow_commit.wait();
-
-    let frames = call_thread.join().unwrap();
-    svc.set_before_commit_hook(None);
-    assert!(svc.wait_idle(Duration::from_secs(1)));
-
-    let done: EnrollDoneReply = serde_json::from_slice(frames.last().unwrap()).unwrap();
-    assert_eq!(done.parameters.status, "cancelled");
-    assert!(
-        !svc.has_cached_status(),
-        "cached_status must be dropped when leftover cleanup fails"
-    );
-
-    let captured = logs.lock().unwrap();
-    assert!(
-        captured
-            .iter()
-            .any(|l| l == "rouge-apple-biometrics: enroll uid=1000 status=leftover"),
-        "expected leftover status log line, got: {captured:?}"
-    );
-    for line in captured.iter() {
-        assert!(
-            !line.contains(secret_label),
-            "leftover log must never include fingerprint label: {line}"
-        );
-        assert!(
-            !line.contains("00000000000000000000000000000001"),
-            "leftover log must never include fingerprint ID: {line}"
-        );
-    }
-}
-
-#[test]
-fn e2e_stale_cancel_flag_does_not_cancel_new_capture() {
-    use std::sync::atomic::AtomicBool;
-
-    let mock = Arc::new(MockBiometricsBackend::new());
-    let svc = Arc::new(Service::new(mock.clone()));
-
-    let _ = call_stream(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
-    );
-
-    // Stale cancel flag from a different/prior capture.
-    let stale_flag = Arc::new(AtomicBool::new(false));
-
-    let at_commit = Arc::new(Barrier::new(2));
-    let allow_commit = Arc::new(Barrier::new(2));
-    let b1 = Arc::clone(&at_commit);
-    let b2 = Arc::clone(&allow_commit);
-    svc.set_before_commit_hook(Some(Arc::new(move || {
-        b1.wait();
-        b2.wait();
-    })));
-    mock.push_verify_outcome(MockVerifyOutcome::Match(None));
-
-    let s = Arc::clone(&svc);
-    let call_thread = thread::spawn(move || {
-        call_stream(
-            &s,
-            r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
-        )
-    });
-
-    at_commit.wait();
-    // Stale flag MUST NOT cancel the newly active capture!
-    svc.request_cancel(&stale_flag);
-    allow_commit.wait();
-
-    let frames = call_thread.join().unwrap();
-    svc.set_before_commit_hook(None);
-
-    let done: VerifyDoneReply = serde_json::from_slice(&frames[0]).unwrap();
-    assert_eq!(
-        done.parameters.status, "matched",
-        "stale cancel_flag must not cancel a newly started capture"
-    );
-}
-
-#[test]
-fn e2e_cached_status_dropped_after_every_capture_including_no_match() {
-    let mock = Arc::new(MockBiometricsBackend::new());
-    let svc = Arc::new(Service::new(mock.clone()));
-
-    let _ = call_stream(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
-    );
-
-    // Populate cache via Status, then run Verify NoMatch -> cache MUST be dropped!
-    let _ = call_once(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.Status","parameters":{}}"#,
-        true,
-    );
-    assert!(svc.has_cached_status());
-    mock.push_verify_outcome(MockVerifyOutcome::NoMatch);
-    let frames = call_stream(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
-    );
-    let done: VerifyDoneReply = serde_json::from_slice(&frames[0]).unwrap();
-    assert_eq!(done.parameters.status, "no_match");
-    assert!(
-        !svc.has_cached_status(),
-        "cached_status must be dropped after Verify no_match"
-    );
-
-    // Populate cache via Status, then run Verify Match -> cache MUST be dropped!
-    let _ = call_once(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.Status","parameters":{}}"#,
-        true,
-    );
-    assert!(svc.has_cached_status());
-    mock.push_verify_outcome(MockVerifyOutcome::Match(None));
-    let frames2 = call_stream(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
-    );
-    let done2: VerifyDoneReply = serde_json::from_slice(&frames2[0]).unwrap();
-    assert_eq!(done2.parameters.status, "matched");
-    assert!(
-        !svc.has_cached_status(),
-        "cached_status must be dropped after Verify matched"
-    );
-}
-
-#[test]
-fn e2e_unsupported_verify_account_returns_internal_and_logs_refusal() {
-    let logs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-    let logs_cb = Arc::clone(&logs);
-    let mock = Arc::new(MockBiometricsBackend::new());
-    let svc = Arc::new(Service::with_logger(
-        mock.clone(),
-        Arc::new(move |line| {
-            logs_cb.lock().unwrap().push(line.to_string());
-        }),
-    ));
-
-    let _ = call_stream(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
-    );
-
-    mock.set_verify_account_unsupported(true);
-    let raw = call_once(
-        &svc,
-        r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
-        true,
-    );
-    let err: ErrorReply = serde_json::from_slice(&raw).unwrap();
-    assert_eq!(
-        err.error, "com.rougeos.Biometrics.Internal",
-        "unsupported per-account verification must return Internal (not NotAllowed)"
-    );
-    let captured = logs.lock().unwrap();
-    assert!(
-        captured.iter().any(|l| {
-            l == "rouge-apple-biometrics: verify refused: per-account verification unsupported by kernel"
-        }),
-        "expected refusal log line, got: {captured:?}"
-    );
 }

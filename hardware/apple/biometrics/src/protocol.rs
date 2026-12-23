@@ -5,7 +5,9 @@
 //! - Objects only (no arrays, nulls, or primitive top-level values).
 //! - Unknown fields, duplicate keys, `oneway`, and `upgrade` are rejected.
 //! - `more: true` is permitted ONLY on `Verify` and `Enroll`.
+//! - `uid == 0` and `uid == u32::MAX` are refused with `InvalidParameter` in every method.
 //! - Zero generic `serde_json::Value` usage anywhere.
+//! - Reply deserializers are compiled only under `test` / `feature = "mock"`.
 
 use std::fmt;
 
@@ -43,6 +45,7 @@ pub enum ProtocolError {
 #[derive(Serialize, Debug, Default, PartialEq, Eq)]
 pub struct NoParameters {}
 
+#[cfg(any(test, feature = "mock"))]
 impl<'de> Deserialize<'de> for NoParameters {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         struct V;
@@ -156,6 +159,15 @@ impl<'de> Deserialize<'de> for RawCall {
     }
 }
 
+/// Validates a required target user ID: `uid == 0` and `uid == u32::MAX` are
+/// refused in every method.
+fn require_user_uid(uid: Option<u32>) -> Result<u32, ProtocolError> {
+    match uid {
+        Some(u) if u != 0 && u != u32::MAX => Ok(u),
+        _ => Err(ProtocolError::InvalidParameter),
+    }
+}
+
 /// Parses and validates a raw JSON Varlink call frame into a typed [`Request`].
 pub fn parse_call(bytes: &[u8]) -> Result<Request, ProtocolError> {
     let raw: RawCall = serde_json::from_slice(bytes).map_err(|_| ProtocolError::InvalidParameter)?;
@@ -173,21 +185,21 @@ pub fn parse_call(bytes: &[u8]) -> Result<Request, ProtocolError> {
             if more || p.label.is_some() || p.id.is_some() {
                 return Err(ProtocolError::InvalidParameter);
             }
-            let uid = p.uid.ok_or(ProtocolError::InvalidParameter)?;
+            let uid = require_user_uid(p.uid)?;
             Ok(Request::ListEnrolled { uid })
         }
         "com.rougeos.Biometrics.Verify" => {
             if p.label.is_some() || p.id.is_some() {
                 return Err(ProtocolError::InvalidParameter);
             }
-            let uid = p.uid.ok_or(ProtocolError::InvalidParameter)?;
+            let uid = require_user_uid(p.uid)?;
             Ok(Request::Verify { uid, more })
         }
         "com.rougeos.Biometrics.Enroll" => {
             if p.id.is_some() {
                 return Err(ProtocolError::InvalidParameter);
             }
-            let uid = p.uid.ok_or(ProtocolError::InvalidParameter)?;
+            let uid = require_user_uid(p.uid)?;
             let label = p.label.ok_or(ProtocolError::InvalidParameter)?;
             Ok(Request::Enroll { uid, label, more })
         }
@@ -195,7 +207,7 @@ pub fn parse_call(bytes: &[u8]) -> Result<Request, ProtocolError> {
             if more || p.label.is_some() {
                 return Err(ProtocolError::InvalidParameter);
             }
-            let uid = p.uid.ok_or(ProtocolError::InvalidParameter)?;
+            let uid = require_user_uid(p.uid)?;
             let id = p.id.ok_or(ProtocolError::InvalidParameter)?;
             Ok(Request::Delete { uid, id })
         }
@@ -203,7 +215,7 @@ pub fn parse_call(bytes: &[u8]) -> Result<Request, ProtocolError> {
             if more || p.label.is_some() || p.id.is_some() {
                 return Err(ProtocolError::InvalidParameter);
             }
-            let uid = p.uid.ok_or(ProtocolError::InvalidParameter)?;
+            let uid = require_user_uid(p.uid)?;
             Ok(Request::DeleteAll { uid })
         }
         _ => Err(ProtocolError::MethodNotFound),
@@ -211,24 +223,24 @@ pub fn parse_call(bytes: &[u8]) -> Result<Request, ProtocolError> {
 }
 
 // ============================================================================
-// Typed Varlink Reply Messages (Serialize + Deserialize for tests)
+// Typed Varlink Reply Messages (Serialize; Deserialize under test/mock only)
 // ============================================================================
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct ErrorReply {
     pub error: String,
     pub parameters: NoParameters,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct EmptyReply {
     pub parameters: NoParameters,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct StatusParams {
     pub sensor_present: bool,
     pub enrolled_count: u32,
@@ -238,48 +250,48 @@ pub struct StatusParams {
     pub lockout_failed_attempts: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct StatusReply {
     pub parameters: StatusParams,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct FingerprintItem {
     pub id: String,
     pub label: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct ListEnrolledParams {
     pub uid: u32,
     pub fingerprints: Vec<FingerprintItem>,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct ListEnrolledReply {
     pub parameters: ListEnrolledParams,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct VerifyRetryParams {
     pub status: String,
     pub guidance: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct VerifyRetryReply {
     pub parameters: VerifyRetryParams,
     pub continues: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct VerifyDoneParams {
     pub uid: u32,
     pub status: String,
@@ -287,14 +299,14 @@ pub struct VerifyDoneParams {
     pub guidance: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct VerifyDoneReply {
     pub parameters: VerifyDoneParams,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct EnrollProgressParams {
     pub status: String,
     pub progress_percent: u32,
@@ -303,35 +315,35 @@ pub struct EnrollProgressParams {
     pub guidance: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct EnrollProgressReply {
     pub parameters: EnrollProgressParams,
     pub continues: bool,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct EnrollDoneParams {
     pub uid: u32,
     pub status: String,
     pub id: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct EnrollDoneReply {
     pub parameters: EnrollDoneParams,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct DeleteAllParams {
     pub deleted: u32,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[cfg_attr(any(test, feature = "mock"), derive(Deserialize), serde(deny_unknown_fields))]
 pub struct DeleteAllReply {
     pub parameters: DeleteAllParams,
 }
@@ -373,12 +385,6 @@ mod tests {
                 br#"{"parameters":{"uid":1000},"method":"com.rougeos.Biometrics.ListEnrolled"}"#
             ),
             Ok(Request::ListEnrolled { uid: 1000 })
-        );
-        assert_eq!(
-            parse_call(
-                br#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":0}}"#
-            ),
-            Ok(Request::ListEnrolled { uid: 0 })
         );
         assert_eq!(
             parse_call(
@@ -426,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn malformed_unknown_duplicate_and_disallowed_flags_are_rejected() {
+    fn malformed_unknown_duplicate_uid_zero_and_disallowed_flags_are_rejected() {
         let invalid = [
             // Missing method / empty / non-object
             r#"{}"#,
@@ -435,6 +441,13 @@ mod tests {
             r#"null"#,
             r#"["com.rougeos.Biometrics.Status",{}]"#,
             r#"{"method":7}"#,
+            // uid == 0 and uid == u32::MAX refused in EVERY method
+            r#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":0}}"#,
+            r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":0},"more":true}"#,
+            r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":0,"label":"Index"},"more":true}"#,
+            r#"{"method":"com.rougeos.Biometrics.Delete","parameters":{"uid":0,"id":"0123456789abcdef0123456789abcdef"}}"#,
+            r#"{"method":"com.rougeos.Biometrics.DeleteAll","parameters":{"uid":0}}"#,
+            r#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":4294967295}}"#,
             // Unknown fields & Varlink disallowed flags
             r#"{"error":"spoofed","parameters":{}}"#,
             r#"{"method":"com.rougeos.Biometrics.Status","parameters":{"extra":1}}"#,

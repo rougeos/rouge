@@ -56,9 +56,10 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-# Bounds: 1 accept thread + 1 signal watcher + 1 capture worker + 20 serving
-# threads (Slots::new(4, 16)) = 23 threads.
+# Bounds: 1 accept thread + 1 signal watcher + 1 capture worker + 16 serving
+# threads (Slots::new(8, 8)) = 19 threads.
 MemoryMax=64M
 TasksMax=24
+TimeoutStopSec=12s
 Restart=on-failure
 RestartSec=1

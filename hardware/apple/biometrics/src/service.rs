@@ -5,24 +5,27 @@
 //! Invariants enforced here:
 //! - Root-only boundary: `*caller.kind() == Kind::Root` is checked BEFORE
 //!   reading any request byte; non-root callers receive `NotAllowed`.
-//! - Single decision point (`A2`, `#3`, `#7`, `#8`, `B3`): one dedicated
-//!   capture worker owns all capture `/dev/sep-bio` ioctls, `IOC_CANCEL`, and
-//!   terminal-state selection under one `Mutex<CaptureState>`.
+//! - Single exclusive slot under `Mutex<CaptureState>`: serializes captures
+//!   (`Verify`/`Enroll`) and short ops (`ListEnrolled`/`Delete`/`DeleteAll`).
 //! - Cancel pipe (`pipe2(O_NONBLOCK | O_CLOEXEC)`): peer close (`POLLHUP`/
 //!   `POLLRDHUP`/EOF), `write_message` error (`B3`), and `SIGTERM` set cancel
-//!   and wake the worker immediately.
+//!   scoped via `Arc::ptr_eq` and wake the worker immediately.
 //! - Panic containment (`#8`): `catch_unwind` routes any worker panic through
-//!   the same single-terminal-reply + `IOC_CANCEL` path.
+//!   the same single-terminal-reply + `IOC_CANCEL` + leftover-cleanup path.
+//! - Aborted enrollment cleanup: runs BEFORE committing the final reply; if
+//!   cleanup fails, returns `"status": "leftover"` and logs `status=leftover`.
 //! - Log hygiene (`#4414` #4): logs contain ONLY numeric `uid` and terminal
 //!   `status` — never finger IDs or labels.
-//! - Honest cache (`B4`, `#18`): `cached_status` is `Option<DeviceStatus>`,
-//!   invalidated on any error, disconnect, sleep, or mutation.
+//! - Honest status (`B4`, `#18`): no `cached_status`; `Status` queries the
+//!   device directly and reports `NoSensor` or `Busy` honestly.
+//! - Graceful shutdown: tracks all in-flight handlers (`in_flight`) and waits
+//!   until both active ops and in-flight handlers drain before invalidating.
 
-use std::collections::VecDeque;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::panic::AssertUnwindSafe;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
@@ -31,7 +34,8 @@ use std::time::{Duration, Instant};
 use rouge_peer::{read_message, write_message, Caller, Kind};
 
 use crate::backend::{
-    validate_label, BackendError, BiometricsBackend, DeviceStatus, EnrollEvent, VerifyEvent,
+    device_node_present, validate_label, BackendError, BiometricsBackend, EnrollDone,
+    EnrollProgress, VerifyDone,
 };
 use crate::protocol::{
     self, DeleteAllParams, DeleteAllReply, EmptyReply, EnrollDoneParams, EnrollDoneReply,
@@ -46,10 +50,15 @@ pub const READ_TIME: Duration = Duration::from_secs(10);
 /// Bounded deadline for writing one Varlink reply frame.
 pub const WRITE_TIME: Duration = Duration::from_secs(5);
 
-/// `Slots::new(PER_UID, TOTAL)`: 4 + 16 = 20 serving threads (+ 1 accept + 1
-/// signal watcher + 1 capture worker = 23 <= `TasksMax=24`).
-pub const SLOTS_PER_UID: usize = 4;
-pub const SLOTS_TOTAL: usize = 16;
+/// Idle duration for no-sensor mode before exiting 0 so systemd does not hit
+/// `StartLimitBurst` while still exiting immediately when `/dev/sep-bio` appears.
+pub const NO_SENSOR_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// `Slots::new(SLOTS_PER_UID, SLOTS_TOTAL)` where both are equal (root-only
+/// service): `8 + 8 = 16` serving threads (+ 1 accept + 1 sig-watch + 1 capture
+/// worker = 19 <= `TasksMax=24`).
+pub const SLOTS_PER_UID: usize = 8;
+pub const SLOTS_TOTAL: usize = 8;
 
 /// Creates a non-blocking, close-on-exec pipe using `pipe2(2)` on Linux.
 pub fn create_nonblocking_pipe() -> io::Result<(OwnedFd, OwnedFd)> {
@@ -118,24 +127,41 @@ enum WorkerMsg {
     Error(Vec<u8>),
 }
 
-/// Notification channel from the capture worker to the connection handler.
+/// O(1) bounded notification queue: keeps at most one newest unconsumed
+/// `Progress` frame (overwriting stale progress for slow readers) and never
+/// drops `Final`/`Error`.
+#[derive(Default)]
+struct NotifyQueue {
+    progress: Option<Vec<u8>>,
+    terminal: Option<WorkerMsg>,
+}
+
 struct NotifyChannel {
-    queue: Mutex<VecDeque<WorkerMsg>>,
+    queue: Mutex<NotifyQueue>,
     tx: OwnedFd,
 }
 
 impl NotifyChannel {
     fn push(&self, msg: WorkerMsg) {
-        self.queue
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push_back(msg);
+        let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+        match msg {
+            WorkerMsg::Progress(bytes) => q.progress = Some(bytes),
+            terminal => q.terminal = Some(terminal),
+        }
+        drop(q);
         signal_pipe(self.tx.as_raw_fd());
     }
 
     fn drain_all(&self) -> Vec<WorkerMsg> {
         let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
-        q.drain(..).collect()
+        let mut out = Vec::with_capacity(2);
+        if let Some(p) = q.progress.take() {
+            out.push(WorkerMsg::Progress(p));
+        }
+        if let Some(t) = q.terminal.take() {
+            out.push(t);
+        }
+        out
     }
 }
 
@@ -184,10 +210,15 @@ struct ActiveCapture {
     cancel_tx: OwnedFd,
 }
 
+enum ActiveOp {
+    Capture(ActiveCapture),
+    ShortOp,
+}
+
 #[derive(Default)]
 struct CaptureState {
-    active: Option<ActiveCapture>,
-    cached_status: Option<DeviceStatus>,
+    active: Option<ActiveOp>,
+    in_flight: usize,
     shutdown: bool,
 }
 
@@ -198,10 +229,39 @@ enum CaptureKind {
 
 struct CaptureJob {
     kind: CaptureKind,
+    client_more: bool,
     cancel_flag: Arc<AtomicBool>,
     cancel_rx: OwnedFd,
     notify: Arc<NotifyChannel>,
     reply_done: Arc<ReplyDone>,
+}
+
+struct InFlightGuard<'a> {
+    svc: &'a Service,
+}
+
+impl Drop for InFlightGuard<'_> {
+    fn drop(&mut self) {
+        let mut st = self.svc.state.lock().unwrap_or_else(|e| e.into_inner());
+        st.in_flight = st.in_flight.saturating_sub(1);
+        if st.in_flight == 0 && st.active.is_none() {
+            self.svc.idle_cv.notify_all();
+        }
+    }
+}
+
+struct ShortOpGuard<'a> {
+    svc: &'a Service,
+}
+
+impl Drop for ShortOpGuard<'_> {
+    fn drop(&mut self) {
+        let mut st = self.svc.state.lock().unwrap_or_else(|e| e.into_inner());
+        if matches!(st.active, Some(ActiveOp::ShortOp)) {
+            st.active = None;
+            self.svc.idle_cv.notify_all();
+        }
+    }
 }
 
 /// Core root-only `com.rougeos.Biometrics` Varlink service.
@@ -275,37 +335,29 @@ impl Service {
 
     #[cfg(any(test, feature = "mock"))]
     pub fn active_cancel_flag(&self) -> Option<Arc<AtomicBool>> {
-        self.state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .active
-            .as_ref()
-            .map(|a| Arc::clone(&a.cancel_flag))
+        match &self.state.lock().unwrap_or_else(|e| e.into_inner()).active {
+            Some(ActiveOp::Capture(a)) => Some(Arc::clone(&a.cancel_flag)),
+            _ => None,
+        }
     }
 
-    #[cfg(any(test, feature = "mock"))]
-    pub fn has_cached_status(&self) -> bool {
-        self.state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .cached_status
-            .is_some()
-    }
-
-    /// Cancels any active capture and marks the service as shutting down
-    /// (called from the SIGTERM/SIGINT signal watcher thread).
+    /// Marks shutdown and cancels any active capture WITHOUT invalidating the
+    /// `/dev/sep-bio` fd while the worker still needs it for `IOC_CANCEL` (item 2).
     pub fn request_shutdown(&self) {
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         st.shutdown = true;
-        st.cached_status = None;
-        if let Some(ref mut act) = st.active {
+        if let Some(ActiveOp::Capture(ref mut act)) = st.active {
             if !act.committed {
                 act.cancel_requested = true;
                 act.cancel_flag.store(true, Ordering::SeqCst);
                 signal_pipe(act.cancel_tx.as_raw_fd());
             }
         }
-        drop(st);
+    }
+
+    /// Invalidates the backend's cached device handle; call ONLY after
+    /// `wait_idle` has confirmed no capture is running (item 2).
+    pub fn invalidate_backend(&self) {
         self.backend.invalidate();
     }
 
@@ -314,7 +366,7 @@ impl Service {
     /// started capture.
     pub fn request_cancel(&self, cancel_flag: &Arc<AtomicBool>) {
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(ref mut act) = st.active {
+        if let Some(ActiveOp::Capture(ref mut act)) = st.active {
             if Arc::ptr_eq(&act.cancel_flag, cancel_flag) && !act.committed {
                 act.cancel_requested = true;
                 act.cancel_flag.store(true, Ordering::SeqCst);
@@ -323,11 +375,12 @@ impl Service {
         }
     }
 
-    /// Waits until no capture is active or `timeout` elapses.
+    /// Waits until BOTH no operation is active AND all in-flight handlers have
+    /// returned, or `timeout` elapses (item 6).
     pub fn wait_idle(&self, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        while st.active.is_some() {
+        while st.active.is_some() || st.in_flight > 0 {
             let rem = deadline.saturating_duration_since(Instant::now());
             if rem.is_zero() {
                 return false;
@@ -339,6 +392,27 @@ impl Service {
             st = ng;
         }
         true
+    }
+
+    fn enter_in_flight(&self) -> Option<InFlightGuard<'_>> {
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if st.shutdown {
+            return None;
+        }
+        st.in_flight += 1;
+        Some(InFlightGuard { svc: self })
+    }
+
+    fn claim_short_op(&self) -> Result<ShortOpGuard<'_>, &'static str> {
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if st.shutdown {
+            return Err("Internal");
+        }
+        if st.active.is_some() {
+            return Err("Busy");
+        }
+        st.active = Some(ActiveOp::ShortOp);
+        Ok(ShortOpGuard { svc: self })
     }
 
     /// Production entry point invoked by `rouge_peer::serve`.
@@ -371,6 +445,15 @@ impl Service {
     }
 
     fn handle_authorized(&self, mut stream: UnixStream) {
+        let Some(_in_flight) = self.enter_in_flight() else {
+            let _ = write_message(
+                &mut stream,
+                protocol::error_json("Internal").as_bytes(),
+                WRITE_TIME,
+            );
+            return;
+        };
+
         let raw = match read_message(&mut stream, MESSAGE_MAX, READ_TIME) {
             Ok(b) => b,
             Err(_) => {
@@ -432,21 +515,30 @@ impl Service {
         }
     }
 
+    /// Queries `/dev/sep-bio` directly with zero caching (item 4).
+    /// Returns `Busy` if `/dev/sep-bio` reports `EBUSY` or a short op holds the slot.
     fn handle_status(&self) -> String {
-        let busy = {
+        let capture_active = {
             let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.shutdown {
                 return protocol::error_json("Internal");
             }
-            st.active.is_some()
+            match st.active {
+                Some(ActiveOp::ShortOp) => return protocol::error_json("Busy"),
+                Some(ActiveOp::Capture(_)) => true,
+                None => false,
+            }
         };
 
         match self.backend.status() {
             Ok(dev) => {
-                let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                st.cached_status = Some(dev.clone());
-                let busy_now = st.active.is_some() || busy;
-                drop(st);
+                let busy_now = capture_active
+                    || self
+                        .state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .active
+                        .is_some();
                 serde_json::to_string(&StatusReply {
                     parameters: StatusParams {
                         sensor_present: dev.sensor_present,
@@ -459,48 +551,15 @@ impl Service {
                 })
                 .expect("status reply")
             }
-            Err(BackendError::Busy) => {
-                // If kernel reported EBUSY during an active capture, only use
-                // honest cached status if present; never fabricate defaults.
-                let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(ref dev) = st.cached_status {
-                    serde_json::to_string(&StatusReply {
-                        parameters: StatusParams {
-                            sensor_present: dev.sensor_present,
-                            enrolled_count: dev.enrolled_count,
-                            busy: true,
-                            locked_out: dev.locked_out,
-                            lockout_after_boot: dev.lockout_after_boot,
-                            lockout_failed_attempts: dev.lockout_failed_attempts,
-                        },
-                    })
-                    .expect("status reply")
-                } else {
-                    protocol::error_json("Busy")
-                }
-            }
-            Err(e) => {
-                let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                st.cached_status = None;
-                drop(st);
-                backend_error_to_varlink(&e)
-            }
+            Err(e) => backend_error_to_varlink(&e),
         }
     }
 
     fn handle_list_enrolled(&self, uid: u32) -> String {
-        if uid == u32::MAX {
-            return protocol::error_json("InvalidParameter");
-        }
-        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if st.shutdown {
-            return protocol::error_json("Internal");
-        }
-        if st.active.is_some() {
-            return protocol::error_json("Busy");
-        }
-        drop(st);
-
+        let _guard = match self.claim_short_op() {
+            Ok(g) => g,
+            Err(err) => return protocol::error_json(err),
+        };
         match self.backend.list_enrolled(uid) {
             Ok(prints) => {
                 let fingerprints = prints
@@ -515,36 +574,17 @@ impl Service {
                 })
                 .expect("list reply")
             }
-            Err(e) => {
-                self.state
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .cached_status = None;
-                backend_error_to_varlink(&e)
-            }
+            Err(e) => backend_error_to_varlink(&e),
         }
     }
 
     fn handle_delete(&self, uid: u32, id: &str) -> String {
-        if uid == u32::MAX {
-            return protocol::error_json("InvalidParameter");
-        }
-        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if st.shutdown {
-            return protocol::error_json("Internal");
-        }
-        if st.active.is_some() {
-            return protocol::error_json("Busy");
-        }
-        drop(st);
-
+        let _guard = match self.claim_short_op() {
+            Ok(g) => g,
+            Err(err) => return protocol::error_json(err),
+        };
         match self.backend.delete(uid, id) {
             Ok(()) => {
-                self.state
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .cached_status = None;
-                // Log hygiene (#4414 #4): only numeric uid and status, never finger ID.
                 (self.log)(&format!(
                     "rouge-apple-biometrics: delete uid={uid} status=ok"
                 ));
@@ -554,10 +594,6 @@ impl Service {
                 .expect("empty reply")
             }
             Err(e) => {
-                self.state
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .cached_status = None;
                 (self.log)(&format!(
                     "rouge-apple-biometrics: delete uid={uid} status=error"
                 ));
@@ -567,24 +603,12 @@ impl Service {
     }
 
     fn handle_delete_all(&self, uid: u32) -> String {
-        if uid == u32::MAX {
-            return protocol::error_json("InvalidParameter");
-        }
-        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if st.shutdown {
-            return protocol::error_json("Internal");
-        }
-        if st.active.is_some() {
-            return protocol::error_json("Busy");
-        }
-        drop(st);
-
+        let _guard = match self.claim_short_op() {
+            Ok(g) => g,
+            Err(err) => return protocol::error_json(err),
+        };
         match self.backend.delete_all(uid) {
             Ok(deleted) => {
-                self.state
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .cached_status = None;
                 (self.log)(&format!(
                     "rouge-apple-biometrics: delete_all uid={uid} status=ok"
                 ));
@@ -594,10 +618,6 @@ impl Service {
                 .expect("delete_all reply")
             }
             Err(e) => {
-                self.state
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .cached_status = None;
                 (self.log)(&format!(
                     "rouge-apple-biometrics: delete_all uid={uid} status=error"
                 ));
@@ -607,27 +627,14 @@ impl Service {
     }
 
     fn handle_capture(&self, stream: &mut UnixStream, kind: CaptureKind, client_more: bool) {
-        // Pure input validation before claiming capture slot.
-        match &kind {
-            CaptureKind::Verify { uid } => {
-                if *uid == u32::MAX {
-                    let _ = write_message(
-                        stream,
-                        protocol::error_json("InvalidParameter").as_bytes(),
-                        WRITE_TIME,
-                    );
-                    return;
-                }
-            }
-            CaptureKind::Enroll { uid, label } => {
-                if *uid == 0 || *uid == u32::MAX || validate_label(label).is_err() {
-                    let _ = write_message(
-                        stream,
-                        protocol::error_json("InvalidParameter").as_bytes(),
-                        WRITE_TIME,
-                    );
-                    return;
-                }
+        if let CaptureKind::Enroll { ref label, .. } = kind {
+            if validate_label(label).is_err() {
+                let _ = write_message(
+                    stream,
+                    protocol::error_json("InvalidParameter").as_bytes(),
+                    WRITE_TIME,
+                );
+                return;
             }
         }
 
@@ -657,12 +664,12 @@ impl Service {
         let cancel_flag = Arc::new(AtomicBool::new(false));
         let handler_cancel_flag = Arc::clone(&cancel_flag);
         let notify = Arc::new(NotifyChannel {
-            queue: Mutex::new(VecDeque::new()),
+            queue: Mutex::new(NotifyQueue::default()),
             tx: notify_tx,
         });
         let reply_done = Arc::new(ReplyDone::new());
 
-        // Claim the single capture slot under Mutex<CaptureState>.
+        // Claim the single exclusive slot under Mutex<CaptureState>.
         {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
             if st.shutdown {
@@ -681,16 +688,17 @@ impl Service {
                 );
                 return;
             }
-            st.active = Some(ActiveCapture {
+            st.active = Some(ActiveOp::Capture(ActiveCapture {
                 cancel_requested: false,
                 committed: false,
                 cancel_flag: Arc::clone(&cancel_flag),
                 cancel_tx,
-            });
+            }));
         }
 
         let job = CaptureJob {
             kind,
+            client_more,
             cancel_flag,
             cancel_rx,
             notify: Arc::clone(&notify),
@@ -703,8 +711,13 @@ impl Service {
         };
         if !matches!(sent, Some(Ok(()))) {
             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-            st.active = None;
-            self.idle_cv.notify_all();
+            if matches!(
+                st.active,
+                Some(ActiveOp::Capture(ref a)) if Arc::ptr_eq(&a.cancel_flag, &handler_cancel_flag)
+            ) {
+                st.active = None;
+                self.idle_cv.notify_all();
+            }
             drop(st);
             let _ = write_message(
                 stream,
@@ -714,8 +727,6 @@ impl Service {
             return;
         }
 
-        // RAII guard ensures the worker can never hang waiting for reply_done
-        // if this handler exits early, scoped strictly to this capture's flag.
         struct HandlerCleanup<'a> {
             svc: &'a Service,
             cancel_flag: Arc<AtomicBool>,
@@ -747,7 +758,6 @@ impl Service {
         let sock_events = libc::POLLIN;
 
         loop {
-            // Drain any already-queued messages before blocking in poll().
             for msg in notify.drain_all() {
                 match msg {
                     WorkerMsg::Progress(frame) => {
@@ -764,16 +774,13 @@ impl Service {
                         if !peer_dead {
                             let _ = write_message(stream, &frame, WRITE_TIME);
                         }
-                        // Final line has been written; clear active immediately so
-                        // a caller issuing a follow-up request never sees stale Busy.
                         {
                             let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-                            if st
-                                .active
-                                .as_ref()
-                                .map(|a| Arc::ptr_eq(&a.cancel_flag, &handler_cancel_flag))
-                                .unwrap_or(false)
-                            {
+                            if matches!(
+                                st.active,
+                                Some(ActiveOp::Capture(ref a))
+                                    if Arc::ptr_eq(&a.cancel_flag, &handler_cancel_flag)
+                            ) {
                                 st.active = None;
                                 self.idle_cv.notify_all();
                             }
@@ -823,7 +830,6 @@ impl Service {
                 let disconnected = if (pfds[0].revents & hup_mask) != 0 {
                     true
                 } else if (pfds[0].revents & libc::POLLIN) != 0 {
-                    // Check for EOF or unexpected extra bytes on one-call connection.
                     let mut peek = [0u8; 1];
                     // SAFETY: peeking 1 byte on connected Unix stream socket.
                     let n = unsafe {
@@ -838,7 +844,6 @@ impl Service {
                         let e = io::Error::last_os_error();
                         !matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted)
                     } else {
-                        // EOF (n == 0) or unexpected trailing bytes on one-call connection.
                         true
                     }
                 } else {
@@ -861,25 +866,19 @@ impl Drop for Service {
         if let Some(handle) = self.worker.lock().unwrap_or_else(|e| e.into_inner()).take() {
             let _ = handle.join();
         }
+        self.invalidate_backend();
     }
 }
 
 enum CaptureOutcome {
-    BeginError(BackendError),
-    VerifyDone {
-        status: String,
-        id: String,
-        guidance: String,
-    },
-    EnrollDone {
-        status: String,
-        id: String,
-    },
-    PollError(BackendError),
+    PreCancelled,
+    Verify(Result<VerifyDone, BackendError>),
+    Enroll(Result<EnrollDone, BackendError>),
 }
 
 /// Runs one capture job on the single dedicated capture worker thread with
-/// `catch_unwind` (#8) and single-lock terminal decision point (`A2`, `#3`).
+/// pre-start cancel check (item 7), `catch_unwind` (#8), single-lock terminal
+/// decision point (`A2`, `#3`), and pre-reply aborted-enrollment cleanup (item 3).
 fn run_capture_job(
     backend: &Arc<dyn BiometricsBackend>,
     state: &Arc<Mutex<CaptureState>>,
@@ -893,104 +892,82 @@ fn run_capture_job(
     };
     let is_verify = matches!(job.kind, CaptureKind::Verify { .. });
     let cancel_rx_fd = job.cancel_rx.as_raw_fd();
-    let enroll_began = AtomicBool::new(false);
+    let sensor_started = AtomicBool::new(false);
+    let enroll_tag: Mutex<Option<String>> = Mutex::new(None);
 
-    // Run begin + poll loop inside catch_unwind so any panic routes through
-    // the exact same single-decision-point + IOC_CANCEL path (#8).
-    let caught = std::panic::catch_unwind(AssertUnwindSafe(|| -> CaptureOutcome {
-        match &job.kind {
-            CaptureKind::Verify { uid } => {
-                if let Err(e) = backend.verify_begin(*uid) {
-                    return CaptureOutcome::BeginError(e);
+    // Item 7: if already cancelled while waiting in the queue, never touch `/dev/sep-bio`.
+    let pre_cancelled = {
+        let st = state.lock().unwrap_or_else(|e| e.into_inner());
+        st.shutdown
+            || job.cancel_flag.load(Ordering::SeqCst)
+            || matches!(
+                st.active,
+                Some(ActiveOp::Capture(ref a)) if a.cancel_requested
+            )
+    };
+
+    let caught = if pre_cancelled {
+        Ok(CaptureOutcome::PreCancelled)
+    } else {
+        std::panic::catch_unwind(AssertUnwindSafe(|| -> CaptureOutcome {
+            match &job.kind {
+                CaptureKind::Verify { uid } => {
+                    let res = backend.verify(
+                        *uid,
+                        &job.cancel_flag,
+                        Some(cancel_rx_fd),
+                        &mut || sensor_started.store(true, Ordering::SeqCst),
+                        &mut |guidance| {
+                            if job.client_more {
+                                let bytes = serde_json::to_vec(&VerifyRetryReply {
+                                    parameters: VerifyRetryParams {
+                                        status: "retry".to_string(),
+                                        guidance,
+                                    },
+                                    continues: true,
+                                })
+                                .expect("verify retry");
+                                job.notify.push(WorkerMsg::Progress(bytes));
+                            }
+                        },
+                    );
+                    CaptureOutcome::Verify(res)
                 }
-                let mut terminal: Option<(String, String, String)> = None;
-                let res = backend.verify_poll_loop(
-                    &job.cancel_flag,
-                    Some(cancel_rx_fd),
-                    &mut |ev| match ev {
-                        VerifyEvent::Retry { guidance } => {
-                            let bytes = serde_json::to_vec(&VerifyRetryReply {
-                                parameters: VerifyRetryParams {
-                                    status: "retry".to_string(),
-                                    guidance,
-                                },
-                                continues: true,
-                            })
-                            .expect("verify retry");
-                            job.notify.push(WorkerMsg::Progress(bytes));
-                        }
-                        VerifyEvent::Done {
-                            status,
-                            id,
-                            guidance,
-                        } => {
-                            terminal = Some((status, id, guidance));
-                        }
-                    },
-                );
-                match res {
-                    Ok(()) => {
-                        let (status, id, guidance) = terminal.unwrap_or_else(|| {
-                            ("failed".to_string(), String::new(), "none".to_string())
-                        });
-                        CaptureOutcome::VerifyDone {
-                            status,
-                            id,
-                            guidance,
-                        }
-                    }
-                    Err(e) => CaptureOutcome::PollError(e),
+                CaptureKind::Enroll { uid, label } => {
+                    let res = backend.enroll(
+                        *uid,
+                        label,
+                        &job.cancel_flag,
+                        Some(cancel_rx_fd),
+                        &mut |tag| {
+                            sensor_started.store(true, Ordering::SeqCst);
+                            *enroll_tag.lock().unwrap_or_else(|e| e.into_inner()) = Some(tag);
+                        },
+                        &mut |p: EnrollProgress| {
+                            if job.client_more {
+                                let bytes = serde_json::to_vec(&EnrollProgressReply {
+                                    parameters: EnrollProgressParams {
+                                        status: if p.retry { "retry" } else { "progress" }
+                                            .to_string(),
+                                        progress_percent: p.progress_percent,
+                                        stage: p.stage,
+                                        stages_total: p.stages_total,
+                                        guidance: p.guidance,
+                                    },
+                                    continues: true,
+                                })
+                                .expect("enroll progress");
+                                job.notify.push(WorkerMsg::Progress(bytes));
+                            }
+                        },
+                    );
+                    CaptureOutcome::Enroll(res)
                 }
             }
-            CaptureKind::Enroll { uid, label } => {
-                if let Err(e) = backend.enroll_begin(*uid, label) {
-                    return CaptureOutcome::BeginError(e);
-                }
-                enroll_began.store(true, Ordering::SeqCst);
-                let mut terminal: Option<(String, String)> = None;
-                let res = backend.enroll_poll_loop(
-                    &job.cancel_flag,
-                    Some(cancel_rx_fd),
-                    &mut |ev| match ev {
-                        EnrollEvent::Progress {
-                            stage,
-                            stages_total,
-                            progress_percent,
-                            guidance,
-                            retry,
-                        } => {
-                            let bytes = serde_json::to_vec(&EnrollProgressReply {
-                                parameters: EnrollProgressParams {
-                                    status: if retry { "retry" } else { "progress" }.to_string(),
-                                    progress_percent,
-                                    stage,
-                                    stages_total,
-                                    guidance,
-                                },
-                                continues: true,
-                            })
-                            .expect("enroll progress");
-                            job.notify.push(WorkerMsg::Progress(bytes));
-                        }
-                        EnrollEvent::Done { status, id } => {
-                            terminal = Some((status, id));
-                        }
-                    },
-                );
-                match res {
-                    Ok(()) => {
-                        let (status, id) =
-                            terminal.unwrap_or_else(|| ("failed".to_string(), String::new()));
-                        CaptureOutcome::EnrollDone { status, id }
-                    }
-                    Err(e) => CaptureOutcome::PollError(e),
-                }
-            }
-        }
-    }));
+        }))
+    };
 
-    // Optional deterministic test hook right BEFORE the single-lock commit point
-    // to exercise the cancel-before-commit race (A2).
+    // Optional deterministic test hook right BEFORE the single-lock commit point.
     #[cfg(any(test, feature = "mock"))]
     {
         let hook = before_commit_hook
@@ -1002,129 +979,179 @@ fn run_capture_job(
         }
     }
 
-    // SINGLE DECISION POINT under Mutex<CaptureState> (A2, #3, #8):
-    // - Drop cached_status unconditionally after EVERY capture so lockout or
-    //   enrollment transitions are never served stale.
-    // - If cancel arrived before commit, run IOC_CANCEL (checked, #3) and
-    //   force "status": "cancelled" (NEVER "matched" / "completed" after cancel).
-    // - Whenever an Enroll ends as anything other than committed "completed",
-    //   clean up any leftover print tagged by this enrollment.
-    // - Mark committed = true and emit the single final line carrying `uid`.
-    // - Clear `active` ONLY AFTER the final line has been written.
-    let (msg, op_name, terminal_status, leftover_failed, unsupported_verify_account) = {
+    let started = sensor_started.load(Ordering::SeqCst);
+    let started_tag = enroll_tag.lock().unwrap_or_else(|e| e.into_inner()).take();
+
+    // SINGLE DECISION POINT under Mutex<CaptureState> (A2, #3, #8, item 3):
+    let (msg, op_name, terminal_status, unsupported_verify_account) = {
         let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
-        st.cached_status = None;
         let cancelled = st.shutdown
-            || st
-                .active
-                .as_ref()
-                .map(|a| a.cancel_requested || a.cancel_flag.load(Ordering::SeqCst))
-                .unwrap_or(false);
+            || matches!(
+                st.active,
+                Some(ActiveOp::Capture(ref a))
+                    if a.cancel_requested || a.cancel_flag.load(Ordering::SeqCst)
+            );
 
         let op_name = if is_verify { "verify" } else { "enroll" };
         let mut unsupported_verify_account = false;
 
-        let (msg, terminal_status) = match caught {
+        // First determine the raw outcome (error vs terminal status) and run IOC_CANCEL if needed.
+        enum FinalKind {
+            VarlinkError(String),
+            Verify {
+                status: String,
+                id: String,
+                guidance: String,
+            },
+            Enroll {
+                status: String,
+                id: String,
+            },
+        }
+
+        let mut final_kind = match caught {
             Err(_) => {
-                // Worker panic (#8): run IOC_CANCEL (#3), send "failed".
-                if backend.cancel().is_err() {
+                // Worker panic (#8): run IOC_CANCEL if sensor started.
+                if started && backend.cancel().is_err() {
                     backend.invalidate();
                 }
-                let status = "failed".to_string();
-                let frame = if is_verify {
-                    serde_json::to_vec(&VerifyDoneReply {
-                        parameters: VerifyDoneParams {
-                            uid,
-                            status: status.clone(),
-                            id: String::new(),
-                            guidance: "none".to_string(),
-                        },
-                    })
-                    .expect("verify failed")
+                if is_verify {
+                    FinalKind::Verify {
+                        status: "failed".to_string(),
+                        id: String::new(),
+                        guidance: "none".to_string(),
+                    }
                 } else {
-                    serde_json::to_vec(&EnrollDoneReply {
-                        parameters: EnrollDoneParams {
-                            uid,
-                            status: status.clone(),
-                            id: String::new(),
-                        },
-                    })
-                    .expect("enroll failed")
-                };
-                (WorkerMsg::Final(frame), status)
+                    FinalKind::Enroll {
+                        status: "failed".to_string(),
+                        id: String::new(),
+                    }
+                }
             }
-            Ok(CaptureOutcome::BeginError(ref e)) => {
-                if let BackendError::Internal(ref msg) = e {
-                    if is_verify && msg.contains("per-account verification") {
+            Ok(CaptureOutcome::PreCancelled) => {
+                if is_verify {
+                    FinalKind::Verify {
+                        status: "cancelled".to_string(),
+                        id: String::new(),
+                        guidance: "none".to_string(),
+                    }
+                } else {
+                    FinalKind::Enroll {
+                        status: "cancelled".to_string(),
+                        id: String::new(),
+                    }
+                }
+            }
+            Ok(CaptureOutcome::Verify(Err(ref e))) if !started => {
+                if let BackendError::Internal(ref m) = e {
+                    if m.contains("per-account verification") {
                         unsupported_verify_account = true;
                     }
                 }
-                match (is_verify, e) {
-                    (true, BackendError::Lockout) => {
-                        let status = "locked_out".to_string();
-                        let frame = serde_json::to_vec(&VerifyDoneReply {
-                            parameters: VerifyDoneParams {
-                                uid,
-                                status: status.clone(),
-                                id: String::new(),
-                                guidance: "none".to_string(),
-                            },
-                        })
-                        .expect("verify locked_out");
-                        (WorkerMsg::Final(frame), status)
+                if matches!(e, BackendError::Lockout) {
+                    FinalKind::Verify {
+                        status: "locked_out".to_string(),
+                        id: String::new(),
+                        guidance: "none".to_string(),
                     }
-                    (false, BackendError::CapacityFull) => {
-                        let status = "full".to_string();
-                        let frame = serde_json::to_vec(&EnrollDoneReply {
-                            parameters: EnrollDoneParams {
-                                uid,
-                                status: status.clone(),
-                                id: String::new(),
-                            },
-                        })
-                        .expect("enroll full");
-                        (WorkerMsg::Final(frame), status)
+                } else {
+                    FinalKind::VarlinkError(backend_error_to_varlink(e))
+                }
+            }
+            Ok(CaptureOutcome::Enroll(Err(ref e))) if !started => {
+                if matches!(e, BackendError::CapacityFull) {
+                    FinalKind::Enroll {
+                        status: "full".to_string(),
+                        id: String::new(),
                     }
-                    _ => (
-                        WorkerMsg::Error(backend_error_to_varlink(e).into_bytes()),
-                        "error".to_string(),
-                    ),
+                } else {
+                    FinalKind::VarlinkError(backend_error_to_varlink(e))
                 }
             }
             Ok(_) if cancelled => {
-                // Cancel requested before terminal reply committed (A2):
-                // ALWAYS run IOC_CANCEL (#3) and report "cancelled", NEVER "matched".
-                if backend.cancel().is_err() {
+                if started && backend.cancel().is_err() {
                     backend.invalidate();
                 }
-                let status = "cancelled".to_string();
-                let frame = if is_verify {
-                    serde_json::to_vec(&VerifyDoneReply {
-                        parameters: VerifyDoneParams {
-                            uid,
-                            status: status.clone(),
-                            id: String::new(),
-                            guidance: "none".to_string(),
-                        },
-                    })
-                    .expect("verify cancelled")
+                if is_verify {
+                    FinalKind::Verify {
+                        status: "cancelled".to_string(),
+                        id: String::new(),
+                        guidance: "none".to_string(),
+                    }
                 } else {
-                    serde_json::to_vec(&EnrollDoneReply {
-                        parameters: EnrollDoneParams {
-                            uid,
-                            status: status.clone(),
-                            id: String::new(),
-                        },
-                    })
-                    .expect("enroll cancelled")
-                };
-                (WorkerMsg::Final(frame), status)
+                    FinalKind::Enroll {
+                        status: "cancelled".to_string(),
+                        id: String::new(),
+                    }
+                }
             }
-            Ok(CaptureOutcome::VerifyDone {
+            Ok(CaptureOutcome::Verify(Ok(done))) => FinalKind::Verify {
+                status: done.status,
+                id: done.id,
+                guidance: done.guidance,
+            },
+            Ok(CaptureOutcome::Enroll(Ok(done))) => FinalKind::Enroll {
+                status: done.status,
+                id: done.id,
+            },
+            Ok(CaptureOutcome::Verify(Err(e))) => {
+                if started && backend.cancel().is_err() {
+                    backend.invalidate();
+                }
+                let status = if matches!(e, BackendError::NoSensor) {
+                    "disconnected"
+                } else {
+                    "failed"
+                };
+                FinalKind::Verify {
+                    status: status.to_string(),
+                    id: String::new(),
+                    guidance: "none".to_string(),
+                }
+            }
+            Ok(CaptureOutcome::Enroll(Err(e))) => {
+                if started && backend.cancel().is_err() {
+                    backend.invalidate();
+                }
+                let status = if matches!(e, BackendError::NoSensor) {
+                    "disconnected"
+                } else {
+                    "failed"
+                };
+                FinalKind::Enroll {
+                    status: status.to_string(),
+                    id: String::new(),
+                }
+            }
+        };
+
+        // Item 3 (#5768): BEFORE building the final Varlink reply, clean up any
+        // leftover print for any non-"completed" Enroll that started on the sensor.
+        // If cleanup fails, report "status": "leftover" to the caller (never "cancelled").
+        if let FinalKind::Enroll {
+            ref mut status,
+            ref mut id,
+        } = final_kind
+        {
+            if status != "completed" {
+                if let Some(ref tag) = started_tag {
+                    if backend.cleanup_aborted_enroll(uid, tag).is_err() {
+                        *status = "leftover".to_string();
+                        id.clear();
+                    }
+                }
+            }
+        }
+
+        let (msg, terminal_status) = match final_kind {
+            FinalKind::VarlinkError(err_json) => {
+                (WorkerMsg::Error(err_json.into_bytes()), "error".to_string())
+            }
+            FinalKind::Verify {
                 status,
                 id,
                 guidance,
-            }) => {
+            } => {
                 let frame = serde_json::to_vec(&VerifyDoneReply {
                     parameters: VerifyDoneParams {
                         uid,
@@ -1136,7 +1163,7 @@ fn run_capture_job(
                 .expect("verify done");
                 (WorkerMsg::Final(frame), status)
             }
-            Ok(CaptureOutcome::EnrollDone { status, id }) => {
+            FinalKind::Enroll { status, id } => {
                 let frame = serde_json::to_vec(&EnrollDoneReply {
                     parameters: EnrollDoneParams {
                         uid,
@@ -1147,124 +1174,129 @@ fn run_capture_job(
                 .expect("enroll done");
                 (WorkerMsg::Final(frame), status)
             }
-            Ok(CaptureOutcome::PollError(e)) => {
-                if backend.cancel().is_err() {
-                    backend.invalidate();
-                }
-                let status = match e {
-                    BackendError::NoSensor => "disconnected",
-                    _ => "failed",
-                }
-                .to_string();
-                let frame = if is_verify {
-                    serde_json::to_vec(&VerifyDoneReply {
-                        parameters: VerifyDoneParams {
-                            uid,
-                            status: status.clone(),
-                            id: String::new(),
-                            guidance: "none".to_string(),
-                        },
-                    })
-                    .expect("verify poll error")
-                } else {
-                    serde_json::to_vec(&EnrollDoneReply {
-                        parameters: EnrollDoneParams {
-                            uid,
-                            status: status.clone(),
-                            id: String::new(),
-                        },
-                    })
-                    .expect("enroll poll error")
-                };
-                (WorkerMsg::Final(frame), status)
-            }
         };
 
-        // Clean up any leftover enrolled print whenever an Enroll that started
-        // does not commit as "completed" (e.g., cancelled after kernel STATE_DONE).
-        let mut leftover_failed = false;
-        if !is_verify && enroll_began.load(Ordering::SeqCst) {
-            if terminal_status == "completed" {
-                backend.clear_active_enroll_tag();
-            } else if backend.cleanup_aborted_enroll(uid).is_err() {
-                leftover_failed = true;
-                st.cached_status = None;
-            }
-        }
-
-        if let Some(ref mut act) = st.active {
+        if let Some(ActiveOp::Capture(ref mut act)) = st.active {
             act.committed = true;
         }
-        (
-            msg,
-            op_name,
-            terminal_status,
-            leftover_failed,
-            unsupported_verify_account,
-        )
+        (msg, op_name, terminal_status, unsupported_verify_account)
     };
 
     // Log hygiene (#4414 #4): ONLY numeric uid and terminal status — NEVER finger ID or label.
     if unsupported_verify_account {
         (log)("rouge-apple-biometrics: verify refused: per-account verification unsupported by kernel");
     }
-    if leftover_failed {
-        (log)(&format!(
-            "rouge-apple-biometrics: enroll uid={uid} status=leftover"
-        ));
-    }
     (log)(&format!(
         "rouge-apple-biometrics: {op_name} uid={uid} status={terminal_status}"
     ));
 
-    // Deliver the single final reply and wait until it has been written before
-    // accepting the next job; clear active here as a fallback if the handler exited early.
     job.notify.push(msg);
     job.reply_done
         .wait_timeout(WRITE_TIME + Duration::from_secs(1));
 
     let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
-    if st
-        .active
-        .as_ref()
-        .map(|a| Arc::ptr_eq(&a.cancel_flag, &job.cancel_flag))
-        .unwrap_or(false)
-    {
+    if matches!(
+        st.active,
+        Some(ActiveOp::Capture(ref a)) if Arc::ptr_eq(&a.cancel_flag, &job.cancel_flag)
+    ) {
         st.active = None;
         idle_cv.notify_all();
     }
 }
 
-/// Fast no-sensor drain loop used when `/dev/sep-bio` is absent at startup.
+/// No-sensor loop used when `/dev/sep-bio` is absent at startup (item 11).
 ///
-/// Accepts waiting caller(s) on the activated socket, checks `Kind::Root`
-/// before reading any byte (refusing non-root with `NotAllowed`), replies
-/// `NoSensor` to valid calls, and returns so the daemon exits `0` and leaves
-/// the socket listening to start fresh once `/dev/sep-bio` appears.
-pub fn serve_no_sensor(listener: &UnixListener) {
+/// Stays alive answering waiting callers (`NotAllowed` for non-root before
+/// reading, `NoSensor` for valid root calls) until EITHER `idle_timeout` (10 s)
+/// elapses with no caller, `sig_fd` fires (`SIGTERM`), OR `/dev/sep-bio`
+/// appears (exiting `0` immediately before accepting so systemd re-activates
+/// fresh with `DeviceAllow=/dev/sep-bio rw`).
+pub fn serve_no_sensor(
+    listener: &UnixListener,
+    device_path: &Path,
+    idle_timeout: Duration,
+    sig_fd: Option<RawFd>,
+) -> io::Result<()> {
+    serve_no_sensor_with(
+        listener,
+        || device_node_present(device_path),
+        idle_timeout,
+        sig_fd,
+    )
+}
+
+pub fn serve_no_sensor_with<F>(
+    listener: &UnixListener,
+    check_present: F,
+    idle_timeout: Duration,
+    sig_fd: Option<RawFd>,
+) -> io::Result<()>
+where
+    F: Fn() -> io::Result<bool>,
+{
     let _ = listener.set_nonblocking(true);
-    let fd = listener.as_raw_fd();
-    let overall_deadline = Instant::now() + Duration::from_secs(5);
+    let listen_fd = listener.as_raw_fd();
+    let mut last_activity = Instant::now();
     let mut served = 0usize;
 
-    while served < 64 && Instant::now() < overall_deadline {
-        let slice_ms = if served == 0 { 500 } else { 200 };
-        let mut pfd = libc::pollfd {
-            fd,
-            events: libc::POLLIN,
-            revents: 0,
-        };
-        // SAFETY: valid single pollfd on listening Unix socket.
-        let rc = unsafe { libc::poll(&mut pfd, 1, slice_ms) };
+    loop {
+        if check_present()? {
+            eprintln!(
+                "rouge-apple-biometrics: /dev/sep-bio appeared after {served} NoSensor call(s); exiting cleanly to re-activate"
+            );
+            return Ok(());
+        }
+
+        let rem = idle_timeout.saturating_sub(last_activity.elapsed());
+        if rem.is_zero() {
+            eprintln!(
+                "rouge-apple-biometrics: /dev/sep-bio absent; idle timeout after {served} caller(s)"
+            );
+            return Ok(());
+        }
+
+        let slice_ms = rem.as_millis().clamp(1, 200) as i32;
+        let mut pfds = [
+            libc::pollfd {
+                fd: listen_fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: sig_fd.unwrap_or(-1),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        let nfds = if sig_fd.is_some() { 2 } else { 1 };
+        // SAFETY: `pfds` holds `nfds` valid `libc::pollfd` entries.
+        let rc = unsafe { libc::poll(pfds.as_mut_ptr(), nfds, slice_ms) };
         if rc < 0 {
             if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
                 continue;
             }
-            break;
+            return Err(io::Error::last_os_error());
         }
         if rc == 0 {
-            break;
+            continue;
         }
+        if sig_fd.is_some() && pfds[1].revents != 0 {
+            eprintln!("rouge-apple-biometrics: no-sensor loop stopping on signal");
+            return Ok(());
+        }
+        if (pfds[0].revents & libc::POLLIN) == 0 {
+            continue;
+        }
+
+        // Re-check before accepting: if `/dev/sep-bio` just appeared, leave the
+        // waiting connection on the socket so systemd immediately re-activates fresh.
+        if check_present()? {
+            eprintln!(
+                "rouge-apple-biometrics: /dev/sep-bio appeared; leaving waiting caller for fresh activation"
+            );
+            return Ok(());
+        }
+
         let mut stream = match listener.accept() {
             Ok((s, _)) => s,
             Err(e)
@@ -1275,13 +1307,14 @@ pub fn serve_no_sensor(listener: &UnixListener) {
             {
                 continue;
             }
-            Err(_) => break,
+            Err(e) => return Err(e),
         };
         let _ = stream.set_nonblocking(false);
+        last_activity = Instant::now();
         served += 1;
 
-        let caller = match rouge_peer::caller(stream.as_fd()) {
-            Ok(c) if *c.kind() == Kind::Root => c,
+        match rouge_peer::caller(stream.as_fd()) {
+            Ok(c) if *c.kind() == Kind::Root => {}
             _ => {
                 let _ = write_message(
                     &mut stream,
@@ -1290,8 +1323,7 @@ pub fn serve_no_sensor(listener: &UnixListener) {
                 );
                 continue;
             }
-        };
-        let _ = caller;
+        }
 
         let reply = match read_message(&mut stream, MESSAGE_MAX, Duration::from_secs(2)) {
             Ok(raw) => match protocol::parse_call(&raw) {
@@ -1303,10 +1335,6 @@ pub fn serve_no_sensor(listener: &UnixListener) {
         };
         let _ = write_message(&mut stream, reply.as_bytes(), Duration::from_secs(2));
     }
-
-    eprintln!(
-        "rouge-apple-biometrics: /dev/sep-bio absent; answered {served} caller(s) with NoSensor"
-    );
 }
 
 fn backend_error_to_varlink(err: &BackendError) -> String {
@@ -1321,4 +1349,80 @@ fn backend_error_to_varlink(err: &BackendError) -> String {
         | BackendError::Internal(_) => "Internal",
     };
     protocol::error_json(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Item 11: serve_no_sensor_with exits on idle timeout, device appearance, and SIGTERM,
+    // and propagates non-NotFound errors cleanly.
+    #[test]
+    fn item11_serve_no_sensor_idle_appearance_signal_and_error() {
+        let dir = std::env::temp_dir().join(format!(
+            "rouge-bio-nosensor-unit-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock_path = dir.join("socket");
+        let listener = UnixListener::bind(&sock_path).unwrap();
+
+        // 1. Idle timeout exits cleanly after ~120ms.
+        let t0 = Instant::now();
+        serve_no_sensor_with(&listener, || Ok(false), Duration::from_millis(120), None).unwrap();
+        assert!(t0.elapsed() >= Duration::from_millis(100));
+
+        // 2. Device appearance exits immediately while idle timeout is 10 s.
+        let appeared = Arc::new(AtomicBool::new(false));
+        let a2 = Arc::clone(&appeared);
+        let flipper = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(60));
+            a2.store(true, Ordering::SeqCst);
+        });
+        let t1 = Instant::now();
+        serve_no_sensor_with(
+            &listener,
+            || Ok(appeared.load(Ordering::SeqCst)),
+            Duration::from_secs(10),
+            None,
+        )
+        .unwrap();
+        flipper.join().unwrap();
+        assert!(
+            t1.elapsed() < Duration::from_secs(1),
+            "expected prompt exit when device appears, took {:?}",
+            t1.elapsed()
+        );
+
+        // 3. Signal pipe exits immediately while idle timeout is 10 s.
+        let (sig_rx, sig_tx) = create_nonblocking_pipe().unwrap();
+        let signaller = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            signal_pipe(sig_tx.as_raw_fd());
+        });
+        let t2 = Instant::now();
+        serve_no_sensor_with(
+            &listener,
+            || Ok(false),
+            Duration::from_secs(10),
+            Some(sig_rx.as_raw_fd()),
+        )
+        .unwrap();
+        signaller.join().unwrap();
+        assert!(t2.elapsed() < Duration::from_secs(1));
+
+        // 4. Non-NotFound stat error propagates as Err (causes non-zero exit).
+        let err = serve_no_sensor_with(
+            &listener,
+            || Err(io::Error::from_raw_os_error(libc::EACCES)),
+            Duration::from_secs(10),
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(err.raw_os_error(), Some(libc::EACCES));
+
+        drop(listener);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

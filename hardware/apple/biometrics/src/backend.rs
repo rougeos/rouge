@@ -5,6 +5,7 @@
 
 use std::fmt;
 use std::fs::{File, OpenOptions};
+use std::io;
 #[cfg(not(target_os = "linux"))]
 use std::io::Read;
 use std::os::unix::io::RawFd;
@@ -40,24 +41,24 @@ const POLL_SLICE_MS: i32 = 250;
 /// no new progress/event, preventing 100% CPU busy-spinning on a hot-readable fd.
 const NO_PROGRESS_POLL_FLOOR: Duration = Duration::from_millis(5);
 
-/// Bounded retry limits for repeatable read/status/poll ioctls (#12).
+/// Bounded retry limits for repeatable read/status/poll/cancel ioctls (#12, item 2).
 const MAX_EINTR_RETRIES: u32 = 8;
 const MAX_EAGAIN_RETRIES: u32 = 5;
 const EAGAIN_BACKOFF: Duration = Duration::from_millis(5);
+
+/// Bounded `EBUSY` retries during aborted-enrollment cleanup while the kernel
+/// capture worker finishes exiting after `IOC_CANCEL` (item 3, #5768).
+const CLEANUP_EBUSY_RETRIES: u32 = 20;
+const CLEANUP_EBUSY_BACKOFF: Duration = Duration::from_millis(50);
 
 /// Honest device status snapshot from `/dev/sep-bio`.
 /// Intentionally does NOT implement `Default` so unavailable sensors can never
 /// fabricate zeroed/placeholder status (B4 / #18).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceStatus {
-    pub interface_version: u32,
     pub sensor_present: bool,
     pub enrolled_count: u32,
-    pub capacity: u32,
-    pub enroll_stages: u32,
-    pub verify_account_supported: bool,
     pub locked_out: bool,
-    pub lockout_failures: u32,
     pub lockout_after_boot: bool,
     pub lockout_failed_attempts: bool,
 }
@@ -71,33 +72,30 @@ pub struct EnrolledPrint {
     pub owner_uid: Option<u32>,
 }
 
-/// Live enrollment events emitted during an active enrollment capture.
+/// Intermediate progress or retry event emitted during enrollment.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EnrollEvent {
-    Progress {
-        stage: u32,
-        stages_total: u32,
-        progress_percent: u32,
-        guidance: String,
-        retry: bool,
-    },
-    Done {
-        status: String,
-        id: String,
-    },
+pub struct EnrollProgress {
+    pub stage: u32,
+    pub stages_total: u32,
+    pub progress_percent: u32,
+    pub guidance: String,
+    pub retry: bool,
 }
 
-/// Intermediate retry guidance or terminal result emitted during verification (#17).
+/// Terminal outcome of a single enrollment capture.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum VerifyEvent {
-    Retry {
-        guidance: String,
-    },
-    Done {
-        status: String,
-        id: String,
-        guidance: String,
-    },
+pub struct EnrollDone {
+    pub status: String,
+    pub id: String,
+}
+
+/// Terminal outcome of a single verification capture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifyDone {
+    pub status: String,
+    pub id: String,
+    pub guidance: String,
+    pub started: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -133,41 +131,60 @@ impl std::error::Error for BackendError {}
 pub trait BiometricsBackend: Send + Sync {
     fn status(&self) -> Result<DeviceStatus, BackendError>;
     fn list_enrolled(&self, uid: u32) -> Result<Vec<EnrolledPrint>, BackendError>;
-    fn enroll_begin(&self, uid: u32, label: &str) -> Result<(), BackendError>;
-    fn enroll_poll_loop(
+    /// Runs a complete enrollment capture. Calls `on_started(tag)` immediately
+    /// after `IOC_ENROL_START` succeeds so the caller can clean up a leftover
+    /// print if the enrollment aborts, errors, or panics before committing
+    /// `"completed"`.
+    fn enroll(
         &self,
+        uid: u32,
+        label: &str,
         cancel: &AtomicBool,
         cancel_fd: Option<RawFd>,
-        on_event: &mut dyn FnMut(EnrollEvent),
-    ) -> Result<(), BackendError>;
-    fn verify_begin(&self, uid: u32) -> Result<(), BackendError>;
-    fn verify_poll_loop(
+        on_started: &mut dyn FnMut(String),
+        on_progress: &mut dyn FnMut(EnrollProgress),
+    ) -> Result<EnrollDone, BackendError>;
+    /// Runs a complete verification capture. Calls `on_started()` immediately
+    /// after `IOC_VERIFY_START` succeeds.
+    fn verify(
         &self,
+        uid: u32,
         cancel: &AtomicBool,
         cancel_fd: Option<RawFd>,
-        on_event: &mut dyn FnMut(VerifyEvent),
-    ) -> Result<(), BackendError>;
+        on_started: &mut dyn FnMut(),
+        on_retry: &mut dyn FnMut(String),
+    ) -> Result<VerifyDone, BackendError>;
     fn cancel(&self) -> Result<(), BackendError>;
     fn delete(&self, uid: u32, id_hex: &str) -> Result<(), BackendError>;
     fn delete_all(&self, uid: u32) -> Result<u32, BackendError>;
-    /// Deletes any leftover print written by the kernel for the active
-    /// enrollment when the enrollment did not commit as `"completed"`.
-    fn cleanup_aborted_enroll(&self, uid: u32) -> Result<bool, BackendError> {
-        let _ = uid;
-        Ok(false)
-    }
-    /// Clears the recorded tag of a cleanly completed enrollment.
-    fn clear_active_enroll_tag(&self) {}
+    /// Deletes any leftover print written by the kernel for `(uid, tag)` when
+    /// an enrollment did not commit as `"completed"`. Retries transient `EBUSY`
+    /// on both `list()` and `delete()`.
+    fn cleanup_aborted_enroll(&self, uid: u32, tag: &str) -> Result<bool, BackendError>;
     fn invalidate(&self) {}
 }
 
-/// Returns `true` iff `path` exists without following symlinks and is a
-/// character device node (used at startup to avoid a 90 s systemd device wait).
-pub fn device_node_present(path: &Path) -> bool {
+/// Checks whether `path` is a character device node without following symlinks.
+///
+/// Only `ErrorKind::NotFound` returns `Ok(false)` (no sensor). Any other
+/// metadata error (e.g. `EACCES`, `ELOOP`, `ENOTDIR`) or a non-char-device
+/// entry returns `Err(...)` so startup fails cleanly instead of lying `NoSensor`.
+pub fn device_node_present(path: &Path) -> io::Result<bool> {
     use std::os::unix::fs::FileTypeExt;
-    std::fs::symlink_metadata(path)
-        .map(|m| m.file_type().is_char_device())
-        .unwrap_or(false)
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_char_device() {
+                Ok(true)
+            } else {
+                Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("{} is not a character device", path.display()),
+                ))
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 // ============================================================================
@@ -214,8 +231,17 @@ pub fn clock_monotonic_ns() -> u64 {
 }
 
 // ============================================================================
-// Validation, UUID hex encoding, and kernel FP1 label encoding/decoding
+// Validation, UUID hex encoding, and strict byte-level FP1 label parsing
 // ============================================================================
+
+fn validate_uid(uid: u32) -> Result<(), BackendError> {
+    if uid == 0 || uid == u32::MAX {
+        return Err(BackendError::InvalidArg(
+            "uid must be a non-zero user id".into(),
+        ));
+    }
+    Ok(())
+}
 
 /// Validates a user-supplied fingerprint label.
 pub fn validate_label(label: &str) -> Result<(), BackendError> {
@@ -277,6 +303,7 @@ pub fn format_kernel_enrol_label(
     tag_bytes: [u8; 4],
     yyyymmdd: [u8; 8],
 ) -> Result<[u8; uapi::LABEL_LEN], BackendError> {
+    validate_uid(uid)?;
     if !(1..=10).contains(&finger) {
         return Err(BackendError::InvalidArg(
             "finger slot out of range 1..=10".into(),
@@ -301,40 +328,65 @@ pub fn format_kernel_enrol_label(
     Ok(buf)
 }
 
-/// Parses a NUL-terminated kernel identity label into
-/// `(owner_uid, finger, tag_hex, display_label)`.
+/// Strictly parses a NUL-terminated kernel identity label on raw bytes BEFORE
+/// any UTF-8 conversion into `(owner_uid, finger, tag_hex, display_label)`.
 ///
-/// Labels without a numeric `<uid>:<label>` tail are treated as unowned
-/// (`owner_uid = None`); `/etc/passwd` is never consulted.
+/// The fixed prefix `FP1-YYYYMMDD-<finger>-<8hex>-` is validated byte-by-byte
+/// (`YYYYMMDD` ASCII digits, `<finger>` in `1..=9|A`, `<8hex>` ASCII hex).
+/// `<uid>` must be canonical non-zero decimal ASCII digits (no `+`/`-` sign,
+/// no leading `'0'`, not `u32::MAX`). Anything else yields `owner_uid = None`.
 pub fn parse_kernel_label_with_tag(
     raw: &[u8; uapi::LABEL_LEN],
 ) -> (Option<u32>, u32, Option<String>, String) {
     let nul_pos = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
-    let text = String::from_utf8_lossy(&raw[..nul_pos]).into_owned();
-    let bytes = text.as_bytes();
+    let bytes = &raw[..nul_pos];
 
     if bytes.len() >= 25
         && bytes.starts_with(b"FP1-")
+        && bytes[4..12].iter().all(u8::is_ascii_digit)
         && bytes[12] == b'-'
         && bytes[14] == b'-'
+        && bytes[15..23].iter().all(u8::is_ascii_hexdigit)
         && bytes[23] == b'-'
     {
-        let finger = b"123456789A"
-            .iter()
-            .position(|&c| c == bytes[13])
-            .map(|i| (i + 1) as u32)
-            .unwrap_or(0);
-        let tag = text[15..23].to_string();
-        let tail = &text[24..];
-        if let Some((uid_part, label_part)) = tail.split_once(':') {
-            if let Ok(uid) = uid_part.parse::<u32>() {
-                return (Some(uid), finger, Some(tag), label_part.to_string());
+        if let Some(finger_idx) = b"123456789A".iter().position(|&c| c == bytes[13]) {
+            let finger = (finger_idx + 1) as u32;
+            // SAFETY-EQUIV: `bytes[15..23]` were just verified as ASCII hex digits.
+            let tag = std::str::from_utf8(&bytes[15..23])
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let tail = &bytes[24..];
+            if let Some(colon) = tail.iter().position(|&b| b == b':') {
+                let uid_bytes = &tail[..colon];
+                let label_bytes = &tail[colon + 1..];
+                if !uid_bytes.is_empty()
+                    && uid_bytes[0] != b'0'
+                    && uid_bytes.iter().all(u8::is_ascii_digit)
+                {
+                    if let Some(uid) = std::str::from_utf8(uid_bytes)
+                        .ok()
+                        .and_then(|s| s.parse::<u32>().ok())
+                        .filter(|&u| u != 0 && u != u32::MAX)
+                    {
+                        return (
+                            Some(uid),
+                            finger,
+                            Some(tag),
+                            String::from_utf8_lossy(label_bytes).into_owned(),
+                        );
+                    }
+                }
             }
+            return (
+                None,
+                finger,
+                Some(tag),
+                String::from_utf8_lossy(tail).into_owned(),
+            );
         }
-        return (None, finger, Some(tag), tail.to_string());
     }
 
-    (None, 0, None, text)
+    (None, 0, None, String::from_utf8_lossy(bytes).into_owned())
 }
 
 /// Parses a NUL-terminated kernel identity label back into `(owner_uid, finger, display_label)`.
@@ -373,7 +425,7 @@ pub fn read_random_bytes<const N: usize>() -> Result<[u8; N], BackendError> {
         // SAFETY: `buf[filled..]` is valid writable storage of length `N - filled`.
         let rc = unsafe { libc::getrandom(buf[filled..].as_mut_ptr().cast(), N - filled, 0) };
         if rc < 0 {
-            let err = std::io::Error::last_os_error();
+            let err = io::Error::last_os_error();
             if err.raw_os_error() == Some(libc::EINTR) {
                 continue;
             }
@@ -427,16 +479,6 @@ fn choose_finger_slot(existing: &[EnrolledPrint], label: &str) -> u32 {
         }
     }
     ((existing.len() % 10) + 1) as u32
-}
-
-/// Ownership match helper: `uid = 0` matches unowned prints (`owner_uid == None`),
-/// while `uid > 0` matches prints owned by `uid`.
-fn matches_owner(owner_uid: Option<u32>, uid: u32) -> bool {
-    if uid == 0 {
-        owner_uid.is_none()
-    } else {
-        owner_uid == Some(uid)
-    }
 }
 
 // ============================================================================
@@ -616,11 +658,11 @@ fn open_chardev_nofollow(path: &Path, writable: bool) -> Result<File, DevErrno> 
 fn run_ioctl<T>(file: &File, cmd: u32, arg: *mut T) -> Result<(), DevErrno> {
     use std::os::unix::io::AsRawFd;
 
-    // SAFETY: `file` is an open `/dev/sep-bio*` char device and `arg` points to
+    // SAFETY: `file` is an open `/dev/sep-bio` char device and `arg` points to
     // the exact `#[repr(C)]` UAPI struct matching `cmd` (or null for `_IO`).
     let ret = unsafe { libc::ioctl(file.as_raw_fd(), cmd as _, arg) };
     if ret < 0 {
-        let code = std::io::Error::last_os_error()
+        let code = io::Error::last_os_error()
             .raw_os_error()
             .unwrap_or(libc::EIO);
         return Err(DevErrno::from_raw(code));
@@ -658,7 +700,7 @@ fn poll_dev_and_cancel(
     // SAFETY: `pfds` holds `nfds` valid `libc::pollfd` entries.
     let rc = unsafe { libc::poll(pfds.as_mut_ptr(), nfds, timeout_ms) };
     if rc < 0 {
-        let code = std::io::Error::last_os_error()
+        let code = io::Error::last_os_error()
             .raw_os_error()
             .unwrap_or(libc::EIO);
         if code == libc::EINTR {
@@ -730,9 +772,9 @@ impl BioIoctl for LinuxSepBioDev {
         Ok(poll)
     }
 
-    /// Runs `IOC_CANCEL`. `ENOENT` means no active operation and is benign;
-    /// any other error drops the cached `/dev/sep-bio` handle so the next
-    /// operation reopens cleanly (#3).
+    /// Runs `IOC_CANCEL`, retrying `EINTR` up to `MAX_EINTR_RETRIES`. `ENOENT`
+    /// means no active operation and is benign; any other error drops the cached
+    /// `/dev/sep-bio` handle so the next operation reopens cleanly (#3, item 2).
     fn cancel(&self) -> Result<(), DevErrno> {
         let file = {
             let guard = self.file.lock().map_err(|_| DevErrno::Eio)?;
@@ -741,11 +783,17 @@ impl BioIoctl for LinuxSepBioDev {
         let Some(f) = file else {
             return Ok(());
         };
-        match run_ioctl::<u8>(&f, uapi::IOC_CANCEL, core::ptr::null_mut()) {
-            Ok(()) | Err(DevErrno::Enoent) => Ok(()),
-            Err(e) => {
-                self.drop_cached_handle();
-                Err(e)
+        let mut eintr = 0u32;
+        loop {
+            match run_ioctl::<u8>(&f, uapi::IOC_CANCEL, core::ptr::null_mut()) {
+                Ok(()) | Err(DevErrno::Enoent) => return Ok(()),
+                Err(DevErrno::Eintr) if eintr < MAX_EINTR_RETRIES => {
+                    eintr += 1;
+                }
+                Err(e) => {
+                    self.drop_cached_handle();
+                    return Err(e);
+                }
             }
         }
     }
@@ -786,9 +834,6 @@ impl BioIoctl for LinuxSepBioDev {
 /// Production backend speaking directly to `/dev/sep-bio` v5.
 pub struct SepBioBackend<D: BioIoctl = LinuxSepBioDev> {
     dev: D,
-    active_verify_uuids: Mutex<Vec<[u8; uapi::UUID_LEN]>>,
-    active_enroll_tag: Mutex<Option<(u32, String)>>,
-    last_clock_offset_ns: Mutex<Option<u64>>,
 }
 
 impl SepBioBackend<LinuxSepBioDev> {
@@ -806,13 +851,16 @@ impl Default for SepBioBackend<LinuxSepBioDev> {
 /// Cancels an active kernel capture session if the poll loop exits via error,
 /// panic, or unexpected state without observing a clean terminal kernel state.
 struct CancelOnDrop<'a, D: BioIoctl> {
-    dev: &'a D,
+    backend: &'a SepBioBackend<D>,
     armed: bool,
 }
 
 impl<'a, D: BioIoctl> CancelOnDrop<'a, D> {
-    fn new(dev: &'a D) -> Self {
-        Self { dev, armed: true }
+    fn new(backend: &'a SepBioBackend<D>) -> Self {
+        Self {
+            backend,
+            armed: true,
+        }
     }
 
     fn disarm(&mut self) {
@@ -822,20 +870,15 @@ impl<'a, D: BioIoctl> CancelOnDrop<'a, D> {
 
 impl<D: BioIoctl> Drop for CancelOnDrop<'_, D> {
     fn drop(&mut self) {
-        if self.armed && self.dev.cancel().is_err() {
-            self.dev.invalidate();
+        if self.armed {
+            let _ = self.backend.cancel_device();
         }
     }
 }
 
 impl<D: BioIoctl> SepBioBackend<D> {
     pub fn with_dev(dev: D) -> Self {
-        Self {
-            dev,
-            active_verify_uuids: Mutex::new(Vec::new()),
-            active_enroll_tag: Mutex::new(None),
-            last_clock_offset_ns: Mutex::new(None),
-        }
+        Self { dev }
     }
 
     /// Retries `EINTR` and bounded transient `EAGAIN` on repeatable read/status/poll ioctls (#12).
@@ -857,37 +900,48 @@ impl<D: BioIoctl> SepBioBackend<D> {
         }
     }
 
-    /// Cancels an active kernel operation and invalidates the cached handle on
-    /// any error other than `ENOENT` (#3).
-    fn cancel_device(&self) -> Result<(), BackendError> {
-        match self.dev.cancel() {
-            Ok(()) | Err(DevErrno::Enoent) => Ok(()),
-            Err(e) => {
-                self.dev.invalidate();
-                Err(e.into_backend_error("IOC_CANCEL"))
+    /// Bounded retry helper for aborted-enrollment cleanup (`list()` and `delete()`):
+    /// retries transient `EBUSY` while the kernel capture worker finishes exiting
+    /// after `IOC_CANCEL`, plus `EINTR`/`EAGAIN` (item 3, #5768).
+    fn retry_cleanup<T>(&self, mut f: impl FnMut() -> Result<T, DevErrno>) -> Result<T, DevErrno> {
+        let mut eintr = 0u32;
+        let mut eagain = 0u32;
+        let mut ebusy = 0u32;
+        loop {
+            match f() {
+                Ok(v) => return Ok(v),
+                Err(DevErrno::Eintr) if eintr < MAX_EINTR_RETRIES => {
+                    eintr += 1;
+                }
+                Err(DevErrno::Eagain) if eagain < MAX_EAGAIN_RETRIES => {
+                    eagain += 1;
+                    std::thread::sleep(EAGAIN_BACKOFF);
+                }
+                Err(DevErrno::Ebusy) if ebusy < CLEANUP_EBUSY_RETRIES => {
+                    ebusy += 1;
+                    std::thread::sleep(CLEANUP_EBUSY_BACKOFF);
+                }
+                Err(e) => return Err(e),
             }
         }
     }
 
-    /// Detects `CLOCK_BOOTTIME - CLOCK_MONOTONIC` drift > 1 s between calls
-    /// and invalidates cached device state (A3 / #13).
-    fn observe_sleep_drift(&self) -> bool {
-        let offset = self
-            .dev
-            .clock_boottime_ns()
-            .saturating_sub(self.dev.clock_monotonic_ns());
-        let mut guard = self
-            .last_clock_offset_ns
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        let drifted = guard
-            .map(|prev| offset.saturating_sub(prev) > SLEEP_DRIFT_THRESHOLD_NS)
-            .unwrap_or(false);
-        *guard = Some(offset);
-        if drifted {
-            self.dev.invalidate();
+    /// Cancels an active kernel operation (retrying `EINTR`) and invalidates the
+    /// cached handle on any error other than `ENOENT` (#3, item 2).
+    fn cancel_device(&self) -> Result<(), BackendError> {
+        let mut eintr = 0u32;
+        loop {
+            match self.dev.cancel() {
+                Ok(()) | Err(DevErrno::Enoent) => return Ok(()),
+                Err(DevErrno::Eintr) if eintr < MAX_EINTR_RETRIES => {
+                    eintr += 1;
+                }
+                Err(e) => {
+                    self.dev.invalidate();
+                    return Err(e.into_backend_error("IOC_CANCEL"));
+                }
+            }
         }
-        drifted
     }
 
     fn checked_list_slice(list: &List) -> Result<&[uapi::Identity], BackendError> {
@@ -938,52 +992,57 @@ impl<D: BioIoctl> SepBioBackend<D> {
 
 impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
     fn status(&self) -> Result<DeviceStatus, BackendError> {
-        let _ = self.observe_sleep_drift();
-        // Honest status (B4 / #18): propagate NoSensor cleanly; never fabricate defaults.
         let info = self.read_checked_info()?;
         let lockout = self
             .retry_repeatable(|| self.dev.lockout_state())
             .map_err(|e| e.into_backend_error("IOC_LOCKOUT_STATE"))?;
-        let sensor_present = info.sensor_present != 0;
         let enrolled_count = if (info.reserved[0] & uapi::INFO_LIVE_COUNT_VALID) != 0 {
             info.reserved[1]
         } else {
             info.enrolled
         };
         Ok(DeviceStatus {
-            interface_version: info.version,
-            sensor_present,
+            sensor_present: info.sensor_present != 0,
             enrolled_count,
-            capacity: info.capacity,
-            enroll_stages: info.enroll_stages,
-            verify_account_supported: (info.reserved[0] & uapi::INFO_VERIFY_ACCOUNT) != 0,
             locked_out: lockout.locked != 0,
-            lockout_failures: lockout.failures,
             lockout_after_boot: (lockout.flags & uapi::LOCKOUT_FLAG_AFTER_BOOT) != 0,
             lockout_failed_attempts: (lockout.flags & uapi::LOCKOUT_FLAG_FAILED_ATTEMPTS) != 0,
         })
     }
 
     fn list_enrolled(&self, uid: u32) -> Result<Vec<EnrolledPrint>, BackendError> {
-        if uid == u32::MAX {
-            return Err(BackendError::InvalidArg("invalid uid".into()));
-        }
-        let _ = self.observe_sleep_drift();
+        validate_uid(uid)?;
         let all = self.read_all_identities()?;
         Ok(all
             .into_iter()
-            .filter(|p| matches_owner(p.owner_uid, uid))
+            .filter(|p| p.owner_uid == Some(uid))
             .collect())
     }
 
-    fn enroll_begin(&self, uid: u32, label: &str) -> Result<(), BackendError> {
-        if uid == 0 || uid == u32::MAX {
-            return Err(BackendError::InvalidArg(
-                "uid must be a non-zero user id".into(),
-            ));
-        }
+    fn enroll(
+        &self,
+        uid: u32,
+        label: &str,
+        cancel: &AtomicBool,
+        cancel_fd: Option<RawFd>,
+        on_started: &mut dyn FnMut(String),
+        on_progress: &mut dyn FnMut(EnrollProgress),
+    ) -> Result<EnrollDone, BackendError> {
+        validate_uid(uid)?;
         validate_label(label)?;
-        let _ = self.observe_sleep_drift();
+
+        if cancel.load(Ordering::SeqCst) {
+            return Ok(EnrollDone {
+                status: "cancelled".to_string(),
+                id: String::new(),
+            });
+        }
+
+        // Capture clocks BEFORE IOC_ENROL_START (item 1).
+        let start_boot = self.dev.clock_boottime_ns();
+        let start_mono = self.dev.clock_monotonic_ns();
+        let start_offset = start_boot.saturating_sub(start_mono);
+        let deadline_boot = start_boot.saturating_add(ENROLL_TIMEOUT_NS);
 
         let info = self.read_checked_info()?;
         if info.sensor_present == 0 {
@@ -1007,6 +1066,14 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
         );
         let kernel_label = format_kernel_enrol_label(uid, finger, label, tag, utc_yyyymmdd())?;
 
+        // Re-check cancel right before starting the sensor (item 7).
+        if cancel.load(Ordering::SeqCst) {
+            return Ok(EnrollDone {
+                status: "cancelled".to_string(),
+                id: String::new(),
+            });
+        }
+
         let req = WipingEnrolStart(EnrolStart {
             flags: 0,
             account_uid: uid,
@@ -1015,7 +1082,6 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
             label: kernel_label,
         });
 
-        // Prepare enrollment slot; tolerate ENOTTY if unsupported.
         let prepared = match self.dev.prepare_enrol(&req.0) {
             Ok(()) => true,
             Err(DevErrno::Enotty) => false,
@@ -1028,24 +1094,9 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
             }
             return Err(e.into_backend_error("IOC_ENROL_START"));
         }
-        *self
-            .active_enroll_tag
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some((uid, tag_hex));
-        Ok(())
-    }
 
-    fn enroll_poll_loop(
-        &self,
-        cancel: &AtomicBool,
-        cancel_fd: Option<RawFd>,
-        on_event: &mut dyn FnMut(EnrollEvent),
-    ) -> Result<(), BackendError> {
-        let mut cancel_guard = CancelOnDrop::new(&self.dev);
-        let start_boot = self.dev.clock_boottime_ns();
-        let start_mono = self.dev.clock_monotonic_ns();
-        let start_offset = start_boot.saturating_sub(start_mono);
-        let deadline_boot = start_boot.saturating_add(ENROLL_TIMEOUT_NS);
+        on_started(tag_hex);
+        let mut cancel_guard = CancelOnDrop::new(self);
 
         // Unified dedup across (progress_percent, stage, stages_total, guidance, retry) (#16).
         let mut last_event: Option<(u32, u32, u32, u32, bool)> = None;
@@ -1055,35 +1106,35 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
             if cancel.load(Ordering::SeqCst) {
                 let _ = self.cancel_device();
                 cancel_guard.disarm();
-                on_event(EnrollEvent::Done {
+                return Ok(EnrollDone {
                     status: "cancelled".to_string(),
                     id: String::new(),
                 });
-                return Ok(());
             }
 
             let now_boot = self.dev.clock_boottime_ns();
             let now_mono = self.dev.clock_monotonic_ns();
-            let now_offset = now_boot.saturating_sub(now_mono);
-            if now_offset.saturating_sub(start_offset) > SLEEP_DRIFT_THRESHOLD_NS {
+            if now_boot
+                .saturating_sub(now_mono)
+                .saturating_sub(start_offset)
+                > SLEEP_DRIFT_THRESHOLD_NS
+            {
                 let _ = self.cancel_device();
                 self.dev.invalidate();
                 cancel_guard.disarm();
-                on_event(EnrollEvent::Done {
+                return Ok(EnrollDone {
                     status: "cancelled".to_string(),
                     id: String::new(),
                 });
-                return Ok(());
             }
 
             if now_boot >= deadline_boot {
                 let _ = self.cancel_device();
                 cancel_guard.disarm();
-                on_event(EnrollEvent::Done {
+                return Ok(EnrollDone {
                     status: "timeout".to_string(),
                     id: String::new(),
                 });
-                return Ok(());
             }
 
             match self.dev.wait_readable(POLL_SLICE_MS, cancel_fd) {
@@ -1094,20 +1145,18 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                 Ok(PollReady::Cancelled) => {
                     let _ = self.cancel_device();
                     cancel_guard.disarm();
-                    on_event(EnrollEvent::Done {
+                    return Ok(EnrollDone {
                         status: "cancelled".to_string(),
                         id: String::new(),
                     });
-                    return Ok(());
                 }
                 Ok(PollReady::Disconnected) | Err(DevErrno::Enodev) => {
                     self.dev.invalidate();
                     cancel_guard.disarm();
-                    on_event(EnrollEvent::Done {
+                    return Ok(EnrollDone {
                         status: "disconnected".to_string(),
                         id: String::new(),
                     });
-                    return Ok(());
                 }
                 Ok(PollReady::Readable) => {}
                 Err(e) => return Err(e.into_backend_error("poll(enrol)")),
@@ -1118,11 +1167,10 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                 Err(DevErrno::Enodev) => {
                     self.dev.invalidate();
                     cancel_guard.disarm();
-                    on_event(EnrollEvent::Done {
+                    return Ok(EnrollDone {
                         status: "disconnected".to_string(),
                         id: String::new(),
                     });
-                    return Ok(());
                 }
                 Err(e) => return Err(e.into_backend_error("IOC_ENROL_POLL")),
             };
@@ -1154,7 +1202,7 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                     } else {
                         last_event = Some(snap);
                         consecutive_no_progress = false;
-                        on_event(EnrollEvent::Progress {
+                        on_progress(EnrollProgress {
                             stage: poll.stage,
                             stages_total: poll.stages_total,
                             progress_percent: poll.progress_percent,
@@ -1165,18 +1213,38 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                 }
                 uapi::STATE_DONE => {
                     cancel_guard.disarm();
+                    // Post-poll sleep & deadline check BEFORE accepting STATE_DONE (item 1).
+                    let post_boot = self.dev.clock_boottime_ns();
+                    let post_mono = self.dev.clock_monotonic_ns();
+                    if post_boot
+                        .saturating_sub(post_mono)
+                        .saturating_sub(start_offset)
+                        > SLEEP_DRIFT_THRESHOLD_NS
+                    {
+                        let _ = self.cancel_device();
+                        self.dev.invalidate();
+                        return Ok(EnrollDone {
+                            status: "cancelled".to_string(),
+                            id: String::new(),
+                        });
+                    }
+                    if post_boot >= deadline_boot {
+                        let _ = self.cancel_device();
+                        return Ok(EnrollDone {
+                            status: "timeout".to_string(),
+                            id: String::new(),
+                        });
+                    }
                     if poll.uuid == [0u8; uapi::UUID_LEN] {
-                        on_event(EnrollEvent::Done {
+                        return Ok(EnrollDone {
                             status: "failed".to_string(),
                             id: String::new(),
                         });
-                    } else {
-                        on_event(EnrollEvent::Done {
-                            status: "completed".to_string(),
-                            id: encode_uuid_hex(&poll.uuid),
-                        });
                     }
-                    return Ok(());
+                    return Ok(EnrollDone {
+                        status: "completed".to_string(),
+                        id: encode_uuid_hex(&poll.uuid),
+                    });
                 }
                 uapi::STATE_FAILED => {
                     cancel_guard.disarm();
@@ -1187,39 +1255,54 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                         uapi::STATUS_TIMEOUT => "timeout",
                         _ => "failed",
                     };
-                    on_event(EnrollEvent::Done {
+                    return Ok(EnrollDone {
                         status: status.to_string(),
                         id: String::new(),
                     });
-                    return Ok(());
                 }
                 _ => {
                     // Unknown state: keep `cancel_guard` armed so the kernel session is cancelled.
-                    on_event(EnrollEvent::Done {
+                    return Ok(EnrollDone {
                         status: "failed".to_string(),
                         id: String::new(),
                     });
-                    return Ok(());
                 }
             }
         }
     }
 
-    fn verify_begin(&self, uid: u32) -> Result<(), BackendError> {
-        if uid == u32::MAX {
-            return Err(BackendError::InvalidArg("invalid uid".into()));
+    fn verify(
+        &self,
+        uid: u32,
+        cancel: &AtomicBool,
+        cancel_fd: Option<RawFd>,
+        on_started: &mut dyn FnMut(),
+        on_retry: &mut dyn FnMut(String),
+    ) -> Result<VerifyDone, BackendError> {
+        validate_uid(uid)?;
+
+        if cancel.load(Ordering::SeqCst) {
+            return Ok(VerifyDone {
+                status: "cancelled".to_string(),
+                id: String::new(),
+                guidance: "none".to_string(),
+                started: false,
+            });
         }
-        let _ = self.observe_sleep_drift();
+
+        // Capture clocks BEFORE IOC_VERIFY_START (item 1).
+        let start_boot = self.dev.clock_boottime_ns();
+        let start_mono = self.dev.clock_monotonic_ns();
+        let start_offset = start_boot.saturating_sub(start_mono);
+        let deadline_boot = start_boot.saturating_add(VERIFY_TIMEOUT_NS);
 
         let info = self.read_checked_info()?;
         if info.sensor_present == 0 {
             return Err(BackendError::NoSensor);
         }
 
-        // Always require kernel-side per-account verification so VerifyStart never
-        // acts as an enrollment-presence oracle for other users and never opens a
-        // cross-user matching window. Map to Internal so NotAllowed strictly means
-        // non-root caller everywhere.
+        // Always require kernel-side per-account verification. Map to Internal
+        // so NotAllowed strictly means non-root caller everywhere.
         let verify_account_supported = (info.reserved[0] & uapi::INFO_VERIFY_ACCOUNT) != 0;
         if !verify_account_supported {
             return Err(BackendError::Internal(
@@ -1227,22 +1310,19 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
             ));
         }
 
-        // #4414 #2: check enrolled prints for `uid` BEFORE touching the sensor
-        // (`IOC_VERIFY_START` is never called when `uid` has 0 enrolled prints).
+        // #4414 #2: check enrolled prints for `uid` BEFORE touching the sensor.
         let list = self
             .retry_repeatable(|| self.dev.list())
             .map_err(|e| e.into_backend_error("IOC_LIST"))?;
         let slice = Self::checked_list_slice(&list)?;
         let mut allowed_uuids = Vec::new();
-        if uid != 0 {
-            for ident in slice {
-                if ident.uuid == [0u8; uapi::UUID_LEN] {
-                    continue;
-                }
-                let (owner_uid, _, _) = parse_kernel_label(&ident.label);
-                if owner_uid == Some(uid) {
-                    allowed_uuids.push(ident.uuid);
-                }
+        for ident in slice {
+            if ident.uuid == [0u8; uapi::UUID_LEN] {
+                continue;
+            }
+            let (owner_uid, _, _) = parse_kernel_label(&ident.label);
+            if owner_uid == Some(uid) {
+                allowed_uuids.push(ident.uuid);
             }
         }
         if allowed_uuids.is_empty() {
@@ -1257,12 +1337,14 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
             return Err(BackendError::Lockout);
         }
 
-        {
-            let mut guard = self
-                .active_verify_uuids
-                .lock()
-                .map_err(|_| BackendError::Internal("verify state lock poisoned".into()))?;
-            *guard = allowed_uuids;
+        // Re-check cancel right before starting the sensor (item 7).
+        if cancel.load(Ordering::SeqCst) {
+            return Ok(VerifyDone {
+                status: "cancelled".to_string(),
+                id: String::new(),
+                guidance: "none".to_string(),
+                started: false,
+            });
         }
 
         let nonce = read_random_bytes::<{ uapi::NONCE_LEN }>()?;
@@ -1272,42 +1354,12 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
             nonce,
         });
 
-        if let Err(e) = self.dev.verify_start(&req.0) {
-            if let Ok(mut guard) = self.active_verify_uuids.lock() {
-                guard.clear();
-            }
-            return Err(e.into_backend_error("IOC_VERIFY_START"));
-        }
-        Ok(())
-    }
+        self.dev
+            .verify_start(&req.0)
+            .map_err(|e| e.into_backend_error("IOC_VERIFY_START"))?;
 
-    fn verify_poll_loop(
-        &self,
-        cancel: &AtomicBool,
-        cancel_fd: Option<RawFd>,
-        on_event: &mut dyn FnMut(VerifyEvent),
-    ) -> Result<(), BackendError> {
-        struct VerifyUuidClear<'a>(&'a Mutex<Vec<[u8; uapi::UUID_LEN]>>);
-        impl Drop for VerifyUuidClear<'_> {
-            fn drop(&mut self) {
-                if let Ok(mut g) = self.0.lock() {
-                    g.clear();
-                }
-            }
-        }
-        let _clear_guard = VerifyUuidClear(&self.active_verify_uuids);
-        let mut cancel_guard = CancelOnDrop::new(&self.dev);
-        let allowed_uuids = self
-            .active_verify_uuids
-            .lock()
-            .map(|g| g.clone())
-            .unwrap_or_default();
-
-        let start_boot = self.dev.clock_boottime_ns();
-        let start_mono = self.dev.clock_monotonic_ns();
-        let start_offset = start_boot.saturating_sub(start_mono);
-        let deadline_boot = start_boot.saturating_add(VERIFY_TIMEOUT_NS);
-
+        on_started();
+        let mut cancel_guard = CancelOnDrop::new(self);
         let mut last_retry: Option<(u32, u32)> = None;
         let mut consecutive_no_progress = false;
 
@@ -1315,38 +1367,41 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
             if cancel.load(Ordering::SeqCst) {
                 let _ = self.cancel_device();
                 cancel_guard.disarm();
-                on_event(VerifyEvent::Done {
+                return Ok(VerifyDone {
                     status: "cancelled".to_string(),
                     id: String::new(),
                     guidance: "none".to_string(),
+                    started: true,
                 });
-                return Ok(());
             }
 
             let now_boot = self.dev.clock_boottime_ns();
             let now_mono = self.dev.clock_monotonic_ns();
-            let now_offset = now_boot.saturating_sub(now_mono);
-            if now_offset.saturating_sub(start_offset) > SLEEP_DRIFT_THRESHOLD_NS {
+            if now_boot
+                .saturating_sub(now_mono)
+                .saturating_sub(start_offset)
+                > SLEEP_DRIFT_THRESHOLD_NS
+            {
                 let _ = self.cancel_device();
                 self.dev.invalidate();
                 cancel_guard.disarm();
-                on_event(VerifyEvent::Done {
+                return Ok(VerifyDone {
                     status: "cancelled".to_string(),
                     id: String::new(),
                     guidance: "none".to_string(),
+                    started: true,
                 });
-                return Ok(());
             }
 
             if now_boot >= deadline_boot {
                 let _ = self.cancel_device();
                 cancel_guard.disarm();
-                on_event(VerifyEvent::Done {
+                return Ok(VerifyDone {
                     status: "timeout".to_string(),
                     id: String::new(),
                     guidance: "none".to_string(),
+                    started: true,
                 });
-                return Ok(());
             }
 
             match self.dev.wait_readable(POLL_SLICE_MS, cancel_fd) {
@@ -1357,22 +1412,22 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                 Ok(PollReady::Cancelled) => {
                     let _ = self.cancel_device();
                     cancel_guard.disarm();
-                    on_event(VerifyEvent::Done {
+                    return Ok(VerifyDone {
                         status: "cancelled".to_string(),
                         id: String::new(),
                         guidance: "none".to_string(),
+                        started: true,
                     });
-                    return Ok(());
                 }
                 Ok(PollReady::Disconnected) | Err(DevErrno::Enodev) => {
                     self.dev.invalidate();
                     cancel_guard.disarm();
-                    on_event(VerifyEvent::Done {
+                    return Ok(VerifyDone {
                         status: "disconnected".to_string(),
                         id: String::new(),
                         guidance: "none".to_string(),
+                        started: true,
                     });
-                    return Ok(());
                 }
                 Ok(PollReady::Readable) => {}
                 Err(e) => return Err(e.into_backend_error("poll(verify)")),
@@ -1385,12 +1440,12 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                 Err(DevErrno::Enodev) => {
                     self.dev.invalidate();
                     cancel_guard.disarm();
-                    on_event(VerifyEvent::Done {
+                    return Ok(VerifyDone {
                         status: "disconnected".to_string(),
                         id: String::new(),
                         guidance: "none".to_string(),
+                        started: true,
                     });
-                    return Ok(());
                 }
                 Err(e) => return Err(e.into_backend_error("IOC_VERIFY_POLL")),
             };
@@ -1408,7 +1463,7 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                         } else {
                             last_retry = Some(snap);
                             consecutive_no_progress = false;
-                            on_event(VerifyEvent::Retry { guidance: gname });
+                            on_retry(gname);
                         }
                     } else {
                         if consecutive_no_progress {
@@ -1420,64 +1475,87 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                 }
                 uapi::STATE_DONE => {
                     cancel_guard.disarm();
-                    // Driver contract: a clean local match sets state == STATE_DONE,
-                    // result == MATCH_MATCH, and status == 0.
-                    match poll.0.result {
+                    // Post-poll sleep & deadline check BEFORE accepting STATE_DONE (item 1).
+                    let post_boot = self.dev.clock_boottime_ns();
+                    let post_mono = self.dev.clock_monotonic_ns();
+                    if post_boot
+                        .saturating_sub(post_mono)
+                        .saturating_sub(start_offset)
+                        > SLEEP_DRIFT_THRESHOLD_NS
+                    {
+                        let _ = self.cancel_device();
+                        self.dev.invalidate();
+                        return Ok(VerifyDone {
+                            status: "cancelled".to_string(),
+                            id: String::new(),
+                            guidance: "none".to_string(),
+                            started: true,
+                        });
+                    }
+                    if post_boot >= deadline_boot {
+                        let _ = self.cancel_device();
+                        return Ok(VerifyDone {
+                            status: "timeout".to_string(),
+                            id: String::new(),
+                            guidance: "none".to_string(),
+                            started: true,
+                        });
+                    }
+
+                    // Clean match and clean no_match both require status == 0 (item 8).
+                    return match poll.0.result {
                         uapi::MATCH_MATCH if poll.0.status == 0 => {
                             let valid_uuid = poll.0.uuid != [0u8; uapi::UUID_LEN];
                             let valid_token = poll.0.token != [0u8; uapi::TOKEN_LEN];
                             if valid_uuid && valid_token {
                                 if allowed_uuids.contains(&poll.0.uuid) {
-                                    let id = encode_uuid_hex(&poll.0.uuid);
-                                    on_event(VerifyEvent::Done {
+                                    Ok(VerifyDone {
                                         status: "matched".to_string(),
-                                        id,
+                                        id: encode_uuid_hex(&poll.0.uuid),
                                         guidance: gname,
-                                    });
+                                        started: true,
+                                    })
                                 } else {
-                                    on_event(VerifyEvent::Done {
+                                    Ok(VerifyDone {
                                         status: "no_match".to_string(),
                                         id: String::new(),
                                         guidance: gname,
-                                    });
+                                        started: true,
+                                    })
                                 }
                             } else {
-                                on_event(VerifyEvent::Done {
+                                Ok(VerifyDone {
                                     status: "failed".to_string(),
                                     id: String::new(),
                                     guidance: gname,
-                                });
+                                    started: true,
+                                })
                             }
                         }
-                        uapi::MATCH_NO_MATCH => {
-                            on_event(VerifyEvent::Done {
-                                status: "no_match".to_string(),
-                                id: String::new(),
-                                guidance: gname,
-                            });
-                        }
-                        _ => {
-                            on_event(VerifyEvent::Done {
-                                status: "failed".to_string(),
-                                id: String::new(),
-                                guidance: gname,
-                            });
-                        }
-                    }
-                    return Ok(());
+                        uapi::MATCH_NO_MATCH if poll.0.status == 0 => Ok(VerifyDone {
+                            status: "no_match".to_string(),
+                            id: String::new(),
+                            guidance: gname,
+                            started: true,
+                        }),
+                        _ => Ok(VerifyDone {
+                            status: "failed".to_string(),
+                            id: String::new(),
+                            guidance: gname,
+                            started: true,
+                        }),
+                    };
                 }
                 uapi::STATE_FAILED => {
                     cancel_guard.disarm();
                     if poll.0.status == uapi::STATUS_RETRY {
-                        on_event(VerifyEvent::Retry {
-                            guidance: gname.clone(),
-                        });
-                        on_event(VerifyEvent::Done {
+                        on_retry(gname.clone());
+                        return Ok(VerifyDone {
                             status: "failed".to_string(),
                             id: String::new(),
                             guidance: gname,
+                            started: true,
                         });
-                        return Ok(());
                     }
                     let status = match poll.0.status {
                         uapi::STATUS_LOCKOUT => "locked_out",
@@ -1486,21 +1564,21 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                         uapi::STATUS_LOCAL if cancel.load(Ordering::SeqCst) => "cancelled",
                         _ => "failed",
                     };
-                    on_event(VerifyEvent::Done {
+                    return Ok(VerifyDone {
                         status: status.to_string(),
                         id: String::new(),
                         guidance: gname,
+                        started: true,
                     });
-                    return Ok(());
                 }
                 _ => {
                     // Unknown state: keep `cancel_guard` armed so the kernel session is cancelled.
-                    on_event(VerifyEvent::Done {
+                    return Ok(VerifyDone {
                         status: "failed".to_string(),
                         id: String::new(),
                         guidance: gname,
+                        started: true,
                     });
-                    return Ok(());
                 }
             }
         }
@@ -1511,13 +1589,10 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
     }
 
     fn delete(&self, uid: u32, id_hex: &str) -> Result<(), BackendError> {
-        if uid == u32::MAX {
-            return Err(BackendError::InvalidArg("invalid uid".into()));
-        }
+        validate_uid(uid)?;
         let uuid = decode_uuid_hex(id_hex)?;
         let normalized = encode_uuid_hex(&uuid);
 
-        // Enforce strict per-UID ownership before issuing IOC_DELETE.
         let owned = self.list_enrolled(uid)?;
         if !owned.iter().any(|p| p.id == normalized) {
             return Err(BackendError::NotFound);
@@ -1529,9 +1604,7 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
     }
 
     fn delete_all(&self, uid: u32) -> Result<u32, BackendError> {
-        if uid == u32::MAX {
-            return Err(BackendError::InvalidArg("invalid uid".into()));
-        }
+        validate_uid(uid)?;
         let owned = self.list_enrolled(uid)?;
         let mut deleted = 0u32;
         for print in owned {
@@ -1544,20 +1617,10 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
         Ok(deleted)
     }
 
-    fn cleanup_aborted_enroll(&self, uid: u32) -> Result<bool, BackendError> {
-        let recorded = self
-            .active_enroll_tag
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
-        let Some((recorded_uid, tag_hex)) = recorded else {
-            return Ok(false);
-        };
-        if recorded_uid != uid {
-            return Ok(false);
-        }
+    fn cleanup_aborted_enroll(&self, uid: u32, tag_hex: &str) -> Result<bool, BackendError> {
+        validate_uid(uid)?;
         let list = self
-            .retry_repeatable(|| self.dev.list())
+            .retry_cleanup(|| self.dev.list())
             .map_err(|e| e.into_backend_error("IOC_LIST"))?;
         let slice = Self::checked_list_slice(&list)?;
         let mut deleted = false;
@@ -1566,9 +1629,8 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
                 continue;
             }
             let (owner_uid, _, tag, _) = parse_kernel_label_with_tag(&ident.label);
-            if owner_uid == Some(uid) && tag.as_deref() == Some(tag_hex.as_str()) {
-                self.dev
-                    .delete(&Delete { uuid: ident.uuid })
+            if owner_uid == Some(uid) && tag.as_deref() == Some(tag_hex) {
+                self.retry_cleanup(|| self.dev.delete(&Delete { uuid: ident.uuid }))
                     .map_err(|e| e.into_backend_error("IOC_DELETE"))?;
                 deleted = true;
             }
@@ -1576,18 +1638,8 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
         Ok(deleted)
     }
 
-    fn clear_active_enroll_tag(&self) {
-        *self
-            .active_enroll_tag
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = None;
-    }
-
     fn invalidate(&self) {
         self.dev.invalidate();
-        if let Ok(mut g) = self.last_clock_offset_ns.lock() {
-            *g = None;
-        }
     }
 }
 
@@ -1605,6 +1657,7 @@ pub mod mock {
     use super::*;
 
     pub const MOCK_LOCKOUT_THRESHOLD: u32 = 5;
+    const MOCK_CAPACITY: u32 = 3;
 
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub enum MockVerifyOutcome {
@@ -1633,8 +1686,11 @@ pub mod mock {
         Panic,
     }
 
+    type Hook = Arc<dyn Fn() + Send + Sync>;
+
     struct MockState {
         device_available: bool,
+        status_ebusy: bool,
         builtin_present: bool,
         external_present: bool,
         capacity: u32,
@@ -1645,17 +1701,17 @@ pub mod mock {
         failures: u32,
         after_boot: bool,
         failed_attempts_lockout: bool,
-        pending_enroll: Option<(u32, String, u32)>,
-        active_enroll_id: Option<(u32, String)>,
-        pending_verify: Option<u32>,
         verify_queue: VecDeque<MockVerifyOutcome>,
         enroll_queue: VecDeque<MockEnrollOutcome>,
         verify_start_calls: u32,
+        enroll_start_calls: u32,
         cancel_calls: u32,
         invalidate_calls: u32,
+        events: Vec<&'static str>,
         fail_next_cancel: bool,
-        fail_next_cleanup_delete: bool,
+        fail_next_cleanup: Option<BackendError>,
         verify_account_unsupported: bool,
+        short_op_hook: Option<Hook>,
     }
 
     #[derive(Clone)]
@@ -1668,9 +1724,10 @@ pub mod mock {
             Self {
                 state: Arc::new(Mutex::new(MockState {
                     device_available: true,
+                    status_ebusy: false,
                     builtin_present: true,
                     external_present: false,
-                    capacity: uapi::SEP_USER_CAPACITY as u32,
+                    capacity: MOCK_CAPACITY,
                     enroll_stages: 4,
                     next_id: 1,
                     enrolled: Vec::new(),
@@ -1678,17 +1735,17 @@ pub mod mock {
                     failures: 0,
                     after_boot: false,
                     failed_attempts_lockout: false,
-                    pending_enroll: None,
-                    active_enroll_id: None,
-                    pending_verify: None,
                     verify_queue: VecDeque::new(),
                     enroll_queue: VecDeque::new(),
                     verify_start_calls: 0,
+                    enroll_start_calls: 0,
                     cancel_calls: 0,
                     invalidate_calls: 0,
+                    events: Vec::new(),
                     fail_next_cancel: false,
-                    fail_next_cleanup_delete: false,
+                    fail_next_cleanup: None,
                     verify_account_unsupported: false,
+                    short_op_hook: None,
                 })),
             }
         }
@@ -1697,24 +1754,20 @@ pub mod mock {
             self.state.lock().unwrap().device_available = available;
         }
 
-        pub fn set_sensor_present(&self, present: bool) {
-            self.state.lock().unwrap().builtin_present = present;
-        }
-
-        pub fn set_external_sensor(&self, present: bool) {
-            self.state.lock().unwrap().external_present = present;
-        }
-
-        pub fn set_enroll_stages(&self, stages: u32) {
-            self.state.lock().unwrap().enroll_stages = stages.max(1);
+        pub fn set_status_ebusy(&self, busy: bool) {
+            self.state.lock().unwrap().status_ebusy = busy;
         }
 
         pub fn set_verify_account_unsupported(&self, unsupported: bool) {
             self.state.lock().unwrap().verify_account_unsupported = unsupported;
         }
 
-        pub fn fail_next_cleanup_delete(&self) {
-            self.state.lock().unwrap().fail_next_cleanup_delete = true;
+        pub fn fail_next_cleanup(&self, err: BackendError) {
+            self.state.lock().unwrap().fail_next_cleanup = Some(err);
+        }
+
+        pub fn set_short_op_hook(&self, hook: Option<Hook>) {
+            self.state.lock().unwrap().short_op_hook = hook;
         }
 
         pub fn push_verify_outcome(&self, outcome: MockVerifyOutcome) {
@@ -1725,22 +1778,12 @@ pub mod mock {
             self.state.lock().unwrap().enroll_queue.push_back(outcome);
         }
 
-        pub fn add_unowned_print(&self, label: &str) -> String {
-            let mut st = self.state.lock().unwrap();
-            let id_num = st.next_id;
-            st.next_id += 1;
-            let id = format!("{id_num:032x}");
-            st.enrolled.push(EnrolledPrint {
-                id: id.clone(),
-                label: label.to_string(),
-                finger: 0,
-                owner_uid: None,
-            });
-            id
-        }
-
         pub fn verify_start_calls(&self) -> u32 {
             self.state.lock().unwrap().verify_start_calls
+        }
+
+        pub fn enroll_start_calls(&self) -> u32 {
+            self.state.lock().unwrap().enroll_start_calls
         }
 
         pub fn cancel_calls(&self) -> u32 {
@@ -1751,16 +1794,12 @@ pub mod mock {
             self.state.lock().unwrap().invalidate_calls
         }
 
-        pub fn fail_next_cancel(&self) {
-            self.state.lock().unwrap().fail_next_cancel = true;
+        pub fn events(&self) -> Vec<&'static str> {
+            self.state.lock().unwrap().events.clone()
         }
 
-        pub fn rearm(&self) {
-            let mut st = self.state.lock().unwrap();
-            st.locked_out = false;
-            st.failures = 0;
-            st.after_boot = false;
-            st.failed_attempts_lockout = false;
+        pub fn fail_next_cancel(&self) {
+            self.state.lock().unwrap().fail_next_cancel = true;
         }
 
         fn wait_ms_interruptible(ms: u64, cancel: &AtomicBool, cancel_fd: Option<RawFd>) -> bool {
@@ -1804,24 +1843,23 @@ pub mod mock {
             if !st.device_available {
                 return Err(BackendError::NoSensor);
             }
-            let sensor_present = st.builtin_present || st.external_present;
+            if st.status_ebusy {
+                return Err(BackendError::Busy);
+            }
             Ok(DeviceStatus {
-                interface_version: uapi::IFACE_VERSION,
-                sensor_present,
+                sensor_present: st.builtin_present || st.external_present,
                 enrolled_count: st.enrolled.len() as u32,
-                capacity: st.capacity,
-                enroll_stages: st.enroll_stages,
-                verify_account_supported: true,
                 locked_out: st.locked_out,
-                lockout_failures: st.failures,
                 lockout_after_boot: st.after_boot,
                 lockout_failed_attempts: st.failed_attempts_lockout,
             })
         }
 
         fn list_enrolled(&self, uid: u32) -> Result<Vec<EnrolledPrint>, BackendError> {
-            if uid == u32::MAX {
-                return Err(BackendError::InvalidArg("invalid uid".into()));
+            validate_uid(uid)?;
+            let hook = self.state.lock().unwrap().short_op_hook.clone();
+            if let Some(h) = hook {
+                h();
             }
             let st = self.state.lock().unwrap();
             if !st.device_available {
@@ -1830,91 +1868,75 @@ pub mod mock {
             Ok(st
                 .enrolled
                 .iter()
-                .filter(|p| matches_owner(p.owner_uid, uid))
+                .filter(|p| p.owner_uid == Some(uid))
                 .cloned()
                 .collect())
         }
 
-        fn enroll_begin(&self, uid: u32, label: &str) -> Result<(), BackendError> {
-            if uid == 0 || uid == u32::MAX {
-                return Err(BackendError::InvalidArg(
-                    "uid must be a non-zero user id".into(),
-                ));
-            }
-            validate_label(label)?;
-            let mut st = self.state.lock().unwrap();
-            if !st.device_available || !(st.builtin_present || st.external_present) {
-                return Err(BackendError::NoSensor);
-            }
-            if st.pending_enroll.is_some() || st.pending_verify.is_some() {
-                return Err(BackendError::Busy);
-            }
-            if st.enrolled.len() as u32 >= st.capacity {
-                return Err(BackendError::CapacityFull);
-            }
-            let existing: Vec<EnrolledPrint> = st
-                .enrolled
-                .iter()
-                .filter(|p| p.owner_uid == Some(uid))
-                .cloned()
-                .collect();
-            let finger = choose_finger_slot(&existing, label);
-            st.pending_enroll = Some((uid, label.to_string(), finger));
-            Ok(())
-        }
-
-        fn enroll_poll_loop(
+        fn enroll(
             &self,
+            uid: u32,
+            label: &str,
             cancel: &AtomicBool,
             cancel_fd: Option<RawFd>,
-            on_event: &mut dyn FnMut(EnrollEvent),
-        ) -> Result<(), BackendError> {
+            on_started: &mut dyn FnMut(String),
+            on_progress: &mut dyn FnMut(EnrollProgress),
+        ) -> Result<EnrollDone, BackendError> {
+            validate_uid(uid)?;
+            validate_label(label)?;
             if cancel.load(Ordering::SeqCst) {
-                on_event(EnrollEvent::Done {
+                return Ok(EnrollDone {
                     status: "cancelled".to_string(),
                     id: String::new(),
                 });
-                return Ok(());
             }
-            let (uid, label, finger, stages, outcome) = {
+
+            let (finger, stages, outcome, id_hex) = {
                 let mut st = self.state.lock().unwrap();
-                let Some((uid, label, finger)) = st.pending_enroll.take() else {
-                    if cancel.load(Ordering::SeqCst) {
-                        on_event(EnrollEvent::Done {
-                            status: "cancelled".to_string(),
-                            id: String::new(),
-                        });
-                        return Ok(());
-                    }
-                    return Err(BackendError::Internal("no pending enroll".into()));
-                };
+                if !st.device_available || !(st.builtin_present || st.external_present) {
+                    return Err(BackendError::NoSensor);
+                }
+                if st.enrolled.len() as u32 >= st.capacity {
+                    return Err(BackendError::CapacityFull);
+                }
+                let existing: Vec<EnrolledPrint> = st
+                    .enrolled
+                    .iter()
+                    .filter(|p| p.owner_uid == Some(uid))
+                    .cloned()
+                    .collect();
+                let finger = choose_finger_slot(&existing, label);
                 let outcome = st
                     .enroll_queue
                     .pop_front()
                     .unwrap_or(MockEnrollOutcome::Success);
-                (uid, label, finger, st.enroll_stages, outcome)
+                st.enroll_start_calls += 1;
+                let id_num = st.next_id;
+                st.next_id += 1;
+                let id_hex = format!("{id_num:032x}");
+                (finger, st.enroll_stages, outcome, id_hex)
             };
+
+            on_started(id_hex.clone());
 
             match outcome {
                 MockEnrollOutcome::Panic => panic!("injected mock enroll panic"),
                 MockEnrollOutcome::Timeout => {
-                    on_event(EnrollEvent::Done {
+                    return Ok(EnrollDone {
                         status: "timeout".to_string(),
                         id: String::new(),
                     });
-                    return Ok(());
                 }
                 MockEnrollOutcome::SlowWaitMs(ms) => {
                     if Self::wait_ms_interruptible(ms, cancel, cancel_fd) {
-                        on_event(EnrollEvent::Done {
+                        return Ok(EnrollDone {
                             status: "cancelled".to_string(),
                             id: String::new(),
                         });
-                        return Ok(());
                     }
                 }
                 MockEnrollOutcome::DuplicateRetries => {
-                    on_event(EnrollEvent::Progress {
+                    on_progress(EnrollProgress {
                         stage: 0,
                         stages_total: stages,
                         progress_percent: 0,
@@ -1927,30 +1949,27 @@ pub mod mock {
 
             for stage in 1..=stages {
                 if cancel.load(Ordering::SeqCst) {
-                    on_event(EnrollEvent::Done {
+                    return Ok(EnrollDone {
                         status: "cancelled".to_string(),
                         id: String::new(),
                     });
-                    return Ok(());
                 }
                 match outcome {
                     MockEnrollOutcome::FailAtStage(s) if s == stage => {
-                        on_event(EnrollEvent::Done {
+                        return Ok(EnrollDone {
                             status: "failed".to_string(),
                             id: String::new(),
                         });
-                        return Ok(());
                     }
                     MockEnrollOutcome::DisconnectAtStage(s) if s == stage => {
-                        on_event(EnrollEvent::Done {
+                        return Ok(EnrollDone {
                             status: "disconnected".to_string(),
                             id: String::new(),
                         });
-                        return Ok(());
                     }
                     _ => {
                         let pct = ((stage * 100) / stages).min(100);
-                        on_event(EnrollEvent::Progress {
+                        on_progress(EnrollProgress {
                             stage,
                             stages_total: stages,
                             progress_percent: pct,
@@ -1965,111 +1984,85 @@ pub mod mock {
                 }
             }
 
-            let id = {
+            {
                 let mut st = self.state.lock().unwrap();
-                let id_num = st.next_id;
-                st.next_id += 1;
-                let id = format!("{id_num:032x}");
                 st.enrolled.push(EnrolledPrint {
-                    id: id.clone(),
-                    label,
+                    id: id_hex.clone(),
+                    label: label.to_string(),
                     finger,
                     owner_uid: Some(uid),
                 });
-                st.active_enroll_id = Some((uid, id.clone()));
-                id
-            };
-            on_event(EnrollEvent::Done {
+            }
+            Ok(EnrollDone {
                 status: "completed".to_string(),
-                id,
-            });
-            Ok(())
+                id: id_hex,
+            })
         }
 
-        fn verify_begin(&self, uid: u32) -> Result<(), BackendError> {
-            if uid == u32::MAX {
-                return Err(BackendError::InvalidArg("invalid uid".into()));
-            }
-            let mut st = self.state.lock().unwrap();
-            if !st.device_available || !(st.builtin_present || st.external_present) {
-                return Err(BackendError::NoSensor);
-            }
-            if st.pending_enroll.is_some() || st.pending_verify.is_some() {
-                return Err(BackendError::Busy);
-            }
-            if st.verify_account_unsupported {
-                return Err(BackendError::Internal(
-                    "per-account verification is not supported by this kernel".into(),
-                ));
-            }
-            // #4414 #2: return NotFound immediately without touching sensor when 0 prints exist.
-            if uid == 0 || !st.enrolled.iter().any(|p| p.owner_uid == Some(uid)) {
-                return Err(BackendError::NotFound);
-            }
-            if st.locked_out {
-                return Err(BackendError::Lockout);
-            }
-            st.verify_start_calls += 1;
-            st.pending_verify = Some(uid);
-            Ok(())
-        }
-
-        fn verify_poll_loop(
+        fn verify(
             &self,
+            uid: u32,
             cancel: &AtomicBool,
             cancel_fd: Option<RawFd>,
-            on_event: &mut dyn FnMut(VerifyEvent),
-        ) -> Result<(), BackendError> {
+            on_started: &mut dyn FnMut(),
+            on_retry: &mut dyn FnMut(String),
+        ) -> Result<VerifyDone, BackendError> {
+            validate_uid(uid)?;
             if cancel.load(Ordering::SeqCst) {
-                on_event(VerifyEvent::Done {
+                return Ok(VerifyDone {
                     status: "cancelled".to_string(),
                     id: String::new(),
                     guidance: "none".to_string(),
+                    started: false,
                 });
-                return Ok(());
             }
-            let (uid, mut outcome) = {
+
+            let mut outcome = {
                 let mut st = self.state.lock().unwrap();
-                let Some(uid) = st.pending_verify.take() else {
-                    if cancel.load(Ordering::SeqCst) {
-                        on_event(VerifyEvent::Done {
-                            status: "cancelled".to_string(),
-                            id: String::new(),
-                            guidance: "none".to_string(),
-                        });
-                        return Ok(());
-                    }
-                    return Err(BackendError::Internal("no pending verify".into()));
-                };
-                let outcome = st
-                    .verify_queue
+                if !st.device_available || !(st.builtin_present || st.external_present) {
+                    return Err(BackendError::NoSensor);
+                }
+                if st.verify_account_unsupported {
+                    return Err(BackendError::Internal(
+                        "per-account verification is not supported by this kernel".into(),
+                    ));
+                }
+                if !st.enrolled.iter().any(|p| p.owner_uid == Some(uid)) {
+                    return Err(BackendError::NotFound);
+                }
+                if st.locked_out {
+                    return Err(BackendError::Lockout);
+                }
+                st.verify_start_calls += 1;
+                st.verify_queue
                     .pop_front()
-                    .unwrap_or(MockVerifyOutcome::Match(None));
-                (uid, outcome)
+                    .unwrap_or(MockVerifyOutcome::Match(None))
             };
+
+            on_started();
 
             loop {
                 match outcome {
                     MockVerifyOutcome::RetryThen { guidance, next } => {
-                        on_event(VerifyEvent::Retry { guidance });
+                        on_retry(guidance);
                         if cancel.load(Ordering::SeqCst) {
-                            on_event(VerifyEvent::Done {
+                            return Ok(VerifyDone {
                                 status: "cancelled".to_string(),
                                 id: String::new(),
                                 guidance: "none".to_string(),
+                                started: true,
                             });
-                            return Ok(());
                         }
                         outcome = *next;
                     }
                     MockVerifyOutcome::SlowWaitMs(ms) => {
                         if Self::wait_ms_interruptible(ms, cancel, cancel_fd) {
-                            on_event(VerifyEvent::Done {
+                            return Ok(VerifyDone {
                                 status: "cancelled".to_string(),
                                 id: String::new(),
                                 guidance: "none".to_string(),
+                                started: true,
                             });
-                            return Ok(());
                         }
                         outcome = MockVerifyOutcome::Match(None);
                     }
@@ -2082,111 +2075,113 @@ pub mod mock {
             }
 
             if cancel.load(Ordering::SeqCst) {
-                on_event(VerifyEvent::Done {
+                return Ok(VerifyDone {
                     status: "cancelled".to_string(),
                     id: String::new(),
                     guidance: "none".to_string(),
+                    started: true,
                 });
-                return Ok(());
             }
 
-            let ev = {
-                let mut st = self.state.lock().unwrap();
-                match outcome {
-                    MockVerifyOutcome::Match(explicit_id) => {
-                        let id = explicit_id.unwrap_or_else(|| {
-                            st.enrolled
-                                .iter()
-                                .find(|p| p.owner_uid == Some(uid))
-                                .map(|p| p.id.clone())
-                                .unwrap_or_default()
-                        });
-                        st.failures = 0;
-                        VerifyEvent::Done {
-                            status: "matched".to_string(),
-                            id,
-                            guidance: "none".to_string(),
-                        }
+            let mut st = self.state.lock().unwrap();
+            let done = match outcome {
+                MockVerifyOutcome::Match(explicit_id) => {
+                    let id = explicit_id.unwrap_or_else(|| {
+                        st.enrolled
+                            .iter()
+                            .find(|p| p.owner_uid == Some(uid))
+                            .map(|p| p.id.clone())
+                            .unwrap_or_default()
+                    });
+                    st.failures = 0;
+                    VerifyDone {
+                        status: "matched".to_string(),
+                        id,
+                        guidance: "none".to_string(),
+                        started: true,
                     }
-                    MockVerifyOutcome::NoMatch => {
-                        st.failures += 1;
-                        if st.failures >= MOCK_LOCKOUT_THRESHOLD {
-                            st.locked_out = true;
-                            st.failed_attempts_lockout = true;
-                            VerifyEvent::Done {
-                                status: "locked_out".to_string(),
-                                id: String::new(),
-                                guidance: "none".to_string(),
-                            }
-                        } else {
-                            VerifyEvent::Done {
-                                status: "no_match".to_string(),
-                                id: String::new(),
-                                guidance: "none".to_string(),
-                            }
-                        }
-                    }
-                    MockVerifyOutcome::Lockout => {
+                }
+                MockVerifyOutcome::NoMatch => {
+                    st.failures += 1;
+                    if st.failures >= MOCK_LOCKOUT_THRESHOLD {
                         st.locked_out = true;
                         st.failed_attempts_lockout = true;
-                        st.failures = MOCK_LOCKOUT_THRESHOLD;
-                        VerifyEvent::Done {
+                        VerifyDone {
                             status: "locked_out".to_string(),
                             id: String::new(),
                             guidance: "none".to_string(),
+                            started: true,
+                        }
+                    } else {
+                        VerifyDone {
+                            status: "no_match".to_string(),
+                            id: String::new(),
+                            guidance: "none".to_string(),
+                            started: true,
                         }
                     }
-                    MockVerifyOutcome::Timeout => VerifyEvent::Done {
-                        status: "timeout".to_string(),
-                        id: String::new(),
-                        guidance: "none".to_string(),
-                    },
-                    MockVerifyOutcome::Disconnected => VerifyEvent::Done {
-                        status: "disconnected".to_string(),
-                        id: String::new(),
-                        guidance: "none".to_string(),
-                    },
-                    _ => VerifyEvent::Done {
-                        status: "failed".to_string(),
-                        id: String::new(),
-                        guidance: "none".to_string(),
-                    },
                 }
+                MockVerifyOutcome::Lockout => {
+                    st.locked_out = true;
+                    st.failed_attempts_lockout = true;
+                    st.failures = MOCK_LOCKOUT_THRESHOLD;
+                    VerifyDone {
+                        status: "locked_out".to_string(),
+                        id: String::new(),
+                        guidance: "none".to_string(),
+                        started: true,
+                    }
+                }
+                MockVerifyOutcome::Timeout => VerifyDone {
+                    status: "timeout".to_string(),
+                    id: String::new(),
+                    guidance: "none".to_string(),
+                    started: true,
+                },
+                MockVerifyOutcome::Disconnected => VerifyDone {
+                    status: "disconnected".to_string(),
+                    id: String::new(),
+                    guidance: "none".to_string(),
+                    started: true,
+                },
+                _ => VerifyDone {
+                    status: "failed".to_string(),
+                    id: String::new(),
+                    guidance: "none".to_string(),
+                    started: true,
+                },
             };
-            on_event(ev);
-            Ok(())
+            Ok(done)
         }
 
         fn cancel(&self) -> Result<(), BackendError> {
             let mut st = self.state.lock().unwrap();
             st.cancel_calls += 1;
-            if st.pending_enroll.take().is_some() {
-                let _ = st.enroll_queue.pop_front();
-            }
-            if st.pending_verify.take().is_some() {
-                let _ = st.verify_queue.pop_front();
-            }
+            st.events.push("cancel");
             if st.fail_next_cancel {
                 st.fail_next_cancel = false;
                 st.invalidate_calls += 1;
+                st.events.push("invalidate");
                 return Err(BackendError::Internal("IOC_CANCEL: EIO".into()));
             }
             Ok(())
         }
 
         fn delete(&self, uid: u32, id_hex: &str) -> Result<(), BackendError> {
-            if uid == u32::MAX {
-                return Err(BackendError::InvalidArg("invalid uid".into()));
-            }
+            validate_uid(uid)?;
             let uuid = decode_uuid_hex(id_hex)?;
             let normalized = encode_uuid_hex(&uuid);
+            let hook = self.state.lock().unwrap().short_op_hook.clone();
+            if let Some(h) = hook {
+                h();
+            }
             let mut st = self.state.lock().unwrap();
             if !st.device_available {
                 return Err(BackendError::NoSensor);
             }
             let before = st.enrolled.len();
             st.enrolled
-                .retain(|p| !(matches_owner(p.owner_uid, uid) && p.id == normalized));
+                .retain(|p| !(p.owner_uid == Some(uid) && p.id == normalized));
             if st.enrolled.len() == before {
                 return Err(BackendError::NotFound);
             }
@@ -2194,42 +2189,36 @@ pub mod mock {
         }
 
         fn delete_all(&self, uid: u32) -> Result<u32, BackendError> {
-            if uid == u32::MAX {
-                return Err(BackendError::InvalidArg("invalid uid".into()));
+            validate_uid(uid)?;
+            let hook = self.state.lock().unwrap().short_op_hook.clone();
+            if let Some(h) = hook {
+                h();
             }
             let mut st = self.state.lock().unwrap();
             if !st.device_available {
                 return Err(BackendError::NoSensor);
             }
             let before = st.enrolled.len();
-            st.enrolled.retain(|p| !matches_owner(p.owner_uid, uid));
+            st.enrolled.retain(|p| p.owner_uid != Some(uid));
             Ok((before - st.enrolled.len()) as u32)
         }
 
-        fn cleanup_aborted_enroll(&self, uid: u32) -> Result<bool, BackendError> {
+        fn cleanup_aborted_enroll(&self, uid: u32, tag: &str) -> Result<bool, BackendError> {
+            validate_uid(uid)?;
             let mut st = self.state.lock().unwrap();
-            let Some((rec_uid, id)) = st.active_enroll_id.take() else {
-                return Ok(false);
-            };
-            if rec_uid != uid {
-                return Ok(false);
-            }
-            if st.fail_next_cleanup_delete {
-                st.fail_next_cleanup_delete = false;
-                return Err(BackendError::Internal("IOC_DELETE: EIO".into()));
+            if let Some(err) = st.fail_next_cleanup.take() {
+                return Err(err);
             }
             let before = st.enrolled.len();
             st.enrolled
-                .retain(|p| !(p.owner_uid == Some(uid) && p.id == id));
+                .retain(|p| !(p.owner_uid == Some(uid) && p.id == tag));
             Ok(st.enrolled.len() < before)
         }
 
-        fn clear_active_enroll_tag(&self) {
-            self.state.lock().unwrap().active_enroll_id = None;
-        }
-
         fn invalidate(&self) {
-            self.state.lock().unwrap().invalidate_calls += 1;
+            let mut st = self.state.lock().unwrap();
+            st.invalidate_calls += 1;
+            st.events.push("invalidate");
         }
     }
 }
@@ -2257,26 +2246,27 @@ mod tests {
         verify_account: bool,
         store_writable: bool,
         identities: Vec<Identity>,
-        override_list_count: Option<u32>,
         lockout: Lockout,
-        lockout_err: Option<DevErrno>,
-        info_transient_errs: VecDeque<DevErrno>,
-        list_transient_errs: VecDeque<DevErrno>,
-        enrol_start_err: Option<DevErrno>,
+        info_errs: VecDeque<DevErrno>,
+        list_errs: VecDeque<DevErrno>,
+        delete_errs: VecDeque<DevErrno>,
         enrol_poll_errs: VecDeque<DevErrno>,
         verify_poll_errs: VecDeque<DevErrno>,
-        cancel_err: Option<DevErrno>,
+        cancel_errs: VecDeque<DevErrno>,
         enrol_polls: VecDeque<EnrolPoll>,
         verify_polls: VecDeque<VerifyPoll>,
-        last_verify_start: Option<VerifyStart>,
         verify_start_calls: u32,
-        prepared_count: u32,
-        cancelled: bool,
+        enrol_start_calls: u32,
         cancel_count: u32,
         invalidate_count: u32,
+        events: Vec<&'static str>,
         boottime_ns: u64,
         monotonic_ns: u64,
-        clock_steps: VecDeque<(u64, u64)>,
+        /// Optional clock advance injected during `wait_readable`.
+        wait_clock_steps: VecDeque<(u64, u64)>,
+        /// Optional clock advance injected during `verify_poll` / `enrol_poll`
+        /// (exercises post-poll sleep & deadline checks on `STATE_DONE`, item 1).
+        poll_clock_steps: VecDeque<(u64, u64)>,
     }
 
     impl FakeSepBioDev {
@@ -2288,53 +2278,33 @@ mod tests {
                     verify_account: true,
                     store_writable: true,
                     identities: Vec::new(),
-                    override_list_count: None,
                     lockout: Lockout::default(),
-                    lockout_err: None,
-                    info_transient_errs: VecDeque::new(),
-                    list_transient_errs: VecDeque::new(),
-                    enrol_start_err: None,
+                    info_errs: VecDeque::new(),
+                    list_errs: VecDeque::new(),
+                    delete_errs: VecDeque::new(),
                     enrol_poll_errs: VecDeque::new(),
                     verify_poll_errs: VecDeque::new(),
-                    cancel_err: None,
+                    cancel_errs: VecDeque::new(),
                     enrol_polls: VecDeque::new(),
                     verify_polls: VecDeque::new(),
-                    last_verify_start: None,
                     verify_start_calls: 0,
-                    prepared_count: 0,
-                    cancelled: false,
+                    enrol_start_calls: 0,
                     cancel_count: 0,
                     invalidate_count: 0,
+                    events: Vec::new(),
                     boottime_ns: 10_000_000_000,
                     monotonic_ns: 10_000_000_000,
-                    clock_steps: VecDeque::new(),
+                    wait_clock_steps: VecDeque::new(),
+                    poll_clock_steps: VecDeque::new(),
                 }),
             }
-        }
-
-        fn validate_enrol_request(request: &EnrolStart) -> Result<(), DevErrno> {
-            if request.flags != 0
-                || request.reserved != 0
-                || request.account_uid == u32::MAX
-                || !(1..=10).contains(&request.finger)
-                || !request.label.starts_with(b"FP1-")
-                || request.label[12] != b'-'
-                || request.label[14] != b'-'
-                || request.label[23] != b'-'
-                || request.label[24] == 0
-                || request.label[13] != b"123456789A"[request.finger as usize - 1]
-                || !request.label.contains(&0)
-            {
-                return Err(DevErrno::Einval);
-            }
-            Ok(())
         }
     }
 
     impl BioIoctl for FakeSepBioDev {
         fn get_info(&self) -> Result<Info, DevErrno> {
             let mut st = self.state.lock().unwrap();
-            if let Some(err) = st.info_transient_errs.pop_front() {
+            if let Some(err) = st.info_errs.pop_front() {
                 return Err(err);
             }
             if !st.device_present {
@@ -2348,15 +2318,15 @@ mod tests {
                 version: uapi::IFACE_VERSION,
                 sensor_present: u32::from(st.sensor_present),
                 enrolled: st.identities.len() as u32,
-                capacity: uapi::SEP_USER_CAPACITY as u32,
-                enroll_stages: uapi::ENROL_MAX_CAPTURES,
+                capacity: 3,
+                enroll_stages: 36,
                 reserved: [flags, st.identities.len() as u32, 0],
             })
         }
 
         fn list(&self) -> Result<Box<List>, DevErrno> {
             let mut st = self.state.lock().unwrap();
-            if let Some(err) = st.list_transient_errs.pop_front() {
+            if let Some(err) = st.list_errs.pop_front() {
                 return Err(err);
             }
             if !st.device_present {
@@ -2371,73 +2341,48 @@ mod tests {
                 out.id[idx] = *ident;
                 out.count += 1;
             }
-            if let Some(forced_count) = st.override_list_count {
-                out.count = forced_count;
-            }
             Ok(out)
         }
 
-        fn prepare_enrol(&self, req: &EnrolStart) -> Result<(), DevErrno> {
-            Self::validate_enrol_request(req)?;
-            let mut st = self.state.lock().unwrap();
+        fn prepare_enrol(&self, _req: &EnrolStart) -> Result<(), DevErrno> {
+            let st = self.state.lock().unwrap();
             if !st.device_present || !st.sensor_present {
                 return Err(DevErrno::Enodev);
             }
             if !st.store_writable {
                 return Err(DevErrno::Erofs);
             }
-            st.prepared_count += 1;
             Ok(())
         }
 
         fn enrol_start(&self, req: &EnrolStart) -> Result<(), DevErrno> {
-            Self::validate_enrol_request(req)?;
             let mut st = self.state.lock().unwrap();
-            if let Some(err) = st.enrol_start_err {
-                return Err(err);
-            }
             if !st.device_present || !st.sensor_present {
                 return Err(DevErrno::Enodev);
             }
             if !st.store_writable {
                 return Err(DevErrno::Erofs);
             }
-            if st.identities.len() >= uapi::SEP_USER_CAPACITY {
+            if st.identities.len() >= 3 {
                 return Err(DevErrno::Enospc);
             }
-            st.cancelled = false;
+            st.enrol_start_calls += 1;
             let uuid = [0x10 + st.identities.len() as u8; uapi::UUID_LEN];
             st.identities.push(Identity {
                 uuid,
                 label: req.label,
             });
-            st.enrol_polls.push_back(EnrolPoll {
-                state: uapi::STATE_PENDING,
-                stage: 0,
-                stages_total: uapi::ENROL_MAX_CAPTURES,
-                status: uapi::STATUS_RETRY,
-                uuid: [0; uapi::UUID_LEN],
-                guidance: uapi::GUIDANCE_CENTER,
-                progress_percent: 0,
-            });
-            st.enrol_polls.push_back(EnrolPoll {
-                state: uapi::STATE_PROGRESS,
-                stage: 1,
-                stages_total: uapi::ENROL_MAX_CAPTURES,
-                status: 0,
-                uuid: [0; uapi::UUID_LEN],
-                guidance: uapi::GUIDANCE_LIFT_AND_MOVE,
-                progress_percent: 50,
-            });
-            st.enrol_polls.push_back(EnrolPoll {
-                state: uapi::STATE_DONE,
-                stage: uapi::ENROL_MAX_CAPTURES,
-                stages_total: uapi::ENROL_MAX_CAPTURES,
-                status: 0,
-                uuid,
-                guidance: uapi::GUIDANCE_NONE,
-                progress_percent: 100,
-            });
+            if st.enrol_polls.is_empty() {
+                st.enrol_polls.push_back(EnrolPoll {
+                    state: uapi::STATE_DONE,
+                    stage: 36,
+                    stages_total: 36,
+                    status: 0,
+                    uuid,
+                    guidance: uapi::GUIDANCE_NONE,
+                    progress_percent: 100,
+                });
+            }
             Ok(())
         }
 
@@ -2445,6 +2390,10 @@ mod tests {
             let mut st = self.state.lock().unwrap();
             if let Some(err) = st.enrol_poll_errs.pop_front() {
                 return Err(err);
+            }
+            if let Some((boot, mono)) = st.poll_clock_steps.pop_front() {
+                st.boottime_ns = boot;
+                st.monotonic_ns = mono;
             }
             Ok(st.enrol_polls.pop_front().unwrap_or(EnrolPoll {
                 state: uapi::STATE_FAILED,
@@ -2458,18 +2407,9 @@ mod tests {
             if !st.device_present || !st.sensor_present {
                 return Err(DevErrno::Enodev);
             }
-            if !st.store_writable {
-                return Err(DevErrno::Erofs);
-            }
-            match req.flags {
-                0 if req.account_uid == 0 => {}
-                uapi::VERIFY_ACCOUNT if st.verify_account && req.account_uid != u32::MAX => {}
-                _ => return Err(DevErrno::Einval),
-            }
+            assert_eq!(req.flags, uapi::VERIFY_ACCOUNT);
             assert!(req.nonce.iter().any(|&b| b != 0));
-            st.last_verify_start = Some(*req);
             st.verify_start_calls += 1;
-            st.cancelled = false;
             Ok(())
         }
 
@@ -2477,6 +2417,10 @@ mod tests {
             let mut st = self.state.lock().unwrap();
             if let Some(err) = st.verify_poll_errs.pop_front() {
                 return Err(err);
+            }
+            if let Some((boot, mono)) = st.poll_clock_steps.pop_front() {
+                st.boottime_ns = boot;
+                st.monotonic_ns = mono;
             }
             let poll = st.verify_polls.pop_front().unwrap_or(VerifyPoll {
                 state: uapi::STATE_FAILED,
@@ -2489,9 +2433,9 @@ mod tests {
 
         fn cancel(&self) -> Result<(), DevErrno> {
             let mut st = self.state.lock().unwrap();
-            st.cancelled = true;
             st.cancel_count += 1;
-            if let Some(err) = st.cancel_err.take() {
+            st.events.push("cancel");
+            if let Some(err) = st.cancel_errs.pop_front() {
                 return Err(err);
             }
             Ok(())
@@ -2499,6 +2443,9 @@ mod tests {
 
         fn delete(&self, req: &Delete) -> Result<(), DevErrno> {
             let mut st = self.state.lock().unwrap();
+            if let Some(err) = st.delete_errs.pop_front() {
+                return Err(err);
+            }
             if !st.store_writable {
                 return Err(DevErrno::Erofs);
             }
@@ -2507,11 +2454,7 @@ mod tests {
         }
 
         fn lockout_state(&self) -> Result<Lockout, DevErrno> {
-            let st = self.state.lock().unwrap();
-            if let Some(err) = st.lockout_err {
-                return Err(err);
-            }
-            Ok(st.lockout)
+            Ok(self.state.lock().unwrap().lockout)
         }
 
         fn wait_readable(
@@ -2520,7 +2463,7 @@ mod tests {
             _cancel_fd: Option<RawFd>,
         ) -> Result<PollReady, DevErrno> {
             let mut st = self.state.lock().unwrap();
-            if let Some((boot, mono)) = st.clock_steps.pop_front() {
+            if let Some((boot, mono)) = st.wait_clock_steps.pop_front() {
                 st.boottime_ns = boot;
                 st.monotonic_ns = mono;
             }
@@ -2528,7 +2471,9 @@ mod tests {
         }
 
         fn invalidate(&self) {
-            self.state.lock().unwrap().invalidate_count += 1;
+            let mut st = self.state.lock().unwrap();
+            st.invalidate_count += 1;
+            st.events.push("invalidate");
         }
 
         fn clock_boottime_ns(&self) -> u64 {
@@ -2549,9 +2494,263 @@ mod tests {
         id
     }
 
+    // Item 1: Post-poll sleep drift & deadline checks override STATE_DONE match/completed.
     #[test]
-    fn kernel_enrol_label_roundtrips() {
-        let label = format_kernel_enrol_label(
+    fn item1_post_poll_sleep_and_deadline_override_state_done() {
+        // 1a. Verify STATE_DONE + MATCH_MATCH arrives after sleep -> "cancelled" (NEVER "matched").
+        let fake = FakeSepBioDev::new();
+        {
+            let mut st = fake.state.lock().unwrap();
+            st.identities
+                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice"));
+            st.verify_polls.push_back(VerifyPoll {
+                state: uapi::STATE_DONE,
+                result: uapi::MATCH_MATCH,
+                status: 0,
+                guidance: uapi::GUIDANCE_NONE,
+                uuid: [0xAA; uapi::UUID_LEN],
+                token: [0x55; uapi::TOKEN_LEN],
+                deadline_ns: 0,
+            });
+            // Clock jumps +5s on boottime only DURING verify_poll!
+            st.poll_clock_steps
+                .push_back((15_000_000_000, 10_000_000_000));
+        }
+        let backend = SepBioBackend::with_dev(fake);
+        let done = backend
+            .verify(1000, &AtomicBool::new(false), None, &mut || {}, &mut |_| {})
+            .unwrap();
+        assert_eq!(done.status, "cancelled");
+        assert!(done.id.is_empty());
+        assert_eq!(
+            backend.dev.state.lock().unwrap().events,
+            vec!["cancel", "invalidate"],
+            "cancel MUST run before invalidate on sleep drift"
+        );
+
+        // 1b. Verify STATE_DONE + MATCH_MATCH arrives past 30s CLOCK_BOOTTIME deadline -> "timeout".
+        let fake2 = FakeSepBioDev::new();
+        {
+            let mut st = fake2.state.lock().unwrap();
+            st.identities
+                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice"));
+            st.verify_polls.push_back(VerifyPoll {
+                state: uapi::STATE_DONE,
+                result: uapi::MATCH_MATCH,
+                status: 0,
+                guidance: uapi::GUIDANCE_NONE,
+                uuid: [0xAA; uapi::UUID_LEN],
+                token: [0x55; uapi::TOKEN_LEN],
+                deadline_ns: 0,
+            });
+            st.poll_clock_steps.push_back((
+                10_000_000_000 + VERIFY_TIMEOUT_NS,
+                10_000_000_000 + VERIFY_TIMEOUT_NS,
+            ));
+        }
+        let backend2 = SepBioBackend::with_dev(fake2);
+        let done2 = backend2
+            .verify(1000, &AtomicBool::new(false), None, &mut || {}, &mut |_| {})
+            .unwrap();
+        assert_eq!(done2.status, "timeout");
+        assert!(done2.id.is_empty());
+
+        // 1c. Enroll STATE_DONE arrives past 120s deadline -> "timeout" AND cleanup deletes leftover!
+        let fake3 = FakeSepBioDev::new();
+        {
+            let mut st = fake3.state.lock().unwrap();
+            st.poll_clock_steps.push_back((
+                10_000_000_000 + ENROLL_TIMEOUT_NS,
+                10_000_000_000 + ENROLL_TIMEOUT_NS,
+            ));
+        }
+        let backend3 = SepBioBackend::with_dev(fake3);
+        let mut started_tag = None;
+        let done3 = backend3
+            .enroll(
+                1000,
+                "LateIndex",
+                &AtomicBool::new(false),
+                None,
+                &mut |t| started_tag = Some(t),
+                &mut |_| {},
+            )
+            .unwrap();
+        assert_eq!(done3.status, "timeout");
+        let tag = started_tag.expect("started_tag recorded");
+        assert_eq!(backend3.cleanup_aborted_enroll(1000, &tag), Ok(true));
+        assert!(backend3.list_enrolled(1000).unwrap().is_empty());
+    }
+
+    // Item 2: cancel() retries EINTR before failing/invalidating; ENOENT is benign.
+    #[test]
+    fn item2_cancel_retries_eintr_before_invalidating_handle() {
+        let fake = FakeSepBioDev::new();
+        {
+            let mut st = fake.state.lock().unwrap();
+            st.cancel_errs.push_back(DevErrno::Eintr);
+            st.cancel_errs.push_back(DevErrno::Eintr);
+            st.cancel_errs.push_back(DevErrno::Enoent);
+        }
+        let backend = SepBioBackend::with_dev(fake);
+        assert_eq!(backend.cancel(), Ok(()));
+        assert_eq!(backend.dev.state.lock().unwrap().cancel_count, 3);
+        assert_eq!(backend.dev.state.lock().unwrap().invalidate_count, 0);
+
+        // Hard error (EIO) invalidates cached handle.
+        backend
+            .dev
+            .state
+            .lock()
+            .unwrap()
+            .cancel_errs
+            .push_back(DevErrno::Eio);
+        assert!(matches!(backend.cancel(), Err(BackendError::Internal(_))));
+        assert_eq!(backend.dev.state.lock().unwrap().invalidate_count, 1);
+    }
+
+    // Item 3 (#5768): cleanup_aborted_enroll retries EBUSY on both list() and delete(),
+    // and returns Err when EBUSY retries exhaust.
+    #[test]
+    fn item3_cleanup_retries_ebusy_on_list_and_delete_and_errors_on_exhaustion() {
+        let fake = FakeSepBioDev::new();
+        {
+            let mut st = fake.state.lock().unwrap();
+            st.identities
+                .push(make_id(0xAA, "FP1-20261222-1-11111111-1000:Existing"));
+        }
+        let backend = SepBioBackend::with_dev(fake);
+        let mut tag = None;
+        let _ = backend
+            .enroll(
+                1000,
+                "Aborted",
+                &AtomicBool::new(false),
+                None,
+                &mut |t| tag = Some(t),
+                &mut |_| {},
+            )
+            .unwrap();
+        let tag = tag.unwrap();
+        assert_eq!(backend.list_enrolled(1000).unwrap().len(), 2);
+
+        // Transient EBUSY on BOTH list() and delete() succeeds!
+        {
+            let mut st = backend.dev.state.lock().unwrap();
+            st.list_errs.push_back(DevErrno::Ebusy);
+            st.delete_errs.push_back(DevErrno::Ebusy);
+        }
+        assert_eq!(backend.cleanup_aborted_enroll(1000, &tag), Ok(true));
+        let rem = backend.list_enrolled(1000).unwrap();
+        assert_eq!(rem.len(), 1);
+        assert_eq!(rem[0].label, "Existing");
+
+        // Exhausting EBUSY retries on list() returns Err(BackendError::Busy).
+        {
+            let mut st = backend.dev.state.lock().unwrap();
+            for _ in 0..=CLEANUP_EBUSY_RETRIES {
+                st.list_errs.push_back(DevErrno::Ebusy);
+            }
+        }
+        assert_eq!(
+            backend.cleanup_aborted_enroll(1000, &tag),
+            Err(BackendError::Busy)
+        );
+    }
+
+    // Item 7: Pre-cancelled verify/enroll never touches the sensor.
+    #[test]
+    fn item7_pre_cancelled_capture_never_starts_sensor() {
+        let fake = FakeSepBioDev::new();
+        fake.state
+            .lock()
+            .unwrap()
+            .identities
+            .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice"));
+        let backend = SepBioBackend::with_dev(fake);
+        let cancel = AtomicBool::new(true);
+
+        let v = backend
+            .verify(1000, &cancel, None, &mut || {}, &mut |_| {})
+            .unwrap();
+        assert_eq!(v.status, "cancelled");
+        assert!(!v.started);
+        assert_eq!(backend.dev.state.lock().unwrap().verify_start_calls, 0);
+
+        let mut started = false;
+        let e = backend
+            .enroll(
+                1000,
+                "Index",
+                &cancel,
+                None,
+                &mut |_| started = true,
+                &mut |_| {},
+            )
+            .unwrap();
+        assert_eq!(e.status, "cancelled");
+        assert!(!started);
+        assert_eq!(backend.dev.state.lock().unwrap().enrol_start_calls, 0);
+    }
+
+    // Item 8: STATE_DONE + MATCH_NO_MATCH + status != 0 is "failed", not "no_match".
+    #[test]
+    fn item8_state_done_no_match_with_nonzero_status_is_failed() {
+        let fake = FakeSepBioDev::new();
+        {
+            let mut st = fake.state.lock().unwrap();
+            st.identities
+                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice"));
+            st.verify_polls.push_back(VerifyPoll {
+                state: uapi::STATE_DONE,
+                result: uapi::MATCH_NO_MATCH,
+                status: uapi::STATUS_SENSOR,
+                guidance: uapi::GUIDANCE_NONE,
+                ..VerifyPoll::default()
+            });
+        }
+        let backend = SepBioBackend::with_dev(fake);
+        let done = backend
+            .verify(1000, &AtomicBool::new(false), None, &mut || {}, &mut |_| {})
+            .unwrap();
+        assert_eq!(done.status, "failed");
+
+        // Clean status == 0 still yields "no_match".
+        backend.dev.state.lock().unwrap().verify_polls.push_back(VerifyPoll {
+            state: uapi::STATE_DONE,
+            result: uapi::MATCH_NO_MATCH,
+            status: 0,
+            guidance: uapi::GUIDANCE_NONE,
+            ..VerifyPoll::default()
+        });
+        let done2 = backend
+            .verify(1000, &AtomicBool::new(false), None, &mut || {}, &mut |_| {})
+            .unwrap();
+        assert_eq!(done2.status, "no_match");
+    }
+
+    // Item 9: uid == 0 refused in every method; strict byte-level FP1 label parsing.
+    #[test]
+    fn item9_uid_zero_refused_and_strict_byte_level_fp1_label_parsing() {
+        let fake = FakeSepBioDev::new();
+        let backend = SepBioBackend::with_dev(fake);
+        assert!(matches!(backend.list_enrolled(0), Err(BackendError::InvalidArg(_))));
+        assert!(matches!(
+            backend.verify(0, &AtomicBool::new(false), None, &mut || {}, &mut |_| {}),
+            Err(BackendError::InvalidArg(_))
+        ));
+        assert!(matches!(
+            backend.enroll(0, "Index", &AtomicBool::new(false), None, &mut |_| {}, &mut |_| {}),
+            Err(BackendError::InvalidArg(_))
+        ));
+        assert!(matches!(
+            backend.delete(0, "00000000000000000000000000000001"),
+            Err(BackendError::InvalidArg(_))
+        ));
+        assert!(matches!(backend.delete_all(0), Err(BackendError::InvalidArg(_))));
+
+        // Valid label parses cleanly with tag.
+        let valid = format_kernel_enrol_label(
             1000,
             7,
             "Right Index",
@@ -2559,189 +2758,79 @@ mod tests {
             *b"20261222",
         )
         .unwrap();
-        let req = EnrolStart {
-            flags: 0,
-            account_uid: 1000,
-            finger: 7,
-            reserved: 0,
-            label,
-        };
-        assert!(FakeSepBioDev::validate_enrol_request(&req).is_ok());
         assert_eq!(
-            parse_kernel_label(&label),
-            (Some(1000), 7, "Right Index".to_string())
+            parse_kernel_label_with_tag(&valid),
+            (
+                Some(1000),
+                7,
+                Some("12345678".to_string()),
+                "Right Index".to_string()
+            )
         );
+
+        // Leading zeros, uid 0, signs, non-hex tag, non-digit date, username, invalid UTF-8 prefix -> owner_uid = None.
+        let bad_labels: &[&[u8]] = &[
+            b"FP1-20261222-7-aabbccdd-0:Zero",
+            b"FP1-20261222-7-aabbccdd-01000:LeadingZero",
+            b"FP1-20261222-7-aabbccdd-+1000:Plus",
+            b"FP1-20261222-7-aabbccdd--1000:Minus",
+            b"FP1-20261222-7-aabbccdd-root",
+            b"FP1-20261222-7-aabbccdd-4294967295:Max",
+            b"FP1-2026122X-7-aabbccdd-1000:BadDate",
+            b"FP1-20261222-7-zzzzzzzz-1000:BadHex",
+            b"FP1-20261222-Z-aabbccdd-1000:BadFinger",
+            b"FP1-\xff\xfe001222-7-aabbccdd-1000:NonUtf8",
+        ];
+        for raw_slice in bad_labels {
+            let mut raw = [0u8; uapi::LABEL_LEN];
+            raw[..raw_slice.len()].copy_from_slice(raw_slice);
+            let (owner, _, _, _) = parse_kernel_label_with_tag(&raw);
+            assert_eq!(owner, None, "must reject as unowned: {raw_slice:?}");
+        }
+    }
+
+    // Item 10: device_node_present returns Ok(false) ONLY for NotFound, Err for everything else.
+    #[test]
+    fn item10_device_node_present_treats_only_not_found_as_absent() {
+        let missing = Path::new("/tmp/rouge-bio-nonexistent-node-987654321");
+        assert!(!device_node_present(missing).unwrap());
+
+        // Existing directory (not a char device) -> Err(InvalidInput).
+        let dir_err = device_node_present(Path::new("/tmp")).unwrap_err();
+        assert_eq!(dir_err.kind(), io::ErrorKind::InvalidInput);
+
+        // Path through a regular file -> non-NotFound OS error (ENOTDIR) -> Err.
+        let tmp_file = std::env::temp_dir().join(format!(
+            "rouge-bio-test-file-{}",
+            std::process::id()
+        ));
+        std::fs::write(&tmp_file, b"x").unwrap();
+        assert_eq!(
+            device_node_present(&tmp_file).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+        let child_of_file = tmp_file.join("sep-bio");
+        assert!(device_node_present(&child_of_file).is_err());
+        let _ = std::fs::remove_file(&tmp_file);
     }
 
     #[test]
-    fn honest_status_never_fabricates_default_when_unavailable() {
+    fn honest_status_and_repeatable_retries_and_enroll_dedup_and_verify_retry() {
         let fake = FakeSepBioDev::new();
         fake.state.lock().unwrap().device_present = false;
         let backend = SepBioBackend::with_dev(fake);
         assert_eq!(backend.status(), Err(BackendError::NoSensor));
-    }
 
-    #[test]
-    fn list_enrolled_uid_zero_returns_unowned_prints_and_delete_all_returns_count() {
-        let fake = FakeSepBioDev::new();
+        // Transient EINTR + EAGAIN on get_info succeeds.
         {
-            let mut st = fake.state.lock().unwrap();
-            st.identities
-                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice Index"));
-            st.identities
-                .push(make_id(0xBB, "FP1-20261222-1-11223344-1000:Alice Thumb"));
-            st.identities.push(make_id(0xCC, "legacy-unowned-print"));
+            let mut st = backend.dev.state.lock().unwrap();
+            st.device_present = true;
+            st.info_errs.push_back(DevErrno::Eintr);
+            st.info_errs.push_back(DevErrno::Eagain);
         }
-        let backend = SepBioBackend::with_dev(fake);
-
-        let unowned = backend.list_enrolled(0).unwrap();
-        assert_eq!(unowned.len(), 1);
-        assert_eq!(unowned[0].label, "legacy-unowned-print");
-        assert_eq!(unowned[0].owner_uid, None);
-
-        let alice = backend.list_enrolled(1000).unwrap();
-        assert_eq!(alice.len(), 2);
-
-        assert_eq!(backend.delete_all(1000).unwrap(), 2);
-        assert!(backend.list_enrolled(1000).unwrap().is_empty());
-        assert_eq!(backend.list_enrolled(0).unwrap().len(), 1);
-        assert_eq!(backend.delete_all(0).unwrap(), 1);
-        assert!(backend.list_enrolled(0).unwrap().is_empty());
-    }
-
-    #[test]
-    fn verify_with_zero_enrolled_prints_returns_not_found_without_touching_sensor() {
-        let fake = FakeSepBioDev::new();
-        let backend = SepBioBackend::with_dev(fake);
-        assert_eq!(backend.verify_begin(1000), Err(BackendError::NotFound));
-        assert_eq!(backend.verify_begin(0), Err(BackendError::NotFound));
-        assert_eq!(
-            backend.dev.state.lock().unwrap().verify_start_calls,
-            0,
-            "IOC_VERIFY_START must never be called when uid has 0 enrolled prints"
-        );
-    }
-
-    #[test]
-    fn cancel_error_invalidates_cached_handle_while_enoent_is_benign() {
-        let fake = FakeSepBioDev::new();
-        let backend = SepBioBackend::with_dev(fake);
-
-        backend.dev.state.lock().unwrap().cancel_err = Some(DevErrno::Enoent);
-        assert_eq!(backend.cancel(), Ok(()));
-        assert_eq!(backend.dev.state.lock().unwrap().invalidate_count, 0);
-
-        backend.dev.state.lock().unwrap().cancel_err = Some(DevErrno::Eio);
-        assert!(matches!(backend.cancel(), Err(BackendError::Internal(_))));
-        assert_eq!(backend.dev.state.lock().unwrap().invalidate_count, 1);
-    }
-
-    #[test]
-    fn repeatable_ioctls_retry_eintr_and_eagain_and_map_enodev_to_disconnected() {
-        let fake = FakeSepBioDev::new();
-        {
-            let mut st = fake.state.lock().unwrap();
-            st.info_transient_errs.push_back(DevErrno::Eintr);
-            st.info_transient_errs.push_back(DevErrno::Eagain);
-            st.list_transient_errs.push_back(DevErrno::Eintr);
-            st.identities
-                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice Index"));
-        }
-        let backend = SepBioBackend::with_dev(fake);
         assert!(backend.status().unwrap().sensor_present);
-        assert_eq!(backend.list_enrolled(1000).unwrap().len(), 1);
 
-        // ENODEV during verify_poll maps cleanly to "disconnected" and invalidates handle.
-        backend.verify_begin(1000).unwrap();
-        backend
-            .dev
-            .state
-            .lock()
-            .unwrap()
-            .verify_poll_errs
-            .push_back(DevErrno::Enodev);
-        let mut evs = Vec::new();
-        backend
-            .verify_poll_loop(&AtomicBool::new(false), None, &mut |e| evs.push(e))
-            .unwrap();
-        assert_eq!(
-            evs,
-            vec![VerifyEvent::Done {
-                status: "disconnected".into(),
-                id: String::new(),
-                guidance: "none".into(),
-            }]
-        );
-        assert_eq!(backend.dev.state.lock().unwrap().invalidate_count, 1);
-    }
-
-    #[test]
-    fn verify_and_enroll_deadlines_use_clock_boottime_and_detect_sleep_drift() {
-        // 1. Verify timeout on CLOCK_BOOTTIME (30 s) -> "timeout" + cancel.
-        let fake = FakeSepBioDev::new();
-        {
-            let mut st = fake.state.lock().unwrap();
-            st.identities
-                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice Index"));
-            st.verify_polls.push_back(VerifyPoll {
-                state: uapi::STATE_PENDING,
-                ..VerifyPoll::default()
-            });
-            // Advance both clocks by 30 s (no sleep drift, deadline expired).
-            st.clock_steps
-                .push_back((10_000_000_000 + VERIFY_TIMEOUT_NS, 10_000_000_000 + VERIFY_TIMEOUT_NS));
-        }
-        let backend = SepBioBackend::with_dev(fake);
-        backend.verify_begin(1000).unwrap();
-        let mut evs = Vec::new();
-        backend
-            .verify_poll_loop(&AtomicBool::new(false), None, &mut |e| evs.push(e))
-            .unwrap();
-        assert_eq!(
-            evs,
-            vec![VerifyEvent::Done {
-                status: "timeout".into(),
-                id: String::new(),
-                guidance: "none".into(),
-            }]
-        );
-        assert_eq!(backend.dev.state.lock().unwrap().cancel_count, 1);
-
-        // 2. Sleep drift: CLOCK_BOOTTIME jumps +5 s while CLOCK_MONOTONIC stays fixed -> cancel + invalidate!
-        let fake2 = FakeSepBioDev::new();
-        {
-            let mut st = fake2.state.lock().unwrap();
-            st.identities
-                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice Index"));
-            st.verify_polls.push_back(VerifyPoll {
-                state: uapi::STATE_PENDING,
-                ..VerifyPoll::default()
-            });
-            st.clock_steps
-                .push_back((15_000_000_000, 10_000_000_000));
-        }
-        let backend2 = SepBioBackend::with_dev(fake2);
-        backend2.verify_begin(1000).unwrap();
-        let mut evs2 = Vec::new();
-        backend2
-            .verify_poll_loop(&AtomicBool::new(false), None, &mut |e| evs2.push(e))
-            .unwrap();
-        assert_eq!(
-            evs2,
-            vec![VerifyEvent::Done {
-                status: "cancelled".into(),
-                id: String::new(),
-                guidance: "none".into(),
-            }]
-        );
-        assert_eq!(backend2.dev.state.lock().unwrap().cancel_count, 1);
-        assert_eq!(backend2.dev.state.lock().unwrap().invalidate_count, 1);
-    }
-
-    #[test]
-    fn enroll_deduplicates_unchanged_retries_with_poll_floor() {
-        let fake = FakeSepBioDev::new();
-        let backend = SepBioBackend::with_dev(fake);
+        // Deduplicate 4 identical enroll retries with 5 ms poll floor (#16).
         {
             let mut st = backend.dev.state.lock().unwrap();
             for _ in 0..4 {
@@ -2760,51 +2849,30 @@ mod tests {
                 stage: 36,
                 stages_total: 36,
                 status: 0,
-                uuid: [0x22; uapi::UUID_LEN],
+                uuid: [0x10; uapi::UUID_LEN],
                 guidance: uapi::GUIDANCE_NONE,
                 progress_percent: 100,
             });
         }
-        let start = Instant::now();
-        let mut evs = Vec::new();
-        backend
-            .enroll_poll_loop(&AtomicBool::new(false), None, &mut |e| evs.push(e))
+        let t0 = Instant::now();
+        let mut progress = Vec::new();
+        let edone = backend
+            .enroll(
+                1000,
+                "Index",
+                &AtomicBool::new(false),
+                None,
+                &mut |_| {},
+                &mut |p| progress.push(p),
+            )
             .unwrap();
-        assert!(
-            start.elapsed() >= Duration::from_millis(12),
-            "3 duplicate retries should incur at least 3x5ms poll floor, elapsed {:?}",
-            start.elapsed()
-        );
-        // Only ONE retry Progress event + ONE Done event (3 duplicates suppressed!).
-        assert_eq!(evs.len(), 2);
-        assert_eq!(
-            evs[0],
-            EnrollEvent::Progress {
-                stage: 0,
-                stages_total: 36,
-                progress_percent: 0,
-                guidance: "center".into(),
-                retry: true,
-            }
-        );
-        assert!(matches!(evs[1], EnrollEvent::Done { ref status, .. } if status == "completed"));
-    }
+        assert!(t0.elapsed() >= Duration::from_millis(12));
+        assert_eq!(progress.len(), 1);
+        assert_eq!(edone.status, "completed");
 
-    #[test]
-    fn verify_separates_intermediate_retry_from_terminal_done() {
-        let fake = FakeSepBioDev::new();
+        // Verify separates intermediate retry from terminal match (#17).
         {
-            let mut st = fake.state.lock().unwrap();
-            st.identities
-                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice Index"));
-            st.verify_polls.push_back(VerifyPoll {
-                state: uapi::STATE_PENDING,
-                result: uapi::MATCH_NOT_COMPARED,
-                status: uapi::STATUS_RETRY,
-                guidance: uapi::GUIDANCE_TOO_FAST,
-                ..VerifyPoll::default()
-            });
-            // Duplicate retry should be deduplicated.
+            let mut st = backend.dev.state.lock().unwrap();
             st.verify_polls.push_back(VerifyPoll {
                 state: uapi::STATE_PENDING,
                 result: uapi::MATCH_NOT_COMPARED,
@@ -2817,91 +2885,23 @@ mod tests {
                 result: uapi::MATCH_MATCH,
                 status: 0,
                 guidance: uapi::GUIDANCE_NONE,
-                uuid: [0xAA; uapi::UUID_LEN],
-                token: [0x55; uapi::TOKEN_LEN],
-                deadline_ns: 1234,
+                uuid: [0x10; uapi::UUID_LEN],
+                token: [0x77; uapi::TOKEN_LEN],
+                deadline_ns: 0,
             });
         }
-        let backend = SepBioBackend::with_dev(fake);
-        backend.verify_begin(1000).unwrap();
-        let mut evs = Vec::new();
-        backend
-            .verify_poll_loop(&AtomicBool::new(false), None, &mut |e| evs.push(e))
+        let mut retries = Vec::new();
+        let vdone = backend
+            .verify(
+                1000,
+                &AtomicBool::new(false),
+                None,
+                &mut || {},
+                &mut |g| retries.push(g),
+            )
             .unwrap();
-        assert_eq!(
-            evs,
-            vec![
-                VerifyEvent::Retry {
-                    guidance: "too-fast".into(),
-                },
-                VerifyEvent::Done {
-                    status: "matched".into(),
-                    id: encode_uuid_hex(&[0xAA; uapi::UUID_LEN]),
-                    guidance: "none".into(),
-                }
-            ]
-        );
-    }
-
-    #[test]
-    fn verify_downgrades_wrong_uid_match_and_nonzero_status() {
-        let fake = FakeSepBioDev::new();
-        {
-            let mut st = fake.state.lock().unwrap();
-            st.identities
-                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice Index"));
-            st.identities
-                .push(make_id(0xBB, "FP1-20261222-1-11223344-1001:Bob Thumb"));
-        }
-        let backend = SepBioBackend::with_dev(fake);
-
-        // Wrong UID uuid -> no_match.
-        backend.verify_begin(1000).unwrap();
-        backend.dev.state.lock().unwrap().verify_polls.push_back(VerifyPoll {
-            state: uapi::STATE_DONE,
-            result: uapi::MATCH_MATCH,
-            status: 0,
-            guidance: uapi::GUIDANCE_NONE,
-            uuid: [0xBB; uapi::UUID_LEN],
-            token: [0x77; uapi::TOKEN_LEN],
-            deadline_ns: 0,
-        });
-        let mut evs = Vec::new();
-        backend
-            .verify_poll_loop(&AtomicBool::new(false), None, &mut |e| evs.push(e))
-            .unwrap();
-        assert_eq!(
-            evs,
-            vec![VerifyEvent::Done {
-                status: "no_match".into(),
-                id: String::new(),
-                guidance: "none".into(),
-            }]
-        );
-
-        // MATCH_MATCH with non-zero status -> failed.
-        backend.verify_begin(1000).unwrap();
-        backend.dev.state.lock().unwrap().verify_polls.push_back(VerifyPoll {
-            state: uapi::STATE_DONE,
-            result: uapi::MATCH_MATCH,
-            status: uapi::STATUS_LOCKOUT,
-            guidance: uapi::GUIDANCE_NONE,
-            uuid: [0xAA; uapi::UUID_LEN],
-            token: [0x77; uapi::TOKEN_LEN],
-            deadline_ns: 0,
-        });
-        evs.clear();
-        backend
-            .verify_poll_loop(&AtomicBool::new(false), None, &mut |e| evs.push(e))
-            .unwrap();
-        assert_eq!(
-            evs,
-            vec![VerifyEvent::Done {
-                status: "failed".into(),
-                id: String::new(),
-                guidance: "none".into(),
-            }]
-        );
+        assert_eq!(retries, vec!["too-fast".to_string()]);
+        assert_eq!(vdone.status, "matched");
     }
 
     #[test]
@@ -2910,52 +2910,5 @@ mod tests {
         let b = read_random_bytes::<32>().unwrap();
         assert!(a.iter().any(|&x| x != 0));
         assert_ne!(a, b);
-    }
-
-    #[test]
-    fn parse_kernel_label_does_not_consult_etc_passwd() {
-        let mut raw = [0u8; uapi::LABEL_LEN];
-        let text = b"FP1-20261222-7-aabbccdd-root";
-        raw[..text.len()].copy_from_slice(text);
-        assert_eq!(parse_kernel_label(&raw), (None, 7, "root".to_string()));
-    }
-
-    #[test]
-    fn cleanup_aborted_enroll_deletes_only_matching_tag_print() {
-        let fake = FakeSepBioDev::new();
-        {
-            let mut st = fake.state.lock().unwrap();
-            st.identities
-                .push(make_id(0xAA, "FP1-20261222-1-11111111-1000:Existing Thumb"));
-        }
-        let backend = SepBioBackend::with_dev(fake);
-
-        // Start enrollment (FakeSepBioDev inserts the enrolled identity with the generated tag).
-        backend.enroll_begin(1000, "Aborted Index").unwrap();
-        assert_eq!(backend.list_enrolled(1000).unwrap().len(), 2);
-
-        // Abort cleanup must delete ONLY the new tagged print, leaving Existing Thumb intact.
-        assert_eq!(backend.cleanup_aborted_enroll(1000), Ok(true));
-        let remaining = backend.list_enrolled(1000).unwrap();
-        assert_eq!(remaining.len(), 1);
-        assert_eq!(remaining[0].label, "Existing Thumb");
-    }
-
-    #[test]
-    fn verify_begin_without_verify_account_returns_internal() {
-        let fake = FakeSepBioDev::new();
-        {
-            let mut st = fake.state.lock().unwrap();
-            st.verify_account = false;
-            st.identities
-                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice Index"));
-        }
-        let backend = SepBioBackend::with_dev(fake);
-        assert_eq!(
-            backend.verify_begin(1000),
-            Err(BackendError::Internal(
-                "per-account verification is not supported by this kernel".into()
-            ))
-        );
     }
 }

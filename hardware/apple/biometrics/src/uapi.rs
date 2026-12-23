@@ -57,10 +57,6 @@ pub const fn _iow<T>(ty: u32, nr: u32) -> u32 {
     _ioc(IOC_WRITE, ty, nr, size_of::<T>())
 }
 
-pub const fn _iowr<T>(ty: u32, nr: u32) -> u32 {
-    _ioc(IOC_READ | IOC_WRITE, ty, nr, size_of::<T>())
-}
-
 // ============================================================================
 // /dev/sep-bio UAPI constants (version 5)
 // ============================================================================
@@ -75,13 +71,6 @@ pub const LABEL_LEN: usize = 128;
 pub const NONCE_LEN: usize = 32;
 pub const TOKEN_LEN: usize = 32;
 pub const MAX_IDENTITIES: usize = 32;
-pub const SEP_USER_CAPACITY: usize = 3;
-pub const ENROL_MAX_CAPTURES: u32 = 36;
-
-pub const ATTEST_CHALLENGE_LEN: usize = 32;
-pub const ATTEST_PUB_LEN: usize = 65;
-pub const ATTEST_SIG_MAX: usize = 72;
-pub const REARM_SECRET_MAX: usize = 1024;
 
 // Poll states.
 pub const STATE_IDLE: u32 = 0;
@@ -124,14 +113,10 @@ pub const INFO_VERIFY_ACCOUNT: u32 = 2;
 pub const VERIFY_ACCOUNT: u32 = 1;
 
 // Lockout flags.
-pub const LOCKOUT_FLAG_EVERY_PASSWORD: u32 = 1;
 pub const LOCKOUT_FLAG_AFTER_BOOT: u32 = 2;
 pub const LOCKOUT_FLAG_FAILED_ATTEMPTS: u32 = 4;
 
-// Rearm flags.
-pub const REARM_FLAG_BOOT_WAIT_ONLY: u32 = 1;
-
-/// Maps a kernel `Guidance` numeric code to a stable D-Bus string.
+/// Maps a kernel `Guidance` numeric code to a stable wire string.
 pub fn guidance_name(code: u32) -> &'static str {
     match code {
         GUIDANCE_NONE => "none",
@@ -218,24 +203,6 @@ impl Default for EnrolStart {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
-pub struct EnclaveList {
-    pub count: u32,
-    pub reserved: u32,
-    pub uuid: [[u8; UUID_LEN]; MAX_IDENTITIES],
-}
-
-impl Default for EnclaveList {
-    fn default() -> Self {
-        Self {
-            count: 0,
-            reserved: 0,
-            uuid: [[0; UUID_LEN]; MAX_IDENTITIES],
-        }
-    }
-}
-
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EnrolPoll {
     pub state: u32,
@@ -274,52 +241,12 @@ pub struct Delete {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
-pub struct Attest {
-    pub sig_len: u32,
-    pub challenge: [u8; ATTEST_CHALLENGE_LEN],
-    pub public_key: [u8; ATTEST_PUB_LEN],
-    pub signature: [u8; ATTEST_SIG_MAX],
-    pub reserved: [u8; 3],
-}
-
-impl Default for Attest {
-    fn default() -> Self {
-        Self {
-            sig_len: 0,
-            challenge: [0; ATTEST_CHALLENGE_LEN],
-            public_key: [0; ATTEST_PUB_LEN],
-            signature: [0; ATTEST_SIG_MAX],
-            reserved: [0; 3],
-        }
-    }
-}
-
-#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Lockout {
     pub locked: u32,
     pub failures: u32,
     pub reserved: u32,
     pub flags: u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct Rearm {
-    pub secret_len: u32,
-    pub flags: u32,
-    pub secret: [u8; REARM_SECRET_MAX],
-}
-
-impl Default for Rearm {
-    fn default() -> Self {
-        Self {
-            secret_len: 0,
-            flags: 0,
-            secret: [0; REARM_SECRET_MAX],
-        }
-    }
 }
 
 // ============================================================================
@@ -354,15 +281,6 @@ impl Drop for WipingEnrolStart {
     }
 }
 
-/// Wipes `Rearm.secret` when dropped.
-pub struct WipingRearm(pub Box<Rearm>);
-
-impl Drop for WipingRearm {
-    fn drop(&mut self) {
-        zeroize(&mut self.0.secret);
-    }
-}
-
 // ============================================================================
 // UAPI ioctl numbers
 // ============================================================================
@@ -375,35 +293,24 @@ pub const IOC_VERIFY_START: u32 = _iow::<VerifyStart>(MAGIC, 0x05);
 pub const IOC_VERIFY_POLL: u32 = _ior::<VerifyPoll>(MAGIC, 0x06);
 pub const IOC_CANCEL: u32 = _io(MAGIC, 0x07);
 pub const IOC_DELETE: u32 = _iow::<Delete>(MAGIC, 0x08);
-pub const IOC_DELETE_ALL: u32 = _io(MAGIC, 0x09);
-pub const IOC_ATTEST: u32 = _iowr::<Attest>(MAGIC, 0x0a);
-pub const IOC_LIST_ENCLAVE: u32 = _ior::<EnclaveList>(MAGIC, 0x0b);
-pub const IOC_DELETE_ORPHAN: u32 = _iow::<Delete>(MAGIC, 0x0c);
 pub const IOC_PREPARE_ENROL: u32 = _iow::<EnrolStart>(MAGIC, 0x0d);
 pub const IOC_LOCKOUT_STATE: u32 = _ior::<Lockout>(MAGIC, 0x0e);
-pub const IOC_REARM: u32 = _iow::<Rearm>(MAGIC, 0x0f);
-pub const IOC_REQUIRE_PASSWORD: u32 = _io(MAGIC, 0x10);
 
 // ============================================================================
 // Compile-time ABI size and offset assertions
 // ============================================================================
 
 const _: () = {
-    // Exact struct sizes baked into the ioctl numbers
     assert!(size_of::<Identity>() == 144);
     assert!(size_of::<Info>() == 32);
     assert!(size_of::<List>() == 4616);
     assert!(size_of::<EnrolStart>() == 144);
-    assert!(size_of::<EnclaveList>() == 520);
     assert!(size_of::<EnrolPoll>() == 40);
     assert!(size_of::<VerifyStart>() == 40);
     assert!(size_of::<VerifyPoll>() == 72);
     assert!(size_of::<Delete>() == 16);
-    assert!(size_of::<Attest>() == 176);
     assert!(size_of::<Lockout>() == 16);
-    assert!(size_of::<Rearm>() == 1032);
 
-    // Exact field offsets (verifies zero unexpected padding)
     assert!(offset_of!(Identity, uuid) == 0);
     assert!(offset_of!(Identity, label) == 16);
 
@@ -423,10 +330,6 @@ const _: () = {
     assert!(offset_of!(EnrolStart, finger) == 8);
     assert!(offset_of!(EnrolStart, reserved) == 12);
     assert!(offset_of!(EnrolStart, label) == 16);
-
-    assert!(offset_of!(EnclaveList, count) == 0);
-    assert!(offset_of!(EnclaveList, reserved) == 4);
-    assert!(offset_of!(EnclaveList, uuid) == 8);
 
     assert!(offset_of!(EnrolPoll, state) == 0);
     assert!(offset_of!(EnrolPoll, stage) == 4);
@@ -450,22 +353,11 @@ const _: () = {
 
     assert!(offset_of!(Delete, uuid) == 0);
 
-    assert!(offset_of!(Attest, sig_len) == 0);
-    assert!(offset_of!(Attest, challenge) == 4);
-    assert!(offset_of!(Attest, public_key) == 36);
-    assert!(offset_of!(Attest, signature) == 101);
-    assert!(offset_of!(Attest, reserved) == 173);
-
     assert!(offset_of!(Lockout, locked) == 0);
     assert!(offset_of!(Lockout, failures) == 4);
     assert!(offset_of!(Lockout, reserved) == 8);
     assert!(offset_of!(Lockout, flags) == 12);
 
-    assert!(offset_of!(Rearm, secret_len) == 0);
-    assert!(offset_of!(Rearm, flags) == 4);
-    assert!(offset_of!(Rearm, secret) == 8);
-
-    // Exact ioctl numeric constants matching Linux asm-generic/ioctl.h
     assert!(IOC_GET_INFO == 0x8020_B101);
     assert!(IOC_LIST == 0x9208_B102);
     assert!(IOC_ENROL_START == 0x4090_B103);
@@ -474,14 +366,8 @@ const _: () = {
     assert!(IOC_VERIFY_POLL == 0x8048_B106);
     assert!(IOC_CANCEL == 0x0000_B107);
     assert!(IOC_DELETE == 0x4010_B108);
-    assert!(IOC_DELETE_ALL == 0x0000_B109);
-    assert!(IOC_ATTEST == 0xC0B0_B10A);
-    assert!(IOC_LIST_ENCLAVE == 0x8208_B10B);
-    assert!(IOC_DELETE_ORPHAN == 0x4010_B10C);
     assert!(IOC_PREPARE_ENROL == 0x4090_B10D);
     assert!(IOC_LOCKOUT_STATE == 0x8010_B10E);
-    assert!(IOC_REARM == 0x4408_B10F);
-    assert!(IOC_REQUIRE_PASSWORD == 0x0000_B110);
 };
 
 #[cfg(test)]
@@ -498,14 +384,8 @@ mod tests {
         assert_eq!(IOC_VERIFY_POLL, 0x8048_B106);
         assert_eq!(IOC_CANCEL, 0x0000_B107);
         assert_eq!(IOC_DELETE, 0x4010_B108);
-        assert_eq!(IOC_DELETE_ALL, 0x0000_B109);
-        assert_eq!(IOC_ATTEST, 0xC0B0_B10A);
-        assert_eq!(IOC_LIST_ENCLAVE, 0x8208_B10B);
-        assert_eq!(IOC_DELETE_ORPHAN, 0x4010_B10C);
         assert_eq!(IOC_PREPARE_ENROL, 0x4090_B10D);
         assert_eq!(IOC_LOCKOUT_STATE, 0x8010_B10E);
-        assert_eq!(IOC_REARM, 0x4408_B10F);
-        assert_eq!(IOC_REQUIRE_PASSWORD, 0x0000_B110);
 
         assert_eq!(guidance_name(GUIDANCE_NONE), "none");
         assert_eq!(guidance_name(GUIDANCE_PLACE), "place");
