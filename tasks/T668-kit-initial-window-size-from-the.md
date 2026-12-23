@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:58Z
+updated: 2026-12-23T11:16Z
 parent: T643
 ---
 
@@ -54,3 +54,19 @@ Please advise on requesting a size for a newly opened document and keeping the w
 - 2026-12-23T09:58Z The coordinator's reading of the patch found a real fault, confirmed in the source: a hold whose time had passed stayed among the loop's deadlines while its size waited for the window's first configure, so the loop woke at once, turn after turn. A redraw asked before the configure does not do that: the loop counts it only once the window can draw.
   - Fixed in a96c83cf1: once a size waits, the hold no longer has a bound.
   - The check has a new case, a compositor that answers 2 s late. The job was taken out of the line and submitted again with the fix and a count of the loop's turns (place 13 of 13).
+- 2026-12-23T10:39Z The first remote job judged little: kit-core's tests pass; the renderer was built without the proposed patch.
+  - The container has no `patch` command, and the job did not stop at it. It now applies the patch with git, checks that it is in the copy, and stops if not.
+  - main is merged (185858cbf): three conflicts, in the batch's fields, the view and changes.md. The window's material (T530) is now one of the neighbours the job runs.
+  - On the merged tree: the type check passes; the packages' tests pass, 116 of 116, but some runs lose a strict-mode case of early-close or a collection case of release.
+  - Not this change: the strict-mode case, run in turn on main's copy and on the branch on a busy machine, fails 17 times in 120 on each.
+  - The job is submitted again and is eighth in the line.
+- 2026-12-23T10:41Z The coordinator pinned the proposed patch on a test branch (kit/t668-pinned) and started a hosted run on it, the three systems, and a desktop run. They hold every check of this task but two.
+  - The remote job is cut down to those two, on that branch: the count of the loop's turns while a size waits, and the line a developer reads when a size comes too late.
+- 2026-12-23T11:11Z The hosted run on the test branch is red in content-size only; the rest is green, macOS included. The cause is in the proposed patch.
+  - The renderer delivers a layout's report at the start of the next frame, so the first size was chosen with nothing measured and the second with the measure of the layout before. That reproduces the sizes seen in the log.
+  - The remote job for the two other checks: the late size is said once in development; the count of the loop's turns proves nothing, as its control counted none either. The stand-in for a late compositor holds back too much; the slow-compositor case shares that.
+  - The cause and a fix for each are with the coordinator; nothing is changed on the branch until the answer.
+- 2026-12-23T11:16Z Both corrections are pushed (88464995d), agreed with the coordinator; not compiled or run yet.
+  - The undrawn layout now also runs the frame that delivers its reports, at most four; past that the window opens with what is known, and in development a line says so.
+  - The stand-in for a late compositor holds back only the window's own answer, and the case also asks the drawing thread a question during the wait.
+  - Waiting: the build machine takes no new job, with 14 GB free where a run needs 15. It is tried again every five minutes.

@@ -1,11 +1,11 @@
 ---
 id: T593
 title: A window's active look follows its activated state on Wayland
-status: queued
-owner: coordinator
+status: in-progress
+owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T00:50Z
+updated: 2026-12-23T11:15Z
 ---
 
 ## Goal
@@ -23,3 +23,23 @@ The cure is a patch to our renderer fork: the Wayland window reports a change of
 - [ ] The patch on the fork, with its row among the carried patches and a check that fails without it: a window whose popup was dismissed by another client taking the keyboard draws inactive, with no timer
 - [ ] The backend's own rule for a popup holding the keyboard is removed; held keys and the caret still follow the keyboard
 - [ ] Checked under our compositor and under the second compositor the checks use; changes.md says it if an app can notice
+
+## Log
+
+- 2026-12-23T10:43Z assigned: t535-overlay-surfaces
+- 2026-12-23T10:43Z started
+- 2026-12-23T10:45Z Read at main's pin of the renderer. The Wayland window already parses the activated state from each configure and drops it: only 'suspended' and the size become events.
+  - Proposed to the coordinator: WindowEvent::Activated(bool), sent when the state changes, and App::on_activated for the app. A window not activated in its first configure sends nothing, so that no window opens with an inactive frame.
+  - The patch is being written; the backend part waits for the coordinator's word.
+- 2026-12-23T10:54Z The patch and the backend's part are written and pushed on kit/t593-activated-look; nothing is compiled yet.
+  - The patch (kit/patches/rune/proposed/window-activated.patch, on the pin 0a1cf38f6) applies before and after T668's, checked both ways.
+  - A window that opens behind hears 'false' at its first frame's callback from the display server, so once it has been shown; one that opens in front hears 'true' before that.
+  - The backend's rule is in one new file, activation.rs. A new part, active-look, checks both openings and the menu whose keyboard is taken, on sway and under our compositor.
+  - To do: compile, see the check fail without the patch, time the part.
+- 2026-12-23T10:56Z Remote job 20261223-105551-4f4d queued: the new check with main's backend (it must fail), then with the patch built in, and the parts beside it.
+  - Asked the coordinator to rule on one visible change: a window keeps its active look while a shell piece, such as the launcher, has the keyboard, since our compositor leaves it activated. Its open menus still close.
+- 2026-12-23T10:57Z The coordinator accepted the patch and the backend part (#5023).
+  - The patch is on a work branch of the fork at 0f6583592, and kit/t593-pinned at c37c0eb97 pins it. Its full hosted run started at 10:56Z.
+  - Ruled (D63): a window keeps its active look while the launcher or another shell piece has the keyboard, as on macOS with Spotlight. Its open menus still close. Now said in overlays.md and changes.md.
+  - Remote job 20261223-105551-4f4d stopped before it gave a result. The short one, 20261223-105655-e5c7, runs only the check with main's backend, where it must fail. The hosted run judges the build with the patch.
+- 2026-12-23T11:15Z Remote job 20261223-105655-e5c7 gave no verdict: my script took main's four backend files from an older main than the branch stands on, so they did not compile. It names the base now. Queued again as 20261223-111448-faf3.

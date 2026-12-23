@@ -71,13 +71,25 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 - Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
 - Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
 
+## Restoring a selection
+
+**Open in T739 (Q516).** Files saves the folder, selected names and sort order under the window’s key. If the folder is unavailable, Files keeps the saved state. If a name is missing, no row is highlighted for that name.
+
+With an explicit restore key in T737, a different item at the exact same path inherited the selection. Even a folder replacing a file was highlighted. Restoring the highlight did not open the item or change it.
+
+The proposal is to highlight only an item Files recognizes at that location. Some editors save by replacing a file, so this could clear the highlight on a normal save. The other options are to check the name and kind or keep matching the name alone. The desktop handoff of window keys remains open in T423 and T426.
+
 ## Renaming without overwriting
 
 [Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.
 
 ## Trash and restore under review
 
-**Open in T723 (Q515).** Should an app with general access to Home still see an item after a person moves it to Trash? The proposal is to keep discarded items and their original locations private. OS T724 checks what the image does today and whether a protected destination can share the original filesystem. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
+**Open in T723 (Q515).** Should a sandboxed app with general access to Home still see an item after a person moves it to Trash? The proposal is to keep discarded items and their original locations private from those apps. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
+
+In T724 the stock image at `c972fac7a` refused the move. With a trial mount option, the standard `.Trash-<uid>` directory on the Home volume worked. A rename took under 0.1 ms for a 300 MB file and for a folder of 2,000 items. The proposed Home listing would show that directory as Trash, keeping the entry visible to the person (D90).
+
+The trial sandbox rule concealed the contents from the test app only when the directory existed before the app started. Writes into the app’s view of that directory went to temporary storage and could be lost. Unsandboxed programs retained access. The portal could not move a file opened through a document grant alone. These limits remain to be addressed.
 
 T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
 
@@ -106,7 +118,9 @@ Measure from activation or the open action to presentation of the first frame co
 
 ### Image thumbnails on the roadmap
 
-The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. [D507](../decisions/D507-files-thumbnail-storage.md) places the thumbnail cache in Files’ own storage under `~/apps/com.rougeos.Files/`. Keep these rebuildable images separate from the window database. The decoder, cache budget and reuse by Quick Look remain open.
+The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. [D507](../decisions/D507-files-thumbnail-storage.md) places the thumbnail cache in Files’ own storage under `~/apps/com.rougeos.Files/`. [D513](../decisions/D513-app-data-cache-and-temporary-folders.md) keeps them across sign-outs in `cache/`. The window database stays in `data/`. History and backups skip `cache/` and `tmp/`. Use the platform’s directory locations. The paths here describe the layout on disk. Use memory alone when the platform cannot provide an excluded cache (T756, T757).
+
+Before reuse, open the current entry by its exact name and check access, identity and freshness. Discard stale results after edits, replacement, removal or loss of access. If the check fails, show the ordinary icon. Rebuild only from a readable original. A missing or damaged cache must never prevent browsing. T758 measures the cost with generated images.
 
 ### Window state
 
@@ -152,7 +166,7 @@ Check two windows on the same folder, Back and Forward, revisiting from the side
 
 - **Dialog routing (Q513, T692).** Should the desktop’s shared portal service (T340, T341) handle requests to Files and return an error if Files stops responding? Kit tried this with a real portal and simulated services. T659 and T664 cover the real dialogs and their parent windows. T625 asks whether Open gives an app permission to save changes to the chosen file.
 
-- **Thumbnail lifetime (T524, D507).** Should thumbnails survive sign-out and be included in history and backups (T682, Q511)? At 2×, 10,000 thumbnails in the proportions of the five sample images would take about 27 MiB of raw pixels. The proposed 32 MiB limit would also need to cover storage overhead. Quick Look reuse and the limit remain open.
+- **Thumbnail budget (T524, T758).** At 2×, 10,000 thumbnails in the proportions of the five sample images would take about 27 MiB of raw pixels. The proposed 32 MiB limit would also need to cover storage overhead. Quick Look reuse and the limit remain open.
 - **Folder views (T637, Q507).** [Compare the options](#folder-sort-options) for how long a local sort should last and what a person can explicitly save as a default.
 
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.

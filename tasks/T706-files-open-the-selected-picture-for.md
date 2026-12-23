@@ -1,12 +1,11 @@
 ---
 id: T706
 title: Files — Open the selected picture for Quick Look and thumbnails through Kit
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:13Z
-blocked: Waiting for the joint Kit T690 run to check the native regular-file operation on both targets.
+updated: 2026-12-23T11:11Z
 parent: T650
 ---
 
@@ -19,8 +18,8 @@ This is the file operation only. T650 and T524 continue the design rounds. The d
 ## Done when
 
 - [x] Prepare a reviewed Files change using Kit’s regular-file operation with exact filename bytes and the selected directory. Keep foreground work independent of the thumbnail queue.
-- [ ] Use generated local files on Linux to check the real operation, cancellation, unrelated changes, replacement and closure. Show what remains simulated.
-- [ ] Land the reviewed operation after T690 and passing checks on both architectures, with no design or storage decision implied.
+- [x] Use generated local files on Linux to check the real operation, cancellation, unrelated changes, replacement and closure. Show what remains simulated.
+- [x] Land the reviewed operation after T690 and passing checks on both architectures, with no design or storage decision implied.
 
 ## Log
 
@@ -41,3 +40,12 @@ This is the file operation only. T650 and T524 continue the design rounds. The d
 - 2026-12-23T10:08Z Verified that the combined Files tree def540fd8 matches the six paths above Kit dd484193a in 8e415b32e. Published kit/t706-files-joint for the shared run. Kit handles the run and lands T690 first.
   - Reviewed the local arm64 Linux results. 67 of 71 passed. Four checks still need the native module. macOS passed 60 and skipped 11. No installed window or decoder claim.
 - 2026-12-23T10:13Z Kit started the shared workflow 51305900998 on d5a177140. Verified 8e415b32e is included and the entire Files tree is identical. Kit is monitoring the run. I will follow up at 10:55 UTC if the result has not arrived.
+- 2026-12-23T10:54Z At 10:54 UTC all required arm64 jobs and macOS passed on d5a177140. The x86_64 build passed. The four behavior jobs, conformance and unit tests on x86_64 are still running. Followed up with Kit for the results and T690 landing.
+- 2026-12-23T11:05Z checked: Use generated local files on Linux to check the real operation, cancellation, unrelated changes, replacement and closure. Show what remains simulated.
+- 2026-12-23T11:05Z blocked: I read the completed workflow 51305900998 at d5a177140. The Files logs show 71 passes and zero skips on each Linux architecture, including the native byte-name open and stale confirmation checks. All executed jobs passed. Waiting for Kit to land T690 first.
+- 2026-12-23T11:11Z checked: Land the reviewed operation after T690 and passing checks on both architectures, with no design or storage decision implied.
+- 2026-12-23T11:11Z done
+
+## Result
+
+On main at c2bef5e17 with Kit T690. Quick Look and thumbnails can read a listed regular file by its exact name. All 71 Files checks passed on both Linux architectures in 51305900998. The decoder and panel remain separate in T681 and T102.

@@ -5,8 +5,7 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T07:21Z
-waiting: the owner
+updated: 2026-12-23T11:23Z
 preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: the looks, scrolled (compare); Header navigation: under the header (compare)
 ---
 
@@ -44,6 +43,11 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - Close the preview and open it again. It may sit waiting for a while: other builds on this Mac are in line before it, though this branch needs none.
   - your turn: which title (size, and in the header or in the page), and which of the four under the header? The panel shows the numbers if you set your own. Which pattern, A to D, can wait.
 - 2026-12-23T07:21Z agent: Open Preview no longer waits behind other builds for this branch: that is fixed, so it should open in a few seconds. Iteration 3 is unchanged.
+- 2026-12-23T11:22Z owner: This is good. Thank you for all the controls. But before I can make decisions, I asked you to add a button in the toolbar, above the sidebar, so that I can see how this now header component aligns with toolbars. Also add an example of the Messages app since it will be using the same header.
+- 2026-12-23T11:22Z agent, state: seen
+- 2026-12-23T11:22Z agent, state: working on it: a button in the window's toolbar above the sidebar, and Messages with the same header
+- 2026-12-23T11:23Z owner: Also: make sure to use our standard springs that the other agent has been working on for animations.
+- 2026-12-23T11:23Z agent, state: seen
 
 ## Done when
 
@@ -92,3 +96,7 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - Fixed from the pictures: a hard line at the soft blur's lower edge; the window's gray smudging into the header at the card's edges (a backdrop blur takes in what is outside its own box); the large title blurred at rest.
   - Waited: 28 minutes for one native build (21 of them compiling, since the renderer's pin moved), and then renders that needed no build queued behind other agents' builds, because build-mac takes the shared lock before it looks whether a module can be reused. Open Preview goes the same way.
 - 2026-12-23T07:21Z Took the coordinator's fix of the build lock from main (d3866e918, here 5d403151): a picture through snapshot-mac took 2.4 s with eight jobs on the lock. The preview goes through the same check; it was not opened here.
+- 2026-12-23T11:22Z The owner on iteration 3 (2026-12-23), in their words:
+  - "This is good. Thank you for all the controls. But before I can make decisions, I asked you to add a button in the toolbar, above the sidebar, so that I can see how this now header component aligns with toolbars."
+  - "Also add an example of the Messages app since it will be using the same header."
+  - I had read "controls in the toolbar to the left of the content" as the panel of settings; it meant a control in the window's own toolbar. Settled: the header is one component that Messages uses too.

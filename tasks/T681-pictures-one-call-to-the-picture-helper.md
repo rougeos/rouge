@@ -5,7 +5,7 @@ status: queued
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:10Z
+updated: 2026-12-23T11:16Z
 ---
 
 ## Goal
@@ -84,3 +84,21 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 - 2026-12-23T10:10Z Ruled by the kit coordinator: the interface is settled as the author wrote it, and Preview may build on it (T710)
   - A question for the facts alone comes later, and only if Preview measures that the facts with the first picture come too late.
   - The package is still to be proposed with the written interface. The coordinator leans to a package of its own, beside @rouge-kit/fs.
+- 2026-12-23T10:44Z Ruled by the kit coordinator: one place in each process for the picture being looked at, over all Quick Look panels
+  - It is held in the library, not by a panel. The newest showing comes first.
+  - An item no longer shown is canceled at once, and its place is free only when its helper has ended. So a quick run of arrow keys decodes the item it stops on, and at most the one already running.
+  - Thumbnails keep their own two places in the background. No read-ahead for now.
+  - Its check: two panels, twenty quick changes, never two helpers for the panels, and the last item is shown.
+  - This replaces the author's proposal to let two panels decode at the same moment.
+- 2026-12-23T10:44Z Corrected by the kit coordinator: the rule in the entry before is taken back
+  - One picture being looked at means one for each panel shown. Panels do not know of each other, and the library keeps no shared place for them.
+  - A panel ends its earlier read when its item changes or it closes. Files does no canceling of its own for the panel; it says which item each view shows.
+  - The check is for one panel: twenty quick changes, never two helpers that both go on, and the last item is shown.
+- 2026-12-23T11:15Z Asked by the Preview side for a later thumbnail cache (T758): the checked pixels themselves, to save them
+  - Proposed: a second function, readPixels, with the same request and the same answers, giving width, height and rgba in place of a DecodedImage.
+  - readPicture stays as settled. Not needed now; the kit coordinator says whether and when.
+- 2026-12-23T11:16Z The written interface is with the kit coordinator to read; no code
+  - It has the settled call, how the helper is started and its answer checked, canceling, the panel's step, the Flatpak step, the checks and what is measured.
+  - Found: an app cannot read its window's scale, and the call asks for display pixels. Proposed that useDisplayScale (T668) is built whatever the answer on T685 is.
+  - Asked: the package's name, where the checks with the real helper run, whether the panel shows a PDF's first page.
+  - In a Flatpak the call is a step of its own; until then it answers unsupported there.

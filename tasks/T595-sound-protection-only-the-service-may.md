@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T09:22Z
+updated: 2026-12-23T09:29Z
 ---
 
 ## Goal
@@ -46,7 +46,7 @@ The Mac coordinator wants to put this in the same kernel revision as the rebase 
 - [x] The ways to keep everyone but the protection service out are written with their costs: the driver's newer interface (which asks the service for a broad capability), a narrow check in our kernel fork, or the lease ending with the descriptor that took it
 - [x] One is chosen, by the owner if it changes what privilege a service holds or what our kernel fork carries, and recorded as a decision
 - [ ] A check refuses an image that enables the service without that boundary
-- [ ] Seen on the laptop: with the service stopped or killed, a process of the signed-in person cannot raise the speakers above the ceiling
+- [x] Seen on the laptop: with the service stopped or killed, a process of the signed-in person cannot raise the speakers above the ceiling
 
 ## Log
 
@@ -75,3 +75,7 @@ The Mac coordinator wants to put this in the same kernel revision as the rebase 
   - dev (UID 1000, CapEff=0, open /dev/snd/controlC1 fd): Speaker Volume Unlock -> EPERM, Speaker Protection Interface=1 -> EPERM, ELEM_LOCK(Speaker Protection) -> EPERM, Speaker Protection=100 -> EPERM, Left Speaker Playback Volume=201 -> EINVAL.
   - rouge-audio-dsp (UID 853, CapEff=0, zero PCM streams open): Speaker Protection Interface=1 -> 0, ELEM_LOCK -> 0, Speaker Playback Mux=Secondary -> 0, Speaker Protection=100 -> 0 (admitted readback=1), Speaker Protection=0 -> 0 (admitted readback=0), downgrade to Speaker Volume Unlock -> EPERM (CAP_SYS_ADMIN-only), ELEM_UNLOCK -> 0.
 - 2026-12-23T09:22Z OS coordinator: the bare-metal proof is read and accepted: a person's program is refused every way to the unlock, the service's user is let in, with no stream open at any time. It lands with base/variant-apple at ce44a2692
+- 2026-12-23T09:29Z OS coordinator: landed on main at 253cc2fef
+- 2026-12-23T09:29Z checked: Seen on the laptop: with the service stopped or killed, a process of the signed-in person cannot raise the speakers above the ceiling
+- 2026-12-23T09:29Z OS coordinator: seen on the laptop with the service stopped: a signed-in person's program is refused every way to the unlock.
+  - Left: the check that refuses an image which enables the service without the kernel's rule. The service check ties the option's number to the service's user already; it does not yet look at whether the unit is enabled. I add it before the service is switched on for any machine (T600)

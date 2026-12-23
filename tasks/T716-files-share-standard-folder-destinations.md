@@ -1,12 +1,11 @@
 ---
 id: T716
 title: Files — Share standard folder destinations with Open and Save
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:24Z
-blocked: Reviewed 26cd20bd8 and submitted it with T715 for Kit’s next joint workflow. Awaiting both Linux targets.
+updated: 2026-12-23T11:14Z
 parent: T658
 ---
 
@@ -20,7 +19,7 @@ Work only with generated account fixtures. Do not change the active design examp
 
 - [x] Use the Kit reader for both fresh and existing accounts. Preserve missing settings and redirected folders without guessing by name.
 - [x] Check a live mapping change with two consumers. Share preload hints, handle repeated destinations and stay inside the Files access boundary.
-- [ ] Review the shared nonvisual code and land after both Linux architectures pass.
+- [x] Review the shared nonvisual code and land after both Linux architectures pass.
 
 ## Log
 
@@ -39,3 +38,10 @@ Work only with generated account fixtures. Do not change the active design examp
   - Pushed T716 and T715 together at 8b601d791 for Kit’s next joint workflow. The design samples and existing accounts are unchanged.
 - 2026-12-23T10:23Z blocked: Reviewed 26cd20bd8 and submitted it with T715 for Kit’s next joint workflow. Awaiting both Linux targets.
 - 2026-12-23T10:24Z Kit started workflow 51308578790 on 6778469aa. Verified that 8b601d791 is in its history, the entire Files tree matches 35bb00901 and the lockfile is unchanged. Check with Kit at 11:08 UTC if still pending.
+- 2026-12-23T11:14Z unblocked: All 19 executed jobs passed at 6778469aa in 51308578790. Both unit logs have 60 Files passes and no skips. Compared every added and removed line with the tested branch before landing at b809c65b1.
+- 2026-12-23T11:14Z checked: Review the shared nonvisual code and land after both Linux architectures pass.
+- 2026-12-23T11:14Z done
+
+## Result
+
+Landed on main as b809c65b1. The browser and dialogs can reuse the same configured folder destinations and preload hints. The sidebar and dialog samples still have separate design reviews.
