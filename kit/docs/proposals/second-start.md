@@ -123,9 +123,9 @@ A look at the folder is one `lstat` on a file system in memory. No question goes
   can already do more than a launch does.
 - **An app with the whole session bus** can have the session's manager start anything (spec 03), so
   it is no longer sandboxed.
-- **An app given our folder by its name.** The base system should never grant one (question 1).
+- **An app given our folder by its name.** The base system never grants it (answer 1).
 - **An app whose id begins ours, taking our name first.** Nothing is sent to it, but our app cannot
-  open. It is a nuisance and no leak, and it is the store's to prevent (question 3).
+  open. It is a nuisance and no leak, and it is prevented by the ids themselves (answer 3).
 
 ### Options not taken
 
@@ -217,8 +217,8 @@ control group, and does not look under its root.
   other program keeps the look.
 - **What is lost:** a sandboxed app that Flatpak started without a scope of its own. Its group is then
   that of whoever started it, and only its root would give it away. Flatpak does that when it cannot
-  reach the service manager (`os/docs/service.md`). If the image can refuse such a start, nothing is
-  lost (question 2).
+  reach the service manager (`os/docs/service.md`). The image will refuse such a start (answer 2),
+  and then nothing is lost.
 
 **It can land first and alone.** It touches `flatpak_info_of` and one fact read at the start, shares
 nothing with the rest, and lets T657 give the image's apps a private `/tmp`. It loosens a check, so
@@ -262,11 +262,12 @@ in front, on real hardware and a real display. The window coming forward needs T
 2. The rule for sandboxes, with the checks above, read by both outside readers.
 3. The image test, then T511's token on the window.
 
-## Questions
+## Answered by the base system's coordinator, 2026-12-23
 
-For the base system's coordinator:
-
-1. Can the ceiling's check refuse any line that grants `xdg-run/app/` or a folder under it?
-2. Can the image refuse to start a Flatpak that gets no scope of its own?
-3. Can the store refuse an app whose id begins, or is begun by, an id of another author? Flatpak
-   gives the shorter one the longer one's names.
+1. **The folder is never granted.** Today the ceiling gives an app nothing under `xdg-run`. It becomes a
+   fixed refusal too: not even a grant file can name `xdg-run/app` or a folder under it.
+2. **A Flatpak that gets no scope of its own will not start** on our image. That is a patch of the base
+   system's, still to be made. The private `/tmp` change does not have to wait for it.
+3. **Ids that begin another's:** Flatpak refuses an id of fewer than three parts, so nothing can begin
+   an id of exactly three, such as `com.rougeos.Files`. The packaging step is to hold our own ids to
+   three. For other authors' longer ids it is a rule for the store, later.
