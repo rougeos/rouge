@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T07:02Z
+updated: 2026-12-23T07:48Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -290,6 +290,7 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-23T06:55Z agent, state: seen
 - 2026-12-23T06:55Z agent, state: looking at where the gold spends its time; it is already our own GPU shader, so I measure first
 - 2026-12-23T07:02Z agent, state: found the main cost: the shafts of light were worked out 36 times a pixel, twice a frame, where once gives the same picture. A new build is queued behind other agents' builds; I measure before and after, then post
+- 2026-12-23T07:48Z agent, state: found it: more than half the time went into the dark veil drawn over the gold, not the gold itself; both are cut down, building now
 
 ## Done when
 
@@ -405,3 +406,6 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
 - 2026-12-23T06:55Z Owner, 2026-12-23 06:55Z, in the thread: 'Yeah that's good. Now last item of work: here on my mac, gold is too slow. Can we optimize performance without changing the look? Could this be written as a custom shader or something?'
   - The first sentence settles iterations 29 and 30: the blur fade between backgrounds, at its default 0.6 s (a841a4726).
   - Next: measure the gold's cost on the GPU, then make it cheaper with the same picture.
+- 2026-12-23T07:45Z Measured with a timer added to the scenes (KIT_SCENE_TIMES=1), the lock screen off screen at 2880 by 1800, GPU times of one frame, medians:
+  - the gold's own passes took 5.4 ms and take 2.4 ms with the shafts worked out once a ray: the pictures differ by 1 level in 255 at most on all but 0.02% of the pixels, never by more than 2.
+  - But the interface's pass is the larger part, about 11 ms of 14: the veil over the background (a full-screen gradient of black at 30% at the top and bottom) costs about 7 ms of it alone. Next: the scene draws the veil itself, for next to nothing.

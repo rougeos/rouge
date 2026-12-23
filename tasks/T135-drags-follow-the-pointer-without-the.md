@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T07:16Z
+updated: 2026-12-23T07:49Z
 parent: T115
 ---
 
@@ -358,3 +358,11 @@ Lean: 1
   - A check for the fault in today's code (a second press before the release is answered sends the window back) is on kit/t135-draggable, to be run on main's code first.
 - 2026-12-23T07:16Z Waiting on the build machine's queue: step 1's unit tests (remote run 20261223-071441-290d) are place 7 of 8 since 07:14Z. The code is not compiled until it runs.
   - The check on kit/t135-draggable (e806437f9) goes to the machine after it, one job at a time.
+- 2026-12-23T07:39Z Step 1 verified on kit/t135-constraints-core at 01c6009a9, remote run 20261223-071441-290d (Linux arm64): kit-core's 207 tests pass, 20 of them new for the constraints and the late app, and follow's 6 unchanged.
+  - Not run: x86_64, macOS, and any hosted workflow run. Nothing uses the module yet, so nothing drawn changes.
+  - The second-press check is queued on main's code (kit/t135-draggable), where it should fail.
+- 2026-12-23T07:39Z Step 1, the constraints and the late app, is read and accepted (01c6009a9). It is on both processors now in a joint run with T660, then lands.
+- 2026-12-23T07:49Z Step 2's code is on kit/t135-draggable: Draggable in TSX over the core's constraints, the backend's part, the slider and the Materials desktop on it, and the follow prop removed, with drags.md rewritten and the proposal corrected.
+  - Checked here: the type check of the kit is clean, and 13 Node tests pass (5 new for the handles and the answers, the reconciler's 3 for forgotten nodes, 5 for the component structure).
+  - Not compiled yet: the Rust part waits for the build machine, where the second-press check on main's code is still in the line (one job at a time).
+  - Two things go with follow: the Materials desktop's Dragging switch and the drag bench's --through-app, since nothing moves through the app alone any more.

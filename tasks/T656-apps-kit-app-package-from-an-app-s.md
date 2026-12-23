@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:23Z
+updated: 2026-12-23T07:46Z
 ---
 
 ## Goal
@@ -65,3 +65,12 @@ It turns an app's folder into what the package is built from: the manifest, the 
   - Fedora's flatpak build-export takes all four folders, and reads the SVG icon
   - appstreamcli finds no error in the metainfo files, and still fails them for a warning: no home page is named
 - 2026-12-23T07:23Z The base system's side allows the one metainfo warning (no home page) by name when it publishes (T669), until there is a public site.
+- 2026-12-23T07:43Z The same bytes on Linux and on the Mac, for the template and Files, both architectures (run at the code of the current head).
+  - the remote job: 51 tests pass, Fedora's flatpak build-export takes all four folders, the SVG icon passes
+  - the metainfo files have no error, and the one warning publishing allows
+  - ready for the coordinator's review; the framework's own workflow has not been run on the branch
+- 2026-12-23T07:43Z main is merged into the work branch: one conflict, in the changes list, both entries kept. The command's, the style compiler's and Files' tests and the type check pass on the merged tree.
+- 2026-12-23T07:46Z The packager is read whole and accepted (5f624092b). Linux and the Mac give the same bytes; Fedora's Flatpak takes the folders.
+  - Its hosted run goes together with the canvas zoom fix, then it lands.
+- 2026-12-23T07:46Z Reviewed whole by the coordinator and accepted, no change asked. It lands after a run on both architectures, with other work.
+  - for later, not the packaging step's: an SVG icon from an app that is not ours can hold scripts and links to other files, so the store's side must clean or refuse it before anything of the desktop draws it (T669, or the store's review)

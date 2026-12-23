@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:23Z
+updated: 2026-12-23T07:37Z
 waiting: the owner
 parent: T493
 preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
@@ -55,3 +55,8 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T07:23Z Reviewed the light Home sample and the dark redirected account. Downloads (Incoming) in Favorites is distinct from the ordinary Downloads folder, which stays visible alongside Desktop. Cleared the two samples for review in the task.
 - 2026-12-23T07:23Z unblocked: Apps reviewed both sample layouts and the distinction between the configured and ordinary folders.
 - 2026-12-23T07:23Z preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
+- 2026-12-23T07:35Z Kit reported 36 passing package checks on x86_64, including 17 for folders. The first folder value arrived 0.6 to 2.8 ms after subscribing. I checked that only the package README differs between the tested source and the proposed package at 7d5ea539c.
+  - After Kit lands T660, share the controller with the dialogs. Handle two labels resolving to one folder, unknown versus missing, path changes and names represented as bytes. The installed app and aarch64 still need checks.
+- 2026-12-23T07:37Z Shared useStandardFolders with T659. Dialogs plan to reuse this controller once integrated. The current binding matches Kit’s 7d5ea539c source. The two owner samples remain injected and unchanged.
+  - Plan after approval. Check one sidebar destination when Documents and Downloads point to the same folder. Unknown should delay only optional preloads. A settled missing folder should give no shortcut or guessed destination.
+  - Change a redirect while inside the old destination and check that the shortcut updates while the current location and Back history retain their exact keys. Cover nested byte names, literal names resembling escaped bytes and matching translations using the real location keys throughout.

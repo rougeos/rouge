@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:23Z
+updated: 2026-12-23T07:38Z
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-files-dialogs: Attach a Picture; Save a Picture
@@ -74,3 +74,11 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T07:23Z Registered Attach a Picture and Save a Picture on kit/t659-files-dialogs for the first design round. Focused Files typecheck passed. Both entries, the draft return and the replacement prompt drew in light and dark.
   - In one offscreen chooser, four timed selection changes showed noon, dusk, dawn and noon with matching images, headers and footers. This exercised selection changes without input. Real keyboard, pointer and portal checks remain open.
 - 2026-12-23T07:23Z Reviewed Attach with the evening image, Save As and the replacement alert from the matching worktree. The panel and the footer show the same file. Cancel is the default for replacement. Both entries are available in Open Preview with sample files only.
+- 2026-12-23T07:32Z Reviewed Kit’s draft for routing the dialogs. The existing plan for one desktop portal service would keep drawing and selection in Files. A responsive chooser could stay open as long as needed.
+  - Asked Kit to test a cold start, cancellation during confirmation and two open dialogs. Portal routing and access on Open are still owner choices after the trial.
+- 2026-12-23T07:32Z Kit confirmed the three cases for the portal trial and will include window parenting in its design (T664). After the trial Kit will ask the owner in Tasks which program answers the portal and whether Open grants reading only or also writing. No timeout on a person using a responsive dialog.
+- 2026-12-23T07:35Z Kit’s revised draft lets each request finish independently and drops late confirmations. A cold start can miss the first check while the dialog opens. The 15 second limit if Files stops responding is still a proposal. During a stall, the caller can receive an error while the dialog remains on screen.
+  - A Mail draft closed while another is open should cancel its own Attach request. Losing just a parent handle is a separate case for review. The portal trial has not run yet.
+- 2026-12-23T07:36Z Kit clarified modality. A modal dialog holds input in its parent only while its request is alive. Other windows stay usable. Releasing the request should release the parent even if Files is still stalled. Keep keyboard focus on the current window if the person switched away.
+- 2026-12-23T07:38Z Kit revised the proposal in #4244. The hold on a modal parent would start when the dialog first appears and end when either window closes or Files stops responding to the compositor. A second Attach press in the same window would be refused while waiting.
+  - The portal’s proposed 15 second limit concerns when to return an error. A dialog that appears late should leave the keyboard with the person typing in another draft.

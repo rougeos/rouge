@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T07:06Z
+updated: 2026-12-23T07:30Z
 waiting: the owner
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
@@ -237,3 +237,5 @@ Lean: 1
 - 2026-12-23T07:03Z The coordinator's word (07:03Z): the entry's two commits (3656a169f, a56378c0e) go to main with the adoption branch, not alone; bb4fbdfe8 (kit/t291-enter-scale) lands once its run is read. Waiting on the owner: which places take the standard.
 - 2026-12-23T07:06Z Owner, 2026-12-23T07:06Z: 'It's cool to see all this, but what EXACTLY is your ask from me?'
   - The question was unclear: it named places without saying what a yes would do. Asked again as one yes or no, with what changes in each of the four and a recommendation (all four). Nothing is settled by this message.
+- 2026-12-23T07:30Z On main at 8ed3e353: what appears starts from 96% of its size, as the standard says; it drew 90%. Run 51268653589 clean on both processors and macOS.
+  - The four places that would take up the standard motion still wait for the owner's yes or no.
