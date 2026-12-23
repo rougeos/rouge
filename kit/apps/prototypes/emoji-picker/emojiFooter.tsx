@@ -4,7 +4,7 @@
 // the arrows move among them, Return or a press takes one, Escape goes back.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Pressable, Row } from "@rouge-kit/components";
+import { Pressable, Row, Tooltip } from "@rouge-kit/components";
 import { Tr, t, select } from "@rouge-kit/intl";
 import { TONES, withTone, type Emoji, type Tone } from "./emoji.ts";
 import { EmojiGlyph } from "./emojiGlyph.tsx";
@@ -159,9 +159,11 @@ export const EmojiFooter: FC<EmojiFooterProps> = props => {
         <Hint><Tr>Try another word</Tr></Hint>
       )}
       {hasDefaultTone ? (
-        <ToneButton label={t`Default Skin Tone`} popup="dialog" testID={`${testID}-default-tone`} onPress={onOpenDefaultTone}>
-          <EmojiGlyph text={withTone(TONE_SAMPLE.text, defaultTone)} name={TONE_SAMPLE.name} size="small" shouldDrawGlyphs={shouldDrawGlyphs} />
-        </ToneButton>
+        <Tooltip label={t`Default Skin Tone`} side="top">
+          <ToneButton label={t`Default Skin Tone`} popup="dialog" testID={`${testID}-default-tone`} onPress={onOpenDefaultTone}>
+            <EmojiGlyph text={withTone(TONE_SAMPLE.text, defaultTone)} name={TONE_SAMPLE.name} size="small" shouldDrawGlyphs={shouldDrawGlyphs} />
+          </ToneButton>
+        </Tooltip>
       ) : null}
     </Layout>
   );

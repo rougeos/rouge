@@ -337,14 +337,8 @@ kinds).
 - What it costs: a row cannot hold a component of its own, so a cell's look comes from fields of
   its record. A change of density remounts the list, which only the compare entry does.
 
-**What the library lacks**, found while building the prototype. Each would be a task of area
-`kit` before the build:
-
-- a held press in a template list, for press and hold;
-- a scroll position from a template list, to check the category in view;
-- a text field's caret rectangle, and an insert at the caret, from the field's side. The
-  prototype stands in a hidden copy of the text for the caret, and appends what it inserts. In
-  the system, both come through the compositor (section 4).
+**What the library lacks**, found while building the prototype. Section 8 states each with its
+smallest example; each becomes a task of area `kit` when the design is right.
 
 ### 2.13 What a first version leaves out
 
@@ -581,3 +575,23 @@ Under Prototypes/Emoji picker:
 - Emoji picker: where the categories sit (compare)
 - Emoji picker: after an insert (compare)
 - Emoji picker: every emoji, made-up names
+
+## 8. What the library lacks (for kit tasks, once the design is right)
+
+**A held press in a template list.**
+- Smallest example: a `TemplateList` row with `<Cell onPress={…} onLongPress={…}>`, a press held
+  for 500 ms calling the second and not the first.
+- Blocks: press and hold for an emoji's skin tones (today only Option-press and Option-Return).
+
+**A scroll position from a template list.**
+- Smallest example: `<TemplateList onScroll={(firstRow) => …}>` telling which record is at the
+  top after each scroll, at most once a frame.
+- Blocks: the category bar checking the category in view while the grid scrolls.
+
+**A text field's caret rectangle, and an insert at the caret.**
+- Smallest example: `native.caretRect(input)` returning the caret's rectangle in the window,
+  and `native.insertText(input, "👍")` inserting at the caret, replacing the selection, as typing
+  would (one undo step).
+- Blocks: the picker inside our own apps' canvas entries, which today stand a hidden copy of the
+  text in for the caret and append what they insert. In the system both come through the
+  compositor (section 4), so this is for the canvas and for an in-app fallback only.
