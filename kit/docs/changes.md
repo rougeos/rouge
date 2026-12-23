@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. An app that only shows files can say so: `kit.opensReadOnly`** (D239, T920;
+  [app-structure.md](app-structure.md), "What the app opens").
+  - In the app's `package.json`: `"opensReadOnly": true`. Without it nothing changes.
+  - Its desktop entry then has the line `X-Rouge-OpensReadOnly=true`, in a package (a trial build's too)
+    and in the image's files.
+  - The line only says it. Files and the Open dialog giving such an app its files for reading alone is
+    T625's and T844's.
+
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
   - `enter-scale-94` and `exit-scale-106`: any whole number from 50 to 110, in percent, with the

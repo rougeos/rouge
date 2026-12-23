@@ -1,7 +1,8 @@
 // The session's files for an app (node/service-files.mjs): what kit-react service-files writes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { serviceFiles, systemdEscape, unitName } from "../node/service-files.mjs";
+import { readFileSync } from "node:fs";
+import { opensReadOnly, serviceFiles, systemdEscape, unitName } from "../node/service-files.mjs";
 import { endedWell } from "../node/did-not-start.mjs";
 
 const keys = (text) => text.split("\n").filter((l) => l.includes("=") && !l.startsWith("#")).map((l) => l.slice(0, l.indexOf("=")));
@@ -98,6 +99,21 @@ test("the kinds the app opens are its desktop entry's MimeType, with %F in its E
   const none = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" });
   assert.doesNotMatch(none["applications/com.rougeos.Tasks.desktop"], /MimeType/);
   assert.match(none["applications/com.rougeos.Tasks.desktop"], /^Exec=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/tasks --bundle \/usr\/lib\/rouge\/apps\/tasks\/dist\/app\.mjs$/m);
+});
+
+test("an app that only shows files says so in its desktop entry, and changes nothing else (D239, T920)", () => {
+  const made = (extra) => serviceFiles({ id: "com.rougeos.Preview", name: "Preview", opens: ["image/png"], ...extra }, { installed: "/usr/lib/rouge/apps/preview" });
+  const [viewer, editor] = [made({ opensReadOnly: true }), made({})];
+  const entry = "applications/com.rougeos.Preview.desktop";
+  assert.match(viewer[entry], /^MimeType=image\/png;\nX-Rouge-OpensReadOnly=true$/m);
+  assert.doesNotMatch(editor[entry], /X-Rouge/);
+  assert.deepEqual({ ...viewer, [entry]: viewer[entry].replace("X-Rouge-OpensReadOnly=true\n", "") }, editor);
+});
+
+test("the line is the one the base system's check of the image's entries knows", () => {
+  const check = readFileSync(new URL("../../../../os/tools/desktop-entries-check", import.meta.url), "utf8");
+  const [key, value] = opensReadOnly({ opensReadOnly: true })[0].split("=");
+  assert.match(check, new RegExp(`^OWN_KEYS = \\{.*"${key}": \\([^)]*"${value}"`, "m"));
 });
 
 test("no app's unit has a start limit, and only a kept app's is started again, more and more slowly (T693)", () => {

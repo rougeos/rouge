@@ -659,6 +659,12 @@ type Launch =
   refused before any of the app's code runs, and brings no window forward. The caller gets
   `com.rougeos.Launch.NotInHome`, "this app opens only what is in Home", which names no path. The app
   keeps its own checks: what a path leads to may change after this one.
+- **An app that only shows files** says so (D239, T920): `"opensReadOnly": true`, for the whole app and
+  every file a person gives it, from Files or in an Open dialog. It needs no `opens`. `kit-react package`
+  and `kit-react service-files` write it into the app's desktop entry as `X-Rouge-OpensReadOnly=true`,
+  where those who give an app a file are to read it, so that an app in a sandbox gets the file for
+  reading alone. Without it an app may read and save what it is given. Take it out when the app learns
+  to save. The word says nothing of a Save dialog, and an app outside a sandbox is not held to it.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,
   having sent nothing: the name held by a program that is not the app (a sandboxed app's, always;
   on the image, a process outside the app's own unit `app-<id>.service`; elsewhere, another

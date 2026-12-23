@@ -24,7 +24,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { APP_ID_NAMESPACE, appIdProblem, DECLARED_FIELDS, readDeclaration } from "./declaration.mjs";
-import { mimeTypes, oneLine } from "./service-files.mjs";
+import { mimeTypes, oneLine, opensReadOnly } from "./service-files.mjs";
 
 /** The architectures an app is packaged for, as Flatpak names them. */
 export const ARCHES = ["x86_64", "aarch64"];
@@ -218,6 +218,7 @@ const desktopEntry = (app) => [
   `Icon=${app.id}`,
   `Exec=start${app.opens?.length ? " --files %F" : ""}`,
   ...mimeTypes(app),
+  ...opensReadOnly(app),
   "",
 ].join("\n");
 
