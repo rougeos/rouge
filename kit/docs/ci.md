@@ -621,6 +621,13 @@ bar's animation in the same program) took 19 s there; it needs no compositor and
 with a launcher that fails) took 44 s on a hosted arm64 runner (gh-51432755619). It is in shard 2, for
 the compositor.
 
+`several-windows` (T820: an app of several windows, each with a size, a title, the keyboard, menus and
+frames of its own, the app's first closed before the others, and what a further one costs; on sway and
+under our compositor) took 38 s on a hosted arm64 runner (gh-51461068081). There a second and a third
+window had their first frame 25 ms after they were asked for. They took 1 and 3 MB of private memory in
+an app that runs without a window, whose allocator has two pools (37 MB with its first window), and 11
+and 9 MB in one that ends with its last (77 MB). It needs the compositor and is in shard 2.
+
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
 the compositor and is in shard 2.

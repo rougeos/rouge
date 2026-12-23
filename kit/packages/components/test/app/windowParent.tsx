@@ -1,6 +1,8 @@
 // A dialog over another program's window (test/window_parent.py, T1070; `<Window parent isModal>`). It is
 // the app's only window: an app that runs without one, as what serves file dialogs is.
 //
+// PARENT_BESIDE: "1": it starts with an ordinary window instead, whose "Ask" opens two dialogs beside it,
+//   over the windows of PARENT and PARENT_NEXT.
 // PARENT: the handle of the window it belongs to at the start, or nothing.
 // PARENT_MODAL: "1": it holds that window.
 // PARENT_NEXT: the handle that "Another" gives it.
@@ -18,6 +20,7 @@ import { tiwi } from "@rouge-kit/style";
 const FIRST = process.env.PARENT || undefined;
 const NEXT = process.env.PARENT_NEXT || undefined;
 const IS_MODAL = process.env.PARENT_MODAL === "1";
+const HAS_ORDINARY = process.env.PARENT_BESIDE === "1";
 /** How long the app answers nothing after "Stuck", and after "Stuck later", which begins once the press is over. */
 const STUCK_MS = 6000;
 const LATER_MS = 1000;
@@ -44,9 +47,35 @@ const Button = tiwi.view`
   h-[24px]
 `;
 
+const Said = tiwi.text`
+  text-primary
+`;
+
 //
 // Component.
 //
+
+const Beside: FC = () => {
+  const [presses, setPresses] = useState(0);
+  const [isAsked, setAsked] = useState(false);
+
+  return (
+    <>
+      <Window id="ordinary" title="Ordinary" onClose={() => {}}>
+        <Page testID="wp-ordinary">
+          <Button testID="wp-ask" onPress={() => setAsked(true)} />
+          <Button testID="wp-count" onPress={() => setPresses(n => n + 1)} />
+          <Said>{`pressed ${presses}`}</Said>
+        </Page>
+      </Window>
+      {isAsked && FIRST && NEXT ? [FIRST, NEXT].map((handle, i) => (
+        <Window key={i} id={`dialog-${i}`} title="Open" parent={{ handle }} isModal onClose={() => setAsked(false)}>
+          <Page />
+        </Window>
+      )) : undefined}
+    </>
+  );
+};
 
 const App: FC = () => {
   const [handle, setHandle] = useState(FIRST);
@@ -81,4 +110,4 @@ const App: FC = () => {
   );
 };
 
-render(<App />);
+render(HAS_ORDINARY ? <Beside /> : <App />);

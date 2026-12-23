@@ -283,15 +283,34 @@ pub enum Reveal {
     Rest,
 }
 
-/// What a window of the app is called, and what it belongs to (the `window` prop of a `window` node).
-#[derive(Deserialize, Clone, Default, PartialEq, Eq)]
+/// What the app says of one of its windows (the `window` prop of a `window` node).
+#[derive(Deserialize, Clone, PartialEq)]
 #[serde(default)]
-pub struct WindowName {
+pub struct WindowProps {
     /// The app's own name for it, the same after a restart. None in an app with one window.
     pub id: Option<String>,
     /// What a person reads and hears it called: where the desktop lists windows, in the platform's
     /// title bar, by a screen reader. None: the app's name.
     pub title: Option<String>,
+    /// It shows its loading state (`isLoading`): its first present waits a little more for its
+    /// content while it does (docs/proposals/first-content.md).
+    pub loading: bool,
+    /// The person may close it.
+    pub closable: bool,
+    /// The person may minimize it.
+    pub minimizable: bool,
+    /// The size it is first shown at (`initialSize`), its width and height in points; over
+    /// `content_size`. What counts is what it says when it is shown.
+    pub first_size: Option<(f32, f32)>,
+    /// The size its content has, for its first size (`initialContentSize`;
+    /// docs/proposals/window-content-size.md).
+    pub content_size: Option<crate::backend::ContentSize>,
+    /// The smallest it may be made (`minSize`), in points. None: the one the app declares
+    /// ([`crate::backend::window_min_size`]).
+    pub min_size: Option<(f32, f32)>,
+    /// The interface runs in development: a `content_size` that comes too late to be used, or one
+    /// used while the window's layout was still changing, is said in the app's log.
+    pub tells_late_size: bool,
     /// The handle of the window that this one belongs to, one of another program
     /// (`wayland:...`), as it came. None: it belongs to none.
     pub parent: Option<String>,
@@ -300,14 +319,40 @@ pub struct WindowName {
 }
 
 /// Without the handle: whoever has it can hold that window, so it is in no log.
-impl std::fmt::Debug for WindowName {
+impl std::fmt::Debug for WindowProps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WindowName")
-            .field("id", &self.id)
-            .field("title", &self.title)
-            .field("has_parent", &self.parent.is_some())
-            .field("modal", &self.modal)
+        let WindowProps { id, title, loading, closable, minimizable, first_size, content_size, min_size, tells_late_size, parent, modal } = self;
+        f.debug_struct("WindowProps")
+            .field("id", id)
+            .field("title", title)
+            .field("loading", loading)
+            .field("closable", closable)
+            .field("minimizable", minimizable)
+            .field("first_size", first_size)
+            .field("content_size", content_size)
+            .field("min_size", min_size)
+            .field("tells_late_size", tells_late_size)
+            .field("has_parent", &parent.is_some())
+            .field("modal", modal)
             .finish()
+    }
+}
+
+impl Default for WindowProps {
+    fn default() -> WindowProps {
+        WindowProps {
+            id: None,
+            title: None,
+            loading: false,
+            closable: true,
+            minimizable: true,
+            first_size: None,
+            content_size: None,
+            min_size: None,
+            tells_late_size: false,
+            parent: None,
+            modal: false,
+        }
     }
 }
 
@@ -473,8 +518,8 @@ pub struct Props {
     pub shape: Option<String>,
     /// A shell surface's place on the display ([`crate::shell::ShellSurface`]).
     pub shell: Option<crate::shell::ShellSurface>,
-    /// What a `window` node says of its window ([`WindowName`]).
-    pub window: Option<WindowName>,
+    /// What a `window` node says of its window ([`WindowProps`]).
+    pub window: Option<Box<WindowProps>>,
     /// An image element's picture: where from, how it fits, where it sits ([`crate::image`]).
     pub image: Option<crate::image::Image>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;

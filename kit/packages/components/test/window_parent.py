@@ -8,6 +8,8 @@ gives out (xdg-foreign). The dialog is the only window of an app that runs witho
 display's protocol. The example (test/app/fileDialog.tsx) is a dialog as a file app writes it, used with
 real keys.
 
+`beside-its-own`: an app with an ordinary window and two dialogs over two apps' windows.
+
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow,
 where a missing one is a FAIL. Linux:
@@ -354,6 +356,41 @@ def two_at_once(work, session, asker):
     asker.close_window(two)
 
 
+def beside_its_own(work, session, asker):
+    """Two dialogs of one app, over two apps' windows, beside an ordinary window of its own: each holds its
+    own, the ordinary one is as it was, and it is what a launch brings forward."""
+    one, two = asker.window("one"), asker.window("two")
+
+    def ordinary():
+        w = by_title(session, "Ordinary")
+        return w and {k: w[k] for k in ("x", "y", "width", "height", "dialog")}
+
+    def held():
+        seen = windows(session)
+        opened = {w["id"] for w in seen if w["title"] == "Open"}
+        return sorted(w["title"] for w in seen if w["app_id"] == ASKER and w["dialog"]["held_by"] in opened)
+
+    with dialog(work, session, PARENT=one["handle"], PARENT_NEXT=two["handle"], PARENT_BESIDE="1", KIT_NEW_INSTANCE=None) as a:
+        alone = wait_for(ordinary, 30)
+        press(a, "wp-ask")
+        both = wait_for(lambda: held() == ["one", "two"], 10)
+        a.inspect.idle(5, surface="ordinary")
+        a.inspect.act("wp-count", surface="ordinary")
+        counted = wait_for(lambda: "pressed 1" in json.dumps(a.inspect.call("tree", surface="ordinary")), 5)
+        after = ordinary()
+        check("window-parent.beside-its-own", bool(alone) and bool(both) and bool(counted) and after == alone and after["dialog"]["held_by"] is None and after["dialog"]["parent"] is None,
+              {"held": held(), "before": alone, "after": after, "takes_a_press": bool(counted)})
+        # No press of the person's led to it, so the window that comes forward for it asks for attention.
+        code = subprocess.run(["gdbus", "call", "--session", "--timeout", "10", "--dest", KIT_SECTION["id"], "--object-path", "/" + KIT_SECTION["id"].replace(".", "/"),
+                               "--method", "org.freedesktop.Application.Activate", "{}"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        asks = lambda w: bool(w and (w["attention"] or w["focused"]))
+        came = wait_for(lambda: asks(by_title(session, "Ordinary")), 5)
+        check("window-parent.beside-its-own.launch", code.returncode == 0 and bool(came) and held() == ["one", "two"],
+              {"status": code.returncode, "the_ordinary_one_comes": bool(came), "held": held(), "error": code.stderr[-200:]})
+    asker.close_window(one)
+    asker.close_window(two)
+
+
 class Portal:
     """The desktop's portal service, as it asks Files for a dialog (packages/apps/test/standIn.py)."""
 
@@ -488,6 +525,7 @@ def main():
             ends(work, session, asker)
             on_its_own(work, session, asker)
             two_at_once(work, session, asker)
+            beside_its_own(work, session, asker)
             portal = Portal()
             asked_when_stuck(files, session, asker, portal)
             as_an_app_writes_it(files, session, asker, portal)

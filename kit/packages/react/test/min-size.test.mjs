@@ -1,4 +1,4 @@
-// The smallest size a `<Window>` gives itself (`minSize`, T439; src/reconciler.ts, minSizeNow): sent
+// The smallest size a `<Window>` gives itself (`minSize`, T439; src/reconciler.ts, wireWindow): sent
 // with the batch that carries the content, again when it changes, as none when the window goes; and
 // what is not a size is said once and counts as none. The reconciler is compiled with esbuild and
 // runs against a fake native host, as in content-size.test.mjs.
@@ -34,34 +34,38 @@ await build({
 const kit = await import(pathToFileURL(join(dir, "react.mjs")).href);
 
 const window = (minSize, id = "a") => h(kit.Window, { key: id, onClose() {}, minSize }, h("view", {}));
-/** The batches of one render that said something of the minimum. */
+/** What a batch says of the window's minimum, as its element has it: null for none. */
+const saidOf = (batch) => batch.ops.flatMap(([op, , a, b]) => {
+  const said = op === "c" && a === "window" ? b.window : op === "u" ? a.window : undefined;
+  return said ? [said.min_size ?? null] : [];
+});
+/** The batches of one render that said something of the window. */
 const sent = async (element) => {
   batches.length = 0;
   kit.render(element);
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
-  return batches.filter((b) => "min_size" in b);
+  return batches.filter((b) => saidOf(b).length);
 };
-const sizes = async (element) => (await sent(element)).map((b) => b.min_size);
+const sizes = async (element) => (await sent(element)).flatMap(saidOf);
 
 test("a window that gives none says nothing", async () => {
-  assert.deepEqual(await sizes(window(undefined)), []);
+  assert.deepEqual(await sizes(window(undefined)), [null]);
 });
 
 test("it goes with the batch that carries the content, then only when it changes", async () => {
   await sent(null);
   const first = await sent(window({ width: 360, height: 280 }, "b"));
   assert.equal(first.length, 1);
-  assert.deepEqual(first[0].min_size, { width: 360, height: 280 });
-  assert.ok(first[0].ops.length > 0, "in the content's own batch");
+  assert.deepEqual(saidOf(first[0]), [[360, 280]]);
+  assert.ok(first[0].ops.some(([op, , kind]) => op === "c" && kind === "view"), "in the content's own batch");
   assert.deepEqual(await sizes(window({ width: 360, height: 280 }, "b")), [], "the same size in a new object");
-  assert.deepEqual(await sizes(window({ width: 700, height: 500 }, "b")), [{ width: 700, height: 500 }]);
+  assert.deepEqual(await sizes(window({ width: 700, height: 500 }, "b")), [[700, 500]]);
   assert.deepEqual(await sizes(window(undefined, "b")), [null]);
 });
 
 test("a window that goes takes its minimum with it", async () => {
   await sent(window({ width: 360, height: 280 }, "c"));
-  assert.deepEqual(await sizes(null), [null]);
-  assert.deepEqual(await sizes(window(undefined, "d")), [], "the next gives none");
+  assert.deepEqual(await sizes(window(undefined, "d")), [null], "the next gives none");
 });
 
 test("what is not a size is said once and counts as none", async () => {

@@ -1,11 +1,12 @@
 # Several windows in one app (T820)
 
-**State: partly built** (T820). Step 1 of section 8 is on `main`; step 2, several windows, is being
-built.
+**State: partly built** (T820). Steps 1 and 2a of section 8 are built; the rest of step 2 is being
+built. How an app uses several windows is in [app-structure.md](../app-structure.md), "Several
+windows"; this page is the design and its reasons.
 
-Accepted by the kit coordinator on 2026-12-23. Today an app
-draws one window; a second `<Window>` is not drawn, and the app's log says so. Files needs several: New
-Window, transfers in a window of their own, and one dialog for each app that asks for a file (T935).
+Accepted by the kit coordinator on 2026-12-23. Before it an app drew one window; a second `<Window>`
+was not drawn, and the app's log said so. Files needs several: New Window, transfers in a window of
+their own, and one dialog for each app that asks for a file (T935).
 
 It stands on [several-surfaces.md](several-surfaces.md) (T808), which made the tree, the protocol and
 the state of the drawing side ready for several roots.
@@ -255,6 +256,11 @@ Two more events name their window, for T949, which gives them their public form:
 window whose frame is on the screen, where today it names a batch; and one for the keyboard that comes to
 a window or leaves it, with room for the cause.
 
+A batch that changed several windows is on the screen (`presented`) as the first of them shows it. For
+shell surfaces it waits for all (T808); a window that another covers whole is given no frame until it is
+seen again, so waiting for all of an app's might never end (M, on sway: a start with one window over the
+other had no first frame).
+
 **The backend** keeps these once for the program today, and must keep them for each window (R):
 
 | What | Where |
@@ -324,10 +330,16 @@ Under our compositor and on macOS, each seen to fail on today's code first:
    asks reaches it by that root. Nothing to see. Its time to the first frame and its memory are held to
    today's. `<Window>` takes `id` and `title` from here on, so an app with one window can already be
    written to section 1.
-2. **Several**: the table of section 5, `id`, `title`, closing. Then the reading on the test PC (section 4).
-3. **Launches, `bringForward`, commands by window.**
-4. **macOS**, and one graphics device for an app's windows, if the reading asks for it.
-5. **The pages for authors**, with the example of section 2, and `changes.md`. Files moves to it.
+2. **Several**, in four parts that land one by one:
+   - 2a. A second window and any number: the table of section 5, the settings and the close of each, the
+     app's own window closed before the others, and the page for authors with its example. A launch brings
+     forward the window used last. This is what the file dialogs wait for.
+   - 2b. `presented` for each window and the keyboard's coming and going, for T949.
+   - 2c. The rest of closing: one window handing over to another in one commit while others are open
+     (section 3), and unfinished work that names its window.
+   - 2d. Launches by the app's answer, `bringForward`, commands by window.
+3. **macOS** (the window's buttons differ), then the reading on the test PC (section 4), and one graphics
+   device for an app's windows, if it asks for that.
 
 ## 9. A dialog over another program's window (T1070)
 

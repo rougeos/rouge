@@ -32,6 +32,7 @@ mod cut_text;
 mod display_scale;
 mod drags;
 mod draggable;
+mod drawers;
 mod first_content;
 mod group_focus;
 mod group_press;
@@ -77,6 +78,7 @@ mod unfinished;
 mod view;
 mod view_size;
 mod window;
+mod windows;
 #[cfg(target_os = "linux")]
 mod work_line;
 
@@ -89,6 +91,7 @@ use kit_core::protocol::{Batch, Event, Request};
 use rune::{App, AppHandle, AppSpec, Tx};
 use serde_json::{Value, json};
 
+use host::{OWN_WINDOW, Slot};
 use view::Host;
 
 // ---------------------------------------------------------------------------------------------
@@ -98,8 +101,8 @@ static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
 pub(crate) static HANDLE: OnceLock<Handle> = OnceLock::new();
 
 /// Where work for the drawing thread goes. What is the program's is done in the app's own state, and
-/// what is about an element in the state that draws it: a shell surface's (shell.rs), or the app's own,
-/// which is its window's (host.rs).
+/// what is about an element in the state that draws it: a shell surface's, a further window's
+/// (drawers.rs), or the app's own, which is its first window's (host.rs).
 pub(crate) struct Handle {
     pub app: AppHandle<Host>,
 }
@@ -111,7 +114,7 @@ impl Handle {
         self.app.update_if(move |h, tx| {
             let is_changed = f(h, tx);
             if is_changed {
-                shell::redraw();
+                drawers::redraw_others(OWN_WINDOW);
             }
             // The app's own state draws nothing beside surfaces.
             is_changed && !shell::active()
@@ -119,7 +122,7 @@ impl Handle {
     }
 
     /// What is an element's: `f` runs in the state that draws the one `find` gives, or in the app's
-    /// own when no surface does.
+    /// own when no other does.
     pub fn update_where(
         &self,
         find: impl FnOnce(&kit_core::tree::Tree) -> Option<kit_core::NodeId> + Send + 'static,
@@ -130,9 +133,9 @@ impl Handle {
                 let tree = h.tree();
                 find(&tree).and_then(|id| tree.root_of(id))
             };
-            match root.and_then(shell::drawing) {
-                Some(o) => {
-                    o.update_if(f);
+            match root.and_then(drawers::drawing) {
+                Some(d) => {
+                    d.update_if(f);
                     false
                 }
                 None => f(h, tx),
@@ -140,28 +143,28 @@ impl Handle {
         });
     }
 
-    /// `f` gives the elements that changed: the window, or the surfaces that draw them, are drawn
+    /// `f` gives the elements that changed: the windows, or the surfaces, that draw them are drawn
     /// again.
     pub fn redraw_changed(&self, f: impl FnOnce(&Host) -> Vec<kit_core::NodeId> + Send + 'static) {
         self.app.update_if(move |h, _tx| {
             let changed = f(h);
-            let is_any = !changed.is_empty();
             let roots: std::collections::HashSet<_> = {
                 let tree = h.tree();
                 changed.into_iter().filter_map(|id| tree.root_of(id)).collect()
             };
-            for o in roots.into_iter().filter_map(shell::drawing) {
-                o.update_if(|_, _| true);
+            let is_own = roots.iter().any(|root| h.draws(*root));
+            for d in roots.into_iter().filter_map(drawers::drawing) {
+                d.update_if(|_, _| true);
             }
-            is_any && !shell::active()
+            is_own && !shell::active()
         });
     }
 
-    /// What each state has of its own: `f` runs in the window's, or in every surface's.
+    /// What each state has of its own: `f` runs in every window's, or in every surface's.
     pub fn update_each(&self, f: impl Fn(&mut Host, &mut Tx) -> bool + Clone + Send + 'static) {
         self.app.update_if(move |h, tx| {
-            for o in shell::all() {
-                o.update_if(f.clone());
+            for d in drawers::others() {
+                d.update_if(f.clone());
             }
             !shell::active() && f(h, tx)
         });
@@ -393,6 +396,74 @@ fn register_fonts(role: &str, files: &[String]) -> Option<String> {
     first
 }
 
+/// What each of the app's windows is made of, as its start says it.
+static SPEC: OnceLock<WindowSpec> = OnceLock::new();
+
+/// One of the app's windows, not open yet: the app's own, or in an app of shell surfaces the state
+/// alone that applies the batches, and each further one (windows.rs).
+pub(crate) fn app_for(slot: Slot) -> App<Host> {
+    let w = SPEC.get().expect("the app has started");
+    let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(window::app_name(), (w.width, w.height), Host::default, view::view) };
+    // The smallest the window may be made: always kit's (min_size.rs), never the renderer's own
+    // default.
+    spec.min_size = Some(min_size::current(slot));
+    if let Some(families) = picture::FAMILIES.get() {
+        spec.families = *families;
+    }
+    // Presence is opt-in (docs/backend.md, "Motion"): an element that does not ask for an
+    // entrance or exit, ours or one the renderer builds for us, appears and leaves at once.
+    // Scene elements are drawn by our own GPU code on the renderer's device (scene.rs); a frame
+    // without one is the renderer's own pass.
+    // A fallback font that is not cached (a script no loaded font covers) loads before the frame
+    // that needs it is drawn: the first frame shows the text in it, never missing-glyph boxes
+    // that a later frame corrects (D70; the renderer's patch, patches/rune; T356).
+    let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(true).effect_compositor(scene::Scenes::default());
+    // A close that the person asks for is the app's to know (closing.rs).
+    let app = app.on_close_request(closing::close_requested);
+    // A window presents nothing until it has content (first_content.rs, T590), but under our checks'
+    // variable for a window shown before its content.
+    let app = if w.shell || w.test_shows_before_content { app } else { app.hold_first_present(None) };
+    // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
+    // platform's frame hooks then need to know.
+    let app = platform::apply(window::apply(app), w.platform, slot);
+    // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
+    // recorded with the scrolling (scroll_record.rs).
+    let app = app.on_frame_encoded(move |f: &rune::FrameEncoded| {
+        rows::frame_encoded(slot, f);
+        scroll_record::encoded(f);
+        drags::frame_encoded(f);
+        present::frame_ended(f);
+        if f.outcome() == rune::FrameOutcome::Drawn {
+            #[cfg(feature = "overlay-surfaces")]
+            popups::frame_drawn(slot, f);
+        }
+    });
+    // What was told to the compositor for a window goes before it does (windows.rs). And overlays in
+    // a surface of their own (popups.rs): their host hangs from the window, made on the thread that
+    // holds the tree, and is told when the window closes.
+    let app = app
+        .on_window(move |window: &rune::WindowHandle| {
+            windows::made(slot, window);
+            #[cfg(feature = "overlay-surfaces")]
+            {
+                if !popups::enabled() {
+                    popups::built_in_but_off();
+                    return;
+                }
+                let window = window.clone();
+                if let Some(d) = drawers::of_slot(slot) {
+                    d.update_if(move |_h, _tx| {
+                        popups::bind(slot, &window);
+                        false
+                    });
+                }
+            }
+        })
+        .on_window_released(move |_: &rune::WindowHandle| windows::released(slot));
+    // The display server's word on whether the window is the active one (activation.rs).
+    app.on_activated(activation::activated)
+}
+
 fn run_loop(w: WindowSpec) {
     if w.shell {
         // Exits with status 69 where no shell surface can be had, before anything opens.
@@ -405,111 +476,51 @@ fn run_loop(w: WindowSpec) {
     // every app of ours (T981).
     #[cfg(target_os = "linux")]
     rune::rune_a11y::linux::set_app_name(w.title.clone());
-    let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
-    window::app_is_called(title);
-    let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
-    // The smallest the window may be made: always kit's (min_size.rs), never the renderer's own
-    // default.
-    spec.min_size = Some(min_size::start(w.min_size, (w.width, w.height)));
+    window::app_is_called(leak(w.title.clone()));
+    min_size::start(w.min_size, (w.width, w.height));
     // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens
     // so the first frame uses them. Monospace text is shaped with ligatures off by the renderer.
     let interface = register_fonts("interface", &w.fonts.interface);
     let code = register_fonts("code", &w.fonts.code);
-    if interface.is_some() || code.is_some() {
-        let (sans, mono) = spec.families;
-        spec.families = (
-            interface.map(|f| leak(format!("{f}, {sans}, sans-serif"))).unwrap_or(sans),
-            code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
-        );
-    }
-    let _ = picture::FAMILIES.set(spec.families);
-    // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
-    // recorded with the scrolling (scroll_record.rs).
-    // Presence is opt-in (docs/backend.md, "Motion"): an element that does not ask for an
-    // entrance or exit, ours or one the renderer builds for us, appears and leaves at once.
-    // Scene elements are drawn by our own GPU code on the renderer's device (scene.rs); a frame
-    // without one is the renderer's own pass.
-    // A fallback font that is not cached (a script no loaded font covers) loads before the frame
-    // that needs it is drawn: the first frame shows the text in it, never missing-glyph boxes
-    // that a later frame corrects (D70; the renderer's patch, patches/rune; T356).
+    let (sans, mono) = AppSpec::<Host>::new("", (w.width, w.height), Host::default, view::view).families;
+    let _ = picture::FAMILIES.set((
+        interface.map(|f| leak(format!("{f}, {sans}, sans-serif"))).unwrap_or(sans),
+        code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
+    ));
     // Square selection highlights (paint::selection_look), set before the first frame.
     paint::selection_look();
-    let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(true).effect_compositor(scene::Scenes::default());
+    window::start(w.title_bar, w.shell);
+    first_content::set_holds(!w.shell && !w.test_shows_before_content);
+    first_content::set_opening_size((w.width, w.height));
+    first_content::start(w.app_id.clone());
+    closing::RUNS_WITHOUT_WINDOW.store(w.runs_without_window, std::sync::atomic::Ordering::Relaxed);
+    let w = SPEC.get_or_init(|| w);
     // The app's last moment as its process ends (closing.rs, docs/app-structure.md): a close the
     // person asked for is noted for the reason, and the renderer waits for the app's answer to
     // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.
-    let app = app
-        .on_close_request(closing::close_requested)
-        .on_quit_request(unfinished::quit_requested)
-        .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
+    // Of the app's own state alone: it is there as long as the process.
+    let app = app_for(OWN_WINDOW).on_quit_request(unfinished::quit_requested).on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup).args(rune_args(w));
     // An app of shell surfaces opens no window: its own state applies the batches and draws
     // nothing, and each surface has a state of its own (shell.rs).
-    // Any other's window presents nothing until it has content (first_content.rs, T590), but
-    // under our checks' variable for a window shown before its content.
-    first_content::set_holds(!w.shell && !w.test_shows_before_content);
-    first_content::set_opening_size((w.width, w.height));
-    let app = if w.shell {
-        app.windowless().on_displays(shell::displays_changed)
-    } else if w.test_shows_before_content {
-        app
-    } else {
-        app.hold_first_present(None)
-    };
+    let app = if w.shell { app.windowless().on_displays(shell::displays_changed) } else { app };
     // An app that runs without a window keeps its process and its state when its window closes,
     // and gives back the window's drawing parts until it opens one again (closing.rs; T486). It
     // starts with none when asked (`kit-react start --windowless`).
-    closing::RUNS_WITHOUT_WINDOW.store(w.runs_without_window, std::sync::atomic::Ordering::Relaxed);
-    closing::WINDOW_OPEN.store(!w.shell && !(w.runs_without_window && w.starts_windowless), std::sync::atomic::Ordering::Relaxed);
-    first_content::start(w.app_id.clone());
-    if !w.shell && !(w.runs_without_window && w.starts_windowless) {
-        first_content::window_made();
-    }
     let app = match (w.runs_without_window, w.starts_windowless) {
         (true, true) => app.windowless().release_gpu_when_closed(),
         (true, false) => app.keep_running().release_gpu_when_closed(),
         (false, _) => app,
     };
-    // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
-    // platform's frame hooks then need to know.
-    let app = platform::apply(window::apply(app, w.title_bar, w.shell), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
-        rows::frame_encoded(f);
-        scroll_record::encoded(f);
-        drags::frame_encoded(f);
-        present::frame_ended(f);
-        if f.outcome() == rune::FrameOutcome::Drawn {
-            #[cfg(feature = "overlay-surfaces")]
-            popups::frame_drawn(f);
-        }
-    });
-    // What was told to the compositor for a window goes before it does (shape.rs). And overlays in
-    // a surface of their own (popups.rs): their host hangs from the window, made on the thread that
-    // holds the tree, and is told when the window closes.
-    let app = app
-        .on_window(|window: &rune::WindowHandle| {
-            window::made(window);
-            shape::window_opened();
-            resized::window_opened();
-            #[cfg(feature = "overlay-surfaces")]
-            {
-                if !popups::enabled() {
-                    popups::built_in_but_off();
-                    return;
-                }
-                let win = window.clone();
-                if let Some(h) = HANDLE.get() {
-                    h.update_if(move |_h, _tx| {
-                        popups::bind(&win);
-                        false
-                    });
-                }
-            }
-        })
-        .on_window_released(|_: &rune::WindowHandle| shape::window_released());
     #[cfg(feature = "overlay-surfaces")]
-    let app = app.on_close(|_h: &mut Host, _tx| popups::parent_closed());
-    // The display server's word on whether the window is the active one (activation.rs).
-    let app = app.on_activated(activation::activated);
+    let app = app.on_close(|_h: &mut Host, _tx| popups::parent_closed(OWN_WINDOW));
     let _ = HANDLE.set(Handle { app: app.handle() });
+    if !w.shell {
+        let is_open = !(w.runs_without_window && w.starts_windowless);
+        windows::start(app.handle(), is_open);
+        if is_open {
+            first_content::window_made(OWN_WINDOW);
+        }
+    }
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
     {
@@ -590,8 +601,9 @@ impl Backend for RuneBackend {
     fn set_sink(&self, sink: EventSink) {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         display_scale::connected();
-        window::connected();
-        min_size::connected();
+        if let Some(h) = HANDLE.get().filter(|_| !shell::active()) {
+            h.app.update_if(windows::connected);
+        }
         unfinished::set(None);
         busy::connected();
     }
@@ -696,24 +708,22 @@ impl Backend for RuneBackend {
         let b = Arc::new(batch);
         rows::submitted(b.clone());
         busy::batch_submitted();
-        h.update_if(move |host, tx| {
+        h.app.update_if(move |host, tx| {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let landing = Rc::new(host::Landing { input });
-            let changed = host.apply_batch(batch, &landing, tx);
-            if changed {
-                // Before the frame that draws it: the material may move (material.rs).
-                material::layout_may_change();
-            }
+            let is_drawn_again = host.apply_batch(batch, &landing, tx);
             rows::applied(seq);
             present::applied(seq);
             rows::watch(host, seq);
             // The app answered: a busy window is drawn as usual again.
-            changed | busy::answered(tx)
+            let is_answer = busy::answered(tx);
+            if is_answer {
+                busy::redraw_others();
+            }
+            (is_drawn_again || is_answer) && !shell::active()
         });
-        if shell::active() {
-            shell::take_shares();
-        }
+        drawers::take_shares();
         Ok(())
     }
 
@@ -754,42 +764,12 @@ impl Backend for RuneBackend {
             }
             Request::Drags => drags::report(),
             Request::Window { open } => {
-                if !closing::RUNS_WITHOUT_WINDOW.load(std::sync::atomic::Ordering::Relaxed) {
+                if !closing::runs_without_window() {
                     return Err("only an app that declares kit.runsWithoutWindow opens and closes its window".into());
-                }
-                let h = HANDLE.get().ok_or("not running")?;
-                // The window a close was held for goes on, with what the app has put in it.
-                if closing::answers_held_close(open) && open {
-                    return Ok(json!(true));
                 }
                 // Behind the batches sent before it, on the drawing thread: the window's first
                 // frame draws them. The renderer applies the request after this handler.
-                let app = h.app.clone();
-                let was_open = closing::WINDOW_OPEN.swap(open, std::sync::atomic::Ordering::Relaxed);
-                if open {
-                    first_content::window_made();
-                } else {
-                    busy::window_gone();
-                }
-                h.app.update_if(move |host, tx| {
-                    if open && !was_open {
-                        activation::opened(host);
-                    }
-                    if open {
-                        // Its first content: what is applied already, else the next batch's.
-                        launches::window_opened();
-                        let has_content = host.tree().has_content();
-                        launches::first_content(tx, has_content);
-                        launches::show(&app);
-                        // Held until it has content: what was applied before, if anything.
-                        if first_content::applied(has_content, None, None, None, false) {
-                            host.lay_out_held();
-                        }
-                    } else {
-                        app.close()
-                    }
-                    false
-                });
+                HANDLE.get().ok_or("not running")?.app.update_if(move |h, tx| windows::ask_open(h, open, tx));
                 json!(true)
             }
             Request::CutText { req, id, at } => {
@@ -802,15 +782,9 @@ impl Backend for RuneBackend {
                 if asks { h.app.request_quit() } else { h.quit() }
                 json!(true)
             }
-            Request::CloseWindow => {
-                let h = HANDLE.get().ok_or("not running")?;
-                let app = h.app.clone();
-                h.app.update_if(move |host, tx| {
-                    if closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed)
-                        && matches!(closing::close_requested(host, tx), rune::CloseResponse::Close)
-                    {
-                        app.close();
-                    }
+            Request::CloseWindow { root } => {
+                HANDLE.get().ok_or("not running")?.app.update_if(move |_, _| {
+                    windows::ask_close(root);
                     false
                 });
                 json!(true)

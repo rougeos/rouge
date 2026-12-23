@@ -6,21 +6,23 @@
 //! root is left as a [`Share`] to the state that draws that one, which takes it on the same thread,
 //! before it draws. A state with no share is not touched.
 //!
-//! The app's own state draws its window ([`OWN_WINDOW`]), and takes that share in the same update. In
-//! an app of shell surfaces it draws nothing, and each surface has a state of its own (shell.rs).
+//! The app's own state draws one of its windows ([`OWN_WINDOW`]), and takes that share in the same
+//! update; each further window has a state of its own (windows.rs). In an app of shell surfaces it
+//! draws nothing, and each surface has one (shell.rs).
 
 use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
-use kit_core::props::ScrollOffset;
+use kit_core::props::{ScrollOffset, WindowProps};
 use kit_core::protocol::{Batch, Event, Kind, Op};
 use kit_core::style::Env;
-use kit_core::{NodeId, ROOT};
+use kit_core::{NOWHERE, NodeId, ROOT};
 use kit_core::tree::{Effect, Place, Tree};
 use rune::{Spring, TextEdit, Tx};
 
+use crate::drawers::{self, Drawer};
 use crate::live::shared;
 use crate::{STATS, emit, now_ms};
 
@@ -43,10 +45,13 @@ pub struct Program {
     pub(crate) unshown: RefCell<Vec<Rc<Presenting>>>,
     /// The environment of the last view run of any state, for the review requests.
     pub(crate) last_env: Cell<Option<Env>>,
+    /// What an interface built before a window's element said it (`WindowProps`) says of the app's
+    /// one window, beside the tree (`Batch::loading` and those after it); None from any other.
+    pub(crate) said: RefCell<Option<WindowProps>>,
 }
 
 /// Names a state that draws a root: a shell surface's, for as long as its overlay is there
-/// (shell.rs), or the app's own window's.
+/// (shell.rs), a window's (windows.rs), or the app's own.
 pub(crate) type Slot = u32;
 
 /// The app's own window, drawn by the state that applies the batches. No surface has this one: the
@@ -72,8 +77,9 @@ pub(crate) struct Share {
     pub gives_inputs_to: Option<Slot>,
     /// What another surface gave so.
     pub inputs: Vec<Inputs>,
-    /// Itself, when another has taken its place: it closes once it has given its inputs.
-    pub closes: Option<rune::OverlayHandle<Host>>,
+    /// Itself, when its root is gone or another surface has taken its place: it closes once it has
+    /// given its inputs.
+    pub closes: Option<Drawer>,
 }
 
 impl Share {
@@ -109,13 +115,30 @@ impl Drop for Landing {
     }
 }
 
-/// A batch whose presentation the app waits for: dropped when every surface it changed has shown
-/// it, which is told then.
-pub(crate) struct Presenting(pub u64);
+/// A batch whose presentation the app waits for: told when every shell surface it changed has shown it,
+/// and in an app as the first of its windows does ([`Presenting::is_shown`]); told once.
+pub(crate) struct Presenting {
+    seq: u64,
+    is_told: Cell<bool>,
+}
+
+impl Presenting {
+    fn new(seq: u64) -> Self {
+        Presenting { seq, is_told: Cell::new(false) }
+    }
+
+    /// A window of an app shows it. The others are not waited for: one that is wholly covered is given
+    /// no frame until it is seen again.
+    fn is_shown(&self) {
+        if !self.is_told.replace(true) {
+            emit(Event::Presented { seq: self.seq, ms: now_ms() });
+        }
+    }
+}
 
 impl Drop for Presenting {
     fn drop(&mut self) {
-        emit(Event::Presented { seq: self.0, ms: now_ms() });
+        self.is_shown();
     }
 }
 
@@ -178,13 +201,32 @@ impl Program {
         }
         Applied { emptied, effects, touched }
     }
+
+    /// Notes what a batch says of the app's one window beside the tree.
+    fn hear(&self, b: &Batch) {
+        let (loading, controls, content_size, min_size, first_size) = (b.loading, b.controls, b.content_size, b.min_size, b.first_size);
+        if loading.is_none() && controls.is_none() && content_size.is_none() && min_size.is_none() && first_size.is_none() {
+            return;
+        }
+        let mut said = self.said.borrow_mut();
+        let w = said.get_or_insert_default();
+        w.loading = loading.unwrap_or(w.loading);
+        if let Some(c) = controls {
+            (w.closable, w.minimizable) = (c.closable, c.minimizable);
+        }
+        if let Some(size) = content_size {
+            (w.content_size, w.tells_late_size) = (size, b.tells_late_size);
+        }
+        w.min_size = min_size.unwrap_or(w.min_size);
+        w.first_size = first_size.unwrap_or(w.first_size);
+    }
 }
 
 #[derive(Default)]
 pub struct Host {
     pub program: Rc<Program>,
-    /// The root of the tree this state draws: a shell surface's node, a window's, or [`ROOT`] for
-    /// the one window of an app that has no node for it (kit_core's `Tree::drawn_in`).
+    /// The root of the tree this state draws: a shell surface's node, a window's, [`ROOT`] for the
+    /// one window of an app that has no node for it, or [`NOWHERE`] (kit_core's `Tree::drawn_in`).
     pub root: NodeId,
     /// Which of the program's states this is.
     pub(crate) slot: Slot,
@@ -212,6 +254,8 @@ pub struct Host {
     /// The other program's window that it belongs to, and whether it holds that one, as the
     /// renderer was last told.
     pub belongs: (Option<String>, bool),
+    /// It was given one, and how that went is not read yet.
+    pub(crate) awaits_parent: Cell<bool>,
     /// The environment of the last view run, for the review requests.
     pub env: Cell<Option<Env>>,
 }
@@ -249,7 +293,17 @@ impl Host {
         host
     }
 
-    /// Whether what is in `root` is drawn by this state: in an app whose window has no node,
+    /// A state of the same program, for the window `slot`, which draws nothing yet.
+    pub(crate) fn of_window(program: &Rc<Program>, slot: Slot) -> Host {
+        Host { program: program.clone(), slot, root: NOWHERE, ..Host::default() }
+    }
+
+    /// The element at the top of the tree that this state draws, for the events that name it.
+    pub(crate) fn node(&self) -> Option<NodeId> {
+        (self.root != ROOT && self.root != NOWHERE).then_some(self.root)
+    }
+
+    /// Whether what is in `root` is drawn by this state: by one that draws all of the tree,
     /// everything is.
     pub(crate) fn draws(&self, root: NodeId) -> bool {
         self.root == ROOT || self.root == root
@@ -307,8 +361,8 @@ impl Host {
         if let Some(to) = share.gives_inputs_to {
             let given = Share { inputs: vec![self.give_inputs()], is_changed: true, ..Share::default() };
             self.program.shares.borrow_mut().entry(to).or_default().add(given);
-            if let Some(o) = crate::shell::of_slot(to) {
-                o.update_if(|h: &mut Host, tx: &mut Tx| h.take_share(tx));
+            if let Some(d) = drawers::of_slot(to) {
+                drawers::take_share(&d);
             }
         }
         if let Some(root) = share.root {
@@ -318,11 +372,22 @@ impl Host {
             self.take_inputs(inputs);
         }
         self.carry_out(share.effects, tx);
-        if let Some(o) = share.closes {
-            #[cfg(feature = "overlay-surfaces")]
-            crate::popups::surface_closing(self);
-            o.close();
-            return false;
+        match share.closes {
+            Some(Drawer::Surface(o)) => {
+                #[cfg(feature = "overlay-surfaces")]
+                crate::popups::surface_closing(self);
+                o.close();
+                return false;
+            }
+            Some(Drawer::Window(_)) => {
+                crate::windows::close(self.slot);
+                return false;
+            }
+            None => {}
+        }
+        if share.is_changed {
+            // Before the frame that draws it: the material may move (material.rs).
+            crate::material::layout_may_change(self.slot);
         }
         // Rune animates a commit only when input in the window caused it, or when asked; a batch from
         // the interface is neither, so it says. What then moves is each element's own choice
@@ -331,35 +396,14 @@ impl Host {
             tx.animated();
         }
         for presenting in share.presenting {
-            tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| drop(presenting));
+            tx.after_presented(move |_h: &mut Host, outcome, _tx: &mut Tx| {
+                if !crate::shell::active() && !matches!(outcome, rune::PresentedOutcome::Discarded) {
+                    presenting.is_shown();
+                }
+            });
         }
-        share.is_changed
-    }
-
-    /// What a batch leaves to the app's own window, which draws the tree's first `window` node.
-    fn own_share(&self, left: Left) -> Share {
-        let root = self.tree().roots().find(|(_, n)| n.kind == Kind::Window).map_or(ROOT, |(id, _)| id);
-        // What was in the node drawn until now is this window's too: it may have gone in this batch.
-        let is_ours = |r: NodeId| root == ROOT || r == root || r == self.root;
-        let is_new_root = root != self.root;
-        let (mut effects, mut others) = (Vec::with_capacity(left.effects.len()), Vec::new());
-        for (place, effect) in left.effects {
-            match place {
-                Place::Root(r) if !is_ours(r) => others.push(effect),
-                _ => effects.push(effect),
-            }
-        }
-        unanswered(others);
-        Share {
-            root: is_new_root.then_some(root),
-            effects,
-            is_changed: is_new_root || left.touched.into_iter().any(is_ours),
-            is_animated: left.is_animated,
-            landing: vec![left.landing],
-            // One that changed nothing is presented too, with the window's next frame.
-            presenting: left.presenting.into_iter().collect(),
-            ..Share::default()
-        }
+        let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
+        share.is_changed || is_drawn_again
     }
 
     /// Puts the texts the app inserts at their inputs' carets, in order: each as a paste, one undo
@@ -445,48 +489,28 @@ impl Host {
         s.max_forget_us = s.max_forget_us.max(us);
     }
 
-    /// Applies a batch, and leaves what it asks to the states that draw its roots. Whether what this
-    /// one draws may have changed.
+    /// Applies a batch, and leaves what it asks to the states that draw its roots. Whether the app's
+    /// own window is to be drawn again.
     pub fn apply_batch(&mut self, b: Batch, landing: &Rc<Landing>, tx: &mut Tx) -> bool {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
-        let is_shell = crate::shell::active();
+        self.program.hear(&b);
         let Applied { emptied, effects, touched } = self.program.apply(b.ops);
-        if emptied && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
+        if emptied && !crate::windows::is_any_open() {
             crate::closing::tree_emptied();
         }
         let (left, programs): (Vec<_>, Vec<_>) = effects.into_iter().partition(|(place, _)| *place != Place::Program);
         for (_, effect) in programs {
             self.effect(effect, tx);
         }
-        let left = Left { effects: left, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting(b.seq))) };
-        let mut changed = false;
-        if is_shell {
+        let left = Left { effects: left, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
+        let is_drawn_again = if crate::shell::active() {
             crate::shell::after_batch(&self.program, left);
+            false
         } else {
-            let share = self.own_share(left);
-            self.program.shares.borrow_mut().entry(self.slot).or_default().add(share);
-            changed = self.take_share(tx);
-            if changed {
-                crate::window::call_by_its_name(self, tx);
-                crate::window::belong_as_it_says(self);
-            }
-        }
-        let has_content = self.tree().has_content();
-        // A cold start's first content, and the frame that shows it (KIT_TRACE_LAUNCH).
-        crate::launches::first_content(tx, has_content);
-        if let Some(c) = b.controls {
-            crate::window::set_controls(c);
-            crate::shape::controls_said(c, tx);
-        }
-        if let Some(size) = b.min_size {
-            changed |= crate::min_size::give(size, self.env.get().map(|e| (e.width, e.height)), tx);
-        }
-        // The window's first present waits for content (first_content.rs, T590).
-        let stays_held = crate::first_content::applied(has_content, b.loading, b.first_size, b.content_size, b.tells_late_size);
-        if stays_held && (changed || b.first_size.is_some() || b.content_size.is_some()) {
-            self.lay_out_held();
-        }
+            crate::windows::after_batch(self, left);
+            self.take_share(tx)
+        };
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();
         s.batches += 1;
@@ -494,15 +518,13 @@ impl Host {
         s.apply_us += us;
         s.last_apply_us = us;
         s.last_ops = n;
-        changed && !is_shell
+        is_drawn_again
     }
 
-    /// The window has content and stays held, loading: it is laid out now if the app follows the
-    /// size of something in it (view_size.rs). An app of shell surfaces has no window to lay out.
-    pub(crate) fn lay_out_held(&self) {
-        if !crate::shell::active() && self.tree().nodes.values().any(|n| n.props.follows_size) {
-            crate::first_content::lay_out_held();
-        }
+    /// Whether the app follows the size of something this state draws (view_size.rs).
+    pub(crate) fn follows_a_size(&self) -> bool {
+        let tree = self.tree();
+        tree.nodes.iter().any(|(id, n)| n.props.follows_size && tree.root_of(*id).is_some_and(|root| self.draws(root)))
     }
 
     /// Does what a batch asked of the backend, in the root that holds the elements: the focus, the
@@ -766,38 +788,38 @@ mod tests {
         assert_eq!(a.effects, [(Place::Root(1), Effect::InputCreated(2)), (Place::Root(3), Effect::InputCreated(4))]);
     }
 
-    /// What applying `json` leaves to the app's own window: the root it draws from here on, its
-    /// effects, and whether it is drawn again.
-    fn own(host: &mut Host, json: &str) -> (Option<NodeId>, Vec<Effect>, bool) {
-        let Applied { effects, touched, .. } = host.program.apply(ops(json));
-        let effects = effects.into_iter().filter(|(place, _)| *place != Place::Program).collect();
-        let share = host.own_share(Left { effects, touched, is_animated: false, landing: Rc::new(Landing { input: None }), presenting: None });
-        if let Some(root) = share.root {
-            host.draw(root);
-        }
-        (share.root, share.effects, share.is_changed)
+    #[test]
+    fn a_window_has_the_editors_of_its_node_once_it_draws_it() {
+        let app = Host::default();
+        app.program.apply(ops(
+            r#"[["c",1,"window",{}],["c",2,"input",{}],["a",1,2,0],["a",0,1,0],["c",3,"window",{}],["c",4,"input",{}],["a",3,4,0],["a",0,3,0]]"#,
+        ));
+        let has = |h: &Host| h.editors.keys().copied().collect::<Vec<_>>();
+        let mut second = Host::of_window(&app.program, 1);
+        assert_eq!((has(&second), second.node(), second.draws(3)), (vec![], None, false));
+        second.draw(3);
+        assert_eq!((has(&second), second.node(), second.draws(3), second.draws(1)), (vec![4], Some(3), true, false));
+        // Closed: it draws nothing again, and keeps nothing of what was typed.
+        second.draw(NOWHERE);
+        assert_eq!((has(&second), second.node()), (vec![], None));
+        // The one window of an app that has no node for it draws everything, and names none.
+        let mut own = Host { program: app.program.clone(), ..Host::default() };
+        own.draw(ROOT);
+        assert_eq!((has(&own).len(), own.node(), own.draws(3)), (2, None, true));
     }
 
     #[test]
-    fn the_apps_own_window_draws_the_first_window_of_the_tree() {
-        let mut host = Host::default();
-        // Nothing says a window: what is at the top is its, whatever it is.
-        assert_eq!(own(&mut host, r#"[["c",1,"input",{}],["a",0,1,0]]"#), (None, vec![Effect::InputCreated(1)], true));
-        assert_eq!(own(&mut host, r#"[["c",2,"shell_surface",{"shell":{"name":"bar","level":"aboveWindows"}}],["a",0,2,0]]"#), (None, vec![], true));
-        // A window's node, from here on, and what comes in it later.
-        let mut host = Host::default();
-        let (root, effects, _) = own(&mut host, r#"[["c",1,"window",{}],["c",2,"input",{}],["a",1,2,0],["a",0,1,0]]"#);
-        assert_eq!((root, effects), (Some(1), vec![Effect::InputCreated(2)]));
-        assert!(host.editors.contains_key(&2));
-        assert_eq!(own(&mut host, r#"[["u",2,{"label":"Name"}]]"#), (None, vec![], true));
-        // Beside it, one that is not drawn.
-        assert_eq!(own(&mut host, r#"[["c",3,"window",{}],["c",4,"input",{}],["a",3,4,0],["a",0,3,0]]"#), (None, vec![], false));
-        // Another takes its place: what went with the first is this window's to forget.
-        let (root, effects, is_changed) = own(&mut host, r#"[["d",0,1]]"#);
-        assert_eq!((root, effects, is_changed), (Some(3), vec![Effect::InputRemoved(2)], true));
-        assert_eq!(host.editors.keys().copied().collect::<Vec<_>>(), vec![4]);
-        // The last one gone.
-        assert_eq!(own(&mut host, r#"[["d",0,3]]"#).0, Some(ROOT));
-        assert!(host.editors.is_empty());
+    fn what_an_older_interface_says_of_the_window_beside_the_tree() {
+        let host = Host::default();
+        let hear = |json: &str| host.program.hear(&kit_core::protocol::decode_batch(json).unwrap());
+        hear(r#"{"ops":[]}"#);
+        assert_eq!(*host.program.said.borrow(), None);
+        hear(r#"{"ops":[],"loading":true,"min_size":{"width":300,"height":200},"controls":{"closable":false,"minimizable":true}}"#);
+        hear(r#"{"ops":[],"loading":false,"content_size":{"width":640,"height":480}}"#);
+        let said = host.program.said.borrow().clone().unwrap();
+        assert_eq!((said.loading, said.closable, said.minimizable, said.min_size), (false, false, true, Some((300.0, 200.0))));
+        assert_eq!(said.content_size.map(|c| (c.width, c.height)), Some((640.0, 480.0)));
+        hear(r#"{"ops":[],"min_size":null}"#);
+        assert_eq!(host.program.said.borrow().as_ref().unwrap().min_size, None);
     }
 }
