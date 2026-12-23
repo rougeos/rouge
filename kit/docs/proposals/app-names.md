@@ -259,3 +259,18 @@ step 1. Two conditions, set by the coordinator:
 - **inotify.** The crate and its license are named here before it is added, or the calls are
   bound by hand. The first scan is measured on the build machine with 500 entries, and the time
   written here.
+
+## 10. As built
+
+What was built otherwise than written above:
+
+- **All folders are read again at each change,** not the one file that changed. One path through the
+  code, and an order between the folders that cannot drift from what a fresh start would give.
+- **Flatpak's folders are found by the helper itself.** The compositor starts the bar without
+  `XDG_DATA_DIRS`, so the list the session has never reaches it.
+- **`/usr/lib/rouge/apps` is not watched.** The image does not change while it runs.
+- **No crate is added for inotify.** The calls are `rustix`'s (Apache-2.0 WITH LLVM-exception, or
+  Apache-2.0, or MIT), which zbus already brings and the artwork program already uses.
+
+**Measured:** not yet. The first scan with 500 entries and the hostile files' time and memory go
+here (`kit/system/tests/apps.py` prints them).
