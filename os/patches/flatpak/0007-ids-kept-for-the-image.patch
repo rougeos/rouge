@@ -563,7 +563,7 @@ index 807fbc5..db8ccec 100644
      }
  
 diff --git a/common/flatpak-dir.c b/common/flatpak-dir.c
-index e2b9ff8..3d94f64 100644
+index e2b9ff8..51729a1 100644
 --- a/common/flatpak-dir.c
 +++ b/common/flatpak-dir.c
 @@ -100,6 +100,13 @@
@@ -663,7 +663,7 @@ index e2b9ff8..3d94f64 100644
    deploy_data = flatpak_dir_get_deploy_data (self, ref, FLATPAK_DEPLOY_VERSION_ANY, cancellable, NULL);
    if (deploy_data != NULL)
      {
-@@ -15539,6 +15576,102 @@ flatpak_dir_get_system_default (void)
+@@ -15539,6 +15576,110 @@ flatpak_dir_get_system_default (void)
    return flatpak_dir_new_full (path, FALSE, extra_data);
  }
  
@@ -687,6 +687,8 @@ index e2b9ff8..3d94f64 100644
 +  g_autofree char *id = flatpak_decomposed_dup_id (ref);
 +  g_autofree char *in_image = g_build_filename (IMAGE_INSTALLATION_DIR,
 +                                                flatpak_decomposed_get_kind_str (ref), id, NULL);
++  g_autofree char *ref_in_image = g_build_filename (IMAGE_INSTALLATION_DIR,
++                                                    flatpak_decomposed_get_ref (ref), "active", NULL);
 +
 +  if (list_error != NULL)
 +    return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
@@ -704,6 +706,10 @@ index e2b9ff8..3d94f64 100644
 +                                   "apps, and it is not one of them"), id);
 +    }
 +
++  if (starting && !g_file_test (ref_in_image, G_FILE_TEST_IS_DIR))
++    return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
++                               _("%s was not started: %s is part of the system, which does not have this branch or "
++                                 "architecture of it"), flatpak_decomposed_get_ref (ref), id);
 +  if (starting)
 +    return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
 +                               _("%s is part of the system, and this is another copy of it, which was not started"), id);
@@ -754,6 +760,8 @@ index e2b9ff8..3d94f64 100644
 +        {
 +          g_autofree char *id = flatpak_decomposed_dup_id (ref);
 +
++          if (list_error != NULL)
++            return flatpak_dir_fail_reserved (ref, list_error, FALSE, error);
 +          return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
 +                                     _("%s cannot be installed in the place of %s, whose name is one that is kept "
 +                                       "for the system's own apps"), id, previous_ids[i]);

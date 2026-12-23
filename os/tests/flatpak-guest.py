@@ -1174,7 +1174,13 @@ def kept(user):
     ids("rouge-reserved-ids 1\norg.rouge.FgNobody\n")
     sh(f"rm -rf {home}/apps/{RENAMED}")
     res["follow"]["other_list"] = {"rc": who(ref=RENAMED)["rc"], **data()}
+    # A branch that the image does not have, in the account.
+    res["branch"] = {"made": sh(f"flatpak build-export {gpg} {WORK}/repo-dir/repo {WORK}/kept-new beta && "
+                                f"flatpak build-update-repo {gpg} {WORK}/repo-dir/repo && chmod -R a+rX {WORK}/repo-dir/repo", timeout=300)[0],
+                     "installed": install(f"{KEPT}//beta")[0]}
     ids(image_list)
+    res["branch"]["start"] = who(ref=f"{KEPT}//beta")
+    as_user(user, f"flatpak uninstall --user -y --noninteractive {KEPT}//beta")
     # The platform gone from the image's installation: the account's is no substitute.
     sh(f"rm -rf {core}/runtime/{RUNTIME}")
     res["image"]["no_platform"] = who()

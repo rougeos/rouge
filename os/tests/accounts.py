@@ -1723,6 +1723,9 @@ def judge_kept(ke):
             and follow["other_list"] == {"rc": 0, "kept": False, "followed": True}) if len(follow) == 5 else follow,
         "the image's starts beside an account's copy, which does not": (
             (ke.get("image_install") or [1])[0] == 0 and no(other_copy, "both", "account") and who("both", "image") == plain),
+        "a branch that the image does not have is named": (
+            all((ke.get("branch") or {}).get(k) == 0 for k in ("made", "installed"))
+            and no(f"/beta was not started: {kept} is part of the system, which does not have this branch", "branch", "start")),
         "no other folder takes a place": all(no("runs only with its own files", "folders", k) for k in ("app", "usr"))
                                          and who("folders", "empty") == empty,
         "no variable moves the image's folder": all(no(other_copy, "moved", k) for k in ("installations", "system")),
@@ -2117,7 +2120,8 @@ def part_fp():
            "Flatpak portal (asked by a copy that was running), or with a grant file; none is updated; and an app of "
            "another name starts as before. An app that a source names as the new name of one of them is not installed "
            "in its place, and one that was gets none of its data. With a stand-in for the image's installation at its path, the image's app "
-           "starts while an account's copy beside it is refused as another copy of it; it takes its platform and the "
+           "starts while an account's copy beside it is refused as another copy of it, and one of a branch that the image "
+           "does not have is named with its branch; it takes its platform and the "
            "extensions of both from there and none of the account's, by markers in the files of each; another folder "
            "for /app or /usr is refused, and no variable makes the account's folder the image's; its sub-sandbox "
            "starts. With a list that is missing, empty, a link, its group's to write, or wrong in one of three ways, "
