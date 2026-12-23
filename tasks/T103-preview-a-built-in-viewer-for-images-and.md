@@ -5,7 +5,8 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T15:19Z
+updated: 2026-12-23T16:48Z
+blocked: Waiting for Kit T920 to write the required read-only declaration, T910 for the real image window, and T844 for both installed grant checks. PDF viewing in the package still needs the helper tools.
 ---
 
 ## Goal
@@ -81,3 +82,14 @@ Lean: 1
 - 2026-12-23T13:57Z OS confirmed a prior write grant can outlive a change to a viewer declaration. The installed declaration must be in place from Preview’s first package. The two entry routes need independent tests with fresh grants.
 - 2026-12-23T14:07Z Kit confirmed the declaration in D239. Preview will set opensReadOnly in its kit metadata from its first package. T849 connects the viewer to the existing reader. Both installed routes still need fresh grants and real files.
 - 2026-12-23T15:19Z OS T527 reserves first-party IDs. The T702 input check remains valid for distribution. Use Kit T883 to package an account-installed trial under another ID, with corresponding desktop entry, bus name and private folders. T844 checks the read-only key. Verify Files and Open with fresh grants separately.
+- 2026-12-23T16:44Z The single-image trial now passes generated checks for early dimensions and closing while a read is in progress. A large image still needs the fitted viewport before decoding to avoid extra work on high-density displays. Kit is checking that order in T865 and T912. T910 covers native sizing. No change to default opening or grants.
+- 2026-12-23T16:46Z Checking the package inputs again for the trial ID and the read-only declaration in the current Kit command. The earlier package experiment predated D239. No actual default is being registered.
+- 2026-12-23T16:46Z Replaying the package input check with T883 and the current viewer. Using generated metadata and a stand-in framework descriptor only.
+- 2026-12-23T16:47Z Kit 649ad75fa rejected kit.opensReadOnly as an unknown declaration field in all four cases. No package or desktop entry was produced.
+  - Used com.rougeos.Preview and --id org.example.PreviewTrial with image/x-preview-trial, both x86_64 and aarch64, and the T702 stand-in descriptor. Reported to the apps coordinator for Kit.
+  - T625 documents the declaration. T844 checks installed entries. Neither provides the missing package output.
+- 2026-12-23T16:47Z All four package attempts stopped at declaration validation on T883. Kit T920 now covers the missing opensReadOnly field for the package and service-files commands. Keep Preview unregistered until the read-only declaration and both installed routes work.
+- 2026-12-23T16:48Z A separate control bundled the viewer export without the read-only declaration. All four controls matched their IDs in metadata, desktop filename, icon and packaged declaration.
+  - Exec=start --files %F and the executable kit-run wrapper preserve the file list. Kit parsed zero, one and two synthetic paths including a space.
+  - The viewer revision lacks a main entry. The control re-exported Preview only. No real read-only package, runtime, bus, private folders or grant tests. The control must not be installed as Preview.
+- 2026-12-23T16:48Z blocked: Waiting for Kit T920 to write the required read-only declaration, T910 for the real image window, and T844 for both installed grant checks. PDF viewing in the package still needs the helper tools.
