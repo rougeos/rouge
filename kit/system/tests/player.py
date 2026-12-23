@@ -584,7 +584,8 @@ try:
     end = time.monotonic() + 3
     while time.monotonic() < end:
         talker.called(0.05)
-    report(1 <= talker.reads <= 8, "and-it-is-read-at-most-twice-a-second", f"{talker.reads} reads in 3 s")
+    # By this helper and by the first one, which follows it too: 6 each, and one at an edge.
+    report(2 <= talker.reads <= 14, "and-it-is-read-at-most-twice-a-second", f"{talker.reads} reads in 3 s, by two helpers")
     talker.tell({"speakAtEachRead": False, "title": "Quiet", "status": "Playing"})
     v, _ = until_value(other_out, lambda v: v["title"] == "Quiet" and v["state"] == "playing", 1.0)
     talker.called(1.0); talker.reads = 0
