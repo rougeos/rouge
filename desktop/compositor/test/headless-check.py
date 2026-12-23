@@ -740,7 +740,9 @@ def connections(renderer, target, work):
             r, _, _ = select.select(mine, [], [], 0)
             return len(r)
         wait_for(lambda: not alive() or (len(mine) == SHARE + 60 and closed() >= 60), 5)
-        check(alive() and closed() == 60 and held() == base + SHARE,
+        # (Here and below: a control connection that just closed may still be
+        # counted, or just not.)
+        check(alive() and closed() == 60 and abs(held() - base - SHARE) <= 2,
               f"{renderer}: of {len(mine)} connections of one process {closed()} are closed, {held() - base} held (want 60 and {SHARE}) (T609)")
         if not alive():
             return
@@ -761,10 +763,10 @@ def connections(renderer, target, work):
         # Several processes, more than there are descriptors: none is taken
         # past the ceiling, and what runs goes on.
         asked = sum(hold(100) for _ in range(3))
-        wait_for(lambda: held() >= CEILING, 5)
+        wait_for(lambda: held() >= CEILING - 1, 5)
         time.sleep(0.5)
         full = held()
-        check(alive() and asked > CEILING and CEILING <= full <= CEILING + 8,
+        check(alive() and asked > CEILING and CEILING - 2 <= full <= CEILING + 8,
               f"{renderer}: {asked} connections of three processes: {full} descriptors in use, a ceiling of {CEILING} (T609)")
         r = first("frame 1000")
         check(r == "done 1", f"{renderer}: with no room for a connection, a window gets its frames: {r} (T609)")
@@ -824,6 +826,160 @@ def connections(renderer, target, work):
             sh.close()
         stop(comp, log)
         listener.close()
+
+
+# A client that keeps descriptors with the compositor, on the wire: argv is the
+# socket, a way and how many. "pools" makes that many pools of shared memory;
+# "buffers" a buffer from each pool, whose own object it destroys; "planes"
+# that many planes of buffers from the graphics card, four each. It says how
+# many it made before it was disconnected, and the error it was told ("-" for
+# none), then waits for its standard input to end.
+KEEPER = """
+import array, os, select, socket, struct, sys
+way, many = sys.argv[2], int(sys.argv[3])
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+s.settimeout(5)
+def msg(obj, op, body=b""):
+    return struct.pack("<IHH", obj, op, 8 + len(body)) + body
+def events(buf):
+    while len(buf) >= 8:
+        obj, op, size = struct.unpack("<IHH", buf[:8])
+        if len(buf) < size:
+            break
+        yield obj, op, buf[8:size]
+        buf = buf[size:]
+def string(b):
+    n = struct.unpack("<I", b[:4])[0]
+    return b[4:3 + n].decode()
+s.sendall(msg(1, 1, struct.pack("<I", 2)) + msg(1, 0, struct.pack("<I", 3)))
+buf = b""
+while not any(o == 3 for o, _, _ in events(buf)):
+    buf += s.recv(65536)
+names = {string(b[4:]): struct.unpack("<I", b[:4])[0] for o, op, b in events(buf) if o == 2 and op == 0}
+want = "zwp_linux_dmabuf_v1" if way == "planes" else "wl_shm"
+if want not in names:
+    print("0 not offered", flush=True)
+    sys.exit()
+raw = want.encode() + b"\\0"
+raw += b"\\0" * (-len(raw) % 4)
+s.sendall(msg(2, 0, struct.pack("<II", names[want], len(want) + 1) + raw + struct.pack("<II", 1, 4)))
+f = os.memfd_create("pool")
+os.ftruncate(f, 4096)
+anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [f]))]
+made, nid, late = 0, 5, b""
+try:
+    while made < many:
+        if way == "planes":
+            if made % 4 == 0:
+                params, nid = nid, nid + 1
+                s.sendall(msg(4, 1, struct.pack("<I", params)))
+            s.sendmsg([msg(params, 1, struct.pack("<IIIII", made % 4, 0, 256, 0, 0))], anc)
+        else:
+            pool, nid = nid, nid + 1
+            s.sendmsg([msg(4, 0, struct.pack("<II", pool, 4096))], anc)
+            if way == "buffers":
+                s.sendall(msg(pool, 0, struct.pack("<IIIIII", nid, 0, 16, 16, 64, 0)) + msg(pool, 1))
+                nid += 1
+        made += 1
+        # What it is told is read as it goes: a client that reads nothing
+        # may miss the error at the end.
+        while select.select([s], [], [], 0)[0]:
+            chunk = s.recv(65536)
+            if not chunk:
+                raise OSError
+            late += chunk
+except OSError:
+    pass
+told, buf = "-", late
+s.settimeout(1)
+try:
+    while True:
+        chunk = s.recv(65536)
+        if not chunk:
+            break
+        buf += chunk
+except OSError:
+    pass
+for o, op, b in events(buf):
+    if o == 1 and op == 0:
+        told = str(struct.unpack("<II", b[:8])[1]) + " " + string(b[8:])
+print(made, told, flush=True)
+sys.stdin.read()
+"""
+
+
+def buffers_held(renderer, target, work):
+    """T609: what clients' buffers hold of the compositor's descriptors
+    (clients.rs, `relieve`), with a limit of 4,096: the process that holds
+    the most is disconnected and told why when the reserve is reached, the
+    other clients keep their windows, and one that holds many but leaves
+    room is let be."""
+    rt = os.path.join(work, renderer + "-buffers-held")
+    os.mkdir(rt, 0o700)
+    name = "wayland-buffers"
+    LIMIT, CEILING = 4096, 4096 - 256
+    comp, ctl, cenv, log = start(renderer, target, rt, name, None, (),
+                                 lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (LIMIT, LIMIT)))
+    probes, keepers = [], []
+
+    def held():
+        try:
+            return len(os.listdir(f"/proc/{comp.pid}/fd"))
+        except OSError:
+            return -1
+
+    def keep(way, n):
+        p = subprocess.Popen([sys.executable, "-I", "-c", KEEPER, os.path.join(rt, name), way, str(n)],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        keepers.append(p)
+        r, _, _ = select.select([p.stdout], [], [], 20)
+        made, _, told = (p.stdout.readline().strip() if r else "-1 no answer").partition(" ")
+        return int(made or -1), told
+
+    def widths():
+        return [w["width"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+    try:
+        first = Probe(target, cenv)
+        probes.append(first)
+        first("toplevel 101 101 3355aa")
+        wait_for(lambda: 101 in widths(), 5)
+        # (A control connection that just closed may still be counted.)
+        base = held()
+        made, told = keep("pools", 1500)
+        check((made, told) == (1500, "-") and held() >= base + 1490,
+              f"{renderer}: a client with {made} pools is let be: told {told!r}, {held() - base} descriptors held (T609)")
+        for i, (way, n) in enumerate([("pools", 6000), ("buffers", 6000), ("planes", 6000)]):
+            made, told = keep(way, n)
+            if told == "not offered":
+                print(f"    NOTE {renderer}: buffers from the graphics card are not offered here: not checked", flush=True)
+                continue
+            back = wait_for(lambda: 0 <= held() < base + 1600, 5)
+            check(comp.poll() is None and made > 0 and told.startswith("2 ") and bool(back),
+                  f"{renderer}: one that goes on past the ceiling ({way}) is disconnected and told so: made {made}, told {told!r}; {held()} descriptors after (T609)")
+            if comp.poll() is not None:
+                return
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            pr(f"toplevel {110 + i} 60 aa3355")
+            wait_for(lambda: 110 + i in widths(), 5)
+            r = first("frame 1000")
+            check(101 in widths() and 110 + i in widths() and r == "done 1",
+                  f"{renderer}: the first window is still there with its frames ({r}), and a new one opens: {widths()} (T609)")
+        r = keepers[0].poll() is None and select.select([keepers[0].stdout], [], [], 0)[0] == []
+        text = open(os.path.join(rt, name + ".log"), errors="replace").read()
+        gone = re.findall(r"process (\d+): its buffers hold up to (\d+)", text)
+        check(r and str(keepers[0].pid) not in [p for p, _ in gone] and all(1024 <= int(n) <= CEILING + 8 for _, n in gone) and gone,
+              f"{renderer}: the log names each, and not the client with 1,500: {gone} (T609)")
+    finally:
+        for p in keepers:
+            p.stdin.close()
+            p.stdout.close()
+            p.wait(5)
+        for pr in probes:
+            pr.close()
+        stop(comp, log)
 
 
 def unreadable(renderer, target, work):
@@ -12000,8 +12156,9 @@ STEP_SECONDS = {
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
-    # T609: not yet measured on a runner; 4.7 s on an arm64 build machine.
+    # T609: not yet measured on a runner; 4.7 s and 1.7 s on an arm64 build machine.
     "connections": (7, 7),
+    "buffers_held": (3, 3),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
@@ -12113,7 +12270,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

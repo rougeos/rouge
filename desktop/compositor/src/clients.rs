@@ -17,13 +17,19 @@
 //!   whose connections are made by us (shell.rs) and not taken here.
 //! - **A process's share.** A process has at most `PER_PROCESS` connections;
 //!   one more is closed at once.
+//! - **What clients leave with us.** Each pool of shared memory and each
+//!   plane of a buffer from the graphics card is a descriptor of ours for as
+//!   long as the client keeps it. No number of them is refused in ordinary
+//!   use. Only when the reserve is reached, the process whose objects hold
+//!   the most is disconnected (`relieve`), if that is a lot (`A_LOT`).
 
 use std::{
     cell::Cell,
     collections::HashMap,
+    ffi::CString,
     io,
     os::{
-        fd::{AsFd, AsRawFd, FromRawFd, OwnedFd, RawFd},
+        fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
         unix::{net::UnixStream, process::CommandExt},
     },
     process::Command,
@@ -41,13 +47,19 @@ use smithay::reexports::{
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
-    wayland_server::ListeningSocket,
+    wayland_server::{
+        ListeningSocket, Resource,
+        backend::ObjectId, protocol::wl_buffer::WlBuffer,
+    },
 };
+use smithay::wayland::dmabuf::get_dmabuf;
 
 use crate::state::{ClientState, Comp};
 
-/// The soft limit asked for: systemd's own default for the hard one.
-const WANTED: libc::rlim_t = 524_288;
+/// The soft limit asked for. A hundred apps with a hundred each are a third
+/// of it, and it is half of the 65,530 mappings a process may have by the
+/// kernel's default: each pool is a mapping too.
+const WANTED: libc::rlim_t = 32_768;
 /// Descriptors no connection is taken from, or a quarter of a small limit.
 const RESERVE: libc::rlim_t = 256;
 /// A program has one connection, a few with a process for drawing; toolkits
@@ -55,6 +67,11 @@ const RESERVE: libc::rlim_t = 256;
 const PER_PROCESS: usize = 128;
 /// How long the socket is left alone when nothing can be taken from it.
 const PAUSE: Duration = Duration::from_secs(1);
+/// What a process's objects hold at the least for it to be disconnected when
+/// the reserve is reached; a sixteenth of what there is, if that is more.
+const A_LOT: usize = 1024;
+/// wl_display's error of that name, for a client that is disconnected.
+const NO_MEMORY: u32 = 2;
 /// Connections taken in one turn of the loop; the rest wait for the next.
 const A_TURN: usize = 32;
 
@@ -105,8 +122,9 @@ pub fn limit_in_child(cmd: &mut Command) {
 
 /// A process with connections here. Each of its `ClientState`s holds it, so
 /// its holders are its connections.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Peer {
+    pid: libc::pid_t,
     /// One of its connections was refused, and the log says so.
     told: AtomicBool,
 }
@@ -126,7 +144,7 @@ impl Peers {
     fn one_more(&mut self, pid: libc::pid_t) -> Option<Arc<Peer>> {
         self.by_pid.retain(|_, p| p.strong_count() > 0);
         let Some(peer) = self.by_pid.get(&pid).and_then(Weak::upgrade) else {
-            let peer = Arc::new(Peer::default());
+            let peer = Arc::new(Peer { pid, told: AtomicBool::new(false) });
             self.by_pid.insert(pid, Arc::downgrade(&peer));
             return Some(peer);
         };
@@ -173,7 +191,10 @@ fn take(socket: &ListeningSocket, state: &mut Comp) -> io::Result<()> {
     for _ in 0..A_TURN {
         // Asked before the accept, so that who cannot be taken stays in the
         // queue instead of being closed.
-        room(socket, state.peers.ceiling)?;
+        if let Err(e) = room(state.peers.ceiling) {
+            relieve(state);
+            return Err(e);
+        }
         let stream = match socket.accept() {
             Ok(Some(stream)) => stream,
             Ok(None) => return Ok(()),
@@ -196,11 +217,61 @@ fn take(socket: &ListeningSocket, state: &mut Comp) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether a request of this interface can leave us a descriptor.
+pub fn leaves_descriptors(interface: &str) -> bool {
+    matches!(interface, "wl_shm" | "zwp_linux_buffer_params_v1")
+}
+
+/// After such a request: with the reserve reached, room is made.
+pub fn after_request(state: &mut Comp) {
+    if room(state.peers.ceiling).is_err() {
+        relieve(state);
+    }
+}
+
+/// Disconnects the process whose objects hold the most descriptors, if they
+/// hold a lot. The shell's pieces are ours and are not counted.
+fn relieve(state: &mut Comp) {
+    let handle = state.dh.backend_handle();
+    let mut ids = Vec::new();
+    handle.with_all_clients(|id| ids.push(id));
+    let mut held: HashMap<libc::pid_t, (usize, Vec<ObjectId>)> = HashMap::new();
+    for id in ids {
+        let Ok(data) = handle.get_client_data(id.clone()) else { continue };
+        let Some(pid) = data.downcast_ref::<ClientState>().and_then(|d| d.peer.as_ref()).map(|p| p.pid) else { continue };
+        let (mut n, mut buffers, mut display) = (0, Vec::new(), None);
+        let _ = handle.with_all_objects_for(id, |o| match o.interface().name {
+            "wl_display" => display = Some(o),
+            "wl_shm_pool" => n += 1,
+            // It has from none to all four of its planes.
+            "zwp_linux_buffer_params_v1" => n += 4,
+            "wl_buffer" => buffers.push(o),
+            _ => {}
+        });
+        // A buffer from a pool keeps the pool's, whether the pool's own
+        // object is still there or not: one at the most.
+        let planes = |o| WlBuffer::from_id(&state.dh, o).ok().and_then(|b| get_dmabuf(&b).ok().map(|d| d.num_planes()));
+        n += buffers.into_iter().map(|o| planes(o).unwrap_or(1)).sum::<usize>();
+        let of = held.entry(pid).or_default();
+        of.0 += n;
+        of.1.extend(display);
+    }
+    let Some((pid, (n, displays))) = held.into_iter().max_by_key(|(_, (n, _))| *n) else { return };
+    if n < A_LOT.max(state.peers.ceiling as usize / 16) {
+        return;
+    }
+    tracing::warn!("process {pid}: its buffers hold up to {n} descriptors, with {} in use in all: disconnected", state.peers.ceiling);
+    let why = CString::new(format!("its buffers hold up to {n} descriptors")).unwrap_or_default();
+    for display in displays {
+        handle.post_error(display, NO_MEMORY, why.clone());
+    }
+}
+
 /// Whether a connection may take a descriptor. The kernel gives the lowest
 /// free number, so a number means that as many as that are in use.
-fn room(socket: &ListeningSocket, ceiling: RawFd) -> io::Result<()> {
-    // SAFETY: duplicating a descriptor we hold.
-    let fd = unsafe { libc::fcntl(socket.as_fd().as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
+fn room(ceiling: RawFd) -> io::Result<()> {
+    // SAFETY: makes a new descriptor, the cheapest there is.
+    let fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC) };
     if fd < 0 {
         return Err(io::Error::last_os_error());
     }
@@ -229,7 +300,7 @@ mod tests {
 
     #[test]
     fn the_limit_is_raised_and_never_lowered() {
-        assert_eq!(raised(1024, 524_288), 524_288);
+        assert_eq!(raised(1024, 524_288), WANTED);
         assert_eq!(raised(1024, 4096), 4096);
         assert_eq!(raised(1024, libc::RLIM_INFINITY), WANTED);
         assert_eq!(raised(1_000_000, 1_000_000), 1_000_000);
@@ -237,7 +308,7 @@ mod tests {
 
     #[test]
     fn the_reserve_is_a_quarter_of_a_small_limit() {
-        assert_eq!(ceiling(524_288), 524_032);
+        assert_eq!(ceiling(WANTED), 32_512);
         assert_eq!(ceiling(256), 192);
         assert_eq!(ceiling(libc::RLIM_INFINITY), RawFd::MAX);
     }
