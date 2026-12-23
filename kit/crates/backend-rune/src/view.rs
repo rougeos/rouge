@@ -158,6 +158,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let (mut st, forced_ring) = h.overrides().effective_style(&tree, id, &env);
     let inh2 = inh.with(&st);
     let ts = inh2.text_style();
+    // A box that clips its children and casts a shadow holds them in a box of their own (clip_box.rs).
+    let held = (n.kind == Kind::View).then(|| crate::clip_box::split(&mut st)).flatten();
     if n.kind == Kind::Input
         && !p.multiline
         && let Some(pad) = single_line_input_padding(&st, &ts)
@@ -748,8 +750,17 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
         }
+        let mut holder = held.map(|st| crate::clip_box::holder(&n.key, &st, flow, dark));
         for &c in &n.children {
-            e = child(h, e, c, &inh2, env, flow)
+            // What opens over the window is placed against the element, not against its holder.
+            let is_overlay = tree.nodes.get(&c).is_some_and(|n| n.props.overlay.is_some());
+            match holder.take_if(|_| !is_overlay) {
+                Some(inside) => holder = Some(child(h, inside, c, &inh2, env, flow)),
+                None => e = child(h, e, c, &inh2, env, flow),
+            }
+        }
+        if let Some(holder) = holder {
+            e = e.child(holder)
         }
         if group {
             crate::group_press::leave();

@@ -18,6 +18,7 @@ mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
 mod busy;
+mod clip_box;
 mod closing;
 #[cfg(target_os = "linux")]
 mod command_token;
