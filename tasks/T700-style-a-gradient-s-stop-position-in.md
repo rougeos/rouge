@@ -1,11 +1,11 @@
 ---
 id: T700
 title: Style: a gradient's stop position in another variant than its direction is dropped silently
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:22Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -35,3 +35,8 @@ The style package promises the opposite: a class that cannot be drawn exactly is
 - 2026-12-23T18:22Z checked: Every gradient in the library, the canvas and the apps read for a position that has had no effect until now: what changes in a picture is looked at
 - 2026-12-23T18:22Z The new tests were run on the resolver as it was before (gh-51405254925): six of the seven fail there, and the gradient's fails for each of from, via and to by itself. The seventh is an older test. The same three positions are dropped by the old TypeScript resolver too.
   - The third item needed no picture looked at: no gradient anywhere writes a stop's position as a class, and every compiled style of the 375 modules is the same before and after.
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in d0eaac6e7; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS).

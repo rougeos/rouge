@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:09Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 
 - [x] A design accepted by the kit and OS coordinators, read by both outside readers
 - [ ] The artwork of a sandboxed player and of a web address shown in the bar, the gradient when there is none; the turn from one song to the next judged by the owner in the canvas
-- [ ] Checks: each kind of address, links and pipes, slow and endless answers, redirects to this machine, a header that lies about its size, no sandbox, no player's network
+- [x] Checks: each kind of address, links and pipes, slow and endless answers, redirects to this machine, a header that lies about its size, no sandbox, no player's network
 - [ ] Tried with a real player on the image; landed
 
 ## Log
@@ -155,3 +155,5 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-23T18:09Z The new limit is checked (dc3be299c, arm64): all unit tests, 130 artwork checks and 93 player checks pass, and four ways of breaking the rule are each seen.
   - In the program itself, after a long fast skip the last song's picture came 2.8 seconds after the last change, and another player's in 34 milliseconds.
   - Not run on x86_64. It waits for the coordinator, after T825 and this task's folders.
+- 2026-12-23T19:34Z checked: Checks: each kind of address, links and pipes, slow and endless answers, redirects to this machine, a header that lies about its size, no sandbox, no player's network
+- 2026-12-23T19:34Z The framework's half is on main in a50d51bb6. Left: the program's unit in the image (T882), a try with a real player there, and the owner's word on the turn from one song to the next (T555).

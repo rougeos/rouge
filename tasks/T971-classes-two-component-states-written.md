@@ -1,11 +1,11 @@
 ---
 id: T971
 title: Classes: two component states written together are never drawn
-status: queued
+status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:42Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -20,3 +20,7 @@ Found by T679's work on classes that do nothing: an author writes the class, the
 - [ ] The classes of the library and of our apps that are written this way today are found, and each is right on the screen
 - [ ] A check holds it, seen to fail without the change
 - [ ] The rule is in packages/style/README.md, and changes.md tells the apps' authors
+
+## Log
+
+- 2026-12-23T19:34Z started

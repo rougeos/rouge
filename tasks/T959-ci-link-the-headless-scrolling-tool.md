@@ -1,11 +1,11 @@
 ---
 id: T959
 title: CI: link the headless scrolling tool without the optimizer, if no number moves
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:33Z
+updated: 2026-12-23T19:34Z
 parent: T542
 ---
 
@@ -40,3 +40,8 @@ No change of the workflow file.
 - 2026-12-23T19:33Z x86_64 of the same run (51407557066): conformance passed with the new link, 259 passes, no failure, one known.
   - One line was not judged there, canvas.switch, a timing of the canvas: the runner was 2.08 times slower than its reference. It passed on arm64 and does not use the scrolling tool.
   - Nothing is left here for me: it is done once tree C is on main.
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in f81cce581: the build job is 71 s shorter, and all 289 recorded glides are the same byte for byte; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:32Z
+updated: 2026-12-23T19:33Z
 ---
 
 ## Goal
@@ -25,3 +25,10 @@ Read in the code on 2026-12-23 (T984), not yet tried: on Linux the renderer can 
 ## Log
 
 - 2026-12-23T19:32Z started
+- 2026-12-23T19:33Z Whether other systems tell the number of characters, read in public sources before anything is built: yes, one mask character for each character typed, and never the letters.
+  - GTK: an entry with hidden text once gave a reader an empty string; that was reported as a fault and changed to give the masked text (bugzilla.gnome.org 681591, fixed).
+  - Safari on macOS: the value of a password field is its mask characters, and a maintainer refused an empty string in its place, asking for a mask as long as the input (bugs.webkit.org 248717).
+  - Chromium: "if the user types hunter2 we expose *******" on the systems other than macOS (codereview.chromium.org 2934993002).
+  - The German federal accessibility handbook asks for it: the value is not told while it is masked, and a string of black dots, as long as the input, is told in its place (its requirement 615).
+  - Not found in Apple's or Microsoft's own documentation: only that a field says it is protected.
+  - What it gives away is the length, which the dots on the screen show already.

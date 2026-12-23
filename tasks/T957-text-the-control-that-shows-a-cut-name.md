@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:37Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -46,3 +46,5 @@ Found in the dock's folder panel (T780): the panel was 426 by 100 points in plac
   - Branch kit/t957-cut-tooltip-layout, on kit/joint-k2.
 - 2026-12-23T18:37Z checked: In a parent that takes its height or its width from its content, a text with the control around it lays out as the same text without it; a check compares the two
 - 2026-12-23T18:37Z checked: Table's and List's cut names look as before
+- 2026-12-23T19:34Z The change and its check are in the base of the next joint tree (kit/base-d).
+  - No work is left on my side. What remains is that tree's full run, where I read the lines of cut-text-layout, truncate-middle and table-in-view, and its landing by the coordinator.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:31Z
+updated: 2026-12-23T19:34Z
 parent: T943
 ---
 
@@ -46,3 +46,5 @@ Agree with Apps which layer can resolve a small set of displayed links asynchron
   - Time for an answer, all in the system's memory: 1 link 0.16 ms, 24 links 0.98 ms, 256 links 9.74 ms (medians of 101).
   - The Apps coordinator's joint trial with Files passed its 61 checks on arm64 at 11e5824d8.
   - A short job on arm64 runs the file checks and that fault on the new head: gh-51419590315.
+- 2026-12-23T19:34Z Handed to the kit coordinator at e3786ad42. The arm64 job gh-51419590315 is green: 102 file checks on the overlay and on ext4, 20 repeats, and the fault that had slipped through is caught.
+  - Not run yet: btrfs, and a mount that really hangs. Both need fs-volumes.sh on a kit run's runner, and its new part has never run. Asked whether I start that run or tree E's does.
