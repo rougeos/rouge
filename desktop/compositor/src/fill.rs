@@ -36,7 +36,7 @@ use smithay::{
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size},
 };
 
-use crate::blur::{MaterialDraw, PxPart, clip, cpu, cut_to, disjoint, edges, guard_of, inside, shift};
+use crate::blur::{MaterialDraw, PxPart, clip, cpu, cut_to, disjoint, edges, guard_of, inside};
 use crate::render::{OutElem, OutElems, RoundDraw};
 use crate::state::Comp;
 

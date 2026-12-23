@@ -641,6 +641,22 @@ shares no build with the renderer.
     is tried again after 10 s, the wait doubling at each failure up to 5 minutes (schedule.rs,
     `Health`). The check's `set_material` `fail` makes every blur fail, and its `retry_ms`
     shortens the first wait.
+- **The material's fill** (task T816; `set_fill`, version 2 of the same protocol; `src/fill.rs`).
+  A client may leave the color over its material to the compositor: it tells the color and its
+  opacity, and paints nothing there. The compositor draws it over the blur and under the surface,
+  cut as the material is.
+  - It is tinted by the wallpaper's color: 30% of the way in hue and chroma, in Oklab, the fill's
+    own lightness and opacity kept. So windows follow the wallpaper, and no client is told its
+    color. A client's own picture of its surface does not have the fill in it.
+  - It is drawn in every frame its surface is, whatever the blur does: off, failing, past its caps,
+    or none (fullscreen, where the fill is over black). The client painted nothing there, so a
+    fill left out would be a hole. It is kept with the surface's state: a client that is slow or
+    stopped keeps its fill, in the new tint too.
+  - A new tint is in the next frame, on every window, with no fade.
+  - On OpenGL ES the corners are cut by the blur's program. On pixman they are small pictures,
+    made when the color or the shape changes. If they cannot be made, the corners are square.
+  - `{"cmd":"set_tint","color":"#ba6047"}` on the control socket gives the color, `null` none.
+    Nothing else gives one until the compositor draws the wallpaper itself (T810).
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -1288,6 +1304,21 @@ What a client can and cannot do today:
   - Frozen is only for a move by the compositor's own grab: a client that moves its own
     rectangles is blurred again, within the same caps. A frozen drag held still asks for no
     frame, and its end asks for one.
+- **The material's fill** (T816, `set_fill`; for the two outside readers). Any client can ask for
+  one, and nothing comes back to it: no event says that a fill is tinted, by what, or that the
+  tint changed.
+  - What it can learn is timing. A new tint draws a frame, and a client that waits for a frame
+    callback is told of a frame, as for anything else that is drawn. It may guess that something
+    changed on the screen, not what.
+  - The color is one 32-bit number, every value of which is a color: there is nothing to refuse.
+    The only error is the material's own, a request after the surface is gone.
+  - A fill is drawn only inside its own surface, in the parts the client marked, and within its
+    window's outline.
+  - What it costs: one plain rectangle or a few, on both painters. On pixman the corners' pictures
+    are made on the CPU again when the client changes its color or shape. One fill's work is
+    bounded (`WORK_EACH`) and so is a frame's (`WORK_FRAME`). Past the frame's bound the others'
+    corners are square until the next frame. A fill past its own bound keeps square corners, which
+    takes many large round parts. No bound leaves a fill out.
   - One output: the cache, the blur's health and what the clients are told belong to the one
     output this compositor draws (its first stage). A second output needs a rule for who owns
     all three.
@@ -1628,6 +1659,16 @@ thin full-width materials blurred every frame are printed (reads). Admission, th
 the blur's health are unit cases (`cargo test`, `schedule.rs`), with the rectangle helpers at
 i32's ends, the try's prepass, the unfit pictures dropped first and a picture of another region
 stale (`blur.rs`).
+
+Then the material's fill (task T816, `fills`), on three compositors (scale 1, 2 and 1.5), over the
+same kind of background. The client paints nothing and tells a color; light and dark, with no tint
+and with two, the picture is the tone the design's own code gives, over the blur, within 3. A fill
+is the same picture as a client painting that color itself, within 2 of 255, and within 24 in the
+corners (printed, not judged, on pixman). No hole: the blur off, every blur failing, 34 windows
+where 32 blurs are admitted, maximized, fullscreen, a popup, a layer surface. A stopped client's
+window takes a new tint. The fill is pending until the commit, and can be taken back; at rest, no
+frame. Sixteen round parts with a new color at each frame, then 20,000 colors, leave the compositor
+answering (its times printed). A killed client leaves no fill.
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the
