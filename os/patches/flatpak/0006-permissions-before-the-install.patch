@@ -11,7 +11,9 @@ install. So:
   read is an error, never an empty answer;
 - `--show-refused`, on both, prints in the same form what the app asks
   for and does not get. An entry given in part is there as it was asked.
-  The environment and persistent folders are not permissions;
+  The environment and persistent folders are not permissions. Names that
+  the app owns with no entry (its id, its player's name and what is under
+  them) are not refused, unless 0003 takes that right from its id;
 - flatpak_get_permissions_here() gives both to a user of the library, from
   metadata it already has. Local files are read, nothing else.
 
@@ -188,10 +190,10 @@ index a56f1a3..d92c61e 100644
                      const char *text,
                      ...) G_GNUC_PRINTF (2, 3);
 diff --git a/common/flatpak-context-private.h b/common/flatpak-context-private.h
-index 103c5d3..b6b5a67 100644
+index 103c5d3..a89faf7 100644
 --- a/common/flatpak-context-private.h
 +++ b/common/flatpak-context-private.h
-@@ -171,8 +171,15 @@ void           flatpak_context_reset_permissions (FlatpakContext *context);
+@@ -171,8 +171,16 @@ void           flatpak_context_reset_permissions (FlatpakContext *context);
  void           flatpak_context_reset_non_permissions (FlatpakContext *context);
  void           flatpak_context_make_sandboxed (FlatpakContext *context);
  
@@ -205,15 +207,16 @@ index 103c5d3..b6b5a67 100644
 +                                                 FlatpakContext **refused_out,
 +                                                 GError         **error);
 +void           flatpak_context_subtract (FlatpakContext *asked,
-+                                         FlatpakContext *got);
++                                         FlatpakContext *got,
++                                         const char     *app_id);
  
  FlatpakExports *flatpak_context_get_exports (FlatpakContext *context,
                                               const char     *app_id);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 62681c9..da86767 100644
+index 62681c9..02575f0 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
-@@ -3483,6 +3483,85 @@ flatpak_context_adds_permissions (FlatpakContext *old,
+@@ -3483,6 +3483,113 @@ flatpak_context_adds_permissions (FlatpakContext *old,
    return FALSE;
  }
  
@@ -254,10 +257,28 @@ index 62681c9..da86767 100644
 +      g_hash_table_iter_remove (&iter);
 +}
 +
++/* Whether NAME is PARENT, or under it: PARENT.*, PARENT.and.more. */
++static gboolean
++name_is_under (const char *name, const char *parent)
++{
++  gsize l = strlen (parent);
++
++  return strncmp (name, parent, l) == 0 && (name[l] == '\0' || name[l] == '.');
++}
++
++/* Whether CONTEXT lets the app own its id, its player's name and the names
++ * under both, which no entry of a policy says (Rouge). */
++static gboolean
++flatpak_context_owns_its_names (FlatpakContext *context)
++{
++  return !context->ceiling_applied || context->ceiling_implicit_own;
++}
++
 +/* Leaves in asked what is not in got. What is given in part stays as it was
-+ * asked. Environment and persistent folders are no permissions: they go. */
++ * asked. Environment and persistent folders are no permissions: they go. So
++ * do the names that APP_ID owns with no entry in got. */
 +void
-+flatpak_context_subtract (FlatpakContext *asked, FlatpakContext *got)
++flatpak_context_subtract (FlatpakContext *asked, FlatpakContext *got, const char *app_id)
 +{
 +  GHashTableIter iter;
 +  gpointer key, value;
@@ -271,6 +292,16 @@ index 62681c9..da86767 100644
 +  subtract_levels (asked->session_bus_policy, got->session_bus_policy);
 +  subtract_levels (asked->system_bus_policy, got->system_bus_policy);
 +  subtract_levels (asked->a11y_bus_policy, got->a11y_bus_policy);
++
++  if (app_id != NULL && flatpak_context_owns_its_names (got))
++    {
++      g_autofree char *player = g_strconcat ("org.mpris.MediaPlayer2.", app_id, NULL);
++
++      g_hash_table_iter_init (&iter, asked->session_bus_policy);
++      while (g_hash_table_iter_next (&iter, &key, NULL))
++        if (name_is_under (key, app_id) || name_is_under (key, player))
++          g_hash_table_iter_remove (&iter);
++    }
 +
 +  g_hash_table_iter_init (&iter, asked->generic_policy);
 +  while (g_hash_table_iter_next (&iter, &key, &value))
@@ -299,6 +330,15 @@ index 62681c9..da86767 100644
  char *
  flatpak_context_devices_to_usb_list (GHashTable *devices,
                                       gboolean    hidden)
+@@ -3610,7 +3717,7 @@ flatpak_context_add_bus_filters (FlatpakContext *context,
+   switch (bus)
+     {
+     case FLATPAK_SESSION_BUS:
+-      if (app_id && (!context->ceiling_applied || context->ceiling_implicit_own))
++      if (app_id && flatpak_context_owns_its_names (context))
+         {
+           if (!sandboxed)
+             {
 diff --git a/common/flatpak-dir-private.h b/common/flatpak-dir-private.h
 index daff203..9c24a0a 100644
 --- a/common/flatpak-dir-private.h
@@ -427,7 +467,7 @@ index 74a70a6..82d1490 100644
  
  FLATPAK_EXTERN GPtrArray *flatpak_get_system_installations (GCancellable *cancellable,
 diff --git a/common/flatpak-run.c b/common/flatpak-run.c
-index ea1b0c2..1dc3fb7 100644
+index ea1b0c2..2ea52f9 100644
 --- a/common/flatpak-run.c
 +++ b/common/flatpak-run.c
 @@ -2963,37 +2963,63 @@ add_rest_args (FlatpakBwrap   *bwrap,
@@ -480,7 +520,7 @@ index ea1b0c2..1dc3fb7 100644
 +      refused = flatpak_app_compute_permissions (metakey, NULL, error);
 +      if (refused == NULL)
 +        return NULL;
-+      flatpak_context_subtract (refused, context);
++      flatpak_context_subtract (refused, context, app_id);
 +      *refused_out = g_steal_pointer (&refused);
 +    }
 +

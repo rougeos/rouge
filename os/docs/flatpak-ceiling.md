@@ -154,10 +154,10 @@ How each is applied:
   `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`,
   every name the ceiling lists as `see`, `talk`, `portal` or
   `portal-service`, and (patch 0007) every name with a service file in
-  the image's `/usr/share/dbus-1/services`. Such an app does not own its
-  id unless an `own` line of the ceiling or of its grant file covers it;
-  it keeps its own MPRIS name. None of the 4,224 apps of Flathub's
-  metadata read for the audit has such an id.
+  the image's `/usr/share/dbus-1/services`. Such an app owns neither its
+  id nor `org.mpris.MediaPlayer2.<id>` unless an `own` line of the
+  ceiling or of its grant file covers it. None of the 4,224 apps of
+  Flathub's metadata read for the audit has such an id.
 - The D-Bus service files an app exports (patch 0007): only those for a
   name that the app may own here, by the ceiling, its grant file and the
   rule above. This is settled when a build of the app is put in place: a
@@ -284,6 +284,11 @@ downloaded and nothing is written but Flatpak's own cache.
   devices and gets `dri` has `devices=all;` there, and a folder asked for
   writing and given read-only is listed. Environment variables and
   persistent folders are no permissions and are not listed.
+- **The app's own names** are in neither list. An app owns its id, its
+  player's name and the names under them without an entry, and many
+  declare them all the same (Firefox its `org.mozilla.firefox.*`). Only
+  an app whose id is another program's name (above) does not own them:
+  there, what it declares of them is refused.
 - **For an app with no grant**, the answer is what it gets before the
   person has answered anything. It is not the list of what they will be
   asked, nor of what they may give then.
@@ -292,6 +297,10 @@ downloaded and nothing is written but Flatpak's own cache.
   command fails with the reason and prints nothing on standard output. A
   ceiling that cannot be read gives nothing, as at a start, with the line
   above on standard error.
+- **A caller names the installation**, with `--user` or `--system`. When
+  two installations have a source of that name and neither is named, the
+  command asks which: the question goes to standard output, and with
+  nobody to answer it fails.
 - **An installed app** is answered for the source's newest commit: what its
   update would get. Flatpak does not know the image's own apps.
 

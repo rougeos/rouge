@@ -183,17 +183,19 @@ ceil None ''
 # One of every kind of permission, for what an app would get before it is
 # installed (F13), with an environment variable and a persistent folder,
 # which are none.
-ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/user:create;xdg-run/pipewire-0;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
+ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/user:create;xdg-run/pipewire-0;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.rouge.Test.Ceil.Every=own\norg.rouge.Test.Ceil.Every-other=own\norg.rouge.Test.Ceil.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
 # The examples of os/tests/flatpak-would-get (F13): all it asks for is
-# given, part of it, and none of it.
-ceil GetsAll '[Context]\nshared=network;\nsockets=wayland;pulseaudio;\ndevices=dri;\n'
+# given (and the app's own names, which it owns without asking), part of
+# it, and none of it.
+ceil GetsAll '[Context]\nshared=network;\nsockets=wayland;pulseaudio;\ndevices=dri;\n\n[Session Bus Policy]\norg.rouge.Test.Ceil.GetsAll.*=own\norg.mpris.MediaPlayer2.org.rouge.Test.Ceil.GetsAll=own\n'
 ceil GetsPart '[Context]\nshared=network;\nsockets=wayland;\ndevices=all;\n'
 ceil GetsNone '[Context]\nsockets=session-bus;\nfilesystems=host;\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
 ceil Cond '[Context]\ndevices=if:all:has-wayland;if:dri:has-input-device;\n'
-# An app whose id falls under the portals' names (it must not own it).
+# An app whose id falls under the portals' names (it must not own it,
+# though it says that it does).
 d="$dir/ceil-portalid"
 mkdir -p "$d/files" "$d/export"
-printf '[Application]\nname=org.freedesktop.portal.CeilOwn\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n' \
+printf '[Application]\nname=org.freedesktop.portal.CeilOwn\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n[Session Bus Policy]\norg.freedesktop.portal.CeilOwn.*=own\n' \
   "$arch" "$arch" > "$d/metadata"
 flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
 rm -rf "$d"
