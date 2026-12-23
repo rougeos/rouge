@@ -79,6 +79,10 @@ export interface MessagesProps {
   /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
   readonly menuBar?: ReactNode;
   readonly testID?: string;
+  /** The drawn controls' presses (WindowFrame), for a desktop that holds the window. */
+  readonly onClose?: () => void;
+  readonly onMinimize?: () => void;
+  readonly onZoom?: () => void;
 }
 
 //
@@ -325,7 +329,7 @@ const HeaderTitle = tiwi.text`
 export const Messages: FC<MessagesProps> = props => {
   const {
     start = LONG, width = 980, height = 640, isActive = true, isAppWindow, initialSearch = "", initialDraft = "", replyAfterMs = 1500, layout = "unified",
-    controls, menuBar, testID = "messages",
+    controls, menuBar, testID = "messages", onClose, onMinimize, onZoom,
   } = props;
   const isFrosted = useContext(Frost);
   const db = useFakeDb();
@@ -429,7 +433,7 @@ export const Messages: FC<MessagesProps> = props => {
   const wrap = (content: ReactNode) => (isUnified && !menuBar ? <Column role="none" style={{ mt: -bar.height }}>{content}</Column> : content);
 
   return (
-    <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID}>
+    <WindowFrame title={person || strings.appName} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} controls={controls} menuBar={menuBar} testID={testID} onClose={onClose} onMinimize={onMinimize} onZoom={onZoom}>
       <Body role="none">
         <SidePane role="none" $layout={layout}>
           {hasCompose ? (

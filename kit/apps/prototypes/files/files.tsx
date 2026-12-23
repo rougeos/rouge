@@ -165,6 +165,10 @@ export interface FilesProps {
    *  default the window makes its own. */
   readonly registry?: CommandRegistry;
   readonly testID?: string;
+  /** The drawn controls' presses (WindowFrame), for a desktop that holds the window. */
+  readonly onClose?: () => void;
+  readonly onMinimize?: () => void;
+  readonly onZoom?: () => void;
 }
 
 interface FilesCommandsProps {
@@ -335,7 +339,7 @@ const Navigation: FC<NavigationProps> = props => {
 export const Files: FC<FilesProps> = props => {
   const {
     start = PLACES.documents, bars = "none", width = 980, height = 600, isActive = true, isAppWindow, initialSelection, initialSearch = "", layout = "unified",
-    chromePreview, controls, menuBar, registry, testID = "files",
+    chromePreview, controls, menuBar, registry, testID = "files", onClose, onMinimize, onZoom,
   } = props;
   const ownRegistry = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
   const db = useFakeDb();
@@ -474,7 +478,7 @@ export const Files: FC<FilesProps> = props => {
         onEnclosingFolder={enclosing}
         onPlace={(p) => go(SIDEBAR_PLACES[p])}
       />
-      <WindowFrame title={title} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
+      <WindowFrame title={title} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID} onClose={onClose} onMinimize={onMinimize} onZoom={onZoom}>
         <Body role="none">
           <SidePane role="none" $layout={layout}>
             <CommandScope name="sidebar" isFocusScope className="grow">

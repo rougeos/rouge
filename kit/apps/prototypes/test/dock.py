@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""A trial drive of the dock's prototype (T780), for the design round: it does with the pointer what a
+person would, prints what was drawn on the way, and leaves a picture of each step. Not a check of the
+suite: the checks are written once the look is settled (docs/design-rounds.md).
+
+Linux, in the headless session, after building test/app/dock.tsx:
+
+    python3 apps/prototypes/test/dock.py PICTURES_FOLDER"""
+import os, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
+from kitapp import App, centre, pointer, screenshot  # noqa: E402
+from behaviour import check, click, failures, key, node, wait_for, walk  # noqa: E402
+
+OUT = sys.argv[1]
+MESSAGES = "desktop-messages-1"
+FILES = "desktop-files-1"
+PICTURE = "dock-window-messages-1"
+
+
+def ids(a):
+    return [str(n.get("id")) for n in walk(a.tree()) if n.get("id")]
+
+
+def shot(a, name):
+    screenshot(a, os.path.join(OUT, f"{name}.png"))
+
+
+def recorded(a, do, watched, settle=0.9):
+    """`do()`, with every frame drawn meanwhile: each watched element's rect and opacity, by ms."""
+    a.inspect.call("lists", record=True)
+    a.inspect.present()
+    do()
+    time.sleep(settle)
+    a.inspect.idle(5)
+    a.inspect.present()
+    run = a.inspect.call("lists", record=False) or {}
+    frames = [(f["at"], f.get("nodes") or {}) for f in run.get("drawn") or []]
+    out = {w: [(round(at - frames[0][0]), [round(v, 1) for v in n[w]["rect"]], round(n[w].get("opacity", 1), 2))
+               for at, n in frames if w in n and n[w].get("rect")] for w in watched}
+    for w, rows in out.items():
+        moving = [r for i, r in enumerate(rows) if i == 0 or r[1:] != rows[i - 1][1:]]
+        print(f"  {w}: {len(frames)} frames, {len(moving)} different")
+        for r in moving[:3] + ([("...",)] if len(moving) > 9 else []) + moving[3:][-6:]:
+            print("   ", *r)
+    return out
+
+
+def away(a):
+    x, y = centre(a, "dock-choose-size")
+    pointer("move", int(x), int(y))
+
+
+def is_front(a, window):
+    """The window in front has no cover over it."""
+    return f"{window}-cover" not in ids(a)
+
+
+def main():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "dock.mjs"), size="1488x1012", env={"KIT_WATCH_DRAWN": "1"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        time.sleep(1.5)
+        shot(a, "01-start")
+
+        print("minimize: the window goes to its picture in the dock")
+        recorded(a, lambda: a.action(f"{MESSAGES}-minimize"), [MESSAGES, "dock", "dock-files"])
+        check("dock.minimized", PICTURE in ids(a) and is_front(a, FILES), [i for i in ids(a) if "messages-1" in i][:4])
+        shot(a, "02-minimized")
+
+        print("a press on the picture brings it back")
+        recorded(a, lambda: click(a, PICTURE), [MESSAGES, "dock"])
+        shot(a, "03-back")
+
+        print("the name shows with the pointer on an icon, at once")
+        x, y = centre(a, "dock-mail")
+        pointer("move", int(x), int(y))
+        check("dock.name", wait_for(lambda: "dock-mail-name" in ids(a)), [i for i in ids(a) if i.endswith("-name")])
+        shot(a, "04-name")
+
+        click(a, "dock-files")
+        check("dock.press-front", wait_for(lambda: is_front(a, FILES)), is_front(a, MESSAGES))
+        click(a, "dock-files")
+        check("dock.second-press-nothing", is_front(a, FILES), is_front(a, MESSAGES))
+
+        click(a, "dock-notes")
+        time.sleep(0.2)
+        shot(a, "05-notes-starting")
+        check("dock.starts", wait_for(lambda: any(i.startswith("desktop-notes") for i in ids(a))), "window")
+        shot(a, "06-notes-open")
+
+        click(a, "dock-photos")
+        time.sleep(3.4)
+        shot(a, "07-photos-late")
+        check("dock.late", "taking long" in str(node(a, "dock-photos").get("label")), node(a, "dock-photos").get("label"))
+
+        x, y = centre(a, "dock-photos")
+        pointer("move", int(x), int(y))
+        pointer("rclick")
+        time.sleep(0.4)
+        shot(a, "08-photos-menu")
+        check("dock.menu", any("menu" in i for i in ids(a)), [i for i in ids(a) if "photos" in i])
+        key("Escape")
+
+        click(a, "dock-folder-downloads")
+        check("dock.folder", wait_for(lambda: "dock-panel-downloads" in ids(a)), node(a, "dock-panel-downloads").get("bounds"))
+        shot(a, "09-downloads")
+        key("Escape")
+        check("dock.folder-closed", wait_for(lambda: "dock-panel-downloads" not in ids(a)), "closed")
+
+        print("hides: the dock goes under the edge")
+        hides = next(i for i in ids(a) if i.startswith("dock-choose-presence") and i.endswith("hides"))
+        away(a)
+        recorded(a, lambda: click(a, hides), ["dock"])
+        shot(a, "10-hidden")
+        edge = node(a, "dock-edge")
+        print("  edge", edge.get("bounds"))
+        x, y = centre(a, "dock-edge")
+        print("the pointer at the edge calls it")
+        recorded(a, lambda: pointer("move", int(x), int(y)), ["dock"])
+        shot(a, "11-called")
+        x, y = centre(a, "dock-calendar")
+        pointer("move", int(x), int(y))
+        time.sleep(0.8)
+        check("dock.stays-under-pointer", "dock-calendar-name" in ids(a), node(a, "dock").get("bounds"))
+        print("the pointer leaves")
+        recorded(a, lambda: away(a), ["dock"], settle=1.2)
+        shot(a, "12-left")
+    finally:
+        a.stop()
+    print(f"{len(failures)} not as meant: {failures}")
+    return len(failures)
+
+
+sys.exit(main())

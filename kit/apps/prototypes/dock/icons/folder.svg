@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- A stand-in for a folder in the dock (T780): the look of folders is not drawn yet. -->
+  <defs>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4E97E8"/><stop offset="1" stop-color="#2F6FCB"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8CC4FA"/><stop offset="1" stop-color="#4F98EC"/></linearGradient>
+  </defs>
+  <path d="M112 270C112 220 142 190 192 190H384C416 190 436 200 456 224L494 268H832C882 268 912 298 912 348V740C912 790 882 820 832 820H192C142 820 112 790 112 740Z" fill="url(#back)"/>
+  <path d="M112 426C112 376 142 346 192 346H832C882 346 912 376 912 426V760C912 810 882 840 832 840H192C142 840 112 810 112 760Z" fill="url(#front)"/>
+  <path d="M192 346H832C882 346 912 376 912 426V436C912 386 882 358 832 358H192C142 358 112 386 112 436V426C112 376 142 346 192 346Z" fill="#FFFFFF" fill-opacity="0.45"/>
+</svg>
