@@ -7,6 +7,10 @@ We make no requests to Rune's maintainers for now (D67).
 
 This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and the caret centered at a line's start too (`caret-into-padding.patch`, T821, on `pin-2026-12-23c`; built with kit and checked by `caret-place.*`, which fails at every line's start without it).
 
+Also proposed: `press-under-the-text.patch` (T901, on `pin-2026-12-23d`). A press under the last
+line of a multi-line field goes to the end of the text, not to the pointer's place in the last
+line. It changes one function (`selection/click.rs`, `hit`) and is checked by `text-foot.*`.
+
 ## Building with a proposed patch
 
 A proposed patch is checked before it is carried: kit is built against the fork at its pin with
