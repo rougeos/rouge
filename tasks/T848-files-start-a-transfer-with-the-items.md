@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:33Z
-blocked: Waiting on review and Linux availability. The native copy and move cases remain unverified on both architectures.
+updated: 2026-12-23T15:09Z
+blocked: Joint Kit run 51361676102 at a870cf48c includes b2ad3c10f. Check by 16:04 UTC. Native delivery also needs the corrected T800 and T846 results.
 parent: T814
 ---
 
@@ -40,3 +40,8 @@ Keep this work independent of the transfer windows, explicit Quit and cross-volu
 - 2026-12-23T14:23Z Published signed b2ad3c10f for Kit’s next shared two-architecture check, including the added no-watch case. No separate run.
 - 2026-12-23T14:28Z Kit accepted the branch for a joint run on both Linux targets after 1223z. T800 and T834 have their own run in progress.
 - 2026-12-23T14:33Z Kit reports the selected item passed on ext4, btrfs and macOS. T834 corrected the removed destination error on ext4 in 33db2df96. Its run is 51356930423. No change to the Files interface.
+- 2026-12-23T14:57Z Kit T834 reports all 86 filesystem checks passed on btrfs and ext4 on arm64 in run 51356930423 at 33db2df96. The x86_64 result is still needed before integration.
+- 2026-12-23T15:03Z Independently reviewing a870cf48c against origin/main and T800. Tracing selection through retry, cancellation, progress and completion using source and existing evidence only.
+- 2026-12-23T15:05Z Reviewed b2ad3c10f in a870cf48c. Both native examples enter through the displayed byte-name selection. Controlled cases cover a delayed selection change, stale listing and switched parents. The caller still has to cancel preparation on selection change. No live command is wired here.
+  - The earlier controlled 20,000-row timing and Kit’s own filesystem checks do not establish the combined Files results on both Linux architectures. No new run in this review.
+- 2026-12-23T15:09Z blocked: Joint Kit run 51361676102 at a870cf48c includes b2ad3c10f. Check by 16:04 UTC. Native delivery also needs the corrected T800 and T846 results.
