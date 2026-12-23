@@ -763,6 +763,7 @@ impl Comp {
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
         self.space.raise_element(window, true);
         let surface = window.toplevel().unwrap().wl_surface().clone();
+        self.activation.settled(&surface);
         if self.exclusive_layer().is_some() {
             self.focus_return = Some(surface);
             self.schedule_redraw();
@@ -1215,11 +1216,13 @@ impl Comp {
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        // A modifier alone is no press of the person's for a token (activation.rs).
-        let mut modifier = false;
+        // For a token (activation.rs): whether the key is a modifier, which
+        // alone is no press of the person's. None for a key the seat absorbs
+        // (one already held, on another keyboard say): no client is sent it.
+        let mut modifier = None;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
             let code = keysym.raw_code();
-            modifier = keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key());
+            modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
             if !pressed {
                 // A release goes where its press went (`KeyFate`).
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
@@ -1271,8 +1274,8 @@ impl Comp {
         // the focused client or to none (a VT switch); a system key is none
         // (the volume says nothing of where the person is). A modifier or a
         // release names the press before it.
-        let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none()).map(|c| c.id());
-        if pressed && !modifier && kept != Some(0) {
+        let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
+        if pressed && modifier == Some(false) && kept != Some(0) {
             self.activation.presses.pressed(std::time::Instant::now());
             if let Some(c) = to {
                 self.activation.presses.sent(c, serial.into());
@@ -1505,13 +1508,19 @@ impl Comp {
         if pressed {
             self.note_input(serial, target.as_ref());
         }
-        match target.as_ref().and_then(|t| t.client()).map(|c| c.id()) {
-            Some(c) if pressed => self.activation.presses.sent(c, serial.into()),
-            Some(c) => self.activation.presses.followed(&c, serial.into()),
-            None => {}
-        }
         pointer.button(self, &smithay::input::pointer::ButtonEvent { button, state, serial, time });
         pointer.frame(self);
+        // Whom a press went to is read after it, as every grab sends it to
+        // the focus it has or leaves: none during a move, a resize or a drag,
+        // another client's when it ended a menu's grab. A release went to the
+        // focus before it, which it may have ended.
+        if pressed {
+            if let Some(c) = pointer.current_focus().and_then(|t| t.client()) {
+                self.activation.presses.sent(c.id(), serial.into());
+            }
+        } else if let Some(c) = target.as_ref().and_then(|t| t.client()) {
+            self.activation.presses.followed(&c.id(), serial.into());
+        }
         if let Some(s) = hit.as_ref()
             && target.as_ref() == Some(s)
         {
@@ -2351,6 +2360,8 @@ impl XdgShellHandler for Comp {
         crate::shape::forget(surface.wl_surface());
         crate::mode::owed_forget(surface.wl_surface());
         grabs::resize_forget(surface.wl_surface());
+        // A good token was for this window, not for the next on its surface.
+        self.activation.settled(surface.wl_surface());
         // Found before it leaves `unmapped`: a window unmapped when it goes
         // may hold the keyboard too (T441).
         let window = self.window_for_surface(surface.wl_surface());

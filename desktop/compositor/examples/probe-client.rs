@@ -1510,6 +1510,10 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("serial {}", cx.state.input_serial)
             }
+            ["serial", "release"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("serial {}", cx.state.release_serial)
+            }
             ["pointer"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let (x, y) = cx.state.pointer_at;

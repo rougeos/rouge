@@ -10611,6 +10611,10 @@ def activation(renderer, target, work):
     def byid(i):
         return next((w for w in stack() if w["id"] == i), {})
 
+    def marked(i):
+        """Whether the window has the mark, shown or not."""
+        return next(w["attention"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+
     def state():
         """(the focused windows, the order, bottom to top)"""
         s = stack()
@@ -10695,6 +10699,18 @@ def activation(renderer, target, work):
         key(KEY_A)
         works("from a key", token(b))
         reset()
+        key(KEY_A, "press")
+        t = token(b)
+        key(KEY_A, "press")  # held already: no client is sent it
+        works("from a key pressed again while it is held", t)
+        key(KEY_A, "release")
+        reset()
+        click(on_b)
+        n = b("serial release").split()[-1]
+        for _ in range(12):
+            key(SHIFT)
+        works("named by the release, twelve modifiers later", token(b, n))
+        reset()
         t = strip_token()
         key(SHIFT)
         ask(ctl, {"cmd": "test_motion", "x": on_b[0], "y": on_b[1]})
@@ -10710,7 +10726,42 @@ def activation(renderer, target, work):
         c(f"activate {t}")
         c("buffer 100 80")
         s = state()
+        ic, alone = s[1][-1], len(s[1]) == 4
         check(s[0] == [s[1][-1]] and s[0][0] not in (ia, ib, id_), f"{renderer}: a good token for a window not yet shown: it opens in front with the keyboard: {s} (T511)")
+        c.close()
+        probes.remove(c)
+        wait_for(lambda: len(stack()) == 3, 3)
+
+        # Shown while a menu has the input, it does not take the keyboard as
+        # a new window does: the token gives it, when the menu ends.
+        reset()
+        click(on_b)
+        t = token(b)
+        b("popup 60 40 22aa22 grab last")
+        c = Probe(target, cenv)
+        probes.append(c)
+        c("toplevel 100 80 888888 nobuffer")
+        c(f"activate {t}")
+        c("buffer 100 80")
+        time.sleep(0.1)
+        during = state()
+        b("popup-destroy")
+        ok = wait_for(lambda: state()[0] == [during[1][-1]], 2)
+        check(len(during[1]) == 4 and during[1][-1] not in during[0] and ok,
+              f"{renderer}: a good token for a window shown while a menu is open: without the keyboard ({during}), then with it: {state()} (T511)")
+
+        # A good token is for the window it named, not for the next one on
+        # the same surface.
+        click(on_b)
+        t = token(b)
+        b("popup 60 40 22aa22 grab last")
+        c(f"activate {t}")
+        c("retoplevel")
+        time.sleep(0.1)
+        b("popup-destroy")
+        time.sleep(0.1)
+        s = state()
+        check(len(s[1]) == 4 and s[0] == [ib], f"{renderer}: a window that goes while its token waits: the next one on its surface does not get the keyboard for it: {s} (T511)")
         c.close()
         probes.remove(c)
         wait_for(lambda: len(stack()) == 3, 3)
@@ -10750,6 +10801,33 @@ def activation(renderer, target, work):
         button(on_a, "release")
         ok = wait_for(lambda: state() == ([id_], [ib, ia, id_]), 2)
         check(during == ([ib], [id_, ia, ib]) and ok, f"{renderer}: a good token from a press on a window behind: nothing while the button is held ({during}), then the asked one over the pressed one: {state()} (T511)")
+
+        # A held button counts also when nothing grabs the pointer any more:
+        # the launcher ends the menu under it.
+        reset()
+        button(on_b, "press")
+        r = b("popup 60 40 22aa22 grab last")
+        strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        grabs = ask(ctl, {"cmd": "info"})["grabs"]
+        key(KEY_A)
+        a(f"activate {token(strip)}")
+        time.sleep(0.1)
+        during = state()[1]
+        button(on_b, "release")
+        ok = wait_for(lambda: state()[1] == [id_, ib, ia], 2)
+        strip("layer-destroy launcher")
+        check(r == "ok done 0" and not any(grabs.values()) and during == [id_, ia, ib] and ok,
+              f"{renderer}: a good token while a button is held and no menu is left ({r}, grabs {grabs}): nothing moves ({during}), then {state()[1]} (T511)")
+
+        # The one who asked may be gone when a good one is used.
+        reset()
+        e, _ = opened("100 80", rgb="999999")
+        key(KEY_A)
+        t = token(e)
+        e.close()
+        probes.remove(e)
+        wait_for(lambda: len(stack()) == 3, 3)
+        works("whose maker is gone", t)
 
         # Tokens that must be refused.
         reset()
@@ -10823,8 +10901,9 @@ def activation(renderer, target, work):
         reset()
         refused("to see the mark end again", token(strip, "none"))
         a("unmap")
+        gone = marked(ia)
         a("remap")
-        check(not byid(ia)["attention"], f"{renderer}: a window that was closed and shown again has no mark (T511)")
+        check(not gone and not marked(ia), f"{renderer}: a window no longer shown has no mark, nor when it is shown again (T511)")
 
         # Limits: 16 a client; another's good token stays.
         click(on_b)
@@ -10838,6 +10917,25 @@ def activation(renderer, target, work):
         refused("the first of those 1,000, forgotten", first, d, id_, mark=False)
         refused("the last of them", last, d, id_)
         check(n1 <= n0 + 17, f"{renderer}: 1,000 tokens of one client: {n0} remembered before, {n1} after (T511)")
+        reset()
+        t = strip_token()
+        for _ in range(17):
+            none = token(strip, "none")
+        works("with 17 that open nothing asked by its own maker since", t)
+
+        # A client that goes takes its own that open nothing with it.
+        e = Probe(target, cenv)
+        probes.append(e)
+        first, last = e("tokens 100").split()[1:]
+        given.extend((first, last))
+        n0 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        e.close()
+        probes.remove(e)
+        reset()
+        refused("whose maker is gone", last, mark=False)
+        token(strip, "none")
+        n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        check(n1 <= n0 - 15, f"{renderer}: the tokens of a client that is gone: {n0} remembered before, {n1} after (T511)")
 
         # A client that does not answer.
         e, ie = opened("120 80", "", "999999")
@@ -10854,6 +10952,8 @@ def activation(renderer, target, work):
         stop(comp, log)
     with open(os.path.join(rt, "wayland-activation.log")) as f:
         text = f.read()
+    check(alone and text.count(f"window {ic}: comes forward") == 0 and "comes forward, asked for by" in text,
+          f"{renderer}: a window shown with the keyboard has used its token: it does not come forward a second time (T511)")
     check("a token for the person's press" in text and len(given) > 20 and not [t for t in given if t in text],
           f"{renderer}: the log at its most detailed ({len(text)} characters) says when a token is given, and holds none of the {len(given)} given (T511)")
 
@@ -12507,8 +12607,8 @@ STEP_SECONDS = {
     "buffers_held": (3, 3),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
-    # T511: 10.8 s pixman, 10.7 s gles on the remote build machine (one wait of 3.2 s in it).
-    "activation": (11, 11),
+    # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
+    "activation": (15, 15),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),

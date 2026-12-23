@@ -129,6 +129,19 @@ pub struct Peer {
     told: AtomicBool,
 }
 
+/// What is counted as one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Key {
+    Process(libc::pid_t),
+}
+
+/// What a client is counted as, for a share of anything. A key may be kept
+/// after its client has gone: a process number may be used again. None for
+/// one of the shell's pieces: they have no share.
+pub fn key_of(client: &ClientState) -> Option<Key> {
+    Some(Key::Process(client.peer.as_ref()?.pid))
+}
+
 /// The processes with connections, by their id.
 pub struct Peers {
     ceiling: RawFd,

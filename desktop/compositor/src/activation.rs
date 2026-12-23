@@ -16,24 +16,34 @@
 //! - **A token's text is never written to a log.** The library's type prints
 //!   it with `{:?}`: neither it nor its data is ever formatted here.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
 
 use smithay::{
     desktop::Window,
     input::Seat,
-    reexports::wayland_server::{backend::ClientId, protocol::wl_surface::WlSurface},
+    reexports::wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
     utils::IsAlive,
     wayland::xdg_activation::{XdgActivationHandler, XdgActivationState, XdgActivationToken, XdgActivationTokenData},
 };
 
-use crate::state::{Comp, WinData, win_id};
+use crate::{
+    clients::Key,
+    state::{ClientState, Comp, WinData, win_id},
+};
 
 /// How long a press counts. Longer than a slow start, because the next press
 /// ends a token anyway: this bounds only a wait in which the person touches
 /// nothing. To be tuned.
 pub const PRESS_LIFE: Duration = Duration::from_secs(10);
-/// The tokens remembered for each client, the oldest dropped first.
-const TOKENS_A_CLIENT: usize = 16;
+/// The tokens remembered for each maker (`clients::Key`: a process with all
+/// its connections).
+const TOKENS_A_MAKER: usize = 16;
 /// The tokens remembered in all: past it, one that opens nothing is not kept.
 const TOKENS: usize = 1024;
 /// How long a token is remembered, for the attention it may still ask.
@@ -109,7 +119,8 @@ impl<C: PartialEq> Presses<C> {
     pub fn followed(&mut self, to: &C, serial: u32) {
         if let Some(p) = self.last.as_mut().filter(|p| p.to.as_ref() == Some(to)) {
             if p.serials.len() >= SERIALS {
-                p.serials.remove(1);
+                // The press's own stays, and the one after it: its release.
+                p.serials.remove(2);
             }
             p.serials.push(serial);
         }
@@ -152,14 +163,46 @@ impl<C: PartialEq> Presses<C> {
         p.used = true;
         Ok(press)
     }
+
+    /// Whether a token made for `press` would open something now.
+    fn opens(&self, press: Option<u64>, now: Instant, life: Duration) -> bool {
+        press.is_some_and(|n| self.stands(n, now, life).is_ok()) && self.last.as_ref().is_some_and(|p| !p.used)
+    }
 }
 
-/// The press a token was made for, in the library's record of the token.
-struct Grant(Option<u64>);
+/// What we keep of a token, in the library's record of it.
+struct Grant {
+    /// The press it was made for; none for one that never opens anything.
+    press: Option<u64>,
+    /// Who it is counted with; none for a piece of the shell, which is
+    /// counted by its connection.
+    maker: Option<Key>,
+    /// Its maker's connection is gone (`ClientState::gone`).
+    gone: Arc<AtomicBool>,
+}
+
+impl Grant {
+    /// Whether a token of this age is still remembered. One made for no press
+    /// goes with its maker, so that connections opened and closed leave
+    /// nothing; one made for a press stays, as a launcher may be gone before
+    /// what it started uses it.
+    fn remembered(&self, age: Duration) -> bool {
+        age < TOKEN_KEPT && (self.press.is_some() || !self.gone.load(Ordering::Relaxed))
+    }
+}
+
+/// Which of a maker's tokens (does it open something, when it was made, the
+/// token) go so that one more can be remembered: those that open nothing
+/// first, the oldest first. None: the new one is not worth the one to go.
+fn room_for<T>(mut own: Vec<(bool, Instant, T)>, opens: bool) -> Option<Vec<T>> {
+    own.sort_by_key(|(o, at, _)| (*o, *at));
+    own.truncate((own.len() + 1).saturating_sub(TOKENS_A_MAKER));
+    (opens || own.iter().all(|(o, ..)| !o)).then(|| own.into_iter().map(|(.., t)| t).collect())
+}
 
 /// A window that may come forward: from a good token, until it is shown and
 /// no menu, move or held button has the input, or until the press no longer
-/// stands.
+/// stands or the window has the keyboard.
 struct Consent {
     surface: WlSurface,
     press: u64,
@@ -185,18 +228,31 @@ impl Activation {
         self.state.tokens().count()
     }
 
-    /// Room for one more token of this client's. Returns whether one that
-    /// opens nothing may be remembered too.
-    fn make_room(&mut self, client: &ClientId) -> bool {
-        self.state.retain_tokens(|_, d| d.timestamp.elapsed() < TOKEN_KEPT);
-        let mut own: Vec<(Instant, XdgActivationToken)> =
-            self.state.tokens().filter(|(_, d)| d.client_id.as_ref() == Some(client)).map(|(t, d)| (d.timestamp, t.clone())).collect();
-        own.sort_by_key(|(at, _)| *at);
-        let over = (own.len() + 1).saturating_sub(TOKENS_A_CLIENT);
-        for (_, t) in own.into_iter().take(over) {
-            self.state.remove_token(&t);
+    /// Forgets what need not be remembered, and makes room for `new`, a
+    /// token of `client`'s. Whether that one is remembered.
+    fn make_room(&mut self, client: &ClientId, new: &Grant) -> bool {
+        let Self { state, presses, life, .. } = self;
+        let now = Instant::now();
+        let (mut all, mut own) = (0, Vec::new());
+        state.retain_tokens(|t, d| {
+            let Some(g) = d.user_data.get::<Grant>().filter(|g| g.remembered(now.saturating_duration_since(d.timestamp))) else { return false };
+            all += 1;
+            if g.maker == new.maker && (g.maker.is_some() || d.client_id.as_ref() == Some(client)) {
+                own.push((presses.opens(g.press, now, *life), d.timestamp, t.clone()));
+            }
+            true
+        });
+        let Some(over) = room_for(own, presses.opens(new.press, now, *life)) else { return false };
+        for t in &over {
+            state.remove_token(t);
         }
-        self.tokens() < TOKENS
+        new.press.is_some() || all - over.len() < TOKENS
+    }
+
+    /// The window of `surface` has come forward, or is gone: nothing of a
+    /// token waits for it any more.
+    pub fn settled(&mut self, surface: &WlSurface) {
+        self.consent.take_if(|c| c.surface == *surface);
     }
 }
 
@@ -218,10 +274,13 @@ impl Comp {
             self.activation.consent = None;
             return;
         }
-        let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed()) || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
-        let Some(w) = shown.filter(|_| !grabbed) else { return };
+        // A button may be held with no grab: a layer that takes the keyboard
+        // ends a menu's grabs under it.
+        let held = !self.buttons_down.is_empty()
+            || self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
+            || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
+        let Some(w) = shown.filter(|_| !held) else { return };
         let press = c.press;
-        self.activation.consent = None;
         tracing::debug!("window {}: comes forward, asked for by the person's press {press}", win_id(&w));
         self.focus_window(&w);
         self.pointer_recheck = true;
@@ -250,20 +309,27 @@ impl XdgActivationHandler for Comp {
 
     fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
         let Some(client) = data.client_id.clone() else { return false };
+        let Ok(known) = self.dh.backend_handle().get_client_data(client.clone()) else { return false };
+        let Some(known) = known.downcast_ref::<ClientState>() else { return false };
         let serial = data.serial.as_ref().filter(|(_, seat)| Seat::<Self>::from_resource(seat).is_some()).map(|(s, _)| u32::from(*s));
         let press = self.activation.presses.request(&client, serial, !self.client_stuck(&client));
         match press {
             Ok(n) => tracing::debug!("a token for the person's press {n}, to {client:?}"),
             Err(why) => tracing::debug!("a token that opens nothing, to {client:?}: {why:?}"),
         }
-        data.user_data.insert_if_missing_threadsafe(|| Grant(press.ok()));
-        self.activation.make_room(&client) || press.is_ok()
+        let grant = Grant { press: press.ok(), maker: crate::clients::key_of(known), gone: known.gone.clone() };
+        let remembered = self.activation.make_room(&client, &grant);
+        data.user_data.insert_if_missing_threadsafe(|| grant);
+        remembered
     }
 
     fn request_activation(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData, surface: WlSurface) {
-        let press = data.user_data.get::<Grant>().and_then(|g| g.0);
-        match self.activation.presses.spend(press, Instant::now(), self.activation.life) {
+        // One forgotten by now opens nothing and asks for nothing, whether or
+        // not another token has been made since (`make_room`).
+        let Some(grant) = data.user_data.get::<Grant>().filter(|g| g.remembered(data.timestamp.elapsed())) else { return };
+        match self.activation.presses.spend(grant.press, Instant::now(), self.activation.life) {
             Ok(press) => {
+                tracing::debug!("a good token for {:?}, from the person's press {press}", surface.id());
                 self.activation.consent = Some(Consent { surface, press });
                 self.activation_follow();
             }
@@ -309,12 +375,13 @@ mod tests {
         for s in [7, 8, 9] {
             assert_eq!(p.request(&STRIP, Some(s), true), Ok(1), "serial {s}");
         }
-        // However many follow, the press's own serial stays.
+        // However many follow, the press's own serial and its release's stay.
         for s in 10..100 {
             p.followed(&STRIP, s);
         }
-        assert_eq!(p.request(&STRIP, Some(7), true), Ok(1));
-        assert_eq!(p.request(&STRIP, Some(99), true), Ok(1));
+        for s in [7, 8, 99] {
+            assert_eq!(p.request(&STRIP, Some(s), true), Ok(1), "serial {s}, after 90 more");
+        }
         assert!(p.last.as_ref().unwrap().serials.len() <= SERIALS);
     }
 
@@ -401,6 +468,43 @@ mod tests {
         assert_eq!(p.spend(n, past, LIFE), Err(Refusal::Old));
         // Refused, it was not used up.
         assert_eq!(p.spend(n, at_the_end, LIFE), Ok(1));
+    }
+
+    #[test]
+    fn a_token_opens_something_until_its_press_is_used_or_over() {
+        let (mut p, t) = (Presses::default(), Instant::now());
+        press(&mut p, STRIP, 7, t);
+        assert!(p.opens(Some(1), t, LIFE) && !p.opens(None, t, LIFE));
+        assert!(!p.opens(Some(1), t + LIFE + Duration::from_millis(1), LIFE));
+        assert_eq!(p.spend(Some(1), t, LIFE), Ok(1));
+        assert!(!p.opens(Some(1), t, LIFE), "used");
+        press(&mut p, STRIP, 8, t);
+        assert!(!p.opens(Some(1), t, LIFE) && p.opens(Some(2), t, LIFE));
+    }
+
+    #[test]
+    fn a_token_is_remembered_a_minute_and_one_for_no_press_only_while_its_maker_is_there() {
+        let gone = Arc::new(AtomicBool::new(false));
+        let grant = |press| Grant { press, maker: Some(Key::Process(7)), gone: gone.clone() };
+        let (made_for_one, made_for_none) = (grant(Some(1)), grant(None));
+        let within = TOKEN_KEPT - Duration::from_millis(1);
+        assert!(made_for_one.remembered(within) && made_for_none.remembered(within));
+        assert!(!made_for_one.remembered(TOKEN_KEPT) && !made_for_none.remembered(TOKEN_KEPT));
+        gone.store(true, Ordering::Relaxed);
+        assert!(made_for_one.remembered(within) && !made_for_none.remembered(within));
+    }
+
+    #[test]
+    fn a_maker_keeps_sixteen_and_those_that_open_something_go_last() {
+        let t = Instant::now();
+        // `n` tokens, the oldest first, named by their place.
+        let own = |n: u32, opens: fn(u32) -> bool| (0..n).map(|i| (opens(i), t + Duration::from_secs(i.into()), i)).collect::<Vec<_>>();
+        assert_eq!(room_for(own(15, |_| false), false), Some(vec![]));
+        assert_eq!(room_for(own(16, |_| false), false), Some(vec![0]), "the oldest");
+        assert_eq!(room_for(own(16, |i| i == 0), false), Some(vec![1]), "the oldest is good: the next goes");
+        assert_eq!(room_for(own(16, |i| i < 15), true), Some(vec![15]), "however new the one that opens nothing");
+        assert_eq!(room_for(own(16, |_| true), true), Some(vec![0]));
+        assert_eq!(room_for(own(16, |_| true), false), None, "a good one never goes for one that opens nothing");
     }
 
     #[test]
