@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. While an app opens, no window has the keyboard** (T455;
+  [type-ahead.md](../../desktop/compositor/docs/proposals/type-ahead.md), "The rules, as built"). It is so
+  from the press that starts an app in a part of the desktop (the launcher), until its window is there, for
+  5 s at most.
+  - The window behind is told that it is not active, and what is typed meanwhile goes to nobody. Then it is
+    told that it is active again, or the new window is.
+  - A dialog that opens in that time does not take the keyboard. It gets it when its window would.
+  - Show the window early, with what is slow still on its way: from then on the keys are the app's.
+
 - **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
   (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
   Default Apps and "Always open with…".
