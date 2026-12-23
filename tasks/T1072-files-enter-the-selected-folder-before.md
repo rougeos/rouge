@@ -5,7 +5,8 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:00Z
+updated: 2026-12-23T22:03Z
+blocked: Waiting for joint Kit verification on both Linux targets. Real Table, input timing, design and installed desktop checks remain with T659.
 parent: T659
 ---
 
@@ -17,8 +18,8 @@ Route folder activation and confirmation through the committed selection. Keep e
 
 ## Done when
 
-- [ ] Enter a single selected folder from Open or Save with the default action or row activation. Recheck a linked folder. No folder activation can submit a name or grant a folder.
-- [ ] Keep the draft on entry. Return focus to the name or edit it to clear a navigation selection. Require fresh evidence for Save and Replace. Ignore stale actions, changed targets and cancellations.
+- [x] Enter a single selected folder from Open or Save with the default action or row activation. Recheck a linked folder. No folder activation can submit a name or grant a folder.
+- [x] Keep the draft on entry. Return focus to the name or edit it to clear a navigation selection. Require fresh evidence for Save and Replace. Ignore stale actions, changed targets and cancellations.
 - [ ] Check the controllers together with the request adapter on generated files. Retain the real Table and installed desktop checks for T659. Verify on both Linux targets before landing.
 
 ## Log
@@ -28,3 +29,14 @@ Route folder activation and confirmation through the committed selection. Keep e
   - Kit T947 and T1001 call selection before row activation in one turn. Return belongs to the default action. Both paths need the same guard on the committed selection.
 - 2026-12-23T22:00Z Added five focused checks on folder entry, the name field, mixed and superseded selections, delayed visits, cancellation and Replace. All five failed on the previous controller and pass on the change. Files types, structure and 150 focused arm64 tests passed.
   - The controller defers folder navigation only. A presenter must check the original gesture time in the live dialog before dispatching an activation or confirmation. A later selection commit cannot authorize Save.
+- 2026-12-23T22:02Z Final four-file change on kit/t1072, base 361dae88f, has binary diff SHA-256 8d423f1926a556d09e29c51a3d7eb5ee3a5cd79e1860ed31459ee2d9a26935e8. A sixth check protects the requirement for an explicit confirmation after file selection.
+  - All 151 focused checks and Files types and structure passed on Linux arm64. With signed T1069 at 46a4d2997, all 157 focused checks and 19 generated adapter cases passed. A later Save pinned the exact entered folder, including a non-text byte name. A retargeted link stayed put and pinned nothing.
+  - The trial used a real session and native identity reads with controlled Table events, linked-folder and pin answers. No live grant or design changes. Actual input timing, Table and desktop verification remain open.
+- 2026-12-23T22:02Z checked: Enter a single selected folder from Open or Save with the default action or row activation. Recheck a linked folder. No folder activation can submit a name or grant a folder.
+- 2026-12-23T22:02Z checked: Keep the draft on entry. Return focus to the name or edit it to clear a navigation selection. Require fresh evidence for Save and Replace. Ignore stale actions, changed targets and cancellations.
+- 2026-12-23T22:02Z blocked: Waiting for Apps review and Kit verification on both Linux targets. T659 retains the design and installed chooser checks.
+- 2026-12-23T22:03Z unblocked: Apps approved the unchanged review patch after the combined replay. Rechecked sources and the binary diff before signing.
+- 2026-12-23T22:03Z Signed 475431020ee15ac7a610fc4748900c077fc95891 locally on kit/t1072 with parent 361dae88fc02d81cf4dfd58d5f9935a3f809e30f. Verified the signature, all tested source hashes and the clean worktree. No push.
+  - The committed four-file binary diff is byte-for-byte identical to the review patch with SHA-256 8d423f1926a556d09e29c51a3d7eb5ee3a5cd79e1860ed31459ee2d9a26935e8.
+- 2026-12-23T22:03Z blocked: Waiting for joint Kit verification on both Linux targets. Real Table, input timing, design and installed desktop checks remain with T659.
+- 2026-12-23T22:03Z Apps repeated all 157 tests with T1069 and 19 handoff cases on Linux arm64. Verified the signed four-file patch at 475431020 and sent it to Kit. A delayed action can only enter a folder. Saving there needs a fresh action.

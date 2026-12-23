@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:57Z
+updated: 2026-12-23T22:05Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
@@ -110,3 +110,5 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T21:50Z Kit T625 identified the overlap with its Open With window. Proposed one design round here, preserving the existing examples and comparing radio buttons with a longer list. The current preview remains available. The Store has no link for a file type yet.
 - 2026-12-23T21:57Z Kit agreed to one design review in this thread. Keep all six examples and wait for the T625 pictures before changing Open Preview.
   - Include one policy question with the comparison. May someone open a file once in an app that does not list the file type? Keep that feature and Find Apps in Store as proposals until answered.
+- 2026-12-23T22:05Z Reviewed the interactive example and the light and dark comparison pictures from Kit T625. At 680 by 360, Always falls below the visible choices. Asked for a compact example and to keep that choice reachable.
+  - Kit confirms delivery only. Use Sent to Preview and avoid promising that the previous default survived a failed write. Asked for the prototype on the main runtime before changing the preview.
