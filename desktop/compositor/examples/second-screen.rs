@@ -49,6 +49,8 @@ const BG: Color32F = Color32F::new(0.1, 0.1, 0.3, 1.0);
 
 struct Screen {
     out: Out,
+    /// The library keeps only a weak link to it, for the mode.
+    _output: Output,
     square: SolidColorBuffer,
     n: i32,
     /// When each of its frames was shown, by the card's clock.
@@ -100,7 +102,7 @@ impl Trial {
             .initialize_output::<_, SolidColorRenderElement>(crtc, mode, &[info.handle()], &output, None, &mut self.renderer, &DrmOutputRenderElements::default())
             .map_err(|e| format!("initialize_output: {e:?}"))?;
         let took = t.elapsed();
-        self.screens.insert(crtc, Screen { out, square: SolidColorBuffer::new((80, 80), [0.9, 0.7, 0.2, 1.0]), n: 0, shown: Vec::new(), ends: false });
+        self.screens.insert(crtc, Screen { out, _output: output, square: SolidColorBuffer::new((80, 80), [0.9, 0.7, 0.2, 1.0]), n: 0, shown: Vec::new(), ends: false });
         Ok(took)
     }
 }
@@ -151,6 +153,10 @@ impl Run {
         let said = f(self);
         self.go(Duration::from_millis(100));
         let s = &self.t.screens[&self.a].shown[from..];
+        if s.len() < 3 {
+            println!("{what}: NOT MEASURED, A showed {} frames", s.len());
+            return;
+        }
         let gap = s.windows(2).map(|w| w[1].saturating_sub(w[0])).max().unwrap_or_default();
         let missed = (gap.as_secs_f64() / self.refresh).round() as i64 - 1;
         println!("{what}: {} | A's longest wait {} ms, refreshes missed {missed}", said.unwrap_or_else(|e| format!("FAILED {e}")), ms(gap));
