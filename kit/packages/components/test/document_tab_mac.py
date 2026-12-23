@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 """The keys that leave the text of a document, on macOS (T791; the Linux check is document_tab.py).
 
-macOS has a use of its own for Control-Tab (it moves among a window's views), so whether the window
-hears it at all is asked here, with the app of test/app/documentTab.tsx and input posted through the
+Control-Tab does not reach the text there, though Control-A does (run 51412095684): AppKit moves among
+a window's views with it unless the view asks for the key, which the renderer does only with its
+feature `apple-private-apis`, off in our build. So the way out is Escape, then Tab, and the text's
+description says that one. With the app of test/app/documentTab.tsx and input posted through the
 system (CGEvent, apps/tasks/test/macpointer.swift):
 
+- `os.mac.document-tab.described`: the description says Escape and Tab.
 - `os.mac.document-tab.typed`: Tab types a tab.
-- `os.mac.document-tab.control-tab`: Control-Tab moves the focus out of the text and writes nothing.
-  It fails with "the system keeps Control-Tab" when the text heard Control with another key and not
-  with Tab: what a screen reader then says of the text ("Press Control-Tab to leave the text.") is
-  not true there.
-- `os.mac.document-tab.shift-tab`: Shift-Tab goes back to the title.
-- `os.mac.document-tab.escape-then-tab`: Escape, then Tab, leaves the text too.
+- `os.mac.document-tab.shift-tab`: Shift-Tab goes back to the title and writes nothing.
+- `os.mac.document-tab.escape-then-tab`: Escape, then Tab, leaves the text and writes nothing.
 
 Tab stops at every control or at text fields alone, as "Keyboard navigation" says in the Mac's
 settings. From the text the next stop is then the button or, around the end, the title: both count,
@@ -34,8 +33,9 @@ from kitapp import App, find  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "documentTab.mjs")
 POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
-NAMES = ("typed", "control-tab", "shift-tab", "escape-then-tab")
-A, TAB, ESCAPE = 0, 48, 53
+NAMES = ("described", "typed", "shift-tab", "escape-then-tab")
+WAY_OUT = "Press Escape, then Tab, to leave the text."
+TAB, ESCAPE = 48, 53
 # The stops Tab has besides the text: the title, and the button with "Keyboard navigation" on.
 OTHERS = (["after"], ["title"])
 
@@ -112,6 +112,8 @@ def judge(w):
         left.remove(name)
         check(f"os.mac.document-tab.{name}", ok, seen)
 
+    said = find(w.app.tree(), "text").get("description")
+    verdict("described", said == WAY_OUT, said)
     try:
         w.enter()
         w.post("type", "q")
@@ -122,23 +124,6 @@ def judge(w):
         focus, text, _ = w.until(lambda _, text, __: "q\t" in text)
         verdict("typed", "q\t" in text and focus == ["text"], {"text": text, "focus": focus})
 
-        # Whether a key with Control held reaches the text: Control-A goes to the start of the line.
-        w.enter()
-        w.post("heldkey", "control", A)
-        w.post("type", "w")
-        _, before, title = w.until(lambda _, text, __: "wBread" in text)
-        hears_control = "wBread" in before
-        w.post("heldkey", "control", TAB)
-        focus, after, _ = w.until(lambda focus, *_: focus != ["text"])
-        seen = {"focus": focus, "text": after, "text before": before, "Control-A heard": hears_control}
-        if focus == ["text"] and after == before and not hears_control:
-            left.remove("control-tab")
-            not_judged("os.mac.document-tab.control-tab", "no key with Control held reached the text", seen)
-        elif focus == ["text"] and after == before:
-            verdict("control-tab", False, {"answer": "the system keeps Control-Tab", **seen})
-        else:
-            verdict("control-tab", focus in OTHERS and after == before, seen)
-
         w.enter()
         _, before, _ = w.now()
         w.post("heldkey", "shift", TAB)
@@ -146,6 +131,7 @@ def judge(w):
         verdict("shift-tab", focus == ["title"] and after == before, {"focus": focus, "text": after, "text before": before})
 
         w.enter()
+        _, before, title = w.now()
         w.post("key", ESCAPE)
         without, _, _ = w.until(lambda focus, *_: focus == [])
         w.post("key", TAB)

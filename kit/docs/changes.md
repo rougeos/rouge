@@ -34,8 +34,9 @@ Each entry says what changed, and one of:
     control, Shift-Tab or Shift-Control-Tab to the one before. Without it Tab moves the focus, as
     before. It is for the text of a document (`DocumentText` has it); a `TextArea` in a form keeps Tab
     for the focus.
+  - On macOS Control-Tab does not reach the field. The way on is Escape, then Tab, there.
   - Say the way out in the field's `aria-description`, since nobody can guess it: "Press Control-Tab to
-    leave the text."
+    leave the text.", and on macOS "Press Escape, then Tab, to leave the text." `DocumentText` does.
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
