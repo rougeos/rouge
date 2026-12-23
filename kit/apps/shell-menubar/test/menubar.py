@@ -19,8 +19,10 @@ window, test/app/shell.tsx in the components' tests):
   volume keys on the feed step it by a sixteenth and the pill says the value read back ("Volume,
   94%"), up at full writes nothing and keeps the pill; mute says "Volume, muted", and down while
   muted unmutes; a held key (a press and its repeats) ends at its last step, the pill never going
-  back on its way; a change from elsewhere shows, and the pill goes after 1.5 s; with no sound
-  service a key shows nothing and writes nothing, and the service's return shows nothing;
+  back on its way, with every write quick and with writes slower than the repeat (steps waiting
+  behind a write replaced by the last); a change from elsewhere shows, and the pill goes after
+  1.5 s; with no sound service a key shows nothing and writes nothing, and the service's return
+  shows nothing;
 - it never takes the keyboard: with the window's field focused, keys typed go to the field, and
   still do after a press on the bar;
 - the focused app's name follows the compositor's feed (a socket pair handed as the compositor
@@ -389,30 +391,42 @@ def volume_checks(bar, ours, sound):
           and "set-mute 29 0" in writes(sound)[-2:],
           {"muted": muted, "muted_write": muted_write, "then_down": unmuted, "writes": writes(sound)[-3:]})
 
-    # A held key: a press and six repeats, 40 ms apart (a keyboard's 25 a second), from 94% (15
-    # steps): it ends at 8 steps, 50%. The words are read all along, until they say 50% or for 2 s
-    # (the pill goes 1.5 s after the last step); they never go back up.
-    before = len(writes(sound))
-    seen = []
-    pressed = time.time()
+    # A held key: a press and six repeats, 40 ms apart (a keyboard's 25 a second), seven steps down.
+    # The words are read all along, until they say the end or for 3 s (the pill goes 1.5 s after
+    # the last step); they never go back up. First with each write ending before the next repeat
+    # (the stand-in tool's start, 30 to 60 ms, is near a repeat's spacing): every step is written,
+    # from 94% (15 steps) to 50%. Then with a tool that takes half a second a write: a step waiting
+    # behind it is replaced by the next (the family answers "superseded"), so only the first and the
+    # last are written, from 50% to 6% (1 step), and the words go from one to the other.
+    def held_key(end_words):
+        before = len(writes(sound))
+        seen = []
+        pressed = time.time()
 
-    def read_words():
-        while time.time() - pressed < 2 and (not seen or seen[-1][1] != "Volume, 50%"):
-            got = label(bar, "bar-overlay-change")
-            if got and (not seen or seen[-1][1] != got):
-                seen.append((round(time.time() - pressed, 2), got))
-            time.sleep(0.02)
-    reader = threading.Thread(target=read_words, daemon=True)
-    reader.start()
-    for i in range(7):
-        key(ours, "volumeDown", repeat=i > 0)
-        time.sleep(0.04)
-    reader.join(3)
-    held = seen[-1][1] if seen else None
-    percents = [int(w.split()[-1].rstrip("%")) for _, w in seen if w.endswith("%")]
-    held_writes = writes(sound)[before:]
+        def read_words():
+            while time.time() - pressed < 3 and (not seen or seen[-1][1] != end_words):
+                got = label(bar, "bar-overlay-change")
+                if got and (not seen or seen[-1][1] != got):
+                    seen.append((round(time.time() - pressed, 2), got))
+                time.sleep(0.02)
+        reader = threading.Thread(target=read_words, daemon=True)
+        reader.start()
+        for i in range(7):
+            key(ours, "volumeDown", repeat=i > 0)
+            time.sleep(0.04)
+        reader.join(4)
+        percents = [int(w.split()[-1].rstrip("%")) for _, w in seen if w.endswith("%")]
+        return (seen[-1][1] if seen else None), percents == sorted(percents, reverse=True), seen, writes(sound)[before:]
+
+    held, is_down_only, seen, held_writes = held_key("Volume, 50%")
     check("menubar.volume-held-key",
-          held == "Volume, 50%" and percents == sorted(percents, reverse=True) and held_writes[-1:] == ["set-volume 29 0.500"],
+          held == "Volume, 50%" and is_down_only and held_writes[-1:] == ["set-volume 29 0.500"],
+          {"end": held, "words_seen_s": seen, "writes": held_writes})
+    open(os.path.join(sound, "slow"), "w").close()
+    held, is_down_only, seen, held_writes = held_key("Volume, 6%")
+    os.remove(os.path.join(sound, "slow"))
+    check("menubar.volume-held-key-slow-writes",
+          held == "Volume, 6%" and is_down_only and held_writes == ["set-volume 29 0.438", "set-volume 29 0.062"],
           {"end": held, "words_seen_s": seen, "writes": held_writes})
 
     # From elsewhere: another app sets a quarter; the pill says it, then goes 1.5 s after.
