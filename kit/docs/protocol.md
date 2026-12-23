@@ -482,6 +482,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
 | `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count` as for `press`: the handler numbered `action` in a `tlist`'s template (of a press or a held press) fired for the record `key` |
 | `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`, `repeat`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown` |
+| `navigate` | `to` (`back` or `forward`): the mouse's back or forward button went down in the window (its release sends nothing). Not sent while another button's press is held, nor with a menu or a popover open; from a dialog it is. On macOS the system's own swipe between pages, where the person has turned it on for three fingers, comes as the button and so sends it too. The React client's `addNavigateListener`, which `CommandWindow` gives to the Back and Forward commands ([commands.md](commands.md)) |
 | `zoom` | `id`, `scale` (multiplies the zoom; above 1 zooms in), `x`, `y` (in the node's points), `phase` (`begin`, `change`, `end`; a wheel step is a lone `change`), `wheel` (from Control with the wheel, not a pinch); with the zoom bit only |
 | `dismiss` | `id`: a modal overlay should close (Escape, or with `outside` a press outside it); with the dismiss bit only |
 | `load` | `id`, `width`, `height`: an `image` element's picture is on screen, its own size in pixels; with the load bit only |
@@ -517,7 +518,7 @@ delivered in the same turn), so a press, a release and a cancel (`track` `down` 
 never merged or reordered, and the last move before a release is delivered before it. An app
 that keeps up sees every event, one turn later. Not merged:
 
-- `key`, `keydown`, `input`, `submit`, `press`, `dpress`, `longpress`, `row`, `context`, `dismiss`, `focus`:
+- `key`, `keydown`, `navigate`, `input`, `submit`, `press`, `dpress`, `longpress`, `row`, `context`, `dismiss`, `focus`:
   each one matters.
 - `adjust`: steps, which would have to be added up, mixed with limits and set values.
 - `zoom`: each `change` multiplies the zoom about its own point; merging two would have to

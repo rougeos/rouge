@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The mouse's back and forward buttons run Back and Forward** (T548;
+  [commands.md](commands.md), "The mouse's back and forward buttons"). `Back` and `Forward` are now
+  standard commands, exported by `@rouge-kit/commands` with their keys (`Mod+[`, `Mod+]`).
+  - Handle them with `useCommandHandler`, with `isEnabled` false where there is nowhere to go. The
+    key, the menu item and the mouse's button then all run them.
+  - They run as the button goes down. Nothing runs during a drag, or with a menu or a popover open.
+  - **Act**, in an app that declares its own `go.back` or `go.forward`: it gets the buttons as it is,
+    but should import the standard ones instead. It must if it also spreads `STANDARD_COMMANDS`,
+    which now has both: a table refuses an id declared twice. On `main` only Files declares its own,
+    and it does not spread them.
+  - A sideways swipe on a touchpad does not run them yet.
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
   survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".

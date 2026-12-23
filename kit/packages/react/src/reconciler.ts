@@ -838,6 +838,17 @@ export function passKey(e: KeyPress) {
   for (const l of [...keyListeners]) l(e);
 }
 
+/** Where a mouse's back or forward button asks to go. */
+export type NavigateTo = "back" | "forward";
+const navigateListeners = new Set<(to: NavigateTo) => void>();
+
+/** Listen to the mouse's back and forward buttons, each as it goes down; returns the function that
+ *  stops listening. An app handles the Back and Forward commands instead (@rouge-kit/commands). */
+export function addNavigateListener(fn: (to: NavigateTo) => void): () => void {
+  navigateListeners.add(fn);
+  return () => navigateListeners.delete(fn);
+}
+
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
 // protocol.md, "Merged events"): a drag's moves (`track` with phase `move`; the press, the
 // release and a cancel are never merged), the pointer over a node (`pointer`) and a scroll
@@ -951,16 +962,20 @@ function handle(m: any, traced = false) {
   // that must not reach it (scrolling) to none.
   // A field's edit carries its text's length, so a measurement can tell which key it was (T293).
   if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall(), ...(m.t === "input" ? { n: String(m.v ?? "").length } : {}) }));
-  if (m.t === "key") {
+  if (m.t === "key" || m.t === "navigate") {
     const prev = currentPriority;
     currentPriority = DiscreteEventPriority;
     const at = wall();
     try {
-      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
-      passKey(e);
-      if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
+      if (m.t === "key") {
+        const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
+        passKey(e);
+      } else {
+        for (const l of [...navigateListeners]) l(m.to);
+      }
+      if (timingInputs()) tracer().event = { t: m.t, at, handlerEnd: wall() };
     } catch (e) {
-      log("[react] key handler error", (e as Error)?.stack ?? e);
+      log(`[react] ${m.t} handler error`, (e as Error)?.stack ?? e);
     } finally {
       currentPriority = prev;
     }

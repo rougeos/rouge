@@ -41,19 +41,27 @@ pub(crate) fn align(a: Align) -> rune::Align {
 /// menu, a submenu: its menu's own goes) are left. A window that never had the focus (the
 /// pictures, an off-screen snapshot) never gets here.
 pub(crate) fn window_left(h: &crate::Host) {
-    let mut ids: Vec<NodeId> = h
-        .tree
-        .nodes
-        .iter()
-        .filter(|(_, n)| n.props.overlay.as_ref().is_some_and(|o| o.modal && o.outside && !o.passive))
-        .filter(|(id, _)| attached(h, **id))
-        .map(|(id, _)| *id)
-        .collect();
+    let mut ids: Vec<NodeId> = closed_outside(h).collect();
     // In the tree's order of creation, so that the events come the same way each time.
     ids.sort_unstable();
     for id in ids {
         emit(Event::Dismiss { id });
     }
+}
+
+/// The open overlays that a press outside closes, in no order.
+fn closed_outside(h: &crate::Host) -> impl Iterator<Item = NodeId> + '_ {
+    h.tree
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.props.overlay.as_ref().is_some_and(|o| o.modal && o.outside && !o.passive))
+        .map(|(id, _)| *id)
+        .filter(|id| attached(h, *id))
+}
+
+/// Whether an overlay that a press outside closes is open (a menu, a popover).
+pub(crate) fn closes_outside(h: &crate::Host) -> bool {
+    closed_outside(h).next().is_some()
 }
 
 /// Whether a node is in the window's tree: its parents lead to the root.
@@ -113,6 +121,10 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) ->
             emit(Event::Dismiss { id });
             tx.live_only();
         });
+        // A dialog can have a Back of its own; the root hears no press made in a modal.
+        if !o.outside {
+            content = crate::pointer::back_and_forward(content);
+        }
     }
     match anchor {
         Some(key) => {

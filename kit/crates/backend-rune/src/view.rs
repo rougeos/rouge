@@ -823,6 +823,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
         // leaving the window closes what a press outside would close (activation.rs, T560).
         .on_window_focus(crate::activation::keyboard);
+    root = crate::pointer::back_and_forward(root);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
         root = child(h, root, c, &inh, env, flow)
