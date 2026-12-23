@@ -151,7 +151,7 @@ The bars are proposals, not measurements. Median of 20, on the CPU painter and o
 | From the key press to | Bar | What is known |
 | --- | --- | --- |
 | The panel's first frame, name and thumbnail in it | 33 ms, worst 50 ms | A menu in its window: 23.8 ms (CPU), 26.3 ms (software GPU). In its own surface: 32.0 and 52.9 ms (`overlays.md`) |
-| The picture, for a 24-megapixel JPEG | 100 ms with the decoder running, 200 ms when it must start | T640, on the x86_64 test machine: 131 to 144 ms to decode it at full size, 3 to 7 ms of a file's time for the sandbox. So 100 ms is not met at full size; decoding to the panel's size is not measured yet |
+| The picture, for a 24-megapixel JPEG | 100 ms with the decoder running, 200 ms when it must start | T640, on the x86_64 test machine: 131 to 144 ms to decode it at full size, 3 to 7 ms of a file's time for the sandbox. The bar is for the first picture at the panel's size and the display's scale, which is not measured yet; full size may follow later and has no bar |
 | The next item's name and thumbnail | 33 ms | |
 | The next item's picture | 100 ms; 33 ms if it was decoded ahead | As the second row |
 
