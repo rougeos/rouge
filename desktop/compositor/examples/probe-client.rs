@@ -829,8 +829,17 @@ fn main() {
                 if let Some((d, _)) = cx.state.cursor_shape.take() {
                     d.destroy();
                 }
-                cx.roundtrip();
-                format!("ok {w}x{h} hot {hot_x} {hot_y}")
+                if cut {
+                    // Its pool cut: the compositor ends this client when it reads the cursor,
+                    // with a protocol error. An expected end, said as such, not a panic.
+                    match cx.queue.roundtrip(&mut cx.state) {
+                        Ok(_) => format!("ok {w}x{h} hot {hot_x} {hot_y}"),
+                        Err(e) => format!("ended as expected ({e})"),
+                    }
+                } else {
+                    cx.roundtrip();
+                    format!("ok {w}x{h} hot {hot_x} {hot_y}")
+                }
             }
             ["cursor-frames", ms] => {
                 let s = cx.state.cursor.clone().expect("a cursor surface");
@@ -2023,9 +2032,13 @@ impl Ctx {
 
     /// Read and dispatch the Wayland connection until the commands' input
     /// has something to read (so a ping is answered between commands).
+    /// A connection the compositor ended is left to the next command to say (a command that
+    /// expects the end says it as such; any other fails on it).
     fn wait_input(&mut self, input: i32) {
         loop {
-            self.queue.dispatch_pending(&mut self.state).expect("dispatch");
+            if self.queue.dispatch_pending(&mut self.state).is_err() {
+                return;
+            }
             self.conn.flush().ok();
             let Some(guard) = self.conn.prepare_read() else { continue };
             let mut pfds = [
@@ -2042,7 +2055,7 @@ impl Ctx {
                 drop(guard);
             }
             if pfds[0].revents != 0 {
-                self.queue.dispatch_pending(&mut self.state).expect("dispatch");
+                let _ = self.queue.dispatch_pending(&mut self.state);
                 self.conn.flush().ok();
                 return;
             }

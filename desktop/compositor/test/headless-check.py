@@ -7413,8 +7413,9 @@ def cursor_pictures(renderer, target, work):
             time.sleep(0.5)
             info = ask(ctl, {"cmd": "info"})
             faulted = lines("DEBUG", "a cursor picture not read")
-            check(comp.poll() is None and info.get("ok") is True and faulted >= 1,
-                  f"{at}: a cursor whose pool is cut before it is read: the read faulted ({faulted} line(s)) and the compositor lives on (alive {comp.poll() is None})")
+            check(comp.poll() is None and info.get("ok") is True and faulted >= 1 and not r.startswith("dead"),
+                  f"{at}: a cursor whose pool is cut before it is read: the read faulted ({faulted} line(s)) and the compositor lives on "
+                  f"(alive {comp.poll() is None}); the probe said {r[:80]!r}")
 
         try:
             run_in(ctl, cenv, scale, body)
