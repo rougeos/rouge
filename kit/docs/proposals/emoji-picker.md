@@ -399,8 +399,9 @@ smallest example; each becomes a task of area `kit` when the design is right.
 - **Search and the grid's rows together, per keystroke:** median 0.24 ms, 95th percentile
   0.46 ms, worst 2.7 ms.
 - **First open:** the index in 3.7 ms, every row of the full grid in 2.0 ms.
-- These were measured with 9 emoji a row. At 8 a row (486 rows) they have not been measured on a
-  quiet machine; the search itself is unchanged.
+- These were measured with 9 emoji a row. At 8 a row (486 rows) the figures on a quiet machine are
+  still to be taken. On a busy one, six pairs of runs taking turns to go first showed no steady
+  difference: 8 a row was faster in three and slower in three, all medians between 0.6 and 1.1 ms.
 - The full count's entry repeats the measure inside the canvas and prints it under the panel.
 
 ### 3.3 The emoji drawn, and pictures
