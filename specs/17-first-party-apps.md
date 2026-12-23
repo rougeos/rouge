@@ -6,7 +6,7 @@ The apps we ship use the [app framework](13-app-framework.md). This list (D92) s
 
 | App | What the owner asked for | Also decided elsewhere |
 | --- | --- | --- |
-| Files | "File explorer. Quick look. Preview, etc." | Nothing hidden (D90); a folder opens instantly (D91); `16-files-app.md`. Quick Look and Preview: D168, tasks T102, T103. |
+| Files | "File explorer. Quick look. Preview, etc." | Nothing hidden (D90); a folder opens instantly (D91); `16-files-app.md`. [Files ships Quick Look and the native Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T650, T659). Preview is a separate app (D168, T103). |
 | Onboarding | Guide the user through setup. After a restart, resume from saved answers and unfinished input ([D501](../decisions/D501-restoring-work-in-apps.md)). | Added on 2026-12-22 (T461). The screens and timing relative to sign-in remain open (Q502). |
 | Settings | Settings, with an accounts section: "An accounts section makes it possible to add accounts that populate multiple apps (Apple ID will be one, Google will be another)." | The backup service is integrated in Settings, as simple as Time Machine (D100, `20-backup.md`). |
 | Web browser | "Based on the Chromium webview. With a choice of Arc style layout of Chrome style layout." | Built on the framework's Chromium web view, for this OS, macOS and Windows (D69). |
@@ -39,8 +39,8 @@ Apple and Google each have a provider package, with multiple accounts per provid
 ## How they are built and delivered (D203 and D402)
 
 - Each first-party app has its own folder under `apps/` at the repository root. The owner confirmed the layout and distribution in T118.
-- On Rouge, most apps ship individually as signed Flatpaks from our registry. Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
-- First-party releases carry two signatures for key rotation. The registry format remains open in OS T245. Use local signed repositories in delivery trials until it is settled.
+- On Rouge, most apps ship individually as signed Flatpaks from our own source, in Flatpak's native format as plain files on Cloudflare ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)). Each manifest declares the stock Freedesktop Platform and one shared framework extension ([D402](../decisions/D402-first-party-apps-shared-framework-own-platform.md)). We publish the platform too, so a core installation or update can work without Flathub.
+- First-party releases carry two signatures for key rotation. The source's format is settled ([D406](../decisions/D406-app-source-native-format-keys-in-the-image.md)); OS T245 builds it. Use local signed repositories in the same format until it publishes.
 - Files, Settings and the desktop's own pieces ship directly in the OS image. JavaScript and TSX can shorten iteration. The owner named Files and the store as candidates for a later Rust rewrite to avoid shipping Node outside Flatpak. This leaves store packaging and the timing of any rewrite open ([D203](../decisions/D203-how-our-apps-are-built-and-delivered.md)).
 - For core Flatpaks, [D191](../decisions/D191-core-apps-start-in-the-image-as-flatpaks.md) sets the direction. An offline copy ships in the image. An account can receive a newer version from the registry between OS releases. T288 covers how to select the newer copy and whether the store can use this arrangement.
 

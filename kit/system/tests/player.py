@@ -1,4 +1,4 @@
-"""The helper's player family against stand-in players on a private session bus (T587).
+"""The helper's player family against stand-in players on a private session bus (T587, T610).
 
     python3 tests/player.py TARGET_DIR
 
@@ -8,7 +8,11 @@ given, no player, one, two (the last to start playing shown), the shown one endi
 (done, pressed on another player, refused in the player's words, one the player cannot do, in order
 behind a slow one), a player that never answers (a read and a write, each bounded), text of any
 length and with control characters, a flood of changes held to ten lines a second, the cap, and the
-helper at rest: no line and no wakeup of any of its threads in 10 seconds.
+helper at rest: no line and no wakeup of any of its threads in 10 seconds, a player playing.
+The track's length and position: read with the track, moving while it plays (and nothing said
+while it does), still when paused, a seek, a storm of seeks held to ten lines a second, a new
+track never with the last one's position, a stream with no length, lengths, positions and rates
+that lie, a position not answered (null in 2 s) or refused, and a seek of a player not shown.
 """
 import json, math, os, select, signal, subprocess, sys, tempfile, time
 
@@ -69,7 +73,7 @@ def threads_of(pid):
     return out
 
 
-state = tempfile.mkdtemp(prefix="t587-player-")
+state = tempfile.mkdtemp(prefix="t610-player-")
 bus_path = os.path.join(state, "bus")
 daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1",
                          f"--address=unix:path={bus_path}"], capture_output=True, text=True, check=True)
@@ -159,8 +163,17 @@ def write(proc, out, id, action, player, timeout=6.0):
     return None, None
 
 
+def timed(out, quiet=0.3):
+    """Every value until none comes for `quiet` seconds, each with when it came."""
+    got = []
+    while (line := out.json(quiet)) is not None:
+        if value(line):
+            got.append((time.monotonic(), value(line)))
+    return got
+
+
 NONE = {"isPresent": False, "player": None, "name": None, "title": None, "artist": None, "state": None,
-        "canPlay": False, "canPause": False, "canGoNext": False, "canGoPrevious": False}
+        "canPlay": False, "canPause": False, "canGoNext": False, "canGoPrevious": False, "length": None, "position": None}
 
 try:
     # No bus: no service, and a write has nowhere to go.
@@ -189,7 +202,8 @@ try:
     alpha = Fake("alpha", status="Paused", title="Song", artist=["One", "Two"], identity="Alpha")
     v, _ = until_value(out, lambda v: v["isPresent"] and v["title"] == "Song" and v["name"] == "Alpha")
     report(v == {"isPresent": True, "player": v and v["player"], "name": "Alpha", "title": "Song", "artist": "One, Two",
-                 "state": "paused", "canPlay": True, "canPause": True, "canGoNext": True, "canGoPrevious": True},
+                 "state": "paused", "canPlay": True, "canPause": True, "canGoNext": True, "canGoPrevious": True,
+                 "length": None, "position": {"seconds": 0.0, "rate": 0.0}},
            "one-player", json.dumps(v))
     alpha_id = v and v["player"]
 
@@ -292,14 +306,14 @@ try:
     out.drain()
 
     # A flood of changes: at most ten lines a second, the last value winning. (The most allows the
-    # first line at once and the last held one after the flood's end; without the hold it would be
-    # a thousand.)
+    # first line at once, the last held one after the flood's end and its track's position a gap
+    # after it; without the hold it would be a thousand.)
     t = time.monotonic()
     beta.tell({"flood": 1000}, said="fake-player: flooded")
     took = time.monotonic() - t
     lines = out.drain(0.5)
     titles = [value(l)["title"] for l in lines if value(l)]
-    most = math.ceil((took + 0.1) / 0.1) + 1
+    most = math.ceil((took + 0.2) / 0.1) + 1
     report(0 < len(titles) <= most and titles[-1] == "flood 999", "a-flood-is-held",
            f"1000 changes in {took:.1f} s, {len(titles)} lines (at most {most}), the last {titles[-1:] }")
 
@@ -321,6 +335,119 @@ try:
     beta.tell({"status": "Paused"})
     out.drain()
 
+    # The track's length and position, read with it (beta is paused, so it stays where it is).
+    beta.tell({"title": "Timed", "length": 200_000_000, "position": 30_000_000})
+    v, _ = until_value(out, lambda v: v["title"] == "Timed")
+    report(v and v["length"] == 200.0 and v["position"] == {"seconds": 30.0, "rate": 0.0}, "length-and-position",
+           json.dumps(v and {k: v[k] for k in ("length", "position")}))
+    out.drain()
+
+    # Playing: it moves at its rate, and nothing is said while it does; paused, it is where the
+    # player says, as the app would have advanced it.
+    beta.tell({"status": "Playing"})
+    got = timed(out)
+    t_a, v_a = got[-1] if got else (0, None)
+    quiet = out.drain(1.0)
+    beta.tell({"status": "Paused"})
+    t_b = time.monotonic()
+    got = timed(out)
+    v_b = got[-1][1] if got else None
+    ok = v_a and v_b and v_a["position"] and v_b["position"]
+    advanced = ok and v_a["position"]["seconds"] + (t_b - t_a) * v_a["position"]["rate"]
+    report(ok and v_a["position"]["rate"] == 1.0 and v_b["position"]["rate"] == 0.0
+           and abs(v_b["position"]["seconds"] - advanced) <= 0.05 and not quiet, "playing-moves-and-a-pause-stops",
+           f"playing {v_a and v_a['position']}, paused {v_b and v_b['position']}, advanced by the app to "
+           + (f"{advanced:.3f}" if ok else "?") + (f"; lines while playing {quiet}" if quiet else ""))
+
+    # A seek: said by the player, taken with no read.
+    beta.tell({"seek": 90_000_000})
+    v, _ = until_value(out, lambda v: v["position"] and v["position"]["seconds"] == 90.0)
+    report(v is not None, "a-seek", json.dumps(v and v["position"]))
+    out.drain()
+
+    # A storm of seeks, a thousand a second: at most ten lines a second, the last seek winning.
+    t = time.monotonic()
+    beta.tell({"seeks": 1000}, said="fake-player: seeked")
+    took = time.monotonic() - t
+    seeks = [value(l)["position"] for l in out.drain(0.5) if value(l)]
+    most = math.ceil((took + 0.1) / 0.1) + 1
+    report(0 < len(seeks) <= most and seeks[-1] == {"seconds": 1.999, "rate": 0.0}, "a-seek-storm-is-held",
+           f"1000 seeks in {took:.1f} s, {len(seeks)} lines (at most {most}), the last {seeks[-1:]}")
+
+    # A new track: its own position from its first line, never the last one's.
+    beta.tell({"title": "Next track"})
+    v, _ = until_value(out, lambda v: v["title"] == "Next track")
+    report(v and v["position"] == {"seconds": 0.0, "rate": 0.0} and v["length"] == 200.0, "a-new-track-has-its-own-position",
+           json.dumps(v and {k: v[k] for k in ("length", "position")}))
+    out.drain()
+
+    # A stream: no length, a position all the same.
+    beta.tell({"title": "Radio", "length": None, "position": 5_000_000})
+    v, _ = until_value(out, lambda v: v["title"] == "Radio")
+    report(v and v["length"] is None and v["position"] == {"seconds": 5.0, "rate": 0.0}, "a-stream-has-no-length",
+           json.dumps(v and {k: v[k] for k in ("length", "position")}))
+    out.drain()
+
+    # Lies: a length or position not believed is null, never passed on; a rate not believed is 1.
+    wrong = []
+    for i, lie in enumerate([-5, 0, 10**15, 2**63 + 5, "abc", "NaN", "Infinity", 1.5e20, True]):
+        beta.tell({"title": f"lie {i}", "length": lie})
+        v, _ = until_value(out, lambda v: v["title"] == f"lie {i}")
+        if not v or v["length"] is not None or v["position"] != {"seconds": 0.0, "rate": 0.0}:
+            wrong.append(f"length {lie!r}: {v and {k: v[k] for k in ('length', 'position')}}")
+    report(not wrong, "a-length-that-lies-is-null", "; ".join(wrong))
+    out.drain()
+    wrong = []
+    for i, (lie, taken) in enumerate([(-7, None), (106_000_000, None), (10**13, None), (103_000_000, 100.0), (2_000_000, 2.0)]):
+        beta.tell({"title": f"position lie {i}", "length": 100_000_000, "position": lie})
+        v, _ = until_value(out, lambda v: v["title"] == f"position lie {i}")
+        if not v or (v["position"] and v["position"]["seconds"]) != taken:
+            wrong.append(f"position {lie!r}: {v and v['position']}")
+    report(not wrong, "a-position-that-lies-is-null", "; ".join(wrong))
+    out.drain()
+    wrong = []
+    beta.tell({"status": "Playing"})
+    for lie in [0, -1, 1e9, "NaN", "Infinity", 0.01]:
+        beta.tell({"rate": 2.0})
+        until_value(out, lambda v: v["position"] and v["position"]["rate"] == 2.0)
+        beta.tell({"rate": lie})
+        v, _ = until_value(out, lambda v: v["position"] and v["position"]["rate"] != 2.0)
+        if not v or v["position"]["rate"] != 1.0:
+            wrong.append(f"rate {lie!r}: {v and v['position']}")
+    report(not wrong, "a-rate-that-lies-is-1", "; ".join(wrong))
+    beta.tell({"rate": 1.0, "status": "Paused"})
+    out.drain()
+
+    # A player that does not answer for its position: null after the bound, the rest standing; one
+    # that refuses: null at once.
+    beta.tell({"positionAnswer": "hold"})
+    t = time.monotonic()
+    beta.tell({"status": "Playing"})
+    v, _ = until_value(out, lambda v: v["state"] == "playing" and v["position"] is None, timeout=4.0)
+    took = time.monotonic() - t
+    report(v and v["title"] == "position lie 4" and 1.9 <= took <= 3.0, "a-position-not-answered-is-null-in-2-s",
+           f"{json.dumps(v and {k: v[k] for k in ('title', 'state', 'position')})} in {took:.1f} s")
+    beta.tell({"positionAnswer": "answer"})
+    beta.tell({"seek": 10_000_000})
+    until_value(out, lambda v: v["position"] and v["position"]["seconds"] >= 10.0)
+    beta.tell({"positionAnswer": "fail"})
+    t = time.monotonic()
+    beta.tell({"status": "Paused"})
+    v, _ = until_value(out, lambda v: v["state"] == "paused" and v["position"] is None)
+    took = time.monotonic() - t
+    report(v and took <= 0.3, "a-position-refused-is-null", f"{took * 1000:.0f} ms")
+    beta.tell({"positionAnswer": "answer"})
+    out.drain()
+
+    # A seek of a player that is not shown: no line.
+    zeta = Fake("zeta", status="Paused", title="Hidden")
+    out.drain()
+    zeta.tell({"seek": 5_000_000})
+    lines = out.drain(0.5)
+    report(not lines, "a-seek-not-shown-writes-no-line", json.dumps(lines))
+    zeta.quit()
+    out.drain()
+
     # The cap: past 32 players a newcomer is not read; while one is not kept and none plays, the
     # value is unknown.
     # With beta, 33: the last to come is not kept.
@@ -335,8 +462,10 @@ try:
         f.quit()
     out.drain(1.0)
 
-    # At rest: two players, nothing changing. No line, and no wakeup of any of the helper's threads.
-    delta = Fake("delta", status="Paused", title="Fourth")
+    # At rest: two players, one of them playing a track; nothing changing. No line, and no wakeup
+    # of any of the helper's threads.
+    delta = Fake("delta", status="Playing", title="Fourth", length=300_000_000)
+    v, _ = until_value(out, lambda v: v["name"] == "delta" and v["position"])
     out.drain(1.0)
     before = threads_of(helper.pid)
     time.sleep(10)
@@ -344,8 +473,9 @@ try:
     woke = {t: sum(after[t][1:]) - sum(before[t][1:]) for t in before if t in after}
     detail = [f"{before[t][0]} {before[t][1]}->{after[t][1]}" for t, n in woke.items() if n]
     lines_at_rest = out.drain(0.1)
-    report(sum(woke.values()) == 0 and not lines_at_rest, "rest-0-wakeups",
-           f"{sum(woke.values())} wakeups ({len(after)} threads){': ' + ', '.join(detail) if detail else ''}"
+    report(sum(woke.values()) == 0 and not lines_at_rest and v and v["position"]["rate"] == 1.0, "rest-0-wakeups",
+           f"{sum(woke.values())} wakeups ({len(after)} threads), a player playing {v and v['position']}"
+           f"{': ' + ', '.join(detail) if detail else ''}"
            + (f"; lines {lines_at_rest}" if lines_at_rest else ""))
     def memory(pid):
         with open(f"/proc/{pid}/status") as f:

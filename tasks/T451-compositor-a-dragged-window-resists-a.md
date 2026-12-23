@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:38Z
+updated: 2026-12-23T06:37Z
 ---
 
 ## Goal
@@ -60,7 +60,7 @@ Lean: 1
 ## Done when
 
 - [x] A written study: what macOS does, measured or cited, and what two or three other systems do; what we take and what we leave.
-- [ ] A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
+- [x] A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
 - [ ] Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
 - [ ] The owner has tried it on the laptop; their words recorded here. Checked by the coordinator and on main.
 
@@ -102,3 +102,46 @@ Lean: 1
 - 2026-12-23T04:38Z Stage 2 started, on the owner's answer (a a a a, resizing in the same landing). Branch merged with main.
   - The key in Option's place is Alt; the compositor's own bindings are Ctrl+Logo and Ctrl+Alt+F1..F12, so it collides with none. Told the coordinator.
   - My choices for the cases the study left open sent to the coordinator; building the main path meanwhile.
+- 2026-12-23T04:52Z Stage 2: the rule is built and its 23 unit tests pass on the build machine.
+  - src/align.rs: one pure function for a move (aligned) and one for a resized edge (aligned_edges), with the small state of each axis.
+  - The move and resize grabs call them; the scene is every other mapped window's frame (a maximized or fullscreen one only covers) and the output with its usable area.
+  - The control socket has alignment and set_alignment (hold, pass_speed, gap; default true for the defaults).
+  - The headless check's new step window_align is written; its first run on the build machine is started.
+- 2026-12-23T04:54Z Waiting on the build machine: my run is second in line for a slot (other agents' runs hold both).
+  - The run: clippy, the unit tests, and the new window_align step pinned at 2 and at 4 CPUs.
+  - Meanwhile the README (the rule, its limits, the settings) and the proposal (the owner's answers, the settled cases as coordinator-reviewed) are written.
+- 2026-12-23T04:56Z The gap's default is 1 point between two windows that meet, 0 at the screen's and the usable area's edges, as macOS was measured (the coordinator's reading of the owner's answer).
+  - Unit test, check lines, README and the proposal follow; head d0ed3a355.
+  - Its run on the build machine is queued.
+- 2026-12-23T05:00Z First run of window_align on the build machine (2 CPUs, head d0ed3a355): every line passed but one, the corner resize's expected end, which counted 70 steps instead of the first motion and 70 (the window was right, 461,349).
+  - Clippy clean; 157 unit tests pass.
+  - The step took 24 s.
+  - Fixed in d52e573c8; three rounds at 2 and at 4 CPUs and the whole headless check are running.
+- 2026-12-23T05:15Z The coordinator started the desktop workflow on d52e573c8 (run 51254381001) because the build machine's queue is five deep. My remote job stays queued.
+  - No push to the branch until the coordinator has read that run.
+- 2026-12-23T05:25Z Desktop run 51254381001 on d52e573c failed: six existing lines on both painters (window buttons, a window moved by the person over a zone, a window on a changed output, a window whose app does not answer), none in the new step. The coordinator's reading, to be confirmed by the agent line by line: older checks' drags now meet the resistance; and one line (a window 200 points from where it should be) may be a real fault, a move made by the compositor itself meeting the resistance. Not landed.
+- 2026-12-23T05:26Z Hosted run 51254381001 (d52e573c8): six checks failed, in scale_review, session_ready and server_frames on both renderers.
+  - Cause: their one-motion drags (test_drag) read as slow and were held 32 points; nothing the compositor moves itself passes through the rule.
+  - Fix in 08090e968: the press is the speed's first sample, so a jump at once after the press passes; no check changed.
+  - The whole check runs next on the build machine.
+- 2026-12-23T05:26Z The six failures are one cause, confirmed by the agent from the code and the logs: none is a move the compositor makes itself (only the two pointer grabs call the rule). The older checks drag with a press and one motion at the same instant; with no earlier sample the speed read as slow, so the window used its 32-point hold and ended 32 short, and later presses missed.
+  - The 200 points in one line are that step's own subject, not a hold.
+  - Fix accepted by the coordinator over turning the hold off in each check: the press is the speed's first sample, so a throw at once after the press passes and a press, a pause, then a slow approach is held. Conditions given: the zero interval, a small first motion not reading as fast, lines through real input for both sides.
+  - The agent's earlier 2-CPU job had run only the new step; the whole check runs before the next hosted run.
+- 2026-12-23T05:28Z The coordinator accepted the press as the speed's first sample, with conditions; met in 6e0539570.
+  - The speed's interval is at least 20 ms, so a careful start (2 points in 4 ms) reads as 100 points a second and holds.
+  - Three new window_align lines through real input: a jump at once after the press passes, a press then a pause then a slow approach holds, a careful start 8 points from a line holds.
+  - Proposal item 9 rewritten.
+  - On the old head d52e573c8, window_align passed 3 rounds at 2 CPUs and 3 at 4, 24 to 25 s each.
+- 2026-12-23T05:28Z The agent met the coordinator's conditions at 6e053957 (not yet run anywhere): the speed is read over the last 50 ms of the pointer's travel and never over less than 20 ms, so a careful start next to a line is held and a throw at once after the press passes. Three new lines through real input cover both sides. The coordinator read the speed's code: a fast mouse (many events in the 50 ms) is measured over the window, not event by event, so the 20 ms floor only matters in a drag's first instants.
+- 2026-12-23T05:45Z The whole check on the old head ran but printed nothing: my job script stopped at the check's failing exit before reading its log (set -e). My mistake.
+  - Restarted on 6e0539570 with that fixed (run 20261223-054456-1b63): clippy, unit tests, window_align 2 rounds at 2 and at 4 CPUs, then the whole check.
+- 2026-12-23T06:17Z The whole headless check passes on 6e0539570 on the build machine (run 20261223-054456-1b63), both renderers, 0 failed.
+  - Clippy clean; 159 unit tests pass.
+  - window_align passed 2 rounds pinned at 2 CPUs and 2 at 4 CPUs, 25 to 26 s.
+  - Told the coordinator the branch is ready for the hosted desktop run.
+- 2026-12-23T06:17Z checked: A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
+- 2026-12-23T06:37Z Hosted desktop run 51265318314 on 6e0539570: green, read by the coordinator; window_align took 22.3 s.
+  - origin/main merged into the branch (bf8fe8528), no conflict; the joint state.rs and the check's step list read by eye.
+  - The step's measured time is in the check's table (d6d2871d4, the head).
+  - The joint tree has not been run yet; the coordinator starts the desktop run on it.

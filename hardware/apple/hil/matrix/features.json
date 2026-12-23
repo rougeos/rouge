@@ -1,0 +1,603 @@
+{
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "boot",
+      "name": "Boot & Firmware"
+    },
+    {
+      "id": "display",
+      "name": "Display"
+    },
+    {
+      "id": "gpu",
+      "name": "GPU & Graphics"
+    },
+    {
+      "id": "networking",
+      "name": "Networking"
+    },
+    {
+      "id": "storage-io",
+      "name": "Storage & I/O"
+    },
+    {
+      "id": "input",
+      "name": "Input"
+    },
+    {
+      "id": "power-thermal",
+      "name": "Power & Thermal"
+    },
+    {
+      "id": "security-sep",
+      "name": "Security & SEP"
+    },
+    {
+      "id": "audio",
+      "name": "Audio"
+    },
+    {
+      "id": "camera-media",
+      "name": "Camera & Media"
+    },
+    {
+      "id": "soc-compute",
+      "name": "SoC & Compute"
+    }
+  ],
+  "features": [
+    {
+      "id": "boot",
+      "name": "EL2 Linux Boot",
+      "category": "boot",
+      "probe": "boot",
+      "owner_task": null,
+      "criterion": "Boots Linux at EL2 on 16K pages with all CPUs online and zero kernel taint."
+    },
+    {
+      "id": "boot-kbd-internal",
+      "name": "Bootloader Internal Keyboard",
+      "category": "boot",
+      "probe": "manual",
+      "owner_task": null,
+      "criterion": "Built-in keyboard responds at bootloader and initramfs prompt before userspace starts."
+    },
+    {
+      "id": "nvram",
+      "name": "NVRAM Access",
+      "category": "boot",
+      "probe": "nvram",
+      "owner_task": null,
+      "criterion": "Kernel exposes read-only access to firmware NVRAM or EFI variable storage."
+    },
+    {
+      "id": "reboot",
+      "name": "Clean Reboot & Shutdown",
+      "category": "boot",
+      "probe": "manual",
+      "owner_task": null,
+      "criterion": "Clean SMC reboot and poweroff complete without hanging or requiring a hard reset."
+    },
+    {
+      "id": "stub-272",
+      "name": "Bootloader Stub Compatibility (272)",
+      "category": "boot",
+      "probe": "manual",
+      "owner_task": "T605",
+      "criterion": "Target bootloader stub handoff boots the pinned kernel without regression."
+    },
+    {
+      "id": "rouge-only-install",
+      "name": "Standalone Rouge-Only Install & Firmware Updates",
+      "category": "boot",
+      "probe": "manual",
+      "owner_task": "T474",
+      "criterion": "Standalone Rouge-only installation and firmware update flow succeed without retaining macOS."
+    },
+    {
+      "id": "display",
+      "name": "Internal Panel & Backlight",
+      "category": "display",
+      "probe": "display",
+      "owner_task": null,
+      "criterion": "Internal eDP DRM connector is connected with native modes and active backlight control."
+    },
+    {
+      "id": "display-p3",
+      "name": "Display P3 Wide-Gamut Color Pipeline",
+      "category": "display",
+      "probe": "display_p3",
+      "owner_task": "T598",
+      "criterion": "Internal display exposes DRM color management (CTM/GAMMA_LUT or P3 gamut/ICC) with compositor color management."
+    },
+    {
+      "id": "ext-display",
+      "name": "External Display Output",
+      "category": "display",
+      "probe": "ext_display",
+      "owner_task": null,
+      "criterion": "External DP/HDMI DRM connector detects displays and exposes valid video modes."
+    },
+    {
+      "id": "notch",
+      "name": "Display Notch & Corner Geometry",
+      "category": "display",
+      "probe": "notch",
+      "owner_task": "T598",
+      "criterion": "DRM panel exposes notch cutout and corner geometry properties for compositor layout."
+    },
+    {
+      "id": "gpu",
+      "name": "3D GPU Acceleration (GL / Vulkan)",
+      "category": "gpu",
+      "probe": "gpu",
+      "owner_task": "T599",
+      "criterion": "DRM render node is bound to the Apple GPU driver with hardware GL and Vulkan rendering."
+    },
+    {
+      "id": "bench-gpu",
+      "name": "GPU Graphics & Compute Benchmark",
+      "category": "gpu",
+      "probe": "manual",
+      "owner_task": "T599",
+      "criterion": "Sustained GPU workload completes without faults, hangs, or driver resets."
+    },
+    {
+      "id": "gpu-rt-mesh",
+      "name": "GPU Ray Tracing & Mesh Shaders",
+      "category": "gpu",
+      "probe": "gpu_rt_mesh",
+      "owner_task": "T599",
+      "criterion": "Vulkan device exposes hardware ray-tracing and mesh-shader extensions."
+    },
+    {
+      "id": "gpu-neural",
+      "name": "GPU Neural Accelerators",
+      "category": "gpu",
+      "probe": "gpu_neural",
+      "owner_task": "T599",
+      "criterion": "Vulkan device exposes cooperative-matrix GPU neural accelerator extensions."
+    },
+    {
+      "id": "flatpak-gpu",
+      "name": "Sandboxed Flatpak Hardware GPU Acceleration",
+      "category": "gpu",
+      "probe": "manual",
+      "owner_task": "T599",
+      "criterion": "Sandboxed Flatpak apps render via hardware Vulkan/GL without falling back to llvmpipe."
+    },
+    {
+      "id": "wifi",
+      "name": "Wi-Fi (brcmfmac + Per-Machine Firmware)",
+      "category": "networking",
+      "probe": "wifi",
+      "owner_task": "T462",
+      "criterion": "Wireless interface bound to brcmfmac comes up with per-machine extracted firmware."
+    },
+    {
+      "id": "wifi7",
+      "name": "Wi-Fi 7 (802.11be)",
+      "category": "networking",
+      "probe": "wifi7",
+      "owner_task": "T462",
+      "criterion": "Wireless PHY advertises 802.11be (EHT) capability with firmware loaded."
+    },
+    {
+      "id": "bluetooth",
+      "name": "Bluetooth HCI",
+      "category": "networking",
+      "probe": "bluetooth",
+      "owner_task": "T462",
+      "criterion": "Bluetooth HCI controller enumerates with vendor firmware loaded."
+    },
+    {
+      "id": "thread",
+      "name": "Thread / IEEE 802.15.4 Radio",
+      "category": "networking",
+      "probe": "thread",
+      "owner_task": "T597",
+      "criterion": "IEEE 802.15.4 / Thread radio interface enumerates cleanly without firmware errors."
+    },
+    {
+      "id": "awdl",
+      "name": "Apple Wireless Direct Link (AWDL)",
+      "category": "networking",
+      "probe": "awdl",
+      "owner_task": "T597",
+      "criterion": "Active AWDL network interface (awdl0) or brcmfmac AWDL capability is exposed."
+    },
+    {
+      "id": "nvme",
+      "name": "Internal NVMe Storage",
+      "category": "storage-io",
+      "probe": "nvme",
+      "owner_task": null,
+      "criterion": "Internal Apple NVMe controller enumerates block storage under /sys/class/nvme."
+    },
+    {
+      "id": "usb",
+      "name": "USB Host Controllers",
+      "category": "storage-io",
+      "probe": "usb",
+      "owner_task": null,
+      "criterion": "USB host controllers and root hubs enumerate cleanly under /sys/bus/usb."
+    },
+    {
+      "id": "usb-pd",
+      "name": "USB-C Power Delivery",
+      "category": "storage-io",
+      "probe": "usb_pd",
+      "owner_task": "T597",
+      "criterion": "Type-C port devices enumerate under /sys/class/typec with valid power and data roles."
+    },
+    {
+      "id": "tb-p2p",
+      "name": "Thunderbolt / USB4 Domains & P2P",
+      "category": "storage-io",
+      "probe": "tb_p2p",
+      "owner_task": null,
+      "criterion": "Thunderbolt/USB4 domains enumerate under /sys/bus/thunderbolt/devices."
+    },
+    {
+      "id": "input",
+      "name": "Internal Keyboard & Multitouch Trackpad",
+      "category": "input",
+      "probe": "input",
+      "owner_task": null,
+      "criterion": "Both built-in keyboard and multitouch trackpad evdev input devices are registered."
+    },
+    {
+      "id": "kbd-backlight",
+      "name": "Keyboard Backlight Hardware (LED)",
+      "category": "input",
+      "probe": "kbd_backlight",
+      "owner_task": "T601",
+      "criterion": "Keyboard backlight LED class device (/sys/class/leds/*kbd_backlight*) exposes positive max_brightness."
+    },
+    {
+      "id": "auto-brightness",
+      "name": "ALS Auto-Brightness & Keyboard Light Service",
+      "category": "input",
+      "probe": "auto_brightness",
+      "owner_task": "T601",
+      "criterion": "rouge-auto-brightness (or rouge-kbd-light) service is active with a readable AOP ambient light sensor lux channel."
+    },
+    {
+      "id": "haptics-palm",
+      "name": "Trackpad Force Click Haptics & Palm Rejection",
+      "category": "input",
+      "probe": "haptics_palm",
+      "owner_task": "T478",
+      "criterion": "Apple trackpad and Force Click haptic device (hid_apple_mtp_haptic) are both enumerated."
+    },
+    {
+      "id": "battery",
+      "name": "Battery Telemetry & Charging",
+      "category": "power-thermal",
+      "probe": "battery",
+      "owner_task": null,
+      "criterion": "macsmc-battery power supply reports valid capacity and charge status."
+    },
+    {
+      "id": "magsafe",
+      "name": "MagSafe 3 Charging & Status LED",
+      "category": "power-thermal",
+      "probe": "magsafe",
+      "owner_task": "T597",
+      "criterion": "MagSafe power supply and status LED class device enumerate cleanly."
+    },
+    {
+      "id": "smc",
+      "name": "SMC Sensors & Thermal Telemetry",
+      "category": "power-thermal",
+      "probe": "smc",
+      "owner_task": null,
+      "criterion": "macsmc hwmon sensors and thermal zones report readings within normal operating range."
+    },
+    {
+      "id": "power-profiles",
+      "name": "Power Profiles & Thermal Policy",
+      "category": "power-thermal",
+      "probe": "power_profiles",
+      "owner_task": "T597",
+      "criterion": "Platform power profile or daemon interface is active and queryable."
+    },
+    {
+      "id": "sensors-aop",
+      "name": "AOP Ambient Light & Inertial Sensors",
+      "category": "power-thermal",
+      "probe": "sensors_aop",
+      "owner_task": "T601",
+      "criterion": "IIO AOP sensor devices return valid numeric readings from in_illuminance_input or in_intensity_*_raw channels."
+    },
+    {
+      "id": "idle-power",
+      "name": "Idle Power Telemetry & SoC Low-Power States",
+      "category": "power-thermal",
+      "probe": "idle_power",
+      "owner_task": "T597",
+      "criterion": "macsmc hwmon power telemetry is live and at least one Apple DART runtime-suspends or apple-pmgr-misc reaches tier=idle."
+    },
+    {
+      "id": "s2idle",
+      "name": "Suspend-to-Idle (s2idle)",
+      "category": "power-thermal",
+      "probe": "s2idle",
+      "owner_task": "T597",
+      "criterion": "/sys/power/mem_sleep advertises s2idle and /sys/power/suspend_stats confirms >= 1 successful wake cycle with 0 failures."
+    },
+    {
+      "id": "deep-sleep",
+      "name": "Deep Suspend-to-RAM (S2R)",
+      "category": "power-thermal",
+      "probe": "deep_sleep",
+      "owner_task": "T597",
+      "criterion": "/sys/power/mem_sleep advertises deep S2R and /sys/power/suspend_stats confirms >= 1 successful wake cycle with 0 failures."
+    },
+    {
+      "id": "hibernation",
+      "name": "Hibernation (Suspend-to-Disk)",
+      "category": "power-thermal",
+      "probe": "hibernation",
+      "owner_task": "T597",
+      "criterion": "/sys/power/state advertises disk hibernation with an active swap device or kernel resume target."
+    },
+    {
+      "id": "sep",
+      "name": "Secure Enclave Processor (Keystore & HWRNG)",
+      "category": "security-sep",
+      "probe": "sep",
+      "owner_task": null,
+      "criterion": "/dev/sep-key, hardware RNG, and machine-secret contract are operational."
+    },
+    {
+      "id": "touchid-internal",
+      "name": "Touch ID Sensor & Biometrics Service",
+      "category": "security-sep",
+      "probe": "touchid_internal",
+      "owner_task": "T463",
+      "criterion": "/dev/sep-bio is present and io.rouge.Biometrics D-Bus service is active."
+    },
+    {
+      "id": "touchid-lid-disable",
+      "name": "Touch ID Disabled While Lid Closed",
+      "category": "security-sep",
+      "probe": "manual",
+      "owner_task": "T463",
+      "criterion": "Closing the laptop lid disables Touch ID verification until the lid reopens."
+    },
+    {
+      "id": "nfc",
+      "name": "NFC / Secure Element (Stockholm SPMI)",
+      "category": "security-sep",
+      "probe": "nfc",
+      "owner_task": "T597",
+      "criterion": "NFC controller or Stockholm SPMI device enumerates without bus errors."
+    },
+    {
+      "id": "secure-boot",
+      "name": "Verified Boot Chain & Integrity",
+      "category": "security-sep",
+      "probe": "secure_boot",
+      "owner_task": null,
+      "criterion": "Device-tree /chosen boot metadata, kernel lockdown, and module signature enforcement are active."
+    },
+    {
+      "id": "device-security",
+      "name": "Kernel Lockdown, Module Signing & Zero Taint",
+      "category": "security-sep",
+      "probe": "device_security",
+      "owner_task": null,
+      "criterion": "Kernel runs untainted with lockdown and module.sig_enforce enabled."
+    },
+    {
+      "id": "speakers",
+      "name": "Built-in Speakers & Protection DSP",
+      "category": "audio",
+      "probe": "speakers",
+      "owner_task": "T600",
+      "criterion": "macaudio ALSA card exposes speaker controls with rouge-audio-dsp active."
+    },
+    {
+      "id": "speaker-dsp-tuning",
+      "name": "Per-Machine Acoustic Speaker DSP Tuning (Phase 2)",
+      "category": "audio",
+      "probe": "speaker_dsp_tuning",
+      "owner_task": "T600",
+      "criterion": "rouge-audio-dsp is active alongside a per-machine Phase 2 acoustic tuning profile (PipeWire filter-chain or tuning filters beyond safety-only clamping)."
+    },
+    {
+      "id": "headphones",
+      "name": "3.5 mm Headphone Jack & Detection",
+      "category": "audio",
+      "probe": "headphones",
+      "owner_task": null,
+      "criterion": "ALSA audio card exposes headphone playback and jack detection controls."
+    },
+    {
+      "id": "mics",
+      "name": "Built-in Microphone Array",
+      "category": "audio",
+      "probe": "mics",
+      "owner_task": null,
+      "criterion": "ALSA capture PCM streams for the internal microphone array are enumerated."
+    },
+    {
+      "id": "mic-lid-disconnect",
+      "name": "Hardware Microphone Lid-Close Disconnect",
+      "category": "audio",
+      "probe": "manual",
+      "owner_task": null,
+      "criterion": "Closing the lid physically disconnects the built-in microphone array."
+    },
+    {
+      "id": "camera",
+      "name": "Built-in Camera ISP (V4L2)",
+      "category": "camera-media",
+      "probe": "camera",
+      "owner_task": "T602",
+      "criterion": "apple-isp V4L2 video capture device enumerates under /sys/class/video4linux."
+    },
+    {
+      "id": "webcam-pipeline",
+      "name": "Denoised Webcam Pipeline (ISP -> PipeWire)",
+      "category": "camera-media",
+      "probe": "webcam_pipeline",
+      "owner_task": "T602",
+      "criterion": "apple-isp V4L2 node is present alongside active rouge-camera-pipeline or libcamera/PipeWire denoised camera node."
+    },
+    {
+      "id": "cam-privacy-led",
+      "name": "Hardware Camera Privacy LED",
+      "category": "camera-media",
+      "probe": "cam_privacy_led",
+      "owner_task": "T598",
+      "criterion": "Hardware camera privacy indicator sysfs or LED control is exposed."
+    },
+    {
+      "id": "capture-privacy-overlay",
+      "name": "Hardware Capture Privacy Overlay",
+      "category": "camera-media",
+      "probe": "capture_privacy_overlay",
+      "owner_task": "T598",
+      "criterion": "Display capture privacy overlay sysfs interface (capture_privacy_indicator / capture_active) is present."
+    },
+    {
+      "id": "center-stage",
+      "name": "Center Stage Camera Framing",
+      "category": "camera-media",
+      "probe": "center_stage",
+      "owner_task": "T602",
+      "criterion": "Camera ISP, hardware M2M scaler, and Center Stage framing pipeline are available."
+    },
+    {
+      "id": "video",
+      "name": "Hardware Video Decode (H.264 / HEVC / VP9)",
+      "category": "camera-media",
+      "probe": "video",
+      "owner_task": "T603",
+      "criterion": "V4L2 stateless video decoder node and VA-API v4l2_request driver are present."
+    },
+    {
+      "id": "video-enc",
+      "name": "Hardware Video Encode",
+      "category": "camera-media",
+      "probe": "video_enc",
+      "owner_task": "T603",
+      "criterion": "V4L2 hardware video encoder device is enumerated."
+    },
+    {
+      "id": "av1",
+      "name": "Hardware AV1 Decode",
+      "category": "camera-media",
+      "probe": "av1",
+      "owner_task": "T603",
+      "criterion": "V4L2 stateless decoder and VA-API report hardware AV1 decode support."
+    },
+    {
+      "id": "prores",
+      "name": "Hardware ProRes Media Engine",
+      "category": "camera-media",
+      "probe": "prores",
+      "owner_task": "T603",
+      "criterion": "Hardware ProRes media engine device is enumerated by the kernel."
+    },
+    {
+      "id": "jpeg",
+      "name": "Hardware JPEG Codec",
+      "category": "camera-media",
+      "probe": "jpeg",
+      "owner_task": "T603",
+      "criterion": "V4L2 hardware JPEG codec device is enumerated under /sys/class/video4linux."
+    },
+    {
+      "id": "scaler",
+      "name": "Hardware Image Scaler (V4L2 M2M)",
+      "category": "camera-media",
+      "probe": "scaler",
+      "owner_task": "T602",
+      "criterion": "Hardware V4L2 M2M image scaler device is enumerated under /sys/class/video4linux."
+    },
+    {
+      "id": "cpu-info",
+      "name": "CPU Topology & Hybrid Core Enumeration",
+      "category": "soc-compute",
+      "probe": "cpu_info",
+      "owner_task": null,
+      "criterion": "All P-core and E-core CPUs enumerate cleanly in /proc/cpuinfo and sysfs."
+    },
+    {
+      "id": "cpufreq",
+      "name": "CPU Frequency Scaling (DVFS)",
+      "category": "soc-compute",
+      "probe": "cpufreq",
+      "owner_task": null,
+      "criterion": "All CPU clusters expose cpufreq policies running schedutil."
+    },
+    {
+      "id": "cpuidle",
+      "name": "CPU Idle States",
+      "category": "soc-compute",
+      "probe": "cpuidle",
+      "owner_task": null,
+      "criterion": "CPUs expose multiple cpuidle states beyond basic WFI."
+    },
+    {
+      "id": "perf-pmu",
+      "name": "Hardware Performance Counters (PMU)",
+      "category": "soc-compute",
+      "probe": "perf_pmu",
+      "owner_task": null,
+      "criterion": "Apple/ARMv8 PMU event sources are registered under /sys/bus/event_source/devices."
+    },
+    {
+      "id": "crypto-aes",
+      "name": "Hardware AES Crypto Engine",
+      "category": "soc-compute",
+      "probe": "crypto_aes",
+      "owner_task": null,
+      "criterion": "/proc/crypto registers apple-aes or ARMv8 Crypto Extensions AES drivers."
+    },
+    {
+      "id": "bench-cpu",
+      "name": "CPU Compute Benchmark & Thermal Stability",
+      "category": "soc-compute",
+      "probe": "manual",
+      "owner_task": null,
+      "criterion": "Multi-core CPU benchmark completes without stalls or thermal shutdown."
+    },
+    {
+      "id": "ane",
+      "name": "Apple Neural Engine (ANE)",
+      "category": "soc-compute",
+      "probe": "ane",
+      "owner_task": "T605",
+      "criterion": "ANE accelerator device (/dev/accel/accel* or platform ANE node) is enumerated."
+    },
+    {
+      "id": "mte",
+      "name": "ARMv8.5 Memory Tagging Extension (MTE)",
+      "category": "soc-compute",
+      "probe": "mte",
+      "owner_task": "T597",
+      "criterion": "/proc/cpuinfo advertises the mte hardware feature flag."
+    },
+    {
+      "id": "sme",
+      "name": "ARM Scalable Matrix Extension (SME)",
+      "category": "soc-compute",
+      "probe": "sme",
+      "owner_task": "T597",
+      "criterion": "/proc/cpuinfo advertises the sme hardware feature flag."
+    },
+    {
+      "id": "x86-compat",
+      "name": "x86_64 Compatibility (Kernel user4k + FEX)",
+      "category": "soc-compute",
+      "probe": "x86_compat",
+      "owner_task": "T604",
+      "criterion": "Kernel 4K user-page compatibility (user4k) is active and FEXInterpreter is installed."
+    }
+  ]
+}

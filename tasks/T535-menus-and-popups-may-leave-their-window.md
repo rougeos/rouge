@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:44Z
+updated: 2026-12-23T06:29Z
 ---
 
 ## Goal
@@ -433,3 +433,58 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Read by the coordinator before landing: kit run 51241241935 (Linux green on both architectures) and desktop run 51247780337 on the merge with main (green: four compositor parts, 2,682 passes, 0 failed, one frame-time line unjudged on a loaded runner).
   - Not shown by any hosted run: the popup half on macOS (the check's own fault). It is the first item of the next branch, kit/t535-built-in.
   - The OS and apps coordinators are told.
+- 2026-12-23T04:47Z Landed on main as 5e019449, behind the switch (coordinator, #3624). Branch kit/t535-built-in starts from it.
+  - First commit 8de40def6: the test app's Behind button comes after Longer and Wider, clear of the window's own buttons, so the macOS check can press it.
+  - Waiting from now on remote run 20261223-044728-181f: the part on Linux at 2 and 4 CPUs, to check the move changes nothing there.
+- 2026-12-23T04:51Z Remote run 20261223-044728-181f on 8de40def6: the part passed at 2 and 4 CPUs (44 PASS each). Head sent to the coordinator for the hosted macOS run.
+  - The built-in commit is prepared locally and not pushed.
+  - Finding: the native module takes the backend with default-features = false, so the default goes in node-host's features too.
+  - The image's element names its own features, so the image is untouched: that is the OS coordinator's call.
+  - Measuring the module's size now: remote run 20261223-045126-44ec.
+- 2026-12-23T04:53Z The coordinator started the hosted run on kit/t535-built-in at 8de40def6 (#3635) and accepted the plan change. The feature goes in node-host's default too; the image stays out.
+  - Module size (remote run 20261223-045126-44ec, Linux arm64): 38,406,400 bytes before, 38,996,352 after (+589,952, +1.5%).
+  - Two commits held locally until the coordinator has read the run: 946232ebc (the design's section 16) and c056e5598 (the built-in default, with overlays.md's line on the image).
+- 2026-12-23T05:06Z Hosted run 51250785762, macOS job:
+  - os.window.outside passes for the right reason (the press clear of the buttons, consumed), and os.window.desktop passes.
+  - Then UNJUDGED: the desktop press revealed the desktop (macOS moved every window aside; ours to y -204, Finder in front).
+  - Fix 9c49004dd (local): the line records it, and the check brings the window back (a second press on the wallpaper, then the app activated) or stops UNJUDGED with what it saw.
+  - Reported the behavior finding: on macOS the press that dismisses our menu reaches the desktop.
+- 2026-12-23T05:10Z Pushed kit/t535-built-in at 9c49004dd with [skip ci], at the coordinator's word (#3652). The dismissing press that reaches the desktop on macOS becomes a task of its own; the desktop line records it on both paths.
+  - Waiting from now on remote run 20261223-051006-82d3, one batched job (the slots are contended):
+  - the CLI test;
+  - the module built as suite.sh now builds it (overlay-surfaces by default);
+  - the compositor's steps;
+  - the part at 2 and 4 CPUs.
+- 2026-12-23T05:13Z Run 20261223-051006-82d3 is waiting for a slot: 4th of 4 in the remote machine's line at 05:13Z (two kit jobs at once).
+- 2026-12-23T05:16Z The coordinator started hosted run ci all on 9c49004dd as overflow for the remote queue (#3667). The queued remote job stays; I read the hosted run with kit/tests/tools/ci.
+- 2026-12-23T05:30Z Hosted run 51254386181 on 9c49004dd, macOS: both paths judged on a hosted runner, the popup path for the first time.
+  - Window path: all PASS.
+  - Surface path: all PASS (it leaves the window at the bottom and at the right) but os.surface.closing.
+  - Why closing fails: Command-W with the popup menu open did not close the window. The renderer's macOS popup keyboard consumes every key but Command-Q/H/M/` and Command-Tab (rune-shell popup/mac_keyboard.rs).
+  - Both desktop lines show the dismissing press reached the desktop, as the renderer intends (popup/macos/input.rs).
+  - Asked the coordinator to rule on Command-W while a popup holds the keyboard. Proposed KNOWN for that line meanwhile.
+- 2026-12-23T05:30Z First hosted macOS run that judges the popup path (51254386181 on 9c49004d): every line passes on both paths but one. With a popup menu open, Command-W does not close the window (the renderer's macOS popup keyboard swallows every key but a few). Medians, view to first frame: 1.0 ms in the window, 11.6 ms in a surface of its own (20 each).
+  - Ruling by the coordinator: the two paths behave alike; fixed with the dismissing press in T621, on the fork. Here the line prints KNOWN naming T621.
+  - The press that dismisses a menu reaches the desktop on both paths; on the in-window path that cannot be closed.
+- 2026-12-23T05:33Z Ruled by the coordinator (#3696):
+  - Command-W with a popup open will reach the window, and the dismissing press will be consumed. Both are T621, with renderer patches; I take it after this.
+  - On this branch os.surface.closing prints KNOWN naming T621, and the desktop lines note the gap.
+  - Pushed e95c9296f with [skip ci] (also a merge of main); the coordinator starts ci all on it.
+- 2026-12-23T05:45Z Remote run 20261223-051006-82d3 on e95c9296f passed:
+  - packages/cli 41 of 41;
+  - the default module (test-hooks only) holds the popup path, 38,996,352 bytes;
+  - mac_flick type-checks;
+  - the part 44 PASS at 2 and 4 CPUs.
+- 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
+- 2026-12-23T06:12Z Hosted run 51257459806 on e95c9296f: the macOS job passed.
+  - 24 PASS, 0 FAIL, 0 UNJUDGED; the only KNOWN is os.surface.closing (T621).
+  - View to first frame, medians of 20: window 0.9 ms, surface 10.0 ms.
+  - The arm64 jobs and the first x86_64 jobs are green so far; the coordinator reads the whole run.
+- 2026-12-23T06:22Z Answered the coordinator about main's UNJUDGED os.mac.window line ('no point of behind clear of the window's buttons').
+  - It is the check's fault: on main the test app's Behind button still lies under the window's own buttons, and the landed guard refuses that press.
+  - The fix is 8de40def6 on kit/t535-built-in; hosted run 51257459806 on that branch judged both macOS paths whole.
+  - The section 16 doc commit is 946232ebc on kit/t535-built-in, not on a branch of its own, because its first sentence needs the built-in commit.
+- 2026-12-23T06:29Z The session restarted. Both listeners are running again (agentcom, and the board for T535 and T624).
+  - The coordinator took the answer on main's UNJUDGED os.mac.window line: the check's fault, gone when kit/t535-built-in lands with 8de40def6.
+  - The section 16 docs commit (946232ebc) stays on that branch.
+  - Waiting on the coordinator's word that the train has landed.

@@ -1,11 +1,11 @@
 ---
 id: T610
 title: System values: the player's position and length
-status: in-progress
+status: done
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:05Z
+updated: 2026-12-23T04:51Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ A player with no length (a stream) or that does not answer for its position give
 - [x] A short design read by the coordinator before it is built: the fields and their states, what is read and when (a track change, a state change, a seek), and the bounds
 - [x] The helper gives length and position so; the stand-in player can seek, stream and lie; checks for each, 0 wakeups at rest kept
 - [x] The package's source and README have the fields, with an example that advances the position in the app
-- [ ] changes.md has its entry, and the apps' coordinator is told
+- [x] changes.md has its entry, and the apps' coordinator is told
 
 ## Log
 
@@ -74,3 +74,13 @@ A player with no length (a stream) or that does not answer for its position give
   - Choices beyond the design accepted: a new track's line waits at most 100 ms for its position; a signalled Position is passed over; a length sent as a double is taken.
   - Hosted run started on both architectures. An earlier docs branch of the player (T587) conflicts with main in the CI notes; its two changes are folded into this branch as Markdown only.
 - 2026-12-23T04:05Z origin/main is merged into kit/t610-player-position; the head is b6e986bf, [skip ci]. The merge changes nothing under kit/, so the code is the same as on c0f3b6e0, the hosted run's head. kit/t587-docs' two docs changes were already on main as 7f5f1ca3, so there was nothing to carry.
+- 2026-12-23T04:51Z checked: changes.md has its entry, and the apps' coordinator is told
+- 2026-12-23T04:51Z done
+
+## Result
+
+Landed on main as 59f3aee4: the media player's value has the track's length and its position (where it was, how fast it moves, when that was read), and an app advances the position itself while it draws it.
+
+Checked on kit run 51243535770, green on both architectures: a player that lies, refuses or does not answer gives no number rather than a wrong one, and 1,000 seeks in a second are held to 11 lines.
+
+Not checked: a real player's own timing on a real machine. The apps coordinator is told, and changes.md has the entry.

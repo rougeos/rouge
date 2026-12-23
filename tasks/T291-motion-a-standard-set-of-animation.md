@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T04:40Z
+updated: 2026-12-23T06:39Z
 waiting: the owner
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
@@ -93,7 +93,7 @@ Lean: 1
 
 - [x] A research note with the references' published values and an inventory of every curve and duration we use today
 - [x] A proposed named set, with a canvas entry where each curve is felt on real motions (a panel sliding, a popover appearing, a thing changing size, a dismissal)
-- [ ] The owner has chosen; the choice is recorded as a decision
+- [x] The owner has chosen; the choice is recorded as a decision
 - [ ] Components and prototypes use the set, with a check that no one-off curve remains
 
 ## Log
@@ -198,3 +198,17 @@ Lean: 1
   - Appearing and leaving, the popover's exit: today (the core's 120 ms ease-in) gone by 161 ms; the standard (Appear's 0.2 s way out) by 276 ms; both start after the entry's 34 ms delay.
   - Not probed (no knob drives them): the popover's entrance, the drag's return, the notification column's new Motion option.
 - 2026-12-23T04:40Z preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
+- 2026-12-23T05:24Z The standard landed on main as 6bef165b, with D229 and its row in the decisions index: the tokens, the classes, kit/docs/motion.md, the inventory of every motion in the tree and four compare entries. Read on kit run 51248981920, green on both architectures, reference pictures unchanged.
+  - No control and no prototype changes its motion with it. Which places take it is the owner's answer in the thread, place by place.
+  - The apps coordinator is told. The transition-beside-a-spring fault is T614, next.
+- 2026-12-23T05:24Z The coordinator landed the standard on main (6bef165b, with D229; hosted run 51248981920 green on both architectures). The round goes on in the thread: the owner's answer on which places take the standard; the adoption branch will be cut from main.
+- 2026-12-23T05:24Z checked: The owner has chosen; the choice is recorded as a decision
+- 2026-12-23T06:30Z After a restart of the session (06:29Z): the thread read, nothing from the owner since iteration 4 (04:40Z); the wait on the thread and the message listener run again. Waiting on the owner: which places take the standard.
+- 2026-12-23T06:37Z The coordinator's question (06:35Z), settled by reading, no code changed: Appear's scale is 4% (from 96%), not the 85% that enter-scale draws.
+  - The popover the owner saw when choosing set A starts from 0.96 (motion-set.ts:106); docs/motion.md:32 and design/motion.md:188 say 4%. D229 gives only the times, no scale.
+  - enter-scale and exit-scale draw 85% (backend-rune/src/paint.rs:175), since the framework's skeleton of 2026-12-15; the pages' examples pair enter-scale with Appear, which is wrong today.
+  - The open entry 'Motion: appearing and leaving' uses enter-scale on both sides, so its popovers start from 85%: the timing compares fairly, the amount of growth is not set A's.
+  - A fix is one number; no library component, shell part or app on main uses either class, only canvas entries and the two demos.
+  - Reported to the coordinator, with a proposed note for the owner; waiting for its word on both.
+- 2026-12-23T06:37Z The coordinator's word (06:37Z): enter-scale's number changes in place, 0.85 to 0.96. First on kit/t291-round with the Mac's native build, so the entry the owner opens is right; then the same commit alone on kit/t291-enter-scale from main, with the pages' example corrected and the renderer's origin read. The owner is told in the thread once the build is in place.
+- 2026-12-23T06:39Z Correction to the entry of 06:36Z: 85% is what backend-rune asks for, not what is drawn. The renderer at our pin keeps a transition's scale within 0.9 to 1.1 (rune-motion's kit_rules), so by its source enter-scale draws from 90%. A probe measures it, and what the scale turns about: remote 20261223-063929-b5c9. The Mac's native build with 0.96 is running.

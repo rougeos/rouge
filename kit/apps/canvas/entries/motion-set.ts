@@ -167,6 +167,32 @@ const everywhere = (c: Curve, follow: Curve = c): Record<PurposeId, Use> => ({
   appear: one(same(c)), move: one(same(c)), resize: one(same(c)), state: one(same(c)), follow: one(same(follow)), dismiss: one(same(c)),
 });
 
+/** The set the owner chose as the standard (D229; the owner, 2026-12-23: "Let's go for option A
+ *  for now (springs no bounce)."): its values are the library's tokens (design/theme.css,
+ *  --motion-*), and a unit test holds the two equal. */
+export const STANDARD_ID = "a";
+
+/** The bounce of "A+" until the owner tunes it (Apple: 0.15 "doesn't feel very bouncy yet"). */
+export const A_BOUNCE = 0.15;
+
+/** "A+": A's springs and durations, every one with a little bounce (the owner, 2026-12-22, in
+ *  T291's design round: "Could we have a springs option with just a little bit of bounce?"). */
+export const springsWithBounce = (bounce: number): MotionSet => ({
+  id: "a-bounce",
+  label: "A+ · springs, a little bounce",
+  kind: "candidate",
+  source: `A's springs and durations with a little bounce on every one: bounce ${+bounce.toFixed(2)} (0 is A; Apple: 0.15 "doesn't feel very bouncy yet", 0.3 is "noticeable bounciness").`,
+  isSettledWithoutBounce: bounce <= 0,
+  uses: {
+    appear: one(pair(spring(0.25, bounce), spring(0.2, bounce))),
+    move: one(pair(spring(0.4, bounce), spring(0.3, bounce))),
+    resize: one(same(spring(0.3, bounce))),
+    state: one(same(spring(0.2, bounce))),
+    follow: one(same(spring(0.3, bounce))),
+    dismiss: one(pair(spring(0.4, bounce), spring(0.25, bounce))),
+  },
+});
+
 export const SETS: readonly MotionSet[] = [
   {
     id: "a",
@@ -183,6 +209,7 @@ export const SETS: readonly MotionSet[] = [
       dismiss: one(pair(spring(0.4), spring(0.25))),
     },
   },
+  springsWithBounce(A_BOUNCE),
   {
     id: "b",
     label: "B · curves and durations",
@@ -217,17 +244,17 @@ export const SETS: readonly MotionSet[] = [
     id: "today",
     label: "Today · our tokens and prototypes",
     kind: "today",
-    source: "The dialog's 150 ms ease-out in and 120 ms ease-in out; the notification column's 0.22 s spring; spring-expand and spring-settle; the switch's 250 ms overshoot; the core's drag return.",
+    source: "The dialog's 150 ms ease-out in and 120 ms ease-in out; the notification column's 0.45 s spring (desktop.tsx, CROP_MOTION; it was 0.22 s before T225); spring-expand and spring-settle; the switch's 250 ms overshoot; the core's drag return.",
     isSettledWithoutBounce: false,
     uses: {
       appear: one(pair(cubic(150, EASE_OUT, "ease-out"), cubic(120, EASE_IN, "ease-in"))),
-      move: one(same(spring(0.22))),
+      move: one(same(spring(0.45))),
       resize: one(pair(spring(0.35, 0.25), spring(0.35, 0.15))),
       // The thumb on the overshoot, played exactly; the track's color on ease-out, which the
       // framework runs as a spring of its duration.
       state: { space: same(cubic(250, OVERSHOOT, "ease-overshoot")), fade: same(spring(0.25)) },
       follow: one(same(spring(0.5, 0.35))),
-      dismiss: one(pair(spring(0.22), cubic(120, EASE_IN, "ease-in"))),
+      dismiss: one(pair(spring(0.45), cubic(120, EASE_IN, "ease-in"))),
     },
   },
   {

@@ -370,7 +370,7 @@ fn is_empty(v: &Value) -> bool {
     v.as_object().is_none_or(|m| m.values().all(|x| x.is_object() && is_empty(x)))
 }
 
-const NESTED: &[&str] = &["hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "sm", "md", "lg", "xl", "xxl"];
+const NESTED: &[&str] = &["hover", "press", "group_press", "adjacent_press", "group_focus_visible", "focus", "focus_visible", "open", "checked", "selected", "highlighted", "invalid", "disabled", "dark", "inactive", "translucent", "sm", "md", "lg", "xl", "xxl"];
 
 /// `pickInContext`: what `both` sets that the part sets itself or that differs from the context.
 pub fn pick(both: &Value, own: &Value, base: &Value) -> Value {

@@ -85,3 +85,56 @@ python3 -I hardware/apple/hil/rouge-hil.py \
   --report /path/to/hil-report.json \
   --reboot-after
 ```
+
+## Hardware Validation Matrix & Support Scorecard
+
+In addition to tethered regression gates, `rouge-hil.py` maintains a declarative
+pin-tracked hardware support matrix under `matrix/` targeting 100% hardware
+support across M1 (`j313`, 58 applicable features) and M5 (`j813`, 69 applicable
+features), rendered deterministically into [`SUPPORT.md`](SUPPORT.md):
+
+- `matrix/features.json`: catalog of all 69 Apple Silicon hardware features across
+  11 categories (60 automated read-only probes + 9 manual checks), their owning
+  task ID, and uncompromising verification criterion.
+- `matrix/boards.json`: target board definitions, Device Tree compatible strings
+  for auto-detection, and applicable feature sets.
+- `matrix/status/<board>.json`: per-board pinned kernel/image status, evidence
+  receipts, and task mapping for every remaining gap.
+
+### Validate the Matrix & Scorecard Offline
+
+```sh
+python3 -I hardware/apple/hil/rouge-hil.py validate-matrix
+python3 -I hardware/apple/hil/rouge-hil.py render-support --check
+```
+
+### Run an Automated Read-Only Matrix Sweep on a Target
+
+On a running Rouge Apple Silicon machine (strictly read-only — never modifies
+NVRAM, speaker unlock state, or triggers sleep):
+
+```sh
+python3 -I hardware/apple/hil/rouge-hil.py matrix \
+  --kernel-release "$(uname -r)" \
+  --receipt /tmp/matrix-receipt.json
+```
+
+Board detection reads `/sys/firmware/devicetree/base/compatible` automatically
+(or pass `--board j313` / `--board j813`).
+
+### Apply a Sweep Receipt or Manual Check & Render `SUPPORT.md`
+
+```sh
+python3 -I hardware/apple/hil/rouge-hil.py matrix-update \
+  --receipt /tmp/matrix-receipt.json \
+  --image-commit <commit-sha> \
+  --render-support
+
+# Record a manual physical check (e.g. reboot, lid-close mic/Touch ID):
+python3 -I hardware/apple/hil/rouge-hil.py matrix-update \
+  --board j313 \
+  --feature reboot \
+  --state pass \
+  --evidence "Clean SMC reboot verified on bare-metal M1." \
+  --render-support
+```
