@@ -821,6 +821,21 @@ This is the renderer's part of the running list of patches that their own projec
   `messages.scrolled-up-rows-stay-as-field-changes`, `messages.end-in-view-as-window-resizes`.
 - **In the pin since** 2026-12-17: on the fork it is `8816a847e` (applied from the patch file, so its hash differs from the one above). The backend's use of it and the four checks arrive with the Messages compose field (T016).
 
+### Scrolling: a list keeps its end when its width and height change in one step (T307)
+
+- **What**: `proposed/kept-end-before-layout-shift.patch`, against `ebdc7cf0`. The rule of
+  `El::keep_end_in_view` reads where the viewport was before the layout moved its offset with a
+  virtual list's rows (`ScrollState::shift_anchor`). An offset that something else moved since is read
+  as it is, as before.
+- **Why**: rows that wrap anew at another width change height, and the layout moves the offset by what
+  changed above the first row in view. The rule read the moved offset against the old end: a list at its
+  end looked past it and was let go, and one short of its end by that same amount looked at it and was
+  taken there.
+- **Used by**: template lists with `follow_end`. No viewport that does not keep its end changes.
+- **Tests**: none in the renderer. Behaviour `list-ends`.
+- **Upstream**: goes with the rule it mends, which is ours.
+- **Status**: proposed, not in the pin.
+
 ### Focus: a window that loses focus keeps the pointer's place
 
 - **What**: one commit (`4a46dd486`, on `8816a847e`). Losing focus still cancels presses, drags
