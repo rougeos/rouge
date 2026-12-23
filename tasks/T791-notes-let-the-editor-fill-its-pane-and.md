@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:19Z
+updated: 2026-12-23T16:53Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t791-document-text: Components/Document/Document title and text (compare)
@@ -22,6 +22,7 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - Look at the focus. A text field normally has our ring around it while you type. Here only the caret shows it, because the page has no edge to draw a ring around. This is an exception to your rule for text fields.
   - Try New Note: you should be able to type the title at once, and Return should go to the text. I have checked pictures only. Typing and clicking are still waiting for a test, so tell me if something feels wrong.
   - your turn: which title size, text size and line, and is the caret alone enough?
+- 2026-12-23T15:54Z agent: Typing and clicking are tested now, on Linux: New Note, Return, undo, scrolling and the save warning all work. One thing changed since the first version: a note opens with its caret at the start of the text, so Return in the title no longer jumps to the end of a long note. Nothing changed in the look, and the three questions above are the same.
 
 ## Done when
 
@@ -70,3 +71,43 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
   - The script is fixed, and every name it uses was checked against a real drawing's tree.
   - The case Notes asked for is added: the save warning appearing while the person writes at the end of a long note.
   - Queued again: 20261223-151926-f722.
+- 2026-12-23T15:38Z The second step's first hosted run (51364226548, at 914acf1fd) compiled on Linux and macOS. It is red, with two failures.
+  - field-caret: 18 of 19 pass. A long text opens at its offset in the first frame, and after another document it comes back at the same offset and caret. The one failure is the check's own: a field opens with its caret at the end, so End moved nothing. Fixed in 70ba76f33.
+  - Unit tests: 'commits by another process are seen while it keeps the database open' gave up after 30 s. It is T806's test, landed today, and this branch does not touch that package. It passes three times of three on the Mac. The cause is not known.
+  - A second run is started on 70ba76f33.
+- 2026-12-23T15:45Z The trial with real input moved from the build machine's line to a hosted runner (gh-51372481330), as the coordinator asked. The one waiting in the line is stopped.
+  - Main is merged into kit/t791-document-text for it (c2f1a4cc2). The ten pictures are the same as before, and Open Preview still needs no build.
+- 2026-12-23T15:51Z The title and the text were tried with real keys and pointer, headless on Linux (gh-51373262033, at c2f1a4cc2). 25 checks pass and one fails.
+  - Passing: New Note types in its title with no press, Return goes to the text, the focus stays in the list on going back, undo stays in its note, a long text scrolls under a still title at both sizes, and the line being typed stays in view, also after the save warning has come.
+  - An earlier trial of the same day (gh-51372481330) does not count for the long note: its script was on an empty one.
+  - Failing, and a real fault: a field opens with its caret at the end of its text, so the first focus scrolled a longer note to its end. The text now opens with its caret at the start. A fourth trial is started.
+  - Seen: when the warning appears while the caret is at the end, the caret's line is out of sight until the next key.
+  - Seen: a press in the empty space under a short text puts the caret in the last line at the pointer's place, not at the end. The renderer decides that, for every text area.
+  - Seen: Tab leaves the text, as in a text area. It inserts nothing.
+- 2026-12-23T15:54Z The trial with real input passes whole at 8db80e46e (gh-51374019874, 27 checks, headless on Linux). Not tried on macOS.
+  - Return in the title of a long note goes to the start of its text, unscrolled, at both window sizes.
+  - Still so, and not changed: a warning that appears hides the caret's line until the next key, a press under a short text goes to the last line, and Tab leaves the text.
+  - A hosted job is a trial and not a check: the checks are written after the owner says the design is right.
+- 2026-12-23T16:00Z Tab in the text, asked for by Apps with a way out by keyboard: Tab inserts a tab, Control-Tab leaves forwards, Control-Shift-Tab and Shift-Tab leave backwards. Proposed to Apps and the coordinator.
+  - It waits for the insert at the caret (T873). Until then Tab leaves the text, as now.
+  - The line hidden when a warning appears is T900.
+- 2026-12-23T16:01Z Apps agrees to the keys for Tab in a document's text.
+  - Their condition: inserting a tab, the way out by keyboard and its accessible description land together. Until then Tab goes on leaving the text.
+- 2026-12-23T16:05Z The coordinator agrees to the keys for Tab. It is shown in the design round once it exists; what the owner is looking at now does not change.
+- 2026-12-23T16:06Z The second step's run is green: 51371258587 on `kit/t791-caret` at 70ba76f33, every arm64 job and macOS. All 20 `field-caret` checks pass, in 8 s.
+  - x86_64 was not run. The branch merges with main without a conflict; the merged tree has not been run.
+  - The unit test that failed in the first run (T806's, of the live queries) passed here in 58 ms. Why it failed then is not known.
+  - Ready for the coordinator to read. T873 builds on this head.
+  - Not joined to the document's text yet: that follows the owner's answer on the design.
+- 2026-12-23T16:07Z The coordinator lands the second step with T873 in the next joint tree, each as its own commit. x86_64 is run there. Nothing more is pushed to `kit/t791-caret`.
+- 2026-12-23T16:35Z The coordinator has read the second step and accepted it for the next joint tree, with T873. Main is merged into the branch when they name the commit.
+  - With an input method composing, the caret told and asked for is the place in the field's own text, where the composed text will be written. Read in the code, not run.
+  - Found for T873 and sent to its agent: an insert by code drops what a person is composing, unless the composition is finished first.
+- 2026-12-23T16:43Z Main (19cfc74ac) is merged into `kit/t791-caret`, now at 9ce552ef7. Five files met T779 and T668; the resolution agrees with the one on T873's branch.
+  - A fault found in the merge and repaired: an offset to show did nothing in an area that scrolls sideways only, where T779 has made the start and the end work. A check is added, `scroll-into-view.offset`.
+  - The protocol page now names the offset and the multi-line inputs where they were missing.
+  - A hosted trial compiles it and runs the core's tests and the two parts: gh-51385016376.
+- 2026-12-23T16:51Z The trial of the merged branch passed: gh-51385016376 at 9ce552ef7, Linux arm64. The native module compiles, the core's tests are green, `field-caret` passes 20 of 20 and `scroll-into-view` 10 of 10, the new case of an offset sideways included.
+  - That new case was not seen to fail without its repair: the fault was read in the code.
+  - The coordinator wants one head for this step and T873: T873's branch takes 9ce552ef7, and nothing more is pushed to `kit/t791-caret`. macOS, x86_64 and the other parts are for the joint tree's full run.
+- 2026-12-23T16:53Z The second step goes into the coordinator's joint tree A, inside T873's head. T873's agent runs one more trial of their own insert before that tree's run starts.
