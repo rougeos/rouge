@@ -23,10 +23,17 @@ as it does in the system's own table, and the answer to that is a click. A row w
 than select would do it on arrival, so an option and an outline's row no longer offer it. They are
 pressed or picked. A grid's row never offered it.
 
+With the rows directly in a list, VoiceOver says each one's place, "2 of 4", by counting the rows it
+finds. A list that scrolls holds only the rows near its view, so it said "4 of 12" in a list of 40. An
+option now states its position when it has one. In a list that scrolls and does not know it, it states 0
+of 0, which VoiceOver leaves unsaid. (-1, unknown on the web, it reads as an enormous number.)
+
 Only the macOS bridge changes.
 
 Not covered: a scroll area that is left out no longer offers its scroll-by-page actions there; its rows
-still scroll to visible. `Role::Table` is still no container of a selection.
+still scroll to visible. The rows of a scrolling list that are out of view are not in the tree, as
+before: VoiceOver's own cursor stops at the last one that is, and "row 11 of 13" is said on the way into
+a long table. `Role::Table` is still no container of a selection.
 
 To check: with VoiceOver on, put the focus in a list, a table and an outline with icons, and move with
 the arrows. Each row is said by its name. Go inside with Control-Option-Shift-Down: the first stop is a
@@ -36,24 +43,24 @@ row. Move to another with Control-Option-Down: nothing is selected. Control-Opti
  .../2026-12-23-macos-voiceover-list-rows.md        |  1 +
  crates/rune-a11y/src/macos/adapter.rs              |  3 +-
  crates/rune-a11y/src/macos/disclosure_tests.rs     |  3 +-
- crates/rune-a11y/src/macos/event.rs                | 19 +++++++--
- crates/rune-a11y/src/macos/filter.rs               | 45 ++++++++++++++++++++++
+ crates/rune-a11y/src/macos/event.rs                | 19 +++++--
+ crates/rune-a11y/src/macos/filter.rs               | 45 +++++++++++++++
  crates/rune-a11y/src/macos/mod.rs                  |  1 +
- crates/rune-a11y/src/macos/node.rs                 | 28 ++++++++++----
- crates/rune-a11y/src/macos/node/actions.rs         | 23 ++++++++---
+ crates/rune-a11y/src/macos/node.rs                 | 35 +++++++++---
+ crates/rune-a11y/src/macos/node/actions.rs         | 25 ++++++--
  crates/rune-a11y/src/macos/node/class.rs           |  1 +
- crates/rune-a11y/src/macos/roles.rs                |  6 +--
- crates/rune-a11y/src/macos/table.rs                | 37 +++++++++++++++++-
+ crates/rune-a11y/src/macos/roles.rs                | 11 ++--
+ crates/rune-a11y/src/macos/table.rs                | 66 +++++++++++++++++++++-
  crates/rune-objc/src/app_kit/statics_a11y.rs       |  1 +
- 12 files changed, 143 insertions(+), 25 deletions(-)
+ 12 files changed, 185 insertions(+), 26 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-23-macos-voiceover-list-rows.md b/changelog/unreleased/2026-12-23-macos-voiceover-list-rows.md
 new file mode 100644
-index 000000000..02894866e
+index 000000000..ca7d308d4
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-23-macos-voiceover-list-rows.md
 @@ -0,0 +1 @@
-+- **macOS: VoiceOver says the row that the arrow keys select in a list, a table or an outline, and presses it.** A list box now posts `AXSelectedChildrenChanged`, which is what VoiceOver follows in a list; a grid's rows post `AXSelectedRowsChanged` as an outline's do, and grids, tables and outlines answer `AXColumns`, without which VoiceOver ignores the change. A press on a cell that takes none goes to its row. Unnamed groups and scroll areas between such a container and its rows, and unnamed images in a row, are left out of the tree clients read. An option and an outline's row no longer accept `AXSelected` from a client: VoiceOver sets it on each row its cursor comes to, which pressed the row.
++- **macOS: VoiceOver says the row that the arrow keys select in a list, a table or an outline, and presses it.** A list box now posts `AXSelectedChildrenChanged`, which is what VoiceOver follows in a list; a grid's rows post `AXSelectedRowsChanged` as an outline's do, and grids, tables and outlines answer `AXColumns`, without which VoiceOver ignores the change. A press on a cell that takes none goes to its row. Unnamed groups and scroll areas between such a container and its rows, and unnamed images in a row, are left out of the tree clients read. An option states its position in its set (`AXARIAPosInSet`, `AXARIASetSize`), and in a list that scrolls and does not know it, that it is unknown: VoiceOver counted the rows that exist, near the view. An option and an outline's row no longer accept `AXSelected` from a client: VoiceOver sets it on each row its cursor comes to, which pressed the row.
 diff --git a/crates/rune-a11y/src/macos/adapter.rs b/crates/rune-a11y/src/macos/adapter.rs
 index 5287dc1dc..05217dc39 100644
 --- a/crates/rune-a11y/src/macos/adapter.rs
@@ -214,7 +221,7 @@ index 3c11a4c63..94747c09e 100644
  mod roles;
  mod table;
 diff --git a/crates/rune-a11y/src/macos/node.rs b/crates/rune-a11y/src/macos/node.rs
-index 59cb28cf7..91d030e02 100644
+index 59cb28cf7..ef79259fc 100644
 --- a/crates/rune-a11y/src/macos/node.rs
 +++ b/crates/rune-a11y/src/macos/node.rs
 @@ -19,10 +19,10 @@ use rune_objc::{
@@ -237,8 +244,8 @@ index 59cb28cf7..91d030e02 100644
 +    cell_range, columns, container_rows, disclosed_by_row, disclosed_rows, disclosure_level,
      effective_clip_rect, is_disclosing_row, is_expandable_control, is_row_visible,
 -    is_visible_rows_container, row_index, supports_rows, table_header, table_headers_for_node,
-+    is_visible_rows_container, names_columns, press_target, row_index, supports_rows, table_header,
-+    table_headers_for_node,
++    is_visible_rows_container, names_columns, place_in_list, press_target, row_index, supports_rows,
++    table_header, table_headers_for_node,
  };
  use super::{is_kind_of, ns_str_eq, ns_string, retained_array};
  
@@ -263,7 +270,21 @@ index 59cb28cf7..91d030e02 100644
                  && node.is_selectable()
                  && node.is_selected().unwrap_or(false)
          })
-@@ -640,6 +638,20 @@ impl PlatformNode {
+@@ -499,6 +497,13 @@ impl PlatformNode {
+             if is_attr(ns_string!("AXLanguage")) {
+                 return node.language().map(NSString::from_str).map(str_obj);
+             }
++            let is_position = is_attr(ns_string!("AXARIAPosInSet"));
++            if is_position || is_attr(ns_string!("AXARIASetSize")) {
++                let (position, size) = place_in_list(node)?;
++                let number = u32::try_from(if is_position { position } else { size }).ok()?;
++                // SAFETY: `NSNumber` subclasses `NSObject`.
++                return Some(unsafe { NSNumber::new_u32(number).cast::<NSObject>() });
++            }
+             match shortcut_attr(node)? {
+                 ShortcutAttr::MenuCmd(cmd) => {
+                     if is_attr(ns_string!(AX_MENU_ITEM_CMD_CHAR)) {
+@@ -640,6 +645,20 @@ impl PlatformNode {
          .flatten()
      }
  
@@ -285,10 +306,10 @@ index 59cb28cf7..91d030e02 100644
          self.resolve_with_context(|node, _, context| {
              if !is_visible_rows_container(node) {
 diff --git a/crates/rune-a11y/src/macos/node/actions.rs b/crates/rune-a11y/src/macos/node/actions.rs
-index 58dccaba8..e93b1e6af 100644
+index 58dccaba8..c425f8ad4 100644
 --- a/crates/rune-a11y/src/macos/node/actions.rs
 +++ b/crates/rune-a11y/src/macos/node/actions.rs
-@@ -18,17 +18,18 @@ use rune_objc::{
+@@ -18,17 +18,19 @@ use rune_objc::{
  };
  
  use crate::long_text::long_text;
@@ -305,12 +326,13 @@ index 58dccaba8..e93b1e6af 100644
      cell_range, disclosed_by_row, disclosure_level, is_disclosing_row, is_expandable_control,
 -    is_visible_rows_container, row_index, supports_disclosing_action, supports_rows,
 -    supports_table_headers, table_header,
-+    is_visible_rows_container, names_columns, press_target, row_index, supports_disclosing_action,
++    is_visible_rows_container, names_columns, place_in_list, press_target, row_index,
++    supports_disclosing_action,
 +    supports_rows, supports_table_headers, table_header,
  };
  use super::super::{ns_str_eq, ns_string, retained_array};
  use super::class::{BOOL_ENC_RET, drop_ivars_on_main};
-@@ -231,7 +232,7 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
+@@ -231,7 +233,7 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
          return node.is_focusable(&filter);
      }
      if selector == sel!(accessibilityPerformPress) {
@@ -319,7 +341,7 @@ index 58dccaba8..e93b1e6af 100644
      }
      if selector == sel!(accessibilityPerformIncrement) {
          return node.supports_increment(&filter);
-@@ -260,7 +261,11 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
+@@ -260,7 +262,11 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
              || node.supports_action(Action::SetValue, &filter);
      }
      if selector == sel!(isAccessibilitySelected) {
@@ -332,7 +354,7 @@ index 58dccaba8..e93b1e6af 100644
      }
      if selector == sel!(accessibilityRows) {
          return supports_rows(node);
-@@ -292,7 +297,13 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
+@@ -292,7 +298,13 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
      if selector == sel!(isAccessibilityExpanded) {
          return is_expandable_control(node);
      }
@@ -347,6 +369,14 @@ index 58dccaba8..e93b1e6af 100644
          return can_be_selected_via_click(node);
      }
      if selector == sel!(accessibilityTabs) {
+@@ -305,6 +317,7 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
+         || selector == sel!(accessibilityAttributeNames)
+     {
+         return aria_current_str(node).is_some() || node.language().is_some()
++            || place_in_list(node).is_some()
+             || node.keyboard_shortcut().is_some();
+     }
+     if selector == sel!(accessibilityURL) {
 diff --git a/crates/rune-a11y/src/macos/node/class.rs b/crates/rune-a11y/src/macos/node/class.rs
 index b1239be2c..17e94e9e9 100644
 --- a/crates/rune-a11y/src/macos/node/class.rs
@@ -360,15 +390,16 @@ index b1239be2c..17e94e9e9 100644
                  add_bool_ret!(b, sel!(accessibilityPerformPick), pick);
                  add_opt_retained!(b, sel!(accessibilityLinkedUIElements), linked_ui_elements);
 diff --git a/crates/rune-a11y/src/macos/roles.rs b/crates/rune-a11y/src/macos/roles.rs
-index 8e1b3e22d..497880fd7 100644
+index 8e1b3e22d..19edd979c 100644
 --- a/crates/rune-a11y/src/macos/roles.rs
 +++ b/crates/rune-a11y/src/macos/roles.rs
-@@ -5,12 +5,10 @@
+@@ -5,12 +5,11 @@
  use rune_objc::AnyObject;
  use rune_objc::app_kit::*;
  
 +use super::filter::mac_filter as filter;
  use super::ns_string;
++use super::table::place_in_list;
  
 -use crate::{
 -    Action, AriaCurrent, FilterResult, NodeRef, Role, TextSelection, Toggled,
@@ -378,22 +409,35 @@ index 8e1b3e22d..497880fd7 100644
  
  pub(crate) const SCROLL_TO_VISIBLE_ACTION: &str = "AXScrollToVisible";
  pub(crate) const SCROLL_UP_BY_PAGE_ACTION: &str = "AXScrollUpByPage";
+@@ -368,6 +367,10 @@ pub(crate) fn custom_attribute_names(node: &NodeRef<'_>) -> Vec<*const AnyObject
+     if node.language().is_some() {
+         names.push(ns_string!("AXLanguage"));
+     }
++    if place_in_list(node).is_some() {
++        names.push(ns_string!("AXARIAPosInSet"));
++        names.push(ns_string!("AXARIASetSize"));
++    }
+     match shortcut_attr(node) {
+         Some(ShortcutAttr::MenuCmd(cmd)) => {
+             names.push(ns_string!(AX_MENU_ITEM_CMD_CHAR));
 diff --git a/crates/rune-a11y/src/macos/table.rs b/crates/rune-a11y/src/macos/table.rs
-index ac4078d0e..7d7ef818c 100644
+index ac4078d0e..8b7b8e543 100644
 --- a/crates/rune-a11y/src/macos/table.rs
 +++ b/crates/rune-a11y/src/macos/table.rs
-@@ -6,8 +6,9 @@
+@@ -6,9 +6,10 @@
  
  use rune_objc::{NSInteger, NSRange};
  
 -use crate::{Action, NodeRef, Rect, Role, common_filter as filter};
 +use crate::{Action, NodeRef, Rect, Role};
  
+-use super::roles::NodeWrapper;
 +use super::filter::mac_filter as filter;
- use super::roles::NodeWrapper;
++use super::roles::{NodeWrapper, axis_can_scroll};
  
  pub(crate) fn is_cell_role(role: Role) -> bool {
-@@ -266,6 +267,40 @@ fn collect_row_cells<'a>(node: &NodeRef<'a>, out: &mut Vec<NodeRef<'a>>) {
+     matches!(
+@@ -266,6 +267,67 @@ fn collect_row_cells<'a>(node: &NodeRef<'a>, out: &mut Vec<NodeRef<'a>>) {
      }
  }
  
@@ -429,6 +473,33 @@ index ac4078d0e..7d7ef818c 100644
 +    }
 +    node.filtered_parent(&filter)
 +        .filter(|row| row.role() == Role::Row && row.is_clickable(&filter))
++}
++
++/// The place a list's row states, as its position from one and the size of its set. VoiceOver counts the
++/// rows it finds when none is stated, and a list that scrolls holds only the rows near its view: "4 of
++/// 12" in a list of 40. Such a row states 0 of 0, which VoiceOver takes as unknown and leaves unsaid,
++/// unless it has a position of its own.
++pub(crate) fn place_in_list(node: &NodeRef<'_>) -> Option<(usize, usize)> {
++    if node.role() != Role::ListBoxOption {
++        return None;
++    }
++    if let Some(position) = node.position_in_set()
++        && let Some(size) = node.size_of_set().or_else(|| node.size_of_set_from_container(&filter))
++    {
++        return Some((position.saturating_add(1), size));
++    }
++    let mut cur = node.parent();
++    while let Some(parent) = cur {
++        let end = parent.scroll_y_max();
++        if end.is_some() && axis_can_scroll(parent.scroll_y_min(), end) {
++            return Some((0, 0));
++        }
++        if parent.role() == Role::ListBox {
++            break;
++        }
++        cur = parent.parent();
++    }
++    None
 +}
 +
  pub(crate) struct ResolvedTableCell<'a> {
