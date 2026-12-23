@@ -57,10 +57,11 @@ The checks:
   `reduced_motion`), a change moves no digit: no frame draws one anywhere but at its place, and the
   digits fade (what the product does: a short fade, no travel).
 - `animated-number.exit-visible.first-render`, `.made-by-a-change`: the leaving digit is seen to
-  roll out: it keeps at least half its ink until it has travelled a quarter of the line (where
-  it crosses half its ink is read between the two frames on either side), and it is
-  drawn for at least 40% of the roll (from the change until the entering digit is at its place);
-  once for a digit of the first render, once for a digit a change made.
+  roll out: it keeps at least half its ink until it has travelled a quarter of the line, and it is
+  drawn for at least 45% of the roll (from the change until the entering digit is at its place),
+  where it crosses half its ink and where it goes each read between the two frames on either side;
+  once for a digit of the first render, once for a digit a change made. A timing check: when the
+  two frames it goes between are more than 10% of the roll apart, it prints UNJUDGED.
 - `animated-number.width.plain`, `.prefix`, `.steady`: a number at rest is as wide as the same text
   drawn as plain text beside it, within half a point (its bounds in the tree): 1,204; $1,204 (a
   prefix); 1,204 with steady width against the text in tabular figures. No blank is added before
@@ -212,12 +213,19 @@ def wait_roll(a, number, place, timeout=2.0):
 
 
 # What the leaving digit must show (animated-number.exit-visible): it keeps at least half its ink
-# until it has travelled LEAVE_TRAVEL of the line, and it is drawn (any ink, some of it inside the
-# line) for at least LEAVE_SHARE of the roll, the roll being the time from the change until the
-# entering digit reaches its place.
+# until it has travelled LEAVE_TRAVEL of the line, and it is drawn (more ink than LEAVE_INK, some of
+# it inside the line) for at least LEAVE_SHARE of the roll, the roll being the time from the change
+# until the entering digit reaches its place. When it goes is read between the last frame that shows
+# it and the next: one frame at 60 Hz is 7% of the roll, so the last frame alone moved the share by
+# that much with where the frames fell. No verdict when those two frames are further apart than
+# LEAVE_FRAME of the roll. Measured, 2026-12-23 (T291), 44 readings: on the number's own spring 48.5
+# to 49.1% on the workflow's machine and 46.0 to 50.9% on the remote one, whose frames are 8 to 9.7%
+# of the roll; on motion-resize, which cuts the digit short, 39.6 and 40.9%.
 LEAVE_FLOOR = 0.5
 LEAVE_TRAVEL = 0.25
-LEAVE_SHARE = 0.4
+LEAVE_INK = 0.05
+LEAVE_SHARE = 0.45
+LEAVE_FRAME = 0.1
 
 # The stream checks (animated-number.burst, .every-frame): how many times each stream is played,
 # and the longest the screen may stand still inside a stream for never-blank to be judged on it.
@@ -231,7 +239,7 @@ STALL_MS = 100
 def leaving_seen(timed, row, old, new, name):
     """Checks that `old` rolls out visibly while `new` rolls in (timed: record_timed's frames)."""
     t0 = t_rest = None
-    travel_whole, drawn_ms, last_drawn, above = 0.0, 0.0, None, None
+    travel_whole, above, shown, gone = 0.0, None, None, None
     series = exit_series(timed, row, old, new)
     for at, f in timed:
         r, o, n = f.get(row, {}).get("rect"), f.get(old), f.get(new)
@@ -243,9 +251,11 @@ def leaving_seen(timed, row, old, new, name):
             continue
         if n is not None and t_rest is None and abs(n["rect"][1] - r[1]) < 0.5:
             t_rest = at
+        ink = 0.0
         if o is not None and o.get("exiting"):
             share = abs(o["rect"][1] - r[1]) / r[3]
             vis = o.get("visible")
+            ink = o["opacity"] if vis and vis[3] > 0 else 0.0
             if o["opacity"] >= LEAVE_FLOOR:
                 travel_whole = max(travel_whole, share)
                 above = (share, o["opacity"])
@@ -255,13 +265,23 @@ def leaving_seen(timed, row, old, new, name):
                 (s0, o0), (s1, o1) = above, (share, o["opacity"])
                 travel_whole = max(travel_whole, s0 + (s1 - s0) * (o0 - LEAVE_FLOOR) / max(o0 - o1, 1e-6))
                 above = None
-            if o["opacity"] > 0.05 and vis and vis[3] > 0:
-                last_drawn = at
+        if ink > LEAVE_INK:
+            shown, gone = (at, ink), None
+        elif shown and gone is None:
+            gone = (at, ink)
     roll_ms = (t_rest - t0) if t0 is not None and t_rest is not None else None
-    drawn_ms = (last_drawn - t0) if last_drawn is not None and t0 is not None else 0.0
-    print(f"MEASURE animated-number.exit-visible.{name}: roll {roll_ms} ms, drawn for {round(drawn_ms, 1)} ms, travelled {round(travel_whole, 2)} of the line at opacity {LEAVE_FLOOR} or more; [ms, old opacity, old travel, old visible, new opacity, new travel] {json.dumps(series)}", flush=True)
-    ok = bool(roll_ms) and travel_whole >= LEAVE_TRAVEL and drawn_ms >= LEAVE_SHARE * roll_ms
-    check(f"animated-number.exit-visible.{name}", ok, {"roll_ms": roll_ms, "drawn_ms": round(drawn_ms, 1), "travel_whole": round(travel_whole, 2), "frames": len(series)})
+    drawn_ms = frame_ms = 0.0
+    if shown and gone:
+        # Where its ink crossed LEAVE_INK, between the two frames (a digit no longer drawn has none).
+        frame_ms = gone[0] - shown[0]
+        drawn_ms = shown[0] - t0 + frame_ms * (shown[1] - LEAVE_INK) / (shown[1] - gone[1])
+    share = drawn_ms / roll_ms if roll_ms else 0.0
+    print(f"MEASURE animated-number.exit-visible.{name}: roll {roll_ms} ms, drawn for {round(drawn_ms, 1)} ms ({round(share * 100, 1)}%, between frames {round(frame_ms, 1)} ms apart), travelled {round(travel_whole, 2)} of the line at opacity {LEAVE_FLOOR} or more; [ms, old opacity, old travel, old visible, new opacity, new travel] {json.dumps(series)}", flush=True)
+    if roll_ms and frame_ms > LEAVE_FRAME * roll_ms:
+        unjudged(f"animated-number.exit-visible.{name}", f"the digit went between two frames {round(frame_ms, 1)} ms apart, over {round(LEAVE_FRAME * 100)}% of a roll of {round(roll_ms, 1)} ms (a loaded machine)")
+        return
+    ok = bool(roll_ms) and travel_whole >= LEAVE_TRAVEL and share >= LEAVE_SHARE
+    check(f"animated-number.exit-visible.{name}", ok, {"roll_ms": roll_ms, "drawn_ms": round(drawn_ms, 1), "share": round(share, 3), "travel_whole": round(travel_whole, 2), "frames": len(series)})
 
 
 # The blur fade's radius by the text's size for the test app's digits: two thirds of 20 points
