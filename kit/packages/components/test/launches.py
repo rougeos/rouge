@@ -73,7 +73,10 @@ process of the session may make them. Checked:
   stand-in answers for it here, and that the manager runs the two in turn is the image's to show.
 - **loading** (T714): the launches a start by the bus gives the app while its code loads are
   answered once it has loaded; with `DidNotStart` if it fails, a start from a terminal ending with
-  its line and status 1; by the bus if the process dies; and as taken once the wait's bound has passed.
+  its line and status 1; by the bus if the process dies; and as taken once the wait's bound has
+  passed. A process told to end while its code loads answers `Ending` for the launches it had not
+  handed the app, which never gets them, and a start from a terminal goes on as the next process,
+  with its launch; those it had handed the app are answered as taken, and are its own.
 - **kept**: an app that runs without a window, started with none, opens it on an Activate; a
   second start with none (the session's) asks nothing of it; a second start's open reaches it. The time from the call to its window's first frame is in the
   PASS line, and the cold start's to its own.
@@ -2531,7 +2534,7 @@ def loading(work):
     a file of the check, which says how it ends."""
     services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
     os.makedirs(services, exist_ok=True)
-    NAMES = {how: ID + "Load" + how.capitalize() for how in ("go", "throw", "kill", "bound")}
+    NAMES = {how: ID + "Load" + how.capitalize() for how in ("go", "throw", "kill", "bound", "ended", "given")}
     for how, name in NAMES.items():
         d = os.path.join(work, f"loading-{how}")
         os.makedirs(d)
@@ -2543,6 +2546,8 @@ def loading(work):
                 f.write(f"export {k}='{os.environ.get(k, '')}'\n")
             if how == "bound":
                 f.write("export KIT_TEST_LOADED_WITHIN_MS=1500\n")
+            if how == "given":
+                f.write("export LAUNCHES_LOAD_AFTER_RENDER=1\n")
             f.write(f"export LAUNCHES_OUT='{d}/launches.jsonl' LAUNCHES_LOAD_WHEN='{d}/when' RUNE_CPU_FIRST=only KIT_TRACE_LAUNCH=1 KIT_TRACE_WINDOW=1\n"
                     f"unset KIT_NEW_INSTANCE\ncd '{d}'\n'{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300 --from-bus 2>>'{d}/app.err'\necho $? > '{d}/status'\n")
         os.chmod(os.path.join(d, "start.sh"), 0o755)
@@ -2561,26 +2566,35 @@ def loading(work):
         d, w, second = os.path.join(work, f"loading-{how}"), Wire(), None
         try:
             send = lambda: w.send(name, "/" + name.replace(".", "/"), "org.freedesktop.Application", "Activate", "a{sv}", b"\0" * 8)
-            held = lambda n: wait_for(lambda: len(lines(f"{d}/app.err", '"item":"launch:activate"')) >= n, 30, 0.01)
+            held = lambda n: how == "given" or wait_for(lambda: len(lines(f"{d}/app.err", '"item":"launch:activate"')) >= n, 30, 0.01)
             calls = [send()]
             began = bool(wait_for(lambda: lines(f"{d}/launches.jsonl", '"evaluated"'), 30, 0.01))
             calls.append(send())
             began = began and bool(held(2))
-            if how == "throw":
-                second = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE], cwd=d, env=env(LAUNCHES_OUT=f"{d}/second.jsonl"),
+            if how == "given":
+                began = began and bool(wait_for(lambda: len(lines(f"{d}/launches.jsonl", '"event":"launch"')) >= 2, 10, 0.01))
+            elif how in ("throw", "ended"):
+                second = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE], cwd=d, env=env(LAUNCHES_OUT=f"{d}/second.jsonl", **PAINTER_ENV["cpu"]),
                                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
                 began = began and bool(held(3))
             w.settled()
             before = [w.got.get(n) for n in calls]
             t = time.monotonic()
-            if how != "bound":
+            if how in ("ended", "given"):
+                os.kill(owner_pid(name), signal.SIGTERM)
+            elif how != "bound":
                 with open(f"{d}/when.new", "w") as f:
                     f.write(how)
                 os.rename(f"{d}/when.new", f"{d}/when")
             answers = [w.reply(n, 15) for n in calls]
             ms = round((time.monotonic() - t) * 1000)
-            said = None
-            if second:
+            said, next_launches = None, None
+            if how == "ended":
+                # The start from a terminal sends its launch again, and with the name free is the app.
+                wait_for(lambda: lines(f"{d}/second.jsonl", '"event":"launch"'), 20, 0.02)
+                next_launches = [json.loads(l)["launch"] for l in lines(f"{d}/second.jsonl", '"event":"launch"')]
+                said = [second.poll(), owner_pid(name) == second.pid]
+            elif second:
                 _, err = second.communicate(timeout=20)
                 said = [second.returncode, err.strip()[-200:]]
             if how == "bound":
@@ -2594,13 +2608,18 @@ def loading(work):
             launches = len(lines(f"{d}/launches.jsonl", '"event":"launch"'))
             status = lines(f"{d}/status", "")
             code = [json.loads(l) for l in lines(f"{d}/app.err", '"what":"code"')]
-            want = {"go": "return", "bound": "return", "throw": "com.rougeos.Launch.DidNotStart", "kill": "org.freedesktop.DBus.Error.NoReply"}[how]
+            want = {"go": "return", "bound": "return", "throw": "com.rougeos.Launch.DidNotStart", "kill": "org.freedesktop.DBus.Error.NoReply",
+                    "ended": "com.rougeos.Launch.Ending", "given": "return"}[how]
             ok = began and before == [None, None] and all(a and a[0] == want for a in answers)
             if how in ("go", "bound"):
                 ok = ok and launches == 2 and [(c["how"], c["answered"]) for c in code] == [({"go": "loaded", "bound": "bound"}[how], 2)]
             elif how == "throw":
                 ok = ok and [a[1] for a in answers] == [name] * 2 and status == ["1"] and launches == 0 and said[0] == 1 and f"{name} did not start" in said[1]
-            check(f"launches.loading.{how}", ok, {"began": began, "before": before, "answers": [a and [a[0], str(a[1])[-120:]] for a in answers], "answer_ms": ms,
+            elif how == "ended":
+                ok = ok and launches == 0 and next_launches == [{"kind": "activate"}] and said == [None, True] and [(c["how"], c["answered"]) for c in code] == [("taken-back", 3)]
+            elif how == "given":
+                ok = ok and launches == 2 and status == ["0"] and [(c["how"], c["answered"]) for c in code] == [("ended", 2)]
+            check(f"launches.loading.{how}", ok, {"began": began, "next": next_launches, "before": before, "answers": [a and [a[0], str(a[1])[-120:]] for a in answers], "answer_ms": ms,
                                                   "launches": launches, "status": status, "code": code, "terminal": said,
                                                   "stderr": None if ok else "".join(lines(f"{d}/app.err", ""))[-600:]})
         finally:

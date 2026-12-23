@@ -241,6 +241,30 @@ over 50 at 2 CPUs with the machine loaded. Through the 20 ms polling of a unit's
 26.6 ms over 50. The bound, `FIRST_CALL_WITHIN` in `crates/backend-rune/src/bus.rs`, is 250 ms:
 about ten times the worst figure.
 
+#### When its launches are answered
+
+Once the app's code has loaded, and not as they are taken (T714). They are taken before any of that
+code runs, so a caller was told that all was well when the code then failed, and nothing opened.
+
+- The code loads: answered as taken. It fails: `com.rougeos.Launch.DidNotStart`, with the app's id,
+  and the start ends with status 1. The process dies: the bus ends the call.
+- It still loads 10 s after the first launch that waits (`LOADED_WITHIN`): answered as taken, which
+  it was. An app that hangs is the desktop's to show.
+- The process begins to end meanwhile: a launch the app was not handed yet is taken back and answered
+  `Ending`, so the caller sends it again to the next process and it is acted on once. One the app
+  was handed is answered as taken.
+- What waits is bounded by the rate every launch passes, 50 a second from all callers: some 550
+  answers of under 100 bytes.
+
+The price is an answer that comes later by the time the code takes to load. The window does not wait
+for it. Measured in the workflow's container, medians of 12 starts, against the same build answering
+at once:
+
+| | Files | A small app |
+| --- | --- | --- |
+| The call's answer, from the call | 55 ms, was 22 | 46 ms, was 22 |
+| The first frame, from the start | 64 ms, was 65 | 34 ms, was 34 |
+
 #### Its limits
 
 - A held call later than 250 ms: under a load that delays it past the bound, a kept app starts

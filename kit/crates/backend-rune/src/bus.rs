@@ -365,8 +365,8 @@ struct Shared {
     /// (`ending`, then this lock), so that it is answered once, and no launch is given once the
     /// gate is shut.
     pending: Mutex<Option<Reply>>,
-    /// The answers that wait for the app's code to have loaded. Taken alone: none of the locks above
-    /// is held with it.
+    /// The answers that wait for the app's code to have loaded. None of the locks above is held with
+    /// it; under it, only the queue of launches is taken (launches.rs, [`crate::launches::take_back`]).
     loading: Mutex<Loading>,
 }
 
@@ -380,11 +380,18 @@ enum Code {
     Loaded,
     /// It failed as it loaded, and the process is about to end: nothing opens.
     Failed,
+    /// The process began to end while it loaded, and the app was handed nothing: the launches were
+    /// taken back, and a caller sends its own again, to the next process.
+    Ended,
 }
 
 /// The launches given to the app before its code had loaded (T714): each is the app's already, and
 /// its caller is answered only once it is known that the app can act on it. Without this a caller
 /// was told that all was well, and nothing opened.
+///
+/// What bounds it is the rate (kit_core::launch, rule 4), which every launch passed: 10 a second
+/// from one caller and 50 from all, so some 550 answers at most in LOADED_WITHIN, of under 100 bytes
+/// each. Past that time none is held.
 struct Loading {
     code: Code,
     /// The start's beginning, for the trace.
@@ -676,8 +683,10 @@ impl Drop for Ended {
         if std::thread::panicking() {
             shut(&self.0);
         }
-        // Launches the app has, whose answers wait still: nothing can be sent once it is closed.
-        code_settled(&self.0, Code::Loaded, "ended");
+        // `shut` settles the answers that wait as a process begins to end. What waits still here is
+        // of an app that lost its bus: none can be sent, and it goes on with the launches it was
+        // given.
+        code_settled(&self.0, || (Code::Loaded, "gone"));
         self.1.close();
         set_released(&self.0);
         self.0.set_gone();
@@ -722,7 +731,7 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
                 break;
             }
             if until.is_some_and(|until| rune_core::time::now() >= until) {
-                code_settled(&ours, Code::Loaded, "bound");
+                code_settled(&ours, || (Code::Loaded, "bound"));
             }
             if sources[1].is_readable() {
                 ours.wakeup.clear();
@@ -935,9 +944,16 @@ fn set_released(shared: &Shared) {
 /// again to the next process. Its judging goes on until its verdict or its bound, holding its
 /// place in the count of reads until its thread ends (kit_core::stuck); its answering thread then
 /// finds nothing to answer.
+///
+/// So are the launches that wait for the app's code to load, if the app was not handed them yet:
+/// they are taken back, so that one sent again is not acted on twice. Once the app's thread has
+/// connected it has them, whether its code has loaded to its end or not, and they are answered as
+/// taken. A launch given just before the gate shut, whose answer comes to wait only now, finds the
+/// same said in `loading`.
 fn shut(shared: &Shared) {
     let pending = close(&mut held(&shared.ending), shared);
     answer_ending(shared, pending);
+    code_settled(shared, || if crate::launches::take_back() { (Code::Ended, "taken-back") } else { (Code::Loaded, "ended") });
 }
 
 /// The gate shut, under its lock (`gate`): the open still pending taken out, to be answered once
@@ -958,20 +974,18 @@ fn answer_ending(shared: &Shared, pending: Option<Reply>) {
 /// answered.
 pub(crate) fn app_loaded(is_loaded: bool) {
     let Some(shared) = held(&SERVING).clone() else { return };
-    if is_loaded {
-        code_settled(&shared, Code::Loaded, "loaded");
-    } else {
-        code_settled(&shared, Code::Failed, "failed");
-    }
+    code_settled(&shared, || if is_loaded { (Code::Loaded, "loaded") } else { (Code::Failed, "failed") });
 }
 
 /// Settles where the app's code stands, once, and answers what waited for it, no lock of ours held.
-/// `how`, for the trace.
-fn code_settled(shared: &Shared, code: Code, how: &str) {
+/// `settle` says where, and how for the trace; it is run under the lock, and only if the code still
+/// loads.
+fn code_settled(shared: &Shared, settle: impl FnOnce() -> (Code, &'static str)) {
     let mut loading = held(&shared.loading);
     if loading.code != Code::Loads {
         return;
     }
+    let (code, how) = settle();
     loading.code = code;
     loading.until = None;
     let (replies, ms) = (std::mem::take(&mut loading.held), loading.since.elapsed().as_secs_f64() * 1000.0);
@@ -988,6 +1002,7 @@ fn code_settled(shared: &Shared, code: Code, how: &str) {
 fn given(shared: &Shared, code: Code) -> Result<EncodedBody, MethodError> {
     match code {
         Code::Failed => Err(MethodError::custom(launch::DID_NOT_START, shared.id.clone())),
+        Code::Ended => Err(ending()),
         Code::Loads | Code::Loaded => Ok(EncodedBody::empty()),
     }
 }

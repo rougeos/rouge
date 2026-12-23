@@ -122,6 +122,19 @@ pub(crate) fn connected(connect: impl FnOnce()) {
     }
 }
 
+/// The launches that wait for the app's thread to connect are taken back: the process ends, and their
+/// callers are told to send them again (bus.rs, `shut`). False once the thread has connected: the
+/// app was handed them, and may have acted on them. A close or a `closing` that waits stays.
+#[cfg(target_os = "linux")]
+pub(crate) fn take_back() -> bool {
+    let mut pending = PENDING.lock().unwrap();
+    if crate::connected() {
+        return false;
+    }
+    pending.retain(|event| !matches!(event, Event::Launch(_)));
+    true
+}
+
 /// Keeps a launch's activation token for the next window shown; none keeps the earlier one.
 pub(crate) fn keep_token(token: Option<String>) {
     if let Some(t) = token {

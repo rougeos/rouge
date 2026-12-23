@@ -11,7 +11,8 @@
 // whether a `gc` is in sight, in the app's realm or in a context it makes.
 //
 // With LAUNCHES_LOAD_WHEN, a file's path, its loading waits for that file and then does what it says
-// (T714): `go` on, `throw`, or `kill` the process.
+// (T714): `go` on, `throw`, or `kill` the process. With LAUNCHES_LOAD_AFTER_RENDER too, it waits
+// after its render, the app having connected and been given its launches.
 //
 // `{"event":"evaluated"}` is written as the bundle is evaluated, so that a check can tell that
 // none of the app's code ran (T558).
@@ -35,12 +36,16 @@ const note = (line: object) => {
 note({ event: "evaluated" });
 
 const LOAD_WHEN = process.env.LAUNCHES_LOAD_WHEN;
-if (LOAD_WHEN) {
-  while (!existsSync(LOAD_WHEN)) await new Promise((done) => setTimeout(done, 5));
-  const how = readFileSync(LOAD_WHEN, "utf8");
+const LOADS_AFTER_RENDER = process.env.LAUNCHES_LOAD_AFTER_RENDER === "1";
+
+const loadsWhen = async (path: string) => {
+  while (!existsSync(path)) await new Promise((done) => setTimeout(done, 5));
+  const how = readFileSync(path, "utf8");
   if (how === "throw") throw new Error("a load the checks fail");
   if (how === "kill") process.kill(process.pid, "SIGKILL");
-}
+};
+
+if (LOAD_WHEN && !LOADS_AFTER_RENDER) await loadsWhen(LOAD_WHEN);
 
 const release = () => ({
   ran: stats.releases,
@@ -113,3 +118,5 @@ onClosing(async (reason) => {
 });
 
 render(<App />);
+
+if (LOAD_WHEN && LOADS_AFTER_RENDER) await loadsWhen(LOAD_WHEN);
