@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:37Z
+updated: 2026-12-23T12:40Z
+blocked: Reviewed edd4e9393. All nine generated cases passed on the Mac. The test script is present for the shared Linux checks. Sent the signed branch to Kit.
 parent: T802
 ---
 
@@ -32,3 +33,7 @@ Keep programs, shared runtimes, account data and cache savings distinct. A missi
   - Strict types and all nine arm64 Mac checks passed. The T802 app total is 74 GB, including 64 GB of private data and 10 GB of programs. The 12 GB shared estimate stays outside that total. When T807 has no shared figure it remains absent. Incomplete and contradictory measurements do not become savings.
   - Across 31 warm calls, the median for 6 apps and 6 files was 0.020 ms. For 512 apps and 12,000 generated files the median was 3.83 ms, p95 32.64 ms. These are calculation times on the shared Mac, excluding data collection and display. Compute once per fresh report.
   - The local Node binary is arm64 only. x86_64 remains for the coordinator’s shared check.
+- 2026-12-23T12:40Z Signed follow-up edd4e93938ab4fc07772559d6f4b9790a65e2274 adds the Settings test script agreed with T498 so the shared Linux jobs can discover these checks. Dependencies and previews are unchanged.
+  - npm test --workspace @rouge-apps/settings --if-present discovered and passed all nine on arm64 macOS in 302 ms. Node warned that the package has no explicit module type. Branch merges cleanly with current origin/main.
+- 2026-12-23T12:40Z blocked: Waiting for Apps review and the shared two-architecture Linux run. The existing T802/T498 integration package already includes this script. Use its version for the one package conflict.
+- 2026-12-23T12:40Z blocked: Reviewed edd4e9393. All nine generated cases passed on the Mac. The test script is present for the shared Linux checks. Sent the signed branch to Kit.
