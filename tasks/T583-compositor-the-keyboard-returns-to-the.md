@@ -5,7 +5,7 @@ status: done
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T02:24Z
+updated: 2026-12-23T02:25Z
 ---
 
 ## Goal
@@ -99,6 +99,9 @@ The framework's side keeps a window's active look while its own popup holds the 
   - On main's compositor the same part gives 43 PASS, with both lines KNOWN.
   - The no-focus line is gone. Sent to the coordinator.
 - 2026-12-23T02:24Z done
+- 2026-12-23T02:25Z Landed by the coordinator as ef3e554d (hosted run 51225636591). Cleaned up:
+  - On the remote machine: job 20261223-022436-0644 found nothing of T583 or T578 left on slot 1, in /tmp or under build/. My jobs wrote only /tmp files in their own container, each removed at the job's end.
+  - In my worktree: the build/t583 and build/t560 scratch folders removed.
 
 ## Result
 

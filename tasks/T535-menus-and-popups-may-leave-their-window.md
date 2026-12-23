@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T02:23Z
+updated: 2026-12-23T02:26Z
 ---
 
 ## Goal
@@ -368,3 +368,9 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Job 20261223-022302-cab9 removes a file the T583 copy left staged in my remote slot.
 - 2026-12-23T02:23Z The coordinator, 2026-12-23: the macOS check no longer needs the picture library (its verdict helpers come from a module without pictures), tried on the build machine with the library made unimportable. A third hosted run, both architectures and macOS, is started on 23d9b43a.
   - With the popup keyboard fix's compositor (T583, 00b4854c) the part's two marked lines print FIXED and the part takes 30 s instead of 61, at 2 and at 4 processors, by the agent: so once T583 lands the marks go with no change here.
+- 2026-12-23T02:25Z T583 is on main (ef3e554d), per the coordinator (#3463). The T583 marks and retries are dropped locally, waiting for the coordinator's word to merge main and push:
+  - focus-away-consumed becomes a plain check;
+  - the right-click's second press and its KNOWN line go;
+  - reactivated's second press goes.
+  - Nothing pushed while hosted run 51229xxx on 23d9b43a1 is read.
+- 2026-12-23T02:26Z Correction to the entry above: the hosted run on 23d9b43a1 is 51227565212 (in progress), not the placeholder written there.
