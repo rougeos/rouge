@@ -4,7 +4,11 @@
 // at /app), `export/` (what the system sees of it) and `branch`. The base system's element turns it
 // into a commit and adds nothing.
 //
-//   kit-react package --framework framework.json --arch x86_64|aarch64 --out DIR
+//   kit-react package --framework framework.json --arch x86_64|aarch64 --out DIR [--id ID]
+//
+// `--id` is for a trial build of one of our apps (T883): on Rouge an id of ours starts from the
+// image alone (T527), so a build that a developer installs in an account needs another. The
+// packaged declaration then says that id, and all that is named after the app follows it.
 //
 // Run in the app's folder. It builds the bundle itself, so that the package never holds a stale
 // one and the licenses are those of what the bundle holds. It uses no Flatpak tool and no
@@ -18,7 +22,7 @@
 // with the declaration; a folder that fails is removed.
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { APP_ID_NAMESPACE, DECLARED_FIELDS, readDeclaration } from "./declaration.mjs";
+import { APP_ID_NAMESPACE, appIdProblem, DECLARED_FIELDS, readDeclaration } from "./declaration.mjs";
 import { mimeTypes, oneLine } from "./service-files.mjs";
 
 /** The architectures an app is packaged for, as Flatpak names them. */
@@ -68,8 +72,9 @@ export function readFramework(file) {
   return framework;
 }
 
-/** The app in `dir` as its package.json declares it, with all that a package needs. */
-function readApp(dir) {
+/** The app in `dir` as its package.json declares it, with all that a package needs; `packageJson`:
+ *  the bytes the package carries of it. `trialId`: the id it is packaged under instead of its own. */
+function readApp(dir, trialId) {
   const file = join(dir, "package.json");
   if (!existsSync(file)) throw new Error(`${file} is missing: run the command in the app's folder`);
   const pkg = JSON.parse(readFileSync(file, "utf8"));
@@ -89,7 +94,13 @@ function readApp(dir) {
   for (const key of ["name", "summary", "description", "icon"]) if (!decl[key]?.trim()) throw new Error(`${file}: kit.${key} is missing`);
   for (const key of ["name", "summary", "description"]) oneLine(`kit.${key}`, decl[key]);
   if (typeof pkg.license !== "string" || !pkg.license) throw new Error(`${file}: license is missing`);
-  return { ...decl, license: oneLine("license", pkg.license) };
+  const app = { ...decl, license: oneLine("license", pkg.license), packageJson: readFileSync(file) };
+  if (trialId === undefined) return app;
+  const problem = appIdProblem(trialId);
+  if (problem) throw new Error(`--id ${trialId}: ${problem}`);
+  if (trialId.startsWith(`${APP_ID_NAMESPACE}.`)) throw new Error(`--id ${trialId}: a trial build takes an id outside ${APP_ID_NAMESPACE}: on Rouge an app under it starts only from the image`);
+  pkg.kit.id = trialId;
+  return { ...app, id: trialId, packageJson: Buffer.from(`${JSON.stringify(pkg, null, 2)}\n`) };
 }
 
 /** The icon's drawing: an SVG inside the app's folder. */
@@ -260,13 +271,14 @@ function walk(dir, under = "") {
  * Compares the package in `out` with the declaration of the app in `dir`; throws with every
  * difference, a line each. It reads the folder as it is on the disk: what kinds of files, their
  * modes and paths, the app's id in each file that names it, and the text of what is written.
+ * `id`: the trial build's, as for `packageApp`.
  */
-export function checkPackage({ dir, out, framework, arch }) {
-  const app = readApp(dir);
+export function checkPackage({ dir, out, framework, arch, id: trialId }) {
+  const app = readApp(dir, trialId);
   const problems = [];
   const written = writtenFiles(app, framework, arch);
   const copied = {
-    [`files/${APP_DIR}/package.json`]: readFileSync(join(dir, "package.json")),
+    [`files/${APP_DIR}/package.json`]: app.packageJson,
     [iconPath(app)]: readIcon(dir, app.icon),
     ...Object.fromEntries(Object.entries(readLocales(dir)).map(([name, bytes]) => [localesPath + name, bytes])),
   };
@@ -315,14 +327,14 @@ export function checkPackage({ dir, out, framework, arch }) {
   if (problems.length) throw new Error(`the package of ${app.id} is refused:\n  ${problems.join("\n  ")}`);
 }
 
-/** `kit-react package`: the package of the app in `dir`, written in the new folder `out`. Returns
- *  the app's id. */
-export async function packageApp({ dir, out, framework: frameworkFile, arch }) {
+/** `kit-react package`: the package of the app in `dir`, written in the new folder `out`. `id`:
+ *  another id than the app's own, for a trial build. Returns the id it is packaged under. */
+export async function packageApp({ dir, out, framework: frameworkFile, arch, id }) {
   if (!frameworkFile) throw new Error("--framework FILE is missing: the base system's framework.json");
   if (!ARCHES.includes(arch)) throw new Error(`--arch ${arch ?? ""}: name one of ${ARCHES.join(", ")}`);
   if (!out) throw new Error("--out DIR is missing: the folder to write");
   if (existsSync(out)) throw new Error(`--out ${out} exists: a package is written in a new folder`);
-  const app = readApp(dir);
+  const app = readApp(dir, id);
   const framework = readFramework(frameworkFile);
   const icon = readIcon(dir, app.icon);
   const locales = readLocales(dir);
@@ -339,7 +351,7 @@ export async function packageApp({ dir, out, framework: frameworkFile, arch }) {
 
   const files = {
     ...writtenFiles(app, framework, arch),
-    [`files/${APP_DIR}/package.json`]: readFileSync(join(dir, "package.json")),
+    [`files/${APP_DIR}/package.json`]: app.packageJson,
     [`files/${APP_DIR}/dist/app.mjs`]: code.contents,
     [iconPath(app)]: icon,
     ...Object.fromEntries(Object.entries(locales).map(([name, bytes]) => [localesPath + name, bytes])),
@@ -354,7 +366,7 @@ export async function packageApp({ dir, out, framework: frameworkFile, arch }) {
     // Every mode is set, whatever the machine's umask.
     chmodSync(out, 0o755);
     for (const { path, stat } of walk(out)) chmodSync(join(out, path), stat.isDirectory() || path === START ? 0o755 : 0o644);
-    checkPackage({ dir, out, framework, arch });
+    checkPackage({ dir, out, framework, arch, id });
   } catch (e) {
     rmSync(out, { recursive: true, force: true });
     throw e;
