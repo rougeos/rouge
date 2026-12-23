@@ -45,8 +45,10 @@ const MOVE = 0.4;
 /** The lift counts where the row would be this much later, in seconds. */
 const AHEAD = 0.15;
 
-/** How far the row gives past an end at most, in desktops. */
-const GIVES = 1 / 8;
+/** How far the row gives past an end: never this much, in desktops, and half of it once the fingers
+ *  have gone `GIVES_HALF` past. So it is stiff from the first point, five times what it is between. */
+const GIVES = 0.1;
+const GIVES_HALF = 0.5;
 
 /** Closer than this, in desktops, and slower than this a second, the row is there. */
 const THERE = 0.0004;
@@ -60,7 +62,7 @@ const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(
 /** Where the row is drawn when the fingers have it at `raw`. */
 function resisted(raw: number, end: number): number {
   const over = raw < 0 ? -raw : Math.max(0, raw - end);
-  const gives = GIVES * (1 - Math.exp(-over / GIVES));
+  const gives = (GIVES * over) / (over + GIVES_HALF);
   return raw < 0 ? -gives : Math.min(raw, end) + gives;
 }
 

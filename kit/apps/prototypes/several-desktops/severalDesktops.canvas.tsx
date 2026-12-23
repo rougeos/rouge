@@ -25,6 +25,8 @@ const DOTS = "Dots in the bar";
 
 const HOW = "Swipe with two fingers sideways over the screen: the desktops follow, and where you lift decides. The arrow keys and the dots in the bar go to a desktop as well. Past the third there is an empty one, which goes when you leave it.";
 
+const NAMES = "The bar names the app of the desktop you come from until you lift, then the new one's. That is a choice too.";
+
 const FAKE = "What is fake: the windows, the bar and the dock are drawn. The real desktop takes three or four fingers. The Mac lengthens a fast stroke, so the distance here only tells whether it feels too far or too near.";
 
 //
@@ -71,6 +73,16 @@ const FieldText = tiwi.text`
   text-secondary
 `;
 
+// A whole screen, drawn at four fifths so that the two are seen in one picture.
+const Small = tiwi.view`
+  w-[720px]
+  h-[450px]
+`;
+
+const Shrunk = tiwi.view`
+  w-[900px]
+`;
+
 //
 // Component.
 //
@@ -98,6 +110,7 @@ const Try: FC = () => {
       <SegmentedControl label="Wallpaper" options={WAYS} value={k.wallpaper} onChange={wallpaper => setKnobs({ wallpaper })} testID="desktops-wallpaper" />
       <Note>{HOW}</Note>
       <DesktopsScreen wallpaper={k.wallpaper} gap={k.gap} hasDots={k.dots} position={row.position} chosen={row.chosen} testID="desktops" onSwipe={row.onSwipe} onGo={row.onGo} />
+      <Note>{NAMES}</Note>
       <Note testID="desktops-said">{said(row.last, row.chosen)}</Note>
       <Values>
         <Value label="Between two desktops" value={k.gap} min={0} max={80} step={4} onChange={gap => setKnobs({ gap })} />
@@ -109,15 +122,19 @@ const Try: FC = () => {
   );
 };
 
-export const SeveralDesktops = entry("Several desktops: to try", () => <Try />, { group: GROUP, size: [948, 830], padding: 24, keywords: ["desktop", "swipe", "gesture", "touchpad", "spaces"] });
+export const SeveralDesktops = entry("Several desktops: to try", () => <Try />, { group: GROUP, size: [948, 862], padding: 24, keywords: ["desktop", "swipe", "gesture", "touchpad", "spaces"] });
 
 export const SeveralDesktopsHeld = entry("Several desktops: held between two", () => (
   <Layout>
     {WAYS.map(w => (
       <Column key={w.value} className="gap-2">
         <FieldText>{w.label}</FieldText>
-        <DesktopsScreen wallpaper={w.value} gap={24} hasDots position={0.45} chosen={0} testID={`desktops-${w.value}`} />
+        <Small role="none">
+          <Shrunk role="none" style={{ scale: 0.8, transformOrigin: "top left" }}>
+            <DesktopsScreen wallpaper={w.value} gap={24} hasDots position={0.45} chosen={0} testID={`desktops-${w.value}`} />
+          </Shrunk>
+        </Small>
       </Column>
     ))}
   </Layout>
-), { group: GROUP, size: [948, 1240], padding: 24, keywords: ["desktop", "swipe", "gesture", "touchpad", "spaces"] });
+), { group: GROUP, size: [768, 1016], padding: 24, keywords: ["desktop", "swipe", "gesture", "touchpad", "spaces"] });
