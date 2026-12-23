@@ -318,7 +318,8 @@ impl Comp {
         let (mut desktop, mut apps) = (false, Vec::new());
         let mut look = |s: &WlSurface, states: &SurfaceData| {
             let Some(k) = self.awake.keepers.get(&s.id()) else { return };
-            if surface_primary_scanout_output(s, states).is_none_or(|o| o != self.output) {
+            // On any of the screens.
+            if surface_primary_scanout_output(s, states).is_none_or(|on| !self.space.outputs().any(|o| *o == on)) {
                 return;
             }
             match k {
@@ -329,8 +330,10 @@ impl Comp {
         for w in self.space.elements() {
             w.with_surfaces(&mut look);
         }
-        for l in layer_map_for_output(&self.output).layers() {
-            l.with_surfaces(&mut look);
+        for screen in self.space.outputs() {
+            for l in layer_map_for_output(screen).layers() {
+                l.with_surfaces(&mut look);
+            }
         }
         (desktop, apps)
     }
