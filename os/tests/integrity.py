@@ -2102,7 +2102,8 @@ def t_session():
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
             "WAYLAND_DISPLAY; seatd is not running. The background's piece (/usr/share/rouge/shell.d/"
             "background.shell, root's, 644) is started by ours as the user, and the screen shows its gradient "
-            "(#3d4a5c at the top left; #8a6a52 at the bottom right, within 14 a channel, read 80 rows up because "
+            "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
+            "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up because "
             "on the dev/TEST image the development strip covers the screen's bottom edge; the gradient is #856755 "
             "there). "
             "Our client (shared memory), started as a service of the user's "
@@ -2334,11 +2335,13 @@ def t_session():
         # The bottom right is read 80 rows up: on the dev/TEST image the
         # development strip (kit/play.bst, T299) covers the screen's bottom
         # edge. The gradient there is #856755, within 14 of its corner's.
-        tl, br = at(4, 4), at(bw - 5, bh - 80)
+        # The top left is read 48 rows down: the menu bar (kit/launcher.bst,
+        # T430) covers the screen's top edge.
+        tl, br = at(4, 48), at(bw - 5, bh - 80)
         checks["the background, a piece of the shell, drawn by ours"] = (
             bg.get("piece") == "root:644" and bool(bg.get("bg_pid")) and bg.get("bg_ppid_is_ours") == "yes"
             and near(tl, (0x3d, 0x4a, 0x5c)) and near(br, (0x8a, 0x6a, 0x52)))
-        ev.append(f"--- the background: top left {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
+        ev.append(f"--- the background: top left (48 rows down) {bytes(tl).hex()}, bottom right (80 rows up) {bytes(br).hex()} "
                   f"(want 3d4a5c and 8a6a52, within 14 a channel); picture G3-background.png\n{bg}")
 
         if checks["session starts"]:
@@ -2964,7 +2967,8 @@ def t_play():
     shows our resize shape over a window's edge and the arrow over nothing
     (T312); our cursors are installed as the default Xcursor theme and
     named in the session's environment, and ours reads them to recognize a
-    program's cursor pictures (T106); and the two windows the session opens by itself lie above the
+    program's cursor pictures (T106); the menu bar is a piece of the shell
+    along the top, and the session's first windows lie under it (T430); and the two windows the session opens by itself lie above the
     strip once its zone is in (T351: the strip's piece file says it
     reserves space; ours reports the session ready once that space counts
     in the layout, or at its bound, and a window placed before the space
@@ -2981,8 +2985,11 @@ def t_play():
     crit = ("`rouge-session start USER` succeeds; within 120 s our control socket lists a window of io.rouge.Tasks and "
             "one of io.rouge.Demo, each run by an app-<its id>@<hex>.service of the user's manager in app.slice, and "
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
-            "whole output (the strip's zone is in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
-            "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The development strip (kit-react start --app "
+            "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
+            "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The menu bar "
+            "(kit-react start --app /usr/lib/rouge/apps/menu-bar, T430) runs as the user, ours' child; in G7-play.png the "
+            "screen's middle column is black from the top for 20 to 40 rows (the bar's bottom), and both windows' tops are at "
+            "or under that bottom. The development strip (kit-react start --app "
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
             "ours' child, and ours' journal says it switched to the painter's set. Our cursor theme is there "
             "(/usr/share/icons/rouge, with its default cursor), /usr/share/icons/default/index.theme says Inherits=rouge, and "
@@ -3189,8 +3196,11 @@ def t_play():
         while time.time() < end:
             _, zl = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'the usable area is now' "
                           "| cut -c1-200 | head -20", timeout=30)
-            zone = next((line for line in zl.splitlines() if "the usable area is now" in line
-                         and "is now 0,0 1280x800 " not in line), "")
+            # Both zones: the menu bar's at the top (T430) and the strip's at
+            # the bottom; either alone is a line of its own.
+            zone = next((line for line in zl.splitlines()
+                         if (zm_ := re.search(r"the usable area is now (\d+),(\d+) (\d+)x(\d+)", line))
+                         and int(zm_.group(2)) > 0 and int(zm_.group(2)) + int(zm_.group(4)) < 800), "")
             if zone:
                 break
             note_places(windows())
@@ -3231,6 +3241,12 @@ def t_play():
         while top > ph // 2 and all(abs(a - b) <= 6 for a, b in zip(px(5, top - 1), strip_bg)):
             top -= 1
         strip_top = top - 1
+        # The menu bar's bottom (T430): down from the top row at the screen's
+        # middle column (the bar's text is at its two ends) while the colour
+        # is the bar's black, to its first row that is not.
+        bar_bottom = 0
+        while bar_bottom < ph // 4 and max(px(pw // 2, bar_bottom)) <= 16:
+            bar_bottom += 1
 
         # The session's first windows lie above the strip (T351). The
         # strip's piece file says `reserves = yes` (kit/play.bst), and ours
@@ -3249,6 +3265,20 @@ def t_play():
         bottoms = {w["app_id"]: bottom(w) for w in firsts}
         above = len(bottoms) == 2 and all(b is not None and b <= strip_top + 1 for b in bottoms.values())
         checks["the session's first windows lie above the strip"] = above
+        # The menu bar (T430): a piece of the shell from launcher.bst, ours'
+        # child, black along the top (28 points, so 20 to 40 rows), and the
+        # first windows' tops at or under its bottom: it reserves its band.
+        bar = piece("menu-bar")
+
+        def top_of(w):
+            r = w.get("frame") if isinstance(w.get("frame"), dict) else w
+            return r.get("y") if isinstance(r.get("y"), int) else None
+        tops = {w["app_id"]: top_of(w) for w in firsts}
+        checks["the menu bar, a piece of the shell along the top, and the first windows under it"] = (
+            bool(bar.get("pid")) and bar.get("parent_is_ours") == "yes" and 20 <= bar_bottom <= 40
+            and len(tops) == 2 and all(t is not None and t >= bar_bottom - 1 for t in tops.values()))
+        ev.append(f"--- the menu bar: {bar}; its bottom at row {bar_bottom} (the first row at x {pw // 2} that is not "
+                  f"black); the first windows' tops {tops}, bottoms {bottoms}")
         _, piece = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)
         _, ready = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a -E "
                          "'session: (READY=1|shell process .* is in)' | cut -c1-300 | head -6", timeout=60)
@@ -3605,7 +3635,7 @@ def t_play():
                     # outside sat on its boundary.
                     sx, sy = {"left": (fx - 2, fy + t), "right": (fx + fw_ + 1, fy + t),
                               "bottom": (fx + t, fy + fh_ + 1), "top": (fx + t, fy - 2)}[side]
-                    if 16 <= sx < pw - 16 and 16 <= sy < strip_top - 16 and clear(sx, sy, 12, me):
+                    if 16 <= sx < pw - 16 and bar_bottom + 16 <= sy < strip_top - 16 and clear(sx, sy, 12, me):
                         spots.append((min(t, n - t), w.get("app_id"), side, sx, sy))
         spots.sort(reverse=True)
         empty = next(((x, y) for y in range(60, max(61, strip_top - 60), 40) for x in range(60, pw - 60, 40)
@@ -3716,7 +3746,7 @@ def t_play():
             r = w.get("frame") or w
             if all(isinstance(r.get(k), int) for k in ("x", "y", "width", "height")):
                 rbox.append((r["x"] - 40, r["y"] - 40, r["width"] + 80, r["height"] + 80))
-        still = [[x, y, 16, 16] for y in range(0, strip_top - 16, 16) for x in range(0, ow - 15, 16)
+        still = [[x, y, 16, 16] for y in range((bar_bottom + 15) // 16 * 16, strip_top - 16, 16) for x in range(0, ow - 15, 16)
                  if not any(bx < x + 16 and x < bx + bw_ and by < y + 16 and y < by + bh_ for bx, by, bw_, bh_ in rbox)]
         still.append([0, strip_top + 3, ow, oh - strip_top - 5])
         rt_dir = f"/run/user/{uid}"
