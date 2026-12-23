@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:25Z
+updated: 2026-12-23T15:18Z
 ---
 
 ## Goal
@@ -88,3 +88,13 @@ It holds up the desktop's pin in the image (T704): the bar there is a first fram
   - first frame of a small see-through app 40 ms, an opaque one 33 (medians of 7).
   - Not covered: x86_64, a real graphics card, Files in the image. The two Done when items are read with the pin.
   - The part see-through-start fails without the patch, so the branch lands with the pin and not before.
+- 2026-12-23T14:54Z On it again after the stop of 14:37Z. The fork's 432b3e09 holds this patch unchanged: on its parent it gives the same tree as the file at 55b443e6c. joint-pin-d passed behaviour 1 to 4 on arm64 with it.
+- 2026-12-23T14:59Z decoded-pixels.many.gone, which failed on two hosted runs with no leak: the rule is changed on kit/decoded-pixels-growth (da80b45a0).
+  - What decides it is whether the allocator keeps its free room (about 42 MiB) or gives it back after a turn. The old rule took the room's growth from one turn to the next for a leak.
+  - The new rule judges what the allocator has in use after each turn, 2 MiB at most. Measured: 0.11 MiB at most over 17 clean starts, 4 and 8 MiB with a picture kept each turn.
+  - The pushed form has not run yet; it is in job 20261223-145711-03cb.
+- 2026-12-23T15:18Z The two checks that failed on slow runners are corrected and tried: kit/first-content-slow-start, 813c57042, tests only.
+  - decoded-pixels judges what is in use after each turn. It passes twice, and fails on both leaks made on purpose, 4 MiB kept each turn.
+  - first-content judges the hold itself (150 ms) and the step to the first frame, by the app's own times. 36 pass as it is. It fails with nothing held, and with a hold of 600 ms.
+  - Why three hosted runs were slow is not proven. An empty shader cache and files read again from disk are ruled out. Shared cores come closest, but do not explain the processor time those runs used.
+  - Not shown: a whole run where the old check fails that way and the new one passes.
