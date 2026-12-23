@@ -44,8 +44,9 @@ One list, a row for each command, in the order of the menus:
   { "title": "Star", "place": [], "shortcut": "Shift+Mod+S" } ] }
 ```
 
-- **Which commands:** each item of its menus, then each command that has a shortcut and no menu. One with
-  neither is not said: a person has no other way to it, so the desktop should not be the first.
+- **Which commands:** each item of its menus, then each command that no menu has, if it has a shortcut and
+  something in the window handles it. An app's table holds the platform's commands too (Hide, Quick Look), used or not.
+  One with neither a menu nor a shortcut is not said: the desktop should not be the first way to it.
 - **Titles are in the app's language**, as its menus are.
 - **No id and no name of the app.** A row is known by its number in this answer. Whose it is, the compositor
   says ("Who is who").
@@ -130,7 +131,8 @@ For the design rounds, with what I would draw first:
 - **The list of shortcuts** is the same panel opened by another key: the app's commands under its menus' titles,
   then the desktop's own. The field searches both, and Return runs the one selected.
 - **The desktop's own shortcuts** come from the compositor, which acts on them, so the list cannot be wrong.
-- **A checked command** has the check mark a menu has. Picking it does what the menu does.
+- **A checked command** shows its check in place of its shortcut in the launcher, as in our menus, which never have both on a
+  row. The list of shortcuts shows the shortcut. Picking it does what the menu does.
 - **A disabled command** is dimmed in the list of shortcuts, and Return does nothing on it. In the launcher it is left out (question 3).
 
 ## Bounds
