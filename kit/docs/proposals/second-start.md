@@ -212,20 +212,23 @@ namespace of its own (T657), and the kernel then refuses part of what we read of
 | Process descriptor and number, control group | yes | **yes** |
 | Its root, its mount namespace | yes | **refused** (`EACCES`) |
 | Its mount list | yes | yes, but a proxy's does not show `/.flatpak-info`, so it does not help |
+| Its name (`/proc/<pid>/comm`) | yes | **yes**, `xdg-dbus-proxy` for a proxy |
 
-**Proposed:** a program that is itself in a user namespace of its own judges a caller by user and
-control group, and does not look under its root.
+**The rule:** a program that is itself in such a user namespace judges a caller by user, control group
+and name, and does not look under its root. A caller named `xdg-dbus-proxy` is refused, as one in a
+Flatpak's scope is.
 
-- It is decided once, at the start, from our own `/proc/self/uid_map`, not from the refused read. Every
-  other program keeps the look.
-- **What is lost:** a sandboxed app that Flatpak started without a scope of its own. Its group is then
-  that of whoever started it, and only its root would give it away. Flatpak does that when it cannot
-  reach the service manager (`os/docs/service.md`). The image will refuse such a start (answer 2),
-  and then nothing is lost.
+- It is decided once, from our own `/proc/self/uid_map` (our user alone, mapped to itself), not from the
+  refused read. Every other program keeps the look.
+- **A sandboxed app without a scope of its own is still refused.** Flatpak starts one so when it cannot
+  reach the service manager (`os/docs/service.md`). The app reaches the bus through the proxy, whose
+  name it cannot change. The image will also refuse such a start (answer 2).
+- **What is not told apart:** such an app that was given the whole session bus, and so has no proxy. It
+  can start any program outside its sandbox (spec 03).
 
 **It can land first and alone.** It touches `flatpak_info_of` and one fact read at the start, shares
-nothing with the rest, and lets T657 give the image's apps a private `/tmp`. It loosens a check, so
-both outside readers read it.
+nothing with the rest, and lets T657 give the image's apps a private `/tmp`. It changes how a caller is
+judged, so both outside readers read it.
 
 ## Checks
 
