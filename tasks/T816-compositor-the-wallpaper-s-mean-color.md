@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:03Z
+updated: 2026-12-23T14:19Z
 parent: T612
 ---
 
@@ -80,3 +80,7 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
 - 2026-12-23T14:03Z Run 51348570020 (c4094eb35), with the wallpaper joined: the step fills passes whole on both painters, 205 unit tests and clippy pass.
   - Two parts are red for a slip of mine in the new step fill_wallpaper, which stopped the check there, so the steps after it in those parts did not run. Fixed, and tried against stand-ins first.
   - T810's newer commits and main are merged in. The run on all of it is 51350985376 (8b4c90894).
+- 2026-12-23T14:19Z Joined with T810 (the wallpaper) and green in the desktop workflow: run 51350985376 on 8b4c90894, all four parts and the touchpad's.
+  - The fill takes its tint from the wallpaper's own color, on both painters, at scale 1 and 2, light and dark.
+  - Its pictures are in the run, light and dark, scale 1 and 2, each with and without the tint. The two painters' pictures differ by at most 3 levels of 255.
+  - Since then: main merged (T683), the largest list's cost in the README, and a check that moves a window with a fill and finds none of it made again. Run 51354132978 is on that head, a50e9f220.

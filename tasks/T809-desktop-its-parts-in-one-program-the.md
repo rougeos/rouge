@@ -5,7 +5,7 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:01Z
+updated: 2026-12-23T14:07Z
 ---
 
 ## Goal
@@ -60,3 +60,5 @@ It is one unit of the session. If it crashes, the session starts it again and wi
 - 2026-12-23T14:01Z The remote run on 23e84c08f read: shell, lifetime and menubar all pass with the program; 99 checks pass, 2 fail.
   - Both failures were mistakes in the program's own check: it looked for an empty surface in the wrong way, and it took so long over each picture that it never saw the bar gone.
   - Fixed, and one case added: the program's JavaScript thread ends under our compositor, and the compositor starts it again. Second remote run started.
+- 2026-12-23T14:07Z The coordinator started hosted runs of the program's head 50c4cb575: kit 51351669049 and desktop 51351685650.
+  - They do all that my queued run on the build machine was for, so I stopped that one (it was 15th in line).

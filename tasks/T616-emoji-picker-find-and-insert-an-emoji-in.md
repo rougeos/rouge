@@ -5,8 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:22Z
-waiting: the owner
+updated: 2026-12-23T14:13Z
 preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: the Mac's emoji and ours, side by side; Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
 ---
 
@@ -87,6 +86,13 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Please press Open Preview again: your window is closed.
   - Your turn: are the category size and Noto's size right?
   - Still open: the key, close or stay open after an insert, how skin tones are chosen, where the categories sit, and what the key does with no text field.
+- 2026-12-23T14:09Z agent: Noto's size is now corrected in the font itself, so every app will get it. The side by side uses that corrected font, and its faces are still the size of the Mac's. Nothing else changed since iteration 4.
+- 2026-12-23T14:10Z owner: Ok. That looks good. Ship it.
+  - Still open: closes after an insert.
+  - Skin tone choice looks good.
+  - For the font size: tell the coordinator that multiple approaches are possible, but that it's okay to resize the font is needed.
+- 2026-12-23T14:10Z agent, state: seen
+- 2026-12-23T14:10Z agent: Noted: the picker closes after an insert. For skin tones I keep what the picker shows now, a default tone plus a tone of its own for any emoji; tell me if you meant another of the three. Your word on the font size goes to the coordinator, who also decides when this lands.
 
 ## Done when
 
@@ -169,3 +175,21 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Checked: ten entries pictured off-screen, 110 plain tests, the type check. Not checked: the owner's own window.
 - 2026-12-23T13:22Z The size of Noto 3D will be corrected in the font itself, T131 answers: at 84%, with each emoji as wide as the text's size.
   - Until a corrected font is loaded, the picker's side by side keeps its own 84% and its 2-point start padding. Both come out then, or the emoji would shrink twice.
+- 2026-12-23T14:09Z The side by side loads the font corrected by T131, and the picker's own 84% and 2-point padding are out (5bca0af55, pushed, no workflow run).
+  - Measured in the picture: a standard face is 26 by 25 points, against the Mac's 26 by 26.
+  - The search at 8 a row, against the code before it, in six pairs taking turns to go first: faster in three, slower in three. The earlier three pairs, always in the same order, had shown it slower each time.
+  - The machine was still busy, so the figures of a quiet machine are still to be taken.
+- 2026-12-23T14:10Z The design is right. The owner, 2026-12-23T14:10Z: "Ok. That looks good. Ship it."
+  - "Still open: closes after an insert."
+  - "Skin tone choice looks good."
+  - "For the font size: tell the coordinator that multiple approaches are possible, but that it's okay to resize the font is needed."
+  - Said before, and still standing: "Density: 8 a row, 40 pt."; the foot "back to instant"; "The order of frequently used should not change as we select emojis."; "Let's have the scrollfade only at the top."; the search field "a little smaller", its sides on the emoji boxes; the categories at the "smaller size".
+  - The entry: Prototypes/Emoji picker, "Emoji picker", on kit/t616-emoji-picker at 5bca0af55.
+  - The values: a panel of 337 by 429 points; 8 emoji a row in 40-point boxes, drawn at 28 points, fully opaque; section titles as high as a row; the search field 32 points high; ten categories at 16-point icons in 28-point buttons, at the foot; two rows of frequently used, 16 emoji.
+  - The skin tones as the picker shows them: a default tone, and a tone of its own for an emoji. The owner did not name one of the three compared.
+  - Not answered: the key, where the categories sit (the approved picker has them at the foot), and what the key does with no text field.
+- 2026-12-23T14:13Z Made ready for landing (3752e33c5, pushed, no workflow run).
+  - Out: the side by side with the candidate font and the preview's font hook; the comparisons of skin tones and of what an insert does.
+  - Eight entries stay. The pictures of six are identical to the approved ones; the every-emoji one differs only in its line of measured times; skin tones has a new, single entry.
+  - Checked: 110 plain tests, the type check, the pictures. Not checked: Linux, and the stand-ins on a CI runner, which the first hosted run shows.
+  - The coordinator decides on the merge with main, the run and the landing.

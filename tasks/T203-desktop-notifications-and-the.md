@@ -5,8 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T13:34Z
-waiting: the owner
+updated: 2026-12-23T14:27Z
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
 
@@ -141,6 +140,10 @@ Lean: 1
   - Nothing else changed. If the preview is open, close it and open it again.
   - Your turn: open and close it with the clock. Is the design right as it is, speed included? 'Yes' settles it; otherwise, what should change?
 - 2026-12-23T13:34Z agent: One small change since the eighth iteration, in the same two entries: when the column closes, its content now leaves in 0.2 s instead of 0.25. That is the standard motion's own value, which it could not use before. The column's 40 ms delay is measured too: 36 and 38 ms. Nothing else looks different. If the preview is open, close it and open it again. The question above stands.
+- 2026-12-23T14:27Z owner: 1. Can we have a softer blur for the notification hover state.
+  - 2. The enter exit animations in the black panel are not the standard animations.
+  - 3. The notifcation entrance on desktop is not the standard entrance/exit animation.
+- 2026-12-23T14:27Z agent, state: seen
 
 ## Done when
 
@@ -431,3 +434,16 @@ Lean: 1
   - The native module came from main's workflow; nothing compiled on the Mac.
   - Rendered: 10 entries and the Control Center's, 0 failed. Nine are byte for byte the pictures already looked at, so the set's Wi-Fi is the same drawing as the copy; the tenth differs in its corrected caption only.
   - The measurement with the two missing checks is in the remote machine's line, thirteenth.
+- 2026-12-23T14:26Z The column on the framework's defaults, measured on the remote machine (c24093ad9, run passed), two openings and two closings. The two missing checks are done.
+  - Reopened partway through closing: no jump. The desktop's edge had come back to 1381 of 1440 and turned around from there. The content had faded to 0.05 and rose again from there, its size with it (0.96 back to 1). It did not wait the 40 ms again.
+  - The column stays under the desktop as it leaves: two pictures partway, looked at. The desktop's edge, at 1091 and 1098, cuts across the tiles, and nothing of the column is drawn over it.
+  - The content's first frame: 31 and 32 ms after the edge's, for 40 asked (36 and 38 in the run before): within a frame.
+  - 98% of the way, opening: edge 435 and 424 ms, content 262 and 290. Closing: edge 328 and 326, content 248 and 251 (338 and 326 before the 0.2 s exit).
+  - Press to the edge's first moved frame: 123 and 104 ms opening, 134 and 125 closing. As before.
+  - The edge's last steps are 0.016 to 0.047 pt: no visible stop.
+  - For the checks, when they are rewritten: the test app shows every notice's controls all the time (noticeControls "always"); the design, and the owner's entries, show them on hover. The test app should follow the design.
+- 2026-12-23T14:27Z The owner in the thread, 2026-12-23, 14:27Z:
+  - "Can we have a softer blur for the notification hover state."
+  - "The enter exit animations in the black panel are not the standard animations."
+  - "The notifcation entrance on desktop is not the standard entrance/exit animation."
+  - Ninth iteration started.

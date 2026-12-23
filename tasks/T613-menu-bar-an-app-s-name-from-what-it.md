@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:01Z
+updated: 2026-12-23T14:13Z
 blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
 ---
 
@@ -79,3 +79,11 @@ Two steps:
   - a Hidden entry does not hide the same id further on;
   - four of the checks pass with their fault put in.
   - Repairing them now, on the same branch.
+- 2026-12-23T14:13Z The repairs are written and pushed; a hosted run (arm64) is their first compile.
+  - one thread a folder, the image's names told before any other folder is touched, a stuck folder keeps its last names and is said once after 5 s;
+  - a tenth of a core for all the threads together, everything they do counted;
+  - 16 MB a folder whatever comes of what was read;
+  - every folder read again each five minutes, each minute where a watch or a reading failed;
+  - Hidden removes the id from later folders, and a shadowed entry's window class goes;
+  - the four checks repaired. A small tool now sees every call the helper makes about a file, so a check can leave one unanswered (a hung file system) and can say what was opened.
+  - Next: that run, then each fault put in on the build machine to see its check fail, and the numbers measured again.
