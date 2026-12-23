@@ -42,7 +42,7 @@ index 000000000..65b0a3ccc
 @@ -0,0 +1 @@
 +- **Native popups are read by assistive clients on Linux (`rune-shell`).** The nodes of a popup in a surface of its own were in no accessibility tree. Each popup now has an adapter as a layer-surface overlay has: its nodes, the focus in it while it holds the keyboard, and presses, until it starts to close. `PopupHost::set_accessibility_waker` is for a host polled other than by its window or overlay. `PopupHost::accessibility_json`, `press_element` and `focus_element` read and drive a popup from a tool or a test.
 diff --git a/crates/rune-shell/src/popup/host.rs b/crates/rune-shell/src/popup/host.rs
-index ef7154f14..b2f019cc2 100644
+index ef7154f14..1a9e1eca8 100644
 --- a/crates/rune-shell/src/popup/host.rs
 +++ b/crates/rune-shell/src/popup/host.rs
 @@ -12,11 +12,14 @@ use rune_core::fx::FxHashMap;
@@ -55,7 +55,7 @@ index ef7154f14..b2f019cc2 100644
  #[doc(hidden)] pub mod effects;
  #[doc(hidden)] pub mod fitted;
  #[doc(hidden)] pub mod input;
-+#[cfg(all(feature = "json", feature = "a11y-tree"))]
++#[cfg(feature = "json")]
 +#[doc(hidden)] pub mod inspect;
  #[doc(hidden)] pub mod motion;
  #[doc(hidden)] pub mod runtime;

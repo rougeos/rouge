@@ -28,7 +28,8 @@ opens in a surface of its own.
 - `shell-menus.reader`: what an assistive client has of a bar's menu through the accessibility bus
   (T535): `items`, its three items while it is open; `focus`, on the item Down moves to; `press`, an
   item pressed from the bus is picked and the menu closes; `gone`, then nothing of the menu is
-  left, and a press on an item of it is refused;
+  left, and a press on an item of it is refused; `idle`, before a client came, the renderer had done
+  nothing for one for any popup, counted from its log;
 - `shell-menus.alive`: through all of it the app was started once, and nothing logged a protocol
   error.
 
@@ -109,7 +110,7 @@ def main():
     os.mkdir(rt, 0o700)
     state = os.path.join(work, "state.json")
     bar_inspect = Inspect(inspect_path(os.path.join(rt, "bar.sock")))
-    env = dict(os.environ, **PAINTER_ENV["cpu"], XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", KIT_SHELL="1", KIT_OVERLAY_TRACE="1",
+    env = dict(os.environ, **PAINTER_ENV["cpu"], XDG_RUNTIME_DIR=rt, ROUGE_COMPOSITOR_TEST_INPUT="1", KIT_SHELL="1", KIT_OVERLAY_TRACE="1", RUNE_A11Y_LOG="1",
                KIT_INSPECT=bar_inspect.path, SHELL_TEST_STATE=state, DO_NOT_TRACK="1")
     for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET", "KIT_OVERLAY_SURFACES"):
         env.pop(k, None)
@@ -331,7 +332,14 @@ def main():
               {"place": p, "items": [(n.get("id"), n["bounds"]) for n in told], "picked": got})
 
         # What an assistive client reads of the bar's menu, through the accessibility bus (T535).
+        # The renderer logs each thing it does for a client (a tree built, an update sent): nothing in
+        # all of the above, with no client there; something once one is.
+        worked = lambda: len(said("rune: a11y "))
+        alone, menus_before = worked(), len(said(" opened "))
         reader(int(re.search(r"\(pid (\d+)", said("` started (pid ")[-1]).group(1)), opened, closed, picked, key)
+
+        check("shell-menus.reader.idle", alone == 0 and menus_before > 10 and worked() > 0,
+              {"menus opened with no client": menus_before, "work for them": alone, "with a client": worked()})
 
         # The compositor says each start of the bar's process, and starts one again that ends.
         started, errors = said("` started (pid "), [ln for ln in said("rror") if re.search(r"protocol error|panicked|wl_display", ln)]
