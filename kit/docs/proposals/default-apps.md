@@ -286,7 +286,7 @@ kinds, in `/usr/share/mime/packages/`.
   text editor, all 37 go to it and a program is still refused; with none, all 37 are refused. The list is
   the same, and no name's kind changed. With a file name that sorts after `freedesktop.org.xml`, only 24
   of the 37 reach the editor, so the lint must hold the order.
-- It is the base system's to build and to name.
+- The base system builds and names it, with T576's list.
 
 A shorter list was weighed and set aside. Without `application/x-executable` on it, an installed app
 can take programs, and 7 of the 37 still reach no editor.
@@ -294,8 +294,9 @@ can take programs, and 7 of the 37 still reach no editor.
 ### What stays uncovered
 
 A kind the list does not name can still be taken, in GIO's readers only, by an installed app that
-made it a subclass or an alias of its own kind (the alias read by T576, for pdf), as long as no app declares it and the person has not chosen. The
-app then gets that one file, inside its sandbox. It covers:
+made it a subclass or an alias of its own kind (the alias read by T576, for pdf), as long as no app
+declares it and the person has not chosen. The app then gets that one file, inside its sandbox. It
+covers:
 - the 37 text kinds;
 - every ordinary kind: documents, pictures, archives, packages, keys;
 - **links** (`x-scheme-handler/…`), by reading. This is the one that matters most: with no browser
