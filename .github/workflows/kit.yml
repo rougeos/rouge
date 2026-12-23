@@ -854,6 +854,35 @@ jobs:
         fi
         { echo; echo "os.mac: ${s}s in all (npm ci ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|KNOWN|FIXED|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
+    - name: A window's first frame on screen holds its content (os.mac, T590)
+      # T590: the app of kit/packages/components/test/app/firstContent.tsx with its first render
+      # kept back 1.5 s, and the native module above: the window must not come on screen before
+      # that render's frame (the owner's rule: a window never opens blank). Uses the workspace's
+      # npm ci from the step above. UNJUDGED (2): the app drew nothing, or the window server never
+      # listed its window; a warning with its reason.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry firstContent.tsx --css app.css --out dist/firstContent.mjs) \
+          >"$KIT_CI_LOGS/first-content-mac.log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          tail -30 "$KIT_CI_LOGS/first-content-mac.log"
+          echo "FAIL os.mac.first-content: its app does not build (exit $code)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+        fi
+        # Two minutes at most (perl's alarm, as above).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/first_content_mac.py 2>>"$KIT_CI_LOGS/first-content-mac.log") || code=$?
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.first-content UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        if [ -z "$out" ]; then
+          [ "$code" != 0 ] || code=1
+          out="FAIL os.mac.first-content: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/first-content-mac.log" | tr '\n' ' ' | cut -c1-600)"
+          echo "$out"
+        fi
+        { echo; echo "os.mac.first-content: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
     - name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
       # The tests of @rouge-kit/fs with the native module above and the workspace os.mac installed.
       # The names that are not UTF-8 are skipped: the Mac's file systems take none.

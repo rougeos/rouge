@@ -485,6 +485,10 @@ Rust); where cargo is and no helper was handed over (the remote machine, a devel
 build makes one, 10 to 11 s on the remote machine with the crates fetched; with neither, one FAIL
 line, `menubar.system-helper`, says so.
 
+`table-in-view`, `table-pictures` and `decoded-pixels` (T642: the rows in view a table reports, the
+pictures in its rows, and pixels decoded elsewhere with what they cost) took 26 s, 6 s and 15 s on
+the remote machine (20261223-065715-26d9 and 20261223-064723-66dd); they are in shard 1.
+
 `overlay-surfaces` (T535: a menu at a small window's edge, in the window and in a popup of its
 own, under our compositor on the CPU painter, 5 opens a path and the behaviors of each) took
 30 s on the remote machine's container at 2 CPUs and at 4, with the compositor of T583 (run
@@ -492,6 +496,12 @@ own, under our compositor on the CPU painter, 5 opens a path and the behaviors o
 compositor and is in shard 2. The backend's `overlay-surfaces` feature is built in by default,
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
+
+`canvas-zoom` (T674: a zoomed page of each kind swiped to its four edges, and swiped while the zoom
+still glides) took 120 s on the remote machine (20261223-080356-20c4; 153 s before it looked only
+once at what the kinds of page share). Most of it is real swipes and the waits for the page to come
+to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` is, already holds
+`lifetime` and `launches`.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 

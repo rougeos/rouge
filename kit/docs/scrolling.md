@@ -634,10 +634,10 @@ otherwise the content inset; otherwise 0. An end that a frame's rounded corner c
 rounded too (a thumb cut by a frame's corner is a fault):
 that end is written where the frame is known, at the corner's clearance (below, "Corners of a
 frame"). The written insets that cleared corners not the element's own kept their places (the
-sidebar's, 4.5; the canvas stage's bottom, 10.5); the table's, under its header, is now at its
+sidebar's, 4.5, since T539 at its bottom only and outside the unified layout; the canvas stage's bottom, 10.5); the table's, under its header, is now at its
 bottom only; the one under a bar laid over a list now starts on the bar's edge (44). Held by
 `scroll_bar::tests` in the backend, the `scroll-bar.*` conformance checks (`scroll-bar.corner.*`
-among them) and `fade.edges.*`. One written inset is a look, not a clearance: a faded sidebar in
+among them) and `fade.edges.*`. One written inset is a look, not a clearance: a sidebar in
 the unified layout ends its bar 2 points inside the content card's top and bottom lines (T298;
 the owner chose it from pictures of the bar at both ends, since a thumb on the lines read as
 running past the card's rounded corner; design/components.md, "Scroll edge treatments").

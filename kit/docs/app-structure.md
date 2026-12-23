@@ -407,6 +407,28 @@ An app states them in its declaration, beside its minimum size (T561;
   the image ships, a start by the session's bus, and a window a kept app opens again. So they are
   never written on a command line; `--size` and `--title-bar` go over them, for development only.
 
+## When the window is first shown
+
+A window is never shown blank (the owner's rule, 2026-12-22). It appears with the app's first
+content already in it ([proposals/first-content.md](proposals/first-content.md), T590).
+
+- **Every app has this, with nothing to write.** The window is shown at the app's first render that
+  has something in it. Until then it is not on screen at all, however long that takes; after 1 s the
+  app's log says `its window is still held: no first commit`.
+- **An app that reads its data first says so**, with its controller's own state:
+
+  ```tsx
+  <Window isLoading={folder.isLoading} onClose={onClose}>
+  ```
+
+  The window then waits for `isLoading` to turn false, at most 150 ms from the first render. Past
+  that it is shown with the app's loading state.
+- **A loading state is not an empty window.** It draws the window's frame and what is known already:
+  a title, a sidebar, a placeholder. An element that draws nothing counts as content, so an app
+  that mounts an empty root first gets a blank window.
+- `isLoading` is for the first showing only. A window that is on screen is never hidden by it.
+- On X11 the window is on screen from its making, and on Windows nothing is held yet.
+
 ## An app that runs without a window
 
 An app may keep its process, and all it holds, when the person closes its window, so that its next
@@ -443,7 +465,7 @@ What changes for an app that declares it:
   the app's `onLaunch` in order: one that shows the app opens the window as after any close, one
   window however the two came, and an action that shows nothing leaves it closed (T569).
 - **The start's window waits for the first `<Window>`.** At a visible start, the window the start
-  opened stays as it is until the app mounts its first `<Window>`: a render of nothing before it
+  opened waits, not on screen, until the app mounts its first `<Window>`: a render of nothing before it
   (while the app reads its data) neither hides it nor gives away a close the person makes
   meanwhile, which that `<Window>` is told. An app that wants no window for a start says so with a
   `<Window isShown={false}>`, which hides it once, and shows it when `isShown` turns true; a

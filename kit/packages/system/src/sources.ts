@@ -212,5 +212,5 @@ export const player = { current } as const;
 
 const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders.standard", observe: observeStandardFolders };
 
-/** The folders family: the person's Documents and Downloads. */
+/** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
