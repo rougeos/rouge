@@ -68,6 +68,11 @@ pub fn prepare(text: &str) {
     ASKED.set(now);
     let ready = fonts.iter().enumerate().filter(|(i, _)| now & (1 << i) != 0);
     rune::text::set_script_fonts(ready.filter_map(|(_, f)| Some((f.tag, f.family()?))));
+    // Asked anything while a view is built, the window's text system takes up new files and new
+    // scripts together. Left to its layout, it knows the script's font by name at once but its file
+    // only from the next frame: the first line would look for a font of the system's, and open its
+    // fonts of Han characters, 38.6 MB, to draw nothing with them (T857).
+    let _ = rune::text::metrics_stamp();
 }
 
 impl ScriptFont {

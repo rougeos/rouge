@@ -12,6 +12,10 @@ on a background thread, and the box shows the boxes until it arrives.
   opened then: KIT_FONT_SCRIPTS, D232), each the first text of its script in the process;
   every sampled picture of each change is the one before it or the settled one
   (tests/lib/frames.py, `watch`).
+- `fallback-fonts.own-file`: in the same starts, the Korean lines open our own file and none of the
+  system's (T857). Without `script_fonts.rs`'s question to the text system, the first of them opened
+  the system's fonts of Han characters too, 38.6 MB, and drew nothing with them. The files are the
+  ones the app holds mapped (/proc/<pid>/maps) before the Korean lines and after.
 
 How strong a pass is. This catches a race, so it could pass without the fix by chance. Measured
 on the remote build machine (T356, 2026-12-21), 60 starts each: without the renderer's option,
@@ -21,7 +25,8 @@ differ. A green run with the fix is not proof that the fix is there; a run of th
 build without it, failing, is (its task's log).
 
 UNJUDGED, not PASS, when the machine has no font for Hebrew or for Arabic (fc-list): then there is
-no fallback to load, and the boxes are the settled picture.
+no fallback to load, and the boxes are the settled picture. `own-file` is UNJUDGED when it has none
+for Korean: then there is nothing of the system's to open.
 Linux, in the headless session (tests/lib/session.sh).
   python3 fallback_fonts.py"""
 import os, subprocess, sys, time
@@ -36,6 +41,7 @@ from behaviour import check, failures  # noqa: E402
 
 STARTS = 12
 CORES = "0-1"
+OWN_KOREAN = "RougeSystemKorean.ttf"  # packages/cli/node/fonts.mjs
 
 
 def has_font(lang):
@@ -43,14 +49,28 @@ def has_font(lang):
     return bool(out.strip())
 
 
-def hold(a):
-    """Every thread of the app's process and of its children on CORES."""
+def pids_of(a):
+    """The app's process and its children."""
     pids, i = [a.p.pid], 0
     while i < len(pids):
         pids += [int(p) for p in subprocess.run(["pgrep", "-P", str(pids[i])], capture_output=True, text=True).stdout.split()]
         i += 1
-    for pid in pids:
+    return pids
+
+
+def hold(a):
+    """Every thread of the app's process and of its children on CORES."""
+    for pid in pids_of(a):
         subprocess.run(["taskset", "-a", "-p", "-c", CORES, str(pid)], capture_output=True)
+
+
+def fonts_open(a):
+    """The font files the app's process, or a child of its, holds mapped."""
+    out = set()
+    for pid in pids_of(a):
+        with open(f"/proc/{pid}/maps") as f:
+            out |= {line.split(None, 5)[5].strip() for line in f if line.rstrip().endswith((".ttf", ".ttc", ".otf"))}
+    return out
 
 
 def one(i):
@@ -64,10 +84,11 @@ def one(i):
         win = Window(a.inspect.path, os.path.join(RUN, "fallback-fonts", f"{i:02}"))
         bad = {}
         for script in ("hebrew", "arabic", "korean"):
+            before = fonts_open(a)
             r = watch(win, lambda: a.action(f"ff-{script}"), f"{script}")
             if not r["ok"]:
                 bad[script] = r.get("bad")
-        return bad
+        return bad, sorted(fonts_open(a) - before)
     finally:
         a.stop()
 
@@ -79,13 +100,14 @@ def main():
         sys.exit(0)
     busy = [subprocess.Popen(["taskset", "-c", str(c), "sh", "-c", "while :; do :; done"]) for c in CORES.split("-")]
     try:
-        bad, errors = {}, []
+        bad, errors, opened = {}, [], []
         for i in range(STARTS):
             try:
-                b = one(i)
+                b, files = one(i)
             except Exception as x:  # noqa: BLE001
                 errors.append(f"start {i}: {x}")
                 continue
+            opened.append(files)
             if b:
                 bad[i] = b
     finally:
@@ -93,6 +115,12 @@ def main():
             p.kill()
     check("fallback-fonts.first-frame", not bad and not errors,
           {"starts": STARTS, "starts_with_a_frame_between": len(bad), "bad": bad, "errors": errors[:3]})
+    if not has_font("ko"):
+        print("UNJUDGED fallback-fonts.own-file: no font for ko on this machine (fc-list)", flush=True)
+    else:
+        own = [len(f) == 1 and os.path.basename(f[0]) == OWN_KOREAN for f in opened]
+        check("fallback-fonts.own-file", len(own) == STARTS and all(own),
+              {"starts": STARTS, "our_file_alone": sum(own), "opened_with_korean": sorted({x for f in opened for x in f})})
     sys.exit(len(failures))
 
 
