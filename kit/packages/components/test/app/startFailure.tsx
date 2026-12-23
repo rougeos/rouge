@@ -5,7 +5,7 @@
 // - `start`: what it awaits before it renders is rejected, and nothing of its own catches it;
 // - `update`: a later render throws, once its first frame is on screen.
 import { useEffect, useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Text } from "../../src/index.ts";
 
@@ -46,7 +46,11 @@ const App: FC = () => {
   if (isUpdated) {
     throw new Error("thrown in a later render");
   }
-  return <Page><Text>Started</Text></Page>;
+  return (
+    <Window onClose={() => process.exit(0)}>
+      <Page><Text>Started</Text></Page>
+    </Window>
+  );
 };
 
 const start = async () => {

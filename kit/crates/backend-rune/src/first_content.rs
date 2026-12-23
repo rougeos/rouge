@@ -175,6 +175,16 @@ pub(crate) fn hold() -> &'static str {
     }
 }
 
+/// Whether no window of the app is on screen: none is open, or the open one still waits for its
+/// content. An app whose code has failed then is one that nobody sees and nobody can close (T306).
+pub(crate) fn is_unseen() -> bool {
+    if !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
+        return true;
+    }
+    let s = state();
+    s.window != 0 && !s.released
+}
+
 /// The window numbered `window` shows: its next frame is drawn and presented. But not in an app
 /// that is ending: its thread may commit its first content after its end was asked for and before
 /// it has answered `closing`, and the window would show for that moment only (T884).

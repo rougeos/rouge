@@ -16,7 +16,8 @@
 //!   for the app past the limit (a ping the app answers tells when it has reached them), and the
 //!   whole window is drawn with a dimmed layer and a loader over it, which takes every pointer
 //!   event, until the app answers. A worker that has ended (`app_gone`) leaves the window busy for
-//!   good, and says so in the log; with no window open, the process ends ([`end_without_app`]).
+//!   good, and says so in the log; with no window on screen, the process ends
+//!   ([`end_without_app`]).
 //!
 //! The watchdog is a thread that polls every 20 ms, but only while there is something to watch:
 //! a script running on the interface thread, or events the app has not answered. Otherwise it is
@@ -414,15 +415,16 @@ pub fn closing() {
 }
 
 /// The app's JavaScript thread has ended (node-host's cleanup hook on the worker's environment):
-/// said in the log, and the window is drawn busy from now on. With no window open (a piece of the
-/// desktop, an app kept without its window) the process ends instead.
+/// said in the log, and the window is drawn busy from now on. With no window on screen (a piece of
+/// the desktop, an app kept without its window, one whose window still waits for its first content)
+/// the process ends instead.
 pub fn app_gone(why: &str) {
     if CLOSING.load(Ordering::Acquire) || GONE.swap(true, Ordering::AcqRel) {
         return;
     }
     crate::unfinished::set(None);
     let gone = json!({"event": "app-gone", "why": why, "at": now_ms()});
-    if !crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) {
+    if crate::first_content::is_unseen() {
         eprintln!("{gone}");
         end_without_app();
     }
@@ -435,16 +437,61 @@ pub fn app_gone(why: &str) {
     show();
 }
 
-/// The app's thread has ended and no window is open for a person to see it by and to close: the
+/// The app's thread has ended and no window is on screen for a person to see it by and to close: the
 /// process ends, so that what started it starts it again (our compositor a piece of the desktop,
 /// its unit an app kept without its window). A piece that stayed drew its last frame for ever and
 /// answered nothing (T809). With status 1: 0 is an app that asked to end, and 69 asks not to be
 /// started again. The line comes last, as the compositor keeps a process's last line. `_exit`, for
 /// the reason [`crate::shell::unavailable`] gives.
-pub(crate) fn end_without_app() -> ! {
-    eprintln!("kit: the app's JavaScript thread has stopped and no window is open: the process ends with status 1");
+fn end_without_app() -> ! {
+    eprintln!("kit: the app's JavaScript thread has stopped and no window is on screen: the process ends with status 1");
     // SAFETY: `_exit` takes any status and does not return; nothing is torn down under the
     // threads still running.
+    unsafe { libc::_exit(1) }
+}
+
+/// What took the app's tree down while a window of it was on screen ([`app_failed`]).
+static FAILED: OnceLock<String> = OnceLock::new();
+
+/// The app's whole tree was taken down by an error that nothing caught (a built app;
+/// packages/react/src/reconciler.ts). Its thread goes on, but it can draw nothing any more. With a
+/// window on screen the app is left as it is, and this returns: the person can close it. With none
+/// it would be a process that nobody sees, and, as its id's one process, it would take every later
+/// launch and show nothing: it ends ([`end_failed`]; T306). `has_drawn`: a frame of the app's has
+/// been on screen; before that, a window that was just released shows nothing yet. A piece of the
+/// desktop is left as it is too.
+pub(crate) fn app_failed(error: &str, has_drawn: bool) {
+    if CLOSING.load(Ordering::Acquire) || crate::shell::active() {
+        return;
+    }
+    if !has_drawn || crate::first_content::is_unseen() {
+        end_failed(error);
+    }
+    let _ = FAILED.set(error.to_owned());
+}
+
+/// The window of an app kept without one has gone, closed by the person or with the app's tree. With
+/// no app left behind it, the process ends.
+pub(crate) fn window_gone() {
+    if gone() {
+        end_without_app();
+    }
+    if let Some(error) = FAILED.get() {
+        end_failed(error);
+    }
+}
+
+/// With status 1 and one line that says why, so that what started the app hears it and may start it
+/// again. The work the app said it had under way goes with it, and the line says so.
+fn end_failed(error: &str) -> ! {
+    let cut = if crate::unfinished::is_under_way() { ", and the work it had under way was cut short" } else { "" };
+    crate::unfinished::set(None);
+    // The launches still waiting for the app's code (T714).
+    #[cfg(target_os = "linux")]
+    crate::bus::app_loaded(false);
+    let app = crate::first_content::app_id().unwrap_or("the app");
+    eprintln!("kit: {app} failed with no window on screen{cut}: the process ends with status 1: {error}");
+    // SAFETY: as in `end_without_app`.
     unsafe { libc::_exit(1) }
 }
 

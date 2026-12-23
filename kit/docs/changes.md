@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A built app whose first render throws ends, and says why** (T306;
+  [threads.md](threads.md), "When a built app's first render fails"). It stayed as a process with no
+  window, and took every later launch without showing anything. Now it writes one line with the error
+  and exits with status 1; so does an app that fails before its first render, in something it awaits.
+  - An error once the window is on screen is only logged, as before.
+  - An app that runs without a window ends too when it fails with no window on screen, and its unit
+    starts it again. To go on after a part's error, catch it with an error boundary.
 - **Note. A list or a table sends only the rows that show something else** (T926;
   [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
   changed when it was another object, so an app that maps its rows at each render sent the whole list

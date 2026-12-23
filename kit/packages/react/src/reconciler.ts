@@ -106,6 +106,8 @@ interface ThreadWindow {
   /** Called once, after the next commit. */
   afterCommit: (() => void)[];
   connected: boolean;
+  /** The app's first frame has been on screen. */
+  hasDrawn: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
   /** What is told when a menu the system shows is gone, by its number (openSystemMenu). */
@@ -121,7 +123,7 @@ const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
-  controlsSent: CLOSABLE | MINIMIZABLE, closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [],
+  controlsSent: CLOSABLE | MINIMIZABLE, closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [], hasDrawn: false,
   systemMenus: new Map(), nextSystemMenu: 1,
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
@@ -1512,6 +1514,7 @@ export function render(element: ReactNode) {
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {
+      thread.hasDrawn = true;
       const cpu = process.cpuUsage();
       log(JSON.stringify({ event: "first-frame", ms: Math.round(ms), sinceLaunchMs: launched ? Math.round(ms - launched) : null, processCpuMs: Math.round((cpu.user + cpu.system) / 1000) }));
     });
@@ -1588,7 +1591,10 @@ function outOfStep(message: string) {
 
 // ------------------------------------------------------------------ an error nothing caught
 // React takes the whole tree down when no boundary caught an error of a render or an effect, and
-// the window is blank. A built app only logs it, as before. In dev mode the window is never left
+// the window is blank. A built app only logs it where its window is on screen, for the person to
+// close. Where none is, as when the first render throws, it would go on as a process that nobody
+// sees: the native module ends it with status 1 and the error (appFailed, T306), unless it is a
+// program that goes on after errors (errors.ts). In dev mode the window is never left
 // so (T823): the app is mounted again from nothing, once, since what threw is often only a
 // component that kept its state from before a hot reload under code that has other hooks; and if it
 // throws again, the window shows the error (uncaught.ts) until the next hot reload, which mounts the
@@ -1596,7 +1602,11 @@ function outOfStep(message: string) {
 function onUncaught(e: unknown) {
   log("uncaught", (e as Error)?.stack ?? e);
   const mounted = thread.mounted;
-  if (!(globalThis as any).__kitDevMode || !mounted) return;
+  if (!(globalThis as any).__kitDevMode) {
+    if (!goesOnAfterErrors()) host.appFailed?.(String(e), thread.hasDrawn);
+    return;
+  }
+  if (!mounted) return;
   mounted.down = "blank";
   // After React is done with the tree that it takes down; a reload may have come first.
   setTimeout(() => {

@@ -558,6 +558,10 @@ impl Backend for RuneBackend {
         bus::app_loaded(is_loaded);
     }
 
+    fn app_failed(&self, error: &str, has_drawn: bool) {
+        busy::app_failed(error, has_drawn);
+    }
+
     fn closing_done(&self) {
         closing::done();
     }
@@ -679,6 +683,8 @@ impl Backend for RuneBackend {
                 let was_open = closing::WINDOW_OPEN.swap(open, std::sync::atomic::Ordering::Relaxed);
                 if open {
                     first_content::window_made();
+                } else {
+                    busy::window_gone();
                 }
                 h.app.update_if(move |host, tx| {
                     if open && !was_open {

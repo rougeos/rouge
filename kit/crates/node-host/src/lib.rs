@@ -347,6 +347,14 @@ pub fn app_loaded(is_loaded: bool) {
     backend().app_loaded(is_loaded)
 }
 
+/// The app's thread, once an error that nothing caught has taken its whole tree down (a built app):
+/// with no window of it on screen the process ends with status 1, saying `error`; with one, this
+/// returns and nothing changes (T306).
+#[napi]
+pub fn app_failed(error: String, has_drawn: bool) {
+    backend().app_failed(&error, has_drawn)
+}
+
 /// Main thread, in the process an app's unit runs as it stops (`kit-react did-not-start`; T714):
 /// answers what the session's bus holds for `id` when the unit's last run was not seen to start.
 /// Throws with the reason when it could not. The caller then ends the process at once with

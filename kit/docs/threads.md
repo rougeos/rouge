@@ -207,10 +207,12 @@ click. Now:
   the thread ends); when it is torn down while the window is open, the backend logs
   `kit: the app's JavaScript thread has stopped …` and `{"event":"app-gone",…}`, and draws the
   window busy for good;
-- with no window open there is nothing to draw busy and nobody to close it, so the process ends
+- with no window on screen there is nothing to draw busy and nobody to close it, so the process ends
   with status 1, and what started it starts it again (T809): our compositor a piece of the
-  desktop, its unit an app kept without its window. The same holds when a kept app's thread ended
-  under its window, once the person closes it;
+  desktop, its unit an app kept without its window. A window still held for its first content is
+  not on screen either (T306): an app whose start awaits something that fails, before its first
+  render, ends the same way. The same holds when a kept app's thread ended under its window, once
+  the person closes it;
 - the canvas's control API logs `{"event":"control-closed",…}` when its record and socket go
   with the thread, or as the process ends (`onClosing`).
 
@@ -239,6 +241,22 @@ Before, such a start opened a window that stayed blank, printed nothing and neve
 worker's error was an event for a thread that runs no JavaScript. The check is the behaviour part
 `start-failures` (`packages/cli/test/start_failures.py`).
 
+**When a built app's first render fails** (T306). An error of a render or an effect that no boundary
+catches takes React's whole tree down, while the app's thread goes on. The renderer tells the native
+module (`appFailed`; `backend-rune/src/busy.rs`, `app_failed`), which looks at what the person sees:
+- no window of the app is on screen (the first frame has not come, or the app runs without a
+  window): the process ends with status 1 and one line, `kit: <app id> failed with no window on
+  screen: …: <error>`. It would otherwise stay as a process that nobody sees, and, as its id's one
+  process, take every later launch and show nothing. If the app had said that work was under way
+  (`setUnfinishedWork`), the line says that it was cut short;
+- its window is on screen: nothing ends, and the error is in the log, as before. The window is there
+  to close. An app that runs without a window ends once that window has gone, also when it went
+  with the tree.
+Left as they are: a piece of the desktop, a program that goes on after errors
+(`goOnAfterErrors`, T809), and dev mode, which shows the error in the window (below). A launch is
+answered as taken once the app's code has loaded, which is before its first render (T714); a launch
+that comes after the end starts a new process.
+
 In dev mode an error nothing caught (a throw in a timer, a promise nobody awaited) does not end
 the worker: it is logged as `app-error` and the app goes on, as a page in a browser does
 (`packages/cli/node/dev-worker.mjs`). A built app ends on one, and its window shows it.
@@ -261,7 +279,7 @@ of a render or an effect meets no boundary, and the window was blank until a lat
 the app is now mounted again from nothing, once for each hot reload; if it throws again, the window
 shows the error and the app's frames until the next hot reload, which mounts the app anew
 (`packages/react/src/reconciler.ts`, "an error nothing caught"; `test/uncaught.test.mjs`). A built app
-only logs the error, as before. The usual cause is gone too: hooks in plain `.ts` files (an app's
+logs the error, and ends if no window of it is on screen (above). The usual cause is gone too: hooks in plain `.ts` files (an app's
 controllers) are signed for React's refresh like components, so one that calls another hook after an
 edit starts its component anew, where it threw before.
 

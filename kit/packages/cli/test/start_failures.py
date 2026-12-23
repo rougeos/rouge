@@ -26,7 +26,10 @@ The cases:
   start is rejected before it renders. No window was ever shown for any of them, so a process that
   went on would be one nobody sees (app/startFailure.tsx, T306);
 - `later-render`: a render that throws once the first frame is on screen does not end the app: its
-  window is there, and what it was doing may be saved;
+  window is there, for the person to close;
+- `kept.windowless-render`, `kept.later-render`: an app that runs without a window, whose first
+  render throws in a start with none, or a later one that takes its window with it: either way no
+  window is left, and its unit starts it again only once it has ended;
 - `dev`: a missing entry, and an entry that throws while loading, in dev mode.
 - `starts`: a bundle that loads starts, and is still running after the others' second.
 - `lone`: the launcher as the image has it, one file that esbuild bundled from cli.mjs with the
@@ -97,10 +100,10 @@ def failed_loudly(name, args, path, window, cwd=WORK, cli=CLI, env=None):
           and path in seen["stderr"] and in_time, seen)
 
 
-def failed_unseen(name, fails, error, args=()):
-    """An app whose first frame never came ends within the limit of its error, with a failing code
-    and the error in what it printed."""
-    seen = start(name, ["start", "--bundle", FAILING, *args], env={"KIT_TEST_FAILS": fails}, failure=re.compile(re.escape(error)))
+def failed_unseen(name, fails, error, args=(), cwd=WORK):
+    """An app with no window on screen ends within the limit of its error, with a failing code and
+    the error in what it printed."""
+    seen = start(name, ["start", "--bundle", FAILING, *args], cwd, env={"KIT_TEST_FAILS": fails}, failure=re.compile(re.escape(error)))
     check(f"start-failures.{name}", isinstance(seen["code"], int) and seen["code"] != 0
           and seen["after_error_s"] is not None and seen["after_error_s"] <= LIMIT_S, seen)
 
@@ -153,6 +156,11 @@ def main():
             failed_unseen(f"first-render{thread}", "render", "thrown in the first render", args)
             failed_unseen(f"first-effect{thread}", "effect", "thrown in the first effect", args)
             failed_unseen(f"first-start{thread}", "start", "rejected before the first render", args)
+        kept = os.path.join(WORK, "kept")
+        os.makedirs(kept)
+        write(os.path.join(kept, "package.json"), '{"name": "kept", "kit": {"id": "com.rougeos.test.KeptFailure", "runsWithoutWindow": true}}\n')
+        failed_unseen("kept.windowless-render", "render", "thrown in the first render", ("--windowless",), kept)
+        failed_unseen("kept.later-render", "update", "thrown in a later render", (), kept)
         # On screen for a second, then its error, then well past the limit: still there.
         seen = start("later-render", ["start", "--bundle", FAILING], env={"KIT_TEST_FAILS": "update"}, hang_s=6)
         check("start-failures.later-render", seen["code"] == "hung" and "first-frame" in seen["stderr"] and "thrown in a later render" in seen["stderr"], seen)
