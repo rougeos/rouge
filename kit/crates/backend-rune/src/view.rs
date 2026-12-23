@@ -795,6 +795,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = child(h, root, c, &inh, env, flow)
     }
     // The window's edge, over the content and under what opens over it (shape.rs).
+    crate::shape::drawn_in(env.dark);
     if let Some(rim) = crate::shape::rim(cx, env.dark) {
         root = root.child(rim)
     }
