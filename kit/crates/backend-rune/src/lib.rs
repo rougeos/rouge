@@ -620,7 +620,7 @@ impl Backend for RuneBackend {
                 draggable::answered(n);
             }
             // The app answered: a busy window is drawn as usual again.
-            changed | busy::answered()
+            changed | busy::answered(tx)
         });
         Ok(())
     }

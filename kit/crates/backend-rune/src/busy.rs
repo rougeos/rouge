@@ -66,20 +66,68 @@ pub fn js_leave() {
     end();
 }
 
-fn begin(at: f64, why: &str) {
-    let mut l = LOG.lock().unwrap();
-    if l.since.is_none() {
-        l.since = Some(at);
-        eprintln!("kit: the app has not answered for {} ms ({why}); the window is busy", (now_ms() - at).round());
+impl Log {
+    fn begin(&mut self, at: f64, why: &str) {
+        if self.since.is_none() {
+            self.since = Some(at);
+            eprintln!("kit: the app has not answered for {} ms ({why}); the window is busy", (now_ms() - at).round());
+        }
+    }
+
+    fn end(&mut self) {
+        if let Some(at) = self.since.take() {
+            let ms = now_ms() - at;
+            eprintln!("kit: the app answered after {} ms", ms.round());
+            self.stalls.push(json!({"at": at, "ms": ms}));
+        }
     }
 }
 
+fn begin(at: f64, why: &str) {
+    LOG.lock().unwrap().begin(at, why);
+}
+
 fn end() {
-    let mut l = LOG.lock().unwrap();
-    if let Some(at) = l.since.take() {
-        let ms = now_ms() - at;
-        eprintln!("kit: the app answered after {} ms", ms.round());
-        l.stalls.push(json!({"at": at, "ms": ms}));
+    LOG.lock().unwrap().end();
+}
+
+/// The wait that `wait` holds the start of was read as over the limit, begun at `since`: said in the
+/// log and, with `is_drawn`, the window is drawn busy.
+///
+/// Nothing if that wait has ended since it was read: it is read again under the log's lock, which an
+/// answer is taken under too ([`pong`], [`answered`]). Without that, an answer that came between the
+/// two found no busy window to end, and the window was drawn busy after it: for good, as nothing was
+/// left for the app to answer (T858).
+fn too_late(wait: &AtomicU64, since: u64, why: &str, is_drawn: bool) {
+    let_answer_in(wait, since);
+    let is_new = {
+        let mut l = LOG.lock().unwrap();
+        if wait.load(Ordering::Acquire) != since {
+            return;
+        }
+        l.begin(since as f64, why);
+        is_drawn && set_shown()
+    };
+    if is_new {
+        redraw();
+    }
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_LATE_ANSWER, the app's answer comes just after
+/// its wait was read as too long. Waits for it, 10 s at most; a trace line says that it waits
+/// (`read-late`), and another that the answer has come (`answered-late`).
+fn let_answer_in(_wait: &AtomicU64, _since: u64) {
+    #[cfg(feature = "test-hooks")]
+    if std::env::var_os("KIT_TEST_LATE_ANSWER").is_some() {
+        eprintln!(r#"{{"event":"trace-busy","what":"read-late"}}"#);
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while _wait.load(Ordering::Acquire) == _since {
+            if std::time::Instant::now() >= until {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        eprintln!(r#"{{"event":"trace-busy","what":"answered-late"}}"#);
     }
 }
 
@@ -146,15 +194,26 @@ pub fn has_reached(count: u64) -> bool {
     crate::rows::js_here() || ANSWERED.load(Ordering::Acquire) >= count
 }
 
-/// The app answered the ping numbered `seq`: it has handled every event sent before it.
+/// The app answered the ping numbered `seq`: it has handled every event sent before it. Those still
+/// waiting are timed from now: an app that answers is slow, not stuck.
 pub fn pong(seq: u64) {
-    ANSWERED.fetch_max(seq, Ordering::AcqRel);
+    let is_news = ANSWERED.fetch_max(seq, Ordering::AcqRel) < seq;
     input_answered(ANSWERED.load(Ordering::Acquire));
-    if ANSWERED.load(Ordering::Acquire) >= SENT.load(Ordering::Acquire) {
-        WAITING_SINCE.store(0, Ordering::Release);
-    }
-    if !GONE.load(Ordering::Acquire) && SHOWN.swap(false, Ordering::AcqRel) {
-        end();
+    let was_shown = {
+        // One step for the watchdog, which decides under the same lock ([`too_late`]).
+        let mut l = LOG.lock().unwrap();
+        if ANSWERED.load(Ordering::Acquire) >= SENT.load(Ordering::Acquire) {
+            WAITING_SINCE.store(0, Ordering::Release);
+        } else if is_news {
+            WAITING_SINCE.store(now_ms() as u64, Ordering::Release);
+        }
+        let was = !GONE.load(Ordering::Acquire) && SHOWN.swap(false, Ordering::AcqRel);
+        if was {
+            l.end();
+        }
+        was
+    };
+    if was_shown {
         redraw();
     } else if held_input() && input_outstanding() == (0, 0) {
         // Input waits in the renderer for this answer: the loop goes on with it. A turn of the
@@ -167,6 +226,10 @@ pub fn pong(seq: u64) {
 }
 
 /// A JavaScript thread connected (a new worker): it answers from now on.
+///
+/// Nothing is drawn for it. Where the one before had ended, what the window holds is that one's: the
+/// busy layer stays over it until the new one's first batch, which draws the window. Its buttons are
+/// as they were told (window.rs, `connected`).
 pub fn connected() {
     GONE.store(false, Ordering::Release);
     ANSWERED.store(SENT.load(Ordering::Acquire), Ordering::Release);
@@ -451,16 +514,35 @@ pub(crate) fn end_without_app() -> ! {
 }
 
 fn show() {
-    if !SHOWN.swap(true, Ordering::AcqRel) {
-        SHOWN_AT.store(now_ms() as u64, Ordering::Release);
+    if set_shown() {
         redraw();
     }
 }
 
+/// Whether it was not drawn busy before.
+fn set_shown() -> bool {
+    let is_new = !SHOWN.swap(true, Ordering::AcqRel);
+    if is_new {
+        SHOWN_AT.store(now_ms() as u64, Ordering::Release);
+    }
+    is_new
+}
+
+/// After a change of what [`shown`] says: the view is run again, and a frame drawn even when that
+/// changes nothing in it (present.rs). What a frame tells the compositor is read as it is handed over
+/// (shape.rs): one built before the change and drawn between it and the next may have told the other
+/// word, and no later frame would come to mend it.
 fn redraw() {
     if let Some(h) = crate::HANDLE.get() {
-        h.update_if(|_, _| true);
+        h.update_if(|_, tx| {
+            draw_anyway(tx);
+            true
+        });
     }
+}
+
+fn draw_anyway(tx: &mut rune::Tx) {
+    tx.after_presented(|_: &mut crate::view::Host, _, _: &mut rune::Tx| {});
 }
 
 /// A turn of the interface thread's loop, the view not run again.
@@ -563,7 +645,7 @@ pub fn start_watchdog() {
             }
             let since = JS_SINCE.load(Ordering::Acquire);
             if since != 0 && now - since as f64 >= limit {
-                begin(since as f64, "a script is running on the interface thread");
+                too_late(&JS_SINCE, since, "a script is running on the interface thread", false);
             }
             if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
                 continue;
@@ -580,8 +662,7 @@ pub fn start_watchdog() {
             }
             let waiting = WAITING_SINCE.load(Ordering::Acquire);
             if waiting != 0 && now - waiting as f64 >= limit {
-                begin(waiting as f64, "events are waiting for the app");
-                show();
+                too_late(&WAITING_SINCE, waiting, "events are waiting for the app", true);
             }
         }
     });
@@ -589,21 +670,62 @@ pub fn start_watchdog() {
 
 /// Worker model: a list waited for rows past the limit. The window is drawn busy from the next
 /// frame until the app's next batch is applied.
+///
+/// An answer that comes just after the wait was given up is not missed: rows are answered by a batch
+/// (docs/lists.md), and this thread, which waited, is the one that applies it.
 pub fn rows_unanswered(asked_at: f64) {
     begin(asked_at, "a list is waiting for its rows");
     show();
 }
 
 /// A batch from the app was applied: it is answering again. Returns whether the window was
-/// drawn busy (it must be drawn again).
-pub fn answered() -> bool {
+/// drawn busy (it must be drawn again; a frame is asked for, as [`redraw`] does).
+pub fn answered(tx: &mut rune::Tx) -> bool {
+    // One step for the watchdog, as [`pong`]'s.
+    let mut l = LOG.lock().unwrap();
     // Events still waiting are timed from now: the app is running.
     let _ = WAITING_SINCE.try_update(Ordering::AcqRel, Ordering::Acquire, |s| (s != 0).then_some(now_ms() as u64));
     let was = SHOWN.swap(false, Ordering::AcqRel);
     if was {
-        end();
+        l.end();
+        draw_anyway(tx);
     }
     was
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_BLINK, [`shown`] turns true and false again
+/// around the first frame built after a stall, once: from just before that frame is handed over until
+/// it is drawn. A trace line says that it has.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Blink {
+    Built,
+    Ready,
+    Drawn,
+}
+
+pub(crate) fn blink(_at: Blink) {
+    #[cfg(feature = "test-hooks")]
+    {
+        // 0: no stall has ended; 1: that frame is built; 2: busy; 3: over.
+        static STEP: AtomicU64 = AtomicU64::new(0);
+        let from = match _at {
+            Blink::Built if std::env::var_os("KIT_TEST_BLINK").is_some() && !LOG.lock().unwrap().stalls.is_empty() => 0,
+            Blink::Built => return,
+            Blink::Ready => 1,
+            Blink::Drawn => 2,
+        };
+        if STEP.compare_exchange(from, from + 1, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            return;
+        }
+        match _at {
+            Blink::Built => {}
+            Blink::Ready => show(),
+            Blink::Drawn => {
+                pong(ANSWERED.load(Ordering::Acquire));
+                eprintln!(r#"{{"event":"trace-busy","what":"blinked"}}"#);
+            }
+        }
+    }
 }
 
 /// Whether the window is drawn busy.

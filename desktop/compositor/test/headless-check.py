@@ -4405,8 +4405,68 @@ def shapes(renderer, target, work):
         r1 = (byid(id5).get("shape") or {}).get("recomputes")
         check(r1 == r0 + 1, f"{name}: 10,000 sets then one commit: {r1 - r0} recompute (flood)")
 
+        # Buttons drawn disabled (T858): at the commit, at the place asked and in a server frame. The press
+        # on a disabled close still asks the client, which is what finds one that hangs; and one that
+        # does not answer has its buttons live again.
+        p6, id6 = new("55aa33")
+        for c in ("shape radius 10", "shape controls 10 20", "shape commit"):
+            p6(c)
+        w6 = byid(id6)
+        lit = (w6["x"] + 13, w6["y"] + 20)
+        disabled = lambda: (byid(id6).get("shape") or {}).get("disabled")
+        closes = lambda: int(p6("pings").split()[3])
+        was = wait_for(lambda: close(pixel(pic(), *lit), BUTTON), 5)
+        p6("shape disable 3")
+        held = disabled()
+        p6("shape commit")
+        dim = wait_for(lambda: close(pixel(pic(), *lit), DIMMED), 5)
+        check(was and held == [] and dim and disabled() == ["close", "minimize"],
+              f"{name}: set_disabled_controls: nothing before the commit ({held}), then close drawn disabled: {pixel(pic(), *lit)}, {disabled()} (disabled)")
+        c0 = closes()
+        click(*lit)
+        check(wait_for(lambda: closes() == c0 + 1, 3) and byid(id6), f"{name}: a press on a disabled close still asks the client, whose window stays (disabled)")
+        p6("decoration server")
+        p6("frame 300")
+        f6 = byid(id6)
+        bar = (f6["x"] + 8 + 3, f6["y"] - 14)
+        dim = wait_for(lambda: close(pixel(pic(), *bar), DIMMED), 5)
+        drawn = pixel(pic(), *bar)
+        c0 = closes()
+        click(*bar)
+        check(f6["decorated"] and dim and wait_for(lambda: closes() == c0 + 1, 3),
+              f"{name}: the same in a server frame: drawn {drawn}, and its press asks the client (disabled)")
+        time.sleep(1.1)
+        p6("freeze")
+        click(f6["x"] + 150, f6["y"] + 100)
+        stuck = wait_for(lambda: byid(id6).get("answering") is False, 3)
+        live = wait_for(lambda: not close(pixel(pic(), *bar), DIMMED), 3)
+        named = disabled()
+        p6("thaw")
+        back = wait_for(lambda: byid(id6).get("answering") and disabled() == ["close", "minimize"] and close(pixel(pic(), *bar), DIMMED), 3)
+        check(stuck and live and named == [] and back, f"{name}: while the client does not answer its close is drawn live: {named}, and disabled again once it does: {pixel(pic(), *bar)} (disabled)")
+        p6("shape disable 0")
+        p6("shape commit")
+        check(disabled() == [] and wait_for(lambda: close(pixel(pic(), *bar), BUTTON), 5), f"{name}: and live again when the client says so (disabled)")
+
+        # A window in our frame that asked for that alone, and then draws its own title bar: a shape with
+        # nothing in it, so no buttons, no drag region and square corners, but our resize band.
+        p7, id7 = new("5533aa")
+        beside = lambda: ask(ctl, {"cmd": "test_motion", "x": byid(id7)["x"] + 300 + 2, "y": byid(id7)["y"] + 100}).get("edges")
+        plain = beside()
+        for c in ("decoration server", "frame 300", "shape disable 1", "shape commit"):
+            p7(c)
+        framed = (byid(id7)["decorated"], (byid(id7).get("shape") or {}).get("disabled"))
+        for c in ("decoration", "frame 300"):
+            p7(c)
+        s7 = byid(id7)
+        own = s7.get("shape") or {}
+        check(plain == 0 and framed == (True, ["close"]) and not s7["decorated"] and beside() == 8
+              and [own.get(k) for k in ("radius", "drag", "controls", "disabled")] == [0, None, None, ["close"]],
+              f"{name}: a window in our frame that has a close disabled, then draws its own title bar: {framed} then {own}, its right edge {plain} then {beside()} (disabled)")
+
         # The bounds as protocol errors.
         for cmds, word in ((["shape radius 33"], "bad_radius"), (["shape drag-many 65"], "too_complex"),
+                           (["shape disable 4"], "bad_control"),
                            (["shape appearance 2"], "bad_appearance"), (["shape appearance 4294967295"], "bad_appearance"),
                            (["shape radius 1", "shape second"], "already_shaped")):
             pe, _ = new("777777", 100, 80)

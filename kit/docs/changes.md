@@ -214,7 +214,7 @@ Each entry says what changed, and one of:
   - The person's close does nothing and `onClose` is not called, until the app says true again. A quit
     and the session's end go past it.
   - An app that has stopped answering has no say: its window can be closed.
-  - On a Mac the buttons are grey. Our compositor still draws them live; that comes later.
+  - The two buttons are drawn disabled, on a Mac and by our compositor.
   - A drawn `WindowFrame` takes the same two props and shows the two controls disabled.
 - **New. A list can show a given row at its top** (T874; [lists.md](lists.md), "A row at the list's top").
   `native.show(list, { top: key })` makes a template list's row, such as a section's header, the first
