@@ -433,7 +433,7 @@ pub(crate) fn place_all(program: &Rc<Program>) -> Moves {
     // The tree keeps those of the windows that stay, and no other.
     let kept: Vec<NodeId> = t.windows.iter().filter_map(|w| Some(w.leaving?.node)).collect();
     let gone: Vec<NodeId> = program.tree().left().iter().filter(|node| !kept.contains(node)).copied().collect();
-    gone.into_iter().for_each(|node| program.tree_mut().let_go(node));
+    gone.into_iter().for_each(|node| program.let_go(node));
     for (slot, number) in stay_for {
         crate::trace_window("stays", &format!(r#""window":{slot}"#));
         end_in_time(slot, number);
@@ -485,7 +485,7 @@ fn leave(h: &mut Host, tx: &mut Tx, why: &str, goes: impl Fn(Slot, Leaving) -> b
     let program = h.program.clone();
     for (slot, node) in &gone {
         crate::trace_window("leaves", &format!(r#""window":{slot},"why":"{why}""#));
-        program.tree_mut().let_go(*node);
+        program.let_go(*node);
     }
     let (programs, effects) = program.take_effects();
     for effect in programs {
