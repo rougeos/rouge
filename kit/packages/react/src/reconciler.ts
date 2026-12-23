@@ -972,7 +972,7 @@ function send(n: Instance) {
   nodes.set(id, n);
   stats.nodes = nodes.size;
   if (props.draggable) handles.set(n, undefined);
-  if (props.image) {
+  if (type === "image" && props.image) {
     holdBytes(bytesOf(props));
     wire.image = wireImage(props.image); // its bytes have their number only now
   }
