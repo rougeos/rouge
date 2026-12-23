@@ -2360,8 +2360,8 @@ Then the time an app takes to open (T455, `opening`), 1.5 s at most there, from 
 and from the launcher: nobody has the keyboard and no window is active; what is typed reaches no window
 and leaves the token good; the token's window has the keyboard, and is told nothing of a key still down.
 Escape, the end of the time, a press, the launcher and a prompt each give the keyboard where the rule
-says. Another window that opens stays behind. The panel comes back for an app that did not open, and not
-once something was typed or the time is over.
+says. Another window that opens stays behind. The panel comes back for an app that did not open, with a
+mouse button held at its release, and not once something was typed or the time is over.
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

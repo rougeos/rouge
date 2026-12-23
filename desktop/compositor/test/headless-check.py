@@ -15140,7 +15140,8 @@ def opening(renderer, target, work):
     - From the launcher and from a menu of the bar it begins as they go. The
       launcher again, and a prompt, have the keyboard, and it goes back after.
     - An app that does not open: the panel comes back when the shell asks on
-      its feed, but not once something was typed, nor after that time.
+      its feed, and not with a button held, before its release; nor once
+      something was typed, nor after that time.
     - An app's own token starts nothing."""
     rt = os.path.join(work, renderer + "-opening")
     os.mkdir(rt, 0o700)
@@ -15336,9 +15337,10 @@ def opening(renderer, target, work):
         # An app that does not open: the panel comes back to say so.
         ask_open = '{"launcher":"open"}\n'.encode().hex()
 
-        def fails(during=lambda: None, says=ask_open):
-            """An app started from the panel, which closes; `during`; then the panel asked for, and its next picture."""
+        def fails(during=lambda: None, says=ask_open, before=lambda: None):
+            """`before`, and an app started from the panel, which closes; `during`; then the panel asked for, and its next picture."""
             chord()
+            before()
             key(RETURN)
             token(desk)
             desk(f"layer-keyboard {PANEL} none")
@@ -15356,6 +15358,14 @@ def opening(renderer, target, work):
               f"{renderer}: an app did not open: the panel comes back when the shell asks, with its new picture and the keyboard: {r} (T455)")
         chord()
         goes_back("the panel closed", ib)
+        button = lambda state: ask(ctl, {"cmd": "test_button", "x": SIZE[0] // 2, "y": SIZE[1] // 2, "state": state})
+        r = fails(before=lambda: button("press"))
+        button("release")
+        after = ask(ctl, {"cmd": "launcher"})["launcher"]["open"]
+        check(r == ("wrote", False) and after, f"{renderer}: with a button held since the panel was there, it comes at the release: {r}, {after} (T455)")
+        chord()
+        goes_back("that panel closed", ib)
+        ask(ctl, {"cmd": "test_motion", "x": 2, "y": 2})
         r = fails(lambda: key(KEY_A))
         check(r == ("wrote", False), f"{renderer}: not if something was typed: {r} (T455)")
         key(ESC)
@@ -17514,8 +17524,8 @@ STEP_SECONDS = {
     "launcher": (16, 16),
     # The same: 8.9 s and 8.9 s.
     "launcher_edges": (9, 9),
-    # T455: not yet measured; its fixed waits are 11 s.
-    "opening": (16, 16),
+    # T455: 17.4 s pixman, 17.5 s gles on a hosted arm64 runner.
+    "opening": (18, 18),
     "focus_after_menu": (8, 8),
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
     "popup_exit": (21, 22),
