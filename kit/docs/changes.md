@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. The menu bar runs in the desktop's one program, `apps/shell`** (T809, D236;
+  [shell-surfaces.md](shell-surfaces.md), "How it behaves"). Nothing changes for an app with a window.
+  - A part of the desktop is one line there, `<Part name="menu-bar"><MenuBar /></Part>`, with `Part`
+    from `@rouge-kit/react`. An error in a part stops at it: the part is mounted again, its space
+    kept, and the other parts go on.
+  - In a program that uses `Part`, an error in a timer or a promise is logged and the program goes on.
+
 - **Note. An app with no window open ends when its JavaScript thread ends** (T809;
   [threads.md](threads.md), "When the app's worker ends"). An error that nothing catches, in a timer
   or a promise, ends that thread. A piece of the desktop then stayed on screen and answered nothing

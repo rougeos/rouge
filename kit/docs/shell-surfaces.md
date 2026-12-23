@@ -104,14 +104,26 @@ with the same fields.
   session's first windows were placed on the whole screen and moved when the space came.
 - **Mounted means shown.** Unmounting hides the surface (and gives back the keyboard and the
   reserved space); mounting it again shows it.
-- **One process, one piece.** What a crash takes down is the process, and our compositor restarts
-  a shell process as a whole, so pieces that must not fail together are separate apps: the
-  background, the menu bar, the dock, the notifications and the launcher are five processes.
+- **The desktop's parts share one program** (D236, T809;
+  [proposals/desktop-program.md](proposals/desktop-program.md)): `apps/shell`, whose `src/main.tsx`
+  has one line a part, the menu bar first. A part is a component of a package of its own that
+  mounts its surfaces itself. `<Part name="menu-bar">` around it, from `@rouge-kit/react`, is where
+  an error of that part stops:
+  - A part that throws as it draws or in an effect is mounted again in the same update, so its
+    surface stays on screen. If it throws again it is away for 1, 2, then 4 s, and at the fifth
+    failure within a minute it is left out until the program starts again. Each failure is one
+    line, `{"event":"part-failed",…}`.
+  - While it is away, its surfaces that reserve space stay, with nothing in them: no window moves.
+  - In a program that has a `Part`, an error in a timer or a promise does not end the thread: it is
+    written once a minute (`"goesOn":true`), and everything goes on.
+  - The parts share one JavaScript thread, so a part does no work on it that could take longer than
+    a frame.
+  The painter, the development strip and the background are programs of their own.
 - **A piece that ends is started again** (T809): after 100 ms, then after twice as long each time
   it ends again, 30 s at most, and it is never given up. After a run of a minute the wait starts
-  over. An error that nothing catches (in a timer, a promise, a socket's callback) ends the
-  piece's JavaScript thread, and with it the process, with status 1; the last line in the log is
-  `kit: the app's JavaScript thread has stopped …`, after the error itself.
+  over. In a piece with no `Part`, an error that nothing catches (in a timer, a promise, a socket's
+  callback) ends the piece's JavaScript thread, and with it the process, with status 1. The last
+  line in the log is then `kit: the app's JavaScript thread has stopped …`, after the error itself.
 - **The inspect interface** of a shell app answers `tree` with a `shell` root and one
   `shellSurface` node per surface: its id and label the surface's name, its value its level, its
   bounds its laid-out size, and among its states `opening` from the moment it is asked for, then
