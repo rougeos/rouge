@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:10Z
+updated: 2026-12-23T16:18Z
 ---
 
 ## Goal
@@ -160,3 +160,16 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - The component library: 9.2 more, with Quick Look, the table and the editable cell.
   - The React renderer: 6.3 more, of which reconciler.ts 4.5.
   - The file package: 5.0 more, with copying, moving and renaming without replacing.
+- 2026-12-23T16:17Z The full run 51377918332 was lost to a check of ours, found by the coordinator. The licence step of kit/system.bst expected one package of our own, and since the pin kit-system links the library half of kit-artwork.
+  - It expects the two by name now, so a third still fails (2202f1837). The new full run is 51379389958, again with no job words.
+  - The licence steps of all three crate elements were run for real against the pin, without a compile, and pass:
+  - kit-system: 58 crates compiled of 81 vendored, and our two packages.
+  - The renderer: 118 compiled of 274 vendored.
+  - The compositor: 143 vendored, 143 in its lock file.
+  - My VM trial had not gone through these steps. The steps of the five elements that build JavaScript are next.
+- 2026-12-23T16:17Z OS coordinator: Kit's renderer pin is on main at 46d500b7d. The commit with the rest of the day's desktop work comes by 17:45Z, or Kit says that it will not.
+  - Kit knows of nothing between main's pin and this one that adds work before Files' first frame. One change in it takes work away: 177 to 135 ms with 12,000 files, on a runner. So the quiet run's figure decides whether something is wrong.
+- 2026-12-23T16:18Z The other elements at this pin were checked for the same kind of count, by running their own steps on the pinned sources.
+  - Launcher, painter, play set, Files and the delivery test app: every build and install step passes, with only the npm packages the image's build has.
+  - The renderer's and the compositor's licence steps pass, and so do the renderer's four word lists. The module and kit-system link only libraries the extension's list has.
+  - Not checked this way: the compiles themselves, and the framework extension's own steps, since those need the image's Node. The full run does both.

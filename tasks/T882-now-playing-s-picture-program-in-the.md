@@ -5,7 +5,7 @@ status: in-progress
 owner: now-playing agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:13Z
+updated: 2026-12-23T16:15Z
 ---
 
 ## Goal
@@ -30,3 +30,6 @@ Until this lands, the bar on the image shows the color gradient, as decided for 
   - Both outside readings are mine to run, before it merges.
 - 2026-12-23T16:13Z assigned: now-playing agent
 - 2026-12-23T16:13Z started
+- 2026-12-23T16:15Z The picture program comes from the same Cargo workspace as kit-system, and compiles the same 58 crates (cargo tree, both programs). So one build gives both.
+  - Found on the way: since the desktop's next pin, kit-system has a second package of ours in it, and the element's licence step still expects one. Reported to the coordinator, as the pin's run is on.
+  - The framework's helper connects to a socket directly in the person's runtime folder, and the services' page wants a folder for each service: the two disagree, and the unit has to serve both.
