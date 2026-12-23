@@ -360,6 +360,8 @@ pub struct Comp {
     pub frame_draws: crate::frames::Draws,
     /// The desktop's rounded corners (corners.rs): off until set.
     pub desktop_corners: crate::corners::DesktopCorners,
+    /// The wallpaper (wallpaper.rs): none until main.rs sets the one asked.
+    pub wallpaper: crate::wallpaper::Wallpaper,
     /// The focused window, for the shell's pieces (feed.rs).
     pub feed: crate::feed::Feed,
     /// Reduced motion: a stuck window's spinner holds one phase (frames.rs).
@@ -531,6 +533,7 @@ impl Comp {
             tint: Default::default(),
             frame_draws: Default::default(),
             desktop_corners: Default::default(),
+            wallpaper: crate::wallpaper::Wallpaper::new(crate::wallpaper::Source::None),
             feed: Default::default(),
             reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
             spin: Default::default(),
