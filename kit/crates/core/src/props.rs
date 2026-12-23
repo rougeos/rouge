@@ -474,6 +474,10 @@ pub struct Props {
     /// behind a window (our compositor), it is asked to do so behind this element's rectangle,
     /// cut to the window's corners, and `translucent:` styles apply. Elsewhere it does nothing.
     pub is_window_material: bool,
+    /// This element is the window's content, inside its bar and insets: the size the window is to
+    /// be first shown at (`Batch::content_size`) is this element's. Of one inside another, the
+    /// inner counts; none marked: the whole window.
+    pub is_window_content: bool,
     /// The pointer's shape while it is over this element (or a descendant that names none) and
     /// while a press on it is held: a column's resize handle. Absent: what the role gives.
     pub cursor: Option<crate::surface::Cursor>,
@@ -510,6 +514,13 @@ impl Props {
 
     pub fn listens(&self, bit: u32) -> bool {
         self.ev & bit != 0
+    }
+
+    /// Whether the element takes the keyboard's focus, where its props say so: what `focusable`
+    /// says, or yes for one that is pressed (the window controls and a field's clear button say
+    /// `focusable: false`). `None` leaves it to the element's kind ([`crate::tree::Node::takes_focus`]).
+    pub fn focusable(&self) -> Option<bool> {
+        self.focusable.or(self.listens(crate::protocol::listen::PRESS).then_some(true))
     }
 
     /// What a text input does with spelling: what it asked for, and never anything in a secure

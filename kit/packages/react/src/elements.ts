@@ -202,6 +202,11 @@ export interface BaseProps {
    *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
    *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
   isWindowMaterial?: boolean;
+  /** This element is the window's content, inside its bar and insets: what a `<Window>`'s
+   *  `initialContentSize` is the size of. The components' `WindowFrame` and `WindowContent` say it
+   *  in an app's own window; of one inside another, the inner counts. With none, the content is
+   *  the whole window. */
+  isWindowContent?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
@@ -358,7 +363,8 @@ export interface InputProps extends BaseProps {
   onSubmit?: (text: string) => void;
 }
 
-/** A place in a list or scroll area: its start, its end, a template list's row by its record's
+/** A place in a list or scroll area: its start, its end (left and right for an area that scrolls
+ *  sideways only, top and bottom for any other), a template list's row by its record's
  *  key (centred unless already in view), that row brought into view by the smallest move
  *  (`visible`: none if it is already fully visible; the keyboard moving a selection), or so many
  *  points from its start (`offset`: a document shown where the person left it). */

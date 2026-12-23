@@ -5,6 +5,7 @@
 //! Decoding runs on the caller's thread (for React, the JavaScript thread), so the thread that
 //! draws never parses anything.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -12,6 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::NodeId;
 use crate::styles::{Drawing, StyleTable};
+use crate::system_menu::SystemMenu;
 
 /// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
 /// text instance).
@@ -106,6 +108,14 @@ pub enum Op {
     /// Show a place in a list or scroll area (its start, its end, a template list's row), at
     /// once, in the frame that draws this batch.
     Show { id: NodeId, place: crate::props::ScrollPlace },
+    /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
+    /// up and down, one sideways), at once, in the frame that draws this batch.
+    Reveal { id: NodeId },
+    /// Give the keyboard's focus to a node, or to the first thing inside it that can take it, and
+    /// bring the node into view (as [`Op::Reveal`]). Judged on the tree as the whole batch leaves
+    /// it, and answered by [`Event::FocusedFirst`] with the same `ask`. When nothing can take the
+    /// focus, neither the focus nor any scroll moves.
+    FocusFirst { id: NodeId, ask: u64 },
     /// Replace `delete` records of a template list from `start` with `records` (a splice), which
     /// name their icons among `drawings` ([`StyleTable::expand_records`]).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Value>, drawings: Vec<Arc<Drawing>> },
@@ -145,8 +155,26 @@ pub struct Batch {
     /// changes: the window's first present waits a little more for its content while it does
     /// (docs/proposals/first-content.md).
     pub loading: Option<bool>,
+    /// The size the app's open window is to be first shown at (`<Window initialContentSize>`),
+    /// sent when it changes; `Some(None)`: it gives none. The last one before the window is shown
+    /// counts (docs/proposals/window-content-size.md).
+    pub content_size: Option<Option<crate::backend::ContentSize>>,
+    /// The interface runs in development: a `content_size` that comes too late to be used, or one
+    /// used while the window's layout was still changing, is said in the app's log.
+    pub tells_late_size: bool,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
     pub pixels: Vec<Arc<crate::image::Pixels>>,
+}
+
+/// `{"width": W, "height": H, "is_proportional": bool}`, the last left out when false; anything
+/// that is not a size counts as none (the interface has said so already).
+fn content_size(v: &Value) -> Option<crate::backend::ContentSize> {
+    let side = |k: &str| v.get(k).and_then(Value::as_f64).map(|s| s as f32).filter(|s| s.is_finite() && *s > 0.0);
+    Some(crate::backend::ContentSize {
+        width: side("width")?,
+        height: side("height")?,
+        is_proportional: v.get("is_proportional").and_then(Value::as_bool).unwrap_or(false),
+    })
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
@@ -239,6 +267,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
     let answers = v.get("answers").and_then(Value::as_u64);
     let loading = v.get("loading").and_then(Value::as_bool);
+    let content_size = v.get("content_size").map(content_size);
+    let tells_late_size = v.get("tells_late_size").and_then(Value::as_bool).unwrap_or(false);
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let input = v.get("input").and_then(|i| {
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
@@ -282,6 +312,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
+            "rv" => Op::Reveal { id: id_at(a, 1)? },
+            "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "rd" => {
                 // Taken, not copied: a folder's records are nearly all of its batch.
                 let mut records = match a.get_mut(4).map(Value::take) {
@@ -297,7 +329,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
         });
     }
     let pixels = crate::image::named_in(&ops);
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, pixels })
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, content_size, tells_late_size, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -319,6 +351,8 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
+            Op::Reveal { id } => json!(["rv", id]),
+            Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { doc } => json!(["cm", doc]),
@@ -333,6 +367,16 @@ pub fn encode_batch(b: &Batch) -> String {
     }
     if let Some(l) = b.loading {
         v["loading"] = json!(l);
+    }
+    if let Some(size) = b.content_size {
+        v["content_size"] = match size {
+            Some(s) if s.is_proportional => json!({"width": s.width, "height": s.height, "is_proportional": true}),
+            Some(s) => json!({"width": s.width, "height": s.height}),
+            None => Value::Null,
+        };
+    }
+    if b.tells_late_size {
+        v["tells_late_size"] = json!(true);
     }
     if let Some(i) = &b.input {
         v["input"] = json!({"n": i.n, "received": i.received, "handled": i.handled, "committing": i.committing, "sent": i.sent});
@@ -425,6 +469,10 @@ pub enum Event {
         #[serde(flatten)]
         mods: PressMods,
     },
+    /// The answer to [`Op::FocusFirst`] `ask`: whether something in the node can take the focus,
+    /// and so was given it.
+    #[serde(rename = "focusedfirst")]
+    FocusedFirst { ask: u64, found: bool },
     /// The frame containing batch `seq` is on screen; `ms` is wall-clock milliseconds.
     #[serde(rename = "presented")]
     Presented { seq: u64, ms: f64 },
@@ -533,6 +581,10 @@ pub enum Event {
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
     Pointer { id: NodeId, x: f32, y: f32 },
+    /// The menu the system showed for the [`Request::SystemMenu`] numbered `id` is gone: `value`
+    /// is the chosen item's, or null when nothing was chosen. Sent once for each such request.
+    #[serde(rename = "system-menu-closed")]
+    SystemMenuClosed { id: u64, value: Option<String> },
 }
 
 impl Event {
@@ -560,7 +612,9 @@ pub enum Request {
     Appearance { dark: Option<bool> },
     /// The app's language as a BCP 47 tag (D217), for the whole process: the text engine shapes
     /// and falls back in it (Han's regional forms, a script's own font). `None`: no language.
-    Language { tag: Option<String> },
+    /// `words` are that language's, by name, for the menus we do not draw (a text field's own, on
+    /// macOS): `cut`, `copy`, `paste`, `learnSpelling`, `noGuesses`. One left out stays English.
+    Language { tag: Option<String>, words: HashMap<String, String> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
@@ -573,6 +627,12 @@ pub enum Request {
     /// batches sent before this request are applied, so that the window's first frame draws
     /// them: `{"op":"window","open":true}`. An error for any other app.
     Window { open: bool },
+    /// Whether the system shows this app's menus: when it does, the interface asks for each with
+    /// `SystemMenu` instead of drawing it. The same for the life of the process.
+    SystemMenus,
+    /// Opens a menu shown by the system, numbered `id` by the interface; answered by one
+    /// [`Event::SystemMenuClosed`]. An error where the system shows none.
+    SystemMenu { id: u64, menu: SystemMenu },
     /// A token that lets a program the app starts now bring its window forward, for the person's
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
     /// [`Event::ActivationToken`] with the same number.
@@ -590,11 +650,19 @@ impl Request {
             "caret" => Request::Caret { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
-            "language" => Request::Language { tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string) },
+            "language" => Request::Language {
+                tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string),
+                words: v.get("words").and_then(Value::as_object).into_iter().flatten().filter_map(|(k, w)| Some((k.clone(), w.as_str()?.to_string()))).collect(),
+            },
             "marks" => Request::Marks,
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "system-menus" => Request::SystemMenus,
+            "system-menu" => Request::SystemMenu {
+                id: v.get("id").and_then(Value::as_u64).ok_or("system-menu: `id` must be a number")?,
+                menu: SystemMenu::decode(&v)?,
             },
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
