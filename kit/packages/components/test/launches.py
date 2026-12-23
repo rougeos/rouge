@@ -127,9 +127,9 @@ def env(**extra):
 
 
 class Started:
-    """One `kit-react start` of the app, in its own folder."""
+    """One `kit-react start` of the app, in its own folder. `under`: a command that becomes it."""
 
-    def __init__(self, work, label, kit, args=(), extra=None):
+    def __init__(self, work, label, kit, args=(), extra=None, under=()):
         self.dir = os.path.join(work, label)
         os.makedirs(self.dir, exist_ok=True)
         with open(os.path.join(self.dir, "package.json"), "w") as f:
@@ -138,7 +138,7 @@ class Started:
         self.err_path = os.path.join(self.dir, "app.err")
         self.err = open(self.err_path, "a")
         self.started = time.monotonic()
-        self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", *args], cwd=self.dir,
+        self.p = subprocess.Popen([*under, NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", *args], cwd=self.dir,
                                   env=env(LAUNCHES_OUT=self.out, **PAINTER_ENV["cpu"], **(extra or {})),
                                   stdout=subprocess.DEVNULL, stderr=self.err)
 
@@ -1806,6 +1806,46 @@ def traced(started, what):
     return out
 
 
+def as_bus_proxy():
+    """A caller with the name of the proxy through which Flatpak lets a sandboxed app on the bus."""
+    import ctypes
+    ctypes.CDLL(None).prctl(15, b"xdg-dbus-proxy", 0, 0, 0)  # PR_SET_NAME
+
+
+def private_tmp(work):
+    """An app of the image with a private /tmp (T657, T661): systemd gives it a user namespace that
+    maps its user alone, from which no other process's root can be read. It still takes launches,
+    tells a caller by its user, group and name, and refuses Flatpak's bus proxy. The first app is
+    in such a namespace, where this machine makes one; the second is told so by the checks' hook."""
+    under = ("unshare", "--user", "--map-current-user")
+    makes = subprocess.run([*under, "true"], capture_output=True, text=True)
+    for label, how, extra in (("real", under, {}), ("hooked", (), {"KIT_TEST_OWN_USERNS": "1"})):
+        name = f"launches.private-tmp.{label}"
+        if how and makes.returncode != 0:
+            not_judged(name, "this machine lets no process make a user namespace (the hooked one covers the rule, the image's test the rest)",
+                       {"said": makes.stderr.strip()[-160:], "machine": what_this_machine_makes()})
+            continue
+        s = Started(work, f"private-tmp-{label}", PLAIN, extra={"KIT_TRACE_LAUNCH": "1", **extra}, under=how)
+        try:
+            if not (wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05) and s.wait_launches(1)):
+                check(f"{name}.owns", False, {"stderr": s.stderr()})
+                continue
+            pause()
+            code, said = gdbus("Activate", "{}")
+            check(f"{name}.taken", code == 0 and s.wait_launches(2, 3) and [r["how"] for r in traced(s, "root")] == ["name"],
+                  {"status": code, "said": said[-160:], "roots": traced(s, "root")})
+            again = s.again()
+            check(f"{name}.second-start", again[0] == 0 and s.wait_launches(3, 3), {"again": again, "launches": s.launches()})
+            pause()
+            taken = len(s.launches())
+            call = call_as(as_bus_proxy)
+            time.sleep(0.3)
+            check(f"{name}.proxy-refused", "com.rougeos.Launch.Sandboxed" in call.get("said", "") and len(s.launches()) == taken, {"call": call})
+        finally:
+            s.stop()
+        wait_for(lambda: owner_pid() is None, 10, 0.05)
+
+
 def serving(work):
     """Bounds on what one local caller can hold of the thread that serves launches (T584): a
     caller in our root is read from /proc alone, any other has its root looked under within
@@ -2126,7 +2166,7 @@ def main():
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        parts = (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus, serving)
+        parts = (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus, private_tmp, serving)
         only = [p for p in os.environ.get("LAUNCHES_PARTS", "").split(",") if p]
         for part in parts:
             if only and part.__name__ not in only:

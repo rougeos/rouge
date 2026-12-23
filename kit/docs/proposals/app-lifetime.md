@@ -414,6 +414,12 @@ process, told two ways, either enough:
   against the descriptor once read. A process whose root cannot be read is refused as
   `UnknownCaller`: a host process of the same user has a root that can be read, unless it made
   itself unreadable (not dumpable), and is then refused the same way.
+- **an app with a private `/tmp`** (`PrivateTmp=yes`, T657) is in a user namespace that maps its user
+  alone, and the kernel lets it read no other process's root. It knows that of itself, from its own
+  `/proc/self/uid_map`, read once. There a caller is refused when it is Flatpak's bus proxy by its
+  name (`/proc/<pid>/comm`), and its root is not looked under (T661).
+  A program that made itself unreadable is taken there, as one of
+  the person's.
 
 A sandboxed caller's connection is its bus proxy's, a process of Flatpak's that runs inside the
 app's own sandbox (T512; `os/docs/service.md`): so the refusal reads the caller's group and root,

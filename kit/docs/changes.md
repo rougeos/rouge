@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
+  says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a
+  caller by its user, its control group and its name. A sandboxed app's launch is still refused.
+
 - **Note. `enter-scale` and `exit-scale` are the standard's 4% now** (T291; [motion.md](motion.md)):
   they start from 96% of the element's size and end there, where they drew 90%. No control uses
   them. The point they turn about is `transformOrigin` in the element's `style`, the center unless

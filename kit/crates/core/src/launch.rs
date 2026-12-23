@@ -22,11 +22,12 @@
 //!    process judged is the same, and the rate keeps its first key.
 //! 2. The caller is the same user as the app. Else refused (`OtherUser`).
 //! 3. The caller is not a Flatpak's: no part of its control group starts with `app-flatpak-` or
-//!    `flatpak-`, and its root holds no `/.flatpak-info` (what the portal itself reads). Else
-//!    refused (`Sandboxed`). Only Flatpak is told: another kind of sandbox with access to the bus
-//!    is not. The group and the root are read, never the caller's executable: a sandboxed
-//!    caller's bus connection is its proxy's (where that proxy runs is checked on the image,
-//!    T519).
+//!    `flatpak-`, and its root holds no `/.flatpak-info` (what the portal itself reads). An app
+//!    that is itself in a user namespace of its own (the image's private `/tmp`, T657) may not
+//!    look under another process's root: there the caller must not be Flatpak's bus proxy, by its
+//!    name ([`is_bus_proxy`]). Else refused (`Sandboxed`). Only Flatpak is told: another kind of
+//!    sandbox with access to the bus is not. The executable is never read: a sandboxed caller's
+//!    bus connection is its proxy's (where that proxy runs is checked on the image, T519).
 //! 4. At most [`MAX_PER_SECOND`] calls in any second from one caller (its control group), and
 //!    [`MAX_PER_SECOND_ALL`] from all of them. Else refused (`TooFast`).
 //! 5. The call is within bounds: its body at most its method's bound before anything of it is
@@ -266,7 +267,8 @@ pub struct Caller {
     pub uid: u32,
     /// Its control group's path, as `/proc/PID/cgroup`'s unified line gives it (`0::PATH`).
     pub cgroup: String,
-    /// Its root holds `/.flatpak-info` (`/proc/PID/root/.flatpak-info`): a sandbox's process.
+    /// Its root holds `/.flatpak-info` (`/proc/PID/root/.flatpak-info`), or, read from a user
+    /// namespace of our own, it is Flatpak's bus proxy ([`is_bus_proxy`]): a sandbox's process.
     pub has_flatpak_info: bool,
 }
 
@@ -329,6 +331,29 @@ pub fn is_remembered(read: &Read) -> bool {
 /// may also read as `/`), does not: its root is looked under.
 pub fn is_our_root(ns: &std::path::Path, root: &std::path::Path, ours: Option<&std::path::Path>) -> bool {
     ours == Some(ns) && root == std::path::Path::new("/")
+}
+
+/// Whether this process is in a user namespace of its own that maps its user alone, from the text
+/// of its `/proc/self/uid_map`: what systemd gives a person's program that has a private `/tmp`
+/// (`PrivateTmp=yes`, T657). From there the kernel refuses to say what any other process's root
+/// is, so a caller's is not looked under ([`is_bus_proxy`] is asked instead). About this process
+/// and read once, never concluded from a look that was refused: a caller whose root cannot be
+/// read is refused everywhere else. Any other map (the system's own, a container's) is not it.
+pub fn is_in_own_user_namespace(uid_map: &str, own_uid: u32) -> bool {
+    let own = own_uid.to_string();
+    let mut lines = uid_map.lines();
+    let is_alone = lines.next().is_some_and(|l| l.split_whitespace().eq([own.as_str(), own.as_str(), "1"]));
+    is_alone && lines.next().is_none()
+}
+
+/// Whether a process is the proxy through which Flatpak lets a sandboxed app on the bus, from its
+/// name (the text of `/proc/PID/comm`), which a sandboxed app cannot change: the proxy is no
+/// process of its sandbox's. Asked where a caller's root may not be looked under. It tells a sandboxed
+/// app that has no scope of its own; one with a scope is told by its group. Not told there: such
+/// an app that was given the whole session bus and so has no proxy (it can start any program
+/// outside its sandbox: spec 03, section 5).
+pub fn is_bus_proxy(comm: &str) -> bool {
+    comm.trim_end_matches('\n') == "xdg-dbus-proxy"
 }
 
 /// Rules 1 to 3 for what reading a caller came to: [`check_caller`], and a read whose look under
@@ -1258,6 +1283,24 @@ mod tests {
         assert!(!is_our_root(Path::new("mnt:[4026532999]"), Path::new("/"), Some(ours)));
         // Ours not read: every caller's root is looked under.
         assert!(!is_our_root(ours, Path::new("/"), None));
+    }
+
+    #[test]
+    fn a_user_namespace_of_our_own_maps_our_user_alone() {
+        // As systemd makes it for a person's program with a private /tmp.
+        assert!(is_in_own_user_namespace("       501        501          1\n", 501));
+        // The system's own, another user's, root's in a container, a range, two lines, nothing.
+        for other in ["         0          0 4294967295\n", "1000 1000 1\n", "0 501 1\n", "501 501 2\n", "501 501 1\n502 502 1\n", "0 0 1\n501 501 1\n", "501 501\n", ""] {
+            assert!(!is_in_own_user_namespace(other, 501), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn a_bus_proxy_is_told_by_its_whole_name() {
+        assert!(is_bus_proxy("xdg-dbus-proxy\n"));
+        for other in ["xdg-dbus-prox\n", "xdg-dbus-proxy2\n", " xdg-dbus-proxy\n", "bash\n", ""] {
+            assert!(!is_bus_proxy(other), "{other:?}");
+        }
     }
 
     #[test]
