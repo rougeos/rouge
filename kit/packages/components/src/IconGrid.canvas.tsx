@@ -25,6 +25,8 @@ interface FileItem {
   readonly icon: IconData;
   readonly tone: "secondary" | "accent" | "primary";
   readonly scene?: Scene;
+  /** Still being copied here: it cannot be selected yet. */
+  readonly isArriving?: boolean;
 }
 type NameCut = "end" | "middle";
 
@@ -66,7 +68,7 @@ const FILES: readonly FileItem[] = [
   { id: "figures2", name: "Quarterly Figures and Forecast for the Northern Region, Final Version 4.xlsx", icon: fileSpreadsheet, tone: "secondary" },
   { id: "theme", name: "Opening Theme.mp3", icon: fileMusic, tone: "secondary" },
   { id: "sketch", name: "Sketchbook", icon: appWindow, tone: "primary" },
-  { id: "backup", name: "backup_2026-12-21T23-59-59_full_system_snapshot.tar.zst", icon: file, tone: "secondary" },
+  { id: "backup", name: "backup_2026-12-21T23-59-59_full_system_snapshot.tar.zst", icon: file, tone: "secondary", isArriving: true },
   { id: "readme", name: "README", icon: file, tone: "secondary" },
 ];
 // A large folder: the same files, over and over, under names of their own.
@@ -193,6 +195,7 @@ const FileGrid: FC<FileGridProps> = props => {
     itemKey: (f: FileItem) => f.id,
     title: (f: FileItem) => (nameCut === "middle" ? cutInMiddle(f.name) : f.name),
     icon: (f: FileItem) => f.icon,
+    isDisabled: (f: FileItem) => !!f.isArriving,
     iconTone: (f: FileItem) => f.tone,
     picture: (f: FileItem) => (f.scene ? pictures.get(f.scene) : undefined),
   }), [pictures, nameCut]);

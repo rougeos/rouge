@@ -73,7 +73,7 @@ type Line = { readonly key: string }
   & { readonly [P in `i${Place}`]: Ink }
   & { readonly [P in `m${Place}`]: DecodedImage | null }
   & { readonly [P in `s${Place}`]: Sel }
-  & { readonly [P in `o${Place}` | `c${Place}`]: boolean };
+  & { readonly [P in `o${Place}` | `c${Place}` | `f${Place}`]: boolean };
 
 //
 // Constants.
@@ -293,10 +293,18 @@ const IconBack = tiwi.view`
 
 const Glyph = tiwi.icon`
   shrink-0
+
+  ${{
+    isFaded: "opacity-50",
+  }}
 `;
 
 const Picture = tiwi(Image)`
   shrink-0
+
+  ${{
+    isFaded: "opacity-50",
+  }}
 `;
 
 const NameBox = tiwi(Column)`
@@ -476,6 +484,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
           Object.assign(fields, {
             [`k${i}`]: c.key, [`t${i}`]: c.title, [`g${i}`]: c.icon, [`i${i}`]: c.ink, [`m${i}`]: c.picture,
             [`s${i}`]: c.sel, [`o${i}`]: c.isSelected, [`c${i}`]: c.isCursor,
+            // A disabled item's icon or picture fades with its name.
+            [`f${i}`]: c.sel === "off",
           });
         }
       }
@@ -546,8 +556,8 @@ export function IconGrid<T>(props: IconGridProps<T>) {
                         <Cursor role="none" $cur={r[`c${i}`]} />
                         <IconBox role="none" $ink={r[`i${i}`].is(...INKS)} style={box}>
                           {isInParts ? <IconBack role="none" $sel={r[`s${i}`].is(...SELS)} /> : undefined}
-                          {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} />)}
-                          {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} style={box} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
+                          {when(r[`m${i}`].not(), <Glyph glyph={r[`g${i}`]} filled={isIconFilled} stroke={1.25} style={box} $isFaded={r[`f${i}`]} />)}
+                          {when(r[`m${i}`], <Picture source={{ pixels: r[`m${i}`] }} style={box} $isFaded={r[`f${i}`]} testID={`${testID}-${r[`k${i}`]}-picture`} isDecorative />)}
                         </IconBox>
                         <NameBox role="none" $sel={isInParts ? r[`s${i}`].is(...SELS) : "rest"}>
                           <Name style={text}>{r[`t${i}`]}</Name>
