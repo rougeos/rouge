@@ -906,8 +906,9 @@ export function Table<T>(props: TableProps<T>) {
     reportInView();
   }, [order, reportInView, !onRowsInView]);
 
-  // A record keeps its identity while its row, its picture and its selection are unchanged, so a
-  // change of selection, or a picture that arrives, sends only the records that changed.
+  // A record keeps its identity while what it holds is unchanged, so a change of selection, a picture
+  // that arrives, or rows made anew by the app at each render send only the records that changed. It
+  // is not even made again while its row, its picture and its selection are the same.
   const cache = useRef(new Map<string, { row: T; sig: string; rec: Rec }>());
   const records = useMemo<Rec[]>(() => {
     const next = new Map<string, { row: T; sig: string; rec: Rec }>();
@@ -926,11 +927,12 @@ export function Table<T>(props: TableProps<T>) {
         return old.rec;
       }
       const c = cols.map((col) => col.value(row));
-      const rec: Rec = {
+      const made: Rec = {
         key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
         p0: picture,
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
+      const rec = old && (Object.keys(made) as (keyof Rec)[]).every((k) => Object.is(old.rec[k], made[k])) ? old.rec : made;
       next.set(key, { row, sig, rec });
       return rec;
     });
