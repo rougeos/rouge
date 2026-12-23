@@ -307,6 +307,9 @@ mod macos {
         thread_local! {
             static IS_ANY_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         }
+        // A trial, never to land: the buttons are never set.
+        let _ = may;
+        let may = super::WindowControls { closable: true, minimizable: true };
         let is_any_off = !(may.closable && may.minimizable);
         if !is_any_off && !IS_ANY_OFF.with(std::cell::Cell::get) {
             return;

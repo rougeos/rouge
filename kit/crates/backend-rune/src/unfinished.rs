@@ -54,7 +54,7 @@ pub(crate) fn is_under_way() -> bool {
 /// The renderer's hook for a quit the person asks for: the app's Quit command, a Mac's Quit, its
 /// Dock and its log out (which the Mac then stops, and says so).
 pub(crate) fn quit_requested(_: &mut Host, _: &mut Tx) -> QuitResponse {
-    if holds_quit() { QuitResponse::Defer } else { QuitResponse::Quit }
+    if !cfg!(target_os = "macos") && holds_quit() { QuitResponse::Defer } else { QuitResponse::Quit }
 }
 
 /// Whether the app stays for its work, told of the quit; asked again, it is told again, and shows
