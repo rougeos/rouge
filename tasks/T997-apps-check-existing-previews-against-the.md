@@ -1,7 +1,7 @@
 ---
 id: T997
 title: Apps — Check existing previews against the latest Kit changes
-status: in-progress
+status: done
 owner: t997-apps-kit-review
 area: apps
 created: 2026-12-23
@@ -44,3 +44,10 @@ T994 prepared the Files recovery patch on an earlier renderer. Identify whether 
 - 2026-12-23T19:42Z checked: Identify the covered commits and screens. Record concrete compatibility problems and where a preview still relies on a separate control or older host. Keep findings about running the app separate from source inspection.
 - 2026-12-23T19:42Z checked: Report necessary changes to Apps and Kit and connect each to its task. No unreviewed visual changes or launch on the owner’s display.
 - 2026-12-23T19:45Z Reviewed the Table and Files callbacks. Sent the edit and availability cases to Kit T1001. Recorded the triggered selection and folder handling in T644, T659 and T943 and linked the remaining preview concerns in their tasks.
+- 2026-12-23T19:45Z done
+
+## Result
+
+Recorded the source review of all 18 registered previews in f32affa45. No new style errors, retired minimum options or old player references surfaced.
+
+Kit confirmed the accessible Open and rename problems in T1001. The affected Apps tasks carry the other findings. Integrated controls and real launch checks are still ahead.
