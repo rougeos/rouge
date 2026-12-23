@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T14:44Z
+updated: 2026-12-23T15:17Z
 ---
 
 ## Goal
@@ -34,3 +34,10 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 - 2026-12-23T03:43Z Coordinator: the desktop's task T609 (the compositor telling a sandboxed client apart, and which protocols each kind is offered) needs this task's start-time rule: once no app from another source can start under a reserved id, the id the sandbox hands the compositor can be trusted, and the compositor needs no second mark. The half that needs no signed source (an app under a reserved id that is not from the image's read-only installation is refused at start) can be built before the delivery work, and is moved up to go with T609 when its design is read
 - 2026-12-23T14:44Z assigned: our-apps agent
 - 2026-12-23T14:44Z started: designed together with T515, one page for both
+- 2026-12-23T15:16Z The first half is designed, on one page with T515. No code yet.
+  - The list of our namespaces is a file in the image. Our Flatpak reads it at every start, and at every install.
+  - An app under one of our ids starts only from the image's installation, with its platform and extensions from there too.
+  - It needs no signed source and not the image's installation either, so it can be built first, after T782. The desktop's T609 waits for it.
+  - A developer's packaged build of one of our apps will need an id outside our namespace: a task for Kit, once the page is accepted.
+- 2026-12-23T15:17Z The design is accepted by the coordinator. Building the first half on base/reserved-ids: a Flatpak patch of its own (0007), its lint and its tests.
+- 2026-12-23T15:17Z OS coordinator: the first half is in work on base/reserved-ids. The list of our ids is a file in the image; a wrong copy under one of them does not start, and the next sign-in removes it. Both outside readings before it lands.

@@ -44,6 +44,18 @@ Size a new image window around the picture where it fits. Center a small picture
 
 The second document and initial PDF window remain open in Q512. A restored window uses its saved placement under D501.
 
+## Browsing the Store
+
+T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build. T516 plans read-only catalog access for the signed Store. The sandboxed launch still needs verification.
+
+In the offline trial on 2026-12-23, searching for “pictures PDF” found Preview by its packaged description among 5,407 listings. Browsing needed no calls for individual apps. After a refresh, reopening the catalog rather than relying on its path or timestamp caught a replacement at the same path within the same second. A late reply for the old selection could no longer replace the new page.
+
+Across 12 starts, results from both sources took a median 862 ms. The temporary reader accounted for most of the delay. Preparing search text once reduced the median query from 3.02 ms to 0.94 ms. All 612 comparisons returned the same entries in the same order. These timings cover generated listings mixed with package samples on a shared machine. They exclude rendering and network access. The production reader and catalog still need measurement.
+
+When one source offers more than one branch of the same app, use the listings for this computer’s architecture. Pick the source’s default branch if available, then `stable`, then the first by name. Keep one entry per source and ID. On the app page, use the branch and commit reported by the service (T807, T817). Check the catalog again after a reported change, even if the path and time appear unchanged.
+
+Two questions remain open. Should the Store keep a searchable index in its own cache between launches (Q522, T892)? When may it fetch screenshots from another server (Q523, T893)? The sample uses local artwork.
+
 ## Installing and updating apps
 
 [The Store’s Install button starts installation](../decisions/D410-the-store-installs-without-a-system-question.md). Put it on the app’s page. Selecting a search result opens that page. The service checks the signed Store. First-launch permission questions still apply. Store removal keeps saved data. Files and Settings can [ask whether to remove it](../decisions/D520-files-app-removal.md).

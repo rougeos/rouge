@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:45Z
+updated: 2026-12-23T15:19Z
 ---
 
 ## Goal
@@ -64,3 +64,5 @@ Then, each its own step: install, update and remove (B); the store as a sandboxe
   - Before the next run the test's code was run in the Linux build machine. That found two more faults of the test: it started a program its small runtime does not have, and it expected another journal line when root is refused. All three are fixed; the service is unchanged.
   - Root is refused as another account: the unit has a user namespace of its own, where every account but its person's is nobody.
   - Merged main (the slow package server's fix, T824) and pushed. Full run: 51359637895.
+- 2026-12-23T15:19Z The shape of what an app gets and what is refused is written, with the three examples, and sent to the coordinator, the shared client's agent and the apps coordinator. The code comes next.
+  - Look needs no new network call for it.

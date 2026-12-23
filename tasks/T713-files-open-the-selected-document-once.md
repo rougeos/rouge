@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:10Z
-blocked: Controlled checks are ready for review with T625 at 3a5e68807. Waiting for native and shared hosted verification.
+updated: 2026-12-23T15:34Z
+blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 parent: T644
 ---
 
@@ -79,3 +79,9 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 - 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
 - 2026-12-23T14:07Z Kit reproduced a false fileUnreadable for simultaneous opens on x86_64 in 51340931841. T625 is correcting the four-read limit. Hold this change until the fixed revision passes both Linux targets, even if 51351437019 passes.
 - 2026-12-23T14:10Z Kit is testing the fix for concurrent opens at 85f827ec8 in 51352112081. T850 covers a group of selected files in a single handoff. Keep Files opening one at a time pending the new interface. The receiving app controls its own windows.
+- 2026-12-23T14:49Z blocked: Watching the concurrent open fix in Kit 51352112081 at 85f827ec8. The arm64 unit job was still running at 14:49 UTC. Check both targets with Kit. Hold the Files operation until T625 lands.
+- 2026-12-23T14:54Z At 14:53 UTC the arm64 unit job in 51352112081 had run for 38 minutes. Kit T625 reports 13 minutes is usual. Kit is isolating a suspected hang in the concurrent open change on both affected runs. Do not land against this revision. Await a verified correction.
+- 2026-12-23T14:57Z Read kit/packages/apps/test/openFile.test.mjs at 7660310d6. In x86_64 job 158672834379 the 300 ms cancellation during an absent user manager returned noAnswer, failing line 361. Reported to Kit and T625 separately from the suspected arm64 stall on 85f827ec8. Neither revision is cleared.
+- 2026-12-23T15:09Z blocked: The Files cases passed both targets in 51351437019. The separate Kit T625 test failed on x86_64. Its replacement 51362524548 at 0a65f4799 is running. Await Kit landing and check by 16:08 UTC.
+- 2026-12-23T15:25Z Read the successful arm64 unit log on 0a65f4799 in run 51362524548, including the previously failing user manager case. Its Files suite has 137 passes and one skip on the baseline. The x86_64 build started at 15:23 UTC.
+- 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.

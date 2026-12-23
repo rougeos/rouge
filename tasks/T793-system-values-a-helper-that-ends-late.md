@@ -1,11 +1,11 @@
 ---
 id: T793
 title: System values: a helper that ends late must not clear a newer one's values
-status: in-progress
+status: done
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:40Z
+updated: 2026-12-23T15:00Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ Two smaller limits in the same place, for the battery: the power helper waits wi
 
 ## Done when
 
-- [ ] A helper that is no longer its family's says nothing: its end and its late lines change no value, start no other and answer no write of the newer one. A test with two helpers whose ends cross fails on the code of before
-- [ ] Leaving and coming back ten times quickly ends with one helper, and the last watch's end leaves none
-- [ ] The power helper tries again by itself when its first connection or subscription fails, and a battery that was not said to be absent is unknown, not absent
+- [x] A helper that is no longer its family's says nothing: its end and its late lines change no value, start no other and answer no write of the newer one. A test with two helpers whose ends cross fails on the code of before
+- [x] Leaving and coming back ten times quickly ends with one helper, and the last watch's end leaves none
+- [x] The power helper tries again by itself when its first connection or subscription fails, and a battery that was not said to be absent is unknown, not absent
 
 ## Log
 
@@ -40,3 +40,11 @@ Two smaller limits in the same place, for the battery: the power helper waits wi
   - Left: the hosted run's result, with x86_64.
 - 2026-12-23T13:22Z The apps coordinator tried 54253417a from Settings (T498): the failure is there on the earlier source, where a late answer replaced 51 percent with no battery, and gone with it, over ten subscriptions ended and begun again and one app ended while it watched. Nothing new is asked.
 - 2026-12-23T13:40Z Hosted run 51336135347 on 54253417a: every job passed on arm64 and x86_64. Ready to land.
+- 2026-12-23T15:00Z checked: A helper that is no longer its family's says nothing: its end and its late lines change no value, start no other and answer no write of the newer one. A test with two helpers whose ends cross fails on the code of before
+- 2026-12-23T15:00Z checked: Leaving and coming back ten times quickly ends with one helper, and the last watch's end leaves none
+- 2026-12-23T15:00Z checked: The power helper tries again by itself when its first connection or subscription fails, and a battery that was not said to be absent is unknown, not absent
+- 2026-12-23T15:00Z done
+
+## Result
+
+On main as 7bc7333fc. Run 51347768497, green on arm64, x86_64 and macOS, read by the coordinator; main equals the tested tree.
