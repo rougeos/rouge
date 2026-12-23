@@ -5,6 +5,7 @@
     os/tools/flatpak-ceiling-lint test|product --absent
     os/tools/flatpak-ceiling-lint folders ROOT
     os/tools/flatpak-ceiling-lint reserved FILE
+    os/tools/flatpak-ceiling-lint services FOLDER
     os/tools/flatpak-ceiling-lint self-test
 
 Reads the ceiling as our Flatpak reads it (the same header, kinds and line
@@ -31,11 +32,16 @@ the grants' folders root's, 0755.
 "reserved FILE" checks the list of the ids kept for the image's own apps
 (os/docs/apps.md, task T527), which every image carries: as our Flatpak
 reads it (patch 0007, reserved_ids_match), and with our own namespace in it.
+
+"services FOLDER" checks the image's D-Bus session services: each file is
+named after the name it declares. Our Flatpak goes by the files' names to
+know which names the image answers (patch 0007, ceiling_image_answers).
 """
 import os
 import re
 import stat
 import sys
+import tempfile
 
 HEADER = "rouge-flatpak-ceiling 1"
 RESERVED_HEADER = "rouge-reserved-ids 1"
@@ -218,6 +224,28 @@ def reserved(data):
     return 1 if bad else 0
 
 
+def services(folder):
+    """The names of the image's session services. Returns the exit status."""
+    names, bad = [], []
+    for name in sorted(os.listdir(folder)):
+        with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
+            group, declared = "", []
+            for line in map(str.strip, f):
+                if line.startswith("["):
+                    group = line
+                elif group == "[D-BUS Service]" and re.match(r"Name\s*=", line):
+                    declared.append(line.split("=", 1)[1].strip())
+        names.append(name)
+        if [f"{d}.service" for d in declared] != [name]:
+            bad.append(f"{name} declares {' and '.join(declared) or 'no name'}")
+    if not names:
+        bad.append("no service at all: not the folder that was meant")
+    for b in bad:
+        print(f"session services: {b}", file=sys.stderr)
+    print(f"session services: {'refused' if bad else str(len(names)) + ', each named after the name it declares'}")
+    return 1 if bad else 0
+
+
 def self_test():
     good = (HEADER + "\n# a comment\nshared network\nsocket wayland\nportal org.freedesktop.portal.FileChooser\n").encode()
     opened = good + b"talk OPEN-ANY\n"
@@ -279,6 +307,21 @@ def self_test():
         got = reserved(data)
         bad += got != want
         print(f"self-test: {'ok  ' if got == want else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
+    good = "# one\n[D-BUS Service]\nName=org.example.One\nExec=/bin/false\n"
+    for name, files, want in (
+            ("the services: one", {"org.example.One.service": good}, 0),
+            ("the services: another name in the file", {"org.example.Two.service": good}, 1),
+            ("the services: two names in the file", {"org.example.One.service": good + "Name=org.example.Two\n"}, 1),
+            ("the services: no name", {"org.example.One.service": good.replace("Name", "Nom")}, 1),
+            ("the services: the name in another group", {"org.example.One.service": good.replace("D-BUS Service", "Other")}, 1),
+            ("the services: another ending", {"org.example.One.conf": good}, 1), ("the services: none", {}, 1)):
+        with tempfile.TemporaryDirectory() as folder:
+            for file, text in files.items():
+                with open(os.path.join(folder, file), "w") as f:
+                    f.write(text)
+            got = services(folder)
+        bad += got != want
+        print(f"self-test: {'ok  ' if got == want else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
     return 1 if bad else 0
 
 
@@ -287,6 +330,8 @@ def main(argv):
         return self_test()
     if len(argv) == 3 and argv[1] == "folders":
         return folders(argv[2].rstrip("/"))
+    if len(argv) == 3 and argv[1] == "services":
+        return services(argv[2])
     if len(argv) == 3 and argv[1] == "reserved":
         with open(argv[2], "rb") as f:
             return reserved(f.read())

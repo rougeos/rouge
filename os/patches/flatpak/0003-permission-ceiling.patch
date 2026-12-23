@@ -19,8 +19,9 @@ names under it, but an app that asks to own every media player's name
 (org.mpris.MediaPlayer2.*) gets none by it. The own of the app's id that
 Flatpak gives every app is not given when the id is, or is above or
 under, a name other programs answer (the portals, Flatpak, D-Bus,
-systemd, logind, the accessibility bus, and the names the ceiling
-lists), unless an own line covers it.
+systemd, logind, the accessibility bus, the sound system, and the names
+the ceiling lists), unless an own line covers it; nor when the ceiling or
+the app's grant file could not be read.
 "All devices" asked for becomes the graphics card when the ceiling has
 dri and not all, never against an explicit no. --devel and a runtime
 other than the app's own need the ceiling's "run devel" and "run
@@ -78,7 +79,7 @@ index fcd17ba..803588f 100644
  GFile *flatpak_get_data_dir (const char *app_id);
  GFile *flatpak_get_data_dirs_parent (void);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 878f305..616fe26 100644
+index 878f305..fd68dd0 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -34,6 +34,9 @@
@@ -117,7 +118,7 @@ index 878f305..616fe26 100644
          {
            if (!sandboxed)
              {
-@@ -4623,3 +4629,604 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
+@@ -4623,3 +4629,607 @@ flatpak_context_compute_allowed_features (FlatpakContext                   *cont
                                                flatpak_context_features,
                                                evaluator);
  }
@@ -167,7 +168,9 @@ index 878f305..616fe26 100644
 + * above one) does not get the own of its id that Flatpak gives every app. */
 +static const char *ceiling_reserved_names[] = {
 +  "org.freedesktop.portal", "org.freedesktop.impl.portal", "org.freedesktop.Flatpak",
-+  "org.freedesktop.DBus", "org.freedesktop.systemd1", "org.freedesktop.login1", "org.a11y", NULL
++  "org.freedesktop.DBus", "org.freedesktop.systemd1", "org.freedesktop.login1", "org.a11y",
++  /* Owned by the sound system, which has no service file for them */
++  "org.pulseaudio.Server", "org.pipewire.Telephony", "org.freedesktop.ReserveDevice1", NULL
 +};
 +
 +struct FlatpakCeiling
@@ -696,8 +699,9 @@ index 878f305..616fe26 100644
 +
 +  /* Flatpak gives every app the own of its id (and the names under it):
 +   * not when the id is, or is above or under, a name other programs answer
-+   * here, unless the ceiling or the app's grants give that own. */
-+  context->ceiling_implicit_own = TRUE;
++   * here, unless the ceiling or the app's grants give that own. Nor when
++   * those could not be read: which names they hold is not known then. */
++  context->ceiling_implicit_own = ceiling->error == NULL;
 +  if (ceiling->app_id != NULL && !ceiling_has_name (ceiling, CEILING_OWN, ceiling->app_id))
 +    {
 +      for (int i = 0; ceiling_reserved_names[i] != NULL; i++)

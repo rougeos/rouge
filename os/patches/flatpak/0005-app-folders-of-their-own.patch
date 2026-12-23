@@ -61,7 +61,7 @@ index 803588f..103c5d3 100644
  
  gboolean flatpak_context_get_allowed_exports (FlatpakContext *context,
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 616fe26..d3b7fb6 100644
+index fd68dd0..c878914 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -3761,6 +3761,31 @@ log_cannot_export_error (FlatpakFilesystemMode  mode,

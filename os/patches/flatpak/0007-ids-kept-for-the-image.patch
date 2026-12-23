@@ -8,10 +8,13 @@ and from nowhere else:
 
 - a start (command, library or portal) uses the image's deployment and
   refuses another, with the runtime and the extensions of both looked for
-  in that installation alone, and no other folder for /app or /usr;
-- a pull and a deploy into any other installation are refused;
+  in that installation alone, and no other folder for /app or /usr, nor an
+  empty /app;
+- a pull and a deploy into any other installation are refused, and a
+  .flatpakref before a source is added for it;
 - no other app follows one of them as its new name: it is not installed in
-  its place, and a start moves no data from it;
+  its place, a start moves no data from it, and no desktop file exported
+  says that it was renamed from one;
 - the list is read as the ceiling is (0003). If it cannot be, or holds no
   name, every id counts as kept, and so only the image's apps start.
 
@@ -60,7 +63,7 @@ index a89faf7..e9bf189 100644
  GFile *flatpak_get_data_dir (const char *app_id);
  GFile *flatpak_get_data_dirs_parent (void);
 diff --git a/common/flatpak-context.c b/common/flatpak-context.c
-index 02575f0..b0d9ce5 100644
+index 7908f35..c1c6fe6 100644
 --- a/common/flatpak-context.c
 +++ b/common/flatpak-context.c
 @@ -4624,7 +4624,10 @@ flatpak_context_get_allowed_exports (FlatpakContext *context,
@@ -89,7 +92,7 @@ index 02575f0..b0d9ce5 100644
  typedef enum {
    CEILING_SHARED, CEILING_SOCKET, CEILING_DEVICE, CEILING_FEATURE,
    CEILING_FILESYSTEM, CEILING_SEE, CEILING_TALK, CEILING_OWN,
-@@ -4986,23 +4996,35 @@ ceiling_add_value (FlatpakCeiling *ceiling, CeilingKind kind, const char *value,
+@@ -4988,23 +4998,35 @@ ceiling_add_value (FlatpakCeiling *ceiling, CeilingKind kind, const char *value,
    return TRUE;
  }
  
@@ -134,7 +137,7 @@ index 02575f0..b0d9ce5 100644
  
    for (guint i = 1; i < n; i++)
      {
-@@ -5076,17 +5098,20 @@ ceiling_check_owner (int fd, gboolean want_dir, GError **error)
+@@ -5078,17 +5100,20 @@ ceiling_check_owner (int fd, gboolean want_dir, GError **error)
    return TRUE;
  }
  
@@ -160,7 +163,7 @@ index 02575f0..b0d9ce5 100644
    fd = ceiling_openat (dirfd, path, O_RDONLY, resolve);
    if (fd < 0)
      {
-@@ -5112,7 +5137,24 @@ ceiling_load_file (FlatpakCeiling *ceiling, int dirfd, const char *path, guint64
+@@ -5114,7 +5139,24 @@ ceiling_load_file (FlatpakCeiling *ceiling, int dirfd, const char *path, guint64
      return glnx_throw (error, "%s: larger than %d bytes", path, CEILING_MAX_SIZE);
    data[len] = '\0';
  
@@ -186,7 +189,7 @@ index 02575f0..b0d9ce5 100644
      return glnx_prefix_error (error, "%s", path);
  
    return TRUE;
-@@ -5168,6 +5210,59 @@ flatpak_ceiling_load (const char *app_id)
+@@ -5170,6 +5212,61 @@ flatpak_ceiling_load (const char *app_id)
    return ceiling;
  }
  
@@ -235,18 +238,20 @@ index 02575f0..b0d9ce5 100644
 +  g_autoptr(GError) error = NULL;
 +  gboolean match;
 +
-+  *list_error_out = NULL;
++  if (list_error_out != NULL)
++    *list_error_out = NULL;
 +  if (reserved_ids_match (id, &match, &error))
 +    return match;
 +
-+  *list_error_out = g_strdup (error->message);
++  if (list_error_out != NULL)
++    *list_error_out = g_strdup (error->message);
 +  return TRUE;
 +}
 +
  static void
  ceiling_cap_permissions (FlatpakCeiling *ceiling, CeilingKind kind, GHashTable *permissions)
  {
-@@ -5206,6 +5301,29 @@ ceiling_any_name_overlaps (FlatpakCeiling *ceiling, CeilingKind kind, const char
+@@ -5208,6 +5305,29 @@ ceiling_any_name_overlaps (FlatpakCeiling *ceiling, CeilingKind kind, const char
    return FALSE;
  }
  
@@ -276,7 +281,7 @@ index 02575f0..b0d9ce5 100644
  /* A bus name is covered by the same name in the ceiling, or by a wildcard
   * of the ceiling's (org.example.*) that it falls under. */
  static gboolean
-@@ -5365,7 +5483,8 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
+@@ -5368,7 +5488,8 @@ flatpak_context_apply_ceiling (FlatpakContext *context, FlatpakCeiling *ceiling)
          if (ceiling_any_name_overlaps (ceiling, k, ceiling->app_id))
            context->ceiling_implicit_own = FALSE;
        if (ceiling_any_name_overlaps (ceiling, CEILING_PORTAL, ceiling->app_id) ||
@@ -563,7 +568,7 @@ index 807fbc5..db8ccec 100644
      }
  
 diff --git a/common/flatpak-dir.c b/common/flatpak-dir.c
-index e2b9ff8..51729a1 100644
+index e2b9ff8..2b75f6d 100644
 --- a/common/flatpak-dir.c
 +++ b/common/flatpak-dir.c
 @@ -100,6 +100,13 @@
@@ -617,7 +622,64 @@ index e2b9ff8..51729a1 100644
    if (!flatpak_dir_ensure_repo (self, cancellable, error))
      return FALSE;
  
-@@ -9115,6 +9138,7 @@ rewrite_export_dir (const char         *app,
+@@ -8710,6 +8733,47 @@ format_flatpak_run_args_from_run_opts (GStrv flatpak_run_args)
+   return g_string_free (str, FALSE);
+ }
+ 
++/* X-Flatpak-RenamedFrom names the desktop files whose place in the menus an
++ * app takes. The app may write it, and a new name that its source tells adds
++ * to it. None of an id that is kept for the image's own apps, unless the app
++ * is one of them. */
++static void
++drop_reserved_renamed_from (GKeyFile *keyfile, const char *app)
++{
++  g_autofree char *list_error = NULL;
++  g_auto(GStrv) keys = NULL;
++  g_auto(GStrv) names = NULL;
++  g_autoptr(GPtrArray) others = g_ptr_array_new ();
++
++  if (flatpak_id_is_reserved (app, &list_error) && list_error == NULL)
++    return;
++
++  /* It has no translations, and one would be read by some */
++  keys = g_key_file_get_keys (keyfile, G_KEY_FILE_DESKTOP_GROUP, NULL, NULL);
++  for (int i = 0; keys != NULL && keys[i] != NULL; i++)
++    if (g_str_has_prefix (keys[i], X_FLATPAK_KEY_RENAMED_FROM "["))
++      g_key_file_remove_key (keyfile, G_KEY_FILE_DESKTOP_GROUP, keys[i], NULL);
++
++  names = g_key_file_get_string_list (keyfile, G_KEY_FILE_DESKTOP_GROUP,
++                                      X_FLATPAK_KEY_RENAMED_FROM, NULL, NULL);
++  for (int i = 0; names != NULL && names[i] != NULL; i++)
++    {
++      g_autofree char *id = g_strstrip (g_strdup (names[i]));
++
++      if (g_str_has_suffix (id, ".desktop"))
++        id[strlen (id) - strlen (".desktop")] = '\0';
++      if (!flatpak_id_is_reserved (id, NULL))
++        g_ptr_array_add (others, names[i]);
++    }
++
++  /* Also when it could not be read as a list */
++  if (others->len == 0)
++    g_key_file_remove_key (keyfile, G_KEY_FILE_DESKTOP_GROUP, X_FLATPAK_KEY_RENAMED_FROM, NULL);
++  else
++    g_key_file_set_string_list (keyfile, G_KEY_FILE_DESKTOP_GROUP, X_FLATPAK_KEY_RENAMED_FROM,
++                                (const char * const *) others->pdata, others->len);
++}
++
+ static gboolean
+ export_desktop_file (const char         *app,
+                      const char         *branch,
+@@ -8860,6 +8924,8 @@ export_desktop_file (const char         *app,
+                                           merged->len - 1);
+             }
+         }
++
++      drop_reserved_renamed_from (keyfile, app);
+     }
+ 
+   groups = g_key_file_get_groups (keyfile, NULL);
+@@ -9115,6 +9181,7 @@ rewrite_export_dir (const char         *app,
                    glnx_set_error_from_errno (error);
                    goto out;
                  }
@@ -625,7 +687,7 @@ index e2b9ff8..51729a1 100644
              }
  
            if (g_str_has_suffix (dent->d_name, ".desktop") ||
-@@ -9180,10 +9204,16 @@ flatpak_rewrite_export_dir (const char         *app,
+@@ -9180,10 +9247,16 @@ flatpak_rewrite_export_dir (const char         *app,
                              GError            **error)
  {
    g_autoptr(FlatpakContext) context = flatpak_context_new ();
@@ -642,7 +704,7 @@ index e2b9ff8..51729a1 100644
    if (!rewrite_export_dir (app, branch, arch, metadata, previous_ids, context,
                             export_dfd, ".", "",
                             cancellable, error))
-@@ -10101,6 +10131,10 @@ flatpak_dir_deploy (FlatpakDir          *self,
+@@ -10101,6 +10174,10 @@ flatpak_dir_deploy (FlatpakDir          *self,
    const char *flatpak;
    g_auto(GLnxTmpDir) tmp_dir_handle = { 0, };
  
@@ -653,7 +715,18 @@ index e2b9ff8..51729a1 100644
    if (!flatpak_dir_ensure_repo (self, cancellable, error))
      return FALSE;
  
-@@ -11782,6 +11816,9 @@ flatpak_dir_install_bundle (FlatpakDir         *self,
+@@ -11316,6 +11393,10 @@ flatpak_dir_install (FlatpakDir          *self,
+ {
+   FlatpakPullFlags flatpak_flags;
+ 
++  /* Before the download */
++  if (!flatpak_dir_check_may_follow (self, ref, (const char * const *) opt_previous_ids, error))
++    return FALSE;
++
+   flatpak_flags = FLATPAK_PULL_FLAGS_DOWNLOAD_EXTRA_DATA;
+   if (no_static_deltas)
+     flatpak_flags |= FLATPAK_PULL_FLAGS_NO_STATIC_DELTAS;
+@@ -11782,6 +11863,9 @@ flatpak_dir_install_bundle (FlatpakDir         *self,
    if (metadata == NULL)
      return FALSE;
  
@@ -663,7 +736,18 @@ index e2b9ff8..51729a1 100644
    deploy_data = flatpak_dir_get_deploy_data (self, ref, FLATPAK_DEPLOY_VERSION_ANY, cancellable, NULL);
    if (deploy_data != NULL)
      {
-@@ -15539,6 +15576,110 @@ flatpak_dir_get_system_default (void)
+@@ -12037,6 +12121,10 @@ flatpak_dir_update (FlatpakDir                           *self,
+   /* This is calculated in check_for_update */
+   g_assert (commit != NULL);
+ 
++  /* Before the download */
++  if (!flatpak_dir_check_may_follow (self, ref, (const char * const *) opt_previous_ids, error))
++    return FALSE;
++
+   flatpak_flags = FLATPAK_PULL_FLAGS_DOWNLOAD_EXTRA_DATA;
+   if (allow_downgrade)
+     flatpak_flags |= FLATPAK_PULL_FLAGS_ALLOW_DOWNGRADE;
+@@ -15539,6 +15627,110 @@ flatpak_dir_get_system_default (void)
    return flatpak_dir_new_full (path, FALSE, extra_data);
  }
  
@@ -774,6 +858,17 @@ index e2b9ff8..51729a1 100644
  /* This figures out if it is a user or system dir automatically */
  FlatpakDir *
  flatpak_dir_get_by_path (GFile *path)
+@@ -16277,6 +16469,10 @@ flatpak_dir_create_remote_for_ref_file (FlatpakDir         *self,
+   if (ref == NULL)
+     return FALSE;
+ 
++  /* Before a source is added for it */
++  if (!flatpak_dir_check_may_hold (self, flatpak_decomposed_get_ref (ref), error))
++    return FALSE;
++
+   deploy_dir = flatpak_dir_get_if_deployed (self, ref, NULL, NULL);
+   if (deploy_dir != NULL)
+     {
 diff --git a/common/flatpak-run-private.h b/common/flatpak-run-private.h
 index 94a7bc8..1a83a84 100644
 --- a/common/flatpak-run-private.h
@@ -787,7 +882,7 @@ index 94a7bc8..1a83a84 100644
                                             FlatpakDecomposed  *ref,
                                             gboolean            use_ld_so_cache,
 diff --git a/common/flatpak-run.c b/common/flatpak-run.c
-index 2ea52f9..a61aea5 100644
+index 2ea52f9..e5c1b3c 100644
 --- a/common/flatpak-run.c
 +++ b/common/flatpak-run.c
 @@ -129,6 +129,7 @@ flatpak_run_extend_ld_path (FlatpakBwrap *bwrap,
@@ -817,7 +912,7 @@ index 2ea52f9..a61aea5 100644
    g_autoptr(FlatpakExports) exports = NULL;
    g_autofree char *commandline = NULL;
    g_autofree char *doc_mount_path = NULL;
-@@ -3494,6 +3498,40 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+@@ -3494,6 +3498,41 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
    app_arch = flatpak_decomposed_dup_arch (app_ref);
    g_return_val_if_fail (app_arch != NULL, FALSE);
  
@@ -849,7 +944,8 @@ index 2ea52f9..a61aea5 100644
 +          app_deploy = image_deploy;
 +        }
 +
-+      if (custom_app_fd >= 0 || custom_runtime_fd >= 0)
++      if (custom_app_fd != FLATPAK_RUN_APP_DEPLOY_APP_ORIGINAL ||
++          custom_runtime_fd != FLATPAK_RUN_APP_DEPLOY_USR_ORIGINAL)
 +        return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
 +                                   _("%s is part of the system, and runs only with its own files: no other "
 +                                     "folder can take the place of its /app or /usr"), app_id);
@@ -858,7 +954,7 @@ index 2ea52f9..a61aea5 100644
    /* The ceiling (Rouge): what this app may be granted at most. */
    ceiling = flatpak_ceiling_load (app_id);
    if (flatpak_ceiling_get_error (ceiling) != NULL)
-@@ -3584,9 +3622,16 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+@@ -3584,9 +3623,16 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
      return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
                                 _("The permission ceiling does not allow another runtime for %s"), app_id);
  
@@ -877,7 +973,7 @@ index 2ea52f9..a61aea5 100644
  
    if (!glnx_opendirat (AT_FDCWD,
                         flatpak_file_get_path_cached (flatpak_deploy_get_dir (runtime_deploy)),
-@@ -3705,6 +3750,11 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+@@ -3705,6 +3751,11 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
            g_autoptr(GFile) previous_app_id_dir = NULL;
            g_autoptr(GFileInfo) previous_app_id_dir_info = NULL;
            g_autoptr(GError) local_error = NULL;
@@ -889,7 +985,7 @@ index 2ea52f9..a61aea5 100644
  
            previous_app_id_dir = flatpak_get_data_dir (previous_ids[i]);
            previous_app_id_dir_info = g_file_query_info (previous_app_id_dir,
-@@ -3951,13 +4001,13 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+@@ -3951,13 +4002,13 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
      }
  
    if (metakey != NULL &&

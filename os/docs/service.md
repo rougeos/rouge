@@ -148,7 +148,7 @@ Some ids are kept for the apps this image carries itself: `com.rougeos` and ever
 - An id that is not on the list proves nothing. If the list cannot be read, nobody is ours.
 - The compositor must always offer the security protocol: without it, Flatpak uses the plain connection (read, `flatpak-run-wayland.c`).
 
-A program that reads the list itself reads it as Flatpak does (`reserved_ids_match` in `os/patches/flatpak/0007-ids-kept-for-the-image.patch`): the header line, one name a line, a name stands for itself and for what follows it after a dot, and any fault means that the list cannot be read.
+A program that reads the list itself reads it as Flatpak does (`reserved_ids_match` in `os/patches/flatpak/0007-ids-kept-for-the-image.patch`): the header line, one name a line, a name stands for itself and for what follows it after a dot, ids are compared byte by byte (capitals count), and any fault means that the list cannot be read.
 
 ## State and secrets
 

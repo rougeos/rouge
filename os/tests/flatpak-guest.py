@@ -772,17 +772,19 @@ def ceiling(user):
     # nothing, and says so.
     os.chmod(f"{share}/ceiling", 0o664)
     rc, out = as_user(user, f"flatpak run --command=bash {wild} -c \"$(cat {WORK}/ceil.sh)\" ceil bad 2>&1", timeout=120)
-    res["bad_ceiling"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and kv(out).get("net", "").split() == ["lo"]}
+    res["bad_ceiling"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and kv(out).get("net", "").split() == ["lo"]
+                          and "own_app_id" in kv(out) and "(uint32 1,)" not in kv(out)["own_app_id"]}
     os.chmod(f"{share}/ceiling", 0o644)
     sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
     with open(f"{CEIL_GRANTS}/{none}", "w") as f:
         f.write("rouge-flatpak-grant 1\ndevice all\n")
     os.chmod(f"{CEIL_GRANTS}/{none}", 0o644)
     rc, out = as_user(user, f"flatpak run --device=all --command=bash {none} -c \"$(cat {WORK}/ceil.sh)\" ceil grant 2>&1", timeout=120)
-    res["grant"] = {"out": out[-600:], "ok": int(kv(out).get("dev_nodes", "0") or 0) > 20}
+    res["grant"] = {"out": out[-600:], "ok": int(kv(out).get("dev_nodes", "0") or 0) > 20 and "(uint32 1,)" in kv(out).get("own_app_id", "")}
     os.chown(f"{CEIL_GRANTS}/{none}", uid, uid)
     rc, out = as_user(user, f"flatpak run --device=all --command=bash {none} -c \"$(cat {WORK}/ceil.sh)\" ceil grant2 2>&1", timeout=120)
-    res["bad_grant"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and int(kv(out).get("dev_nodes", "99") or 99) <= 20}
+    res["bad_grant"] = {"out": out[-600:], "ok": "Nothing is granted to" in out and int(kv(out).get("dev_nodes", "99") or 99) <= 20
+                        and "own_app_id" in kv(out) and "(uint32 1,)" not in kv(out)["own_app_id"]}
 
     # Review 1 of the ceiling (T277): each was seen to fail on the patch
     # before it, and recorded as "before" when it does.
@@ -1064,8 +1066,15 @@ def kept(user):
     res["install"] = {k: install(v) for k, v in three.items()}
     res["bundle"] = sh(f"flatpak build-bundle {WORK}/repo-dir/repo {WORK}/kept.flatpak {KEPT} stable && chmod 644 {WORK}/kept.flatpak")[0]
     res["install"]["file"] = as_user(user, f"flatpak install --user -y --noninteractive {WORK}/kept.flatpak 2>&1")
+    # A source of its own, which Flatpak adds for it: another address of the same.
+    with open(f"{WORK}/kept.flatpakref", "w") as f:
+        f.write(f"[Flatpak Ref]\nName={KEPT}\nBranch=stable\nIsRuntime=false\nUrl=file://{WORK}/repo-dir//repo\n"
+                f"GPGKey={sh(f'base64 -w0 {WORK}/repo-dir/key.gpg')[1]}\n")
+    os.chmod(f"{WORK}/kept.flatpakref", 0o644)
+    res["install"]["ref_file"] = as_user(user, f"flatpak install --user -y --noninteractive {WORK}/kept.flatpakref 2>&1")
     # Its source says that it is called otherwise now, and Flatpak takes that one.
-    res["follow"] = {"install": install(KEPT_OLD), "installed": RENAMED in as_user(user, "flatpak list --user --columns=application")[1].split()}
+    res["follow"] = {"install": install(KEPT_OLD), "installed": RENAMED in as_user(user, "flatpak list --user --columns=application")[1].split(),
+                     "refs": sh(f"find {fp}/repo/refs -path '*{RENAMED}*' -type f")[1].splitlines()}
     res["installed"] = here()
     res["remotes_kept"] = as_user(user, "flatpak remotes --user --columns=name") == remotes
 
@@ -1220,6 +1229,7 @@ def service_files(user):
     before = files()
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {names} {taken} 2>&1", timeout=600)
     res["exported"] = [f for f in files() if f not in before]
+    res["renamed_from"] = sh(f"grep RenamedFrom {home}/config/flatpak/exports/share/applications/{names}.desktop")[1].splitlines()
     res["calls"] = {n: call(n) for n in (names, f"{names}.Under", pac, taken)}
     # A grant for one more name, then the app installed again.
     had = os.path.exists(CEIL_GRANTS)
@@ -1408,6 +1418,10 @@ def folders(user, pw):
                                        "'[ -e $HOME/app.toml ] && echo record=seen || echo record=hidden; "
                                        "[ -e $HOME/.fg-persist/f ] && echo persisted=seen'")
     res["persist_at"] = sh(f"ls -d {top}/data/.fg-persist/f {top}/.fg-persist 2>&1")[1]
+
+    # Nor does it reach Flatpak's own cache of the app's libraries, beside data.
+    as_user(user, f"mkdir -p {top}/.ld.so; flatpak run --persist=.ld.so --persist=../.ld.so --command=bash {APP} -c 'echo mine > $HOME/.ld.so/fg-mine'")
+    res["persist_cache"] = sh(f"find {os.path.dirname(top)} -name fg-mine; rm -rf {top}/data/.ld.so")[1]
 
     # An app that its maker renamed: its folder moves to the new name.
     res["renamed"] = renamed(user)

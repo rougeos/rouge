@@ -152,12 +152,23 @@ How each is applied:
   portals (`org.freedesktop.portal.`, `org.freedesktop.impl.portal.`),
   `org.freedesktop.Flatpak`, `org.freedesktop.DBus`,
   `org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.a11y.`,
-  every name the ceiling lists as `see`, `talk`, `portal` or
+  three of the sound system's (`org.pulseaudio.Server`,
+  `org.pipewire.Telephony`, `org.freedesktop.ReserveDevice1.`), every
+  name the ceiling lists as `see`, `talk`, `portal` or
   `portal-service`, and (patch 0007) every name with a service file in
   the image's `/usr/share/dbus-1/services`. Such an app owns neither its
   id nor `org.mpris.MediaPlayer2.<id>` unless an `own` line of the
   ceiling or of its grant file covers it. None of the 4,224 apps of
   Flathub's metadata read for the audit has such an id.
+  - An app whose grant file cannot be read owns neither of the two until
+    the file is repaired, and with a ceiling that is missing or cannot be
+    read no app does: which names they protect is not known then.
+  - The image's lint checks that each file in
+    `/usr/share/dbus-1/services` has the name it declares, since Flatpak
+    goes by the files' names. Test G3 (`os/tests/bus-names-guest.py`)
+    lists the names that programs of the image own in a real session and
+    fails on one that an app could have by its id: add that name to
+    `ceiling_reserved_names` in patch 0003.
 - The D-Bus service files an app exports (patch 0007): only those for a
   name that the app may own here, by the ceiling, its grant file and the
   rule above. This is settled when a build of the app is put in place: a

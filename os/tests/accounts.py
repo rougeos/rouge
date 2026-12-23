@@ -1694,14 +1694,12 @@ def judge_kept(ke):
             v = (v or {}).get(p)
         return (v or {}).get("rc") not in (0, None) and text in v["out"] and "=" not in v["out"]
     account, plain = ("account",) * 4, ("image", "image", "none", "none")
-    # None of the app's own files is there, and the platform and its files are the image's.
-    empty = ("none", "image", "none", "none")
     installs = ke.get("install") or {}
     unread = ke.get("unreadable") or {}
     follow = ke.get("follow") or {}
     return {
         "the image's list": re.fullmatch(r"root 644\nrouge-reserved-ids 1\n+com\.rougeos", ke.get("list", "")) is not None,
-        "none is installed": ke.get("bundle") == 0 and len(installs) == 4 and all(
+        "none is installed": ke.get("bundle") == 0 and len(installs) == 5 and all(
             rc != 0 and "cannot be installed: " + stranger in out for rc, out in installs.values())
             and ke.get("installed") == [] and ke.get("remotes_kept") is True,
         "under another list all three go in and run": (
@@ -1718,16 +1716,15 @@ def judge_kept(ke):
                            and stranger in ke["update"][1] and ke.get("update_kept") is True,
         "no other app follows one as its new name": (
             follow["install"][0] != 0 and "cannot be installed in the place of com.rougeos.test.KeptOld" in follow["install"][1]
-            and follow["installed"] is False and follow["let_in"][0] == 0
+            and follow["installed"] is False and follow["refs"] == [] and follow["let_in"][0] == 0
             and follow["start"] == {"rc": 0, "kept": True, "followed": False}
-            and follow["other_list"] == {"rc": 0, "kept": False, "followed": True}) if len(follow) == 5 else follow,
+            and follow["other_list"] == {"rc": 0, "kept": False, "followed": True}) if len(follow) == 6 else follow,
         "the image's starts beside an account's copy, which does not": (
             (ke.get("image_install") or [1])[0] == 0 and no(other_copy, "both", "account") and who("both", "image") == plain),
         "a branch that the image does not have is named": (
             all((ke.get("branch") or {}).get(k) == 0 for k in ("made", "installed"))
             and no(f"/beta was not started: {kept} is part of the system, which does not have this branch", "branch", "start")),
-        "no other folder takes a place": all(no("runs only with its own files", "folders", k) for k in ("app", "usr"))
-                                         and who("folders", "empty") == empty,
+        "no other folder takes a place": all(no("runs only with its own files", "folders", k) for k in ("app", "usr", "empty")),
         "no variable moves the image's folder": all(no(other_copy, "moved", k) for k in ("installations", "system")),
         "the image's takes nothing of the account's": (
             who("image", "app") == plain
@@ -1754,6 +1751,7 @@ def judge_service_files(sf):
         "the image has the two services": sf.get("image_has") == [True, True],
         "both apps are installed": (sf.get("install") or [1])[0] == 0,
         "exported: the names it may own": sf.get("exported") == sorted(own),
+        "its desktop file takes the place of no app of the image's": sf.get("renamed_from") == ["X-Flatpak-RenamedFrom=org.rouge.Test.Before.desktop;"],
         "a call to one starts the app": started(names) == [names] and started(f"{names}.Under") == [f"{names}.Under"],
         "the image's service answers its name": ((calls.get(pac) or {}).get("exe") or "").endswith("/glib-pacrunner") and started(pac) == [],
         "an app with a service's name for its id is not started for it": started(obex) == [],
@@ -1790,7 +1788,8 @@ def judge_folders(fo, h):
         "plain": subvols(out("plain_state")) and ".cache.old" not in out("plain_state") and "has=fg-data" in lines("plain_run"),
         "persist": "record=hidden" in lines("persist") and {"record=hidden", "persisted=seen"} <= set(lines("persist_dot"))
                    and f"{h}/apps/org.rouge.Test/data/.fg-persist/f" in lines("persist_at")
-                   and "record=seen" not in out("persist") + out("persist_dot"),
+                   and "record=seen" not in out("persist") + out("persist_dot")
+                   and lines("persist_cache") == [f"{h}/apps/org.rouge.Test/data/.ld.so/fg-mine"],
         "renamed": new_run == ["d", "c", "d", f"data={h}/apps/org.rouge.Test.New/data"]
                    and "cache 256" in ren.get("folders", ""),
         "cleaning": kept | tmp_there <= set(lines("after_clean")) and kept | tmp_gone <= set(lines("after_clean_old"))
@@ -2115,15 +2114,16 @@ def part_fp():
     ke = r.get("kept", {})
     f14 = judge_kept(ke)
     record("F17", "An id kept for the image's own apps is started and installed from the image's own installation only",
-           "an app (from its source, or from a file), a platform and an extension under com.rougeos cannot be installed "
+           "an app (from its source, from a file, or from a file that names its source), a platform and an extension "
+           "under com.rougeos cannot be installed "
            "in an account, and leave nothing there. Three that came in under another list do not start: by the command, by Flatpak's library, by the "
            "Flatpak portal (asked by a copy that was running), or with a grant file; none is updated; and an app of "
            "another name starts as before. An app that a source names as the new name of one of them is not installed "
-           "in its place, and one that was gets none of its data. With a stand-in for the image's installation at its path, the image's app "
+           "in its place nor downloaded, and one that was gets none of its data. With a stand-in for the image's installation at its path, the image's app "
            "starts while an account's copy beside it is refused as another copy of it, and one of a branch that the image "
            "does not have is named with its branch; it takes its platform and the "
            "extensions of both from there and none of the account's, by markers in the files of each; another folder "
-           "for /app or /usr is refused, and no variable makes the account's folder the image's; its sub-sandbox "
+           "for /app or /usr, or an empty /app, is refused, and no variable makes the account's folder the image's; its sub-sandbox "
            "starts. With a list that is missing, empty, a link, its group's to write, or wrong in one of three ways, "
            "the image's app starts and no other starts or is installed",
            all(v is True for v in f14.values()), ", ".join(f"{k}: {v}" for k, v in f14.items()) + "\n" + json.dumps(ke, indent=1)[:9000])
@@ -2135,7 +2135,8 @@ def part_fp():
            "of five service files, the three for the app's id, a name under it and a player's name that the ceiling lets "
            "it own are exported, and a call to the first two starts the app; the image's own service answers its name as "
            "before, and no app is started for it, whether an app declares that name or has it for its id. A name that a "
-           "grant file gives is exported when the app is installed again",
+           "grant file gives is exported when the app is installed again. Its desktop file, which says that it was renamed "
+           "from an app of the image's and from another, is exported with the other alone",
            all(v is True for v in f15.values()), ", ".join(f"{k}: {v}" for k, v in f15.items()) + "\n" + json.dumps(sf, indent=1)[:9000])
 
     # F12: each app's folders (patch 0005).
@@ -2147,7 +2148,8 @@ def part_fp():
            "what the first left, cache included, and neither app sees the other's folder. A snapshot of apps holds the "
            "record, the data, the configuration and the state, and none of the files in cache and tmp; a start with the "
            "snapshot in place of apps repairs its placeholders. Plain folders become subvolumes at the next start. "
-           "--persist keeps its folders in data, and --persist=. does not show the record. An app its maker renamed "
+           "--persist keeps its folders in data, --persist=. does not show the record, and --persist=.ld.so does not reach "
+           "Flatpak's cache of the app's libraries. An app its maker renamed "
            "finds its data and cache under the new name, and the old path leads there. tmp keeps young files at the "
            "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
            "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",

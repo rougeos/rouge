@@ -2140,6 +2140,8 @@ def t_session():
              "exist): `rouge-session start` fails, "
              "the compositor ran once, 5 s later its unit is inactive (or failed) with no restart, the leader exited "
              "non-zero, no display session is left, the screen is on virtual terminal 1, and sign-out exits 0")
+    crit += (". Of the names that programs of the image own on the session's bus, none is one that an app would own by "
+             "having it for its id (os/tests/bus-names-guest.py asks Flatpak; an id of nobody's is owned by its app)")
     user = "s1"
     pw = f"s1-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
@@ -2368,6 +2370,19 @@ def t_session():
             f"ls /usr/share/xdg-desktop-portal/*.conf 2>&1; echo '-- runtime folder'; ls /run/user/{uid}", timeout=60)
         record("G4", "What else a user's graphical session has today (bus, PipeWire, portals)",
                "Recorded, not judged: the list of what spec 34 says the image still lacks", "recorded", have)
+
+        # A name that a program of the image owns here is no app's to own by
+        # having it for its id (os/docs/flatpak-ceiling.md; T527).
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bus-names-guest.py"), "/run/g3/bus-names-guest.py")
+        rc, said = v.run(f"chmod 644 /run/g3/bus-names-guest.py; {U} python3 -I /run/g3/bus-names-guest.py", timeout=120)
+        try:
+            bus = json.loads(said.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            bus = {}
+        checks["no app can have a name that a program of the image owns on the bus"] = (
+            rc == 0 and bus.get("free") == [] and bus.get("control") is True and "org.freedesktop.systemd1" in bus.get("owned", {}))
+        ev.append(f"--- names on the bus that an app would own by its id (add each to 0003's ceiling_reserved_names): "
+                  f"{bus.get('free', said[-1500:])}\nowned: {json.dumps(bus.get('owned'))}")
 
         # G5 (a, b): the compositor killed is restarted by its unit in the same
         # logind session, the leader keeps the session, graphical-session.target

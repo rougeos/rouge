@@ -240,6 +240,12 @@ service_app() {
   done
   printf '[Application]\nname=%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=serve\n\n%b' \
     "$id" "$arch" "$arch" "$policy" > "$d/metadata"
+  # Its desktop file says it was renamed: from an app of the image's, and from another.
+  if [ "$id" = org.rouge.Test.Names ]; then
+    mkdir -p "$d/export/share/applications"
+    printf '[Desktop Entry]\nType=Application\nName=Names\nExec=serve\nX-Flatpak-RenamedFrom=%s\nX-Flatpak-RenamedFrom[de]=%s\n' \
+      "com.rougeos.Files.desktop;org.rouge.Test.Before.desktop;" "com.rougeos.Files.desktop;" > "$d/export/share/applications/$id.desktop"
+  fi
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
   rm -rf "$d"
 }
