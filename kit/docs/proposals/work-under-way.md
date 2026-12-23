@@ -1,8 +1,8 @@
 # Work under way: a window that stays, a question before the app quits, and one before the session ends (T858)
 
 **Status: agreed on 2026-12-23** by the coordinators of the apps (Files: T799, T856, D524), of the OS
-(T859, spec 34 section 5) and of Kit; their answers are under each one's points below. Step 1 is
-written. It holds only the interface, what each side does, and the steps.
+(T859, spec 34 section 5) and of Kit; their answers are under each one's points below. Steps 1
+and 2 are written. It holds only the interface, what each side does, and the steps.
 
 How claims are marked: **(R)** read in our code or the renderer's at our pin; **(S)** read in the
 login service's source, systemd 261, not tried; **(A)** assumed.
@@ -77,6 +77,7 @@ setUnfinishedWork(undefined);
     takes its browser's `<Window>` away and renders its transfer window's, in one commit.
   - If the answer renders none, the window closes then. An app that does not answer within 500 ms
     loses the window as today.
+  - The new `<Window>` has a `key` of its own, or React keeps the closed one.
   - Its size stays the browser's. A window of its own size comes with two windows at once (T820).
 
 ### How a disabled control looks

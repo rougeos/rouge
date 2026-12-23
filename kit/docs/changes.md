@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A question before a quit cuts work short: `setUnfinishedWork({ summary, onQuitRequest })`
+  and `quit()`** (T858; [app-structure.md](app-structure.md), "Work under way").
+  - While it is set, Quit calls `onQuitRequest` and the app goes on. So does the close of the window of
+    an app that ends with it.
+  - In an app that runs without a window, the last window's close leaves it on screen until the app has
+    answered, so another `<Window>` can take its place with nothing blank between.
+  - `summary` can be read by any program on the computer: no names in it.
+- **Act, if a menu of yours has them. `role("quit")` and `role("close")` now work** (T858;
+  [commands.md](commands.md), "Roles"). They were drawn disabled unless the app handled them. An app
+  with its own handler sees no change. One that should have no Quit takes the role out of its menus.
+
 - **New. A window that may not be closed or minimized: `<Window isClosable={false}
   isMinimizable={false}>`** (T858; [app-structure.md](app-structure.md), "A window that stays"). For the
   one window that shows work under way.

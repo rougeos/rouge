@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A window that stays, on macOS (T858; the Linux checks are lifetime.py's `stays`).
+"""A window that stays and a quit that asks, on macOS (T858; the Linux checks are lifetime.py's
+`stays` and `work`).
 
 The app of test/app/lifetime.tsx, which here ends with its window, started with `isClosable` and
 `isMinimizable` false, in a real window with its title bar hidden (its three buttons lie over the
@@ -10,6 +11,8 @@ apps/tasks/test/macpointer.swift):
   press and the zoom button does; once the app says the window may go, all three do.
 - `os.mac.window-stays.press`: a press on each of the two leaves the window on screen and the app
   told nothing; once it may go, a press on close ends the app, with 0 and `closing` `closed`.
+- `os.mac.quit-asks`: a Quit as the Dock's reaches the app with work under way, which goes on, its
+  window on screen; once its work is over the next one ends it, with 0 and `closing` `quit`.
 
 macOS only, with a display and a session that takes posted input (the workflow's macOS runner).
 
@@ -41,6 +44,38 @@ def wait_for(f, timeout, step=0.02):
             return v
         time.sleep(step)
     return None
+
+
+def quit_asks(work, pointer):
+    inspect, sock = (inspect_path(os.path.relpath(os.path.join(work, n), KIT)) for n in ("qi.sock", "qa.sock"))
+    err_path, out_path = os.path.join(work, "quit.err"), os.path.join(work, "quit.jsonl")
+    env = dict(os.environ, KIT_INSPECT=inspect, LIFETIME_SOCK=sock, LIFETIME_OUT=out_path)
+    app = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300"], cwd=KIT, env=env,
+                           stdout=subprocess.DEVNULL, stderr=open(err_path, "w"))
+    noted = lambda what: sum(f'"{what}"' in l for l in open(out_path)) if os.path.exists(out_path) else 0
+    sent = lambda: subprocess.run([pointer, "quit", str(app.pid)], capture_output=True, text=True, timeout=30).stdout.strip()
+    try:
+        ready = lambda: '"first-frame"' in open(err_path, errors="replace").read() and os.path.exists(os.path.join(KIT, sock))
+        wait_for(lambda: ready() or app.poll() is not None, 30, 0.05)
+        line_call(sock, {"cmd": "work"}, 10)
+        seen = {"sent": sent()}
+        wait_for(lambda: noted("quit-request") or app.poll() is not None, 5)
+        time.sleep(STAYS_S)
+        on_screen = subprocess.run([pointer, "win", str(app.pid)], capture_output=True, timeout=30).returncode == 0
+        seen.update(asked=noted("quit-request"), alive=app.poll() is None, on_screen=on_screen, closing=noted("closing"))
+        ok = seen == {"sent": "true", "asked": 1, "alive": True, "on_screen": True, "closing": 0}
+        if app.poll() is None:
+            line_call(sock, {"cmd": "done"}, 10)
+            seen["then_sent"] = sent()
+            try:
+                seen["status"] = app.wait(5)
+            except subprocess.TimeoutExpired:
+                seen["status"] = None
+            ok = ok and seen["status"] == 0 and noted("closing") == 1 and '"quit"' in open(out_path).read()
+        check("os.mac.quit-asks", ok, seen if ok else {**seen, "log": open(err_path, errors="replace").read()[-1000:]})
+    finally:
+        app.kill()
+        app.wait(5)
 
 
 def judge(work, pointer):
@@ -130,6 +165,7 @@ def main():
             check("os.mac.window-stays.helper", False, {"swiftc": built.returncode, "error": built.stderr[-1500:]})
             return 1
         judge(work, pointer)
+        quit_asks(work, pointer)
     return 1 if failures else 2 if unjudged else 0
 
 

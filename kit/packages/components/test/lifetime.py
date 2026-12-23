@@ -40,6 +40,18 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   close is as any other. An app that does not answer has no say (`.stuck`): the first close it
   refuses finds it so, and the next one closes the window. Nor has one whose thread has ended
   (`.gone`). The close is seen to reach the window by the backend's trace.
+- **work** (T858): the app has work under way (`setUnfinishedWork`).
+  - `quit`: its Quit asks it (`onQuitRequest`, once a Quit) and it goes on, then its own `quit()`
+    ends it, with `closing` `quit` and 0; with no work left, Quit ends it at once. `quit.windowless`:
+    the same with no window open.
+  - `close.plain`: the close of the one window of an app that ends with it asks too, and the window
+    stays; `close.command`: its Close Window command closes as the person does.
+  - `ended`: SIGTERM does not ask: `closing` `ended`, 0.
+  - `stuck`: an app that has not reached the question after 2 s ends at the next close.
+  - `handover`: a kept app answers its window's close with another `<Window>`: the window on sway is
+    the same one throughout, with the new content. `handover.none`: it answers with none, and the
+    window goes. `handover.ignored`: it does not answer, and the window goes within a second, the app
+    told once.
 - **windowless**: started with `--windowless`, it has no window until it renders one.
 - **refused**: `--windowless` for an app that does not declare it, and the interface thread for
   one that does: the start ends with status 1 and one line saying why.
@@ -738,6 +750,121 @@ def stays_on_sway(work):
         s.stop()
 
 
+def sway_ids(pid):
+    """Sway's numbers for the windows of the process: a window made again has another."""
+    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
+    out, stack = [], [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("pid") == pid and n.get("type") in ("con", "floating_con"):
+            out.append(n["id"])
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return out
+
+
+def count(s, event):
+    return sum(e.get("event") == event for e in s.events())
+
+
+def working(work, name, kit, env=None):
+    s = Started(work, "sway-work-" + name, kit, env={"KIT_TRACE_WINDOW": "1", **(env or {})})
+    s.cmd("work")
+    return s
+
+
+def work_on_sway(work):
+    for name, kit, has_window in (("quit", PLAIN, True), ("quit.windowless", KEPT, False)):
+        s = Started(work, "sway-work-" + name.replace(".", "-"), kit)
+        try:
+            if not has_window:
+                sway_close(s.pid)
+                wait_for(lambda: window_rect(s.pid) is None, 5, 0.02)
+            s.cmd("work")
+            asked = []
+            for n in (1, 2):
+                s.cmd("askquit")
+                wait_for(lambda: count(s, "quit-request") >= n, 5, 0.02)
+                time.sleep(0.3)
+                asked.append([count(s, "quit-request"), s.alive(), (window_rect(s.pid) is not None) == has_window])
+            told = s.closings()
+            s.cmd("quit")
+            code = s.ended()
+            check(f"lifetime.sway.work.{name}", asked == [[1, True, True], [2, True, True]] and told == [] and code == 0 and s.closings() == ["quit"],
+                  {"asked": asked, "closing_before": told, "status": code, "closing": s.closings()})
+        finally:
+            s.stop()
+    s = working(work, "over", PLAIN)
+    try:
+        s.cmd("done")
+        s.cmd("askquit")
+        code = s.ended()
+        check("lifetime.sway.work.quit.over", code == 0 and s.closings() == ["quit"] and count(s, "quit-request") == 0,
+              {"status": code, "closing": s.closings(), "asked": count(s, "quit-request")})
+    finally:
+        s.stop()
+    s = working(work, "close", PLAIN)
+    try:
+        sway_close(s.pid)
+        wait_for(lambda: count(s, "quit-request") >= 1, 5, 0.02)
+        time.sleep(0.3)
+        seen = {"asked": count(s, "quit-request"), "stayed": s.alive() and window_rect(s.pid) is not None, "closing_before": s.closings()}
+        s.cmd("done")
+        s.cmd("closewindow")
+        code = s.ended()
+        seen.update(status=code, closing=s.closings())
+        check("lifetime.sway.work.close.plain", seen["asked"] == 1 and seen["stayed"] and seen["closing_before"] == [], seen)
+        check("lifetime.sway.work.close.command", code == 0 and s.closings() == ["closed"], seen)
+    finally:
+        s.stop()
+    s = working(work, "ended", PLAIN)
+    try:
+        os.kill(s.pid, signal.SIGTERM)
+        code = s.ended()
+        check("lifetime.sway.work.ended", code == 0 and s.closings() == ["ended"] and count(s, "quit-request") == 0,
+              {"status": code, "closing": s.closings(), "asked": count(s, "quit-request")})
+    finally:
+        s.stop()
+    s = working(work, "stuck", PLAIN, {"LIFETIME_BLOCK_MS": str(STUCK_MS)})
+    try:
+        s.cmd("block")
+        blocked = time.monotonic()
+        sway_close(s.pid)
+        time.sleep(1.0)
+        sway_close(s.pid)
+        time.sleep(1.5)
+        stayed = s.alive() and window_rect(s.pid) is not None
+        sway_close(s.pid)
+        code = s.ended(2)
+        after = round(time.monotonic() - blocked, 1)
+        check("lifetime.sway.work.stuck", stayed and code == 0 and after * 1000 < STUCK_MS, {"stayed": stayed, "status": code, "after_s": after})
+    finally:
+        s.stop()
+    for name, how in (("handover", "1"), ("handover.none", ""), ("handover.ignored", "ignore")):
+        s = working(work, name.replace(".", "-"), KEPT, {"LIFETIME_HANDOFF": how})
+        try:
+            before = sway_ids(s.pid)
+            sway_close(s.pid)
+            t, ids = time.monotonic(), []
+            while time.monotonic() - t < KEPT_WAIT_S:
+                now = sway_ids(s.pid)
+                if not ids or ids[-1] != now:
+                    ids.append(now)
+            seen = {"before": before, "after": ids, "told": count(s, "window-closed"), "closing": s.closings(), "alive": s.alive()}
+            ok = len(before) == 1 and seen["told"] == 1 and seen["closing"] == [] and seen["alive"]
+            if how == "1":
+                seen["content"] = {n: find(s.a.tree(), n) is not None for n in ("transfer", "page")}
+                ok = ok and ids == [before] and seen["content"] == {"transfer": True, "page": False}
+                # The work is over and the app takes its window away.
+                s.cmd("done")
+                seen["then_gone"] = bool(wait_for(lambda: window_rect(s.pid) is None, 5, 0.02))
+                ok = ok and seen["then_gone"] and s.alive()
+            else:
+                ok = ok and ids[-1] == []
+            check(f"lifetime.sway.work.{name}", ok, seen)
+        finally:
+            s.stop()
+
+
 def settled_kb(s):
     """The kept process's private memory with no window, after two forced collections (the app's
     `memory` command) and the allocator's release (RELEASE_WAIT_S), once steady; with the
@@ -1060,6 +1187,7 @@ def main():
         ends_on_sway(work)
         gone_on_sway(work)
         stays_on_sway(work)
+        work_on_sway(work)
         windowless_on_sway(work)
         declared_on_sway(work)
         early_close(work, "sway", {}, lambda e: sway_windows(e.pid), lambda e, w: sway_close(e.pid))

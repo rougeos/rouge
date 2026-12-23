@@ -326,7 +326,7 @@ Which exits give the event:
 | The process ends because | The event |
 | --- | --- |
 | the person closed the last window | `"closed"` |
-| the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"` |
+| the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"`; with work under way, only its own call ends it (below) |
 | SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`. The first signal of the three once the closing has begun is that closing, already under way (under the app's unit the manager's stop follows the release of its name, T579); one after it ends the process at once. |
 | SIGHUP to an app started with it ignored (`nohup`) | `"ended"` all the same: the runtime (Node) sets an inherited ignored signal back to its default as it starts, before the framework's code runs, so a hang-up ends the app as it did before, now with the event |
 | a crash, SIGKILL, a power cut | none |
@@ -390,6 +390,44 @@ process of its own to end. The check that holds the event is `closing` in the be
 after each of the three signals, a handler that never settles and one that never returns are
 ended at the bound, and a third signal ends the process at once (the second is the closing under
 way); `launches` holds the same under the app's unit's stop.
+
+## Work under way
+
+An app says that it is doing something a quit would cut short, and the person is asked before the
+quit does (T858; [proposals/work-under-way.md](proposals/work-under-way.md)). One value for the whole
+app, set from what holds the work (a queue), not from a window:
+
+```ts
+setUnfinishedWork({ summary: t.string`Copying 214 photos`, onQuitRequest: () => showQuitQuestion() });
+// The person chose to finish first: when the queue is empty, quit().
+// The person chose to stop: stop safely, then quit().
+setUnfinishedWork(undefined); // all done, and nobody asked to quit
+```
+
+- **A quit does not end the app; it calls `onQuitRequest`.** Nothing has been taken down, and no
+  answer is waited for. The app shows its question, or finishes, and calls `quit()` when it is ready.
+  A second Quit calls it again: show the question that is open. With nothing set, a quit ends the app
+  at once, as always.
+- **What asks:** the Quit command (`role("quit")`), a Mac's Quit, its Dock and its log out, and the
+  close of the one window of an app that ends with its window, which then stays. On a Mac, a log out
+  that is held stops, and the Mac says so.
+- **What does not ask:** `quit()` itself, and SIGTERM (the session's end, an update). There the app
+  has `onClosing("ended")` and its 200 ms, and shows nothing.
+- **An app that is stuck does not hold the person.** If it has not reached the question 2 s after a
+  Quit, the next Quit ends it.
+- **`summary` can be read by any program** of any account on the computer. It says what and how many,
+  never the name of a file, a folder, a disk or a person.
+- **The last window's close, in an app that runs without a window,** is no quit: `onClose` is called.
+  The window stays on screen until the app has answered, at most half a second, so an app that must
+  keep the work visible renders another `<Window>` in the commit that takes the closed one away:
+
+  ```tsx
+  if (queue.isUnderWay && !isBrowserOpen) return <Window key="transfers" isClosable={false} onClose={onClose}>…</Window>;
+  return isBrowserOpen ? <Window key="browser" onClose={closeBrowser}>…</Window> : null;
+  ```
+
+  The window is the same one, with the new content, at the size it had: something is on screen the
+  whole time. The `key` matters: without it React keeps the closed `<Window>`.
 
 ## The window's first size and its title bar
 
@@ -477,7 +515,8 @@ What changes for an app that declares it:
 - **The person's close leaves the process.** The window goes, its content is taken down, and the
   `<Window>`'s `onClose` is called. The app removes the `<Window>` there, and forgets the window if
   it keeps windows: a close the person asks for retires it (D501). Until the `<Window>` is removed
-  and rendered again, it draws nothing.
+  and rendered again, it draws nothing. With work under way the window waits for the app's answer
+  first ("Work under way").
 - **A close before the app has drawn.** The window a start opens may be closed before the app has
   rendered its `<Window>` (a slow first render, a database read first). The close is held until
   the app's first render, and the first `<Window>` the app then mounts is that window: its

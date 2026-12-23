@@ -135,6 +135,17 @@ pub fn expect_answer() -> u64 {
     n
 }
 
+/// The count of what the app has been sent to answer.
+pub fn sent_so_far() -> u64 {
+    SENT.load(Ordering::Acquire)
+}
+
+/// The app has handled everything up to `count`. On the interface thread it handles each event as it
+/// is sent.
+pub fn has_reached(count: u64) -> bool {
+    crate::rows::js_here() || ANSWERED.load(Ordering::Acquire) >= count
+}
+
 /// The app answered the ping numbered `seq`: it has handled every event sent before it.
 pub fn pong(seq: u64) {
     ANSWERED.fetch_max(seq, Ordering::AcqRel);

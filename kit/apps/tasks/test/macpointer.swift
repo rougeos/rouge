@@ -20,6 +20,8 @@
 //   macpointer front                the pid of the frontmost application
 //   macpointer activate PID         makes the process the active application, all its windows
 //                                   in front; prints whether the system took it
+//   macpointer quit PID             asks the process to quit, as its Dock item does; prints whether
+//                                   the request was sent (window_controls_mac.py)
 //   macpointer key CODE             a key by its virtual key code (no modifiers: a modifier posted
 //                                   to the HID state can stay down for the whole session)
 //   macpointer cmdkey CODE          the key with Command held, as a flag of the key's own events,
@@ -109,6 +111,8 @@ case "click":
         mouse(.leftMouseUp, p, clicks: Int64(i))
         usleep(60_000)
     }
+case "quit":
+    print(NSRunningApplication(processIdentifier: Int32(a[1])!)?.terminate() ?? false)
 case "rclick":
     let p = CGPoint(x: num(1), y: num(2))
     mouse(.mouseMoved, p)
@@ -182,6 +186,6 @@ case "cmdkey":
     usleep(30_000)
     print(before, held())
 default:
-    print("usage: macpointer win PID | watch PID MS | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | activate PID | key CODE | cmdkey CODE")
+    print("usage: macpointer win PID | watch PID MS | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | activate PID | quit PID | key CODE | cmdkey CODE")
     exit(2)
 }

@@ -56,6 +56,7 @@ mod scene;
 mod shape;
 mod shell;
 mod template;
+mod unfinished;
 mod view;
 mod window;
 
@@ -321,6 +322,7 @@ fn run_loop(w: WindowSpec) {
     // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.
     let app = app
         .on_close_request(closing::close_requested)
+        .on_quit_request(unfinished::quit_requested)
         .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
@@ -614,6 +616,10 @@ impl Backend for RuneBackend {
                     return Err("only an app that declares kit.runsWithoutWindow opens and closes its window".into());
                 }
                 let h = HANDLE.get().ok_or("not running")?;
+                // The window a close was held for goes on, with what the app has put in it.
+                if closing::answers_held_close(open) && open {
+                    return Ok(json!(true));
+                }
                 // Behind the batches sent before it, on the drawing thread: the window's first
                 // frame draws them. The renderer applies the request after this handler.
                 let app = h.app.clone();
@@ -631,6 +637,28 @@ impl Backend for RuneBackend {
                         first_content::applied(!host.tree.nodes.is_empty(), None);
                     } else {
                         app.close()
+                    }
+                    false
+                });
+                json!(true)
+            }
+            Request::Unfinished { summary } => {
+                unfinished::set(summary);
+                json!(true)
+            }
+            Request::Quit { asks } => {
+                let h = HANDLE.get().ok_or("not running")?;
+                if asks { h.app.request_quit() } else { h.quit() }
+                json!(true)
+            }
+            Request::CloseWindow => {
+                let h = HANDLE.get().ok_or("not running")?;
+                let app = h.app.clone();
+                h.app.update_if(move |host, tx| {
+                    if closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed)
+                        && matches!(closing::close_requested(host, tx), rune::CloseResponse::Close)
+                    {
+                        app.close();
                     }
                     false
                 });

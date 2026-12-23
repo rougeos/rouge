@@ -27,7 +27,11 @@ export interface WindowProps {
   /** The person closed the window (its close button, the window menu, a shortcut). Its content
    *  has been taken down; the app removes the `<Window>` here, and forgets the window if it keeps
    *  windows (D501: a close the person asks for retires it). Until it is removed and rendered
-   *  again, it draws nothing. */
+   *  again, it draws nothing.
+   *
+   *  While the app has work under way (`setUnfinishedWork`), the window stays on screen until the
+   *  app has answered, at most half a second: a commit that takes this `<Window>` away and renders
+   *  another, with a key of its own, has the new content in the same window. */
   readonly onClose: () => void;
   /** Whether the app shows the window; default true. False hides it, and its content is not
    *  mounted meanwhile (the children render only while it is shown); at a visible start it keeps
@@ -65,8 +69,7 @@ export const Window: FC<WindowProps> = props => {
     const claim = claimWindow(() => {
       isClosedRef.current = true;
       setOpen(false);
-      closeRef.current();
-    }, isShownRef.current, isLoadingRef.current, isClosedRef.current);
+    }, () => closeRef.current(), isShownRef.current, isLoadingRef.current, isClosedRef.current);
     claimRef.current = claim;
     if (!claim) setOpen(false);
     return () => {

@@ -460,8 +460,19 @@ pub enum Event {
     /// The person closed the window of an app that runs without one (`kit.runsWithoutWindow`;
     /// docs/app-structure.md, "An app that runs without a window"): the window is gone and the
     /// process goes on. Never sent to any other app, whose window's close ends its process.
+    ///
+    /// While the app has work under way the window is still there (`hold: "asked"`): it stays until
+    /// the app has answered with [`Request::Window`], or a bound has passed (`hold: "over"`: it is
+    /// gone after all).
     #[serde(rename = "windowclosed")]
-    WindowClosed,
+    WindowClosed {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hold: Option<Hold>,
+    },
+    /// The person asked the app to quit, and it has work under way ([`Request::Unfinished`]): it
+    /// goes on, and quits when it says so itself ([`Request::Quit`]).
+    #[serde(rename = "quitrequest")]
+    QuitRequest,
     /// A launch reached the app (docs/app-structure.md, "Launches"): its own start, or a later
     /// one handed to it on the session bus, accepted by [`crate::launch`]'s rules:
     /// `{"t":"launch","kind":"open","paths":[…]}`.
@@ -581,6 +592,15 @@ pub enum Request {
     /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
     /// [`Event::ActivationToken`] with the same number.
     ActivationToken { req: u64 },
+    /// What the app is doing that a quit would cut short, in one line, or nothing any more
+    /// (`setUnfinishedWork`): `{"op":"unfinished","summary":"Copying 214 photos"}`.
+    Unfinished { summary: Option<String> },
+    /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
+    /// way is asked first ([`Event::QuitRequest`]).
+    Quit { asks: bool },
+    /// The app's Close Window command: the window closes as if the person had pressed its close
+    /// control, or stays if that would do nothing: `{"op":"closeWindow"}`.
+    CloseWindow,
 }
 
 impl Request {
@@ -602,6 +622,9 @@ impl Request {
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
             },
+            "unfinished" => Request::Unfinished { summary: v.get("summary").and_then(Value::as_str).map(str::to_string) },
+            "quit" => Request::Quit { asks: v.get("asks").and_then(Value::as_bool).unwrap_or(false) },
+            "closeWindow" => Request::CloseWindow,
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
                 Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }
@@ -609,6 +632,16 @@ impl Request {
             o => return Err(format!("unknown request {o}")),
         })
     }
+}
+
+/// Where the held close of a window is ([`Event::WindowClosed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Hold {
+    /// The window stays on screen, for the app to answer.
+    Asked,
+    /// The app did not answer in time: the window is gone.
+    Over,
 }
 
 /// Why the app's process is about to end ([`Event::Closing`]), the same on every platform.

@@ -30,6 +30,8 @@ export { log, runtimeName, heapBytes, shellFeed, isWindowlessStart } from "./pla
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { useDisplayScale } from "./displayScale.ts";
 export { onClosing } from "./closing.ts";
+export { quit, setUnfinishedWork, WindowActionsContext } from "./unfinishedWork.ts";
+export type { UnfinishedWork, WindowActions } from "./unfinishedWork.ts";
 export type { ClosingReason, ClosingHandler } from "./closing.ts";
 export { launchEnvironment, onLaunch } from "./launch.ts";
 export type { Launch, LaunchHandler } from "./launch.ts";

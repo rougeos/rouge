@@ -142,7 +142,10 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Error { message: "m".into() }), json!({"t": "error", "message": "m"}));
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
-    assert_eq!(v(Event::WindowClosed), json!({"t": "windowclosed"}));
+    assert_eq!(v(Event::WindowClosed { hold: None }), json!({"t": "windowclosed"}));
+    assert_eq!(v(Event::WindowClosed { hold: Some(kit_core::protocol::Hold::Asked) }), json!({"t": "windowclosed", "hold": "asked"}));
+    assert_eq!(v(Event::WindowClosed { hold: Some(kit_core::protocol::Hold::Over) }), json!({"t": "windowclosed", "hold": "over"}));
+    assert_eq!(v(Event::QuitRequest), json!({"t": "quitrequest"}));
     assert_eq!(v(Event::Launch(kit_core::launch::Launch::Activate)), json!({"t": "launch", "kind": "activate"}));
     assert_eq!(v(Event::ActivationToken { req: 3, token: Some("t".into()) }), json!({"t": "activationtoken", "req": 3, "token": "t"}));
     assert_eq!(v(Event::ActivationToken { req: 4, token: None }), json!({"t": "activationtoken", "req": 4}));
@@ -162,6 +165,11 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"language","tag":""}"#).unwrap(), Request::Language { tag: None });
     assert_eq!(Request::decode(r#"{"op":"window","open":true}"#).unwrap(), Request::Window { open: true });
     assert_eq!(Request::decode(r#"{"op":"window","open":false}"#).unwrap(), Request::Window { open: false });
+    assert_eq!(Request::decode(r#"{"op":"unfinished","summary":"Copying"}"#).unwrap(), Request::Unfinished { summary: Some("Copying".into()) });
+    assert_eq!(Request::decode(r#"{"op":"unfinished","summary":null}"#).unwrap(), Request::Unfinished { summary: None });
+    assert_eq!(Request::decode(r#"{"op":"quit"}"#).unwrap(), Request::Quit { asks: false });
+    assert_eq!(Request::decode(r#"{"op":"quit","asks":true}"#).unwrap(), Request::Quit { asks: true });
+    assert_eq!(Request::decode(r#"{"op":"closeWindow"}"#).unwrap(), Request::CloseWindow);
     assert!(Request::decode(r#"{"op":"window"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"activationToken","req":3}"#).unwrap(), Request::ActivationToken { req: 3 });
     assert!(Request::decode(r#"{"op":"activationToken"}"#).is_err());
