@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:59Z
+updated: 2026-12-23T11:05Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T737
@@ -40,3 +40,5 @@ Lean: 1
 
 - 2026-12-23T10:59Z started
 - 2026-12-23T10:59Z asked: You restart with Report.pdf selected in Files. While Files was closed, another file took its place. Should the replacement be highlighted? I recommend restoring the selection only when Files can recognize the same item at that location. That avoids making a new item the target of your next action. Some editors replace a document when saving, so an ordinary save could also clear the selection. Checking identity may add work for large selections. The current behavior follows the name. In T737 even a folder called Report.pdf inherited the highlight. Nothing opened or changed automatically. (1: Highlight only the same item at that location. Clear the highlight if unsure.; 2: Keep the highlight if the name and kind still match, even after replacement.; 3: Restore by name alone, as today.)
+- 2026-12-23T11:05Z T740 measured the cost of checking the parent and selected items on a warm Linux filesystem. Restoring one selection took 0.48 ms extra. For 100 it took 1.32 ms and for 12,000 it took 126.80 ms. Checking only name and kind took 1.08 ms for 12,000.
+  - An ordinary save by replacement and a different file both changed identity. An edit in place kept it. The measurements exclude SQLite, the first listing and rendering. No change to the current selection rule.
