@@ -221,7 +221,9 @@ machine with stage (ii).
 - **Hello.** The painter binds and sends `hello(set)`, where `set` names its piece set (the painter
   app's version and content hash). The compositor keys every piece it keeps by set. When a new set
   arrives, it asks for the pieces now on screen. It switches to them all at once, when every one
-  has arrived, so that two sets are never mixed on screen; then it drops the old set.
+  is answered, so that two sets are never mixed on screen; then it drops the old set. A piece the
+  painter refuses, or has not painted in 5 seconds, counts as answered (T867): the fallback is drawn
+  for that one, the others come in, and a late picture is used when it comes.
 - **The compositor asks** with the event `paint(serial, kind, scale, appearance, args)`. `scale` is
   in 120ths. `appearance` is light or dark. `kind` is one of:
   - `bar` (the start, middle and end of the title bar, with active or inactive);
@@ -309,14 +311,19 @@ the slices it draws, so that no two elements of a frame share a buffer.
 
 Since T377 (2026-12-21), on GLES the corners are cut in a shader instead (`src/render.rs`,
 `Rounded`; README, "Shadows and rounded corners"): every window's surfaces, whatever the buffer,
-at the design's continuous corner. The mask path above is pixman's alone; there a buffer it cannot
-read keeps square corners, and the log says so once for the window.
+at the design's continuous corner.
+
+Since T563 (2026-12-23) pixman does the same, and the mask path above is gone. That path read the
+client's buffer itself, so it refused one shown through a viewport, which is how our own apps send
+theirs at every scale but 1: their windows were square there. At a fractional scale it resampled
+its corner pieces. Now what is redrawn in a corner is drawn into a small picture at the output's
+pixels, by pixman itself, multiplied by the curve's coverage and put in place (`draw_corners`). It
+is also what OpenGL ES does if its shader does not compile.
 
 After the two outside readings of T377:
 - In a corner only the surface that is seen is cut (a surface is not drawn there under an opaque
   one of the same window), and the dark layer is applied in the program there.
 - A change of the cut damages the old and new corner squares, not the output.
-- Pixman refuses a corner that a subsurface reaches.
 - `radius_drawn` is what the last frame drew.
 
 The check's timing, six framed windows at 800x600 drawn in full, 100 frames, on the 10-core build
@@ -360,7 +367,8 @@ the check's `server_frames` step proves it on both renderers).
   corner cut through the corner mask when they are copied for the window, and the content's bottom
   corners are cut as in (ii). Maximized: square, no shadow.
 - **The fallback** is paler on an inactive window (bar f0 against d8, discs c0 against 80), so
-  that the window with the keyboard shows with no painter.
+  that the window with the keyboard shows with no painter. On a window that says it is dark it is
+  dark (T812): bar 38, inactive 26; discs 90, inactive 48.
 - **Not yet**: the hover look (the protocol has it), the title's appearance (light only, as the
   rest).
 

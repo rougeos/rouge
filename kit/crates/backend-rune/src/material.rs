@@ -16,6 +16,15 @@
 //! which a thread of ours reads (`kit-material`): the compositor's answer can change while the
 //! window draws nothing (its blur turned off or on), and the view is then run again at once.
 //!
+//! Its background is the compositor's to paint, where it offers to (`rouge_material_v1`, version
+//! 2; T815): the marked element's resolved background is told with its rectangle and left
+//! unpainted, in the translucent form and in the opaque one, and the compositor paints it, tinted
+//! by the wallpaper's color. Nothing of that color comes back to us, and a picture an app makes of
+//! its own window does not have the background in it. The element paints its own, as it does
+//! everywhere else, when the compositor could not paint the same: a background that is not one
+//! plain color, that changes or arrives on a curve, or that lies between whole points; two marked
+//! elements with two backgrounds; and any frame in which it moves on a curve ([`fill_of`]).
+//!
 //! From the first frame. The frame being built that first has a marked element opens our objects
 //! ([`is_translucent`]), so the compositor's answer is known before that frame is painted: the
 //! first frame with the material shows the blur, never the opaque form first.
@@ -28,7 +37,8 @@
 //!
 //! Nothing of ours lies under the material. The background the backend paints behind every
 //! window's content (view.rs) would hide the blur: the tint would be mixed with it. While the
-//! window is translucent it is painted beside the material only ([`ground`]), where an app that
+//! window is translucent, or its material the compositor's to paint, it is painted beside the
+//! material only ([`ground`]), where an app that
 //! marks a part of its window may paint nothing. In a frame where the material moves on a curve it
 //! is left out whole: where the material will be drawn on its way is not known, and a frame of
 //! the background under it would flash.
@@ -36,8 +46,8 @@
 //! What is opaque. Such a window opens with alpha (window.rs), so that its material's tint is
 //! translucent over the blur; it still tells the compositor what is opaque, on its surface, with
 //! the same commit as the rectangles, so that the compositor need not draw what is behind it:
-//! - painted in the opaque form: the whole window, less its corners (the compositor's);
-//! - translucent: the window less the material's rectangles, once they and the window's size
+//! - painted by us in the opaque form: the whole window, less its corners (the compositor's);
+//! - translucent, or painted by the compositor: the window less the material's rectangles, once they and the window's size
 //!   are what they were at the frame before and our background is painted beside them; while
 //!   they change, nothing (the smaller when one must lag); and from the opaque form to the
 //!   translucent one, nothing first, a frame before the translucent form is painted, so that no
@@ -51,7 +61,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use kit_core::NodeId;
-use kit_core::style::Env;
+use kit_core::style::{Env, Style};
 use kit_core::tree::{Node, Tree};
 use rune::{Cx, El, Live};
 
@@ -136,45 +146,125 @@ pub(crate) fn is_translucent(h: &Host) -> bool {
     false
 }
 
+/// A marked element of the frame being built.
+struct Mark {
+    id: NodeId,
+    /// Where it is laid out, in window points.
+    to: [f32; 4],
+    /// It lands there at once: no curve of its own, nor one it follows.
+    lands: bool,
+    /// Its background as `0xRRGGBBAA`, when it is one plain color, whole from its first frame and
+    /// changing at once.
+    fill: Option<u32>,
+}
+
+impl Mark {
+    /// None: not laid out, or of no area.
+    fn of(h: &Host, cx: &Cx<Host>, env: &Env, id: NodeId, n: &Node) -> Option<Mark> {
+        let to = cx.window_layout(&n.key).filter(has_area)?;
+        let p = &n.props;
+        let (env, flow) = crate::view::way_down(h, id, *env);
+        let (st, _) = h.overrides().effective_style(&h.tree(), id, &env);
+        let plan = kit_core::motion::plan(p, &st, flow);
+        let is_whole = plan.change.is_none() && plan.enter.is_none() && plan.exit.is_none() && p.matched.is_none() && p.bind.is_none();
+        let fill = st.fill.as_ref().filter(|_| is_whole && is_plain(&st)).map(|f| f.resolve(env.dark)).filter(|c| c.a > 0);
+        Some(Mark { id, to, lands: plan.layout.is_none() && p.matched.is_none(), fill: fill.map(|c| u32::from_be_bytes([c.r, c.g, c.b, c.a])) })
+    }
+}
+
+/// The background the compositor is told to paint for the marked elements: theirs, when they have
+/// one and the same, and it is put exactly where they would paint it.
+fn fill_of(marks: &[Mark]) -> Option<u32> {
+    let first = marks.first()?.fill?;
+    // Past the bound the compositor is not told where all of them are.
+    (marks.len() <= RECTS_MAX && marks.iter().all(|m| m.fill == Some(first) && is_on_points(&m.to))).then_some(first)
+}
+
+/// Whether nothing of a style paints its background but one color, the same in every state the
+/// renderer draws on its own.
+fn is_plain(st: &Style) -> bool {
+    let states = [&st.hover, &st.press, &st.group_press, &st.adjacent_press];
+    st.grad.is_none() && st.opacity.is_none_or(|o| o >= 1.0) && states.into_iter().flatten().all(|s| s.fill.is_none() && s.grad.is_none() && s.opacity.is_none())
+}
+
+/// Whether a rectangle is told as it is laid out: on whole points.
+fn is_on_points(r: &[f32; 4]) -> bool {
+    r.iter().all(|v| (v - v.round()).abs() < 1.0 / 64.0)
+}
+
 /// Where the window's own background is painted in the frame being built.
 pub(crate) enum Ground {
-    /// Behind everything, as in any window: it is not translucent, or has no material.
+    /// Behind everything, as in any window: it has no material, or paints an opaque one itself.
     Whole,
     /// In these rectangles (x, y, width, height), beside the material; none in a frame where
     /// the material moves on a curve.
     Beside(Vec<[i32; 4]>),
 }
 
-/// The window's own background for the frame being built, and the material's rectangles told for
-/// that frame's own commit. Its place is read from the layout, which settles before the frame is
-/// painted (`Cx::window_layout`: the view runs again in the same commit when what it read moved).
-pub(crate) fn ground(h: &Host, cx: &Cx<Host>, env: &Env) -> Ground {
+/// The window's own background for the frame being built, and whether the compositor paints the
+/// material's; what it needs for either is told for that frame's own commit. The material's place
+/// is read from the layout, which settles before the frame is painted (`Cx::window_layout`: the
+/// view runs again in the same commit when what it read moved).
+pub(crate) fn ground(h: &Host, cx: &Cx<Host>, env: &Env) -> (Ground, bool) {
     GROUND.with(|g| g.set(true));
-    if !env.translucent {
-        return Ground::Whole;
+    let can_fill = takes_fill();
+    if !env.translucent && !can_fill {
+        return (Ground::Whole, false);
     }
-    let laid: Vec<(NodeId, [f32; 4])> = marked(&h.tree()).filter_map(|(id, n)| Some((*id, cx.window_layout(&n.key)?))).filter(|(_, r)| has_area(r)).collect();
-    if laid.is_empty() {
-        return Ground::Whole;
+    let marks: Vec<Mark> = marked(&h.tree()).filter_map(|(id, n)| Mark::of(h, cx, env, *id, n)).collect();
+    if marks.is_empty() {
+        tell(None, None);
+        return (Ground::Whole, false);
     }
     let is_known = PARTS.with(|m| {
         let mut m = m.borrow_mut();
-        laid.iter().fold(true, |is_known, (id, to)| {
-            let Some(part) = m.get_mut(id) else { return is_known };
-            part.laid = *to;
-            is_known && part.is_drawn_at(to)
+        marks.iter().fold(true, |is_known, mark| {
+            let Some(part) = m.get_mut(&mark.id) else { return is_known };
+            part.laid = mark.to;
+            part.lands = mark.lands;
+            is_known && part.is_drawn_at(&mark.to)
         })
     });
+    let fill = if can_fill && is_known { fill_of(&marks) } else { None };
+    if !env.translucent && fill.is_none() {
+        // The opaque form, painted by the elements.
+        tell(None, None);
+        return (Ground::Whole, false);
+    }
     if !is_known {
         // Told as drawn, after the frame (`frame_drawn`).
+        tell(None, None);
         GROUND.with(|g| g.set(false));
-        return Ground::Beside(Vec::new());
+        return (Ground::Beside(Vec::new()), false);
     }
+    let holes: Vec<[i32; 4]> = marks.iter().map(|m| grown(&m.to)).collect();
+    let beside = less(vec![[0, 0, env.width.ceil() as i32, env.height.ceil() as i32]], &holes);
+    // In too many parts: painted whole, as nothing is then declared opaque either, and the
+    // material over it by its elements.
+    let fill = fill.filter(|_| beside.is_some());
+    tell(Some(rounded(marks.iter().map(|m| m.to))), fill);
+    (beside.map_or(Ground::Whole, Ground::Beside), fill.is_some())
+}
+
+/// Whether the compositor paints a material's background when told it.
+fn takes_fill() -> bool {
     #[cfg(target_os = "linux")]
-    wl::tell_for_frame(rounded(laid.iter().map(|(_, r)| *r)));
-    let holes: Vec<[i32; 4]> = laid.iter().map(|(_, r)| grown(r)).collect();
-    // In too many parts: painted whole, as nothing is then declared opaque either.
-    less(vec![[0, 0, env.width.ceil() as i32, env.height.ceil() as i32]], &holes).map_or(Ground::Whole, Ground::Beside)
+    return wl::takes_fill();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+/// For the frame being built: the material's rectangles, when they are known, and the background
+/// the compositor paints there (None: the elements paint theirs).
+fn tell(rects: Option<Vec<[i32; 5]>>, fill: Option<u32>) {
+    #[cfg(target_os = "linux")]
+    if wl::tell_for_frame(rects, fill) {
+        // It may be all that changes, and the renderer draws no frame for what it does not paint:
+        // one is asked, whose commit carries it.
+        another_frame();
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (rects, fill);
 }
 
 fn has_area(r: &[f32; 4]) -> bool {
@@ -207,7 +297,7 @@ pub(crate) fn after_build(h: &Host) {
 }
 
 /// What the app changed may move the material in the frame about to be drawn (a batch applied,
-/// a new size): while it is translucent, the opaque region is cleared now, on the window's
+/// a new size): while what is behind it shows there, the opaque region is cleared now, on the window's
 /// thread before that frame is drawn, so that the clear goes with that frame's commit; it is
 /// declared again once two frames agree (`frame_drawn`).
 pub(crate) fn layout_may_change() {
@@ -368,6 +458,12 @@ struct Frame {
 /// still when it turns translucent: the opaque region goes first).
 #[cfg(target_os = "linux")]
 fn answered(_drawn: bool) {
+    another_frame();
+}
+
+/// One more frame, drawn even with nothing changed (present.rs).
+#[cfg(target_os = "linux")]
+fn another_frame() {
     let Some(h) = crate::HANDLE.get() else { return };
     h.update_if(move |_s: &mut Host, tx: &mut rune::Tx| {
         tx.after_presented(|_h: &mut Host, _o, _tx: &mut rune::Tx| {});
@@ -376,11 +472,13 @@ fn answered(_drawn: bool) {
 }
 
 /// The inspect interface's `window` request: what was last told, the compositor's answer, and how
-/// often translucent material was told only after the frame that drew it (`late`).
+/// often material that shows what is behind it was told only after the frame that drew it
+/// (`late`); and the background the compositor paints (`fill`, null: the elements paint theirs).
 pub(crate) fn report() -> serde_json::Value {
     #[cfg(target_os = "linux")]
-    if let Some((rects, drawn, opaque, late)) = wl::told() {
-        return serde_json::json!({ "rects": rects, "drawn": drawn, "opaque": opaque, "late": late });
+    if let Some((rects, drawn, opaque, late, fill)) = wl::told() {
+        let fill = fill.map(|f| format!("#{f:08x}"));
+        return serde_json::json!({ "rects": rects, "drawn": drawn, "opaque": opaque, "late": late, "fill": fill });
     }
     serde_json::Value::Null
 }
@@ -430,7 +528,9 @@ mod wl {
         qh: QueueHandle<Answer>,
         material: RougeMaterialV1,
         told: Option<Vec<[i32; 5]>>,
-        /// How many times the rectangles changed after a translucent frame had drawn them.
+        /// The background told, which the compositor paints; None: the elements paint theirs.
+        fill: Option<u32>,
+        /// How many times the rectangles changed after a frame that is not opaque there.
         late: u64,
         /// The answer last handed to the view (the form it paints).
         drawn: bool,
@@ -483,7 +583,7 @@ mod wl {
             let conn = Connection::from_backend(backend);
             let (globals, mut queue) = registry_queue_init::<Answer>(&conn).ok()?;
             let qh = queue.handle();
-            let manager: RougeMaterialManagerV1 = globals.bind(&qh, 1..=1, ()).ok()?;
+            let manager: RougeMaterialManagerV1 = globals.bind(&qh, 1..=2, ()).ok()?;
             let compositor: WlCompositor = globals.bind(&qh, 1..=4, ()).ok()?;
             // SAFETY: the window's live `wl_surface` (rune::wayland_surface), used on the thread
             // that draws the window, while it is open.
@@ -526,6 +626,7 @@ mod wl {
                 qh,
                 material,
                 told: None,
+                fill: None,
                 late: 0,
                 // At once: nothing was declared opaque on this surface yet.
                 drawn,
@@ -554,6 +655,28 @@ mod wl {
             self.material.set_rects(bytes);
             self.told = Some(rects);
             true
+        }
+
+        /// The background the compositor paints over the material, set for the window's next
+        /// commit; whether it changed.
+        fn tell_fill(&mut self, fill: Option<u32>) -> bool {
+            if self.fill == fill {
+                return false;
+            }
+            // Only told where it is taken (`takes_fill`), so the request is there.
+            self.material.set_fill(fill.unwrap_or(0));
+            if self.fill.is_none() {
+                // Not our pixels any more, in this very commit: nothing of them is opaque.
+                self.set_opaque(Vec::new());
+                self.last = None;
+            }
+            self.fill = fill;
+            true
+        }
+
+        /// Whether what is behind the window's surface shows where the material is.
+        fn is_seen_through(&self) -> bool {
+            self.drawn || self.fill.is_some()
         }
 
         /// The window's opaque region, set for its next commit (a frame is asked by the caller);
@@ -619,15 +742,24 @@ mod wl {
         MARKED.with(|m| m.borrow().as_ref().is_some_and(|m| m.drawn))
     }
 
-    /// The rectangles of the frame being built, told before it is painted: they go with its
-    /// commit.
-    pub(super) fn tell_for_frame(rects: Vec<[i32; 5]>) {
+    /// Whether the compositor paints a material's background when told it.
+    pub(super) fn takes_fill() -> bool {
+        MARKED.with(|m| m.borrow().as_ref().is_some_and(|m| m.material.version() >= 2))
+    }
+
+    /// The rectangles of the frame being built, when they are known, and the background the
+    /// compositor paints there, told before it is painted: they go with its commit. Whether the
+    /// background changed.
+    pub(super) fn tell_for_frame(rects: Option<Vec<[i32; 5]>>, fill: Option<u32>) -> bool {
         MARKED.with(|m| {
-            if let Some(marked) = m.borrow_mut().as_mut()
-                && marked.tell(rects)
-            {
+            let mut m = m.borrow_mut();
+            let Some(marked) = m.as_mut() else { return false };
+            let moved = rects.is_some_and(|r| marked.tell(r));
+            let filled = marked.tell_fill(fill);
+            if moved || filled {
                 let _ = marked.conn.flush();
             }
+            filled
         })
     }
 
@@ -673,14 +805,14 @@ mod wl {
                 // The opaque form is painted from the next frame: the whole window a frame later.
                 want = true;
                 marked.opaque.clone().unwrap_or_default()
-            } else if !marked.drawn {
+            } else if !marked.is_seen_through() {
                 super::opaque(frame.size, frame.radius, &[])
             } else if steady && frame.is_ground_painted {
                 super::opaque(frame.size, frame.radius, &frame.covered)
             } else {
                 Vec::new()
             };
-            if marked.drawn && !steady {
+            if marked.is_seen_through() && !steady {
                 // Changing (or just cleared): none now, and a frame to see it hold still.
                 want = true;
             }
@@ -689,19 +821,19 @@ mod wl {
             marked.last = Some(now);
             if marked.tell(current()) {
                 want = true;
-                marked.late += u64::from(marked.drawn);
+                marked.late += u64::from(marked.is_seen_through());
             }
             let _ = marked.conn.flush();
             (want, changed.is_some())
         })
     }
 
-    /// While translucent with an opaque region: none, now (`super::layout_may_change`).
+    /// While seen through with an opaque region: none, now (`super::layout_may_change`).
     pub(super) fn clear_opaque() {
         MARKED.with(|m| {
             let Ok(mut m) = m.try_borrow_mut() else { return };
             let Some(marked) = m.as_mut() else { return };
-            if marked.drawn && marked.has_opaque() {
+            if marked.is_seen_through() && marked.has_opaque() {
                 // The frame the change is for carries it: none asked here.
                 let _ = marked.set_opaque(Vec::new());
                 marked.last = None;
@@ -710,9 +842,12 @@ mod wl {
         })
     }
 
-    /// What was last told, the compositor's answer, and how often it was told late.
-    pub(super) fn told() -> Option<(Vec<[i32; 5]>, bool, Vec<[i32; 4]>, u64)> {
-        MARKED.with(|m| m.borrow().as_ref().map(|m| (m.told.clone().unwrap_or_default(), m.drawn, m.opaque.clone().unwrap_or_default(), m.late)))
+    /// What was last told: the rectangles, the compositor's answer, the opaque region, how often
+    /// the rectangles were told late, and the background the compositor paints.
+    pub(super) type Told = (Vec<[i32; 5]>, bool, Vec<[i32; 4]>, u64, Option<u32>);
+
+    pub(super) fn told() -> Option<Told> {
+        MARKED.with(|m| m.borrow().as_ref().map(|m| (m.told.clone().unwrap_or_default(), m.drawn, m.opaque.clone().unwrap_or_default(), m.late, m.fill)))
     }
 }
 
@@ -757,6 +892,33 @@ mod tests {
         assert!(!part(from, false, true).is_drawn_at(&to), "it moves on a curve");
         assert!(!part(from, true, false).is_drawn_at(&to), "it was drawn elsewhere than laid out");
         assert!(part(to, false, true).is_drawn_at(&to), "it did not move");
+    }
+
+    #[test]
+    fn the_compositor_paints_only_what_it_can_paint_the_same() {
+        let mark = |to: [f32; 4], fill: Option<u32>| Mark { id: 1, to, lands: true, fill };
+        let (whole, side) = ([0.0, 0.0, 640.0, 400.0], [0.0, 38.0, 200.0, 362.0]);
+        let (chrome, other) = (Some(0xe5e5e5ff), Some(0x181818ff));
+        assert_eq!(fill_of(&[]), None);
+        assert_eq!(fill_of(&[mark(whole, chrome)]), chrome);
+        assert_eq!(fill_of(&[mark(whole, chrome), mark(side, chrome)]), chrome);
+        assert_eq!(fill_of(&[mark(whole, None)]), None, "not a plain color");
+        assert_eq!(fill_of(&[mark(whole, chrome), mark(side, None)]), None, "one of the two is not");
+        assert_eq!(fill_of(&[mark(whole, chrome), mark(side, other)]), None, "two colors");
+        assert_eq!(fill_of(&[mark([0.0, 0.0, 640.5, 400.0], chrome)]), None, "between points");
+        let many: Vec<Mark> = (0..17).map(|i| mark([i as f32 * 10.0, 0.0, 10.0, 10.0], chrome)).collect();
+        assert_eq!(fill_of(&many[..16]), chrome);
+        assert_eq!(fill_of(&many), None, "past the protocol's bound");
+    }
+
+    #[test]
+    fn a_plain_background_is_one_color_in_every_state() {
+        let st = |v: serde_json::Value| serde_json::from_value::<Style>(v).unwrap();
+        assert!(is_plain(&st(serde_json::json!({"fill": "#e5e5e5"}))));
+        assert!(is_plain(&st(serde_json::json!({"fill": "#e5e5e5", "hover": {"pt": 2}}))));
+        assert!(!is_plain(&st(serde_json::json!({"fill": "#e5e5e5", "opacity": 0.5}))));
+        assert!(!is_plain(&st(serde_json::json!({"fill": "#e5e5e5", "hover": {"fill": "#ffffff"}}))));
+        assert!(!is_plain(&st(serde_json::json!({"fill": "#e5e5e5", "press": {"opacity": 0.5}}))));
     }
 
     #[test]
