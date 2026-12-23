@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:04Z
-blocked: Waiting for T800 to keep publication and cleanup tied to the same partial file or refuse unsupported storage, and for T848 native results on both architectures. Do not enable live copies yet.
+updated: 2026-12-23T15:09Z
+blocked: Kit confirmed the named partial file issue. Checking the replacement at c2f135484 in 51364495556 by 16:17 UTC. The Files change to release a transfer slot even if its folder is busy is being checked in T846.
 parent: T797
 ---
 
@@ -98,3 +98,9 @@ Exercise the queue behind a controlled producer until Kit T800 is available. Res
 - 2026-12-23T15:03Z The queue and speed calculation landed in 201994363 from 51347768497. The native producer is separate. Reviewing its cancellation and identity checks with T846 and T848.
 - 2026-12-23T15:03Z blocked: Waiting for native T800 coverage on supported disks on both Linux targets. Check 51361676102 at a870cf48c with T848 before integrating the producer.
 - 2026-12-23T15:04Z blocked: Waiting for T800 to keep publication and cleanup tied to the same partial file or refuse unsupported storage, and for T848 native results on both architectures. Do not enable live copies yet.
+- 2026-12-23T15:05Z Read-only review at a870cf48c. The bound queue at 545d02e2b and producer at ab1ba0d42 keep the selected item on retry. The controlled checks cover conflicting names, canceled work and late success.
+  - A committed operation waits for the listing refresh. A folder that keeps changing can delay that result and hold both slots. The refresh failure test covers a rejection, not a pending read. Recommend a controlled check that holds both refreshes open while a third job waits.
+  - Flagged a separate T800 concern for Kit. The named partial file fallback uses the temporary name again at cleanup and publication. An entry that changed in the meantime needs protection.
+- 2026-12-23T15:09Z The busy-folder regression reproduced at b2ad3c10f. Local signed 6cf86df4b in T846 now lets two committed transfers settle before either cache read finishes. A queued third transfer proceeds. Late Cancel and rejected reads cannot change those results.
+  - Controlled checks passed on macOS and arm64 Linux with generated data. The native copy and storage checks remain outstanding.
+- 2026-12-23T15:09Z blocked: Kit confirmed the named partial file issue. Checking the replacement at c2f135484 in 51364495556 by 16:17 UTC. The Files change to release a transfer slot even if its folder is busy is being checked in T846.
