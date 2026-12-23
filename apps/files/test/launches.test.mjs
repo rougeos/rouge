@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { getEventListeners } from "node:events";
+import { getEventListeners, once } from "node:events";
 import native from "node:fs";
 import fs, { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { identifyEntries } from "@rouge-kit/fs";
+import { addonPath } from "@rouge-kit/react/addon";
 import { build } from "esbuild";
 import { act, create } from "react-test-renderer";
 
@@ -33,11 +36,13 @@ await build({
   format: "esm",
   jsx: "automatic",
   bundle: true,
-  external: ["react", "react/*", "bun:*"],
+  external: ["react", "react/*", "bun:*", "@rouge-kit/react/platform"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
   plugins: [{
     name: "files-launch",
     setup(b) {
+      b.onResolve({ filter: /^node:os$/ }, ({ importer }) =>
+        importer.endsWith("/main.tsx") ? { path: "host", namespace: "test" } : undefined);
       b.onResolve({ filter: /^(test-host|@rouge-kit\/react|\.\/files\.tsx)$/ }, ({ path, importer }) =>
         path === "test-host" || importer.endsWith("/startFiles.tsx") ? { path: "host", namespace: "test" } : undefined);
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
@@ -47,7 +52,8 @@ await build({
           import { useFolder } from "./src/useFolder.ts";
           import { useNavigation } from "./src/useNavigation.ts";
           import { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
-          export const host = {};
+          export const host = { launchMain: () => import("./src/main.tsx") };
+          export const homedir = () => host.home;
           export const onLaunch = fn => { host.launch = fn; return () => {}; };
           export const onClosing = fn => { host.finish = fn; return () => {}; };
           export const isWindowlessStart = () => host.windowless ?? false;
@@ -281,6 +287,255 @@ for (const choose of [false, true]) {
     assert.deepEqual(window.get().selected, [expected]);
     assert.deepEqual(identify.mock.calls.map(call => call.arguments[1]), [[expected]]);
     assert.equal(reads, 2);
+  });
+}
+
+// Start a fresh session and drive Kit's launch callback. main.tsx supplies
+// no key. A test can supply one at the existing startFiles boundary.
+async function visit(home, { main, key, identify }, run) {
+  const db = await openFilesDb(home);
+  let renderer;
+  let window;
+  host.home = home;
+  host.onMount = active => { window = active; };
+  try {
+    await act(async () => {
+      renderer = create(null);
+      host.render = element => renderer.update(element);
+      if (main) await host.launchMain();
+      else await startFiles(join(home, "user"), db, key, identify);
+      const shown = Promise.withResolvers();
+      host.render = element => { renderer.update(element); shown.resolve(); };
+      host.launch(activate);
+      await shown.promise;
+    });
+    await run(window, db);
+  } finally {
+    delete host.onMount;
+    delete host.home;
+    await act(() => renderer.unmount());
+    host.finish("quit");
+    // main.tsx owns its connection. The test reads through a separate one.
+    if (main) db.raw.close();
+  }
+}
+
+let skip = process.platform !== "linux" && "Files runs on Linux";
+if (!skip && !process.env.CI && !process.env.KIT_IN_BOX) {
+  try {
+    addonPath();
+  } catch {
+    skip = "needs the Kit native module";
+  }
+}
+
+async function nativeHome(t) {
+  // A hosted checkout can be on an overlay that supplies no stable identity.
+  const roots = [dir];
+  if (process.env.KIT_IN_BOX || process.env.GITHUB_ACTIONS === "true") roots.push("/dev/shm");
+  for (const root of roots) {
+    const home = await mkdtemp(join(root, "files-proof-"));
+    t.after(() => rm(home, { recursive: true, force: true }));
+    const user = join(home, "user");
+    await mkdir(user);
+    const handle = await fs.open(user);
+    try {
+      const { directory } = await identifyEntries(handle, []);
+      if (directory.kind === "identified") {
+        t.diagnostic(root === dir ? "checkout volume" : "temporary memory volume");
+        return home;
+      }
+      assert.equal(directory.kind, "unavailable");
+    } finally {
+      await handle.close();
+    }
+  }
+  assert.fail("UNJUDGED: no generated Home volume supplied identities");
+}
+
+test("Linux main saves native proof but only a supplied key can restore it", { skip, timeout: 10000 }, async t => {
+  const home = await nativeHome(t);
+  const user = join(home, "user");
+  const names = ["same", "replaced", "gone"];
+  for (const name of names) await writeFile(join(user, name), name);
+  const seed = await openFilesDb(home);
+  const older = new FilesWindows(seed).create();
+  seed.raw.close();
+  let key;
+  await visit(home, { main: true }, async (window, db) => {
+    key = window.key;
+    assert.notEqual(key, older);
+    await act(() => window.update({ selected: names, direction: "descending" }));
+    assert.deepEqual(window.get().selected, names);
+    // A pending marker also contains text. Wait for the real identity bytes.
+    const proof = () => db.get(
+      "SELECT selection_proof FROM open_windows WHERE window_key = ?", [key],
+    ).selection_proof;
+    for (let i = 0; i < 200 && !proof()?.startsWith("{"); i++) await delay(10);
+    assert.ok(proof()?.startsWith("{"), "Linux startup saved no selection proof");
+    const captured = JSON.parse(proof());
+    const handle = await fs.open(user);
+    try {
+      const { directory, entries } = await identifyEntries(handle, names);
+      assert.equal(directory.kind, "identified");
+      assert.ok(entries.every(entry => entry.kind === "identified"));
+      assert.equal(captured.parent, Buffer.from(directory.identity).toString("base64"));
+      assert.deepEqual(captured.items, entries.map(item => Buffer.from(item.identity).toString("base64")));
+    } finally {
+      await handle.close();
+    }
+  });
+
+  await writeFile(join(user, "same"), "edited in place");
+  await fs.rename(join(user, "replaced"), join(home, "original"));
+  await writeFile(join(user, "replaced"), "replaced");
+  await fs.unlink(join(user, "gone"));
+  await visit(home, {}, async window => {
+    assert.notEqual(window.key, key);
+    assert.deepEqual(window.get(), { path: "", direction: "ascending", selected: [] });
+  });
+  await visit(home, { key }, async window => {
+    await act(() => window.restored);
+    assert.deepEqual(window.get(), { path: "", direction: "descending", selected: ["same"] });
+  });
+});
+
+for (const end of ["unsupported", "navigate", "quit"]) {
+  test(`a pending selection stays unproven after ${end}`, { timeout: 5000 }, async () => {
+    const home = await mkdtemp(join(dir, "pending-"));
+    await mkdir(join(home, "user", "Work"), { recursive: true });
+    await writeFile(join(home, "user", "note"), "generated");
+    const started = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const item = { kind: "identified", identity: Uint8Array.of(1) };
+    let closed;
+    const identify = async handle => {
+      closed = once(handle, "close");
+      started.resolve();
+      await release.promise;
+      if (end === "unsupported") {
+        const none = { kind: "unavailable", reason: "fileSystem" };
+        return { directory: none, entries: [none] };
+      }
+      return { directory: item, entries: [item] };
+    };
+    let key;
+    await visit(home, { identify }, async (window, db) => {
+      key = window.key;
+      await act(() => window.update({ selected: ["note"] }));
+      await started.promise;
+      assert.deepEqual(window.get().selected, ["note"]);
+      if (end === "navigate") {
+        await act(() => window.update({ path: "Work" }));
+        release.resolve();
+        await closed;
+        assert.equal(db.get("SELECT selection_proof FROM open_windows").selection_proof, null);
+      }
+      if (end === "unsupported") {
+        const query = db.entry("SELECT selection_proof FROM open_windows", [], ["open_windows"]);
+        const done = Promise.withResolvers();
+        const stop = db.subscribe(query, () => done.resolve());
+        release.resolve();
+        await done.promise;
+        stop();
+        assert.equal(db.current(query)[0].selection_proof, null);
+      }
+    });
+    release.resolve();
+    await closed;
+    await visit(home, { key, identify }, async window => {
+      await act(() => window.restored);
+      assert.equal(window.get().path, end === "navigate" ? "Work" : "");
+      assert.deepEqual(window.get().selected, []);
+    });
+  });
+}
+
+// Opt in on Linux with FILES_PROOF_TIMING=1. These are headless samples,
+// not frame timings or a speed threshold. Include the real Kit roundtrip.
+if (process.env.FILES_PROOF_TIMING === "1") {
+  test("measure selection capture on a large generated listing", { timeout: 60000 }, async t => {
+    assert.equal(process.platform, "linux");
+    const home = await nativeHome(t);
+    const user = join(home, "user");
+    await mkdir(join(user, "Work"));
+    const names = Array.from({ length: 12000 }, (_, i) => `item-${i}`);
+    for (const name of names) native.writeFileSync(join(user, name), "", { flag: "wx" });
+    const now = () => performance.now();
+    const ms = elapsed => elapsed.toFixed(2);
+    let sample;
+    const identify = async (handle, batch) => {
+      const current = sample;
+      assert.equal(batch.length, current.count);
+      current.closed = once(handle, "close");
+      const start = now();
+      const answer = identifyEntries(handle, batch);
+      current.dispatch = now() - start;
+      current.started.resolve();
+      const result = await answer;
+      current.reply = now();
+      current.kit = current.reply - start;
+      if (current.release) await current.release.promise;
+      return result;
+    };
+    let key;
+    await visit(home, { identify }, async (window, db) => {
+      key = window.key;
+      const query = db.entry("SELECT selection_proof LIKE '{%' AS ready FROM open_windows", [], ["open_windows"]);
+      for (const count of [1, 100, names.length]) {
+        const selected = names.slice(0, count);
+        const samples = [];
+        for (let pass = 0; pass < 6; pass++) {
+          await act(() => window.update({ selected: [] }));
+          const done = Promise.withResolvers();
+          const stop = db.subscribe(query, () => {
+            if (db.current(query)[0].ready) done.resolve(now());
+          });
+          sample = { count, started: Promise.withResolvers() };
+          await act(async () => {
+            const start = now();
+            window.update({ selected });
+            sample.update = now() - start;
+            const committed = await done.promise;
+            sample.total = committed - start;
+            sample.after = committed - sample.reply;
+          });
+          stop();
+          assert.deepEqual(window.get().selected, selected);
+          if (pass) samples.push(sample);
+        }
+        const median = field => ms(samples.map(s => s[field]).sort((a, b) => a - b)[2]);
+        const size = db.get("SELECT length(selection_proof) AS bytes FROM open_windows").bytes;
+        t.diagnostic(`${count} selected, ${size} ASCII bytes, median of 5 ms: update ${median("update")}, `
+          + `Kit dispatch ${median("dispatch")}, Kit including dispatch ${median("kit")}, after Kit ${median("after")}, total ${median("total")}`);
+      }
+    });
+    await visit(home, { key }, async window => {
+      await act(() => window.restored);
+      assert.deepEqual(window.get().selected, names);
+    });
+    for (const end of ["navigate", "quit"]) {
+      await visit(home, { identify }, async window => {
+        key = window.key;
+        sample = { count: names.length, started: Promise.withResolvers(), release: Promise.withResolvers() };
+        await act(async () => {
+          window.update({ selected: names });
+          await sample.started.promise;
+          const start = now();
+          if (end === "navigate") window.update({ path: "Work" });
+          else host.finish("quit");
+          t.diagnostic(`${end} with 12000 pending, synchronous ms: ${ms(now() - start)}`);
+          sample.release.resolve();
+          await sample.closed;
+          assert.ok(sample.kit > 0);
+        });
+      });
+      await visit(home, { key }, async window => {
+        await act(() => window.restored);
+        assert.equal(window.get().path, end === "navigate" ? "Work" : "");
+        assert.deepEqual(window.get().selected, []);
+      });
+    }
   });
 }
 
