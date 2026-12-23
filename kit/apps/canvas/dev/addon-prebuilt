@@ -27,6 +27,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import pwd
 import shutil
 import subprocess
 import sys
@@ -70,10 +71,17 @@ def name(key):
     return f"kit-mac-module-{key}"
 
 
+def home():
+    """The person's own home folder, where `gh` keeps its sign-in. HOME is another one in what an app of
+    ours starts (dev/open-mac): a preview opened from the Tasks app could not ask, and compiled."""
+    return pwd.getpwuid(os.getuid()).pw_dir
+
+
 def gh(path, out=None, timeout=20):
     try:
         p = subprocess.run(["gh", "api", f"repos/{REPOSITORY}/{path}"] + (["--allow-escape-sequences"] if out else []),
-                           stdout=out or subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, timeout=timeout)
+                           stdout=out or subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, timeout=timeout,
+                           env=dict(os.environ, HOME=home()))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Unknown(f"GitHub was not asked ({type(e).__name__})")
     if p.returncode:
