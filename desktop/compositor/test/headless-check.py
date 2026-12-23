@@ -13440,6 +13440,25 @@ def fills(renderer, target, work):
             w = byid(wid)
             cx, cy = w["x"] + 120, w["y"] + 80
             becomes(cx, cy, over("ffffff", "cc", sat))
+            # Moved by a drag, a frame at a time: it is where the window is, and no part of it
+            # is made again.
+            st = told()["fill"]
+            b0 = int(p("pointer").split()[3])
+            ask(ctl, {"cmd": "test_button", "x": cx, "y": cy, "state": "press"})
+            held = wait_for(lambda: int(p("pointer").split()[3]) > b0, 2) and p("move") == "ok"
+            f0 = frames(ctl)
+            for k in range(1, 11):
+                ask(ctl, {"cmd": "test_motion", "x": cx + 7 * k, "y": cy + 5 * k})
+                time.sleep(0.04)
+            ask(ctl, {"cmd": "test_button", "x": cx + 70, "y": cy + 50, "state": "release", "still": True})
+            m = byid(wid)
+            by, drawn = (m["x"] - w["x"], m["y"] - w["y"]), frames(ctl) - f0
+            # By its right edge, where the window was not (and where its own shadow is under it).
+            ok, got = becomes(m["x"] + 230, m["y"] + 80, over("ffffff", "cc", sat), tol=12)
+            check(held and min(by) > 20 and drawn >= 5 and ok and told()["fill"] == st,
+                  f"{name}: a window moved by {by} in {drawn} frames, its fill with it ({got}), and none of it made again: {st}, then {told()['fill']} (moved)")
+            cx, cy = m["x"] + 120, m["y"] + 80
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
             ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
             ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
             want = over("ffffff", "cc", BG)
