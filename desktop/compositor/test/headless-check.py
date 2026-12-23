@@ -10477,7 +10477,9 @@ def materials(renderer, target, work):
             # Its middle on the material's left edge, then dragged right into it.
             ask(ctl, {"cmd": "test_drag", "x": front["x"] + 60, "y": front["y"] + 15, "to_x": back["x"], "to_y": back["y"] + 100})
             wait_for(lambda: byid(wf)["x"] == back["x"] - 60, 5)
-            x, y = back["x"], back["y"] + 100
+            start = byid(wf)
+            # Pressed on its bar where it is now.
+            x, y = start["x"] + 60, start["y"] + 15
             ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
             s0, drawn_frames = None, 0
             for k in range(100):
@@ -10490,10 +10492,12 @@ def materials(renderer, target, work):
                     s0 = stats()
             s1 = stats()
             ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
-            moved = byid(wf)["x"] - (back["x"] - 60)
+            end = byid(wf)
+            moved = end["x"] - start["x"]
             check(s1["blurs"] - s0["blurs"] == 0 and drawn_frames >= 95 and moved >= 190,
                   f"{name}: a window dragged in front of a material, across its edge and inside it: {s1['blurs'] - s0['blurs']} blurs "
-                  f"in {drawn_frames} frames after the first, moved {moved} (in front)")
+                  f"in {drawn_frames} frames after the first, moved {moved} (from x {start['x']} to {end['x']}, the material's "
+                  f"window at x {back['x']} wide 360) (in front)")
             for pr in (pf, pb):
                 pr.close()
                 probes.remove(pr)
@@ -10849,7 +10853,7 @@ STEP_SECONDS = {
     "corners_review": (2, 15),
     # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
     # compositors, 20 pictures), one and a half times that for a runner.
-    "materials": (21, 22),
+    "materials": (25, 23),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
