@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T10:39Z
+updated: 2026-12-23T10:48Z
 parent: T115
 ---
 
@@ -403,3 +403,6 @@ Lean: 1
   - The other 2 are the desktop entry: T539's sidebar, and an area that ends where the "Dragging" switch did, which step 2 removes on purpose. Step 2's own picture is still to be looked at.
   - The coordinator started the full hosted run 51307388495 on kit/t135-adopt at 9413ca927; no push there meanwhile.
 - 2026-12-23T10:39Z The hosted run 51307388495 on 9413ca927 has one failure so far, assistive.tree.tables: the stored tree lacks the button that the late-app check presses ("Slow Widths"). That one line is added, committed and not pushed: the push waits until behaviour-2 has ended and the job 20261223-101638-02c4 is read.
+- 2026-12-23T10:48Z Hosted run 51307388495 on 9413ca927 ended: arm64 and macOS pass but for the stored tree's one line (fixed, not pushed yet), behaviour-2 included. x86_64 did not start because of that line.
+  - The desktop entry, looked at with step 2 and without: every element is at the same place in both; the only one gone is the "Dragging" switch, removed on purpose.
+  - The job 20261223-101638-02c4 is running now.

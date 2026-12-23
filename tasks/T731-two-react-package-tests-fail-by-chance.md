@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:41Z
+updated: 2026-12-23T10:44Z
 ---
 
 ## Goal
@@ -19,9 +19,15 @@ A test that fails by chance costs a whole run each time it does. Either the test
 
 ## Done when
 
-- [ ] It is known whether the fault is the test's or the framework's, shown by a run that fails on purpose
+- [x] It is known whether the fault is the test's or the framework's, shown by a run that fails on purpose
 - [ ] Both tests pass 200 of 200 under load, with no timer added as a wait
 
 ## Log
 
 - 2026-12-23T10:41Z started
+- 2026-12-23T10:44Z The causes are known, each shown by a run that fails on purpose. One fault is the framework's, the other is the test's.
+  - early-close.test.mjs, strict mode: the framework. The first mount tells the app of the close; strict mode's second mount of the same `<Window>` claims a new window as if nothing had been closed, and asks for it. React usually removes that claim before it is sent; a pause of 5 ms lets it out. With an effect of 10 ms in the app, all four orders fail, 20 of 20; without it, 0 of 20.
+  - release.test.mjs: the test. It waits 10 ms by the clock and takes the 50 ms collection for not yet come. With the process held up for 60 ms, its five collection cases fail, and the framework did what it should.
+  - The repair: a `<Window>` that was told it is closed claims a closed window when its effects run again, and the release test drives a mocked clock.
+  - Found on the way, not part of this task: React's reconciler calls suspendOnActiveViewTransition, which our renderer does not define, so a commit of startTransition or of a Suspense boundary's data throws. Told to the kit coordinator.
+- 2026-12-23T10:44Z checked: It is known whether the fault is the test's or the framework's, shown by a run that fails on purpose

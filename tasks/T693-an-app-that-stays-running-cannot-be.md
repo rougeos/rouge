@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:14Z
+updated: 2026-12-23T10:44Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ A person gets there by quitting and opening Files four times in a minute, or aft
   - A remedy, tried: the unit has OnFailure= to a small helper that takes the app's name on the bus and leaves. The bus then answers everyone who waits, with 'Message recipient disconnected from message bus without replying'
   - Measured with it: 47 and 59 ms for an error at once, 401 and 408 ms for a crash after 0.3 s, 357 ms for a unit with Restart=on-failure, at each of its failures. A second call is answered the same way
   - The first reading (ten starts and quits of Files) waits for the change in an image
+- 2026-12-23T10:44Z The two readings repeated: systemd reads the units of a kept and of another app with no remark, and names both keys when they are wrong. A start from a terminal whose app never owns its name asks for the unit 6 times in 10 s; at the old fixed 200 ms, 48 times.

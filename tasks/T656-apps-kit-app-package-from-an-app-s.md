@@ -5,7 +5,8 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:07Z
+updated: 2026-12-23T10:47Z
+blocked: The base system's side builds its sample app with this step in place of its stand-in, after the next pin of the desktop's elements (T245), and opens it on the image. Everything on the framework's side is on main, the three-part rule for our own ids included.
 ---
 
 ## Goal
@@ -82,3 +83,4 @@ It turns an app's folder into what the package is built from: the manifest, the 
 - 2026-12-23T09:06Z Landed on main at 96fd350e4 by the coordinator. The follow-up, our own ids held to three parts by the packaging step, is begun.
 - 2026-12-23T09:07Z Our own ids are held to three parts by the packaging step, on the task's branch at 1e916a4d4.
   - Another author's longer id is packaged. The new test fails without the rule.
+- 2026-12-23T10:47Z blocked: The base system's side builds its sample app with this step in place of its stand-in, after the next pin of the desktop's elements (T245), and opens it on the image. Everything on the framework's side is on main, the three-part rule for our own ids included.
