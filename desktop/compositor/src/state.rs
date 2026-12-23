@@ -292,6 +292,8 @@ pub struct Comp {
     /// Where each held key's press went (`KeyFate`), written at every press
     /// and taken at its release, which goes the same way.
     pub key_fates: std::collections::HashMap<smithay::input::keyboard::Keycode, KeyFate>,
+    /// The launcher's panel, kept off the screen until its key (launcher.rs).
+    pub launcher: crate::launcher::Launcher,
     /// The held system key that repeats, and its timer.
     pub key_repeat: Option<KeyRepeat>,
     /// The longest a held system key repeats (`key_repeat_start`).
@@ -527,6 +529,7 @@ impl Comp {
             recent_input: VecDeque::new(),
             activation,
             key_fates: Default::default(),
+            launcher: Default::default(),
             key_repeat: None,
             repeat_limit: REPEAT_LIMIT,
             control_conns: 0,
@@ -726,7 +729,11 @@ impl Comp {
             self.refit_to_usable(before);
         }
         // The keyboard: an exclusive layer surface takes it; when the layer
-        // surface that has it can no longer take it, it goes back.
+        // surface that has it can no longer take it, it goes back. The
+        // launcher does not stay under one that is over it.
+        if self.launcher_is_covered() {
+            self.launcher_close("another surface has the keyboard");
+        }
         let kb = self.seat.get_keyboard().unwrap();
         let focus = kb.current_focus();
         if let Some(l) = self.exclusive_layer() {
@@ -1353,7 +1360,8 @@ impl Comp {
     /// answered with the VT to switch to (0 for a kept release), and, while
     /// a piece of the shell says `keys = system`, the system keys (volume,
     /// the lights, the media keys: feed.rs), which are kept and sent on that
-    /// piece's feed (answered 0). Caps Lock goes to the client as any key;
+    /// piece's feed (answered 0). So is the launcher's key, while a piece has
+    /// the launcher (launcher.rs). Caps Lock goes to the client as any key;
     /// its state after the key goes on the feed.
     pub fn key_input(
         &mut self,
@@ -1373,6 +1381,7 @@ impl Comp {
         // And whether it may be typing (`Presses::pressed`). Return is not:
         // it asks for something, as a shortcut does.
         let mut plain = false;
+        let mut is_launcher = false;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
@@ -1388,6 +1397,9 @@ impl Comp {
             let first = keysym.raw_syms().first().map(|s| s.raw());
             let fate = if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 KeyFate::Vt
+            } else if crate::launcher::is_key(first, held) && data.launcher_key_kept() {
+                is_launcher = true;
+                KeyFate::Launcher
             } else if let Some(key) = first.and_then(crate::feed::SystemKey::from_sym)
                 && data.system_keys_kept()
             {
@@ -1412,6 +1424,7 @@ impl Comp {
                     }
                     FilterResult::Intercept(0)
                 }
+                KeyFate::Launcher => FilterResult::Intercept(0),
                 KeyFate::Forwarded => FilterResult::Forward,
             }
         });
@@ -1427,11 +1440,11 @@ impl Comp {
             self.note_input(serial, focus.as_ref());
         }
         // A key that is not a modifier is the person's last press, sent to
-        // the focused client or to none (a VT switch); a system key is none
-        // (the volume says nothing of where the person is). A modifier or a
-        // release names the press before it.
+        // the focused client or to none (a VT switch, the launcher's key); a
+        // system key is none (the volume says nothing of where the person is).
+        // A modifier or a release names the press before it.
         let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
-        if pressed && modifier == Some(false) && kept != Some(0) {
+        if pressed && modifier == Some(false) && (kept != Some(0) || is_launcher) {
             self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), plain);
             if let Some(c) = to {
                 self.activation.presses.sent(c, serial.into());
@@ -1441,11 +1454,15 @@ impl Comp {
         }
         let caps = kb.modifier_state().caps_lock;
         self.feed_caps_lock(caps);
+        // Last: it may move the keyboard, which the next key then follows.
+        if is_launcher {
+            self.launcher_key(time);
+        }
         kept
     }
 
     /// The release of `code`: whether its press was kept (a VT key, a system
-    /// key), so that the release is not forwarded either; a system key's
+    /// key, the launcher's), so that the release is not forwarded either; a system key's
     /// repeat ends with it. One decision for the ordinary release and for
     /// the releases made when the session pauses (udev.rs).
     pub fn release_is_kept(&mut self, code: smithay::input::keyboard::Keycode) -> bool {
@@ -1549,6 +1566,12 @@ impl Comp {
             && let Some(i) = self.kept_presses.iter().position(|b| *b == button)
         {
             self.kept_presses.remove(i);
+            return;
+        }
+        // A press outside the open launcher closes it and does nothing else
+        // (launcher.rs).
+        if state == smithay::backend::input::ButtonState::Pressed && self.launcher_press_outside(pos) {
+            self.press_kept(button);
             return;
         }
         // The modifier press is the person's way out (mode.rs, `take_out`),
@@ -1831,7 +1854,7 @@ impl Comp {
 }
 
 /// Where a key's press went (T555): forwarded to the focused client, kept as
-/// a VT switch, or kept as a system key for the shell. Written at every press
+/// a VT switch, as a system key for the shell or as the launcher's. Written at every press
 /// of the code, over what was there, and taken at its release, so that a
 /// press and its release go the same way whatever changed between them (the
 /// shell piece's state, a keyboard unplugged, a release that never came).
@@ -1840,6 +1863,7 @@ pub enum KeyFate {
     Forwarded,
     Vt,
     System(crate::feed::SystemKey),
+    Launcher,
 }
 
 /// The release of `code`, decided from where its press went (`fates`, whose
@@ -1855,7 +1879,7 @@ fn release_decision(
     code: smithay::input::keyboard::Keycode,
 ) -> (bool, bool) {
     match fates.remove(&code) {
-        Some(KeyFate::Vt) => (true, false),
+        Some(KeyFate::Vt | KeyFate::Launcher) => (true, false),
         Some(KeyFate::System(_)) => (true, repeating == Some(code)),
         Some(KeyFate::Forwarded) | None => (false, false),
     }
@@ -2098,7 +2122,7 @@ impl CompositorHandler for Comp {
         self.popups.commit(surface);
         // After an unmap the client commits again to ask for its initial
         // configure; it is not sent with the unmap.
-        if !unmapped {
+        if !unmapped && !self.launcher_commit(surface) {
             ensure_initial_configure(self, surface);
         }
         grabs::resize_commit(self, surface);
@@ -2123,7 +2147,7 @@ impl CompositorHandler for Comp {
     }
 }
 
-fn has_buffer(surface: &WlSurface) -> bool {
+pub fn has_buffer(surface: &WlSurface) -> bool {
     smithay::backend::renderer::utils::with_renderer_surface_state(surface, |s| s.buffer().is_some()).unwrap_or(false)
 }
 
@@ -2422,6 +2446,16 @@ impl Comp {
         }
         // The pointer's focus follows what is under it now, at the loop's pass.
         self.pointer_recheck = true;
+    }
+
+    /// A layer surface goes, or is taken off the screen: a menu of its still
+    /// open goes with it. Nobody would see it, and it would keep the keyboard
+    /// (T879).
+    pub fn end_menus_of(&mut self, layer: &WlSurface) {
+        let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(layer)).and_then(|g| Some((g.serial, g.popup.clone()?)));
+        if let Some((serial, grab)) = menu {
+            self.end_menus(serial, grab);
+        }
     }
 
     /// The pointer's focus again, where it stands: after the scene under it
@@ -2841,9 +2875,13 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn new_layer_surface(&mut self, surface: WlrLayerSurface, wl_output: Option<WlOutput>, _layer: Layer, namespace: String) {
+        let layer = LayerSurface::new(surface, namespace);
+        if self.launcher_made(&layer) {
+            return;
+        }
         let output = wl_output.as_ref().and_then(Output::from_resource).unwrap_or_else(|| self.output.clone());
         let mut map = layer_map_for_output(&output);
-        if let Err(e) = map.map_layer(&LayerSurface::new(surface, namespace)) {
+        if let Err(e) = map.map_layer(&layer) {
             tracing::warn!("layer surface: {e}");
         }
     }
@@ -2858,12 +2896,8 @@ impl WlrLayerShellHandler for Comp {
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
-        // A menu of its still open goes with it: nobody would see it, and it
-        // would keep the keyboard (T879).
-        let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(surface.wl_surface())).and_then(|g| Some((g.serial, g.popup.clone()?)));
-        if let Some((serial, grab)) = menu {
-            self.end_menus(serial, grab);
-        }
+        self.launcher_gone(&surface);
+        self.end_menus_of(surface.wl_surface());
         let mut map = layer_map_for_output(&self.output);
         let layer = map.layers().find(|l| l.layer_surface() == &surface).cloned();
         if let Some(layer) = layer {
@@ -3079,8 +3113,10 @@ mod tests {
     fn a_kept_press_keeps_its_release_once_and_ends_its_repeat() {
         // T555, the outside readings' item 5: one rule for every release.
         let (vt, vol, mute, a) = (Keycode::new(67 + 8), Keycode::new(115 + 8), Keycode::new(113 + 8), Keycode::new(30 + 8));
+        let space = Keycode::new(57 + 8);
         let mut fates = HashMap::new();
         press(&mut fates, vt, KeyFate::Vt);
+        press(&mut fates, space, KeyFate::Launcher);
         press(&mut fates, vol, KeyFate::System(SystemKey::VolumeUp));
         press(&mut fates, mute, KeyFate::System(SystemKey::Mute));
         press(&mut fates, a, KeyFate::Forwarded);
@@ -3088,13 +3124,15 @@ mod tests {
         assert_eq!(release_decision(&mut fates, Some(vol), a), (false, false));
         // A kept VT key: kept, no repeat touched.
         assert_eq!(release_decision(&mut fates, Some(vol), vt), (true, false));
+        // So is the launcher's.
+        assert_eq!(release_decision(&mut fates, Some(vol), space), (true, false));
         // A system key that is not the one repeating: kept, the repeat goes on.
         assert_eq!(release_decision(&mut fates, Some(vol), mute), (true, false));
         // The repeating one: kept, and its repeat ends.
         assert_eq!(release_decision(&mut fates, Some(vol), vol), (true, true));
         // Each is forgotten: a second release of the same code, with no
         // record, is the client's.
-        for code in [vt, vol, mute, a] {
+        for code in [vt, vol, mute, space, a] {
             assert_eq!(release_decision(&mut fates, None, code), (false, false));
         }
         assert!(fates.is_empty());
