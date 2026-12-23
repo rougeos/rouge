@@ -63,6 +63,7 @@ started from the prepared image when there is one.
 | behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
+| unit-pictures: volumes | on the runner itself, after the suites (`tests/ci/fs-volumes.sh`): images of btrfs, ext4, exFAT and FAT mounted as root, for what a file operation answers after a remount; then `kit_core::fs`'s own checks on btrfs and on ext4 |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
 | macos (arm64) | on a hosted macOS runner, from the start of the run (on a branch, only when needed, below): `crates/node-host/build-addon.sh`, the native module for macOS (below) |
 
@@ -214,7 +215,8 @@ workflow's own token, not the agents' shared budget). Its lists:
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`;
   and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
-  `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`.
+  `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`; and of
+  its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
   the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
@@ -384,6 +386,7 @@ seconds either way; x86_64 gives the same order):
 | `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
 | `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure) | about 12 on the remote machine (5 of them working starts left running) | 3 |
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
+| `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 
@@ -408,6 +411,8 @@ need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) i
 last line, and is in shard 3.
 `closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
 too and is in shard 2: about 2 s in run 50991951164.
+`see-through-start` (T766: a see-through window's first frame, 16 short app starts) needs the
+compositor too and is in shard 2; it takes 1 s on the remote machine.
 `image-fonts` (T371: the fallback for each script drawn against the image's own fonts) is in
 shard 2 since T436 (it was in 3), and the workflow's fonts step goes with it: the step reads the
 shard from the part's own file, `parts/225-image-fonts.sh`. It takes 16 s on the remote machine. Its job also fetches the fonts before the container starts
@@ -502,6 +507,13 @@ four more starts by the bus, two of them waiting 1.5 s on such a path). It is in
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
+`scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
+takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
+
+`launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
+the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
+the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.
+
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
 in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1
 beside `shell` and `shell-feed`, for the same reason as `commands`. Since T555 it also checks the
@@ -522,11 +534,19 @@ compositor and is in shard 2. The backend's `overlay-surfaces` feature is built 
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
 
+`active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
+app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
+the compositor and is in shard 2.
+
 `canvas-zoom` (T674: a zoomed page of each kind swiped to its four edges, and swiped while the zoom
 still glides) took 120 s on the remote machine (20261223-080356-20c4; 153 s before it looked only
 once at what the kinds of page share). Most of it is real swipes and the waits for the page to come
 to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` is, already holds
 `lifetime` and `launches`.
+
+`desktop-look` (T810: our compositor with the wallpaper it draws, the menu bar, the windows' painter
+and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
+`desktop-look/<look>-<scale>.png`, to look at. It needs the compositor and is in shard 2.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
@@ -594,25 +614,38 @@ about 25 s of check).
 A second check runs the menus of T535 there: `os.mac`
 (`packages/components/test/overlay_surfaces_mac.py`), the app of
 `packages/components/test/app/overlaySurfaces.tsx` in a 360 by 240 window without its title bar,
-with the module above: its menus in the window, then in child panels of their own
-(`KIT_OVERLAY_SURFACES=1`), input posted through the system (`apps/tasks/test/macpointer.swift`,
+with the module above: its menus in the window (`KIT_SYSTEM_MENUS=0`), then in child panels of
+their own (`KIT_OVERLAY_SURFACES=1` as well), then the system's own, as an app shows them with
+neither set (T624), input posted through the system (`apps/tasks/test/macpointer.swift`,
 compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci` with the
 runner's own Node, installs nothing else, and builds the app's bundle. It presses no point of
-the window's own buttons, which lie over the content's top left. The press on the desktop beside
-the window comes last, each path's in an app of its own: macOS can take it as the press that
-reveals the desktop, and the window does not always come back. UNJUDGED (exit 2) is a warning
-with its reason, as for the flick; what one part could not judge does not stop the others. Its time, with the window's path alone (run 51227565212):
+the window's own buttons, which lie over the content's top left. Each group of lines runs in an
+app of its own, and one that is UNJUDGED does not stop the others; the press on the desktop comes
+last, since macOS may answer it by moving every window aside. Pictures of the three looks, of our
+own app's windows only, go into the job's logs (`overlay-mac/*.png`); `os.system.look` judges from
+two of them that the system's menu is dark in a dark app and light in a light one. UNJUDGED (exit 2) is a warning
+with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
+
+A third, `os.mac.display-scale` (T762; `packages/components/test/display_scale_mac.py`), reads the
+scale a component is given (`useDisplayScale`) in an open window, then switches the runner's
+display to a mode of another scale (`macscale.swift`; the system puts the mode back as the check
+ends) and reads it again. UNJUDGED where the display offers one scale only. It refuses to run
+anywhere but in the workflow.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
 
-Its last check, `macos.fs` (T641, T690), runs the tests of `@rouge-kit/fs` with the module just
-built: the rename that never replaces another item and the open that takes only a regular file, on a
-Mac's own file system. It opens no window and compiles nothing in Rust. Its line gives the counts,
-how both races went, what a rename that changes only the case of a name answers there, and the time
+`scroll-into-view` (T779) runs there too, the same script and app as the Linux part of that name: it
+drives the app through the inspect interface and posts no input, so it is never UNJUDGED. Its one check
+that needs real keys, the focus ring's, is Linux's only.
+
+Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
+built: the rename and the move that never replace another item and the open that takes only a regular
+file, on a Mac's own file system. It opens no window and compiles nothing in Rust. Its line gives the
+counts, how the races went, what a rename that changes only the case of a name answers there, and the time
 it took.
 
 It needs only the few seconds of `plan` (and on `main` not even that), so it runs beside the Linux builds and does not delay them. On a `kit/` branch it runs only when Rust or its build changed, or when asked ("What runs where"). Measured on

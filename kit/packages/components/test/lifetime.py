@@ -31,6 +31,9 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   keeps its process id) and an app that does not declare it runs with the allocator's default.
 - **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
 - **ended**: SIGTERM with no window: `closing` with `ended`, status 0.
+- **gone** (T809): the app's thread ends by an error nothing catches. With no window the process
+  ends with status 1, so that its unit starts it again; under an open window it stays, the window
+  drawn busy, and ends with status 1 once the person closes it.
 - **windowless**: started with `--windowless`, it has no window until it renders one.
 - **refused**: `--windowless` for an app that does not declare it, and the interface thread for
   one that does: the start ends with status 1 and one line saying why.
@@ -38,6 +41,13 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   the process with `closing` `closed` and status 0, as before.
 - **ours**: under our compositor, its polite close leaves the process and no mapped window, and
   the app's reopen maps one again.
+- **ours.closes** (T668, T766): a see-through window (its title bar hidden) with a strip of the
+  window's material, closed and opened again OURS_CLOSES times in one process. The app lives on,
+  and each new window is told what is its own: its radius, and the opaque region beside its strip, which is
+  wider at every second opening. A request to a window that is gone ended the process, with a
+  segmentation fault or the compositor's refusal, but only when the next window was made at the
+  same address. So the app's own requests are read too, which do not depend on that: what was
+  told for a window goes before the window does, and nothing is asked of a surface that is gone.
 - **early-close** (T569): the person closes the window a start opened before the app has rendered
   (it holds its first render HOLD_MS, and keeps a window key as Files does; the window's trace,
   KIT_TRACE_WINDOW, is in the line). Started by the launcher, and by the bus (`.by-bus`):
@@ -76,6 +86,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from shape import outlived  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
 KEPT = {"id": "com.rougeos.test.Lifetime", "runsWithoutWindow": True}
@@ -101,6 +112,8 @@ REOPEN_MS = 50
 KEPT_PRIVATE_KB = 48 * 1024
 # How long the process is watched after its window's close before it counts as kept.
 KEPT_WAIT_S = 1.0
+OURS_CLOSES = 8
+OURS_CLOSED_S = 0.5
 # The kept memory is read once it is steady: two reads STEADY_GAP_S apart within STEADY_WITHIN of
 # each other, for at most STEADY_FOR_S. Not the renderer's idle: that is asked of a window, and
 # here the app has closed its window on purpose. The renderer keeps the closed window's host, and
@@ -632,6 +645,29 @@ def ends_on_sway(work):
         s.stop()
 
 
+def gone_on_sway(work):
+    s = Started(work, "sway-gone-windowless", KEPT)
+    try:
+        sway_close(s.pid)
+        wait_for(lambda: window_rect(s.pid) is None, 5, 0.02)
+        time.sleep(0.2)
+        s.cmd("throw")
+        code = s.ended()
+        check("lifetime.sway.gone.windowless", code == 1 and s.closings() == [], {"status": code, "closing": s.closings()})
+    finally:
+        s.stop()
+    s = Started(work, "sway-gone-window", KEPT)
+    try:
+        s.cmd("throw")
+        time.sleep(0.5)
+        stayed = s.alive() and window_rect(s.pid) is not None
+        sway_close(s.pid)
+        code = s.ended()
+        check("lifetime.sway.gone.window", stayed and code == 1 and s.closings() == [], {"stayed_with_its_window": stayed, "status": code, "closing": s.closings()})
+    finally:
+        s.stop()
+
+
 def settled_kb(s):
     """The kept process's private memory with no window, after two forced collections (the app's
     `memory` command) and the allocator's release (RELEASE_WAIT_S), once steady; with the
@@ -834,6 +870,7 @@ def on_ours(work):
 
         ours = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}
         declared_on_ours(ours, mapped, ctl, work)
+        closes_on_ours(ours, mapped, ctl, work)
         early_close(work, "ours", ours, lambda e: [w for w in mapped() if w.get("app_id") == e.id], lambda e, w: ask(ctl, {"cmd": "close", "id": w["id"]}))
         s = Started(work, "ours-kept", KEPT, env=ours)
         try:
@@ -861,6 +898,54 @@ def on_ours(work):
         saved = os.path.join(KIT, "tests", "results", "lifetime")
         os.makedirs(saved, exist_ok=True)
         shutil.copy(log_path, os.path.join(saved, "compositor.log"))
+
+
+def closes_on_ours(ours, mapped, ctl, work):
+    """T668, T766: what `ours.closes` says above."""
+    def told(w):
+        now = next((x for x in mapped() if x["id"] == w["id"]), None) or {}
+        return {"radius": (now.get("shape") or {}).get("radius"), "opaque": now.get("opaque")}
+
+    s = Started(work, "ours-closes", {**KEPT, **DECLARED}, env={**ours, "LIFETIME_MATERIAL": "1", "WAYLAND_DEBUG": "client"}, size=None)
+    first, lines, ok = [], [], True
+    try:
+        for i in range(OURS_CLOSES + 1):
+            w = wait_for(lambda: next(iter(mapped()), None), 10, 0.02)
+            if not w:
+                ok = False
+                lines.append(f"no window at opening {i}")
+                break
+            if i < 2:
+                # What the first window of each width is told, once it has settled.
+                time.sleep(0.5)
+                first.append(told(w))
+            elif not wait_for(lambda: told(w) == first[i % 2], 3, 0.05):
+                ok = False
+                lines.append(f"opening {i}: {told(w)}")
+            if i == OURS_CLOSES:
+                break
+            ask(ctl, {"cmd": "close", "id": w["id"]})
+            wait_for(lambda: not mapped(), 5, 0.02)
+            # Past what a close still does: the app empties the window's tree, and the memory is
+            # given back (closing.rs, RELEASE_AFTER).
+            time.sleep(OURS_CLOSED_S)
+            if not s.alive():
+                ok = False
+                lines.append(f"ended after close {i + 1} with {s.a.p.poll()}")
+                break
+            try:
+                s.cmd("open")
+            except (OSError, ValueError) as e:
+                ok = False
+                lines.append(f"ended at opening {i + 1} with {s.ended()}: {e!r}")
+                break
+        ok = ok and len(first) == 2 and all(f["radius"] is not None and f["opaque"] for f in first) and first[0]["opaque"] != first[1]["opaque"]
+        asked = outlived(s.a.err_path)
+        ok = ok and min(asked["made"].values()) > OURS_CLOSES and not asked["kept"] and not asked["late"]
+        check("lifetime.ours.closes", ok, {"closes": i, "first": first, "wrong": lines[:4], **asked, "log": [] if ok else open(s.a.err_path, errors="replace").read().splitlines()[-3:]})
+    finally:
+        s.stop()
+        wait_for(lambda: not mapped(), 5, 0.05)
 
 
 def declared_on_ours(ours, mapped, ctl, work):
@@ -903,6 +988,7 @@ def main():
     try:
         kept_cold = kept_on_sway(work)
         ends_on_sway(work)
+        gone_on_sway(work)
         windowless_on_sway(work)
         declared_on_sway(work)
         early_close(work, "sway", {}, lambda e: sway_windows(e.pid), lambda e, w: sway_close(e.pid))

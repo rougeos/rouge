@@ -176,6 +176,12 @@ export interface BaseProps {
    *  element's box takes presses and hovering; elsewhere they go through to what is under the
    *  surface (a bar taller than it draws). Elsewhere it does nothing. */
   takesPointer?: boolean;
+  /** This view is a panel beside the work, such as Quick Look: a press anywhere on it stops there
+   *  and never reaches what lies under it, and the keyboard focus stays where it was, also when a
+   *  control in it that takes no focus (`focusable={false}`) is pressed. A field in it still takes
+   *  the focus when pressed. It does not place the view, draw it above others, handle Escape or
+   *  close it, and it is not modal: the rest of the window stays usable. */
+  isFloatingPanel?: boolean;
   /** An element inside this one, at any depth, that asks for the focus at start (`autoFocus`: a
    *  field, a list) does not take it as it appears: for a preview of an app's screen (the
    *  canvas's stage).
@@ -196,6 +202,11 @@ export interface BaseProps {
    *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
    *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
   isWindowMaterial?: boolean;
+  /** This element is the window's content, inside its bar and insets: what a `<Window>`'s
+   *  `initialContentSize` is the size of. The components' `WindowFrame` and `WindowContent` say it
+   *  in an app's own window; of one inside another, the inner counts. With none, the content is
+   *  the whole window. */
+  isWindowContent?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
@@ -286,6 +297,8 @@ export interface KeyDownEvent {
   cmd: boolean;
   alt: boolean;
   ctrl: boolean;
+  /** The key was held down and came again by itself. */
+  repeat: boolean;
   target: HostNode;
 }
 
@@ -293,10 +306,13 @@ export interface KeyDownEvent {
 export interface Glyph {
   /** The grid's size in units. Default 24. */
   v?: number;
-  /** The outline, stroked with round caps and joins. */
+  /** The outline, stroked with round caps and joins. Empty: the drawing is only filled, and `f`
+   *  is drawn whether `filled` is set or not. */
   o: string;
   /** The filled twin, fill only (non-zero winding), when there is one. */
   f?: string;
+  /** Parts filled under the drawing in the same color, faint: what is not lit. */
+  faint?: string;
 }
 
 export interface IconProps extends BaseProps {
@@ -331,7 +347,8 @@ export interface InputProps extends BaseProps {
   onSubmit?: (text: string) => void;
 }
 
-/** A place in a list or scroll area: its start, its end, a template list's row by its record's
+/** A place in a list or scroll area: its start, its end (left and right for an area that scrolls
+ *  sideways only, top and bottom for any other), a template list's row by its record's
  *  key (centred unless already in view), or that row brought into view by the smallest move
  *  (`visible`: none if it is already fully visible; the keyboard moving a selection). */
 export type ScrollPlace = "start" | "end" | { row: string } | { visible: string };

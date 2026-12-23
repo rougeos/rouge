@@ -5,8 +5,10 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T11:38Z
-preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
+updated: 2026-12-23T15:28Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: page Thai letters: with loops or without
 ---
 
 ## Goal
@@ -21,25 +23,22 @@ Two parts:
 
 ## Choice
 
-Fonts on the image, one choice of yours: what "system-ui" means for apps of other toolkits (GTK, Qt, a browser).
+Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph.
 
-Our own apps draw in Inter. Other apps ask the system for its interface font.
+Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart.
 
-The base system is installing the font preferences now with option 1, and changes one block if you say otherwise. Not urgent.
+- With loops: the usual choice for running text.
 
-Two things come with it either way:
+- Without: closer to Inter, and common in headings and advertising. For long text it is disputed.
 
-- text with no language draws Han characters in their Simplified Chinese forms; a Japanese, Korean or Traditional Chinese app or page gets its own forms
-- the image has no SemiBold of Noto Sans, and Chinese, Japanese and Korean have only Regular and Bold; more weights are queued on the base system's side
+We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer.
 
-1. Inter first, then Noto Sans: other apps look like ours
-2. Noto Sans throughout: other apps look like other Linux desktops
+This only changes what people who read Thai see.
+
+1. With loops
+2. Without loops
 
 Lean: 1
-
-## Answer
-
-- 2026-12-22T13:05Z wrote: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.
 
 ## Thread
 
@@ -282,3 +281,55 @@ Lean: 1
   - Not chosen yet: the names of the two cut files, and Inter Thai's looped or loopless letters (my pictures drew the looped file).
   - The design round is over. The decision's record, the font files and the image's elements are the coordinator's; nothing on this branch lands as it is.
 - 2026-12-23T11:38Z Commit fd5c2a0c0 on kit/t251-font-compare [skip ci]: a hidden entry with the characters Chinese and Japanese share. The clean picture with only Inter registered was not drawn: it waited on the Mac's build lock, and the owner decided first.
+- 2026-12-23T11:59Z The decision is recorded as D232, on main.
+  - Now being built: the two cut and renamed files with the script that makes them, the order in our apps, and the same name for other toolkits' apps through the base system.
+  - One small choice still to come to the owner, with a picture: Thai letters with loops or without.
+- 2026-12-23T11:59Z started
+- 2026-12-23T11:59Z The coordinator, 2026-12-23T11:59Z: the decision is recorded as D232, and the building starts on a new branch from main, kit/t251-rouge-system.
+  - 1: a script that cuts the Thai and Korean files, and the results with their licenses and hashes (Thai is not committed until the owner has chosen its form).
+  - 2: a picture of Inter Thai with loops and without, for the owner.
+  - 3: the order in our apps, each file read only when its script appears, with memory and start time before and after.
+  - 4: a proposed change to the image's font preferences, as a patch in the report.
+- 2026-12-23T12:07Z Building, first findings on kit/t251-rouge-system.
+  - The cutting script (kit/fonts/cut.py) is written; it waits for fonttools behind the short-job lock of the build machines.
+  - Registering a Thai file beside Inter is not enough at main's renderer pin: our controls kept the Mac's own Thai font. The order in our apps has to be written first; the picture for the owner follows it.
+  - On loops, public guidance: looped letters are the usual choice for running text, loopless for headings and advertising, and loopless body text is disputed (https://en.wikipedia.org/wiki/Thai_typography). The same page says Apple used a loopless face for the interface of iOS 7 in 2013 and went back after complaints. A reading study in Bangkok in 2024 found younger readers prefer loopless at small sizes, and every age finds looped more legible (https://atypi.org/?p=34632).
+- 2026-12-23T12:16Z The order in our apps is written, on kit/t251-rouge-system (fc5c0c17a), not yet built.
+  - Thai's and Hangul's files are named to the renderer as those scripts' own fallbacks, after Inter and before the system's fonts. A file is mapped when a text to draw first holds its script, before that text is laid out.
+  - The font probe now takes our own files as candidates, so the face is asserted pixel for pixel; the first-frame check adds Korean.
+  - One job is queued on the build machine (20261223-121554-9fb3, ninth in line): it builds, makes the cut files twice with fonttools 4.69.1 from the releases' recorded hashes, asserts the faces with the image's fonts, measures memory and start, and draws the picture of the two Thai forms.
+- 2026-12-23T12:26Z The cut files are made, on a build machine, with fonttools 4.69.1. Two runs give the same bytes for each.
+  - Korean: 11,225 characters, Hangul only; 5,641,644 bytes from 6,739,336. SHA-256 cd7dfb522b9fe9575dd6b44584f41759caca07d8dc13d3d4aa04a054d86614db. Committed with its license text on kit/t251-rouge-system.
+  - Thai: 88 characters each. With loops 61,600 bytes (df99e2e2cb808e5f37fa27ac6176cbe42776b740b0b14e94e4c413c1ae43bb7d), without 41,668 (eeeda72ffbb5c2c2059b57277a9e75a0b32d8c85accc21d138463f7f27f168ae). Neither is committed.
+  - Checked against the releases, character by character: outlines, widths, variations and line metrics are the same. No name record holds a name of the source's; the license text does.
+  - Two jobs wait on the build machine: the faces, the memory and the picture of the two Thai forms; then the image's rules and which of our pictures change.
+- 2026-12-23T12:38Z The Korean file and the per-script order are checked on the Linux build machine.
+  - Faces, by pixels, with the image's own fonts present: Korean in Rouge System Korean, Thai in the Thai file given (both forms), at 400, 500 and 600.
+  - Latin only, 15 starts each: 31 ms without the script files and 30 with; 156.7 and 156.4 MB. No script file is opened before its script is drawn.
+  - 504 of our pictures are the same with and without. None of them has Thai or Korean text.
+  - The picture of the two Thai forms failed (a fault of my job's script) and is to be made again. The build machine takes no new run for now: 14 GB free, 15 wanted, part of it my scratch. Asked the coordinator.
+- 2026-12-23T13:25Z The picture of the two Thai forms is made, with the Linux renderer, and sent to the coordinator. It shows a sidebar, a menu, buttons and a paragraph at 13 pt, light and dark, at scale 1 and 2.
+  - At scale 2 the loops are clear. At scale 1 they shrink to small dots, and the text without loops is crisper.
+  - The image's rules, over its full set of fonts: system-ui gives Inter, then our Thai and Korean; the other families' answers are unchanged.
+  - A fault found in them: system-ui in Japanese and Chinese gives the Korean Han forms, today and with the first patch. Corrected in the patch; its check is in the build machine's line.
+- 2026-12-23T13:28Z asked: Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph. Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart. - With loops: the usual choice for running text. - Without: closer to Inter, and common in headings and advertising. For long text it is disputed. We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer. This only changes what people who read Thai see. (1: With loops; 2: Without loops)
+- 2026-12-23T13:29Z preview: page Thai letters: with loops or without
+- 2026-12-23T14:16Z The image's rules are checked over its full set of fonts, with the correction.
+  - system-ui and Rouge System give Inter, our Thai and Korean, then Noto. Japanese and Chinese get their own Han forms; Arabic, Hebrew and Devanagari get Noto Sans. The other families are unchanged.
+  - Checked with fontconfig 2.17.0; the image has 2.18.4. The image's own font test was not run.
+  - The patch is with the coordinator. It waits for the owner's choice of the Thai letters.
+  - With Korean on screen, the renderer still opens the system's Han fonts (38.6 MB read) though ours are drawn. It did so before this change. Proposed as a task of its own.
+- 2026-12-23T14:51Z On it again after the stop. Meanwhile: main merged into kit/t251-rouge-system, and both Thai files prepared, untracked, so that the landing is short once the owner has chosen.
+- 2026-12-23T14:59Z The landing is prepared for either answer.
+  - Main is merged into kit/t251-rouge-system (e88ddb84d, [skip ci]). One conflict, in the list of changes; both sides kept. The type check passes. The merged native code is not built yet.
+  - Each form of the Thai letters is a patch, untracked, with the font, its license text, its hash in the README, the launcher's table, the font probe's expected face and the note for app authors. Both apply to that commit.
+  - With loops: 61,600 bytes, df99e2e2cb808e5f37fa27ac6176cbe42776b740b0b14e94e4c413c1ae43bb7d. Without: 41,476 bytes, 2f846cfdd58a9f066a76889489886035fb82b650e892d767621aed83cd25ca2a; it is cut again, so that it too is named Rouge System Thai.
+  - Each was cut twice with the same bytes, and checked against the release character by character.
+  - No Thai file is committed or pushed.
+- 2026-12-23T15:01Z One hosted run started on e88ddb84d, the branch with main merged in, on the coordinator's word: the arm64 jobs and macOS (run 51362938180). It is the first build of the merge. x86_64 comes with the final head, after the owner's answer.
+- 2026-12-23T15:28Z The hosted run on e88ddb84d passed: arm64 and macOS (run 51362938180). It is the first build with main merged in.
+  - Read in its logs, not only its total: Korean is drawn in Rouge System Korean, pixel for pixel, at 400, 500 and 600, with the image's own fonts; the other scripts are in their Noto faces as before; 12 starts with Korean, none with another font first.
+  - No font check is unjudged. The four unjudged lines are about launches in a sandbox, and the one known line is T577.
+  - Both landing patches also bring the description of the font test up to date, and apply to that commit.
+  - Main has moved 53 commits since. Merging it gives one conflict again, in the list of changes; it is merged at the landing, so that the head that was tested stays.
+  - Waiting for the owner's answer on the Thai letters.

@@ -13,11 +13,14 @@
 // default limit of 128.
 #![recursion_limit = "256"]
 
+mod activation;
 mod autocorrect;
 #[cfg(target_os = "linux")]
 mod bus;
 mod busy;
 mod closing;
+mod content_size;
+mod display_scale;
 mod drags;
 mod draggable;
 mod first_content;
@@ -50,6 +53,7 @@ mod scroll_fade;
 mod edge_fade;
 mod scroll_record;
 pub mod surface;
+mod system_menus;
 mod rows;
 mod scene;
 mod shape;
@@ -95,6 +99,29 @@ impl Handle {
                 false
             }
             None => f(h, tx),
+        });
+    }
+
+    /// The look the app asked for in place of the system's (`None`: the system's again). Only the
+    /// view runs again: dark variants and light-dark tokens resolve there.
+    pub fn set_look(&self, dark: Option<bool>) {
+        let scheme = match dark {
+            Some(true) => rune::ColorScheme::Dark,
+            Some(false) => rune::ColorScheme::Light,
+            None => rune::ColorScheme::System,
+        };
+        // The menus macOS shows (system_menus.rs) take the application's look, not the window's.
+        if cfg!(target_os = "macos") {
+            self.app.set_color_scheme(scheme);
+        }
+        self.update_if(move |s, tx| {
+            s.dark_override = dark;
+            // The window's own frame (the title bar on macOS) follows too.
+            tx.set_color_scheme(scheme);
+            // Lands at once, colours included, even if an animated batch is drawn
+            // in the same frame (docs/protocol.md, "Motion").
+            tx.instant();
+            true
         });
     }
 
@@ -326,6 +353,7 @@ fn run_loop(w: WindowSpec) {
     // Any other's window presents nothing until it has content (first_content.rs, T590), but
     // under our checks' variable for a window shown before its content.
     first_content::set_holds(!w.shell && !w.test_shows_before_content);
+    first_content::set_opening_size((w.width, w.height));
     let app = if w.shell {
         app.windowless()
     } else if w.test_shows_before_content {
@@ -359,24 +387,32 @@ fn run_loop(w: WindowSpec) {
             popups::frame_drawn(f);
         }
     });
-    // Overlays in a surface of their own (popups.rs): their host hangs from the window, made on
-    // the thread that holds the tree, and is told when the window closes.
-    #[cfg(feature = "overlay-surfaces")]
+    // What was told to the compositor for a window goes before it does (shape.rs). And overlays in
+    // a surface of their own (popups.rs): their host hangs from the window, made on the thread that
+    // holds the tree, and is told when the window closes.
     let app = app
-        .on_window(|window: &rune::WindowHandle| {
-            if !popups::enabled() {
-                popups::built_in_but_off();
-                return;
-            }
-            let win = window.clone();
-            if let Some(h) = HANDLE.get() {
-                h.update_if(move |_h, _tx| {
-                    popups::bind(&win);
-                    false
-                });
+        .on_window(|_window: &rune::WindowHandle| {
+            shape::window_opened();
+            #[cfg(feature = "overlay-surfaces")]
+            {
+                if !popups::enabled() {
+                    popups::built_in_but_off();
+                    return;
+                }
+                let win = _window.clone();
+                if let Some(h) = HANDLE.get() {
+                    h.update_if(move |_h, _tx| {
+                        popups::bind(&win);
+                        false
+                    });
+                }
             }
         })
-        .on_close(|_h: &mut Host, _tx| popups::parent_closed());
+        .on_window_released(|_: &rune::WindowHandle| shape::window_released());
+    #[cfg(feature = "overlay-surfaces")]
+    let app = app.on_close(|_h: &mut Host, _tx| popups::parent_closed());
+    // The display server's word on whether the window is the active one (activation.rs).
+    let app = app.on_activated(activation::activated);
     let _ = HANDLE.set(Handle { app: app.handle() });
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
@@ -385,6 +421,7 @@ fn run_loop(w: WindowSpec) {
     }
     busy::start_watchdog();
     closing::catch_signals();
+    launches::start_window(&app.handle());
     set_start(Start::Ready);
     // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
     // after the app's last moment (closing.rs).
@@ -452,10 +489,13 @@ impl Backend for RuneBackend {
 
     fn set_sink(&self, sink: EventSink) {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
+        display_scale::connected();
         busy::connected();
     }
 
     fn claim(&self, id: Option<&str>, start: kit_core::backend::Start, is_single: bool) -> kit_core::backend::Claim {
+        // Before the bus's first call, which may bring a newer one.
+        launches::keep_start_token();
         // A start by the bus has no launch of its own: its first call is (bus.rs, first_call).
         let (own, from_bus) = match start {
             kit_core::backend::Start::Own(own) => (own, None),
@@ -571,28 +611,16 @@ impl Backend for RuneBackend {
             }
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Value { name } => json!(live::shared().values.get(&name)),
-            Request::Language { tag } => {
+            Request::Language { tag, words } => {
                 // Process-wide: every text system drops what it shaped in the old language
                 // before its next layout. A tag the engine cannot read counts as none.
                 rune::text::set_language(tag.as_deref());
+                system_menus::set_words(words);
                 Value::Null
             }
             Request::Appearance { dark } => {
-                // Re-runs the view only: dark variants and light-dark tokens resolve there.
                 if let Some(h) = HANDLE.get() {
-                    h.update_if(move |s: &mut Host, tx: &mut Tx| {
-                        s.dark_override = dark;
-                        // The window's own frame (the title bar on macOS) follows too.
-                        tx.set_color_scheme(match dark {
-                            Some(true) => rune::ColorScheme::Dark,
-                            Some(false) => rune::ColorScheme::Light,
-                            None => rune::ColorScheme::System,
-                        });
-                        // Lands at once, colours included, even if an animated batch is drawn
-                        // in the same frame (docs/protocol.md, "Motion").
-                        tx.instant();
-                        true
-                    })
+                    h.set_look(dark);
                 }
                 json!(true)
             }
@@ -605,21 +633,21 @@ impl Backend for RuneBackend {
                 // Behind the batches sent before it, on the drawing thread: the window's first
                 // frame draws them. The renderer applies the request after this handler.
                 let app = h.app.clone();
-                closing::WINDOW_OPEN.store(open, std::sync::atomic::Ordering::Relaxed);
+                let was_open = closing::WINDOW_OPEN.swap(open, std::sync::atomic::Ordering::Relaxed);
                 if open {
                     first_content::window_made();
                 }
                 h.app.update_if(move |host, tx| {
+                    if open && !was_open {
+                        activation::opened(host);
+                    }
                     if open {
-                        // A launch's activation token is for this window; dropped until the
-                        // compositor can be handed it (launches.rs, T511).
-                        let _ = launches::take_token();
                         // Its first content: what is applied already, else the next batch's.
                         launches::window_opened();
                         launches::first_content(tx, !host.tree.nodes.is_empty());
-                        app.open();
+                        launches::show(&app);
                         // Held until it has content: what was applied before, if anything.
-                        first_content::applied(!host.tree.nodes.is_empty(), None);
+                        first_content::applied(!host.tree.nodes.is_empty(), None, None, false);
                     } else {
                         app.close()
                     }
@@ -627,8 +655,17 @@ impl Backend for RuneBackend {
                 });
                 json!(true)
             }
+            Request::ActivationToken { req } => {
+                launches::give_token(req);
+                json!(true)
+            }
             Request::Launch { launch } => {
                 platform::set_launch(launch);
+                json!(true)
+            }
+            Request::SystemMenus => json!(system_menus::enabled()),
+            Request::SystemMenu { id, menu } => {
+                system_menus::open(id, menu)?;
                 json!(true)
             }
             Request::Marks => {

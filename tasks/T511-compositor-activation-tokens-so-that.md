@@ -5,9 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:33Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T15:28Z
 ---
 
 ## Goal
@@ -35,6 +33,10 @@ One effect you would notice: an app you start by typing a command in a terminal 
 3. Only our own apps for now
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T11:49Z option 1: Yes, every app may ask, under that rule; I think we can count opening in a terminal (and more generally: launched by another app) as a signal that triggers the 10s. That was it doesn't appear behind the terminal.
 
 ## Done when
 
@@ -114,3 +116,56 @@ Lean: 1
   - Waiting for: the hosted `desktop` and `kit` runs, the outside reader on ruling 4, and the owner's answer on offering the protocol to every app.
 - 2026-12-23T11:33Z The coordinator accepted 69e9e71c4, with its three departures from the rulings, and starts the hosted `desktop` and `kit` runs and the reader on ruling 4.
   - Settled: a helper that asks for a token with no press and exits at once leaves no mark ("a mark nobody can answer is worse than none", the coordinator).
+- 2026-12-23T11:49Z answered: option 1 (Yes, every app may ask, under that rule); I think we can count opening in a terminal (and more generally: launched by another app) as a signal that triggers the 10s. That was it doesn't appear behind the terminal.
+- 2026-12-23T11:50Z The owner answered (11:49Z): every app may ask, under the rule; and an app opened from a terminal, or more generally launched by another app, counts as asked for by the last press, so that it does not appear behind the terminal.
+  - Step 1, the rule as written, lands from 69e9e71c4 when its last run has ended.
+  - Step 2, on a branch of its own: a program the pressed app started after the press counts as asked for by that press. The outside reader's low findings on step 1 are fixed there.
+- 2026-12-23T11:56Z The owner answered (2026-12-23, as the coordinator passed it on): "option 1: Yes, every app may ask, under that rule; I think we can count opening in a terminal (and more generally: launched by another app) as a signal that triggers the 10s. That was it doesn't appear behind the terminal."
+  - Step 1: 69e9e71c4 lands as it is when its hosted kit run has ended. Nothing more is pushed on that branch.
+  - Step 2, on a new branch from `main` after it. The design is with the coordinator:
+  - A program that started after the person's last press, and descends from the app the press went to, counts as asked for by that press.
+  - Tried with a stand-in terminal: the process's parents alone miss a program left behind by its shell or script, and the desktop's own opener. The parents of its session's leader find those too.
+  - Still missed: `setsid -f` and `systemd-run --user`. To be tried: a multiplexer, a container's shell, a terminal in a sandbox.
+  - The outside reader's low findings on ruling 4 are fixed for the same branch, with unit tests: never more than 1,024 tokens in all, and a used or expired press gives no more than none.
+- 2026-12-23T12:21Z Step 1: `main` is merged into the landing branch and pushed, 5c45b4de0. This takes the place of 69e9e71c4.
+  - Tokens are now counted by who a client is, with T609's key: a process, or an app with all its processes and sandboxes.
+  - The protocol is in the compositor's list of what is offered to whom, "to all", as the owner ruled. A global missing from that list goes to the shell only, so without this line no app could have asked for a token.
+  - On the merged tree, 191 unit tests pass, and the four steps the two tasks share pass on both renderers.
+  - The whole headless check and the framework's launch parts are running.
+  - Step 2 is saved as a local commit and stands aside until step 1 has landed.
+- 2026-12-23T13:13Z Step 1: my own checks on the merged head, 5c45b4de0. From this side it can land.
+  - Compositor: 191 unit tests pass. The steps `activation`, `sandboxed`, `connections` and `buffers_held` have 0 failed on both renderers.
+  - Whole headless check on a loaded machine: pixman 1,509 pass and 6 fail, gles 1,472 pass and 2 fail. Seven of the eight are frame times or animation rates; the five pixman ones pass when their steps run alone, the two gles ones are being run again.
+  - The eighth, `scale_ways` ("switched to the shrink way at run time"), is not from this change. The client is told its new scale after the first shrunk picture is drawn, and the check waits 50 ms for it.
+  - Measured on both builds in turn: told in time in 25 of 120 switches on `main`, 18 of 90 on the merge. The coordinator has the proposed fix of the check.
+  - Framework: types clean, client 55 of 55, `launch-token` 7 of 7. `launches` failed two lines once under load, then passed whole twice.
+- 2026-12-23T13:28Z Step 1 is on main (4632e580): the standard activation protocol for every app, and a program started by the person's press comes forward.
+  - Tested in the joint run 51331478591 (19 of 19 jobs, 0 FAIL on both architectures and macOS) and the desktop run 51331484594 (2,973 PASS, 0 FAIL).
+  - Step 2 follows on top of main: a program started by another app, from a terminal above all.
+- 2026-12-23T13:30Z Step 1 is on `main` (4632e580). Step 2 goes on top of it now: a program that another app started after the person's press asks as that app.
+  - The rule is written, and the note's section on it ("Started by another app").
+  - Its build has been waiting for a free build slot on the Mac's Linux machines since 13:17Z; all three are taken by other jobs.
+  - Next: every way a terminal starts a program, tried in a real terminal; then the framework's side.
+- 2026-12-23T14:04Z Step 2: a command typed in a terminal brings an open app forward, on the framework's Linux machine. Not pushed yet.
+  - Compositor: 204 unit tests pass, and the `activation` step passes on both renderers with the new cases.
+  - Framework: the new check `launch-token.command` passes. A start with no token of its own asks for one, and the open app comes in front with the keyboard.
+  - `launch-token.command-late` (the person clicks elsewhere while the command is on its way) failed at first. The fault was in the check: it clicked before the command had started, or within the same 10 ms.
+  - Shown over 44 rounds: the app came forward in all 7 where the start and the click fell in one 10 ms step of the kernel's clock, and in none of the others.
+  - Tried in a real terminal: what is typed counts, with `&`, from a script, with `gio open`, `gtk-launch`, and in a sandbox.
+  - What does not count: tmux, containers, `systemd-run --user`, `setsid -f`, and `cmd & exit`. The note says why, and what would help.
+  - `scale_ways` now reads the told scale until it is the one expected. It passes on both renderers on the busy machine.
+- 2026-12-23T14:50Z On it again after the stop. Step 2's last change (a token used before it is known who started its program is judged when the answer comes, so the compositor never waits) is written and not compiled yet. Next: main merged in, then one hosted run.
+- 2026-12-23T14:57Z Step 2 is pushed on today's `main`: b82ff3550 on kit/t511-launched, with one hosted run of each workflow going (desktop 51361203725, kit 51361210177).
+  - The compositor compiles. Part 1 failed at once: one unit test was not adapted to a new field. It is corrected locally and goes with whatever else the runs show.
+  - The other parts still judge the behaviour of this head.
+  - Waiting on the build machine: each condition of the new rule broken on purpose, one at a time, to see a check fail for it.
+- 2026-12-23T15:11Z Step 2: the outside reader has answered, with four findings. All four are mended, each with a test. Nothing of it is compiled yet.
+  - The moment of a press is recorded with the press. It was worked out later, so a program could look older than the press that started it when the main loop was held up in between.
+  - When every remembered token is a good one, a new good one takes the oldest one's place. It was refused.
+  - What a token is worth is judged from one reading of the answer on who started its program, not two.
+  - Two programs that ask for the same window before either is judged are both judged. The second took the first one's place.
+  - Next: the desktop run on this head, once the kit run of the head before has ended. On the build machine, each condition broken on purpose, these four included (waiting for its turn).
+- 2026-12-23T15:24Z Step 2, the head to land is 06442ad92 on kit/t511-launched: the four mended findings, on today's `main`. Its two runs are going: desktop 51368041960, kit 51368046947.
+  - The kit run of the head before (51361210177 on b82ff3550) is green: 3,751 PASS, no FAIL, 4 UNJUDGED in behaviour-2. The nine `launch-token` lines pass.
+  - A second kit run, as the merge met two conflicts under `kit/` (a list of modules and the test app; both sides kept).
+- 2026-12-23T15:28Z Desktop run 51368041960 on 06442ad92: the 232 unit tests pass, and clippy refuses one line of mine. It is corrected locally, with no change of what it does. Pushed when the kit run going on this branch has ended; the same code is checked before that by T830's desktop run, whose branch stands on it.

@@ -29,7 +29,7 @@ The owner first asked why Noto was there at all: "Why is Noto Sans in the pictur
 
 Two were found that are drawn to go with Inter, both under the SIL Open Font License 1.1:
 
-- **Inter Thai**, with the same line metrics as Inter. About 150 KB.
+- **Inter Thai**. A font carries its line metrics three times; two of them are Inter's, and the third, the one Windows uses, is larger. About 150 KB.
 - **Pretendard**, whose Korean is drawn to stand beside Inter. 6.7 MB. It has a Japanese edition, Pretendard JP, of 13 MB.
 
 ## Options considered
@@ -37,7 +37,7 @@ Two were found that are drawn to go with Inter, both under the SIL Open Font Lic
 **One merged font, or one name for several.** The owner asked: "Should we create a new Rouge System font that merges Inter + Inter Thai + Pretendard?"
 
 1. One merged file, built by us. Every app would read about 7.7 MB at its start, where Inter alone is 0.9 MB. It would be built again at each release of three projects.
-2. One name for the order (chosen). Each file is read only when its script appears. The text looks the same.
+2. One name for the order (chosen). Each file is meant to be read only when its script appears (the design; it is measured when it is built). The text looks the same.
 
 **The files as released, or cut.**
 

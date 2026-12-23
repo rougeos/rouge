@@ -1,6 +1,8 @@
 import { Component, type ReactNode } from "react";
+import type { identifyEntries } from "@rouge-kit/fs";
 import type { LiveDb } from "@rouge-kit/live-query";
 import { isWindowlessStart, log, onClosing, onLaunch, render, Window, type ClosingReason, type Launch } from "@rouge-kit/react";
+import { dialogRequest, type Dialog } from "./dialogRequest.ts";
 import { Files } from "./files.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -9,7 +11,7 @@ import { FilesWindows } from "./windowState.ts";
 
 // The cache and database belong to the process. Only an explicit close of a
 // window retires its key. Kit currently presents one window at a time.
-export async function startFiles(home: string, db: LiveDb, key?: string) {
+export async function startFiles(home: string, db: LiveDb, key?: string, identify?: typeof identifyEntries) {
   const cache = new FolderCache(home);
   let active: ReturnType<FilesWindows["open"]> | undefined;
   // A verified request holds its listing until the screen subscribes.
@@ -18,6 +20,19 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
   let stopLaunches = () => {};
   let finished = false;
   const requests: Launch[] = [];
+
+  // Dialogs share the session's cache, never the browser's lifetime or queue.
+  const dialogs = new Set<() => void>();
+  const requestDialog = (dialog: Dialog, caller: AbortSignal) => {
+    if (finished) {
+      throw new Error("Files session ended");
+    }
+    const request = dialogRequest(cache, dialog, caller);
+    dialogs.add(request.dispose);
+    void request.result.then(() => dialogs.delete(request.dispose));
+    return request;
+  };
+
   const cancel = () => {
     requests.length = 0;
     pending?.pin.abort();
@@ -31,6 +46,14 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
     cancel();
     stopLaunches();
     dispose();
+    for (const end of dialogs) {
+      try {
+        end();
+      } catch {
+        log("[Files] A dialog listener failed during shutdown");
+      }
+    }
+    dialogs.clear();
     cache.close();
     try {
       active?.finish(reason);
@@ -172,7 +195,9 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
           if (restoreKey === undefined) {
             created = windows.create(path);
           }
-          active = windows.open(restoreKey ?? created);
+          active = windows.open(restoreKey ?? created, identify
+            ? (state, signal) => cache.observeSelection(state, signal, identify)
+            : undefined);
           active.subscribe(() => {
             // A local visit wins over an external read still in progress.
             if (pending && pending.path !== active?.get().path) {
@@ -219,7 +244,7 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
     if (windowless && !finished) {
       await cache.preload("");
     }
-    return { cache, open };
+    return { cache, open, requestDialog };
   } catch (error) {
     finish("ended");
     throw error;

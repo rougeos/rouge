@@ -41,7 +41,7 @@ use smithay::{
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
             AbsolutePositionEvent, Axis, Event, GestureBeginEvent, GestureEndEvent, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
-            PointerButtonEvent, PointerMotionEvent,
+            PointerButtonEvent, PointerMotionEvent, SwitchToggleEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::{ImportDma, gles::GlesRenderer, pixman::PixmanRenderer},
@@ -550,8 +550,6 @@ impl Udev {
 
 impl Comp {
     pub fn render_udev(&mut self) {
-        let pointer = self.scene_pointer();
-        let input = scene_input!(self, pointer);
         let Backend::Udev(u) = &mut self.backend else { return };
         if !u.active {
             // The session's return draws it.
@@ -563,8 +561,15 @@ impl Comp {
             arm_flip_watchdog(u, &self.handle);
             return;
         }
+        // Before the scene is prepared: what asks for another frame meanwhile
+        // (the painter's new set, taken up as the pieces shown change) is not
+        // undone (T867).
         self.dirty = false;
         let t = Instant::now();
+        self.before_frame();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        let Backend::Udev(u) = &mut self.backend else { return };
         let (mut failed, mut spared) = (None, None);
         let result = match (&mut u.renderer, &mut u.screen) {
             (ScreenRenderer::Gles(r), Screen::Gbm { output, .. }) => {
@@ -668,7 +673,9 @@ impl Comp {
 
     fn on_vblank(&mut self, meta: &mut Option<DrmEventMetadata>) {
         let frame = self.frame_duration();
-        let now = self.clock.now();
+        // With no time from the hardware, when the frame's pass began: not
+        // now, which some virtual screens make the moment its drawing ended.
+        let began = self.pass_began;
         let Backend::Udev(u) = &mut self.backend else { return };
         let (time, flags) = match meta.as_ref().map(|m| m.time) {
             Some(DrmEventTime::Monotonic(tp)) if !tp.is_zero() => (
@@ -677,7 +684,7 @@ impl Comp {
                     | wp_presentation_feedback::Kind::HwClock
                     | wp_presentation_feedback::Kind::HwCompletion,
             ),
-            _ => (now, wp_presentation_feedback::Kind::Vsync),
+            _ => (began, wp_presentation_feedback::Kind::Vsync),
         };
         let seq = meta.as_ref().map(|m| m.sequence).unwrap_or(0) as u64;
         match on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}"))) {
@@ -774,6 +781,7 @@ impl Comp {
                     frame_in_flight_dropped = in_ours || in_smithay,
                     "session paused: the screen and input are given back"
                 );
+                self.keep_awake_look();
             }
             SessionEvent::ActivateSession => {
                 tracing::info!("session active again");
@@ -828,6 +836,8 @@ impl Comp {
                 self.handle.remove(t);
             }
             self.schedule_redraw();
+            // Not the person's input (idle.rs): a service can bring this
+            // console back, at a wake for one. The first device event is.
             return;
         }
         u.resume_tries = u.resume_tries.saturating_add(1);
@@ -844,6 +854,9 @@ impl Comp {
     }
 
     fn on_input(&mut self, event: InputEvent<LibinputInputBackend>) {
+        if of_the_person(&event) {
+            self.person_input();
+        }
         match event {
             InputEvent::Keyboard { event } => {
                 // Several keyboards share the seat: a key goes on with its
@@ -912,6 +925,44 @@ impl Comp {
         }
     }
 
+}
+
+/// Whether an event is the person's doing (idle.rs), what we do nothing with
+/// included. No `_` here: a kind the library adds is decided on first. (The
+/// input library drops the kernel's repeats of a held key, and our own
+/// repeat of a system key comes from no device.)
+fn of_the_person(event: &InputEvent<LibinputInputBackend>) -> bool {
+    use InputEvent as E;
+    match event {
+        E::DeviceAdded { .. } | E::DeviceRemoved { .. } | E::Special(_) => false,
+        // (The input library's own type has a `switch` too.)
+        E::SwitchToggle { event } => crate::idle::switch_counts(SwitchToggleEvent::switch(event), SwitchToggleEvent::state(event)),
+        E::Keyboard { .. }
+        | E::PointerMotion { .. }
+        | E::PointerMotionAbsolute { .. }
+        | E::PointerButton { .. }
+        | E::PointerAxis { .. }
+        | E::GestureSwipeBegin { .. }
+        | E::GestureSwipeUpdate { .. }
+        | E::GestureSwipeEnd { .. }
+        | E::GesturePinchBegin { .. }
+        | E::GesturePinchUpdate { .. }
+        | E::GesturePinchEnd { .. }
+        | E::GestureHoldBegin { .. }
+        | E::GestureHoldEnd { .. }
+        | E::TouchDown { .. }
+        | E::TouchMotion { .. }
+        | E::TouchUp { .. }
+        | E::TouchCancel { .. }
+        | E::TouchFrame { .. }
+        | E::TabletToolAxis { .. }
+        | E::TabletToolProximity { .. }
+        | E::TabletToolTip { .. }
+        | E::TabletToolButton { .. }
+        | E::TabletPadButton { .. }
+        | E::TabletPadRing { .. }
+        | E::TabletPadStrip { .. } => true,
+    }
 }
 
 impl Comp {

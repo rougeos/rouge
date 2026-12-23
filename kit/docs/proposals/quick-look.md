@@ -1,6 +1,8 @@
 # Quick Look: what an app calls, and what the framework lacks
 
-T102, 2026-12-23. **Status: a proposal for the kit coordinator to rule on. Nothing of it is built.**
+T102, 2026-12-23. **Status: accepted by the kit coordinator on 2026-12-23.
+Built: the panel in the caller's own window (`packages/components/src/quickLook.tsx`), and Space from
+a focused list.** The rest is a proposal still.
 Kit's part only: the panel's look and its first sample are the Files app's (T650), decoding is the
 base system's (T640), and the path of decoded pixels is T642.
 
@@ -13,16 +15,22 @@ A component, like `Popover` and `Window`. Rendering it shows the panel, new prop
 removing it dismisses it. There is no `show()` to call in the wrong order.
 
 ```tsx
+import type { OpenFile } from "@rouge-kit/fs"; // T690: a descriptor and `close`
+
 export interface QuickLookItem {
-  /** Names this content. The same id is never read again; another id is another item. */
+  /** Names this content, not the file: give another id when the file's content changes, also when
+   *  it is replaced under the same name. While the id stays the same, the file is not read again. */
   readonly id: string;
   readonly name: string;
   /** Its MIME type as the caller knows it: a hint. The decoder trusts only the bytes. */
   readonly kind: string;
-  /** A small picture the caller already holds, shown until the file's own is ready. */
+  /** A small picture the caller already holds, shown until the file's own is ready. It stays the
+   *  caller's: the panel never releases it. */
   readonly thumbnail: DecodedImage | undefined;
-  /** Opens the file, read only. Called at most once for an item; the framework closes the file. */
-  readonly open: () => Promise<FileHandle>;
+  /** Opens the file, read only. Called at most once each time the item is shown; the framework
+   *  closes the file, also when it comes after the item or the panel has gone. `signal` fires when
+   *  the item is no longer shown: an open that is still waiting can stop. */
+  readonly open: (signal: AbortSignal) => Promise<OpenFile>;
 }
 
 export interface QuickLookProps {
@@ -43,7 +51,7 @@ In Files:
 const [isLooking, setLooking] = useState(false);
 const { item } = useQuickLookItem(path, selected); // Files' own controller
 
-useCommandHandler(QuickLookCommand, () => setLooking(!isLooking), { isEnabled: item !== undefined });
+useCommandHandler(ShowQuickLook, () => setLooking(!isLooking), { isEnabled: item !== undefined });
 
 {isLooking && item && (
   <QuickLook item={item} onStep={selectNext} onOpen={openSelected} onClose={() => setLooking(false)} />
@@ -56,8 +64,9 @@ useCommandHandler(QuickLookCommand, () => setLooking(!isLooking), { isEnabled: i
 - **An open file, never a path.** `open` returns a file that is already open. It is a function and
   not a handle, so that holding an arrow key opens nothing for the items passed over, and so that
   one side, the framework, always closes it. Anything but a regular file is refused.
-- **The thumbnail is pixels,** T642's `DecodedImage`. Files' stored thumbnails are private to Files
-  (T636), so no cache path is ever handed over.
+- **The thumbnail is pixels,** T642's `DecodedImage`, which the caller holds and the panel never
+  releases. Files' stored thumbnails are private to Files (T636), so no cache path is ever handed
+  over.
 - **The sample needs no file.** Reading and decoding sit in a controller of the framework's. A
   canvas entry replaces it with `<Fakes>` and gives generated pictures; the interface is the same.
 
@@ -83,8 +92,9 @@ The interface holds for all three because the props are data and three handlers.
 
 | Rule | How |
 | --- | --- |
-| A late picture never replaces a newer item | The picture's state belongs to a part keyed by `item.id`. Another id removes that part, so a late result has nowhere to go. Across processes each message carries the item's number, and one for another item is dropped. |
+| A late picture never replaces a newer item | The picture's state belongs to a part keyed by `item.id`. Another id removes that part, so a late result has nowhere to go. From A to B and back to A, the second A is a new part with a request of its own, and the first A's result is dropped. Across processes each message carries the number of that showing, not the id. |
 | A late picture never reopens a dismissed panel | Only the caller's render shows the panel. A result can change a mounted panel and cannot mount one. After `onClose` it draws nothing until removed and rendered again, as `Window` does (`window.tsx:18-21`). |
+| A late open leaves no file open | The framework closes a file that arrives after its item or the panel has gone. |
 | A late press never acts on another item | An `onOpen` or `onStep` asked for an item that is no longer shown is dropped. |
 | The caller closes or crashes | In its own process, the panel is part of its window. Elsewhere, the panel lives as long as the connection, which the kernel closes when the caller ends, however it ends. |
 | Two callers at once | Each mounted `<QuickLook>` is its own showing and can name no other. A window has one; a second is not drawn, and a line says so. If the design allows one panel on the screen, the older caller gets `onClose`. |
@@ -95,32 +105,29 @@ The interface holds for all three because the props are data and three handlers.
 **The focus stays in the caller,** on the list, while the panel shows. The panel's own controls take
 presses and never the focus.
 
-- **Space** shows and dismisses (D). It is a command of the caller's, bound in the list's scope, and
-  it already gets there. A focused table claims typed characters with `*` (`selectable.ts:29`), but
-  a space does not count as one (`view.rs:509`). `claims_key` then refuses it (`props.rs:476`), and
-  it goes on to the window's commands (`keys.rs:11`, `commandWindow.tsx:34`). For the same reason a
-  table's `onKeyDown` never sees Space.
+- **Space** shows and dismisses (D). It is a standard command, `ShowQuickLook`, handled by the caller
+  in the list's scope. While a name is being typed in the list, Space is a part of the name.
+  (Corrected 2026-12-23: this page said that Space already got there. It did not: gap 10.)
 - **Escape** dismisses. No table claims it, so it reaches the commands too. `<QuickLook>` handles it
   while mounted, so an app cannot forget it.
 - **Up and Down** stay the table's own (`selectable.ts:102`): the selection moves, the caller
   renders another `item`. Left and Right, which step in Apple's panel (D), are free in a table.
 - **A field keeps its keys.** A space in a focused field is text, and Escape there is the field's
   (`commands.md`, "Keys", step 1; `searchField.tsx:47`).
-- Kit would add Quick Look and its dismissal to the standard commands (`standard.ts`), so that every
-  app has one title and one key. Command-Y (D) fits macOS only: elsewhere it is Redo
-  (`standard.ts:46`).
-- One effect to know: a space typed in the middle of type-select shows the panel.
+- Quick Look and its dismissal (`CloseQuickLook`) are standard commands (`standard.ts`), so that
+  every app has one title and one key. Command-Y (D) is not bound: it fits macOS only, and elsewhere
+  it is Redo.
 
 ## 5. What the framework lacks
 
 A panel **inside the caller's window** needs no new primitive. An overlay that is not `modal` leaves
 the focus and the presses to what is under it (`backend-rune/src/overlay.rs:107`), and is not closed
-when the window loses the focus (`overlay.rs:48`). Gaps 1 and 2 are all the sample could want.
+when the window loses the focus (`overlay.rs:48`). Gaps 1, 2 and 10 are all the sample could want.
 
 | | Gap | Where | Smallest fix |
 | --- | --- | --- | --- |
-| 1 | An `Image` takes a path or a file's bytes, not decoded pixels | `react/src/image.tsx:15` | T642, being built |
-| 2 | Holding Space shows and hides the panel at each repeat | The `key` event has no repeat bit (`keys.rs:13`; `commands.md`, "Gaps"); the match already honors one (`stroke.ts:51`) | The bit in the event. The renderer's own key event may lack it too, which would be a patch on the fork |
+| 1 | An `Image` takes a path or a file's bytes, not decoded pixels | `react/src/image.tsx:15` | Done (T642). The panel takes them (T102); the file's own picture is still decoded in the app until T681 |
+| 2 | Holding Space shows and hides the panel at each repeat | The `key` event had no repeat bit (`keys.rs:13`); the match already honors one (`stroke.ts:51`) | Done (T102, step c): the renderer tells a key handler (`key_repeat`), so the event carries it and no patch was needed |
 | 3 | A panel that leaves its window takes the keyboard | A window's popup always asks for a grab (`popups.rs:458`) | A field on `overlay` that asks for none. Not `modal: false`: a menu held open is that too |
 | 4 | It cannot be centered over the window | An overlay with no anchor stays inside (`popups.rs:237`), and no side means "over" (`popups.rs:399`) | A centered placement; the renderer has one |
 | 5 | Overlays in their own surface are off, and not in the image | `overlays.md`, T535 | T535's own list |
@@ -128,6 +135,7 @@ when the window loses the focus (`overlay.rs:48`). Gaps 1 and 2 are all the samp
 | 7 | An entrance from the row's place | `native.rect` takes an element (`reconciler.ts:1234`), and a table's rows are the core's | A row's rect by its key. Only if the owner wants that motion |
 | 8 | Drawn by another process, it cannot be placed over the caller's window | The compositor has no way for one app to name another's window | A small protocol. In the desktop, a `ShellSurface` with `keyboard="never"` works today without it, placed against the screen |
 | 9 | An open file cannot be handed to another process | Nothing in `kit/` sends one: a launch carries paths (`opens.md`), the system helper lines of JSON | One call in the native module. The decoder needs it in every answer, so its form follows T640 |
+| 10 | Space never left a focused list: the renderer keeps it for pressing the focused control, and drops it when that has no press. And once it leaves, a name with a space could not be typed to find it | `view.rs:509` leaves Space out of `*`; type-select's time is in `selectable.ts` | Done (T102, step b): the list claims Space, gives it to type-select within a second of the last letter, and hands it on otherwise |
 
 **A real second window is not proposed.** An app has one window (`reconciler.ts:335`), and our
 compositor gives every new window the keyboard (`compositor/src/state.rs:1900`). A popup of the
@@ -147,7 +155,7 @@ The bars are proposals, not measurements. Median of 20, on the CPU painter and o
 | From the key press to | Bar | What is known |
 | --- | --- | --- |
 | The panel's first frame, name and thumbnail in it | 33 ms, worst 50 ms | A menu in its window: 23.8 ms (CPU), 26.3 ms (software GPU). In its own surface: 32.0 and 52.9 ms (`overlays.md`) |
-| The picture, for a 24-megapixel JPEG | 100 ms with the decoder running, 200 ms when it must start | Nothing yet: T640 is measuring it, and its figure decides |
+| The picture, for a 24-megapixel JPEG | 100 ms with the decoder running, 200 ms when it must start | T640, on the x86_64 test machine: 131 to 144 ms to decode it at full size, 3 to 7 ms of a file's time for the sandbox. The bar is for the first picture at the panel's size and the display's scale, which is not measured yet; full size may follow later and has no bar |
 | The next item's name and thumbnail | 33 ms | |
 | The next item's picture | 100 ms; 33 ms if it was decoded ahead | As the second row |
 

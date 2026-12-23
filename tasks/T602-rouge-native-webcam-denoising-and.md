@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T07:24Z
+updated: 2026-12-23T15:15Z
 ---
 
 ## Goal
@@ -30,3 +30,23 @@ Integrates cleanly with the built-in camera ISP driver, Rouge's camera portal pe
   - /dev/video0 (apple-isp, FaceTime HD Camera) captured 15x 1280x720 NV12 frames cleanly (rc=0, 20,736,000 bytes, 30 fps) and appears live in user-session PipeWire as 'FaceTime HD Camera (V4L2)'.
   - /dev/video13 (apple-scaler) exposes V4L2 M2M multiplanar scaling/CSC (NV12/NM12/P010/AR24/XR24, 16x16 to 16384x16384), and libspa-libcamera + libgstlibcamera + libgstv4l2codecs are already present in the image.
   - Observed gap in dmesg: apple-isp requests 'apple/isp_1820_01XX.dat' (falls back to untuned streaming when absent). Checking macOS APFS provenance to plan fwextract allowlist alongside apple/aop-als-cal.bin (T601).
+- 2026-12-23T12:12Z Measured live bare-metal M1 (7.4.0-rouge-apple rev2) webcam and scaler devices:
+  - apple-isp (/dev/video0, /dev/media0) and apple-scaler (/dev/video15) probe cleanly; the tuning file requested by apple-isp can be extracted read-only from the sealed system volume.
+- 2026-12-23T12:34Z Implemented read-only ISP camera tuning extraction in hardware/apple/fwextract on branch mac/t602-fwextract-isp (a209f50c40c830cb6ab1ec0e9c2e4d572c7ab092, SSH-signed; 11 tuning files matching the pinned 7.4.0 kernel):
+  - Verified 61/61 fwextract unit tests PASS; live M1 test confirmed the tuning file loads with no warning (v4l2-ctl --stream-count=1, rc=0).
+- 2026-12-23T13:41Z Completed security and architecture review of upstream aurora-silicon/camera-denoise (MIT, f783f6916b75):
+  - Pure unprivileged user-session PipeWire filter using ARM64 NEON on M1-M3/720p and hardware AVE MCTF on M4-M5/1080p.
+  - Shipping upstream verbatim would include unneeded plugin/blob paths and non-Rouge WirePlumber access handling; Rouge will instead design a minimal hardware-agnostic OS filter with an optional Apple hardware backend and fail-closed portal handling (design page next, after T600 and T477).
+- 2026-12-23T13:42Z Coordinator (os): a page of design first. A filter that helps every laptop is an OS service, and only the part that is Apple's goes under hardware/apple. It sees every camera picture, so both outside harnesses read it. The variant's check gets the exact name of a unit when the unit exists.
+  - The firmware reader's longer list waits for the OS coordinator's ruling and both outside readings, together with the light sensor's file (T601).
+- 2026-12-23T14:49Z OS coordinator: the design page is accepted in a smaller form.
+  - Phase 1 is the filter on the processor, only for machines we can test.
+  - A measurement of the gain and the cost comes before the service. If the gain is small, it stops there.
+  - No camera picture is taken or kept without the owner's word.
+- 2026-12-23T14:51Z OS coordinator: ruled on the firmware reader's longer list. The camera's tuning files and the light sensor's calibration may be added; the video decoder's firmware stays out.
+  - First a fault to repair: a failure in the camera's part would throw away the Wi-Fi and Bluetooth files too, and still report success. Each part is to be staged by itself.
+  - Touch ID's part can already do this on main, and is repaired in the same change.
+  - Then both outside readings, once for the whole.
+- 2026-12-23T15:15Z OS coordinator: both outside readings of the firmware reader are done and the findings weighed.
+  - One change of form: the camera's files are read by a run of their own, after Wi-Fi's. In one process, the camera's part could use up the memory or the time and cost the laptop its Wi-Fi.
+  - Ten smaller changes went to the Mac coordinator, with the tests that prove them.

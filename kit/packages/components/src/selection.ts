@@ -18,6 +18,8 @@
 // - Cmd-A selects every row.
 // - Home, End, Page Up and Page Down scroll and leave the selection (the component scrolls).
 // - Return and Space do nothing to the selection.
+// - A selection no key or press made (the one a list opens with, or one its app sets) has its
+//   cursor on the last row named, so that an arrow goes on from there (`startAt`, `take`).
 // Disabled rows are never selected: keys pass over them, and a range leaves them out.
 //
 // Pure functions over the rows' keys in display order, so they are tested without a window.
@@ -43,6 +45,18 @@ export interface Mods { shift?: boolean; cmd?: boolean; alt?: boolean }
 
 export const EMPTY: SelectionState = { selected: new Set(), anchor: null, cursor: null };
 
+/** What a list keeps of its selection from one render to the next. */
+export interface Held {
+  readonly state: SelectionState;
+  /** The keys its app gave last. */
+  readonly given: readonly string[];
+  /** The selections it told its app since, not given back yet, the oldest first. */
+  readonly told: readonly (readonly string[])[];
+}
+
+/** How many of the selections told are kept, for an app that never gives them back. */
+const TOLD_KEPT = 32;
+
 const enabled = (rows: Rows, k: string) => !rows.disabled?.has(k);
 
 /** The enabled rows from `a` to `b`, both included, in either order. */
@@ -56,6 +70,45 @@ export function range(rows: Rows, a: string, b: string): string[] {
 
 function only(k: string): SelectionState {
   return { selected: new Set([k]), anchor: k, cursor: k };
+}
+
+/** Whether two selections are the same rows, in whichever order. */
+export const isSame = (a: readonly string[], b: readonly string[]): boolean => {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  const has = new Set(a);
+  return b.every((k) => has.has(k));
+};
+
+/** A selection that no key or press made: the cursor on the last row named, the anchor on the first. */
+function startAt(keys: readonly string[]): SelectionState {
+  return { selected: new Set(keys), anchor: keys[0] ?? null, cursor: keys[keys.length - 1] ?? null };
+}
+
+/** A list opening with `keys` selected. */
+export function hold(keys: readonly string[]): Held {
+  return { state: startAt(keys), given: keys, told: [] };
+}
+
+/** The list after a key or a press: `told` is what its app hears of it, undefined for nothing. */
+export function tell(h: Held, state: SelectionState, told: readonly string[] | undefined): Held {
+  return { ...h, state, told: told === undefined ? h.told : [...h.told, told].slice(-TOLD_KEPT) };
+}
+
+/**
+ * The list when its app gives `keys`; `h` itself when they are the ones it gave last.
+ *
+ * A selection the list told is only coming back, perhaps late (an app may keep it in a database):
+ * the cursor stays where the keys have moved it since. Any other is the app's own change: the
+ * cursor stays if its row is still selected, else it goes to the last row named.
+ */
+export function take(h: Held, keys: readonly string[]): Held {
+  if (isSame(h.given, keys)) return h;
+  const at = h.told.findIndex((told) => isSame(told, keys));
+  if (at >= 0) return { state: h.state, given: keys, told: h.told.slice(at + 1) };
+  const { anchor, cursor } = h.state;
+  if (cursor == null || !keys.includes(cursor)) return hold(keys);
+  return { state: { selected: new Set(keys), anchor: anchor != null && keys.includes(anchor) ? anchor : cursor, cursor }, given: keys, told: [] };
 }
 
 /** Selects from the anchor to `to`, replacing the range from the anchor to the old cursor. */

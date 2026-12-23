@@ -15,12 +15,12 @@ at scale 1 and 2:
   refused on our side, with no protocol error.
 
 Then the desktop's own painter (apps/shell-painter), started as the shell starts it, at scale 1
-and 2: it names its set; its bar has the frame's hairline edge above the bar's tone and the line
+and 2: it names its set; its bar has the light line of the window's edge above the bar's tone and the line
 below it; the three controls are the accent, each a step darker, and grey when inactive; a title
 has ink; a corner mask is painted; its shadows, asked exactly as the compositor asks them for a
 window (`test_shadow`: the compositor's own size for the radius and the scale, not a copy of it
 here), are all accepted, active and inactive, light and dark, at our frame's radius and a kit
-app's, with no "could not paint" (T329: the active one reached 104 points in light then, and a
+app's, with the line of the window's edge on the curve of its corner (T622), and with no "could not paint" (T329: the active one reached 104 points in light then, and a
 limit of 48 had refused it on the image; 59 points in both appearances since T155); a shadow asked larger is painted dark under the box; our
 cursors (T312): over nothing the pointer is the set's arrow, its tip (the hot spot) at the
 pointer, black inside with its white edge (the compositor's built-in arrow is the other way
@@ -158,7 +158,7 @@ def start(scale, work, name, shell, extra_env=None):
     log = open(log_path, "w")
     comp = subprocess.Popen(
         [COMPOSITOR, "--headless", "--size", f"{SIZE[0] * scale}x{SIZE[1] * scale}", "--scale", str(scale), "--renderer", "pixman",
-         "--socket", name, "--control", "--no-shell-folders", "--shell", shell],
+         "--socket", name, "--control", "--no-shell-folders", "--wallpaper", "none", "--shell", shell],
         cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     return comp, log, log_path, os.path.join(rt, name + ".control")
 
@@ -346,7 +346,7 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         top, bottom = int(by * scale), int((by + bh) * scale) - 1
         tone = pixel(rows, mid, top + bh * scale // 2)
         edge, line = pixel(rows, mid, top), pixel(rows, mid, bottom)
-        check(f"{t}.bar", sum(edge) < sum(tone) and sum(line) < sum(tone) and min(tone) > 200,
+        check(f"{t}.bar", sum(edge) > sum(tone) and sum(line) < sum(tone) and min(tone) > 200,
               {"top edge": edge, "tone": tone, "line under": line})
         lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
         sat = lambda c: max(c) - min(c)
@@ -393,11 +393,23 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
               and comp.poll() is None,
               {"asked": asked, "inside the arrow": inside(), "not painted": [l.split("could not paint")[1][:150] for l in lines("could not paint")][before:][:2]})
 
-        # Asked large enough for the token's reach (2 × (59 + 18) + 1 points, within the piece's
+        # The line just outside the window's edge follows its corner (T622). On the corner's
+        # diagonal the window's edge is 4.9 points in at radius 18 and the line begins 0.7 before
+        # it; a piece with no room for the corner's whole curve has it squashed, and the line
+        # ended 4 points in, off the window.
+        ask(ctl, {"cmd": "test_piece_clear"})
+        ask(ctl, {"cmd": "test_shadow", "radius": 18, "active": True, "dark": False, "x": 240, "y": 100})
+        diagonal = lambda pt: pixel(png_rows(ask(ctl, {"cmd": "picture"})["png"]), round((240 + 59 + pt) * scale), round((100 + 59 + pt) * scale))
+        steps = [i / scale for i in range(2 * scale, 8 * scale)]
+        line = 4 if scale == 1 else 4.5
+        on_curve = wait_for(lambda: sum(diagonal(line)) < 0.93 * sum(diagonal(6)) and near(diagonal(6), diagonal(10), 2), 10)
+        check(f"{t}.shadow-corner", bool(on_curve), {"line": diagonal(line), "inside": diagonal(6), "by points": [(p, diagonal(p)) for p in steps]})
+
+        # Asked large enough for the token's reach (2 × (59 + 23) + 1 points, within the piece's
         # bound at both scales), the shadow is painted: dark under the window's box.
         before = len(lines("could not paint"))
         ask(ctl, {"cmd": "test_piece_clear"})
-        side, sx, sy = 2 * (59 + 18) + 1, 230, -60
+        side, sx, sy = 2 * (59 + 23) + 1, 230, -60
         shown = show(ctl, (4, 18 << 1, side, side, "", sx, sy, False))
         # The column under the box's middle, from its bottom edge down: the darkest of it.
         column = [(sx + side // 2, y) for y in range(sy + side - 59, min(SIZE[1], sy + side - 59 + 64), 4)]

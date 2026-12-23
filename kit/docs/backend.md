@@ -277,8 +277,13 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
 - No transition unless the element has an `enter` or `exit` style (presence is opt-in); then
   `Transition::asymmetric(enter or identity, exit or identity)` with
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
-  exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
+  exit curves are the standard's Appear, as springs; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+- `enter_delay(seconds)` for an entrance that waits (the core's `Plan::enter_delay`).
+- The curves and the delay again on the scroll bar's wrapper of a scrolling element
+  (`motion::presence_timing`): the wrapper takes the element's transition from it, but neither of
+  these. Until 2026-12-23 a scroll area appeared and left on the renderer's own 0.3 s spring,
+  whatever its classes said.
 - `roll-up` and `roll-down` are `Transition::roll(Edge::Bottom)` and `roll(Edge::Top)` with our
   own fade windows (`paint.rs`: the removal's `opacity_window` (0.0, 0.7), the insertion's
   (0.3, 1.0), in place of the renderer's (0.30, 1.0) and (0.45, 1.0), which had the leaving digit
@@ -346,6 +351,26 @@ later (T045).
 And `apply_batch` calls `tx.animated()` when the batch says `animate`. The appearance switch
 calls `tx.instant()`, and a `scrollTo` from the app uses `scroll_to_with(…, Spring::NONE)`, so
 both still jump.
+
+## The active look
+
+Whether a window is drawn as the active one (`inactive:` styles), and when its open menus close
+because the person left it (`activation.rs`, T560, T593).
+
+- **On Wayland the display server says it**, with the window's activated state
+  (`App::on_activated`, a patch of ours on the renderer). The keyboard is another thing: a menu in
+  a popup holds it while the window stays active, and another app's window that takes it from that
+  menu makes the window inactive though the window itself had no keyboard to lose.
+- **Everywhere else the keyboard says it**: on macOS, and for a shell piece's surface. There the
+  keyboard gone to a popup of the window's own does not count as the window left.
+- A window that opens behind the others is told so once its first frame has been shown, so that
+  first frame has the active look. One that opens in front never has a frame with the inactive one.
+- A shell piece that takes the keyboard (a launcher) closes the window's open menus, as before; the
+  window keeps the look its display server gives it.
+- Held keys and the caret follow the keyboard, in the renderer.
+
+`KIT_TRACE_WINDOW` prints each word of the display server's (`activated`) and each change of the
+look (`look`). Checked by the part `active-look`, on sway and under our compositor.
 
 ## Where the proof leaned on Rune-only behaviour
 

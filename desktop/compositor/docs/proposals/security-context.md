@@ -44,23 +44,23 @@ filter for.
 | `wl_compositor`, `wl_subcompositor`, `wl_shm`, `xdg_wm_base`, `wl_seat` | to all | the owner, D190 ("Wayland is given"), as this page reads it: no window without them |
 | `zwp_linux_dmabuf_v1` | to all | the owner, D190: the graphics card |
 | `rouge_material_manager_v1` | to all | the owner, T609 |
+| `xdg_activation_v1` | to all | the owner, T511: every app may ask, under the rule of the person's last press (`docs/activation.md`) |
 | `zwlr_layer_shell_v1`, `rouge_painter_manager_v1` | to the shell | the coordinator: never to apps |
-| `wl_data_device_manager` (clipboard, drag and drop) | to all | **nobody** (1) |
-| `zwp_primary_selection_device_manager_v1` | to all | **nobody** (2) |
-| `zwp_pointer_gestures_v1` | to all | the coordinator (T449), **not the owner** (3) |
-| `wp_presentation` | to all | **nobody** (4) |
-| `wl_output`, `zxdg_output_manager_v1` | to all | **nobody** (5) |
-| `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_cursor_shape_manager_v1` | to all | **nobody** (6) |
-| `zxdg_decoration_manager_v1`, `org_kde_kwin_server_decoration_manager` | to all | **nobody** (6) |
-| `rouge_window_shape_manager_v1` | to all | the coordinator, **not the owner** (6) |
+| `wl_data_device_manager` (clipboard, drag and drop) | to all | asked back by the owner: a task of its own (1) |
+| `zwp_primary_selection_device_manager_v1` | not made | the owner, T609: "No." (2) |
+| `zwp_pointer_gestures_v1` | to all | the owner, T609 (3) |
+| `wp_presentation` | to all | the owner, T609 (4) |
+| `wl_output`, `zxdg_output_manager_v1` | to all | the owner, T609 (5) |
+| `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_cursor_shape_manager_v1` | to all | the owner, T609 (6) |
+| `zxdg_decoration_manager_v1`, `org_kde_kwin_server_decoration_manager` | to all | the owner, T609 (6) |
+| `rouge_window_shape_manager_v1` | to all | the owner, T609 (6) |
 | `wp_security_context_manager_v1` | to all but apps | the protocol |
-| Coming: `xdg_activation_v1` | | asked of the owner on T511 |
 
 Nothing that reads the screen, injects input, manages outputs or locks the session is offered to anyone. The rule "the
 person's yes" waits for the permission dialog (D143). A client gets the list once, so a yes would count from the
 app's next start.
 
-**Questions for the owner** (D184). May every app, with nobody told:
+**What the owner was asked** (D184), and answered on 2026-12-23. May every app, with nobody told:
 
 1. read what was last copied, while its window has the keyboard?
 2. read text that is only selected, never copied (the middle-click paste)?
@@ -69,24 +69,27 @@ app's next start.
 5. know the screen's size in millimeters, resolution, scale and connector? (The make and model say "Unknown".)
 6. choose its own window's cursor, frame and corner shape, and draw at the screen's exact scale?
 
+The answers: (1) asked back, how a paste works on Linux, and goes on as a task of its own; (2) no; (3), (4) and (5) yes;
+(6) yes, a cursor of an app's own as little as possible.
+
 ## 3. Frame times must not tell how long a blur took
 
 | An app is told, today | When | Does a blur's length show? |
 | --- | --- | --- |
-| the frame callback | right after the draw, stamped with that moment | **Yes.** CPU painter: all of it (T530 measured 3 ms at scale 1, 15 at 2). Graphics card: the time to send the commands, or the whole frame where the driver has no usable fence |
+| the frame callback | right after the draw (before this change), stamped with that moment | **Yes.** CPU painter: all of it (T530 measured 3 ms at scale 1, 15 at 2). Graphics card: the time to send the commands, or the whole frame where the driver has no usable fence |
 | the presentation time | the hardware's time of the refresh | only as a whole refresh missed |
 | the same, if the hardware gives none | when we handle the event | **Yes** |
 
-What would change:
+What changes:
 
-1. **Callbacks go out before the draw,** to the surfaces the last frame showed, stamped with the pass's start. Apps
-   get them earlier than today, so none is slowed.
-2. **A surface shown for the first time** gets its callback one refresh after the pass began, by a timer. Otherwise
-   an app could make a new surface for each frame and time that.
-3. **A missing hardware time** is counted on from the last refresh, never "now". The headless backend does the same.
+1. **Callbacks go out when the pass begins,** before anything of it is composed, to the surfaces the last frame showed
+   and to those that never had one.
+2. **A surface that a frame uncovers** gets its callback one refresh after the pass began.
+3. **A missing hardware time** is the time the pass began, never "now". The headless screen does the same.
 
-This changes the pacing of every app, ours included. So it is a commit of its own, with the frame bench before and after
-(dropped frames, press to frame).
+It changes the pacing of every app, ours included. The figures before and after are in the README ("When a client may draw
+again"): an app that needs more than the compositor leaves of a refresh misses far fewer, and one that draws all the
+time and fast sees a press later by what the compositor's drawing takes.
 
 What stays, accepted by the kit coordinator:
 
@@ -127,5 +130,5 @@ client in it. Headless, both renderers, each check seen to fail first.
 3. An app that binds a hidden global by its number is refused. An app is not offered the manager.
 4. No id, an overlong one, control characters: still an app, with no id, escaped in the log.
 5. Connections until the file descriptors run out: the compositor goes on, on both sockets.
-6. With a blur made 8 ms longer by a test fault, callbacks (arrival and stamp, from the pass's start) and presentation
-   times are the same as without it, also for a surface shown for the first time.
+6. With every frame made to take 40 ms, a callback comes when the pass begins and the presentation time is of then, also
+   for a surface shown for the first time.

@@ -8,11 +8,21 @@
 // In any other app the window is its process's: a `<Window>` renders its content, and the
 // window's close ends the process as before (`onClosing`, reason `closed`).
 import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
-import { claimWindow, loadWindow, releaseWindow, showWindow, type WindowClaim } from "./reconciler.ts";
+import { claimWindow, loadWindow, releaseWindow, showWindow, sizeWindow, type WindowClaim } from "./reconciler.ts";
 
 //
 // Props.
 //
+
+/** The size of a window's content, in points: the area inside its title bar and insets, which the
+ *  framework adds. */
+export interface ContentSize {
+  readonly width: number;
+  readonly height: number;
+  /** Whether a size too big for the screen is made smaller in proportion, as a picture is;
+   *  otherwise each side is cut on its own, as a text document wants. Default false. */
+  readonly isProportional?: boolean;
+}
 
 export interface WindowProps {
   /** The person closed the window (its close button, the window menu, a shortcut). Its content
@@ -30,6 +40,11 @@ export interface WindowProps {
    *  while this is true, up to 150 ms from its first render, so that it opens on what it is for;
    *  past that, it shows the loading state. Once shown, a window is never hidden by it. */
   readonly isLoading?: boolean;
+  /** The size of the window's content when it is first shown: a picture's own size, a page's. The
+   *  title bar, the insets and a sidebar are added to it, and the window is held to the room on the
+   *  screen and to `kit.minSize`. The last value given before the window is shown counts; a later
+   *  one does nothing. Left out, the window opens at `kit.size`. */
+  readonly initialContentSize?: ContentSize;
   /** The window's content, mounted while the window is open. */
   readonly children?: ReactNode;
 }
@@ -39,13 +54,15 @@ export interface WindowProps {
 //
 
 export const Window: FC<WindowProps> = props => {
-  const { isShown = true, isLoading = false, onClose, children } = props;
+  const { isShown = true, isLoading = false, initialContentSize, onClose, children } = props;
 
   const [isOpen, setOpen] = useState(true);
   const closeRef = useRef(onClose);
   const claimRef = useRef<WindowClaim | undefined>(undefined);
+  const isClosedRef = useRef(false);
   const isShownRef = useRef(isShown);
   const isLoadingRef = useRef(isLoading);
+  const contentSizeRef = useRef(initialContentSize);
 
   useLayoutEffect(() => {
     closeRef.current = onClose;
@@ -53,9 +70,10 @@ export const Window: FC<WindowProps> = props => {
 
   useLayoutEffect(() => {
     const claim = claimWindow(() => {
+      isClosedRef.current = true;
       setOpen(false);
       closeRef.current();
-    }, isShownRef.current, isLoadingRef.current);
+    }, isShownRef.current, isLoadingRef.current, isClosedRef.current, contentSizeRef.current);
     claimRef.current = claim;
     if (!claim) setOpen(false);
     return () => {
@@ -73,6 +91,11 @@ export const Window: FC<WindowProps> = props => {
     isLoadingRef.current = isLoading;
     if (claimRef.current && claimRef.current.isLoading !== isLoading) loadWindow(claimRef.current, isLoading);
   }, [isLoading]);
+
+  useLayoutEffect(() => {
+    contentSizeRef.current = initialContentSize;
+    if (claimRef.current && claimRef.current.contentSize !== initialContentSize) sizeWindow(claimRef.current, initialContentSize);
+  }, [initialContentSize?.width, initialContentSize?.height, initialContentSize?.isProportional]);
 
   return isOpen && isShown ? children : null;
 };

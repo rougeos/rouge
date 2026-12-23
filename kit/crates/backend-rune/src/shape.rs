@@ -6,8 +6,8 @@
 //! Before the window opens, [`probe`] asks the compositor, in a connection of its own that it
 //! closes before returning, whether it offers the protocol; it waits at most [`PROBE_BOUND`], and
 //! a compositor that has not answered by then is taken as one without it (one line on stderr).
-//! With it, the window opens with no frame (window.rs), and after each drawn frame [`frame_drawn`]
-//! works out the shape from the tree as drawn and tells the compositor what changed:
+//! With it, the window opens with no frame (window.rs), and just before each frame is handed over
+//! [`frame_ready`] works out the shape from the tree as drawn and tells the compositor what changed:
 //!
 //! - the radius: the `window_radius` of the tree (the components' frame gives the
 //!   `rounded-window` token);
@@ -16,8 +16,15 @@
 //!   presses, the `window_controls` node and the overlays (a menu drawn over the bar). A press
 //!   there is the compositor's: it moves the window with no round trip, also when we do not answer.
 //!
-//! The requests take effect with the window's next commit, so after sending them we ask the
-//! renderer for one more frame. A maximized or fullscreen window keeps its declaration: the
+//! The line just inside the window's edge is ours to draw ([`rim`]): the compositor draws the one
+//! just outside, with the window's shadow. We tell it whether the window is drawn light or dark
+//! ([`drawn_in`]), and its shadow, that line and its buttons follow (T812). A compositor whose
+//! protocol is older than the request is not told, and draws light's.
+//!
+//! The requests take effect with the window's next commit, which is that frame's own: a window that
+//! turns dark is never shown with light's shadow for a frame, nor a bar that moved with its old
+//! controls. A frame with nothing new to show may have no commit, so once told we also ask the
+//! renderer for one more ([`frame_drawn`]). A maximized or fullscreen window keeps its declaration: the
 //! compositor decides what applies in each state (its README, "A window's shape"). The objects are
 //! made on the window's own Wayland connection (`rune::wayland_toplevel`), as the renderer does
 //! for its own extensions.
@@ -44,6 +51,8 @@ const RECTS_MAX: usize = 64;
 
 /// The window was opened for our compositor's shape (the probe found the protocol).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The window is released, and none was made since ([`window_released`]).
+static RELEASED: AtomicBool = AtomicBool::new(false);
 
 /// What a drawn node is to the shape.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -64,6 +73,8 @@ thread_local! {
     static PARTS: RefCell<HashMap<NodeId, (Part, Live<[f32; 4]>)>> = RefCell::new(HashMap::new());
     /// The tree's `window_radius` and the node that gives it, as last built.
     static RADIUS: Cell<Option<(NodeId, f32)>> = const { Cell::new(None) };
+    /// The appearance the window's view was last built in ([`drawn_in`]).
+    static DARK: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Whether the window was opened for our compositor's shape.
@@ -170,6 +181,26 @@ pub(crate) fn radius() -> u32 {
     RADIUS.with(Cell::get).map_or(0, |(_, r)| r.clamp(0.0, RADIUS_MAX).round() as u32)
 }
 
+/// The line just inside the edge of a window the compositor frames, over the app's content, on the
+/// corners the compositor cuts. None on a window that fills the screen, which the compositor
+/// draws square and with no shadow; and none where the platform frames the window (macOS, another
+/// compositor), which draws an edge of its own. A press goes through it. Read as the view is
+/// built, so the view runs again when the window is maximized, made full screen, or put back.
+pub(crate) fn rim(cx: &rune::Cx<Host>, dark: bool) -> Option<El> {
+    let radius = radius();
+    if !active() || radius == 0 || cx.is_maximized() || cx.is_full_screen() {
+        return None;
+    }
+    let line = rune::el().key("kit-rim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(radius as f32).continuous_corners();
+    Some(line.border(kit_core::theme::WINDOW_RIM_WIDTH, crate::paint::cv(&kit_core::theme::window_rim(), dark)).motion(rune::Spring::NONE).inert())
+}
+
+/// The appearance the window's view is being built in: the compositor is told with the frame that
+/// draws it, as with the rest of the shape.
+pub(crate) fn drawn_in(dark: bool) {
+    DARK.with(|d| d.set(dark));
+}
+
 /// After the window's tree is built: forget the nodes that left it.
 pub(crate) fn after_build(h: &Host) {
     if !active() {
@@ -191,6 +222,8 @@ pub(crate) struct Declared {
     pub controls: Option<(i32, i32)>,
     /// The drag region, rectangles added then subtracted; none when nothing moves the window.
     pub region: Option<Vec<(bool, i32, i32, i32, i32)>>,
+    /// Whether the window is drawn dark.
+    pub dark: bool,
 }
 
 /// The shape of the tree as last drawn. `last` is what was told before: a controls node hidden
@@ -249,21 +282,38 @@ fn current(last: Option<&Declared>) -> Declared {
             Some(rects)
         }
     };
-    Declared { radius, controls, region }
+    Declared { radius, controls, region, dark: DARK.with(Cell::get) }
 }
 
 thread_local! {
     static TOO_COMPLEX: Cell<bool> = const { Cell::new(false) };
 }
 
-/// After each drawn frame of the window: what changed in the shape, told to the compositor, and
-/// one more frame asked for, whose commit carries it.
+#[cfg(target_os = "linux")]
+thread_local! {
+    /// Something was told just before the frame being handed over ([`frame_ready`]).
+    static TOLD: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Just before a frame of the window is handed over (the renderer's hook, on the window's thread,
+/// with the frame's rectangles known): what changed in the shape, told to the compositor, so that
+/// the frame's own commit carries it.
+pub(crate) fn frame_ready() {
+    #[cfg(target_os = "linux")]
+    if active() && wl::declare(current) {
+        TOLD.with(|t| t.set(true));
+    }
+}
+
+/// After each drawn frame of the window: what changed in the shape and was not told with it (a
+/// frame that is not handed over, because it looks like the last one), and one more frame asked for
+/// when anything was told, whose commit carries it if this frame had none.
 pub(crate) fn frame_drawn() {
     if !active() {
         return;
     }
     #[cfg(target_os = "linux")]
-    if wl::declare(current) {
+    if wl::declare(current) | TOLD.with(|t| t.replace(false)) {
         if let Some(h) = crate::HANDLE.get() {
             h.update_if(|_h: &mut Host, tx: &mut rune::Tx| {
                 // Drawn even with nothing changed (present.rs).
@@ -274,12 +324,43 @@ pub(crate) fn frame_drawn() {
     }
 }
 
+/// The window is about to be destroyed (the renderer's hook, on the window's thread, its Wayland
+/// objects still live): our objects for it go first, the shape's and the material's (material.rs),
+/// and none are made until a window opens again ([`window_opened`]).
+///
+/// Nothing later can tell that they are stale. The window's objects are of the renderer's own
+/// client library, so ours cannot see that they are gone (its `is_alive` always says yes), and the
+/// next window's are often made at the same address. One kept past its window was used for the
+/// next, and the compositor ended the app ("the toplevel is gone"); or it wrote to a surface
+/// already freed (T668, T766).
+pub(crate) fn window_released() {
+    RELEASED.store(true, Ordering::Relaxed);
+    #[cfg(target_os = "linux")]
+    {
+        wl::release();
+        crate::material::window_released();
+    }
+}
+
+/// A window was made, before its first frame (the renderer's hook, on the window's thread).
+pub(crate) fn window_opened() {
+    RELEASED.store(false, Ordering::Relaxed);
+}
+
+/// The window is released, or on its way: the renderer may still hold it (its painter's thread
+/// does for a moment), and names it until it lets go.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_released() -> bool {
+    RELEASED.load(Ordering::Relaxed)
+}
+
 /// The inspect interface's `window` request: what was last told.
 pub(crate) fn report() -> serde_json::Value {
     #[cfg(target_os = "linux")]
     if let Some(d) = wl::told() {
         return serde_json::json!({
             "radius": d.radius,
+            "dark": d.dark,
             "controls": d.controls.map(|(x, y)| [x, y]),
             "region": d.region.map(|r| r.iter().map(|(add, x, y, w, h)| serde_json::json!([if *add { "add" } else { "sub" }, x, y, w, h])).collect::<Vec<_>>()),
         });
@@ -288,8 +369,8 @@ pub(crate) fn report() -> serde_json::Value {
 }
 
 /// Objects of ours on the renderer's display, kept by the window's thread (this file's and
-/// material.rs's): dropped only while the display is live, on the window's thread (by their
-/// `declare`, after a frame, and by material.rs as a frame is built). What is left when the
+/// material.rs's): dropped only while the display is live, on the window's thread, as the window is
+/// released ([`window_released`]) or as another window's are made. What is left when the
 /// thread's destructors run is forgotten, not destroyed (T623): when the compositor goes away, the
 /// renderer's loop ends on the lost connection, closes its display and exits (status 1) on this
 /// thread, and the C library's `exit` runs this thread's destructors after that. A destroy, or the
@@ -350,7 +431,7 @@ mod wl {
         wayland_scanner::generate_client_code!("../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
     }
     use proto::rouge_window_shape_manager_v1::RougeWindowShapeManagerV1;
-    use proto::rouge_window_shape_v1::RougeWindowShapeV1;
+    use proto::rouge_window_shape_v1::{Appearance, RougeWindowShapeV1};
 
     /// The XML as an input of this file, so a change to it rebuilds the crate.
     const _PROTOCOL: &[u8] = include_bytes!("../../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
@@ -475,7 +556,7 @@ mod wl {
             let (globals, queue) = registry_queue_init::<Objects>(&conn).ok()?;
             let qh = queue.handle();
             let compositor: WlCompositor = globals.bind(&qh, 1..=4, ()).ok()?;
-            let manager: RougeWindowShapeManagerV1 = globals.bind(&qh, 1..=1, ()).ok()?;
+            let manager: RougeWindowShapeManagerV1 = globals.bind(&qh, 1..=2, ()).ok()?;
             // SAFETY: the window's live `xdg_toplevel` (rune::wayland_toplevel), used on the
             // thread that draws the window, while it is open.
             let id = unsafe { ObjectId::from_ptr(XdgToplevel::interface(), toplevel_ptr.as_ptr().cast()) }.ok()?;
@@ -493,6 +574,9 @@ mod wl {
             if last.map(|l| l.radius) != Some(d.radius) {
                 self.shape.set_corner_radius(d.radius);
             }
+            if last.is_none_or(|l| l.dark != d.dark) {
+                self.set_appearance(d.dark);
+            }
             if last.map(|l| l.controls) != Some(d.controls) {
                 match d.controls {
                     Some((x, y)) => self.shape.set_controls(x, y),
@@ -501,6 +585,7 @@ mod wl {
                         self.shape.destroy();
                         self.shape = self.manager.get_window_shape(&self.toplevel, &self.qh, ());
                         self.shape.set_corner_radius(d.radius);
+                        self.set_appearance(d.dark);
                         self.set_region(&d.region);
                         self.told = Some(d);
                         let _ = self.conn.flush();
@@ -515,6 +600,13 @@ mod wl {
             self.told = Some(d);
             let _ = self.conn.flush();
             true
+        }
+
+        fn set_appearance(&self, dark: bool) {
+            // A compositor from before the request offers version 1.
+            if self.shape.version() >= 2 {
+                self.shape.set_appearance(if dark { Appearance::Dark } else { Appearance::Light });
+            }
         }
 
         fn set_region(&self, region: &Option<Vec<(bool, i32, i32, i32, i32)>>) {
@@ -544,22 +636,27 @@ mod wl {
         }
     }
 
+    /// The window's shape object goes, before its toplevel does.
+    pub(super) fn release() {
+        SHAPED.with(|s| s.borrow_mut().take());
+    }
+
     /// The shape worked out by `current` (given what was told), told if it changed; whether it
     /// was. The objects are made for the window's toplevel, and made again for a new one.
     pub(super) fn declare(current: fn(Option<&Declared>) -> Declared) -> bool {
         if GAVE_UP.with(std::cell::Cell::get) {
             return false;
         }
-        let Some((display, toplevel)) = rune::wayland_toplevel() else {
+        let Some((display, toplevel)) = rune::wayland_toplevel().filter(|_| !super::is_released()) else {
             // The window is closed: its toplevel, and our shape with it, are gone.
             SHAPED.with(|s| s.borrow_mut().take());
             return false;
         };
         SHAPED.with(|s| {
             let mut s = s.borrow_mut();
-            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel || !s.toplevel.is_alive()) {
-                // Another toplevel, maybe at the same address (a window opened again): the old
-                // one's shape went with it (only destroy is allowed).
+            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel) {
+                // Another window's toplevel. One made at a closed one's address is not seen here:
+                // the closed one's shape went with it (`release`).
                 *s = None;
             }
             if s.is_none() {
@@ -571,7 +668,10 @@ mod wl {
                 }
             }
             let shaped = s.as_mut().unwrap();
-            let d = current(shaped.told.as_ref());
+            let mut d = current(shaped.told.as_ref());
+            // A compositor from before the request draws light's whatever the window is drawn in:
+            // nothing to tell it, and nothing to report as told.
+            d.dark &= shaped.shape.version() >= 2;
             shaped.tell(d)
         })
     }

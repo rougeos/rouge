@@ -240,6 +240,9 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   // app's own unit found its name held by another process, said in one line; ends with 0 so that
   // the service manager does not start it again until its limit (T579).
   if (claim === "forwarded" || claim === "answered" || claim === "yielded") process.exit(0);
+  // The native module has read the activation token this start came with, for the app's first
+  // window (launches.rs, T511): gone from here on, so that no program the app starts is handed it.
+  delete process.env.XDG_ACTIVATION_TOKEN;
 }
 
 /** The environment the app's worker starts with: the process's, without the variables that name
@@ -274,6 +277,10 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   // The first size and the title bar: a flag, then the declaration (kit.size, kit.titleBar).
   const win = windowOf(decl, { size, titleBar }, process.env.KIT_TITLE_BAR);
   const [w, h] = win.size;
+  // A size asked of this start wins over the one the app gives its window's content
+  // (`<Window initialContentSize>`, packages/react/src/reconciler.ts).
+  if (size !== undefined) process.env.KIT_SIZE_ASKED = "1";
+  else delete process.env.KIT_SIZE_ASKED;
   if (decl.runsWithoutWindow) {
     // The interface thread runs Node's loop through the window's state, which such an app gives
     // up while it has no window (docs/threads.md).

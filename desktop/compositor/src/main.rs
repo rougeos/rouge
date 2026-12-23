@@ -2,11 +2,13 @@
 //! windows of our apps, run as the session's compositor unit
 //! (`rouge-compositor.service`, spec 34 section 3). See README.md.
 
+mod activation;
 mod backend;
 mod clients;
 mod control;
 mod corners;
 mod cursor;
+mod damage;
 mod decorations;
 mod display_props;
 mod feed;
@@ -14,6 +16,7 @@ mod frames;
 mod globals;
 mod grips;
 mod grips_show;
+mod idle;
 mod mode;
 mod grabs;
 mod painter;
@@ -26,6 +29,7 @@ mod schedule;
 mod scroll;
 mod session;
 mod blur;
+mod fill;
 mod align;
 mod material;
 mod shape;
@@ -33,6 +37,7 @@ mod shell;
 mod state;
 mod touchpad;
 mod udev;
+mod wallpaper;
 
 use std::{path::PathBuf, time::Instant};
 
@@ -75,6 +80,7 @@ struct Args {
     /// Whether surfaces' materials are blurred (blur.rs); off, clients are
     /// told so and draw their opaque form.
     material: bool,
+    wallpaper: wallpaper::Source,
 }
 
 fn usage() -> ! {
@@ -85,6 +91,7 @@ fn usage() -> ! {
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
+         \x20                       [--wallpaper gradient|none]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
          user manager's environment and READY=1 is sent once each shell process is in\n\
@@ -122,6 +129,7 @@ fn parse_args() -> Args {
         device: None,
         cursor_theme: None,
         material: true,
+        wallpaper: wallpaper::Source::Gradient,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -178,6 +186,7 @@ fn parse_args() -> Args {
                     _ => usage(),
                 }
             }
+            "--wallpaper" => a.wallpaper = wallpaper::Source::parse(&val()).unwrap_or_else(|| usage()),
             _ => usage(),
         }
     }
@@ -357,8 +366,11 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     // goes through the same check as set_scale; what is kept is what is in
     // effect.
     state.max_texture = state.backend.max_texture();
-    state.shader_corners = state.backend.round_program();
+    state.backend.round_program();
     state.material_global.set_drawn(args.material);
+    state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
+    // The materials' fills follow it (fill.rs).
+    state.set_tint(state.wallpaper.color);
     if let Some(why) = state.logical_refusal(state.scale()) {
         tracing::warn!("{why}: 1 instead");
         let _ = state.set_scale(1.0, None);
@@ -381,9 +393,17 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_ASK_MS").ok().and_then(|v| v.parse().ok()) {
             state.painter.ask_timeout = std::time::Duration::from_millis(ms);
         }
+        // The painter's store, smaller, so that a piece finds no room in it.
+        if let Some(n) = std::env::var("ROUGE_COMPOSITOR_TEST_STORE_BYTES").ok().and_then(|v| v.parse().ok()) {
+            state.painter.store_max = n;
+        }
         // The bound on a held system key's repeat (state.rs, REPEAT_LIMIT), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS").ok().and_then(|v| v.parse().ok()) {
             state.repeat_limit = std::time::Duration::from_millis(ms);
+        }
+        // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
+            state.activation.life = std::time::Duration::from_millis(ms);
         }
     }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
@@ -422,6 +442,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     } else {
         event_loop
             .run(None, &mut state, |state| {
+                state.activation_follow();
                 state.pointer_follow();
                 let _ = state.dh.flush_clients();
             })

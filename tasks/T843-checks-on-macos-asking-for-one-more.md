@@ -1,0 +1,51 @@
+---
+id: T843
+title: Checks: on macOS, asking for one more frame sometimes gets none
+status: in-progress
+owner: t674-canvas-zoom
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T15:20Z
+---
+
+## Goal
+
+The inspect request `present` draws one more frame, even with nothing changed, and answers once it is on screen (kit/docs/backend.md; T173). Checks ask for it before they take a picture.
+
+On the workflow's macOS runner it once answered "no frame was shown within 10 s".
+
+Measured in run 51343786880, in T779's check, which then asked for a frame after every press:
+
+- Two presses that moved a strip got their frame, and so did the two after them, which changed nothing.
+- The next one moved the strip and got its frame.
+- The one after that changed nothing, and got none in 10 s. The check stopped there.
+
+So it is not that macOS never draws when nothing changed. The cause is not known: seen once, in one run.
+
+T779's check no longer uses the request. Any other macOS check that does, or that takes a picture through it, can meet this.
+
+To be taken after T779.
+
+## Done when
+
+- [ ] It is known why the request got no frame, from a macOS run that shows it
+- [ ] On macOS the request answers with a frame each time, many times in a row with nothing changed, or says at once why it cannot; or backend.md says what it promises there
+- [ ] A check in the workflow's macOS job holds it
+
+## Log
+
+- 2026-12-23T14:34Z started
+- 2026-12-23T14:49Z On it again. Read so far, not proven: on macOS the renderer answers the request when the system confirms the frame's drawable, and that wait has no end. So two causes are possible: no frame was drawn, or one was drawn and its confirmation never came. The next macOS run records each frame's outcome to tell them apart.
+- 2026-12-23T14:52Z The runner draws on the CPU (kit/docs/ci.md), so the wait on a Metal drawable that I had read is not the path that failed. Reading the CPU path.
+- 2026-12-23T14:53Z A macOS check, and a request with no answer now says what the window's frames came to. On kit/t843-mac-present; one hosted run with the macOS job is started.
+  - Found in the renderer's source: its software painter's window on macOS leaves these requests unanswered by a constant (RECORD_AFTER_PRESENTED = false), and the runner's window falls back to that painter in the flick check. It does not explain yet why most requests were answered, so the check asks both painters.
+- 2026-12-23T15:16Z Measured on the hosted macOS runner (run 51361559805, macOS job): two faults, not one.
+  - Software painter forced: 0 of 9 requests answered. Each was drawn (frame named), none confirmed, and the window drew 62 to 123 more frames in the 3 s waited. In the renderer's source the macOS software painter is set not to record such requests, and a pending one keeps the window drawing.
+  - What the renderer chooses (GPU): 38 answered, 8 not. All 38 say 'discarded': this runner never gives a frame a time on screen. Most answers seen take 1 to 2 s. The 8 were drawn too; the system's confirmation did not come within 3 s.
+  - So frames are not missing: the word that they were shown is. Asked the coordinator how to fix each; no renderer patch written.
+- 2026-12-23T15:16Z Correction to the entry before: the check keeps only the fastest and slowest answer of each group, so 'most take 1 to 2 s' was not shown. The answers ranged from 0.16 to 2.04 s.
+- 2026-12-23T15:19Z Approved by the coordinator: a renderer patch, and 'sent' after 3 s in present.rs. Both written (dec8e781d), neither compiled.
+  - The patch is one method more than the constant: the macOS software painter draws hidden windows too, and those frames must not be answered as shown.
+  - The check also holds a still window to 0 frames in 3 s.
+  - Next: a run without the patch (compile, and the 'before'), then one with it.
+- 2026-12-23T15:20Z Run without the renderer patch started on dec8e781d (macOS included), replacing 51361559805 with the coordinator's yes. The software painter's part should fail in it: that is the 'before'.
