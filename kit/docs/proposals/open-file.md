@@ -59,7 +59,9 @@ export type AppsResult =
 - **A name that is not text** is passed as bytes: Files already builds that `Buffer` from its row's
   key (`nameBytes`). No result repeats the path, so two names that look the same are never confused:
   the caller knows which call it made. A string with half of a surrogate pair is refused.
-- **One file a call.** Several selected files are several calls, for now.
+- **One file a call,** for now. Several files are opened one after the other, each answer awaited: an app of
+  ours takes at most 10 calls a second from one caller, and refuses more (`byApp`). One call for several
+  files is a task of its own, next (T850).
 - **A folder** has a kind too (`inode/directory`), and Files goes on handling folders itself.
 - **The promise rejects only for a mistake in the code**: a relative path, a NUL, a wrong type.
 - **Nothing is asked of the caller for bringing the app forward.** The framework will take the
@@ -185,6 +187,9 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
 - A name that is not text gives `nameNotCarried`, also where its address would be text; without a user
   manager it reaches an `Exec` app byte for byte.
 - A file in a temporary folder, or reached through one by a link, is refused and starts nothing.
+- Sixteen files opened at one moment, on two processors, all reach a program started for them. At most four
+  files are read at once, so that a dead disk leaves no more threads than that; the others wait their turn
+  within their 10 seconds. A file is refused at once only when all four have gone past theirs.
 - Every result in the table but `canceled`, each by a case that causes it.
 - An app started by its `Exec` line goes on after the caller ends.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).

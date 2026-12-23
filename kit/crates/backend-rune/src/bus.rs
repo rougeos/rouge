@@ -1061,7 +1061,8 @@ impl NoOwner {
 /// between the check and the call.
 fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &Sandbox) -> Result<String, NoOwner> {
     // One count for the process: an owner whose root never answers, asked for again and again,
-    // leaves no more threads waiting than that.
+    // leaves no more threads waiting than that. Several files may go to one owner at one moment, so
+    // each look waits its turn; no caller of this is the thread that serves the app's launches.
     static STUCK: OnceLock<Stuck> = OnceLock::new();
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
     let owner = match owner {
@@ -1072,7 +1073,7 @@ fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &S
     if matches!(sandbox, Sandbox::Alone) {
         return Err(NoOwner::Alone);
     }
-    let read = sandbox.look(&owner).unwrap_or_else(|| caller_of(conn, &owner, own_uid(), STUCK.get_or_init(Stuck::default), CREDENTIALS_WITHIN));
+    let read = sandbox.look(&owner).unwrap_or_else(|| caller_of(conn, &owner, own_uid(), STUCK.get_or_init(Stuck::in_turn), CREDENTIALS_WITHIN));
     if read == Read::Gone {
         return Err(NoOwner::Gone);
     }

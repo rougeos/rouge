@@ -1323,8 +1323,9 @@ mod tests {
         assert_eq!(go(), Outcome::Delivered(app("org.a")));
         assert_eq!(*sent.0.borrow(), file.as_os_str().as_bytes());
         w.entry("flatpak", "org.a", "Type=Application\nName=org.a\nDBusActivatable=true\nMimeType=image/png;\n");
+        sent.0.borrow_mut().clear();
         assert_eq!(go(), Outcome::NameNotCarried(app("org.a")));
-        assert!(sent.0.borrow().ends_with(b"/%FF%FE.png"));
+        assert!(sent.0.borrow().is_empty(), "nothing is sent on the bus, which carries text alone");
     }
 
     #[test]
