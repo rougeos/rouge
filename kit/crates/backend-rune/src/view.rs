@@ -478,6 +478,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
         e = e.drawn_rect_into(&live);
     }
+    if p.follows_size {
+        e = crate::view_size::followed(e, n, id);
+    }
     // Semantics and events
     if let Some(r) = p.role {
         e = e.role(role(r))
