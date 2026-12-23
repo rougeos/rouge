@@ -1,0 +1,249 @@
+# The desktop's one program (T809)
+
+A design; what is built is named under "The order". The owner decided on 2026-12-23 that the
+desktop's parts run as one program
+([D236](../../../decisions/D236-the-desktops-parts-are-one-program.md)): the menu bar, the dock, the
+notifications, the overlays and the launcher. This page says how a part is written and started, what
+an error in one part does, how the program comes back when it dies, what must not run on its shared
+thread, and what the menu bar's checks become.
+
+It stands on T808 (several desktop surfaces in one process), whose agent sent a first shape of its
+interface the same day. The first step here does not wait for the rest of T808.
+
+"Read" marks what was read in the code on `main` on 2026-12-23, and "Ruled" what the kit
+coordinator has ruled. What was measured since says where.
+
+## In short
+
+- One program, `kit/apps/shell`, starts every part. Adding a part is one line there.
+- A part stays in its own folder, with its own canvas entries. It exports one component, which
+  holds its `ShellSurface`s.
+- An error while a part draws stops at that part: it is mounted again, and left out after a few
+  failures in a row. The others do not notice.
+- An error in a timer or a promise is written to the log, and everything goes on.
+- When the program dies, the compositor starts it again, and never gives it up.
+- The windows do not move while a part or the program comes back: the space of the bar stays kept.
+- No part does slow work on the thread they share. The list of what could be slow is below.
+
+## What is wrong today
+
+Two faults, read in the code. With one part a process they cost one part; with one program they
+would cost all of them. The first is fixed ahead of the program, on a branch of its own
+(`kit/t809-exit`); step 1 fixes the second.
+
+- **A thread that ends leaves a dead bar on the screen.** An error in a timer, a promise or a
+  socket's callback ends the app's thread, but not the process (`busy.rs`, `app_gone`: "the window
+  is busy for good"). The compositor starts again only a process that has ended. So the bar would
+  stay, its clock stopped, until the session ends.
+- **An error while drawing leaves nothing.** The framework's root has no error boundary, so React
+  takes the whole tree down and the process goes on with no surface.
+
+Errors in event handlers (a press, a key) are already caught and written to the log
+(`reconciler.ts`, `dispatch`). They stop nothing.
+
+## The program
+
+```
+kit/apps/shell/
+  package.json      id com.rougeos.Shell, hasWindow false, readsShellFeed, takesSystemKeys
+  src/main.tsx      the list of parts
+  test/             the program's checks
+kit/apps/shell-menubar/      the menu bar, as today, less its main.tsx and its declaration
+```
+
+```tsx
+// kit/apps/shell/src/main.tsx
+import { Part, render } from "@rouge-kit/react";
+
+render(
+  <>
+    <Part name="menu-bar"><MenuBar /></Part>
+    <Part name="notifications"><Notifications /></Part>
+  </>,
+);
+```
+
+- **One React tree**, the parts side by side in it. Not a tree for each part: contexts, the
+  language and the appearance are then given once, and React already keeps an error inside a
+  boundary.
+- **One JavaScript thread**, the worker, as for every app. The drawing thread stays free when a
+  part is slow, but the other parts' own logic waits.
+- **`Part` is the framework's** (written by this task): one around each part, and the place where
+  an error stops. Not around each surface: a part may have several, and logic above them.
+
+### What a part is
+
+- A package of its own in `kit/apps/`, whose main export is a component with no props.
+- It mounts its surfaces itself, one or several, and unmounts one that has nothing to show. The
+  launcher is mounted always and shows its surface only while it is open.
+- Its logic is in controller hooks, so its canvas entries run over fakes, as the bar's do today.
+- It does nothing as its modules load: no file read, no socket opened. An error there is in no
+  part's tree, and ends the program at every start.
+- What must outlive a crash is not kept in memory only (the notifications' list, for one). The
+  program may restart at any moment.
+- What arrives from outside React (the feed, a socket, a timer) is only stored by its callback,
+  and worked out while drawing. A bad value then fails inside the part, which is mounted again,
+  and not in a callback, whose work is lost.
+
+The menu bar already is such a part. Mounted again, it loses an open menu and nothing else: the
+focused app and Caps Lock are kept beside the tree (`shellFeed.ts`), and the sound, the battery and
+the time are read again. After a restart of the program the compositor sends the feed's state again.
+
+### What parts share
+
+The compositor hands its feed and the system keys to a process, so the program has one of each.
+`shellFeed.ts` stays with the bar until a second part reads the feed, then moves beside
+`main.tsx`. The system helper (sound) is one process for all the parts, not one each.
+
+Every part can then read what the feed says and take the keys. They are all ours. Code that is not
+ours never runs in this program, and neither does a web page.
+
+### What stays out
+
+- **The painter.** It draws the windows' frames and cursors, and must go on while the program
+  restarts.
+- **The wallpaper**: the compositor's own (T810).
+- **Files**, an app of its own (D236), and **the lock screen**, whose design is still to come.
+- **The development strip**, on the test image only.
+
+## When something fails
+
+| What fails | What the person sees | How it comes back |
+|---|---|---|
+| A press or key handler throws | nothing | logged, as today |
+| A timer, a promise or a socket's callback throws | nothing, or something that does not update | logged; only that callback's work is lost |
+| A part throws while drawing or in an effect | that part starts afresh | mounted again in the same update, so its surface stays on screen |
+| The same part throws again | that part is away, its space kept empty | tried again after 1, 2 and 4 s |
+| It fails a fifth time within 60 s | that part is left out, and its space given back | one line in the log; back when the program starts again |
+| The app's thread ends all the same (its memory runs out) | every part goes for under a second | the program ends with status 1, and the compositor starts it again |
+| The renderer or the driver crashes | the same | the same |
+| The program keeps dying | every part goes, its space kept, for longer each time | started again after 100 ms, then twice as long each time, 30 s at most; never given up |
+
+Ruled: a part that keeps failing stays down, with one line, and the others go on. The numbers for a
+part are proposed here. Ruled too: the compositor waits longer each time and never stops, as an
+app's unit does since T693. Its limit of three restarts in a minute was set for one part among
+several; for this program a fourth death would have meant no bar, no dock and no launcher until
+the person signed out. A run of a minute starts the wait over. The rule holds for every piece.
+
+**A timer or a promise that throws.** The program goes on, as a web page does. Ending it would be
+the cautious way, since what the callback left half done is not known. But a timer that throws each
+minute would then blink the whole desktop each minute, and D236 says an error in one part's
+interface code must stop at that part. Ruled: go on; the framework installs the handler when a
+program uses `Part`, and its line names the part when it is known. The cost: a clock whose timer
+throws may stand still until something draws it again. A line that repeats is written at most once
+a minute.
+
+**The space of a part that is away.** A surface removed on purpose gives its space back at once
+(read: the compositor's README), and every maximized window would jump up, then down. So the
+surfaces of a part that reserve space stay, with nothing in them, until the part is back. It looks
+as it does while the whole program is away. `Part` does it: each `ShellSurface` tells the nearest
+`Part` its props through a context, and while the part is away `Part` draws the ones that reserve
+space, empty, under the same names.
+
+**A part that never returns** (an endless loop) stops every part's logic with no error at all.
+Proposed as a later step: when the program's thread has not answered for 10 s, the program ends
+itself. The framework already notices a thread that does not answer (`busy.rs`); today it only
+draws the busy state.
+
+## What could take longer than a frame
+
+A frame is 16.7 ms at 60 a second, and 8.3 ms at 120. The parts share one JavaScript thread and one
+drawing thread, so slow work in one delays the others' answers. No part does such work itself.
+
+| Work | Today | Where it goes |
+|---|---|---|
+| **Bar:** the battery's files, once a minute | blocking reads on the shared thread: 3.3 ms on the laptop, 3.6 ms at worst of 100 (2026-12-23, by the Mac work's coordinator) | stays there: well inside a frame, once a minute |
+| **Bar:** the sound | in the system helper, a process of its own | stays there |
+| **Overlays:** the first blur of a session | 70 ms on the drawing thread, about 0.7 s with an empty shader cache (the bar's README) | warmed at the program's start (T577); every surface waits for that thread, so it matters more here |
+| **Overlays:** the picture of what is playing | found, fetched and decoded in other processes (T677, T675) | stays there |
+| **Overlays:** the sound's 26 bands, 20 times a second | planned "in the piece" (`bar-center-piece.md`) | the helper that listens to the sound; the part gets the 26 numbers |
+| **Notifications:** taking a notice from the bus, and keeping the list | not built; a database write is made on the app's thread and may wait for the disk | a service of its own, not a child of this program, so that notices that come while the program restarts are not lost |
+| **Notifications:** a picture an app sends | not built | decoded outside, as for what is playing: it is not ours, and a broken one must not take the desktop down |
+| **Notifications:** a long list | not built | the framework's template list, which draws the rows in view |
+| **Launcher:** searching | not built | a process of its own; the part gets the first results |
+
+Nothing goes to the compositor: it must never wait, and none of this is its work. A worker thread
+in this program would do for plain computing. A process keeps hostile input out as well, so it is
+the first choice for anything that comes from an app. The sound's helper is a child of the program
+and ends with it, which is fine for values that are read again.
+
+## Shared with T808
+
+Agreed with its agent on 2026-12-23.
+
+**T808 gives** the surfaces: any number of them, added and removed at run time, each with its own
+level, edge, size, input and keyboard.
+
+- A surface is known by its `name`. When one update removes a surface and mounts another of the
+  same name, it stays on screen and keeps its space. (Read: true of the one surface today.)
+- Two surfaces with one name: the second is not shown, with a line.
+- What "busy" draws on a surface of the desktop, when all of them share a thread: its agent
+  proposes it later.
+
+**This task gives** `Part`, with its tries and the space it keeps; the handler for timers and
+promises; and the end of the app's thread ending the process with status 1, in an app without a
+window.
+
+## Asked of the compositor
+
+**Later, with the dock: wait for every surface that reserves space.** `reserves = yes` lets the
+session start at the first such surface. With a bar and a dock in one process the dock's space
+could come after the first windows, and move them.
+
+Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its first restart after
+100 ms and the space it holds meanwhile stay as they are.
+
+## Asked of the base system
+
+- **One piece file**, `shell.shell`, and one app folder replace the menu bar's two, in the change
+  that lands the program. The image starts nothing else for the parts.
+- **It stays a piece the compositor starts, not a systemd unit** (agreed with the base system's
+  coordinator, 2026-12-23). The compositor hands it the connection that gives it the desktop's
+  rights, holds its space and restarts it in 100 ms. The name `rouge-shell.service` stays reserved
+  and unused.
+- **Killed for lack of memory**, the program would take the session with it today: the pieces live
+  in the compositor's unit, which systemd then stops whole (tried by the base system's coordinator
+  with a small unit on the test PC). `OOMPolicy=continue` goes into that unit with the next desktop
+  pin (T704).
+
+## The checks
+
+- **The menu bar's own** (`menubar.py`) keep every line. They start the program instead of the bar's
+  bundle, and find the bar by its surface's name. The bar is checked as it ships, among the others.
+- **New, in `kit/apps/shell/test`:**
+  - Under our compositor, with a maximized window and a floating one: the program killed is back
+    with its bar, and neither window moved, nor was sent a new size. The time is printed. The bound
+    of one second is held on the test PC, since a shared runner's time proves little.
+  - A test build of the program has the real bar and a second part that throws on demand. Once: the
+    bar's surface and the process stay, and the part is back. Five times: it is left out, with one
+    line, and the bar still answers.
+  - The bar itself made to throw until it is away: the window under it does not move.
+  - An error in a timer: the process and the bar go on, with one line. The thread made to end: the
+    process ends with status 1. Both seen to fail first on today's bar.
+
+## The order
+
+0. **The thread's end ends the process, and the compositor's limit goes.** A fault on `main` today,
+   so it lands by itself (`kit/t809-exit`: written, its checks running).
+1. **The program, with the menu bar as its only part.** `Part`, the handler for timers and promises,
+   the bar's checks moved, the new ones (`kit/apps/shell/test/program.py`). It has one surface, so
+   it needs nothing of T808. The image changes its one file.
+   Written. Killed on the workflow's arm64 runner, the bar was back on screen after 456 ms, 100 of
+   them the compositor's wait; after its thread's end, 460 ms. No window moved (2026-12-23).
+2. **A second part**, once T808 lands: the first that is ready among the notifications (T203) and
+   the overlays. It shows whether adding a part is one line.
+3. **The memory** before and after on the test PC, by the base system's coordinator. With only the
+   bar no saving is expected; the saving comes with each further part.
+4. **The thread that does not answer** ends the program.
+5. **`reserves` for several surfaces**, with the dock.
+
+## To be ruled on
+
+- The names: `kit/apps/shell`, `com.rougeos.Shell`, the piece `shell`.
+- Whether the thread that does not answer (step 4) belongs in this task.
+- The notifications' service: T203's to design. This page only says why it should be one.
+
+## To change when it lands
+
+`shell-surfaces.md` ("One process, one piece" and "One surface per process"), the paragraph on the
+shell's processes in `specs/02-desktop-environment.md`, the compositor's README, `changes.md`.

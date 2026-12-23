@@ -11,7 +11,8 @@ use tokio::time::Instant;
 
 /// The least time between two reads of a connection, as between two lines to the app.
 const GAP: Duration = Duration::from_millis(100);
-/// Each connection is read this many times with only the gap between, then once each EACH.
+/// Each connection has this many reads with only the gap between, and one more each EACH. Those that
+/// come back while the first are used up make them twelve, and then it is one each EACH.
 const AT_ONCE: u32 = 10;
 const EACH: Duration = Duration::from_millis(500);
 /// The most reads under way, those of connections that are no player any more among them.
@@ -114,7 +115,7 @@ mod tests {
     }
 
     #[test]
-    fn one_that_speaks_without_end_is_read_ten_times_then_twice_a_second() {
+    fn one_that_speaks_without_end_is_read_twelve_times_then_twice_a_second() {
         let (mut reads, t) = (Reads::default(), Instant::now());
         let mut begun = Vec::new();
         for ms in 0..5000 {

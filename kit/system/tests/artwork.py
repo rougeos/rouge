@@ -666,7 +666,7 @@ try:
     got, status = run.answer()
     printed.append(run.printed)
     os.kill(player.pid, signal.SIGCONT)
-    report(got == b"" and status == 1 and 4.8 <= run.took <= 5.6, "player-hangs", f"{got[:40]}, status {status}, {run.took:.2f} s")
+    report((got, status) == (b"none\n", 0) and 1.9 <= run.took <= 2.6, "player-hangs", f"{got[:40]}, status {status}, {run.took:.2f} s")
 
     # A picture is shown, and kept, only for the song it was read from.
     service = Service()

@@ -1,0 +1,46 @@
+# Our desktop's portal backend (T340; README.md): one session service for the portals that show or
+# hold something of the desktop's. Its own workspace and lock file, a member of neither kit's nor
+# the compositor's, so that it shares no build with either.
+[workspace]
+
+[package]
+name = "rouge-portal"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "The desktop's portal backend: one session service, one module an interface"
+
+# Each feature is named, and nothing else is on. All five are in kit/system's lock file, at the
+# same versions (README.md, "Crates").
+[dependencies]
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time"] }
+serde = { version = "1", default-features = false, features = ["std"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+
+# What an app sends reaches this program: nothing in it may panic, wrap or read past an end.
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+arithmetic_side_effects = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+print_stderr = "deny"
+unreachable = "deny"
+unwrap_used = "deny"
+
+# Panics unwind (the default), so that one in a call would end that call and not the service.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+# What the checks run: the release profile with overflow checks on, as the compositor's.
+[profile.checked]
+inherits = "release"
+overflow-checks = true
