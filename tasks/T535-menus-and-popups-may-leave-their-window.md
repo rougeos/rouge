@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T03:30Z
+updated: 2026-12-23T03:52Z
 ---
 
 ## Goal
@@ -396,3 +396,24 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - It was off screen with its frame unchanged, the app alive and frontmost, and key lost 0.93 s after the outside step's press.
   - Cause: the check opens the window without its title bar, so macOS's three buttons lie over the content's top left, and the press on the test app's first button (behind, centered about 44,23 under a 44-point bar) hit the minimize button.
   - Fix 5ab07a22e (local, not pushed while the run goes on): the check's points avoid the buttons' rects, read from the inspect window report. The outside line records the point and the rects.
+- 2026-12-23T03:38Z The coordinator, 2026-12-23: hosted run 51232652458 on 53d30d3eb read: both architectures green, 0 FAIL, no failed stage; every popup line passes on Linux with no known mark left.
+  - Measured there, on software rendering: a menu in a surface of its own shows its first frame 37 ms after the press (20 ms for a menu in the window), and 388 kB more memory while open.
+  - On macOS one line is unjudged, and the agent found why: the check pressed the window's own minimize button. Its fix is written and no run has seen it.
+  - Not landed yet: the branch also changes the compositor (a window's popup is kept in the usable area, so a menu slides below the bar), and no compositor run has seen that. One last round: main merged, the fix pushed, a job on the build machine, then both workflows on that head.
+  - The coordinator's rule for the round: landed behind its switch if Linux is green on both workflows; a macOS line unjudged for a new reason becomes its own task and does not hold it; a failure holds it.
+  - The OS coordinator was told the workflow change and its time (one step of 34 to 40 s in the macOS job) and has no objection.
+- 2026-12-23T03:40Z The coordinator read hosted run 51232652458 (#3536).
+  - Both architectures green, 0 FAIL, and every os.surface line passes on arm64 with no KNOWN.
+  - On macOS, os.mac.window was UNJUDGED; my reading (the press hit the window's own minimize button) is confirmed.
+  - Merged origin/main (the blur's compositor half 3cc024bd, T584 step 2, T555) with no conflict. Pushed head c4c1ec81f with [skip ci]; it carries the macOS fix 5ab07a22e.
+  - Waiting from now on remote run 20261223-034036-aae9 on the merged tree:
+  - the compositor's unit cases and clippy;
+  - the headless check's shell, popup and desktop steps on both painters;
+  - the overlay-surfaces part at 2 and 4 CPUs.
+- 2026-12-23T03:48Z Remote run 20261223-034036-aae9 on c4c1ec81f (merged main) passed:
+  - compositor unit cases 133 of 133, and clippy -D warnings clean;
+  - headless check (shell, popup_grabs, popup_keyboard, focus_after_menu, desktop_press, desktop_corners) 0 failed on pixman and gles, the T535 line passing on both;
+  - the overlay-surfaces part 44 PASS at 2 CPUs (29.6 s) and at 4 CPUs (29.4 s);
+  - packages/cli 41 of 41.
+  - Reported the head to the coordinator, who starts the kit and desktop workflows on it.
+- 2026-12-23T03:52Z The coordinator started both workflows on c4c1ec81f: kit (both architectures and macOS) and desktop. I wait for its word and push nothing meanwhile.

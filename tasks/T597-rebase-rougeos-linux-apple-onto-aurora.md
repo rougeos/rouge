@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:34Z
+updated: 2026-12-23T03:49Z
 ---
 
 ## Goal
@@ -43,3 +43,18 @@ Batched with T470 (drop CAP_SYS_ADMIN from rouge-apple-biometrics) and T595 (rea
   - Every core kernel change (security/, kernel/, mm/, fs/, net/, crypto/, init/, arch/arm64/, scripts/, Makefiles) reviewed line by line.
   - Full-diff red-flag scan (including drivers) for privilege escalation / cred manipulation, lockdown/signing bypasses, call_usermodehelper, covert network hooks, unprivileged arbitrary memory/DMA/MMIO access, obfuscated blobs, and build-time script hooks.
   - Explicit Kconfig audit to disable unwanted/experimental features (e.g., user4k until T604, test/debug hooks).
+- 2026-12-23T03:39Z Owner direction (2026-12-22): 'Let's keep some documentation in repo of the review, commit by commit, so that we have some audit trace of what we did.'
+  - Store the commit-by-commit upstream kernel audit trace under hardware/apple/docs/kernel-audit/ (README.md methodology + one file per audited upstream base, starting with mainline Linux 7.4 87b69755cfd3 through Aurora Beta head).
+  - Strictly adheres to AGENTS.md public-repo rules: SHA, subject, touched subsystems, security/backdoor verdict (keep / disable-by-kconfig / drop), and Kconfig disposition — zero Apple hardware wire-protocol notes, zero local paths, zero personal details.
+  - Subsequent rebases only audit and document the incremental delta since the last audited upstream SHA.
+- 2026-12-23T03:46Z Local rebase prep complete on rouge-apple-7.4-rev2 in untracked build/linux-apple-rev2 (zero remotes pushed; all 42 commits SSH-signed, zero attribution):
+  - Rebased onto upstream aurora-silicon/linux main (0039090a6437, +404 commits ahead of dist-7.4.0-aurora3; includes #7561 scaled cursor, #7547 SEP serialization, #7611 fw27 Display P3, #7674 M1 PMP sleep, #7708 hibernate, #7644 brcmfmac AWDL, #7594/#7141 GPU perf, #7692 M5 spi3, #7103 tas2764 SDZ, #7758 HDMI s2idle).
+  - 40 of 41 carried commits kept cleanly (1 dropped: 6298a160a181 superseded upstream by 1c9e1db0d073).
+  - Added T470 commit a2cbb3be8731 (removing require_admin()? at all 6 /dev/sep-bio enroll/delete sites across bio.rs and sbio.rs while keeping shared require_admin() intact for /dev/sep-bio-rearm, /dev/sep-key, attestation, and userbag).
+  - Added local unpushed top commit 0851baeb3dd8 for T595 (~20 lines in sound/soc/apple/macaudio.c: 0444 read-only numeric UID module param speaker_protection_uid using init_user_ns kuid, gating both v2 and v1; macaudio_spk_iface_put stays CAP_SYS_ADMIN-only so admin selection is still required on dual-interface cards). Easily droppable if owner picks the other option on T595.
+  - Caught two defconfig items: (1) CONFIG_ARM64_USER4K_EXPERIMENTAL defaults to y on 16K/48-bit VA+PA -> explicitly disable until T604; (2) CONFIG_SND_SOC_APPLE_MACAUDIO is currently =y (built-in) -> either switch to =m for modprobe.d or pass via kargs.d if T595 lands.
+  - Full security/backdoor audit of mainline Linux 7.4 (87b69755cfd3) -> 0039090a6437 is running now; commit-by-commit audit trace will be written under hardware/apple/docs/kernel-audit/ before any push.
+- 2026-12-23T03:49Z Completed full mainline Linux 7.4 (87b69755cfd3) -> Aurora Beta (0039090a6437) security, backdoor, and unwanted-change audit (5,147 changed files, 4,369 non-DTS/non-Doc blobs, 100% of the 240-commit Aurora Beta delta):
+  - RED findings (backdoors, malicious code, broken security invariants): 0.
+  - YELLOW findings: 5 (most important: CONFIG_ARM64_USER4K_EXPERIMENTAL and CONFIG_TYPEC_TPS6598X_DEBUG_COMMANDS both default y — will explicitly disable those plus DRM_APPLE_DEBUG, APPLE_DBGVIEW, APPLE_REGVIEW, TRUSTED_KEYS_IMPORT in defconfig-fragment).
+  - Wrote commit-by-commit in-repo audit trace under hardware/apple/docs/kernel-audit/ (README.md + 7.4.0-aurora-beta.md).

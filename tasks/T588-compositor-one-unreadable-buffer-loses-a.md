@@ -5,8 +5,7 @@ status: in-progress
 owner: blur agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T00:50Z
-blocked: Parked: the T530 cut goes first (coordinator).
+updated: 2026-12-23T04:01Z
 ---
 
 ## Goal
@@ -22,7 +21,7 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
 ## Done when
 
 - [x] The probe as a check that fails on main: the frame in which a client's buffer cannot be read is still drawn for everyone else, on both painters
-- [ ] What that client's surface shows in that frame, and that the client is ended as today, written in the README; no frame lost when it reconnects and repeats, measured over a hundred rounds
+- [x] What that client's surface shows in that frame, and that the client is ended as today, written in the README; no frame lost when it reconnects and repeats, measured over a hundred rounds
 - [ ] The cost of the cure on a frame with nothing wrong: none measurable, with the figures
 
 ## Log
@@ -46,3 +45,21 @@ Not measured yet: a client that reconnects and repeats it, which would lose a fr
   - Job 20261223-003401-58b4: on pixman 100 of 100 frames still lost; the redraw path never ran, because the ended client's surfaces still read as alive when the frame fails.
   - Next, when it comes back: not looking for the dead client at all, but drawing the frame again once in the same turn without the element whose draw failed, as the coordinator suggests.
 - 2026-12-23T00:50Z blocked: Parked: the T530 cut goes first (coordinator).
+- 2026-12-23T03:43Z Resumed after the T530 app half went to the coordinator (#3541), with the coordinator's hint: a frame that fails on an element's draw is drawn again once in the same turn without that element.
+  - Merged origin/main into the branch locally (7c7c6b41b): the check's list keeps unreadable with main's steps; the probe takes main's format rule.
+  - The plan: a thin wrapper over the frame's elements notes which one is being drawn; a failed draw leaves its id; the frame is drawn again at once without it, whole (age 0), since the failed attempt may have left part of the target drawn.
+  - Job 20261223-034312-62c9 reads the library: where the damage tracker writes its state, the element traits' methods, and the screen path's errors.
+- 2026-12-23T03:43Z unblocked
+- 2026-12-23T03:52Z The new cure, 51ed2756d (pushed, [skip ci]), on main merged in:
+  - Each element of a frame is drawn through a thin wrapper that notes, while its own draw runs, that it is the one being drawn. When the pass fails there, that element leaves the frame and the pass runs again at once, once.
+  - Read in the library (jobs 20261223-034312-62c9, 20261223-034658-3443): a failed render drops the damage tracker's state, so the second pass draws the whole output; the screen's compositor resets its buffers on such an error.
+  - Both headless painters and both screen paths. The frame log counts these frames (spared); the log line is limited to the first three and each power of two.
+  - The first cure (drop the ended client's surfaces) is taken back.
+  - Job 20261223-035222-8a28: build, unit cases, clippy, and the unreadable, faults, painter, materials and cursor_pictures steps on both painters.
+- 2026-12-23T04:01Z The cure works. Job 20261223-035222-8a28 at 51ed2756d:
+  - pixman: 100 rounds, frames not drawn 0, drawn again at once 100, clients ended 100, a frame drawn after each cut 100 of 100. On main's code the same check lost 100 of 100.
+  - OpenGL ES: 100 rounds, nothing lost, nothing drawn again, the clients live on (the buffer was uploaded at commit).
+  - faults, painter, materials and cursor_pictures on both painters: 350 passed, 0 failed, 0 panics. Unit cases 133 of 133.
+  - clippy failed on one thing: the merge brought the probe's pool-cut command from both sides; the duplicate is gone in 1ed5133e5.
+  - Job 20261223-040124-779b at 1ed5133e5: clippy, and the unreadable step with the cost of the wrapper on whole frames of eight windows.
+- 2026-12-23T04:01Z checked: What that client's surface shows in that frame, and that the client is ended as today, written in the README; no frame lost when it reconnects and repeats, measured over a hundred rounds

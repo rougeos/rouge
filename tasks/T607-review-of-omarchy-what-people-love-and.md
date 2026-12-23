@@ -5,7 +5,9 @@ status: in-progress
 owner: research agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:34Z
+updated: 2026-12-23T03:36Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -19,6 +21,56 @@ Omarchy is an opinionated Linux setup built on a rolling distribution and a tili
 The work is a review from public sources only: what it is, what people who use it say they love, what they complain about, and from that a list of things we could think of bringing, each with what it would mean here and which area it would fall to (the desktop, the base system, the apps).
 
 No feature and no code comes out of this task. Its result is a question in the owner's inbox, with the list, so that the owner decides what, if anything, to pull.
+
+## Choice
+
+The review of Omarchy is in (the six log entries of this task, with sources). Which of these, if any, do you want pulled in as tasks?
+
+In brief. Omarchy is an opinionated Linux setup: a rolling distribution, a tiling compositor, its own shell, chosen apps, themes and key bindings. What people love most: minutes after install it is a finished, good-looking, keyboard-driven system, and any theme, setting or app is one key or one menu away. What they complain about most: hardware and update breakage, updates that change what they had set up, settings in text files, and security defaults.
+
+The list, best first (the order is the research agent's; the numbers are for your answer):
+
+(1) Updates never quietly change what a person chose: a changed value is never overwritten, a new default reaches an existing machine as one offer, an added app is announced. A rule for the base, the apps and Settings. Small as a rule.
+
+(2) One key shows every shortcut, searchable, and runs what is picked; search says where each thing lives in the menus. Our command system already holds what it needs. Small to medium, with the launcher.
+
+(3) A change of look is one action that reaches everything: accent, light or dark, wallpaper, other toolkits' colors, and the boot, sign-in and lock screens. Colors only, no restyled shapes. Medium.
+
+(4) A power panel that tells the truth: battery health, what the last sleep used, a day of history, a charge limit. You asked for the graph and the health already; this adds the sleep report and the limit. Medium.
+
+(5) Every desktop and Settings action reachable as a structured command, behind permissions, for agents and scripts. Large.
+
+(6) Always show a state that lowers protection (remote control, screen recording). Small each.
+
+(7) A hardware check anyone can run, and crashes that explain themselves. Medium.
+
+(8) Hotel and airport Wi-Fi sign-in in its own window, closed once online. Small to medium.
+
+(9) Screenshot extras: scrolling capture, text from a region, redaction. With the capture tool already decided.
+
+(10) A layout per workspace (tiling, scrolling, floating), one key to switch. Large; a data point for the tiling mode.
+
+(11) Try from the installer, install in seconds, set a machine up for someone else. Medium.
+
+(12) Clipboard history with pictures, skipping password fields. Medium.
+
+(13) Agent usage limits in one place, one instructions file for every harness. Medium.
+
+(14) A website installed as an app. Would reopen a decision.
+
+(15) A key that drops a terminal or agent console from the top of the screen, into a sandbox. Small.
+
+(16) SSH keys held by the machine's security chip. Medium.
+
+Considered and not to bring (reasons in the log): tiling and a blank desktop by default, settings as text files, a package manager, passwordless switches, agents with no stops, shell plugins that run code in the desktop.
+
+The coordinator's own lean: (1), (2), (4), (8) and (12), and (3) as an Appearance page in Settings. Each would become a task in its area; nothing is built from this answer alone.
+
+1. The coordinator's lean: 1, 2, 3, 4, 8 and 12 become tasks
+2. I pick: I answer with the numbers
+3. Nothing for now; keep the review for later
+
+Lean: 1
 
 ## Done when
 
@@ -97,3 +149,8 @@ No feature and no code comes out of this task. Its result is a question in the o
   - Reviews and articles: https://www.ssp.sh/blog/linux-omarchy-the-good-bad-and-fixable/ ; https://www.ssp.sh/blog/macbook-to-arch-linux-omarchy/ ; https://techaeris.com/2026/08/25/omarchy-quattro-review-year-linux-desktop/ ; https://techaeris.com/2026/12/15/omarchy-linux-theming/ ; https://jaspermacleod.bearblog.dev/omarchy-quattro-review/ ; https://world.hey.com/zwilke/one-week-on-omarcy-quattro-728a477d ; https://world.hey.com/merovex/omarchy-is-history-it-is-not-yet-a-paradigm-shift-0a434ae8 ; https://dev.to/fstrube/is-omarchy-any-good-3069 ; https://dev.to/guilherme44/why-i-traded-my-custom-opinionated-linux-for-omarchy-5i ; https://dev.to/vikkio88/omarcacca-2g8p ; https://vkhangpham.github.io/the-omarchy-experience/ ; https://scottspence.com/posts/switching-to-endeavouros-from-omarchy ; https://blog-hero.pages.dev/posts/2025-11-01-migrating-manjaro-kde-to-omarchy/ ; https://archbang.org/2025/09/27/omarchy-review-arch-linux-hyprland-iso/ ; https://akitaonrails.com/en/2025/08/29/new-omarchy-2-0-install/ ; https://www.layer3labs.io/guides/omarchy-explained ; https://tedium.co/2025/10/13/omarchy-linux-distro-commentary ; https://mjtsai.com/blog/2026/08/26/omarchy-and-omacom-foundation/ ; https://itsfoss.com/news/omarchy ; https://itsfoss.com/news/omarchy-ai-agent-focus.md ; https://cloudzy.com/de/blog/why-omarchy-is-hyped-and-hated/ ; https://www.starryhope.com/linux/omarchy-first-keys/ ; https://www.starryhope.com/linux/omarchy-floating-windows-dock/ ; https://0xcc.io/posts/omarchy-root-creds/
   - Threads: https://news.ycombinator.com/item?id=45001434 ; https://news.ycombinator.com/item?id=49499854 ; https://news.ycombinator.com/item?id=50671007 ; https://news.ycombinator.com/item?id=49900381 ; https://community.frame.work/t/omarchy-is-not-a-secure-distribution-and-should-be-taken-off-the-linux-installation-options/77363 ; https://discourse.nixos.org/t/omarchy-and-nixos/69851 ; https://forum.endeavouros.com/t/omarchy-and-updates-package-installs/82432 ; https://tildes.net/~tech/1we2 ; https://lemmy.world/comment/25786255 ; https://alternativeto.net/news/2026/11/omarchy-4-5-adds-floating-desktop-mode-apple-silicon-support-and-major-ai-agent-upgrades ; https://lunduke.substack.com/p/omarchy-20-released-arch-hyprland/comments
   - The research agent has finished; nothing was built and no file outside the board was changed. The question to the owner is the coordinator's to put.
+- 2026-12-23T03:36Z The coordinator, 2026-12-22: the review is in, as the six entries above; read by the coordinator, and the decisions and questions it cites checked against the index.
+  - One correction from the agent: the date it gave for version 4.0 in its first entry came from a search summary, not a page it read; it is unconfirmed.
+  - About 60 pages read, the project's own and independent ones; several sites refused automated reading and were not worked around, and no video was watched. Every figure about Omarchy is as those pages gave it.
+  - Nothing was built. The question is put to the owner.
+- 2026-12-23T03:36Z asked: The review of Omarchy is in (the six log entries of this task, with sources). Which of these, if any, do you want pulled in as tasks? In brief. Omarchy is an opinionated Linux setup: a rolling distribution, a tiling compositor, its own shell, chosen apps, themes and key bindings. What people love most: minutes after install it is a finished, good-looking, keyboard-driven system, and any theme, setting or app is one key or one menu away. What they complain about most: hardware and update breakage, updates that change what they had set up, settings in text files, and security defaults. The list, best first (the order is the research agent's; the numbers are for your answer): (1) Updates never quietly change what a person chose: a changed value is never overwritten, a new default reaches an existing machine as one offer, an added app is announced. A rule for the base, the apps and Settings. Small as a rule. (2) One key shows every shortcut, searchable, and runs what is picked; search says where each thing lives in the menus. Our command system already holds what it needs. Small to medium, with the launcher. (3) A change of look is one action that reaches everything: accent, light or dark, wallpaper, other toolkits' colors, and the boot, sign-in and lock screens. Colors only, no restyled shapes. Medium. (4) A power panel that tells the truth: battery health, what the last sleep used, a day of history, a charge limit. You asked for the graph and the health already; this adds the sleep report and the limit. Medium. (5) Every desktop and Settings action reachable as a structured command, behind permissions, for agents and scripts. Large. (6) Always show a state that lowers protection (remote control, screen recording). Small each. (7) A hardware check anyone can run, and crashes that explain themselves. Medium. (8) Hotel and airport Wi-Fi sign-in in its own window, closed once online. Small to medium. (9) Screenshot extras: scrolling capture, text from a region, redaction. With the capture tool already decided. (10) A layout per workspace (tiling, scrolling, floating), one key to switch. Large; a data point for the tiling mode. (11) Try from the installer, install in seconds, set a machine up for someone else. Medium. (12) Clipboard history with pictures, skipping password fields. Medium. (13) Agent usage limits in one place, one instructions file for every harness. Medium. (14) A website installed as an app. Would reopen a decision. (15) A key that drops a terminal or agent console from the top of the screen, into a sandbox. Small. (16) SSH keys held by the machine's security chip. Medium. Considered and not to bring (reasons in the log): tiling and a blank desktop by default, settings as text files, a package manager, passwordless switches, agents with no stops, shell plugins that run code in the desktop. The coordinator's own lean: (1), (2), (4), (8) and (12), and (3) as an Appearance page in Settings. Each would become a task in its area; nothing is built from this answer alone. (1: The coordinator's lean: 1, 2, 3, 4, 8 and 12 become tasks; 2: I pick: I answer with the numbers; 3: Nothing for now; keep the review for later)

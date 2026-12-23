@@ -22,6 +22,7 @@
 rouge-example            850     services/example/example.bst
 rouge-apple-biometrics   851     variants/apple/biometrics.bst
 rouge-apple-fwextract    852     variants/apple/fwextract.bst
+rouge-audio-dsp          853     services/audio-dsp/audio-dsp.bst
 
 # Names the base already uses (its own units, programs and folders): no
 # service may take one, or the start of one (rouge-machine would cover
