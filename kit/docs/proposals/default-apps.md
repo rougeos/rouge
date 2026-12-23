@@ -7,8 +7,8 @@ and T572 is answered. It stands on T558's first part,
 in which an app declares the kinds it opens (`kit.opens`) and an open launch for any other kind is
 refused before the app runs ([opens.md](opens.md)). It is written from the apps coordinator's
 needs for Files and Settings and the OS coordinator's for the base system and sandboxed apps
-(2026-12-22), each marked where it is theirs. Which Settings pages there are is the owner's
-choice (T572, Q504).
+(2026-12-22), each marked where it is theirs. How far Settings goes was the owner's choice (T572,
+[D506](../../../decisions/D506-choosing-default-apps.md)).
 
 ## What is read, and where
 
@@ -117,8 +117,7 @@ act, through this entry point or the portal (apps and OS coordinators).
   leaves every other kind as it was, and keeps the old choice when the write fails. Its checks
   include a kind with both added and removed associations, beside one that is left alone (apps
   coordinator).
-- Choosing another app is reachable from Files too, not only from Settings, in case the owner
-  chooses the narrower Settings scope (apps coordinator).
+- Choosing another app is reachable from Files too, not only from Settings (D506).
 - A file whose kind no app declares: the line names the file and why it could not open. The
   chooser is offered if any app is a candidate; otherwise there is only a way to dismiss it, and
   a way to find compatible apps once a store exists. Nothing is guessed and nothing is run
@@ -135,17 +134,16 @@ act, through this entry point or the portal (apps and OS coordinators).
 
 ## Settings
 
-T372's catalog, today's prototype, has Default Apps with Web Browser, Mail and PDF Documents;
-which of them stay in Settings waits on Q504 (one of T572's options leaves PDF to Files only).
-The common entries stay easy to find.
-The apps coordinator proposes, behind them, a searchable list by kind (common names and
-extensions), each with its current app; a reset to the system's choice comes with the way back
-above, not in the first build. Links (web, mail) are
+The owner chose (T572, D506): "Settings has common choices and a searchable list. Files can also
+change defaults." The common choices are Web Browser, Mail and PDF Documents in T372's prototype.
+Behind them is a list by kind (common names and extensions), each with its current app; a reset to
+the system's choice comes with the way back above, not in the first build. An app can invite the
+person to one of these choices: [settings-links.md](settings-links.md) (T646). Links (web, mail) are
 told apart from local files: they are `x-scheme-handler/…` kinds in the same file, shown in their
 own group. A handler for a scheme is valid only when an installed entry declares that scheme; the
 schemes are checked on their own, apart from the MIME database of local files (apps
 coordinator). Settings, Files and the desktop read the same effective choice, and each reads it
-again after a change made elsewhere. How far this page goes is the owner's (T572, Q504).
+again after a change made elsewhere.
 
 ## What must never be reachable this way
 
@@ -348,7 +346,7 @@ Two others were weighed and set aside:
   - later, a tool of the image's for the way back, if that is the route chosen.
 - **Apps:**
   - Files calls the one entry point and shows its outcomes;
-  - Settings' Default Apps, its scope the owner's (T572).
+  - Settings' Default Apps (T645).
 - **Kit:**
   - the entry point and its outcomes;
   - the chooser, and the portal's chooser backend;
@@ -425,4 +423,5 @@ its default and asks nothing. The portal keeps its own rule for sandboxed caller
 
 ## Questions that are the owner's
 
-- **How far Settings goes** (T572, Q504, asked by the apps coordinator). It is the only one.
+- How far Settings goes is answered (T572, D506).
+- The invitation's are listed in [settings-links.md](settings-links.md).
