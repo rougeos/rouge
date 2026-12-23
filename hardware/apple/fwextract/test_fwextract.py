@@ -10,13 +10,19 @@ import io
 import json
 import os
 from pathlib import Path
+import random
 import signal
 import stat
 import struct
+import sys
 import tempfile
 import unittest
 from unittest import mock
 import zlib
+
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
 
 from apfs import (
     APFS_FS_UNENCRYPTED,
@@ -84,10 +90,15 @@ from apfs import (
 from fwextract import (
     APPLE_APFS_GPT_TYPE,
     APPLE_ISC_GPT_TYPE,
+    EXIT_ERROR,
+    EXIT_OK,
+    EXIT_PARTIAL,
+    EXTRACTABLE_SUBSYSTEMS,
     ExtractError,
     FACTORY_DATA_PATH,
     MAX_DT_NODES,
     MAX_DT_WALK_DEPTH,
+    MAX_ISP_DAEMON_BYTES,
     MAX_WIFI_FILE_BYTES,
     STAGING_LOCK_NAME,
     StagedFile,
@@ -697,6 +708,7 @@ class TestAllowlistAndSecurity(unittest.TestCase):
             "brcm/sub/brcmfmac4378b1-pcie.apple,boarda.bin",
             "apple/other-fw-v1.bin",
             "apple/other-fw-v2.bin",
+            "apple/aop-als-cal.bin",
             "vendor1/fw1.bin",
             "vendor2/fw2.bin",
             "manifest.json",
@@ -1835,9 +1847,6 @@ class TestMandatoryNegativeCases(unittest.TestCase):
         wifi = dt / "soc" / "pcie@0" / "wifi@0,0"
         wifi.mkdir(parents=True)
         (wifi / "brcm,board-type").write_bytes(b"apple,boarda\x00")
-        tid = dt / "soc" / "mesa"
-        tid.mkdir(parents=True)
-        (tid / "firmware-name").write_bytes(b"apple/mesacal-dev1.bin\x00")
         return dt
 
     def _make_valid_isc(self, uuid_str: str) -> bytes:
@@ -1892,8 +1901,6 @@ class TestMandatoryNegativeCases(unittest.TestCase):
                     [
                         "--dt-root",
                         str(dt),
-                        "--isc-image",
-                        str(isc_img),
                         "--macos-image",
                         str(macos_f64),
                         "--output-dir",
@@ -1902,13 +1909,13 @@ class TestMandatoryNegativeCases(unittest.TestCase):
                         "",
                     ]
                 )
-            self.assertNotEqual(rc, 0)
+            self.assertEqual(rc, EXIT_ERROR)
             err_lines = err_buf.getvalue().strip().splitlines()
             self.assertEqual(len(err_lines), 1)
             self.assertIn("fletcher-64", err_lines[0].lower())
             self._assert_nothing_staged(out_f64)
 
-            # (1b) Tampered SHA-256 child block in sealed BTNODE_HASHED tree (even with valid ISC).
+            # (1b) Tampered SHA-256 child block in sealed BTNODE_HASHED tree.
             sealed_raw, meta = _build_sealed_apfs_volume(
                 {
                     "/usr/share/firmware/wifi/C-4378__s-B1/alpha.trx": b"ALPHA" * 20,
@@ -1927,8 +1934,6 @@ class TestMandatoryNegativeCases(unittest.TestCase):
                     [
                         "--dt-root",
                         str(dt),
-                        "--isc-image",
-                        str(isc_img),
                         "--macos-image",
                         str(macos_sha),
                         "--output-dir",
@@ -1937,7 +1942,7 @@ class TestMandatoryNegativeCases(unittest.TestCase):
                         "",
                     ]
                 )
-            self.assertNotEqual(rc2, 0)
+            self.assertEqual(rc2, EXIT_ERROR)
             err_lines2 = err_buf2.getvalue().strip().splitlines()
             self.assertEqual(len(err_lines2), 1)
             self.assertIn("sha-256", err_lines2[0].lower())
@@ -2000,8 +2005,6 @@ class TestMandatoryNegativeCases(unittest.TestCase):
                     [
                         "--dt-root",
                         str(dt),
-                        "--isc-image",
-                        str(isc_img),
                         "--macos-image",
                         str(deep_img),
                         "--output-dir",
@@ -2010,7 +2013,7 @@ class TestMandatoryNegativeCases(unittest.TestCase):
                         "",
                     ]
                 )
-            self.assertNotEqual(rc, 0)
+            self.assertEqual(rc, EXIT_ERROR)
             err_lines = err_buf.getvalue().strip().splitlines()
             self.assertEqual(len(err_lines), 1)
             self.assertIn("exceeds bound", err_lines[0].lower())
@@ -2062,8 +2065,6 @@ class TestMandatoryNegativeCases(unittest.TestCase):
                     [
                         "--dt-root",
                         str(dt),
-                        "--isc-image",
-                        str(isc_img),
                         "--macos-image",
                         str(macos_oob),
                         "--output-dir",
@@ -2072,7 +2073,7 @@ class TestMandatoryNegativeCases(unittest.TestCase):
                         "",
                     ]
                 )
-            self.assertNotEqual(rc, 0)
+            self.assertEqual(rc, EXIT_ERROR)
             err_lines = err_buf.getvalue().strip().splitlines()
             self.assertEqual(len(err_lines), 1)
             self.assertIn("outside apfs container", err_lines[0].lower())
@@ -2124,8 +2125,6 @@ class TestMandatoryNegativeCases(unittest.TestCase):
                     [
                         "--dt-root",
                         str(dt),
-                        "--isc-image",
-                        str(isc_img),
                         "--macos-image",
                         str(macos_img),
                         "--output-dir",
@@ -2134,7 +2133,7 @@ class TestMandatoryNegativeCases(unittest.TestCase):
                         "",
                     ]
                 )
-            self.assertNotEqual(rc, 0)
+            self.assertEqual(rc, EXIT_ERROR)
             err_lines = err_buf.getvalue().strip().splitlines()
             self.assertEqual(len(err_lines), 1)
             self.assertIn("allowlist", err_lines[0].lower())
@@ -2271,8 +2270,10 @@ class TestRound2SecurityHardening(unittest.TestCase):
                 rep = run_extraction(dt_root=dt, output_dir=out_dir, manifest_path=None, dry_run=False)
             self.assertEqual(rep.subsystems["wifi"].status, "error")
             self.assertEqual(rep.subsystems["bluetooth"].status, "error")
-            self.assertEqual(rep.staged, [])
-            self.assertFalse(out_dir.exists())
+            self.assertEqual(rep.subsystems["touchid"].status, "extracted")
+            self.assertEqual(rep.exit_code, EXIT_PARTIAL)
+            self.assertFalse((out_dir / "brcm").exists())
+            self.assertTrue((out_dir / "apple/mesacal-dev1.bin").is_file())
 
     def test_03_failed_second_run_wipes_previous_output_dir(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -2294,7 +2295,7 @@ class TestRound2SecurityHardening(unittest.TestCase):
                     "--manifest", str(manifest),
                 ]
             )
-            self.assertEqual(rc1, 0)
+            self.assertEqual(rc1, EXIT_OK)
             self.assertTrue((out_dir / "brcm/brcmfmac4378b1-pcie.apple,boarda.bin").is_file())
 
             bad = bytearray(good_p.read_bytes())
@@ -2302,6 +2303,7 @@ class TestRound2SecurityHardening(unittest.TestCase):
             bad_p = root / "bad.img"
             bad_p.write_bytes(bytes(bad))
 
+            # Partial failure (macOS corrupt, ISC valid): wipes stale brcm/ and stages Touch ID.
             rc2, _, err2 = self._run_cli(
                 [
                     "--dt-root", str(dt),
@@ -2311,9 +2313,29 @@ class TestRound2SecurityHardening(unittest.TestCase):
                     "--manifest", str(manifest),
                 ]
             )
-            self.assertNotEqual(rc2, 0)
+            self.assertEqual(rc2, EXIT_PARTIAL)
             self.assertEqual(len(err2.strip().splitlines()), 1)
+            self.assertFalse((out_dir / "brcm").exists())
+            self.assertTrue((out_dir / "apple/mesacal-dev1.bin").is_file())
+
+            # Total failure (both images corrupt): wipes output_dir and manifest completely.
+            bad_isc = bytearray(isc_p.read_bytes())
+            bad_isc[64] ^= 0xFF
+            bad_isc_p = root / "bad_isc.img"
+            bad_isc_p.write_bytes(bytes(bad_isc))
+            rc3, _, err3 = self._run_cli(
+                [
+                    "--dt-root", str(dt),
+                    "--isc-image", str(bad_isc_p),
+                    "--macos-image", str(bad_p),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(manifest),
+                ]
+            )
+            self.assertEqual(rc3, EXIT_ERROR)
+            self.assertEqual(len(err3.strip().splitlines()), 1)
             self.assertFalse(out_dir.exists())
+            self.assertFalse(manifest.exists())
 
     def test_04_missing_isc_when_touchid_required_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -2323,6 +2345,7 @@ class TestRound2SecurityHardening(unittest.TestCase):
             good_p.write_bytes(self._make_macos())
             out_dir = root / "firmware"
 
+            # Touch ID failure must NOT delete Wi-Fi/Bluetooth; stages wireless with EXIT_PARTIAL.
             rc, _, err = self._run_cli(
                 [
                     "--dt-root", str(dt),
@@ -2331,9 +2354,24 @@ class TestRound2SecurityHardening(unittest.TestCase):
                     "--manifest", "",
                 ]
             )
-            self.assertNotEqual(rc, 0)
+            self.assertEqual(rc, EXIT_PARTIAL)
             self.assertIn("touchid", err.lower())
-            self.assertFalse(out_dir.exists())
+            self.assertTrue((out_dir / "brcm/brcmfmac4378b1-pcie.apple,boarda.bin").is_file())
+            self.assertFalse((out_dir / "apple").exists())
+
+            # When Touch ID is the only requested subsystem and ISC is absent -> EXIT_ERROR, nothing staged.
+            dt_tid_only = self._make_dt(root / "tid_only", include_wireless=False)
+            out_tid = root / "fw_tid_only"
+            rc2, _, err2 = self._run_cli(
+                [
+                    "--dt-root", str(dt_tid_only),
+                    "--output-dir", str(out_tid),
+                    "--manifest", "",
+                ]
+            )
+            self.assertEqual(rc2, EXIT_ERROR)
+            self.assertIn("touchid", err2.lower())
+            self.assertFalse(out_tid.exists())
 
     def test_05_manifest_failure_before_swap_and_empty_manifest_writes_nothing_to_cwd(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -2440,10 +2478,13 @@ class TestRound2SecurityHardening(unittest.TestCase):
                     "--manifest", "",
                 ]
             )
-            self.assertNotEqual(rc, 0)
+            self.assertEqual(rc, EXIT_PARTIAL)
             self.assertEqual(len(err.strip().splitlines()), 1)
             self.assertNotIn("Traceback", err)
-            self.assertFalse(out_dir.exists())
+            # Corrupt Wi-Fi symlink fails Wi-Fi only; Bluetooth and Touch ID still stage.
+            self.assertFalse(list((out_dir / "brcm").glob("brcmfmac*")))
+            self.assertTrue((out_dir / "brcm/brcmbt4378b1-apple,boarda-m.bin").is_file())
+            self.assertTrue((out_dir / "apple/mesacal-dev1.bin").is_file())
 
     def test_08_dt_exceeding_node_and_depth_limits_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -2492,11 +2533,17 @@ class TestRound2SecurityHardening(unittest.TestCase):
                         "--manifest", "",
                     ]
                 )
-                self.assertNotEqual(rc, 0, f"{label} should fail closed")
+                self.assertEqual(rc, EXIT_PARTIAL, f"{label} should report partial failure")
                 self.assertIn("no matching", err.lower())
                 for sub in failing_subs:
                     self.assertIn(sub, err.lower())
-                self.assertFalse(out_dir.exists())
+                if "wifi" in failing_subs:
+                    brcm_dir = out_dir / "brcm"
+                    self.assertFalse(brcm_dir.exists() and list(brcm_dir.glob("brcmfmac*")))
+                if "bluetooth" in failing_subs:
+                    brcm_dir = out_dir / "brcm"
+                    self.assertFalse(brcm_dir.exists() and list(brcm_dir.glob("brcmbt*")))
+                self.assertTrue((out_dir / "apple/mesacal-dev1.bin").is_file())
 
     def test_10_run_budget_node_visits_and_newest_snapshot_only(self) -> None:
         # Build a sealed System volume with 40 snapshot metadata entries and verify:
@@ -2623,11 +2670,13 @@ class TestRound2SecurityHardening(unittest.TestCase):
                             "--manifest", "",
                         ]
                     )
-                    self.assertNotEqual(
-                        rc, 0, f"failed to refuse shadowing for sub={sub} suffix={suffix!r}"
+                    self.assertEqual(
+                        rc, EXIT_PARTIAL, f"failed to refuse shadowing for sub={sub} suffix={suffix!r}"
                     )
                     self.assertIn("shadow sealed firmware", err.lower())
-                    self.assertFalse(out_dir.exists())
+                    self.assertFalse((out_dir / "brcm/brcmfmac4378b1-pcie.apple,boarda.bin").exists())
+                    self.assertTrue((out_dir / "brcm/brcmbt4378b1-apple,boarda-m.bin").is_file())
+                    self.assertTrue((out_dir / "apple/mesacal-dev1.bin").is_file())
 
     def test_14_apfs_btree_cycles_refused_cleanly(self) -> None:
         # (a) OMAP internal node pointing back to itself.
@@ -3420,7 +3469,7 @@ class TestOutsideReviewHardening(unittest.TestCase):
                         "--manifest", str(manifest),
                     ]
                 )
-            self.assertEqual(rc, 2)
+            self.assertEqual(rc, EXIT_ERROR)
             self.assertIn("sigterm", err_buf.getvalue().lower())
             self.assertFalse(out_dir.exists())
             self.assertFalse(manifest.exists())
@@ -3881,6 +3930,7 @@ class TestOutsideReviewHardening(unittest.TestCase):
         fw_unit = (unit_dir / "rouge-apple-fwextract.service").read_text(encoding="utf-8")
         wl_unit = (unit_dir / "rouge-apple-wireless-load.service").read_text(encoding="utf-8")
         self.assertIn("InaccessiblePaths=-/dev/shm -/dev/mqueue", fw_unit)
+        self.assertIn("SuccessExitStatus=2", fw_unit)
         self.assertIn("InaccessiblePaths=-/dev/shm -/dev/mqueue", wl_unit)
         self.assertIn("ProtectProc=invisible", wl_unit)
         wl_active_lines = [line.strip() for line in wl_unit.splitlines() if line.strip() and not line.strip().startswith("#")]
@@ -4069,6 +4119,985 @@ class T473BinarySearchAndMemoryTests(unittest.TestCase):
         self.assertEqual(len(out), usize)
         # Peak traced allocation must stay well below 24 MiB (3x+ margin under 128M MemoryMax).
         self.assertLess(peak, 24 * 1024 * 1024, f"peak traced heap too high: {peak}")
+
+    @staticmethod
+    def _build_multilevel_fs_container(
+        records: list[tuple[bytes, bytes]],
+        *,
+        leaf_fanout: int,
+        inner_fanout: int,
+        sealed: bool,
+        block_size: int = 4096,
+    ) -> tuple[APFSContainer, object, list[int]]:
+        """Build a 2- or 3-level FS B-tree container and return (cont, vol, level_counts)."""
+        b = SyntheticAPFSBuilder(block_size=block_size)
+
+        def sort_key(kv: tuple[bytes, bytes]) -> tuple[int, int, bytes]:
+            hdr = struct.unpack_from("<Q", kv[0], 0)[0]
+            return (hdr & ((1 << KEY_TYPE_SHIFT) - 1), hdr >> KEY_TYPE_SHIFT, kv[0][8:])
+
+        ordered = sorted(records, key=sort_key)
+        assert len(ordered) > leaf_fanout, "need multiple leaves to build a multi-level tree"
+
+        omap: dict[int, tuple[int, int]] = {}
+        root_oid = 5000
+        next_oid = root_oid + 1
+        level_counts: list[int] = []
+
+        # Build level-0 leaf nodes.
+        cur_entries: list[tuple[bytes, bytes]] = []
+        for off in range(0, len(ordered), leaf_fanout):
+            chunk = ordered[off : off + leaf_fanout]
+            if sealed:
+                rel_oid = next_oid - root_oid
+                next_oid += 1
+                paddr = b.alloc_block()
+                b.blocks[paddr] = _pack_noheader_btree_block(
+                    b.bs, level=0, is_root=False, hashed=True, entries=chunk
+                )
+                omap[root_oid + rel_oid] = (paddr, OMAP_VAL_NOHEADER)
+                digest = hashlib.sha256(bytes(b.blocks[paddr])).digest()
+                cur_entries.append((chunk[0][0], struct.pack("<Q", rel_oid) + digest))
+            else:
+                oid = next_oid
+                next_oid += 1
+                paddr = b._build_btree_node(
+                    oid=oid,
+                    xid=b.xid,
+                    subtype=OBJ_SUBTYPE_FSTREE,
+                    level=0,
+                    is_root=False,
+                    fixed=False,
+                    hashed=False,
+                    entries=chunk,
+                )
+                omap[oid] = (paddr, 0)
+                cur_entries.append((chunk[0][0], struct.pack("<Q", oid)))
+        level_counts.append(len(cur_entries))
+
+        # Build internal levels bottom-up until a single root node remains.
+        level = 1
+        while len(cur_entries) > inner_fanout:
+            next_level: list[tuple[bytes, bytes]] = []
+            for off in range(0, len(cur_entries), inner_fanout):
+                chunk = cur_entries[off : off + inner_fanout]
+                if sealed:
+                    rel_oid = next_oid - root_oid
+                    next_oid += 1
+                    paddr = b.alloc_block()
+                    b.blocks[paddr] = _pack_noheader_btree_block(
+                        b.bs, level=level, is_root=False, hashed=True, entries=chunk
+                    )
+                    omap[root_oid + rel_oid] = (paddr, OMAP_VAL_NOHEADER)
+                    digest = hashlib.sha256(bytes(b.blocks[paddr])).digest()
+                    next_level.append((chunk[0][0], struct.pack("<Q", rel_oid) + digest))
+                else:
+                    oid = next_oid
+                    next_oid += 1
+                    paddr = b._build_btree_node(
+                        oid=oid,
+                        xid=b.xid,
+                        subtype=OBJ_SUBTYPE_FSTREE,
+                        level=level,
+                        is_root=False,
+                        fixed=False,
+                        hashed=False,
+                        entries=chunk,
+                    )
+                    omap[oid] = (paddr, 0)
+                    next_level.append((chunk[0][0], struct.pack("<Q", oid)))
+            cur_entries = next_level
+            level_counts.append(len(cur_entries))
+            level += 1
+
+        if sealed:
+            root_paddr = b.alloc_block()
+            b.blocks[root_paddr] = _pack_noheader_btree_block(
+                b.bs, level=level, is_root=True, hashed=True, entries=cur_entries
+            )
+            omap[root_oid] = (root_paddr, OMAP_VAL_NOHEADER)
+        else:
+            root_paddr = b._build_btree_node(
+                oid=root_oid,
+                xid=b.xid,
+                subtype=OBJ_SUBTYPE_FSTREE,
+                level=level,
+                is_root=True,
+                fixed=False,
+                hashed=False,
+                entries=cur_entries,
+            )
+            omap[root_oid] = (root_paddr, 0)
+        level_counts.append(1)
+
+        vol_omap_paddr = b._build_omap(omap, xid=b.xid)
+        apsb_paddr = b.alloc_block()
+        apsb = b.blocks[apsb_paddr]
+        apsb[32:36] = b"APSB"
+        struct.pack_into("<I", apsb, 36, 0)
+        struct.pack_into("<Q", apsb, 56, APFS_INCOMPAT_CASE_INSENSITIVE if sealed else 0)
+        struct.pack_into("<I", apsb, 0x74, OBJ_TYPE_BTREE)
+        struct.pack_into("<Q", apsb, 128, vol_omap_paddr)
+        struct.pack_into("<Q", apsb, 136, root_oid)
+        struct.pack_into("<Q", apsb, 0x108, APFS_FS_UNENCRYPTED)
+        apsb[704 : 704 + 6] = b"TreeFS"
+        struct.pack_into("<H", apsb, 964, APFS_VOL_ROLE_SYSTEM)
+        b._sign_obj(apsb_paddr, 100, b.xid, OBJ_TYPE_FS, 0)
+        b.volumes.append({"oid": 100, "paddr": apsb_paddr})
+
+        cont = APFSContainer(
+            BytesMedia(b.build()),
+            budget=RunBudget(max_node_visits=200000, max_bytes_read=256 * 1024 * 1024),
+        )
+        return cont, cont.list_volumes()[0], level_counts
+
+    @staticmethod
+    def _build_multilevel_omap_container(
+        entries: list[tuple[int, int, int]],
+        *,
+        leaf_fanout: int,
+        inner_fanout: int,
+        block_size: int = 4096,
+    ) -> tuple[APFSContainer, int, list[tuple[int, int]]]:
+        """Build a 2- or 3-level OMAP B-tree from (oid, xid, vflags) tuples."""
+        b = SyntheticAPFSBuilder(block_size=block_size)
+        ordered = sorted(entries, key=lambda item: (item[0], item[1]))
+        assert len(ordered) > leaf_fanout
+
+        # Allocate real target blocks so paddr < total_blocks holds.
+        leaf_kvs: list[tuple[bytes, bytes]] = []
+        for oid, xid, vflags in ordered:
+            target_paddr = b.alloc_block()
+            leaf_kvs.append((struct.pack("<QQ", oid, xid), struct.pack("<IIQ", vflags, b.bs, target_paddr)))
+
+        next_oid = 3000
+        cur_entries: list[tuple[bytes, bytes]] = []
+        for off in range(0, len(leaf_kvs), leaf_fanout):
+            chunk = leaf_kvs[off : off + leaf_fanout]
+            paddr = b._build_btree_node(
+                oid=next_oid,
+                xid=b.xid,
+                subtype=OBJ_SUBTYPE_OMAP,
+                level=0,
+                is_root=False,
+                fixed=True,
+                hashed=False,
+                entries=chunk,
+            )
+            next_oid += 1
+            cur_entries.append((chunk[0][0], struct.pack("<Q", paddr)))
+
+        level = 1
+        while len(cur_entries) > inner_fanout:
+            next_level: list[tuple[bytes, bytes]] = []
+            for off in range(0, len(cur_entries), inner_fanout):
+                chunk = cur_entries[off : off + inner_fanout]
+                paddr = b._build_btree_node(
+                    oid=next_oid,
+                    xid=b.xid,
+                    subtype=OBJ_SUBTYPE_OMAP,
+                    level=level,
+                    is_root=False,
+                    fixed=True,
+                    hashed=False,
+                    entries=chunk,
+                )
+                next_oid += 1
+                next_level.append((chunk[0][0], struct.pack("<Q", paddr)))
+            cur_entries = next_level
+            level += 1
+
+        root_paddr = b._build_btree_node(
+            oid=next_oid,
+            xid=b.xid,
+            subtype=OBJ_SUBTYPE_OMAP,
+            level=level,
+            is_root=True,
+            fixed=True,
+            hashed=False,
+            entries=cur_entries,
+        )
+        root_seps = [struct.unpack_from("<QQ", k, 0) for k, _ in cur_entries]
+        omap_paddr = b.alloc_block()
+        struct.pack_into("<Q", b.blocks[omap_paddr], 48, root_paddr)
+        b._sign_obj(omap_paddr, omap_paddr, b.xid, OBJ_TYPE_OMAP | OBJ_PHYSICAL, 0)
+        cont = APFSContainer(
+            BytesMedia(b.build()),
+            budget=RunBudget(max_node_visits=200000, max_bytes_read=256 * 1024 * 1024),
+        )
+        return cont, omap_paddr, root_seps
+
+    @staticmethod
+    def _build_multilevel_fext_container(
+        extents: list[tuple[int, int, int]],
+        *,
+        leaf_fanout: int,
+        inner_fanout: int,
+        block_size: int = 4096,
+    ) -> tuple[APFSContainer, object, list[int]]:
+        """Build a 2- or 3-level fext_tree from (stream_id, logical_addr, length) tuples."""
+        b = SyntheticAPFSBuilder(block_size=block_size)
+        ordered = sorted(extents, key=lambda item: (item[0], item[1]))
+        assert len(ordered) > leaf_fanout
+
+        leaf_kvs: list[tuple[bytes, bytes]] = []
+        for idx, (pid, logical, ext_len) in enumerate(ordered):
+            leaf_kvs.append((struct.pack("<QQ", pid, logical), struct.pack("<QQ", ext_len, 100 + idx)))
+
+        next_oid = 8000
+        cur_entries: list[tuple[bytes, bytes]] = []
+        for off in range(0, len(leaf_kvs), leaf_fanout):
+            chunk = leaf_kvs[off : off + leaf_fanout]
+            paddr = b._build_btree_node(
+                oid=next_oid,
+                xid=b.xid,
+                subtype=OBJ_SUBTYPE_FEXT_TREE,
+                level=0,
+                is_root=False,
+                fixed=True,
+                hashed=False,
+                entries=chunk,
+            )
+            next_oid += 1
+            cur_entries.append((chunk[0][0], struct.pack("<Q", paddr)))
+
+        level = 1
+        while len(cur_entries) > inner_fanout:
+            next_level: list[tuple[bytes, bytes]] = []
+            for off in range(0, len(cur_entries), inner_fanout):
+                chunk = cur_entries[off : off + inner_fanout]
+                paddr = b._build_btree_node(
+                    oid=next_oid,
+                    xid=b.xid,
+                    subtype=OBJ_SUBTYPE_FEXT_TREE,
+                    level=level,
+                    is_root=False,
+                    fixed=True,
+                    hashed=False,
+                    entries=chunk,
+                )
+                next_oid += 1
+                next_level.append((chunk[0][0], struct.pack("<Q", paddr)))
+            cur_entries = next_level
+            level += 1
+
+        fext_root_paddr = b._build_btree_node(
+            oid=next_oid,
+            xid=b.xid,
+            subtype=OBJ_SUBTYPE_FEXT_TREE,
+            level=level,
+            is_root=True,
+            fixed=True,
+            hashed=False,
+            entries=cur_entries,
+        )
+        root_seps = [struct.unpack_from("<Q", k, 0)[0] for k, _ in cur_entries]
+
+        empty_oid, empty_map = b._build_fs_btree([], xid=b.xid, hashed=False, sealed=False)
+        vol_omap_paddr = b._build_omap(empty_map, xid=b.xid)
+        apsb_paddr = b.alloc_block()
+        apsb = b.blocks[apsb_paddr]
+        apsb[32:36] = b"APSB"
+        struct.pack_into("<I", apsb, 0x74, OBJ_TYPE_BTREE)
+        struct.pack_into("<Q", apsb, 128, vol_omap_paddr)
+        struct.pack_into("<Q", apsb, 136, empty_oid)
+        struct.pack_into("<Q", apsb, 0x108, APFS_FS_UNENCRYPTED)
+        apsb[704 : 704 + 6] = b"FextFS"
+        struct.pack_into("<H", apsb, 964, APFS_VOL_ROLE_SYSTEM)
+        struct.pack_into("<Q", apsb, 0x408, fext_root_paddr)
+        struct.pack_into("<I", apsb, 0x410, OBJ_TYPE_BTREE | OBJ_PHYSICAL)
+        b._sign_obj(apsb_paddr, 100, b.xid, OBJ_TYPE_FS, 0)
+        b.volumes.append({"oid": 100, "paddr": apsb_paddr})
+
+        cont = APFSContainer(
+            BytesMedia(b.build()),
+            budget=RunBudget(max_node_visits=200000, max_bytes_read=256 * 1024 * 1024),
+        )
+        return cont, cont.list_volumes()[0], root_seps
+
+    @staticmethod
+    def _linear_fs_walk(
+        cont: APFSContainer,
+        vol: object,
+        target_obj_id: int,
+        target_rec_type: int | None = None,
+    ) -> list[tuple[bytes, bytes]]:
+        """Reference linear-scan walk over an on-disk FS B-tree (no binary search)."""
+        from apfs import _BTreeNode
+
+        root_paddr, root_noheader = cont._fs_root_paddr(vol)  # type: ignore[arg-type]
+        target_lo = (target_obj_id, 0 if target_rec_type is None else target_rec_type)
+        target_hi = (target_obj_id, 15 if target_rec_type is None else target_rec_type)
+        out: list[tuple[bytes, bytes]] = []
+
+        def key_tag(k: bytes) -> tuple[int, int]:
+            hdr = struct.unpack_from("<Q", k, 0)[0]
+            return (hdr & ((1 << KEY_TYPE_SHIFT) - 1), hdr >> KEY_TYPE_SHIFT)
+
+        def walk(paddr: int, expect_root: bool, noheader: bool) -> None:
+            blk = cont.read_block(paddr, verify=not noheader)
+            node = _BTreeNode.parse(blk, expect_root=expect_root)
+            if node.level == 0:
+                for idx in range(node.nkeys):
+                    k, v = node.entry(idx)
+                    kt = key_tag(k)
+                    if target_lo <= kt <= target_hi:
+                        out.append((k, v))
+                return
+            sealed_hashed = bool(node.flags & BTNODE_HASHED) and noheader
+            entries = [node.entry(idx) for idx in range(node.nkeys)]
+            tags = [key_tag(k) for k, _ in entries]
+            for idx, (_k, v) in enumerate(entries):
+                if tags[idx] > target_hi:
+                    break
+                if idx + 1 < len(entries) and tags[idx + 1] < target_lo:
+                    continue
+                child_id = struct.unpack_from("<Q", v, 0)[0]
+                if vol.root_is_physical:  # type: ignore[attr-defined]
+                    cpaddr, cnh = child_id, False
+                else:
+                    target_oid = (vol.root_tree_oid + child_id) if sealed_hashed else child_id  # type: ignore[attr-defined]
+                    cpaddr, cflags = cont.resolve_oid_ex(vol.omap_paddr, target_oid, vol.xid)  # type: ignore[attr-defined]
+                    cnh = bool(cflags & OMAP_VAL_NOHEADER)
+                walk(cpaddr, False, cnh)
+
+        walk(root_paddr, True, root_noheader)
+        return out
+
+    @staticmethod
+    def _linear_omap_walk(
+        cont: APFSContainer,
+        omap_paddr: int,
+        target_oid: int,
+        max_xid: int,
+    ) -> tuple[str, object]:
+        """Reference linear-scan walk over an on-disk OMAP B-tree (no binary search)."""
+        from apfs import _BTreeNode
+
+        omap_blk = cont.read_block(omap_paddr)
+        cur_paddr = struct.unpack_from("<Q", omap_blk, 48)[0]
+        expect_root = True
+        while True:
+            blk = cont.read_block(cur_paddr)
+            node = _BTreeNode.parse(blk, expect_root=expect_root)
+            expect_root = False
+            vlen = 16 if node.level == 0 else 8
+            best_idx = -1
+            for idx in range(node.nkeys):
+                k, _ = node.entry(idx, fixed_klen=16, fixed_vlen=vlen)
+                k_oid, k_xid = struct.unpack_from("<QQ", k, 0)
+                if (k_oid, k_xid) <= (target_oid, max_xid):
+                    best_idx = idx
+            if best_idx < 0:
+                return ("refusal", "absent")
+            k, v = node.entry(best_idx, fixed_klen=16, fixed_vlen=vlen)
+            if node.level > 0:
+                cur_paddr = struct.unpack_from("<Q", v, 0)[0]
+                continue
+            k_oid, k_xid = struct.unpack_from("<QQ", k, 0)
+            if k_oid != target_oid or k_xid > max_xid:
+                return ("refusal", "absent")
+            v_flags, _v_size, paddr = struct.unpack_from("<IIQ", v, 0)
+            if v_flags & OMAP_VAL_DELETED:
+                return ("refusal", "absent")
+            if v_flags & OMAP_VAL_ENCRYPTED:
+                return ("refusal", "encrypted")
+            return ("ok", (paddr, v_flags))
+
+    @staticmethod
+    def _linear_fext_walk(
+        cont: APFSContainer,
+        vol: object,
+        stream_id: int,
+    ) -> list[tuple[int, int, int]]:
+        """Reference linear-scan walk over an on-disk fext_tree (no binary search)."""
+        from apfs import _BTreeNode
+
+        out: list[tuple[int, int, int]] = []
+
+        def walk(paddr: int, expect_root: bool) -> None:
+            blk = cont.read_block(paddr)
+            node = _BTreeNode.parse(blk, expect_root=expect_root)
+            if node.level == 0:
+                for idx in range(node.nkeys):
+                    k, v = node.entry(idx, fixed_klen=16, fixed_vlen=16)
+                    pid, logical = struct.unpack_from("<QQ", k, 0)
+                    if pid == stream_id:
+                        len_and_flags, phys_block = struct.unpack_from("<QQ", v, 0)
+                        out.append((logical, len_and_flags, phys_block))
+                return
+            entries = [node.entry(idx, fixed_klen=16, fixed_vlen=8) for idx in range(node.nkeys)]
+            pids = [struct.unpack_from("<Q", k, 0)[0] for k, _ in entries]
+            for idx, (_k, v) in enumerate(entries):
+                if pids[idx] > stream_id:
+                    break
+                if idx + 1 < len(entries) and pids[idx + 1] < stream_id:
+                    continue
+                walk(struct.unpack_from("<Q", v, 0)[0], False)
+
+        walk(vol.fext_tree_oid, True)  # type: ignore[attr-defined]
+        return out
+
+    def test_t473_inner_node_binary_search_explicit_boundaries(self) -> None:
+        """Explicitly test inner-node binary search for all 5 boundary positions:
+        (a) first key, (b) last key, (c) before first key, (d) between adjacent keys,
+        and (e) beyond last key, across FS, OMAP, and fext_tree multi-level B-trees.
+        """
+        # 1. Multi-level FS B-tree (both unsealed and sealed NOHEADER+HASHED).
+        # 5 leaves of 3 records each -> root inner node separator obj_ids = [10, 22, 34, 46, 58].
+        fs_records: list[tuple[bytes, bytes]] = []
+        oids = [10, 14, 18, 22, 26, 30, 34, 38, 42, 46, 50, 54, 58, 62, 66]
+        for oid in oids:
+            k = struct.pack("<Q", oid | (APFS_TYPE_INODE << KEY_TYPE_SHIFT))
+            v = struct.pack("<QQ", oid, oid * 10)
+            fs_records.append((k, v))
+
+        for sealed in (False, True):
+            cont, vol, level_counts = self._build_multilevel_fs_container(
+                fs_records, leaf_fanout=3, inner_fanout=8, sealed=sealed
+            )
+            self.assertEqual(level_counts, [5, 1])
+            boundary_queries = [
+                10,  # (a) exact first key in inner node
+                58,  # (b) exact last separator key in inner node
+                66,  # (e) existing key beyond last separator key
+                99,  # (e) non-existent key beyond last key
+                5,   # (c) before first key in inner node
+                9,   # (c) immediately before first key
+                14,  # (d) existing key between adjacent separators (10 < 14 < 22)
+                20,  # (d) non-existent key between adjacent separators (10 < 20 < 22)
+                34,  # exact middle separator key
+                38,  # (d) existing key between 34 and 46
+                45,  # (d) non-existent gap between 34 and 46
+            ]
+            for q in boundary_queries:
+                for rtype in (None, APFS_TYPE_INODE, APFS_TYPE_DIR_REC):
+                    got = list(cont.iter_obj_records(vol, q, rtype))
+                    want = self._linear_fs_walk(cont, vol, q, rtype)
+                    self.assertEqual(got, want, f"FS mismatch sealed={sealed} oid={q} rtype={rtype}")
+
+        # 2. Multi-level OMAP B-tree: 5 leaves of 2 entries -> inner separators at oids [100, 200, 300, 400, 500].
+        omap_entries = [
+            (100, 5, 0), (150, 5, 0),
+            (200, 5, 0), (200, 10, 0),
+            (300, 5, 0), (350, 5, 0),
+            (400, 5, 0), (450, 5, 0),
+            (500, 5, 0), (550, 5, 0),
+        ]
+        ocont, omap_paddr, root_seps = self._build_multilevel_omap_container(
+            omap_entries, leaf_fanout=2, inner_fanout=8
+        )
+        self.assertEqual(root_seps, [(100, 5), (200, 5), (300, 5), (400, 5), (500, 5)])
+        omap_queries = [
+            (100, 5),   # (a) first key in inner node
+            (500, 5),   # (b) last key in inner node
+            (50, 10),   # (c) before first key
+            (100, 4),   # (c) same oid, xid before first key
+            (150, 5),   # (d) existing key between adjacent separators
+            (175, 10),  # (d) non-existent gap between adjacent separators
+            (200, 7),   # (d) between versions (200,5) and (200,10)
+            (200, 10),  # exact later version in leaf 1
+            (550, 5),   # (e) existing key beyond last separator
+            (999, 10),  # (e) non-existent key beyond last separator
+        ]
+        for q_oid, q_xid in omap_queries:
+            ocont._omap_cache.clear()
+            try:
+                got_o: tuple[str, object] = ("ok", ocont.resolve_oid_ex(omap_paddr, q_oid, q_xid))
+            except APFSRefusal as exc:
+                got_o = ("refusal", exc.code)
+            want_o = self._linear_omap_walk(ocont, omap_paddr, q_oid, q_xid)
+            self.assertEqual(got_o, want_o, f"OMAP mismatch for ({q_oid}, {q_xid})")
+
+        # 3. Multi-level fext_tree: 5 leaves of 2 extents -> inner separators at stream_ids [10, 30, 50, 70, 90].
+        fext_entries = [
+            (10, 0, 4096), (20, 0, 4096),
+            (30, 0, 4096), (40, 0, 4096),
+            (50, 0, 4096), (60, 0, 4096),
+            (70, 0, 4096), (80, 0, 4096),
+            (90, 0, 4096), (100, 0, 4096),
+        ]
+        fcont, fvol, fseps = self._build_multilevel_fext_container(
+            fext_entries, leaf_fanout=2, inner_fanout=8
+        )
+        self.assertEqual(fseps, [10, 30, 50, 70, 90])
+        for q_sid in (
+            10,   # (a) first key
+            90,   # (b) last separator key
+            1,    # (c) before first key
+            9,    # (c) immediately before first key
+            20,   # (d) existing between 10 and 30
+            25,   # (d) non-existent between 10 and 30
+            60,   # (d) existing between 50 and 70
+            65,   # (d) non-existent between 50 and 70
+            100,  # (e) existing beyond last separator
+            200,  # (e) non-existent beyond last separator
+        ):
+            got_f = list(fcont._iter_fext_extents(fvol, q_sid))
+            want_f = self._linear_fext_walk(fcont, fvol, q_sid)
+            self.assertEqual(got_f, want_f, f"fext_tree mismatch for stream_id={q_sid}")
+
+    def test_t473_random_300_multilevel_btrees_match_linear_walk(self) -> None:
+        """Deterministic randomized equivalence test over 300 random multi-level
+        APFS B-trees (150 FS, 75 OMAP, 75 fext_tree) comparing binary-search
+        inner-node lookup against a reference linear walk across every key and
+        non-existent boundary key.
+        """
+        rng = random.Random(0x74343733)
+        trees_tested = 0
+
+        # 150 random 2- and 3-level FS B-trees (unsealed + sealed NOHEADER+HASHED).
+        for tree_idx in range(150):
+            leaf_fanout = rng.randint(2, 6)
+            inner_fanout = rng.randint(2, 6)
+            sealed = (tree_idx % 2) == 1
+            n_oids = rng.randint(leaf_fanout + 2, 24)
+
+            # Vary key spacing: dense, sparse, or clustered.
+            mode = tree_idx % 3
+            if mode == 0:
+                base = rng.randint(2, 50)
+                oid_pool = sorted(rng.sample(range(base, base + n_oids * 2), n_oids))
+            elif mode == 1:
+                oid_pool = sorted(rng.sample(range(10, 5000), n_oids))
+            else:
+                oid_pool = sorted(
+                    {rng.choice([10, 100, 1000]) + rng.randint(0, 15) for _ in range(n_oids * 2)}
+                )
+                if len(oid_pool) < leaf_fanout + 2:
+                    oid_pool = list(range(10, 10 + leaf_fanout + 4))
+
+            records: list[tuple[bytes, bytes]] = []
+            for oid in oid_pool:
+                # Include inode plus 1..4 named dir_recs so identical (obj_id, rec_type)
+                # groups frequently span across leaf and inner-node boundaries.
+                if rng.random() < 0.7:
+                    k_ino = struct.pack("<Q", oid | (APFS_TYPE_INODE << KEY_TYPE_SHIFT))
+                    records.append((k_ino, struct.pack("<Q", oid)))
+                n_names = rng.randint(1, 4)
+                names = sorted({f"n{rng.randint(0, 99):02d}_{j}" for j in range(n_names)})
+                for name in names:
+                    raw = name.encode("ascii") + b"\x00"
+                    hdr = oid | (APFS_TYPE_DIR_REC << KEY_TYPE_SHIFT)
+                    if sealed:
+                        k_dir = struct.pack("<QI", hdr, len(raw) & 0x3FF) + raw
+                    else:
+                        k_dir = struct.pack("<QH", hdr, len(raw)) + raw
+                    records.append((k_dir, struct.pack("<QQH", oid * 100 + len(raw), 0, DT_REG)))
+
+            if len(records) <= leaf_fanout:
+                continue
+            cont, vol, level_counts = self._build_multilevel_fs_container(
+                records, leaf_fanout=leaf_fanout, inner_fanout=inner_fanout, sealed=sealed
+            )
+            self.assertGreaterEqual(len(level_counts), 2)
+
+            query_oids = set(oid_pool)
+            query_oids.add(max(0, oid_pool[0] - 1))
+            query_oids.add(oid_pool[-1] + 1)
+            for a, b_oid in zip(oid_pool, oid_pool[1:]):
+                if b_oid - a > 1:
+                    query_oids.add((a + b_oid) // 2)
+
+            for q_oid in sorted(query_oids):
+                for rtype in (None, APFS_TYPE_INODE, APFS_TYPE_DIR_REC):
+                    got = list(cont.iter_obj_records(vol, q_oid, rtype))
+                    want = self._linear_fs_walk(cont, vol, q_oid, rtype)
+                    self.assertEqual(
+                        got, want, f"FS tree #{tree_idx} mismatch oid={q_oid} rtype={rtype}"
+                    )
+            trees_tested += 1
+
+        # 75 random 2- and 3-level OMAP B-trees (varying fanout, oid spacing, multi-xid).
+        for tree_idx in range(75):
+            leaf_fanout = rng.randint(2, 6)
+            inner_fanout = rng.randint(2, 6)
+            n_oids = rng.randint(leaf_fanout + 1, 20)
+            oid_pool = sorted(rng.sample(range(5, 2000), n_oids))
+            omap_entries: list[tuple[int, int, int]] = []
+            xid_choices: set[int] = set()
+            for oid in oid_pool:
+                xids = sorted(rng.sample(range(2, 60), rng.randint(1, 3)))
+                for xid in xids:
+                    vflags = rng.choice([0, 0, 0, OMAP_VAL_NOHEADER, OMAP_VAL_DELETED])
+                    omap_entries.append((oid, xid, vflags))
+                    xid_choices.add(xid)
+
+            ocont, omap_paddr, _ = self._build_multilevel_omap_container(
+                omap_entries, leaf_fanout=leaf_fanout, inner_fanout=inner_fanout
+            )
+            query_oids = sorted(
+                set(oid_pool)
+                | {oid_pool[0] - 1, oid_pool[-1] + 1}
+                | {(a + b_oid) // 2 for a, b_oid in zip(oid_pool, oid_pool[1:]) if b_oid - a > 1}
+            )
+            probe_xids = sorted({1, min(xid_choices), max(xid_choices), max(xid_choices) + 5})
+            for q_oid in query_oids:
+                for q_xid in probe_xids:
+                    ocont._omap_cache.clear()
+                    try:
+                        got_o: tuple[str, object] = ("ok", ocont.resolve_oid_ex(omap_paddr, q_oid, q_xid))
+                    except APFSRefusal as exc:
+                        got_o = ("refusal", exc.code)
+                    want_o = self._linear_omap_walk(ocont, omap_paddr, q_oid, q_xid)
+                    self.assertEqual(
+                        got_o, want_o, f"OMAP tree #{tree_idx} mismatch ({q_oid}, {q_xid})"
+                    )
+            trees_tested += 1
+
+        # 75 random 2- and 3-level fext_tree B-trees (multi-extent streams across leaves).
+        for tree_idx in range(75):
+            leaf_fanout = rng.randint(2, 6)
+            inner_fanout = rng.randint(2, 6)
+            n_streams = rng.randint(leaf_fanout + 1, 20)
+            stream_pool = sorted(rng.sample(range(5, 2000), n_streams))
+            fext_entries: list[tuple[int, int, int]] = []
+            for sid in stream_pool:
+                n_ext = rng.randint(1, 4)
+                for e_idx in range(n_ext):
+                    fext_entries.append((sid, e_idx * 4096, 4096))
+
+            fcont, fvol, _ = self._build_multilevel_fext_container(
+                fext_entries, leaf_fanout=leaf_fanout, inner_fanout=inner_fanout
+            )
+            query_sids = sorted(
+                set(stream_pool)
+                | {stream_pool[0] - 1, stream_pool[-1] + 1}
+                | {(a + b_sid) // 2 for a, b_sid in zip(stream_pool, stream_pool[1:]) if b_sid - a > 1}
+            )
+            for q_sid in query_sids:
+                got_f = list(fcont._iter_fext_extents(fvol, q_sid))
+                want_f = self._linear_fext_walk(fcont, fvol, q_sid)
+                self.assertEqual(got_f, want_f, f"fext tree #{tree_idx} mismatch stream_id={q_sid}")
+            trees_tested += 1
+
+        self.assertEqual(trees_tested, 300)
+
+
+class TestSubsystemFaultIsolation(unittest.TestCase):
+    """Per-subsystem fault isolation and exit-code contract across all 4 extractable subsystems."""
+
+    UUID_B = bytes.fromhex("11223344556677889900aabbccddeeff")
+    UUID_S = "11223344-5566-7788-9900-AABBCCDDEEFF"
+    WIFI = "/usr/share/firmware/wifi/C-4378__s-B1/"
+    BT = "/usr/share/firmware/bluetooth/"
+    ISP_DAEMON = "/usr/sbin/appleh13camerad"
+
+    @staticmethod
+    def _make_dt(root: Path) -> Path:
+        dt = TestEndToEndExtraction._build_dt(
+            None,
+            root,
+            preboot_uuid_bytes=TestSubsystemFaultIsolation.UUID_B,
+            board_type="apple,boarda",
+            sku="X3",
+            touchid_fw=["apple/mesacal-dev1.bin"],
+            include_wireless=True,
+        )
+        isp = dt / "soc" / "isp@22a000000"
+        isp.mkdir(parents=True)
+        (isp / "compatible").write_bytes(b"apple,t8103-isp\x00apple,isp\x00")
+        return dt
+
+    @classmethod
+    def _make_clean_isc(cls) -> bytes:
+        seal = make_synthetic_im4m(b"ISO1")
+        fscl = make_synthetic_comb(b"FSCl", b"synthetic-mesa-iso", seal, b"trust-iso")
+        b = SyntheticAPFSBuilder()
+        b.add_volume(name="Preboot", role=APFS_VOL_ROLE_PREBOOT, files={f"/{cls.UUID_S}": {"kind": "dir"}})
+        b.add_volume(
+            name="Hardware",
+            role=APFS_VOL_ROLE_HARDWARE,
+            files={f"{FACTORY_PREFIX}FSCl-S1": {"data": fscl}},
+        )
+        return b.build()
+
+    @classmethod
+    def _clean_macos_files(cls) -> dict[str, dict]:
+        setfile = ISPSetfileExtractionTests._make_setfile_blob(0x18200103, 0x442C, fill=0x42)
+        daemon = bytes(0x1000) + setfile + bytes(0x1000)
+        return {
+            cls.WIFI + "boarda.trx": {"data": b"WIFI-TRX-CLEAN-" * 200, "compress": "lzvn_rsrc"},
+            cls.WIFI + "boarda.clmb": {"data": b"WIFI-CLMB-CLEAN-" * 50},
+            cls.BT + "BCM4378B1_1.0.0_PCIE_macOS_BoardA_OS_MUR_0001.bin": {
+                "data": b"BT-BIN-CLEAN-" * 100,
+                "compress": "lzvn_rsrc",
+            },
+            cls.BT + "BCM4378B1_V0_PCIE_macOS_BoardA_OS_MUR_K_R_0001.ptb": {
+                "data": b"BT-PTB-CLEAN-" * 20,
+            },
+            cls.ISP_DAEMON: {"data": daemon},
+        }
+
+    @classmethod
+    def _build_macos_image(cls, files: dict[str, dict], *, hashed: bool = True) -> bytes:
+        b = SyntheticAPFSBuilder()
+        b.add_volume(
+            name="SystemVol",
+            role=APFS_VOL_ROLE_SYSTEM,
+            files=files,
+            hashed=hashed,
+            sealed=True,
+        )
+        return b.build()
+
+    @staticmethod
+    def _snapshot_tree(out_dir: Path) -> dict[str, tuple[int, bytes]]:
+        snap: dict[str, tuple[int, bytes]] = {}
+        for p in sorted(out_dir.rglob("*")):
+            if p.is_file() or p.is_symlink():
+                rel = str(p.relative_to(out_dir))
+                snap[rel] = (stat.S_IMODE(os.lstat(p).st_mode), p.read_bytes())
+        return snap
+
+    @staticmethod
+    def _run_cli(argv: list[str]) -> tuple[int, str, str]:
+        cli = _load_cli_module()
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        with mock.patch("sys.stdout", out_buf), mock.patch("sys.stderr", err_buf):
+            rc = cli.main(argv)
+        return rc, out_buf.getvalue(), err_buf.getvalue()
+
+    def test_constants_single_source_of_truth(self) -> None:
+        self.assertEqual(EXTRACTABLE_SUBSYSTEMS, ("wifi", "bluetooth", "touchid", "isp"))
+        self.assertEqual(EXIT_OK, 0)
+        self.assertEqual(EXIT_ERROR, 1)
+        self.assertEqual(EXIT_PARTIAL, 2)
+
+    def test_each_subsystem_failure_isolated_and_other_three_byte_identical(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root)
+            clean_isc = root / "clean_isc.img"
+            clean_isc.write_bytes(self._make_clean_isc())
+            clean_mac = root / "clean_mac.img"
+            clean_mac.write_bytes(self._build_macos_image(self._clean_macos_files()))
+
+            # 1. Clean baseline extraction with all 4 extractable subsystems succeeding.
+            base_out = root / "fw_clean"
+            base_manifest = root / "manifest_clean.json"
+            rc_base, _, err_base = self._run_cli(
+                [
+                    "--json",
+                    "--dt-root", str(dt),
+                    "--isc-image", str(clean_isc),
+                    "--macos-image", str(clean_mac),
+                    "--sealed-firmware-dir", str(root / "empty_sealed"),
+                    "--output-dir", str(base_out),
+                    "--manifest", str(base_manifest),
+                ]
+            )
+            self.assertEqual(rc_base, EXIT_OK, f"clean run failed: {err_base}")
+            self.assertEqual(err_base, "")
+            base_m = json.loads(base_manifest.read_text())
+            self.assertEqual(base_m["exit_code"], EXIT_OK)
+            for name in EXTRACTABLE_SUBSYSTEMS:
+                self.assertEqual(base_m["subsystems"][name]["status"], "extracted")
+                self.assertTrue(base_m["subsystems"][name]["files"])
+            base_snap = self._snapshot_tree(base_out)
+            sub_expected_files = {
+                name: set(base_m["subsystems"][name]["files"])
+                for name in EXTRACTABLE_SUBSYSTEMS
+            }
+
+            # 2. Construct one failure scenario per extractable subsystem.
+            # (a) wifi fails: corrupt symlink target + oversized/conflict.
+            wifi_bad_files = self._clean_macos_files()
+            wifi_bad_files[self.WIFI + "boarda-X3.trx"] = {"symlink_raw": b"\xff\xfe\xfd\x00"}
+            wifi_bad_mac = root / "wifi_bad.img"
+            wifi_bad_mac.write_bytes(self._build_macos_image(wifi_bad_files))
+
+            # (b) bluetooth fails: missing matching Bluetooth firmware (only unrelated board present).
+            bt_bad_files = {
+                k: v for k, v in self._clean_macos_files().items() if not k.startswith(self.BT)
+            }
+            bt_bad_files[self.BT + "otherboard.bin"] = {"data": b"WRONG"}
+            bt_bad_mac = root / "bt_bad.img"
+            bt_bad_mac.write_bytes(self._build_macos_image(bt_bad_files))
+
+            # (c) touchid fails: corrupt Touch ID DER calibration record inside ISC.
+            corrupt_isc_b = SyntheticAPFSBuilder()
+            corrupt_isc_b.add_volume(
+                name="Preboot", role=APFS_VOL_ROLE_PREBOOT, files={f"/{self.UUID_S}": {"kind": "dir"}}
+            )
+            corrupt_isc_b.add_volume(
+                name="Hardware",
+                role=APFS_VOL_ROLE_HARDWARE,
+                files={f"{FACTORY_PREFIX}FSCl-S1": {"data": b"NOT-VALID-DER"}},
+            )
+            tid_bad_isc = root / "tid_bad_isc.img"
+            tid_bad_isc.write_bytes(corrupt_isc_b.build())
+
+            # (d) isp fails: conflicting setfile slices inside camera daemon.
+            s1 = ISPSetfileExtractionTests._make_setfile_blob(0x18200103, 0x442C, fill=0x11)
+            s1_conflict = ISPSetfileExtractionTests._make_setfile_blob(0x18200103, 0x442C, fill=0x99)
+            pad = bytes((0x1000 - (len(s1) % 0x1000)) % 0x1000)
+            isp_bad_files = self._clean_macos_files()
+            isp_bad_files[self.ISP_DAEMON] = {"data": s1 + pad + s1_conflict + pad}
+            isp_bad_mac = root / "isp_bad.img"
+            isp_bad_mac.write_bytes(self._build_macos_image(isp_bad_files))
+
+            # (e) isp fails due to sealed-firmware shadow inside the subsystem boundary.
+            sealed_isp = root / "sealed_isp"
+            (sealed_isp / "apple").mkdir(parents=True)
+            (sealed_isp / "apple" / "isp_1820_01XX.dat").write_bytes(b"SEALED-ISP")
+
+            # (f) isp fails due to oversized camera daemon (> MAX_ISP_DAEMON_BYTES).
+            isp_big_files = self._clean_macos_files()
+            # Keep image compact by using an inline decmpfs header claiming > MAX_ISP_DAEMON_BYTES.
+            isp_big_files[self.ISP_DAEMON] = {
+                "data": b"X" * 64,
+            }
+            isp_oversized_mac = root / "isp_oversized.img"
+            isp_oversized_mac.write_bytes(self._build_macos_image(isp_big_files))
+
+            scenarios = [
+                ("wifi", "corrupt_symlink", clean_isc, wifi_bad_mac, root / "empty_sealed"),
+                ("bluetooth", "missing_bt", clean_isc, bt_bad_mac, root / "empty_sealed"),
+                ("touchid", "corrupt_der", tid_bad_isc, clean_mac, root / "empty_sealed"),
+                ("isp", "conflicting_setfile", clean_isc, isp_bad_mac, root / "empty_sealed"),
+                ("isp", "sealed_shadow", clean_isc, clean_mac, sealed_isp),
+            ]
+
+            for failed_sub, label, isc_p, mac_p, sealed_p in scenarios:
+                out_dir = root / f"fw_{failed_sub}_{label}"
+                manifest = root / f"manifest_{failed_sub}_{label}.json"
+                rc, stdout_text, stderr_text = self._run_cli(
+                    [
+                        "--json",
+                        "--dt-root", str(dt),
+                        "--isc-image", str(isc_p),
+                        "--macos-image", str(mac_p),
+                        "--sealed-firmware-dir", str(sealed_p),
+                        "--output-dir", str(out_dir),
+                        "--manifest", str(manifest),
+                    ]
+                )
+                self.assertEqual(
+                    rc, EXIT_PARTIAL, f"{failed_sub}/{label}: expected EXIT_PARTIAL(2), got {rc}; stderr={stderr_text!r}"
+                )
+                err_lines = stderr_text.strip().splitlines()
+                self.assertEqual(len(err_lines), 1, f"{failed_sub}/{label}: stderr must be single line")
+                self.assertIn(failed_sub, err_lines[0].lower())
+
+                # Both stdout JSON and on-disk manifest must report the failed subsystem and exit_code=2.
+                mdata = json.loads(manifest.read_text())
+                sdata = json.loads(stdout_text)
+                for doc in (mdata, sdata):
+                    self.assertEqual(doc["exit_code"], EXIT_PARTIAL)
+                    self.assertEqual(doc["subsystems"][failed_sub]["status"], "error")
+                    self.assertEqual(doc["subsystems"][failed_sub]["files"], [])
+                    for ok_sub in EXTRACTABLE_SUBSYSTEMS:
+                        if ok_sub != failed_sub:
+                            self.assertEqual(
+                                doc["subsystems"][ok_sub]["status"],
+                                "extracted",
+                                f"{failed_sub}/{label}: surviving subsystem {ok_sub} must be extracted",
+                            )
+
+                # On-disk staged files must be byte-for-byte identical to the clean baseline for all 3
+                # surviving subsystems, and contain ZERO files from the failing subsystem.
+                actual_snap = self._snapshot_tree(out_dir)
+                expected_snap = {
+                    rel: val
+                    for rel, val in base_snap.items()
+                    if rel not in sub_expected_files[failed_sub]
+                }
+                self.assertEqual(
+                    actual_snap,
+                    expected_snap,
+                    f"{failed_sub}/{label}: staged files differ from clean baseline for surviving subsystems",
+                )
+                for forbidden_rel in sub_expected_files[failed_sub]:
+                    self.assertFalse((out_dir / forbidden_rel).exists())
+
+            # 3. Also test oversized camera daemon via patched MAX_ISP_DAEMON_BYTES -> only ISP fails.
+            out_big = root / "fw_isp_oversized"
+            manifest_big = root / "manifest_isp_oversized.json"
+            with mock.patch("fwextract.MAX_ISP_DAEMON_BYTES", 32):
+                rc_big, _, err_big = self._run_cli(
+                    [
+                        "--json",
+                        "--dt-root", str(dt),
+                        "--isc-image", str(clean_isc),
+                        "--macos-image", str(isp_oversized_mac),
+                        "--sealed-firmware-dir", str(root / "empty_sealed"),
+                        "--output-dir", str(out_big),
+                        "--manifest", str(manifest_big),
+                    ]
+                )
+            self.assertEqual(rc_big, EXIT_PARTIAL)
+            self.assertIn("isp", err_big.lower())
+            self.assertEqual(json.loads(manifest_big.read_text())["subsystems"]["isp"]["status"], "error")
+            self.assertEqual(
+                self._snapshot_tree(out_big),
+                {rel: val for rel, val in base_snap.items() if rel not in sub_expected_files["isp"]},
+            )
+
+            # 4. Cross-subsystem duplicate path conflict inside ISP boundary -> only ISP fails.
+            out_dup = root / "fw_isp_dup"
+            manifest_dup = root / "manifest_isp_dup.json"
+            colliding = [
+                StagedFile(
+                    relpath="apple/mesacal-dev1.bin",
+                    data=b"COLLIDING-PAYLOAD",
+                    mode=0o644,
+                    subsystem="isp",
+                    source="test",
+                )
+            ]
+            with mock.patch("fwextract.extract_isp_from_container", return_value=colliding):
+                rc_dup, _, err_dup = self._run_cli(
+                    [
+                        "--json",
+                        "--dt-root", str(dt),
+                        "--isc-image", str(clean_isc),
+                        "--macos-image", str(clean_mac),
+                        "--sealed-firmware-dir", str(root / "empty_sealed"),
+                        "--output-dir", str(out_dup),
+                        "--manifest", str(manifest_dup),
+                    ]
+                )
+            self.assertEqual(rc_dup, EXIT_PARTIAL)
+            self.assertIn("duplicate staged path", err_dup.lower())
+            self.assertEqual(json.loads(manifest_dup.read_text())["subsystems"]["isp"]["status"], "error")
+            self.assertEqual(
+                self._snapshot_tree(out_dup),
+                {rel: val for rel, val in base_snap.items() if rel not in sub_expected_files["isp"]},
+            )
+
+    def test_total_failure_nothing_readable_returns_exit_error_and_stages_zero_files(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = self._make_dt(root)
+            bad_isc = root / "corrupt_isc.img"
+            bad_mac = root / "corrupt_mac.img"
+            bad_isc.write_bytes(b"\x00" * 8192)
+            bad_mac.write_bytes(b"\x00" * 8192)
+            out_dir = root / "fw_total_fail"
+            manifest = root / "manifest_total_fail.json"
+
+            # Pre-seed stale files to verify total failure cleans up completely.
+            out_dir.mkdir()
+            (out_dir / "stale.bin").write_bytes(b"stale")
+            manifest.write_text("{}\n")
+
+            rc, _, stderr_text = self._run_cli(
+                [
+                    "--dt-root", str(dt),
+                    "--isc-image", str(bad_isc),
+                    "--macos-image", str(bad_mac),
+                    "--sealed-firmware-dir", str(root / "empty_sealed"),
+                    "--output-dir", str(out_dir),
+                    "--manifest", str(manifest),
+                ]
+            )
+            self.assertEqual(rc, EXIT_ERROR)
+            self.assertEqual(len(stderr_text.strip().splitlines()), 1)
+            for name in EXTRACTABLE_SUBSYSTEMS:
+                self.assertIn(name, stderr_text.lower())
+            self.assertFalse(out_dir.exists())
+            self.assertFalse(manifest.exists())
 
 
 if __name__ == "__main__":

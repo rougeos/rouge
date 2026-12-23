@@ -89,6 +89,13 @@ MAX_TOTAL_STAGED_BYTES = 32 * 1024 * 1024
 MAX_DT_NODES = 4096
 MAX_DT_WALK_DEPTH = 16
 
+# Single source of truth for extractable subsystems and process exit codes
+# shared by ExtractionReport, run_extraction(), and the CLI entrypoint.
+EXTRACTABLE_SUBSYSTEMS: tuple[str, ...] = ("wifi", "bluetooth", "touchid", "isp")
+EXIT_OK = 0
+EXIT_ERROR = 1
+EXIT_PARTIAL = 2
+
 # Strict, fixed allowlist of relative paths permitted inside the runtime
 # firmware_class.path directory.
 ALLOWED_RELPATH_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -283,9 +290,25 @@ class ExtractionReport:
     output_dir: str = str(DEFAULT_OUTPUT_DIR)
     dry_run: bool = False
 
+    def failed_subsystems(self) -> list[str]:
+        return [
+            name
+            for name in EXTRACTABLE_SUBSYSTEMS
+            if (rep := self.subsystems.get(name)) is not None and rep.status == "error"
+        ]
+
+    @property
+    def exit_code(self) -> int:
+        if not self.failed_subsystems():
+            return EXIT_OK
+        if self.staged:
+            return EXIT_PARTIAL
+        return EXIT_ERROR
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema_version": 1,
+            "exit_code": self.exit_code,
             "dry_run": self.dry_run,
             "output_dir": self.output_dir,
             "elapsed_ms": round(self.elapsed_ms, 2),
@@ -1514,7 +1537,35 @@ def run_extraction(
     macos_sources: list[tuple[str, Media]] = []
     isc_open_err: Optional[str] = None
     macos_open_err: Optional[str] = None
-    staged_files: list[StagedFile] = []
+    accepted_files: list[StagedFile] = []
+    accepted_paths: set[str] = set()
+    accepted_bytes = 0
+
+    def _accept_subsystem_files(candidates: list[StagedFile]) -> None:
+        """Validate a subsystem's candidate files atomically before accepting them."""
+        nonlocal accepted_bytes
+        if len(accepted_files) + len(candidates) > MAX_STAGED_FILES:
+            raise ExtractError(
+                f"refusing to stage {len(accepted_files) + len(candidates)} files (limit {MAX_STAGED_FILES})"
+            )
+        sub_seen: set[str] = set()
+        sub_bytes = 0
+        for item in candidates:
+            validate_relpath(item.relpath)
+            if item.relpath in accepted_paths or item.relpath in sub_seen:
+                raise ExtractError(f"duplicate staged path {item.relpath!r}")
+            check_no_sealed_shadow(item.relpath, sealed_firmware_dir)
+            if item.mode not in (0o644, 0o600):
+                raise ExtractError(f"unexpected file mode {oct(item.mode)} for {item.relpath}")
+            sub_bytes += len(item.data)
+            if accepted_bytes + sub_bytes > MAX_TOTAL_STAGED_BYTES:
+                raise ExtractError(
+                    f"total staged firmware size exceeds {MAX_TOTAL_STAGED_BYTES} bytes"
+                )
+            sub_seen.add(item.relpath)
+        accepted_files.extend(candidates)
+        accepted_paths.update(sub_seen)
+        accepted_bytes += sub_bytes
 
     with contextlib.ExitStack() as stack:
         if not dry_run and not check_only:
@@ -1625,6 +1676,7 @@ def run_extraction(
                 else:
                     src_label, sys_cont, sys_vol = sys_found
                     if profile.wifi_board_type:
+                        saved_staged = run_budget.staged_files
                         try:
                             wifi_files = extract_wifi_from_container(
                                 sys_cont,
@@ -1635,13 +1687,14 @@ def run_extraction(
                                 budget=run_budget,
                             )
                             if not wifi_files:
+                                run_budget.staged_files = saved_staged
                                 report.subsystems["wifi"] = SubsystemReport(
                                     "wifi",
                                     "error",
                                     f"no matching Wi-Fi firmware found for {profile.wifi_board_type}",
                                 )
                             else:
-                                staged_files.extend(wifi_files)
+                                _accept_subsystem_files(wifi_files)
                                 report.subsystems["wifi"] = SubsystemReport(
                                     "wifi",
                                     "dry_run" if (dry_run or check_only) else "extracted",
@@ -1649,11 +1702,13 @@ def run_extraction(
                                     files=[f.relpath for f in wifi_files],
                                 )
                         except (APFSError, ExtractError) as exc:
+                            run_budget.staged_files = saved_staged
                             report.subsystems["wifi"] = SubsystemReport("wifi", "error", str(exc))
                     else:
                         report.subsystems["wifi"] = SubsystemReport("wifi", "skipped", "no Wi-Fi DT node")
 
                     if profile.bt_board_type:
+                        saved_staged = run_budget.staged_files
                         try:
                             bt_files = extract_bluetooth_from_container(
                                 sys_cont,
@@ -1663,13 +1718,14 @@ def run_extraction(
                                 budget=run_budget,
                             )
                             if not bt_files:
+                                run_budget.staged_files = saved_staged
                                 report.subsystems["bluetooth"] = SubsystemReport(
                                     "bluetooth",
                                     "error",
                                     f"no matching Bluetooth firmware found for {profile.bt_board_type}",
                                 )
                             else:
-                                staged_files.extend(bt_files)
+                                _accept_subsystem_files(bt_files)
                                 report.subsystems["bluetooth"] = SubsystemReport(
                                     "bluetooth",
                                     "dry_run" if (dry_run or check_only) else "extracted",
@@ -1678,48 +1734,25 @@ def run_extraction(
                                     extra={"dt_has_taurus_bf_cal": profile.bt_has_dt_taurus_bf},
                                 )
                         except (APFSError, ExtractError) as exc:
+                            run_budget.staged_files = saved_staged
                             report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "error", str(exc))
                     else:
                         report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "skipped", "no Bluetooth DT node")
-
-                    if profile.isp_present:
-                        try:
-                            isp_files = extract_isp_from_container(
-                                sys_cont,
-                                sys_vol,
-                                profile.isp_compat,
-                                src_label,
-                                budget=run_budget,
-                            )
-                            if not isp_files:
-                                report.subsystems["isp"] = SubsystemReport(
-                                    "isp",
-                                    "skipped",
-                                    "no matching ISP sensor setfiles found in camera daemon",
-                                )
-                            else:
-                                staged_files.extend(isp_files)
-                                report.subsystems["isp"] = SubsystemReport(
-                                    "isp",
-                                    "dry_run" if (dry_run or check_only) else "extracted",
-                                    f"extracted {len(isp_files)} ISP tuning setfile(s)",
-                                    files=[f.relpath for f in isp_files],
-                                )
-                        except (APFSError, ExtractError) as exc:
-                            report.subsystems["isp"] = SubsystemReport("isp", "error", str(exc))
-                    else:
-                        report.subsystems["isp"] = SubsystemReport("isp", "skipped", "no ISP DT node")
             else:
+                sys_found = None
                 report.subsystems["wifi"] = SubsystemReport("wifi", "skipped", "no Wi-Fi DT node")
                 report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "skipped", "no Bluetooth DT node")
                 report.subsystems["isp"] = SubsystemReport("isp", "skipped", "no ISP DT node")
 
             # 3. Touch ID calibration (+ optional MSRK) from iBootSystemContainer.
+            # Run before scanning the large camera daemon so a camera failure or
+            # budget exhaustion cannot prevent Touch ID extraction.
             touchid_required = bool(profile.touchid_cal_fw or profile.touchid_msrk_fw)
             explicit_isc = isc_media is not None or isc_path is not None
             if (touchid_required or explicit_isc) and isc_open_err is not None:
                 report.subsystems["touchid"] = SubsystemReport("touchid", "error", isc_open_err)
             elif (touchid_required or explicit_isc) and isc_sources:
+                saved_staged = run_budget.staged_files
                 isc_matches: list[tuple[str, list[StagedFile]]] = []
                 isc_fatal_err: Optional[str] = None
                 for label, media in isc_sources:
@@ -1742,6 +1775,7 @@ def run_extraction(
                     isc_fatal_err = f"multiple iBootSystemContainer partitions matched: {names}"
                     isc_matches = []
                 if isc_fatal_err is not None or len(isc_matches) != 1:
+                    run_budget.staged_files = saved_staged
                     report.subsystems["touchid"] = SubsystemReport(
                         "touchid",
                         "error",
@@ -1749,13 +1783,17 @@ def run_extraction(
                     )
                 else:
                     _, tid_files = isc_matches[0]
-                    staged_files.extend(tid_files)
-                    report.subsystems["touchid"] = SubsystemReport(
-                        "touchid",
-                        "dry_run" if (dry_run or check_only) else "extracted",
-                        f"extracted {len(tid_files)} Touch ID record(s) from verified iBootSystemContainer",
-                        files=[f.relpath for f in tid_files],
-                    )
+                    try:
+                        _accept_subsystem_files(tid_files)
+                        report.subsystems["touchid"] = SubsystemReport(
+                            "touchid",
+                            "dry_run" if (dry_run or check_only) else "extracted",
+                            f"extracted {len(tid_files)} Touch ID record(s) from verified iBootSystemContainer",
+                            files=[f.relpath for f in tid_files],
+                        )
+                    except (APFSError, ExtractError) as exc:
+                        run_budget.staged_files = saved_staged
+                        report.subsystems["touchid"] = SubsystemReport("touchid", "error", str(exc))
             elif touchid_required:
                 report.subsystems["touchid"] = SubsystemReport(
                     "touchid",
@@ -1767,60 +1805,80 @@ def run_extraction(
                     "touchid", "skipped", "no Touch ID calibration requested by device tree"
                 )
 
-            # 4. Apple Video Decoder (AVD) uses sealed OS firmware only.
+            # 4. ISP camera sensor tuning setfiles from the sealed System volume.
+            if sys_found is not None:
+                src_label, sys_cont, sys_vol = sys_found
+                if profile.isp_present:
+                    saved_staged = run_budget.staged_files
+                    try:
+                        isp_files = extract_isp_from_container(
+                            sys_cont,
+                            sys_vol,
+                            profile.isp_compat,
+                            src_label,
+                            budget=run_budget,
+                        )
+                        if not isp_files:
+                            run_budget.staged_files = saved_staged
+                            report.subsystems["isp"] = SubsystemReport(
+                                "isp",
+                                "skipped",
+                                "no matching ISP sensor setfiles found in camera daemon",
+                            )
+                        else:
+                            _accept_subsystem_files(isp_files)
+                            report.subsystems["isp"] = SubsystemReport(
+                                "isp",
+                                "dry_run" if (dry_run or check_only) else "extracted",
+                                f"extracted {len(isp_files)} ISP tuning setfile(s)",
+                                files=[f.relpath for f in isp_files],
+                            )
+                    except (APFSError, ExtractError) as exc:
+                        run_budget.staged_files = saved_staged
+                        report.subsystems["isp"] = SubsystemReport("isp", "error", str(exc))
+                else:
+                    report.subsystems["isp"] = SubsystemReport("isp", "skipped", "no ISP DT node")
+
+            # 5. Apple Video Decoder (AVD) uses sealed OS firmware only.
             report.subsystems["avd"] = SubsystemReport(
                 "avd",
                 "sealed_image",
                 "AVD uses open-source firmware from sealed /usr/lib/firmware/apple/ (never extracted from NVMe)",
             )
 
-            # Check all staged targets against allowlist, uniqueness, and sealed firmware shadowing.
-            seen_paths: set[str] = set()
-            for item in staged_files:
-                validate_relpath(item.relpath)
-                if item.relpath in seen_paths:
-                    raise ExtractError(f"duplicate staged path {item.relpath!r}")
-                seen_paths.add(item.relpath)
-                check_no_sealed_shadow(item.relpath, sealed_firmware_dir)
-
-            hard_errors = [
-                name
-                for name in ("wifi", "bluetooth", "touchid", "isp")
-                if report.subsystems.get(name) is not None and report.subsystems[name].status == "error"
-            ]
+            hard_errors = report.failed_subsystems()
 
             if not hard_errors and all(
                 report.subsystems.get(name) is not None and report.subsystems[name].status == "skipped"
-                for name in ("wifi", "bluetooth", "touchid", "isp")
+                for name in EXTRACTABLE_SUBSYSTEMS
             ):
                 raise ExtractError("device tree requested no extractable firmware subsystems")
 
-            if hard_errors:
-                if not dry_run and not check_only:
-                    _cleanup_failed_output(output_dir, manifest_path=manifest_path)
-            else:
-                for item in staged_files:
-                    report.staged.append(
-                        {
-                            "path": item.relpath,
-                            "size": len(item.data),
-                            "mode": f"0{item.mode:o}",
-                            "sha256": item.sha256,
-                        }
-                    )
+            for item in accepted_files:
+                report.staged.append(
+                    {
+                        "path": item.relpath,
+                        "size": len(item.data),
+                        "mode": f"0{item.mode:o}",
+                        "sha256": item.sha256,
+                    }
+                )
 
             report.elapsed_ms = (time.monotonic() - t0) * 1000.0
 
-            if not dry_run and not check_only and not hard_errors:
-                stage_files_atomically(
-                    output_dir=output_dir,
-                    files=staged_files,
-                    manifest_path=manifest_path,
-                    report=report,
-                    sealed_firmware_dir=sealed_firmware_dir,
-                    _lock_held=True,
-                )
-                report.elapsed_ms = (time.monotonic() - t0) * 1000.0
+            if not dry_run and not check_only:
+                if report.exit_code == EXIT_ERROR:
+                    _cleanup_failed_output(output_dir, manifest_path=manifest_path)
+                else:
+                    stage_files_atomically(
+                        output_dir=output_dir,
+                        files=accepted_files,
+                        manifest_path=manifest_path,
+                        report=report,
+                        sealed_firmware_dir=sealed_firmware_dir,
+                        _lock_held=True,
+                    )
+                    report.elapsed_ms = (time.monotonic() - t0) * 1000.0
         except Exception:
             if not dry_run and not check_only:
                 _cleanup_failed_output(output_dir, manifest_path=manifest_path)

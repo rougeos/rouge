@@ -28,6 +28,10 @@ from fwextract import (
     DEFAULT_OUTPUT_DIR,
     DEFAULT_SEALED_FIRMWARE_DIR,
     DEFAULT_SYS_ROOT,
+    EXIT_ERROR,
+    EXIT_OK,
+    EXIT_PARTIAL,
+    EXTRACTABLE_SUBSYSTEMS,
     ExtractError,
     run_extraction,
 )
@@ -173,17 +177,18 @@ def main(argv: list[str] | None = None) -> int:
     except (ExtractError, APFSError, DERError, OSError) as exc:
         reason = " ".join(str(exc).splitlines()).strip()
         print(f"rouge-apple-fwextract: error: {reason}", file=sys.stderr)
-        return 2
+        return EXIT_ERROR
     finally:
         signal.signal(signal.SIGTERM, prev_sigterm)
 
     payload = report.to_dict()
+    exit_code = report.exit_code
     hard_errors = [
         name
-        for name in ("wifi", "bluetooth", "touchid")
+        for name in EXTRACTABLE_SUBSYSTEMS
         if payload["subsystems"].get(name, {}).get("status") == "error"
     ]
-    if hard_errors:
+    if exit_code == EXIT_ERROR:
         if args.json:
             print(json.dumps(payload, indent=2, sort_keys=True))
         parts = [
@@ -191,13 +196,22 @@ def main(argv: list[str] | None = None) -> int:
             for name in hard_errors
         ]
         print(f"rouge-apple-fwextract: failed: {'; '.join(parts)}", file=sys.stderr)
-        return 1
+        return EXIT_ERROR
 
     if args.json:
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
         print(_format_human(payload))
-    return 0
+
+    if exit_code == EXIT_PARTIAL:
+        parts = [
+            f"{name}: {' '.join(str(payload['subsystems'][name].get('detail', '')).splitlines()).strip()}"
+            for name in hard_errors
+        ]
+        print(f"rouge-apple-fwextract: partial: {'; '.join(parts)}", file=sys.stderr)
+        return EXIT_PARTIAL
+
+    return EXIT_OK
 
 
 if __name__ == "__main__":
