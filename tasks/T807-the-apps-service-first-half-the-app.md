@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:27Z
+updated: 2026-12-23T13:34Z
 ---
 
 ## Goal
@@ -55,3 +55,5 @@ Then, each its own step: install, update and remove (B); the store as a sandboxe
   - Each call's process now ends with everything it started (its whole process group), and with the service if that is killed. Tests: a process that starts another, and a refresh killed in the middle of a file; the old catalogue stays whole. Not in the partial run yet.
   - Memory at rest, measured on aarch64 with glibc 2.43: 35 MB, in 17 pages of 2 MB, one for each thread's heap. With MALLOC_ARENA_MAX=1 in the unit: 1 MB. For the next performance review.
   - Translations: the image's language is en_US.UTF-8 (/etc/locale.conf), so Flatpak fetches one language. F12 will check it on the image.
+- 2026-12-23T13:34Z From the coordinator's reading: a process that keeps the output of a call's process can no longer hold the call. Test added; 23 unit tests pass, also with no network.
+  - The image test's source with translations was tried in the Linux build machine: Look marks the translations as partial, and an install fetches only /en.
