@@ -27,6 +27,13 @@ process of the session may make them. Checked:
   the bus, a name that is not UTF-8 is refused (`NotText`) with nothing of the call opened, and
   a real U+FFFD reaches the app as it is. With no file-kind database (the checks' hook), an app
   that opens text refuses a text file and says why once.
+- **within** (T630): an app that opens only what is in Home (`kit.opensWithin`), its account's
+  folder reached through a link (made here: `linked`, a link to `account`, given as HOME). A folder
+  outside, one that is not there, the account's own folder, a link in Home that leads out and a
+  link outside that leads in are each refused, on the bus and from the command line, in the same
+  words, with no path in them nor in the app's log; Home and a folder in it are opened by the path
+  as written and by the one it leads to. Asked of the app with no window, which stays without one,
+  and with its window open. (Not running: in from-bus.)
 - **first** (T558): each visible start delivers one first launch, by the routes the others do not
   start it by: `--open` (the open), `--new-instance` beside a running process (an activate), and
   `kit-react dev` under the `.Devel` id (an activate). A relative path from a folder that is not
@@ -1153,6 +1160,83 @@ TAKEN_QUIET_MS = 500
 NO_HOOKS = "the native module was built without the checks' hooks (KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh)"
 
 
+def an_account(work, name):
+    """An account's folder: `account/user` is its Home, with `Work` in it and `out`, a link out of
+    it; beside it `outside`, with `back`, a link into Home; and `linked`, a link to `account`."""
+    base = os.path.join(os.path.realpath(work), name)
+    os.makedirs(os.path.join(base, "account", "user", "Work"))
+    os.makedirs(os.path.join(base, "outside"))
+    os.symlink(os.path.join(base, "outside"), os.path.join(base, "account", "user", "out"))
+    os.symlink(os.path.join(base, "account", "user", "Work"), os.path.join(base, "outside", "back"))
+    os.symlink(os.path.join(base, "account"), os.path.join(base, "linked"))
+    return base
+
+
+NOT_IN_HOME = "this app opens only what is in Home"
+
+
+def within(work):
+    """T630: an app that opens only what is in Home."""
+    base = an_account(work, "within-paths")
+    wait_for(lambda: owner_pid() is None, 10, 0.05)
+    pause()
+    home = {"HOME": f"{base}/linked"}
+    s = Started(work, "within", {**KEPT, "opensWithin": "home"}, args=["--windowless"], extra=home)
+    # Each outside Home: by its text, or by where it leads.
+    outside = [("folder", "outside"), ("not-there", "outside/none"), ("account", "account"), ("link-out", "linked/user/out"),
+               ("link-in", "outside/back"), ("dotdot", "linked/user/../../outside")]
+
+    def refusals(state):
+        """Every path outside refused on the bus, in the same words, none of them given to the app."""
+        before = len(s.launches())
+        for label, path in outside:
+            code, said = gdbus("Open", f"['file://{base}/{path}']", "{}")
+            check(f"launches.within.{state}.{label}", code != 0 and "com.rougeos.Launch.NotInHome" in said and NOT_IN_HOME in said and base not in said,
+                  {"status": code, "said": said[-200:]})
+        # One path in Home and one outside: the whole open refused.
+        code, said = gdbus("Open", f"['file://{base}/linked/user/Work', 'file://{base}/outside']", "{}")
+        time.sleep(0.3)
+        check(f"launches.within.{state}.one-of-two", code != 0 and "com.rougeos.Launch.NotInHome" in said and s.launches()[before:] == [],
+              {"status": code, "said": said[-200:], "launches": s.launches()[before:]})
+
+    try:
+        owned = wait_for(lambda: owner_pid() == s.p.pid, 30, 0.05)
+        refusals("windowless")
+        check("launches.within.windowless.no-window", bool(owned) and s.alive() and window_rect(s.p.pid) is None and s.launches() == [],
+              {"owned": bool(owned), "alive": s.alive(), "window": window_rect(s.p.pid), "launches": s.launches(), "stderr": None if owned else s.stderr()})
+        pause()
+
+        # Home and a folder in it, by the link the account is reached through and by where it leads.
+        paths = [f"{base}/{p}" for p in ("linked/user", "linked/user/Work", "account/user/Work")]
+        said = [gdbus("Open", f"['file://{p}']", "{}") for p in paths]
+        s.wait_launches(3)
+        window = wait_for(lambda: window_rect(s.p.pid), 10, 0.02)
+        check("launches.within.opened", all(c == 0 for c, _ in said) and bool(window) and s.launches() == [{"kind": "open", "paths": [p]} for p in paths],
+              {"calls": [[c, t[-160:]] for c, t in said], "window": window, "launches": s.launches()})
+        code, text = gdbus("Open", f"['file://{base}/linked/user/none']", "{}")
+        check("launches.within.in-home-not-there", code != 0 and "com.rougeos.Launch.Unreadable" in text, {"status": code, "said": text[-200:]})
+        pause()
+        refusals("window")
+        check("launches.within.window.still-open", s.alive() and window_rect(s.p.pid) is not None and len(s.launches()) == 3,
+              {"alive": s.alive(), "window": window_rect(s.p.pid), "launches": s.launches()[3:]})
+        pause()
+
+        # From the command line: refused in one line, nothing sent; a folder in Home handed over.
+        code, text = s.again("--open", f"{base}/outside", extra=home)
+        time.sleep(0.3)
+        check("launches.within.line-refused", code == 1 and NOT_IN_HOME in text and base not in text and len(text.splitlines()) == 1 and len(s.launches()) == 3,
+              {"status": code, "said": text[-300:], "launches": s.launches()[3:]})
+        code, text = s.again("--open", f"{base}/linked/user/Work", extra=home)
+        s.wait_launches(4)
+        check("launches.within.line-opened", code == 0 and s.launches()[3:] == [{"kind": "open", "paths": [f"{base}/linked/user/Work"]}],
+              {"status": code, "said": text[-300:], "launches": s.launches()[3:]})
+        # The app's log says why, and names no path.
+        lines = [l for l in s.stderr_all().splitlines() if "was refused" in l]
+        check("launches.within.log", any(NOT_IN_HOME in l for l in lines) and not any(base in l for l in lines), {"lines": [l[-200:] for l in lines][:4]})
+    finally:
+        s.stop()
+
+
 def from_bus(work):
     """Started by the bus with `--from-bus`, as the image's unit starts an app (T558, step 4): the
     call the bus holds is the app's first launch, and the start waits for it before any of the
@@ -1178,12 +1262,12 @@ def from_bus(work):
     class App:
         """An app the bus starts: its folder, its start script (each start counted, each status
         written), its service file."""
-        def __init__(self, app_id, name, quiet_ms=None, hold_ms=None, extra=None, is_kept=False):
+        def __init__(self, app_id, name, quiet_ms=None, hold_ms=None, extra=None, is_kept=False, kit=None):
             self.id, self.path = app_id, "/" + app_id.replace(".", "/")
             self.dir = os.path.join(work, name)
             os.makedirs(self.dir, exist_ok=True)
             with open(os.path.join(self.dir, "package.json"), "w") as f:
-                json.dump({"name": "launches-" + name, "private": True, "kit": {**(KEPT if is_kept else PLAIN), "id": app_id}}, f)
+                json.dump({"name": "launches-" + name, "private": True, "kit": {**(KEPT if is_kept else PLAIN), **(kit or {}), "id": app_id}}, f)
             self.out, self.err = os.path.join(self.dir, "launches.jsonl"), os.path.join(self.dir, "app.err")
             self.starts, self.status = os.path.join(self.dir, "starts"), os.path.join(self.dir, "status")
             self.script = os.path.join(self.dir, "start.sh")
@@ -1271,6 +1355,9 @@ def from_bus(work):
     # Kept, its serving thread gone: within its first wait with no call, and by a panic in a call.
     kept_gone_early = App(ID + "KeptGoneEarly", "from-bus-kept-gone-early", QUIET_MS, extra={"KIT_TEST_SERVING_ENDS": "1"}, is_kept=True)
     kept_panics = App(ID + "KeptPanics", "from-bus-kept-panics", extra={"KIT_TEST_PANIC_IN_CALL": "1"}, is_kept=True)
+    # An app that opens only what is in Home (T630).
+    account = an_account(work, "from-bus-within-paths")
+    in_home = App(ID + "InHome", "from-bus-in-home", extra={"HOME": f"{account}/linked"}, kit={"opensWithin": "home"})
     app = App(ID, "from-bus")
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                     "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
@@ -1301,6 +1388,21 @@ def from_bus(work):
               {"refused": [[c, t[-160:]] for c, t in said], "before_valid": before_valid, "call": [code, ok[-200:]], "window": window,
                "launches": app.launches(), "starts": app.lines(app.starts), "owner": [pid, app.owner()], "first_call": fc})
         app.stop()
+
+        # An app that opens only what is in Home, not running (T630): an open outside it is refused
+        # with no window and none of the app's code run; then one in Home is its one launch.
+        refused = in_home.call("Open", f"['file://{account}/outside']", "{}")
+        pid = in_home.owner()
+        before_valid = (in_home.events(), window_rect(pid) if pid else None)
+        code, ok = in_home.call("Open", f"['file://{account}/linked/user']", "{}")
+        window = wait_for(lambda: pid and window_rect(pid), 10, 0.02)
+        wait_for(lambda: in_home.launches(), 5, 0.02)
+        check("launches.from-bus.not-in-home", refused[0] != 0 and "com.rougeos.Launch.NotInHome" in refused[1] and account not in refused[1]
+              and bool(pid) and before_valid == ([], None) and code == 0 and bool(window) and in_home.owner() == pid
+              and in_home.launches() == [{"kind": "open", "paths": [f"{account}/linked/user"]}],
+              {"refused": [refused[0], refused[1][-200:]], "before_valid": before_valid, "call": [code, ok[-200:]], "window": window,
+               "launches": in_home.launches(), "owner": [pid, in_home.owner()]})
+        in_home.stop()
 
         # Two calls at once to a stopped app, one refused and one valid: the valid one is
         # answered 0 and is the one launch, whichever the start judges first.
@@ -1687,7 +1789,7 @@ def from_bus(work):
                "first_call": fc[-1:], "stderr": None if fc else panics.lines(panics.err)[-5:]})
     finally:
         for x in (app, quiet, edge, held, panics, kept, unseen, slow_first, taken_refused, taken_ended, gone_early, late, late_kept,
-                  kept_gone_early, kept_panics):
+                  kept_gone_early, kept_panics, in_home):
             os.remove(x.service)
             x.stop()
 
@@ -2126,7 +2228,7 @@ def main():
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        parts = (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus, serving)
+        parts = (plain, handoff, together, kept, kept_release, opens, within, first_launches, exec_line, activated, from_bus, serving)
         only = [p for p in os.environ.get("LAUNCHES_PARTS", "").split(",") if p]
         for part in parts:
             if only and part.__name__ not in only:

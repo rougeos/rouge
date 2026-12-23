@@ -44,6 +44,10 @@
 //   refused before any of the app's code runs, and the desktop entry lists them (`MimeType=`).
 //   Only for an app with a window. Default none: the app opens nothing, and every open launch for
 //   it is refused.
+// - `opensWithin`: the one place whose files and folders the app opens (T630,
+//   docs/app-structure.md, "What an app opens"), by a word: "home", the person's Home. An open
+//   launch for a path outside it is refused before any of the app's code runs. Only beside
+//   `opens`. Default none: any place.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -54,6 +58,10 @@ export const APP_ID_NAMESPACE = "com.rougeos";
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
  *  side reads the other's. */
 export const MAX_OPENS = 256;
+
+/** The places an app may declare in kit.opensWithin, by their words: those the native side knows
+ *  (crates/core/src/opens.rs, Within::parse), which opens nothing for another. */
+export const PLACES = ["home"];
 
 /** The largest minimum size or first size a window may declare, in points, on either side. */
 const MIN_SIZE_CAP = 10000;
@@ -179,6 +187,10 @@ export function readDeclaration(dir = process.cwd()) {
       seen.add(k.toLowerCase());
     }
   }
+  if (kit.opensWithin !== undefined) {
+    if (!PLACES.includes(kit.opensWithin)) throw new Error(`${file}: kit.opensWithin must be ${PLACES.map((p) => JSON.stringify(p)).join(" or ")}, not ${JSON.stringify(kit.opensWithin)}`);
+    if (!kit.opens?.length) throw new Error(`${file}: kit.opensWithin is for an app that opens files or folders (kit.opens names none)`);
+  }
   for (const field of ["minSize", "size"]) {
     const v = kit[field];
     if (v === undefined) continue;
@@ -201,6 +213,7 @@ export function readDeclaration(dir = process.cwd()) {
     ...(kit.size ? { size: [kit.size[0], kit.size[1]] } : {}),
     ...(kit.titleBar ? { titleBar: kit.titleBar } : {}),
     ...(kit.opens?.length ? { opens: [...kit.opens] } : {}),
+    ...(kit.opensWithin ? { opensWithin: kit.opensWithin } : {}),
     ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
 }
@@ -228,9 +241,9 @@ export function windowOf(decl, { size, titleBar } = {}, envTitleBar = undefined)
  * Sets what the native module reads from the declaration (kit_core::backend::WindowSpec):
  * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE
  * from the name when none is set, KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW
- * for an app that runs without one, and KIT_OPENS, the kinds it opens, separated by commas (the
- * launcher's own channel to the native module: the declaration is the only place an app states
- * them).
+ * for an app that runs without one, KIT_OPENS, the kinds it opens, separated by commas, and
+ * KIT_OPENS_WITHIN, the place it opens them in (the launcher's own channel to the native module:
+ * the declaration is the only place an app states them).
  */
 export function applyDeclaration(decl, { dev = false } = {}) {
   if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
@@ -242,4 +255,6 @@ export function applyDeclaration(decl, { dev = false } = {}) {
   else delete process.env.KIT_RUNS_WITHOUT_WINDOW;
   if (decl.opens) process.env.KIT_OPENS = decl.opens.join(",");
   else delete process.env.KIT_OPENS;
+  if (decl.opensWithin) process.env.KIT_OPENS_WITHIN = decl.opensWithin;
+  else delete process.env.KIT_OPENS_WITHIN;
 }
