@@ -168,7 +168,7 @@ It asks the source, so that what it says is what an install would bring now.
 | --- | --- |
 | `branch` | the one that all of this is about, and that an install would take |
 | `name`, `developer` | from the catalogue on this machine. Missing: `no-catalogue` (never fetched here) or `not-listed` (the catalogue does not say) |
-| `version` | the newest one in that catalogue, so it can be older than `commit`. Show it, never compare it. Missing: the same two, or `not-given` (the app is listed without one) |
+| `version` | the newest one in that catalogue, so it can be older than `commit`. Show it, never compare it. Missing: the same two, or `not-given` (the newest one is listed without a version) |
 | `download`, `disk` | bytes, for the app alone. `download` is the most it can be: files the machine has already are not fetched again |
 | `brings` | what else comes with it because the machine lacks it: the runtime, translations, graphics drivers. The same two sizes for each. `partial` means that only the person's languages are fetched, so far less than the sizes say: leave it out of a sum. Empty when nothing comes |
 | `can` | `yes`, or why an install would be refused |
@@ -264,7 +264,7 @@ Without `more`, only the last one comes, when it is over.
 - A source that sends nothing for two minutes ends it with `SourceDown`.
 - `changed` says whether the catalogue is another one than before.
 - **It goes on when you close the connection.** To watch it again, call `Refresh` again: a call for a source that is being refreshed joins that one, and starts nothing.
-- An error comes in place of the last answer. The old catalogue then stays as it was.
+- An error comes in place of the last answer. A whole catalogue is there all the same: the old one, or already the new one. `List` says when it was fetched.
 
 `Refresh` is also what makes `update` in `List` true or false.
 
@@ -286,6 +286,8 @@ All are `io.rouge.Apps.<name>`, with empty parameters. The details are in the jo
 | `BadRequest` | all | the call is not written as above, or `id` is not an app's id | a fault of the caller |
 | `NotAllowed` | all | the caller is not the person's own program | |
 | `Failed` | all | anything else | "something went wrong" |
+
+For `Look`, `Offline`, `SourceDown` and `BadSignature` can also be about another source: the app's own has no runtime for it, and the others had to be asked. The journal says which.
 
 A method that does not exist gives `org.varlink.service.MethodNotFound`.
 

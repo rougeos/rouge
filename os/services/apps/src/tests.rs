@@ -6,7 +6,7 @@ use crate::apps::Apps;
 use crate::flatpak::arch;
 use crate::refresh::Refreshes;
 use crate::sources::Folders;
-use crate::wire::{Can, Place, Reason, Step};
+use crate::wire::{Can, LookAnswer, Place, Reason, Step};
 use crate::worker::{Limits, Worker};
 use crate::Service;
 use serde_json::{json, Value};
@@ -183,6 +183,18 @@ fn account(address: &str) -> Apps {
     Apps { account: dir, image: Some(root().join("none")), folders, rules, helper: built("rouge-apps-names") }
 }
 
+/// Gives an account another source, by the same key.
+fn add_source(apps: &Apps, name: &str, address: &str) {
+    sh(
+        &apps.account,
+        &format!(
+            "ostree --repo=repo remote add --set=gpg-verify=true --set=gpg-verify-summary=true --gpg-import={} {name} {address}",
+            base().join("good.gpg").display()
+        ),
+    );
+    std::fs::write(apps.folders.others.join(format!("{name}.flatpakrepo")), "[Flatpak Repo]\n").unwrap();
+}
+
 /// The other end of the question of what an app gets, as its unit runs it.
 fn rules(dir: &Path) -> PathBuf {
     let (socket, every) = (dir.join("rules"), dir.join("every"));
@@ -321,6 +333,55 @@ fn an_app_in_two_branches() {
     sh(&apps.account, &format!("flatpak install --user -y --noninteractive {SOURCE} {EDITOR}//stable"));
     let access = apps.access(EDITOR).unwrap();
     assert_eq!((access.branch, access.commit), ("stable".into(), stable.3));
+}
+
+/// The app's own source answers and has no runtime; others are asked for it,
+/// each by its name's order, `down` before `good`.
+#[test]
+fn a_runtime_from_another_source() {
+    let dir = fresh("no-runtime");
+    sh(&dir, &format!("cp -a {} repo; for r in $(ostree --repo=repo refs | grep ^runtime/); do ostree --repo=repo refs --delete $r; done", base().join("repo").display()));
+    // One that names an app of the source as its runtime. Flatpak's own tool
+    // exports none like it.
+    publish(
+        &dir.join("repo"),
+        r#"ostree --repo=repo commit -b "app/org.example.Odd/$ARCH/stable" --tree="ref=app/org.example.Lost/$ARCH/stable" \
+  --add-metadata-string=xa.metadata="$(printf '[Application]\nname=org.example.Odd\nruntime=app/org.example.Editor/%s/stable\n' "$ARCH")""#,
+    );
+    let (own, others) = (serve(dir.join("repo")), serve(base().join("repo")));
+    let of = |sources: &[(&str, &str)]| {
+        let apps = account(&format!("{own}/ok"));
+        for (name, how) in sources {
+            add_source(&apps, name, &format!("{others}/{how}"));
+        }
+        apps
+    };
+    let ids = |l: &LookAnswer| l.brings.iter().map(|b| b.id.trim_start_matches("org.example.").to_string()).collect::<std::collections::BTreeSet<_>>();
+    let whole = ["Platform", "Platform.Extra", "Platform.Locale"].map(String::from).into();
+
+    // One that is down does not matter when another has the runtime.
+    let look = of(&[("down", "broken"), ("good", "ok")]).look(EDITOR, SOURCE).unwrap();
+    assert_eq!((look.can, ids(&look)), (Can::Yes, whole));
+    // It does when none has it: nobody knows whether it can be had.
+    let apps = of(&[("down", "broken")]);
+    assert_eq!(apps.look(EDITOR, SOURCE).err(), Some(Reason::SourceDown));
+    let odd = apps.look("org.example.Odd", SOURCE).unwrap();
+    assert_eq!((odd.can, ids(&odd).len()), (Can::NoRuntime, 0), "an app is no runtime");
+    // All were asked, and none has it.
+    assert_eq!(of(&[]).look(EDITOR, SOURCE).unwrap().can, Can::NoRuntime);
+
+    // One that is silent is not waited for when another had the runtime the
+    // last time it was asked.
+    let apps = of(&[("down", "hang"), ("good", "ok")]);
+    apps.refresh("good", &|_| {}).unwrap();
+    let look = || call(&service(apps.clone(), 5000, 5000), r#"{"method":"io.rouge.Apps.Look","parameters":{"id":"org.example.Editor","source":"shop"}}"#).remove(0).0;
+    let answer = look();
+    assert_eq!((&answer["parameters"]["can"], answer["parameters"]["brings"].as_array().map(Vec::len)), (&json!("yes"), Some(3)), "{answer}");
+    // Its old list alone is not enough: what comes with the runtime would be
+    // left out without a word.
+    sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"good\"' url {others}/broken; flatpak remote-modify --user --disable down"));
+    let answer = look();
+    assert_eq!(answer["error"], "io.rouge.Apps.SourceDown", "{answer}");
 }
 
 #[test]

@@ -28,7 +28,8 @@ struct Found {
     bundle: String,
     name: Option<String>,
     developer: Option<String>,
-    /// Of the first release: a catalogue lists the newest one first.
+    /// Of the first release: a catalogue lists the newest one first. None
+    /// when that one has no version, whatever the older ones have.
     version: Option<String>,
 }
 
@@ -36,7 +37,21 @@ struct Found {
 #[derive(Default)]
 struct Component {
     is_wanted: bool,
+    /// Its first release was read.
+    has_release: bool,
     found: Found,
+}
+
+impl Component {
+    /// Reads an element right inside `path`, if it is the first release.
+    fn release(&mut self, path: &[Vec<u8>], element: &BytesStart) {
+        let is_release = matches!(path, [one] if one == b"releases") && element.name().as_ref() == b"release";
+        if is_release && !self.has_release {
+            self.has_release = true;
+            let version = element.attributes().flatten().find(|a| a.key.as_ref() == b"version").and_then(|v| v.unescape_value().ok());
+            self.found.version = version.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        }
+    }
 }
 
 /// Its fields that are read: which one an element inside a component is.
@@ -63,13 +78,6 @@ fn field(path: &[Vec<u8>], element: &BytesStart) -> Option<Field> {
     }
 }
 
-/// A release's version, for an element right inside `path`.
-fn version(path: &[Vec<u8>], element: &BytesStart) -> Option<String> {
-    let is_release = matches!(path, [one] if one == b"releases") && element.name().as_ref() == b"release";
-    let version = element.attributes().flatten().find(|a| is_release && a.key.as_ref() == b"version")?;
-    version.unescape_value().ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
-}
-
 fn find(catalogue: impl BufRead, id: &str) -> Result<Vec<Found>, quick_xml::Error> {
     let mut listed = Vec::new();
     let mut xml = Reader::from_reader(catalogue);
@@ -87,12 +95,12 @@ fn find(catalogue: impl BufRead, id: &str) -> Result<Vec<Found>, quick_xml::Erro
             }
             Event::Empty(e) => {
                 if let Some(c) = component.as_mut() {
-                    c.found.version = c.found.version.take().or_else(|| version(&path, &e));
+                    c.release(&path, &e);
                 }
             }
             Event::Start(e) => {
                 if let Some(c) = component.as_mut() {
-                    c.found.version = c.found.version.take().or_else(|| version(&path, &e));
+                    c.release(&path, &e);
                 }
                 path.push(e.name().as_ref().to_vec());
                 at = field(&path, &e);
@@ -240,7 +248,8 @@ mod tests {
     #[test]
     fn a_name_a_developer_and_a_version() {
         let some = |s: &str| Some(s.to_string());
-        assert_eq!(of("org.example.First"), [some("First"), some("One & Co"), some("1.5")]);
+        // Its newest release has no version: an older one's is not given for it.
+        assert_eq!(of("org.example.First"), [some("First"), some("One & Co"), None]);
         assert_eq!(of("org.example.Second"), [some("Second é <b>"), some("Two"), some("2.1&b")]);
         assert_eq!(of("org.example.Third"), [some("By its bundle"), None, None]);
         assert_eq!(find(CATALOGUE.as_bytes(), "org.example.Bare").unwrap(), [Found { bundle: "app/org.example.Bare/x86_64/stable".into(), ..Found::default() }]);

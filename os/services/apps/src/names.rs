@@ -36,11 +36,15 @@ impl Names {
     }
 }
 
-/// A stranger's text as one short line, or None when nothing is left of it.
+/// A stranger's text as one short line, or None when there is nothing to see
+/// in it. What turns the text around it, or is not seen at all, is taken out;
+/// what Persian, emoji and mixed directions need stays.
 pub fn clean(text: &str) -> Option<String> {
+    let is_out = |c: &char| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}' | '\u{2060}' | '\u{feff}');
+    let text: String = text.chars().filter(|c| !is_out(c)).collect();
     let words: Vec<&str> = text.split(|c: char| c.is_whitespace() || c.is_control()).filter(|w| !w.is_empty()).collect();
     let line: String = words.join(" ").chars().take(NAME_MAX).collect();
-    (!line.is_empty()).then_some(line)
+    line.contains(|c| !matches!(c, ' ' | '\u{200c}'..='\u{200f}')).then_some(line)
 }
 
 /// What a catalogue says of an app: each build it lists, or why nothing.
@@ -115,5 +119,12 @@ mod tests {
         assert_eq!(clean("  Maps \n\t of\u{1b}[31m  X\u{0}").as_deref(), Some("Maps of [31m X"));
         assert_eq!(clean(" \n "), None);
         assert_eq!(clean(&"é".repeat(500)).unwrap().chars().count(), NAME_MAX);
+        // Nothing turns the text around, and nothing hides in it.
+        assert_eq!(clean("a\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}b\u{2066}\u{2067}\u{2068}\u{2069}c\u{200b}\u{2060}\u{feff}d").as_deref(), Some("abcd"));
+        for kept in ["می\u{200c}خواهم", "👩\u{200d}🚀", "\u{200f}א\u{200e} b"] {
+            assert_eq!(clean(kept).as_deref(), Some(kept));
+        }
+        assert_eq!(clean("\u{200c}\u{200d} \u{200e}\u{200f}\u{202e}"), None);
+        assert_eq!(clean(&("\u{200d}".repeat(NAME_MAX) + "x")), None);
     }
 }

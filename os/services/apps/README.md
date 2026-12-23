@@ -35,7 +35,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
 - **What a source controls.**
   - Its list and its catalogue. Both are signed, and Flatpak's library checks them. The service asks only a source whose checks are still on in the account; for one of ours, only at the image's address and with the image's keys (D406).
   - What Flatpak's library reads before a signature is checked: the answers of its server, over HTTPS.
-  - The catalogue's texts, which strangers wrote. They are read by `rouge-apps-names`, a separate process that can only read its input, write its output and take 256 MB (seccomp). Its answer is one line of at most 200 characters without control characters. The App Store still shows it as text and nothing else.
+  - The catalogue's texts, which strangers wrote. They are read by `rouge-apps-names`, a separate process that can only read its input, write its output and take 256 MB (seccomp). Its answer is read up to 64 KiB. Of each text in it the service gives on one line of at most 200 characters, without control characters and without those that turn the text around or are not seen. The App Store still shows it as text and nothing else.
   - An app's own file of what it asks for, at most 64 KiB and 500 things. The service itself reads one line of it, the runtime's name. The rest is read by `rouge-apps-rules`, below.
 - **`rouge-apps-rules`.** It reads a stranger's text outside the mounts that shut in the service.
   - It takes a question only from the person's own unsandboxed programs, by the same check, before it reads anything of it.
@@ -50,8 +50,9 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
 - **A fault in the library**, on what a source sent, ends that one call's process. The service and the other calls go on.
 - **What others on the machine see.** Nothing of what is asked: a call goes to its process on standard input, never as an argument, which every account can read.
 - **Limits.** Eight connections at once. A refresh is shared by its callers, so many callers do not start many. The unit bounds memory and tasks.
+- **A source that fails** ends a Look of its own apps. When the runtime is looked for in the other sources, one that fails is passed over as long as another has it; when none has, the answer is that failure and not `no-runtime`.
 - **When it cannot tell.** A caller it cannot place is refused. A source whose settings cannot be read is `BadSignature` and is not asked. A field it cannot fill is left out, with a word that says why.
-- **What is written.** The account's Flatpak folder only, by Flatpak's library: a source's list and its catalogue. Both are replaced whole, so a crash, or a refresh that is killed, leaves the old one. The unit hides everything else of the person's: their files, and their session's sockets. So a fault in what reads a source's bytes finds neither.
+- **What is written.** The account's Flatpak folder only, by Flatpak's library: a source's list and its catalogue. Both are replaced whole: after a crash, or a refresh that is killed, one whole catalogue is there, the old one or already the new one. The unit hides everything else of the person's: their files, and their session's sockets. So a fault in what reads a source's bytes finds neither.
 - **The journal.** One line for each failure, with the library's words on one line. Refusals and calls that are not calls are logged once in a hundred.
 
 Not covered: another unsandboxed program of the same person can change the account's Flatpak folder at any time, also between the check of a source and its use. It could do the same without this service.

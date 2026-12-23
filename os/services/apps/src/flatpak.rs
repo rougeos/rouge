@@ -273,17 +273,12 @@ pub struct Piece {
 }
 
 impl Piece {
-    /// Reads `kind/id/arch/branch`, or, for a runtime as an app names it,
-    /// `id/arch/branch`.
-    pub fn parse(s: &str) -> Option<Piece> {
-        let p: Vec<&str> = s.split('/').collect();
-        let (kind, rest) = match p.as_slice() {
-            ["app", rest @ ..] if rest.len() == 3 => (Kind::App, rest),
-            ["runtime", rest @ ..] if rest.len() == 3 => (Kind::Runtime, rest),
-            rest if rest.len() == 3 => (Kind::Runtime, rest),
-            _ => return None,
-        };
-        (!rest.iter().any(|x| x.is_empty())).then(|| Piece { kind, id: rest[0].into(), arch: rest[1].into(), branch: rest[2].into() })
+    /// A runtime as an app names it: `id/arch/branch`. Flatpak takes no
+    /// other form there, so `app/id/arch/branch` is none.
+    pub fn runtime(named: &str) -> Option<Piece> {
+        let parts: [&str; 3] = named.split('/').collect::<Vec<_>>().try_into().ok()?;
+        let [id, arch, branch] = parts.map(String::from);
+        (!parts.contains(&"")).then_some(Piece { kind: Kind::Runtime, id, arch, branch })
     }
 
     fn of(o: &Object) -> Piece {
@@ -544,15 +539,20 @@ impl KeyFile {
         Ok(file)
     }
 
-    /// Every key with its group, in the file's order.
-    pub fn keys(&self) -> Vec<(String, String)> {
+    /// Every key with its group, in the file's order. A group whose name is
+    /// no text cannot be asked for by it: an error, not a group left out.
+    pub fn keys(&self) -> Result<Vec<(String, String)>, Error> {
         // SAFETY: this file, here and below; the lists given are ours.
         let groups = unsafe { texts(ffi::g_key_file_get_groups(self.0.as_ptr(), null_mut())) };
         let keys = |group: &str| {
             let group = name(group);
             call(|e| unsafe { ffi::g_key_file_get_keys(self.0.as_ptr(), group.as_ptr(), null_mut(), e) }).map(|k| unsafe { texts(k.as_ptr()) })
         };
-        groups.into_iter().flat_map(|g| keys(&g).unwrap_or_default().into_iter().map(move |k| (g.clone(), k))).collect()
+        let mut all = Vec::new();
+        for g in groups {
+            all.extend(keys(&g)?.into_iter().map(|k| (g.clone(), k)));
+        }
+        Ok(all)
     }
 
     /// A key's value as it is written.

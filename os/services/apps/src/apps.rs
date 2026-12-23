@@ -177,20 +177,12 @@ impl Apps {
         // The runtime, here already, from this source, or from another one.
         let is_here = |p: &Piece| account.iter().chain(image).any(|i| i.piece == *p);
         let metadata = app.metadata();
-        let runtime = sources::option(&String::from_utf8_lossy(&metadata), "[Application]", "runtime").and_then(|r| Piece::parse(&r));
+        let runtime = sources::option(&String::from_utf8_lossy(&metadata), "[Application]", "runtime").and_then(|r| Piece::runtime(&r));
         let mut brings = Vec::new();
         let mut has_runtime = runtime.as_ref().is_some_and(is_here);
         if let (Some(runtime), false) = (&runtime, has_runtime) {
-            has_runtime = bring(&installation, &source.name, &offered, runtime, true, &is_here, &mut brings)?;
-            for other in sources::of_image(&self.folders).iter().filter(|o| o.name != source.name) {
-                if has_runtime {
-                    break;
-                }
-                if self.source(&other.name).is_ok() {
-                    let offered = installation.offered(&other.name, true)?;
-                    has_runtime = bring(&installation, &other.name, &offered, runtime, true, &is_here, &mut brings)?;
-                }
-            }
+            has_runtime = bring(&installation, &source.name, &offered, runtime, true, &is_here, &mut brings)?
+                || self.bring_from_another(&installation, &source.name, runtime, &is_here, &mut brings)?;
         }
         bring(&installation, &source.name, &offered, &app.piece, false, &is_here, &mut brings)?;
 
@@ -216,6 +208,34 @@ impl Apps {
             can,
             permissions: if metadata.is_empty() { Err("not-given") } else { rules::ask(&self.rules, id, metadata) },
         }))
+    }
+
+    /// Looks for a runtime in the sources other than the app's own. One that
+    /// fails has nothing to do with the app as long as another has the
+    /// runtime; when none has, its failure is the answer.
+    fn bring_from_another(&self, installation: &Installation, own: &str, runtime: &Piece, is_here: &dyn Fn(&Piece) -> bool, brings: &mut Vec<Brought>) -> Result<bool, Error> {
+        // First those that had it when they were last asked: a silent source
+        // takes all the time there is, and need not be asked at all. They
+        // are asked again all the same. What comes with the runtime needs
+        // the source, and there the library takes one that fails for one
+        // that has nothing (flatpak_dir_get_remote_state_optional).
+        let had_it = |name: &str| installation.offered(name, false).is_ok_and(|all| all.iter().any(|o| o.piece == *runtime));
+        let mut others = sources::of_image(&self.folders);
+        others.retain(|o| o.name != own && self.source(&o.name).is_ok());
+        others.sort_by_cached_key(|o| !had_it(&o.name));
+        let mut failure = None;
+        for other in others {
+            let has_it = installation.offered(&other.name, true).and_then(|all| bring(installation, &other.name, &all, runtime, true, is_here, brings));
+            match has_it {
+                Ok(true) => return Ok(true),
+                Ok(false) => {}
+                Err(e) => {
+                    eprintln!("rouge-apps: {} could not be asked for {runtime}: {}", other.name, plain(&e));
+                    failure.get_or_insert(e);
+                }
+            }
+        }
+        failure.map_or(Ok(false), Err)
     }
 
     pub fn access(&self, id: &str) -> Result<AccessAnswer, Reason> {
@@ -309,10 +329,11 @@ fn bring(
         }
     };
     let Some(main) = find(piece) else { return Ok(false) };
+    let related = installation.related(source, piece)?;
     if is_itself {
         add(main, false);
     }
-    for r in installation.related(source, piece)?.iter().filter(|r| r.is_wanted && !is_here(&r.piece)) {
+    for r in related.iter().filter(|r| r.is_wanted && !is_here(&r.piece)) {
         if let Some(o) = find(&r.piece) {
             add(o, r.is_partial);
         }

@@ -94,8 +94,9 @@ impl Worker {
         };
         // It has nothing more to do, whatever it was at, nor has what the
         // library started from it (gpg, or our reader of names): the whole
-        // group ends. A refresh cut here is as one cut by a power failure:
-        // the old catalogue stays.
+        // group ends. A refresh cut here is as one cut by a power failure: a
+        // whole catalogue is there, the old one or, when the library had
+        // just put it in place, the new one.
         // SAFETY: a number and a signal. The group is the child's, whose
         // number is not free before the wait below.
         unsafe { libc::killpg(child.id() as i32, libc::SIGKILL) };

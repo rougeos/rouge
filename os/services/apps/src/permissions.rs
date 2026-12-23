@@ -81,7 +81,8 @@ pub fn of(metadata: &[u8], every: &[u8], here: Here) -> Or<Permissions> {
             if has_own {
                 let (alone, _) = here(&e.alone()).map_err(app)?;
                 part = read(&alone).map_err(app)?.into_iter().map(|p| p.what).collect();
-                part.retain(|p| gets.iter().any(|g| g.from == From::App && is_same(&g.what, p)));
+                // What every app has is no part of this wish.
+                part.retain(|p| gets.iter().any(|g| g.from == From::App && is_same(&g.what, p)) && !always.iter().any(|a| covers(&a.what, p)));
             }
             Ok(Refused { what: e.what, part })
         })
@@ -108,22 +109,27 @@ fn order(p: &Permission) -> (Kind, &str, Option<&str>) {
 /// Whether two are about the same thing, whatever the level. A policy's
 /// values are each a thing of their own.
 fn is_same(a: &Permission, b: &Permission) -> bool {
-    a.kind == b.kind && a.name == b.name && (rank(a).is_some() || a.level == b.level)
+    a.kind == b.kind && a.name == b.name && (!levels(a.kind).is_empty() || a.level == b.level)
 }
 
 /// Whether who has `a` has all of `b`.
 fn covers(a: &Permission, b: &Permission) -> bool {
-    is_same(a, b) && rank(a) >= rank(b) && (a.only_if.is_empty() || a.only_if == b.only_if)
+    let rank = |p: &Permission| levels(p.kind).iter().position(|l| p.level.as_deref() == Some(l));
+    let has_level = match (rank(a), rank(b)) {
+        (Some(a), Some(b)) => a >= b,
+        // One we do not know is neither more nor less than another.
+        _ => a.level == b.level,
+    };
+    is_same(a, b) && has_level && (a.only_if.is_empty() || a.only_if == b.only_if)
 }
 
 /// The levels of a folder and of a bus's name, each with those before it.
-fn rank(p: &Permission) -> Option<usize> {
-    let levels = match p.kind {
-        Kind::Folder => ["read", "write", "create"],
-        Kind::SessionName | Kind::SystemName | Kind::AccessibilityName => ["see", "talk", "own"],
-        _ => return None,
-    };
-    levels.iter().position(|l| p.level.as_deref() == Some(l))
+fn levels(kind: Kind) -> &'static [&'static str] {
+    match kind {
+        Kind::Folder => &["read", "write", "create"],
+        Kind::SessionName | Kind::SystemName | Kind::AccessibilityName => &["see", "talk", "own"],
+        _ => &[],
+    }
 }
 
 /// The permissions in a key file of Flatpak's: an app's metadata, an
@@ -131,7 +137,7 @@ fn rank(p: &Permission) -> Option<usize> {
 /// no permission. A group or key that is not known is passed on as such.
 fn read(file: &KeyFile) -> Result<Vec<Entry>, Error> {
     let mut all = Vec::new();
-    for (group, key) in file.keys() {
+    for (group, key) in file.keys()? {
         let kind = match (group.as_str(), key.as_str()) {
             ("Context", "shared") => Kind::Share,
             ("Context", "sockets") => Kind::Socket,
@@ -259,7 +265,7 @@ mod tests {
         move |asked| {
             let (gets, refused) = (KeyFile::read(always.as_bytes())?, KeyFile::new());
             let has = |rule: &str| rules.contains(&rule);
-            for (group, key) in asked.keys().into_iter().filter(|(group, _)| group != "Application") {
+            for (group, key) in asked.keys()?.into_iter().filter(|(group, _)| group != "Application") {
                 if group.ends_with("Bus Policy") {
                     let level = asked.value(&group, &key)?;
                     let given = ["own", "talk", "see"].into_iter().find(|l| has(&format!("{key} {l}")));
@@ -363,6 +369,49 @@ mod tests {
         );
     }
 
+    // Every app may see org.example.Seen. That is no part of a wish to own
+    // it, for an app that gets more of it by another wish.
+    #[test]
+    fn what_every_app_has_is_no_part_of_a_wish() {
+        let policy = |level: &str| format!("[Session Bus Policy]\norg.example.Seen={level}\n");
+        let gets = |level: &str| Ok((KeyFile::read(policy(level).as_bytes())?, KeyFile::new()));
+        let wish = |level: &str| Ok((KeyFile::read(policy("talk").as_bytes())?, KeyFile::read(policy(level).as_bytes())?));
+        let calls = Cell::new(0);
+        // The library's answers in turn: for no wish, for the app, and for
+        // its refused wish alone.
+        let part = |alone: &str| {
+            calls.set(0);
+            let here = |_: &KeyFile| match calls.replace(calls.get() + 1) {
+                0 => gets("see"),
+                1 => wish("own"),
+                _ => gets(alone),
+            };
+            let all = of(policy("own").as_bytes(), EVERY, &here).unwrap();
+            assert_eq!((all.gets.len(), all.gets[0].from, all.refused.len()), (1, From::App, 1));
+            all.refused[0].part.iter().map(|p| p.level.clone().unwrap()).collect::<Vec<_>>()
+        };
+        assert_eq!(part("see"), [""; 0]);
+        assert_eq!(part("talk"), ["talk"]);
+    }
+
+    #[test]
+    fn a_level_we_do_not_know_is_no_other() {
+        let folder = |level: &str| Permission { kind: Kind::Folder, name: "~/x".into(), level: Some(level.into()), only_if: vec![] };
+        for (a, b, does) in [("write", "read", true), ("read", "write", false), ("create", "later", false), ("later", "read", false), ("later", "later", true)] {
+            assert_eq!(covers(&folder(a), &folder(b)), does, "{a} {b}");
+        }
+        // So the image is not said to give it; and the app did ask for the
+        // folder that the image gives.
+        let asks = "[Context]\nfilesystems=~/user:later;\n";
+        let here = |asked: &KeyFile| {
+            let gets = if asked.keys()?.is_empty() { ALWAYS } else { "[Context]\nfilesystems=~/user;~/user:later;\n" };
+            Ok((KeyFile::read(gets.as_bytes())?, KeyFile::new()))
+        };
+        let all = of(asks.as_bytes(), EVERY, &here).unwrap();
+        let gets: Vec<_> = all.gets.iter().map(|g| (g.what.level.as_deref().unwrap(), g.from, g.asked)).collect();
+        assert_eq!(gets, [("later", From::App, true), ("write", From::Image, true)]);
+    }
+
     #[test]
     fn a_folder_has_a_name_and_a_level() {
         for (item, name, level) in [
@@ -408,7 +457,9 @@ mod tests {
         assert_eq!(of(b"", b"no key file", &here(RULES, ALWAYS)).err(), Some("rules-not-readable"));
         assert_eq!(of(b"no key file", EVERY, &here(RULES, ALWAYS)).err(), Some("not-readable"));
         assert_eq!(of(b"[Context]\nshared=\xff;\n", EVERY, &here(RULES, ALWAYS)).err(), Some("not-readable"));
-        let of_the_app = |asked: &KeyFile| if asked.keys().is_empty() { here(RULES, ALWAYS)(asked) } else { broken(asked) };
+        // A group whose name is no text: said, not left out.
+        assert_eq!(of(b"[Context]\nshared=network;\n[Policy \xff]\nx=y;\n", EVERY, &here(RULES, ALWAYS)).err(), Some("not-readable"));
+        let of_the_app = |asked: &KeyFile| if asked.keys().unwrap().is_empty() { here(RULES, ALWAYS)(asked) } else { broken(asked) };
         assert_eq!(of(b"[Session Bus Policy]\nno name=talk\n", EVERY, &of_the_app).err(), Some("not-readable"));
     }
 }
