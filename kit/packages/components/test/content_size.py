@@ -25,6 +25,10 @@ points of room (1456 by 836 less 8 at each end), at scale 1 and 2, on both paint
   document's size, and one with none at the app's first size, not the window's before it.
 - `content-size.windowless.*`: the same in an app that runs with no window and then opens one.
 - `content-size.flag.*`: `--size` wins.
+- `content-size.slow-compositor.*`: a compositor that answers the window's first requests 2 s late:
+  the size waits for its answer, which tells the room, and then is the document's; and the app's
+  thread that draws rests meanwhile (its processor time over one second of the wait), instead of
+  turning until the answer comes.
 - `content-size.cost.*`: from the window's release to its first frame, with the prop and without:
   measured, not judged.
 
@@ -38,7 +42,7 @@ where a missing one is a FAIL. Linux:
     python3 packages/components/test/content_size.py     # after building test/app/contentSize.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -47,6 +51,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from shape import Proxy  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "contentSize.mjs")
 FIRST, MIN = (920, 620), (500, 320)
@@ -56,6 +61,9 @@ EDGE = 8  # what our compositor leaves at each end of the room it tells a window
 # What the frame draws around its content card: the insets at its sides; the bar and the inset under it.
 AROUND = (16, 52)
 SETTLE_S = 0.5
+ANSWERS_LATE_S = 2.0
+# Of one second, what the drawing thread may use while it waits: a loop that turns uses all of it.
+RESTS_WITHIN_S = 0.25
 
 # name: (the fixture's environment, the windows' sizes in order, the last content's size or None)
 CASES = {
@@ -154,6 +162,51 @@ class Session:
         shutil.copy(self.log_path, os.path.join(saved, self.name + ".log"))
 
 
+class LateProxy(Proxy):
+    """A socket in front of the compositor's that holds its answers for a while from the moment a
+    window names its app (`set_app_id`, just before the commit its first configure answers)."""
+
+    def __init__(self, path, target, app_id, wait_s):
+        self.app_id, self.wait_s = app_id.encode(), wait_s
+        self.named = threading.Event()
+        self.until = 0.0
+        super().__init__(path, target, hold_first=False)
+
+    def passing(self, data, from_client):
+        if from_client and self.app_id in data and not self.named.is_set():
+            self.until = time.monotonic() + self.wait_s
+            self.named.set()
+        elif not from_client:
+            time.sleep(max(0.0, self.until - time.monotonic()))
+
+
+def drawing_thread_s(pid):
+    """The processor time, in seconds, of the app's first thread, which runs its window."""
+    with open(f"/proc/{pid}/task/{pid}/stat") as f:
+        fields = f.read().rsplit(")", 1)[1].split()
+    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
+def slow_compositor(folder, painter, where, session):
+    proxy = LateProxy(os.path.join(session.rt, f"late-{painter}"), os.path.join(session.rt, session.name), KIT_SECTION["id"], ANSWERS_LATE_S)
+    a = start(folder, painter, {**session.env, "WAYLAND_DISPLAY": f"late-{painter}", "CONTENT_SIZES": "864x540", "WAYLAND_DEBUG": "client"})
+    try:
+        named = proxy.named.wait(60)
+        time.sleep(0.8)
+        before, shown_early = drawing_thread_s(a.p.pid), any(windows(a.err_path))
+        time.sleep(1.0)
+        used = drawing_thread_s(a.p.pid) - before
+        waiting = time.monotonic() < proxy.until
+        shown = wait_for(lambda: any(windows(a.err_path)) or a.p.poll() is not None, 30, 0.05) and a.p.poll() is None
+        time.sleep(SETTLE_S)
+        seen = [sorted(set(w), key=w.index) for w in windows(a.err_path)]
+        check(f"content-size.slow-compositor.{where}", named and waiting and not shown_early and bool(shown) and seen == [[(880, 592)]] and used < RESTS_WITHIN_S,
+              {"frames": seen, "shown_before_the_answer": shown_early, "drawing_thread_s_of_1": round(used, 2), "still_waiting_after_it": waiting})
+    finally:
+        a.stop()
+        proxy.close()
+
+
 def start(folder, painter, env, size=None, args=()):
     return App(bundle=BUNDLE, size=size, n=0, painter=painter, cwd=folder, args=args, env={"KIT_NEW_INSTANCE": "test", **env})
 
@@ -243,6 +296,8 @@ def main():
                     for case in cases:
                         if not only or case in only:
                             run(work, case, painter, f"{painter}.{scale}x", session.env, session)
+                    if cases is CASES and (not only or "slow-compositor" in only):
+                        slow_compositor(work, painter, f"{painter}.{scale}x", session)
                     if cases is CASES and (not only or "cost" in only):
                         cost(work, painter, f"{painter}.{scale}x", session.env)
             finally:

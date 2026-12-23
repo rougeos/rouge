@@ -8,7 +8,8 @@ what El::on_layout reported is then up to date. After a change it is laid out an
 for content whose surroundings depend on the size.
 
 On Wayland the choice waits for the gate of the next frame, which comes only after the window's
-first configure: the room is the bounds that configure carried
+first configure. The hold's bound no longer counts from then on: spent, it would wake the loop at
+once, turn after turn, until the compositor answers. The room is the bounds that configure carried
 (WindowExtWayland::wayland_suggested_bounds, new). The size is applied as a requested inner size
 is, before any buffer, so the compositor places the window by it. On macOS the room is the
 screen's visible area less the window's own frame, the size is applied at once and centred, and
@@ -19,18 +20,19 @@ no time. A choice left by a window that closed before it was made is dropped.
 
 Tried under Wayland compositors only. No unit case is added.
 ---
- crates/rune-host/src/app/handle.rs                 |   17 +++++
- crates/rune-host/src/app/requests.rs               |   47 +++++++++++--
+ crates/rune-host/src/app/handle.rs                 |   17 ++++
+ crates/rune-host/src/app/requests.rs               |   47 +++++++++++-
  crates/rune-host/src/app.rs                        |    2 -
  .../rune-host/src/window/cpu_first/frame_host.rs   |    3 +
  crates/rune-host/src/window/host/any_host/turn.rs  |    2 -
  crates/rune-host/src/window/host/app.rs            |    5 +
- crates/rune-host/src/window/host/create/mod.rs     |   74 +++++++++++++++++++-
+ crates/rune-host/src/window/host/create/mod.rs     |   76 +++++++++++++++++++-
  crates/rune-host/src/window/host/draw/frame.rs     |    3 +
  .../rune-host/src/window/host/lifecycle/drain.rs   |    2 -
+ crates/rune-host/src/window/state/first_frame.rs   |    5 +
  crates/rune-window/src/platform/wayland.rs         |    6 ++
  crates/rune-window/src/unix/wayland/window/mod.rs  |    4 +
- 11 files changed, 153 insertions(+), 12 deletions(-)
+ 12 files changed, 160 insertions(+), 12 deletions(-)
 
 diff --git a/crates/rune-host/src/app/handle.rs b/crates/rune-host/src/app/handle.rs
 index 3183f39ae..be95504f0 100644
@@ -223,10 +225,10 @@ index b4aaf4d0f..d91c7a3dc 100644
          self.driver(|rt, app| rt.content_height(app))
      }
 diff --git a/crates/rune-host/src/window/host/create/mod.rs b/crates/rune-host/src/window/host/create/mod.rs
-index e8db6bde3..828aa6767 100644
+index e8db6bde3..cf3b79c1f 100644
 --- a/crates/rune-host/src/window/host/create/mod.rs
 +++ b/crates/rune-host/src/window/host/create/mod.rs
-@@ -810,12 +810,82 @@ impl Host {
+@@ -810,12 +810,84 @@ impl Host {
      }
  
      /// `AppHandle::release_first_present`: a held window draws its next frame and shows it. With
@@ -246,9 +248,11 @@ index e8db6bde3..828aa6767 100644
 +            return;
 +        }
 +        // The size waits for the window's first configure, which says the room its screen gives
-+        // it and its scale: for the gate of its next frame, which comes only after it.
++        // it and its scale: for the gate of its next frame, which comes only after it. The hold's
++        // bound is spent (an early release's is no time at all): only the configure ends it now.
 +        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))]
 +        if self.wayland && self.shared.first_present_fit_waits() {
++            w.first_frame.unbound_hold();
 +            w.request_redraw();
 +            return;
 +        }
@@ -338,6 +342,22 @@ index aaa922237..56027723d 100644
          if requests.activation == Some(Activation::Focus) { self.focus(event_loop); }
          // After the show it may follow; `focus` and `minimize` are last-wins (`AppHandle`).
          if requests.activation == Some(Activation::Minimize) {
+diff --git a/crates/rune-host/src/window/state/first_frame.rs b/crates/rune-host/src/window/state/first_frame.rs
+index 7d315d8be..6aa4a042f 100644
+--- a/crates/rune-host/src/window/state/first_frame.rs
++++ b/crates/rune-host/src/window/state/first_frame.rs
+@@ -264,6 +264,11 @@ impl FirstFrame {
+     #[doc(hidden)] pub fn held(&self) -> bool { self.held.is_some() }
+     /// The bound of a held first present.
+     #[doc(hidden)] pub fn hold_deadline(&self) -> Option<Instant> { self.held.flatten() }
++    /// The hold waits for something surer than its bound, which no longer ends it: a bound left in
++    /// the past would wake the loop at once, turn after turn.
++    #[doc(hidden)] pub fn unbound_hold(&mut self) {
++        if let Some(until) = &mut self.held { *until = None; }
++    }
+     /// Ends the hold: true when the window was held.
+     #[doc(hidden)] pub fn release(&mut self) -> bool { self.held.take().is_some() }
+ 
 diff --git a/crates/rune-window/src/platform/wayland.rs b/crates/rune-window/src/platform/wayland.rs
 index 1287e2953..3e09de0a5 100644
 --- a/crates/rune-window/src/platform/wayland.rs

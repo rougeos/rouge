@@ -1909,6 +1909,8 @@ once more, for content whose surroundings depend on the size.
 - On Wayland the choice is made at the gate of the next frame, after the window's first configure,
   which carries the room (`xdg_toplevel.configure_bounds`; `WindowExtWayland::
   wayland_suggested_bounds`, new). A size asked by an app was never held to it before.
+  A hold with a bound stops looking at it once a size waits: a bound left in the past woke the loop
+  at once, turn after turn, until the compositor answered (found by reading, before it was run).
 - On macOS the room is the screen's visible area less the window's own frame, and the size is
   applied and centred before the window is ordered front.
 - Limits: on X11 the window is on screen already, so the change is seen. On Windows, where nothing

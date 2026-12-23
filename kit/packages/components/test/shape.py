@@ -340,6 +340,9 @@ class Proxy:
         with self.lock:
             self.note(n, "closed")
 
+    def passing(self, data, from_client):
+        """Called with each piece before it goes on: what a check does with it (content_size.py)."""
+
     def pump(self, src, dst, n, from_client):
         size = socket.CMSG_SPACE(28 * array.array("i").itemsize)
         while True:
@@ -353,6 +356,7 @@ class Proxy:
             for level, kind, d in anc:
                 if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
                     fds.frombytes(d[:len(d) - len(d) % fds.itemsize])
+            self.passing(data, from_client)
             try:
                 if fds:
                     dst.sendmsg([data], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)])
