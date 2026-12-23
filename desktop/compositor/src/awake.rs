@@ -412,16 +412,16 @@ impl Comp {
             },
             _ => {}
         };
-        for w in self.space.elements() {
-            w.with_surfaces(&mut look);
-        }
         for screen in self.space.outputs() {
+            for w in self.windows_shown(screen) {
+                w.with_surfaces(&mut look);
+            }
             for l in layer_map_for_output(screen).layers() {
                 l.with_surfaces(&mut look);
             }
         }
         let asks: HashSet<&str> = self.awake.asks.values().map(|(_, app)| app.as_str()).collect();
-        for w in self.space.elements().filter(|_| !asks.is_empty()) {
+        for w in self.windows().filter(|_| !asks.is_empty()) {
             let Some(client) = w.toplevel().and_then(|t| t.wl_surface().client()) else { continue };
             let Some(id) = client.get_data::<ClientState>().and_then(id_of).filter(|id| asks.contains(id)) else { continue };
             let mut seen = false;
