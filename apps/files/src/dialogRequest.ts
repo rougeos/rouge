@@ -1,7 +1,7 @@
 import { isTextName, type FolderCache, type FolderSnapshot } from "./folderCache.ts";
 import type { WindowState } from "./windowState.ts";
 
-type Dialog = { readonly kind: "open" } | { readonly kind: "save"; readonly name: string };
+export type Dialog = { readonly kind: "open" } | { readonly kind: "save"; readonly name: string };
 
 export interface DialogState extends WindowState {
   readonly name?: string;
@@ -36,8 +36,11 @@ export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortS
     leave?.();
     leave = undefined;
     resolve(outcome);
-    publish(undefined);
-    listeners.clear();
+    try {
+      publish(undefined);
+    } finally {
+      listeners.clear();
+    }
   }
 
   function cancel() {
