@@ -1,12 +1,11 @@
 ---
 id: T323
 title: How much memory the desktop uses, and how to cut it
-status: in-progress
+status: done
 owner: memory agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T15:30Z
-blocked: its last item (what the second, third and fifth piece cost, and one process with several surfaces) is measured by T808, whose job is in the build machine's line
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -54,7 +53,7 @@ Lean: 1
 ## Done when
 
 - [x] The breakdown of one idle shell piece on Linux: private against shared (proportional and unique set sizes), by kind: the JavaScript engine and its heap, the renderer and the GPU driver's mappings, fonts and text, our own code and data; on the software painter and on a GPU
-- [ ] The cost of the second, third and fifth piece measured (what is really shared), and of one process holding several surfaces
+- [x] The cost of the second, third and fifth piece measured (what is really shared), and of one process holding several surfaces
 - [x] A ranked list of cuts, each with its measured saving and its cost, and what is not ours to cut (a driver's mappings)
 - [x] If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
 
@@ -210,3 +209,9 @@ Lean: 1
 - 2026-12-23T15:30Z The last item's numbers are measured, in T808: five pieces in one program take 276 MB, against 826 MB as five programs (proportional set size, software drawing, build machine).
   - The second, third and fifth: 246, 257 and 276 MB in one program; 384, 526 and 826 MB as programs of their own.
   - The table and its limits: kit/docs/proposals/several-surfaces.md, section 1, on kit/t808-surfaces at 8d7475c22.
+- 2026-12-23T16:32Z checked: The cost of the second, third and fifth piece measured (what is really shared), and of one process holding several surfaces
+- 2026-12-23T16:32Z done
+
+## Result
+
+Measured on the build machine: the desktop's five parts as one program use 276 MB, against 826 MB as five programs. The desktop's parts become one program (D236); T808, T809 and T810 build it.

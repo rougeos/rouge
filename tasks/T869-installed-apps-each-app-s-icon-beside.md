@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:30Z
+updated: 2026-12-23T16:35Z
 ---
 
 ## Goal
@@ -48,3 +48,17 @@ Waits for T613 to land. A short note of the design comes before the code:
   - The package's half has its test, 6 of 6 pass. The helper's checks have a new case for the icons.
   - Next: one hosted run, once T613's is read.
 - 2026-12-23T15:30Z The reader's half is pushed as 16c722082, on top of T613's head. Its first compile is hosted run 51369323575.
+- 2026-12-23T15:42Z The component and its hook are written: `<AppIcon>` in the component library, over one store of decoded icons for the process.
+  - Two icons are decoded at a time; one shown in two places is decoded once; what nothing shows is kept up to 16 MiB, so a launcher opens again with its icons in place.
+  - Checked: 8 tests of the store and the component on a Mac, the types of all of kit, and the entry "Components/App Icon" drawn off-screen in light and dark. Not checked: a real icon decoded on the image, which needs the base's helper.
+  - The list has the two fields the list of apps asked for (T773): `isSystem` and `isUnlisted`.
+  - The first hosted run stopped on a missing import in the reader; the second (51371383329) is going, on the commit before the component.
+- 2026-12-23T16:09Z The reader of the icons compiles and its checks pass: hosted run 51371383329 on 7f73320d2 is green (arm64).
+  - The component and the hook for tables (useAppIcons) are pushed, with T613's last head, at 293ddedbb. Their hosted run 51377715725 is started. The apps coordinator is told that Task Manager can try the hook (T880).
+  - Not checked: a real icon decoded on the image. Step 1, our own drawings in the image, waits for the owner's yes on the icon set (T224).
+- 2026-12-23T16:13Z The apps coordinator tried useAppIcons at 293ddedbb: two replays of Task Manager's rows pass, with the same picture objects kept through reorders and new readings.
+  - A probe of a real icon on a TEST or dev image is written (T880) and waits for the OS coordinator's word on a slot in the lab. That is what is still unchecked here.
+- 2026-12-23T16:17Z A real icon file decoded on the lab PC, by the OS coordinator (T880's probe, x86_64): three runs of three pass, a generated SVG held as 16 × 16 pixels through useAppIcons, by the base's own confined helper.
+  - The image's own Kit is older and lacks two calls the hook needs; it is tried again when the desktop's next pin is on that machine.
+  - Still unchecked: an icon found from an installed app's entry and then decoded there, and one in a window.
+- 2026-12-23T16:35Z Hosted run 51377715725 on 293ddedbb: every arm64 job is green, nothing unjudged; its x86_64 half is still going. The head is with the coordinator for reading; it lands after T613.

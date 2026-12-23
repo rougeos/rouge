@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:30Z
+updated: 2026-12-23T16:45Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ It needs no second window at once (T820): the transfer window opens as the last 
 
 ## Done when
 
-- [ ] The interface is agreed with the apps coordinator (Files) and the OS coordinator (the session's end) before any code
+- [x] The interface is agreed with the apps coordinator (Files) and the OS coordinator (the session's end) before any code
 - [ ] A window that cannot be closed looks and behaves so on Linux and on a Mac; it can again as soon as the app says so
 - [ ] The app is asked before it quits, on every way out but a forced one, and an app that does not answer in time is named to the person
 - [ ] The checks see each way to close and to quit, and each is seen to fail once
@@ -56,3 +56,50 @@ It needs no second window at once (T820): the transfer window opens as the last 
   - The whole difference is the second window frame that this change adds to that page. A screen reader is given its Close and Minimize as not enabled, with no action, which is what is wanted.
   - The stored tree is brought up to date from what the run read, committed and not pushed: the run is still going. Step 2's run will show the same failure.
   - The next run compares the whole tree again.
+- 2026-12-23T15:37Z Step 1's first run has ended, with five failed checks and one cause that is ours.
+  - Three in lifetime (stays, stays.plain, stays.stuck): the window stayed and the app was not told, as wanted, but the line that says a close was refused was not valid JSON, so the check did not see it. Fixed in the backend. What follows the refusal (freed, then closed) has not run yet.
+  - One in Tasks: its check names every field of the window's report, and there are three new ones.
+  - One in the accessibility tree, as logged before.
+  - Passed: the drawn frame's disabled controls, an app whose thread has ended, and all other parts.
+  - All repaired, main merged, and a new run is started with x86_64 and macOS. Step 2's branch has the same repairs, not pushed while its run goes on.
+- 2026-12-23T15:38Z Step 2 compiles on arm64 and macOS, and its macOS job has passed. Its Linux parts are running.
+- 2026-12-23T15:44Z The job that takes the rules out will run as five hosted jobs side by side (T886), in place of one on the build machine. They start when step 2's run has ended, since the branch needs main's new workflow file first.
+- 2026-12-23T15:53Z Step 2's first run has ended. Its ten checks on Linux all passed the first time:
+  - Quit with work asks once a Quit and the app goes on, with a window or without. With no work it ends at once. A stop signal does not ask.
+  - The close of an app's only window asks too, and the window stays.
+  - An app that is stuck ends at the next close, 2.7 s after it stopped answering.
+  - The handover: the window on screen is the same one the whole time, with the transfers in it. With no other window, or no answer, it goes.
+  - Its only failures are the five of step 1's first run, repaired since. The repairs and main are pushed, a new run is started with x86_64 and macOS, and the rules are taken out in five hosted jobs.
+- 2026-12-23T15:54Z Step 3, a change proposed to the kit coordinator: our compositor only draws close and minimize disabled, and still sends the close, which the app refuses.
+  - If the compositor kept the press to itself, an app that hangs with a window that has to stay would never be found stuck, and its window could not be closed at all.
+- 2026-12-23T15:59Z Steps 1 and 2: with nothing taken out all 14 checks on Linux pass, those of step 1 whole for the first time (refused, then freed, then closed).
+  - Rules taken out, on hosted jobs:
+  - Five in JavaScript: each fails its own check.
+  - Seen to fail in the backend: a close that has to be refused, the word of a stuck app and of one whose thread has ended, the 2 s, the half second, a refused close as something to answer.
+  - A plain app's close that does not ask: the script stopped there, the app being gone, and gave no verdict of that name. The checks now go on in that case (on step 3's branch).
+  - Two are repeated alone, since their script stopped before them: Quit that does not ask, and a close that is not held.
+- 2026-12-23T15:59Z Step 3 is written on kit/t858-compositor and is being compiled for the first time. The kit coordinator agreed to the change: the compositor only draws the buttons disabled.
+  - It is version 3 of rouge_window_shape_v1, on top of version 2 (T812), whose branch is merged in.
+  - A window with the compositor's own frame is covered too. Such an app makes its shape object only once it says that a button does nothing, so that no start is slower for it.
+- 2026-12-23T16:06Z The two repeated breaks: without the hold, the window on screen goes and another opens in its place, and the handover check fails. Without the question, Quit ends the app and the script stops there. So every rule of steps 1 and 2 taken out has been caught.
+  - Step 3 did not compile the first time: a set of bits in the protocol needs a crate that neither side has. It is a plain sum now. Its kit run and the compositor's own run are started.
+  - The order of landing is settled with the kit coordinator: kit/corners-and-dark first, then steps 1 and 2 with the merge that is already made.
+- 2026-12-23T16:20Z The landing with T812 is on main, so steps 1 and 2 come over: main is merged into kit/t858-quit-question (a2b2787eb, not pushed yet: that branch's run at 130f5162e is still on its x86_64 part).
+  - The nine conflicts resolve as they did in the merge tried before, line for line.
+  - Step 3 (the compositor draws the two buttons disabled), at 9fc7e24c6: the compositor's own run passed whole, its new checks on both painters. The kit run has built and is at its tests.
+  - Two hosted jobs now take out each rule of step 3 in turn, to see its check fail.
+- 2026-12-23T16:24Z Step 4 is written: while an app has work under way, the framework keeps its line in the login service's list (Linux).
+  - Kind shutdown, mode block-weak, with the app's id and its summary; a new summary replaces the line within a second, with no moment without one.
+  - The line goes with the work, with the app when it ends or crashes, and when the app's JavaScript thread ends. A sandboxed app has none (T341).
+  - Its checks run against a stand-in for the login service; the real one is the image's check (T859).
+  - Branch kit/t858-session-line, d33291277. It holds steps 1 and 2 and today's main, not step 3, so its one full run (arm64, x86_64, macOS), started now, reads all that is meant to land first.
+- 2026-12-23T16:25Z Step 1's second run (2adcc2ccb) has passed whole: arm64, x86_64 and macOS, all 14 minutes-long parts. The five failures of the first run are gone.
+- 2026-12-23T16:25Z checked: The interface is agreed with the apps coordinator (Files) and the OS coordinator (the session's end) before any code
+- 2026-12-23T16:28Z Step 3, the compositor's six rules taken out one at a time in a hosted job: each fails the check meant for it, and with nothing taken out all 34 pass.
+  - Taken out: the drawn look; live while the app does not answer; the same in the compositor's own frame; a press still sent to the app; an unknown button refused; nothing before the commit.
+  - The framework's five are in a second job, still running.
+- 2026-12-23T16:34Z Step 3, the framework's rules: the job that takes them out showed a fault of the check instead. Its two cases with a hidden title bar stopped, with nothing taken out too, because the test app says no place for the window's buttons.
+  - The app has that place now, and the check says what it saw instead of stopping. The kit run at 9fc7e24c6 will fail there for the same reason; the job is run again on the next head.
+- 2026-12-23T16:45Z GitHub's shared budget of calls is spent, so the runs' state is not known for a few minutes. The runs themselves go on.
+  - Before that: step 3's kit run at 9fc7e24c6 failed only by the check's own fault logged above; the repaired head 98be15778 is pushed, and its kit run (x86_64 and macOS too) and its compositor run are started.
+  - The apps coordinator found, with a host made to fail, that a summary whose telling fails once is not told again. It cannot happen with the real host. The order is turned round all the same, with a unit case (a7c3b2a70, not run yet).
