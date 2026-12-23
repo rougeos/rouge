@@ -347,12 +347,12 @@ pub fn app_loaded(is_loaded: bool) {
 }
 
 /// Main thread, in the process an app's unit runs as it stops (`kit-react did-not-start`; T714):
-/// answers what the session's bus holds for `id` when the unit's last run never owned that name.
-/// How many calls were answered, or undefined when there was nothing to do; throws with the reason.
-/// The caller then ends the process at once with `exitNow`: it holds the name until it ends.
+/// answers what the session's bus holds for `id` when the unit's last run was not seen to start.
+/// Throws with the reason when it could not. The caller then ends the process at once with
+/// `exitNow`, and writes nothing before: the name may be held until it ends.
 #[napi]
-pub fn did_not_start(id: String) -> Result<Option<u32>> {
-    backend().did_not_start(&id).map(|n| n.map(|n| n as u32)).map_err(Error::from_reason)
+pub fn did_not_start(id: String) -> Result<()> {
+    backend().did_not_start(&id).map_err(Error::from_reason)
 }
 
 fn answer(claim: kit_core::backend::Claim) -> Result<String> {

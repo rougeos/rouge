@@ -663,9 +663,13 @@ StartLimitIntervalSec=0
   and ends, the name with it. Tried by the base system on the lab machine, with a stand-in that
   only took the name and left: the caller had its answer 44 ms after a start that failed at once,
   43 ms with the program missing, 406 ms after a crash at 0.3 s.
-  - It answers only for a run that never had the name, by the times the manager keeps of the unit.
+  - It answers only for a run that the manager did not see start, by the times it keeps of the unit.
     After a close or a later crash, a launch that waits is for the start queued behind that stop.
     After an exit with status 0 it ends before Node is started: that is what an ordinary quit pays.
+  - Seen to start is seen to own the name, which is not quite owning it: the manager reads that a
+    process ended before it reads that a name changed hands (read in systemd 261's source, not
+    measured). An app that dies within moments of owning its name was not seen to start. What waits
+    then has asked for the start that failed, like the rest, and is told so.
   - The manager starts the unit again only once it has ended, so it cannot hold the name against the
     app's next start. That is why it is not a unit of its own (`OnFailure=`), which could.
   - A start asked for while it runs is given the failure of the one before (the same trial): right
@@ -675,8 +679,8 @@ StartLimitIntervalSec=0
   its launch was answered before any of its code had run: the caller was told that all was well,
   and nothing opened. A start by the bus now answers the launches it takes once the app's code has
   loaded, `DidNotStart` if it fails to, and as taken after 10 s; if the process dies, the bus ends
-  the call. A start from a terminal waits 12 s for it where it waited 2, so it also takes that long
-  to say that a stopped app does not answer.
+  the call. A start from a terminal waits 12 s for it where it waited 2, and 22 for an open where it
+  waited 12, so it also takes that long to say that a stopped app does not answer.
   - The window does not wait for the answer. What it costs, and what is answered when the process
     ends meanwhile, is in [opens.md](opens.md), "When its launches are answered".
 - A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user

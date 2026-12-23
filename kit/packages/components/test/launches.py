@@ -87,7 +87,9 @@ process of the session may make them. Checked:
   with its launch; those it had handed the app are answered as taken, and are its own. So are all of
   them when the person closes the app's window meanwhile (`closed.unheld`: a window shown before its
   content, which only the checks' KIT_TEST_SHOW_BEFORE_CONTENT makes here): sent again they would
-  open it once more.
+  open it once more. An app handed its launches whose code fails later still answers `DidNotStart`
+  (`given-throw`). An answer another thread has in hand as the process ends is sent before the
+  connection is closed (`in-hand`, its order fixed by a hook).
 - **copies** (T661): an installed app, each start of which is a sandbox of its own, tells its own
   copies by the folder Flatpak gives them: a second start is forwarded, a caller or an owner that is
   not listed is refused, a launch never reaches a program that took the name meanwhile, and a start
@@ -2936,10 +2938,60 @@ def wire_text(v):
     return struct.pack("<I", len(v.encode())) + v.encode() + b"\0"
 
 
+def first_type(sig):
+    """The complete type that a signature begins with."""
+    if sig[0] == "a":
+        return "a" + first_type(sig[1:])
+    if sig[0] not in "({":
+        return sig[0]
+    depth = 0
+    for i, c in enumerate(sig):
+        depth += (c in "({") - (c in ")}")
+        if depth == 0:
+            return sig[:i + 1]
+
+
+def marshal(b, sig, v):
+    """`v`, of the one complete type `sig`, added to the body `b` (a bytearray) as D-Bus writes it.
+    A variant is (its type, its value); a struct and a dictionary's entry are tuples."""
+    pad = lambda n: b.extend(b"\0" * (-len(b) % n))
+    c, inner = sig[0], sig[1:]
+    pad({"y": 1, "v": 1, "t": 8, "(": 8, "{": 8}.get(c, 4))
+    if c in "so":
+        b.extend(wire_text(v))
+    elif c == "y":
+        b.append(v)
+    elif c in "ub":
+        b.extend(struct.pack("<I", v))
+    elif c == "t":
+        b.extend(struct.pack("<Q", v))
+    elif c == "v":
+        b.extend(bytes([len(v[0])]) + v[0].encode() + b"\0")
+        marshal(b, v[0], v[1])
+    elif c in "({":
+        fields = inner[:-1]
+        for x in v:
+            marshal(b, first_type(fields), x)
+            fields = fields[len(first_type(fields)):]
+    else:
+        at = len(b)
+        b.extend(bytes(4))
+        pad(8 if inner[0] in "t({" else 1)
+        start = len(b)
+        for x in v:
+            marshal(b, inner, x)
+        b[at:at + 4] = struct.pack("<I", len(b) - start)
+    return b
+
+
 class Manager:
     """A stand-in for the user manager on the session bus, which the container runs none of: it
     answers StartUnit (after `on_start`, given how many there have been), GetUnit (an error while
-    `times` is None) and the four times of a unit, `times`: microseconds of the machine's clock."""
+    `times` is None) and GetAll with no interface named: the four times of a unit, `times`, in
+    microseconds of the machine's clock, among properties of the other types a unit has."""
+    OTHERS = [("Id", ("s", "app.service")), ("Names", ("as", ["app.service"])), ("Job", ("(uo)", (0, "/"))), ("InvocationID", ("ay", [1, 2, 3])),
+              ("CanStart", ("b", 1)), ("Conditions", ("a(sbbsu)", [])), ("Environment", ("as", [])),
+              ("ExecStart", ("a(sasbttttuu)", [("/bin/false", ["/bin/false", "x"], 0, 1, 2, 3, 4, 5, 6)]))]
     TIMES = ("InactiveExitTimestampMonotonic", "ActiveEnterTimestampMonotonic", "ExecMainStartTimestampMonotonic", "ExecMainExitTimestampMonotonic")
 
     def __init__(self):
@@ -2968,8 +3020,9 @@ class Manager:
             elif member == "GetUnit" and self.times:
                 self.asked += 1
                 self.answer(fields[7], serial, "o", wire_text("/org/freedesktop/systemd1/unit/app"))
-            elif member == "Get" and self.times:
-                self.answer(fields[7], serial, "v", b"\x01t\0" + b"\0" * 5 + struct.pack("<Q", self.times[self.TIMES.index(strings(body)[1])]))
+            elif member == "GetAll" and strings(body) == [""] and self.times:
+                times = [(name, ("t", at)) for name, at in zip(self.TIMES, self.times)]
+                self.answer(fields[7], serial, "a{sv}", bytes(marshal(bytearray(), "a{sv}", self.OTHERS[:4] + times + self.OTHERS[4:])))
             else:
                 self.answer(fields[7], serial, "s", wire_text("no such unit"), error="org.freedesktop.systemd1.NoSuchUnit")
 
@@ -3017,7 +3070,7 @@ def not_started(work):
         """What the unit runs as it stops, given the program's status as the manager gives it."""
         t = time.monotonic()
         p = subprocess.run([NODE, CLI, "did-not-start", ID], capture_output=True, text=True, timeout=20,
-                           env=env(KIT_TEST_IMAGE_UNITS=units, EXIT_CODE="exited", EXIT_STATUS=status, **({"KIT_TEST_OWN_UNIT": "1"} if in_unit else {})))
+                           env=env(KIT_TEST_IMAGE_UNITS=units, KIT_TRACE_LAUNCH="1", EXIT_CODE="exited", EXIT_STATUS=status, **({"KIT_TEST_OWN_UNIT": "1"} if in_unit else {})))
         return p.returncode, p.stderr.strip()[-300:], round((time.monotonic() - t) * 1000)
 
     def terminal():
@@ -3041,7 +3094,7 @@ def not_started(work):
         manager.times = failed_run()
         code, said, ms = helper()
         answers = [w.reply(n, 2) for w, n in held]
-        check("launches.not-started.answered", manager.owns and waiting == [None, None] and code == 0 and "told so: 2" in said
+        check("launches.not-started.answered", manager.owns and waiting == [None, None] and code == 0 and '"answered":2' in said
               and answers == [("com.rougeos.Launch.DidNotStart", ID)] * 2 and owner_pid() is None,
               {"stand_in": manager.owns, "before": waiting, "status": code, "said": said, "helper_ms": ms, "answers": answers, "owner_pid": owner_pid()})
 
@@ -3071,7 +3124,7 @@ def not_started(work):
         code, said, _ = helper()
         after = gdbus("Activate", "{}")
         app.wait_launches(2)
-        check("launches.not-started.name-owned", code == 0 and not said and owner_pid() == app.p.pid and after[0] == 0 and len(app.launches()) == 2,
+        check("launches.not-started.name-owned", code == 0 and "answered" not in said and owner_pid() == app.p.pid and after[0] == 0 and len(app.launches()) == 2,
               {"status": code, "said": said, "owner_pid": owner_pid(), "pid": app.p.pid, "activate_after": after, "launches": app.launches()})
         app.stop()
         wait_for(lambda: owner_pid() is None, 10, 0.05)
@@ -3117,20 +3170,23 @@ def loading(work):
     a file of the check, which says how it ends."""
     services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
     os.makedirs(services, exist_ok=True)
-    NAMES = {how: ID + "Load" + how.capitalize() for how in ("go", "throw", "kill", "bound", "ended", "given", "closed")}
+    NAMES = {how: ID + "Load" + how.capitalize() for how in ("go", "throw", "kill", "bound", "ended", "given", "given_throw", "in_hand", "closed")}
     for how, name in NAMES.items():
         d = os.path.join(work, f"loading-{how}")
         os.makedirs(d)
         with open(os.path.join(d, "package.json"), "w") as f:
-            json.dump({"name": "launches-loading", "private": True, "kit": {**PLAIN, "id": name}}, f)
+            json.dump({"name": "launches-loading", "private": True, "kit": {**PLAIN, "opens": ["inode/directory"], "id": name}}, f)
         with open(os.path.join(d, "start.sh"), "w") as f:
             f.write("#!/bin/sh\n")
             for k in ("WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "PATH", "HOME"):
                 f.write(f"export {k}='{os.environ.get(k, '')}'\n")
             if how == "bound":
                 f.write("export KIT_TEST_LOADED_WITHIN_MS=1500\n")
-            if how == "given":
+            if how in ("given", "given_throw"):
                 f.write("export LAUNCHES_LOAD_AFTER_RENDER=1\n")
+            if how == "in_hand":
+                os.makedirs(os.path.join(d, "kit-slow"))
+                f.write("export KIT_TEST_GIVEN_HELD=1 KIT_TEST_SLOW_STAT_MS=200\n")
             if how == "closed":
                 f.write("export KIT_TEST_SHOW_BEFORE_CONTENT=1\n")
             f.write(f"export LAUNCHES_OUT='{d}/launches.jsonl' LAUNCHES_LOAD_WHEN='{d}/when' RUNE_CPU_FIRST=only KIT_TRACE_LAUNCH=1 KIT_TRACE_WINDOW=1\n"
@@ -3151,12 +3207,19 @@ def loading(work):
         d, w, second = os.path.join(work, f"loading-{how}"), Wire(), None
         try:
             send = lambda: w.send(name, "/" + name.replace(".", "/"), "org.freedesktop.Application", "Activate", "a{sv}", b"\0" * 8)
-            held = lambda n: how == "given" or wait_for(lambda: len(lines(f"{d}/app.err", '"item":"launch:activate"')) >= n, 30, 0.01)
+            held = lambda n: how in ("given", "given_throw") or wait_for(lambda: len(lines(f"{d}/app.err", '"item":"launch:activate"')) >= n, 30, 0.01)
             calls = [send()]
             began = bool(wait_for(lambda: lines(f"{d}/launches.jsonl", '"evaluated"'), 30, 0.01))
-            calls.append(send())
-            began = began and bool(held(2))
-            if how == "given":
+            if how == "in_hand":
+                # An open judged off the serving thread: its launch given, its answer still in that
+                # thread's hand when the process is told to end.
+                body = marshal(marshal(bytearray(), "as", [f"file://{d}/kit-slow"]), "a{sv}", [])
+                calls.append(w.send(name, "/" + name.replace(".", "/"), "org.freedesktop.Application", "Open", "asa{sv}", bytes(body)))
+                began = began and bool(wait_for(lambda: lines(f"{d}/app.err", '"what":"given-held"'), 10, 0.01))
+            else:
+                calls.append(send())
+                began = began and bool(held(2))
+            if how in ("given", "given_throw"):
                 began = began and bool(wait_for(lambda: len(lines(f"{d}/launches.jsonl", '"event":"launch"')) >= 2, 10, 0.01))
             elif how in ("throw", "ended"):
                 second = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE], cwd=d, env=env(LAUNCHES_OUT=f"{d}/second.jsonl", **PAINTER_ENV["cpu"]),
@@ -3168,11 +3231,11 @@ def loading(work):
             if how == "closed":
                 # Once its window is there: a kill that names no window does nothing.
                 began = began and bool(wait_for(lambda: subprocess.run(["swaymsg", f"[pid={owner_pid(name)}] kill"], capture_output=True, timeout=5).returncode == 0, 10, 0.05))
-            elif how in ("ended", "given"):
+            elif how in ("ended", "given", "in_hand"):
                 os.kill(owner_pid(name), signal.SIGTERM)
             elif how != "bound":
                 with open(f"{d}/when.new", "w") as f:
-                    f.write(how)
+                    f.write("throw" if how == "given_throw" else how)
                 os.rename(f"{d}/when.new", f"{d}/when")
             answers = [w.reply(n, 15) for n in calls]
             ms = round((time.monotonic() - t) * 1000)
@@ -3197,7 +3260,8 @@ def loading(work):
             status = lines(f"{d}/status", "")
             code = [json.loads(l) for l in lines(f"{d}/app.err", '"what":"code"')]
             want = {"go": "return", "bound": "return", "throw": "com.rougeos.Launch.DidNotStart", "kill": "org.freedesktop.DBus.Error.NoReply",
-                    "ended": "com.rougeos.Launch.Ending", "given": "return", "closed": "return"}[how]
+                    "ended": "com.rougeos.Launch.Ending", "given": "return", "closed": "return",
+                    "given_throw": "com.rougeos.Launch.DidNotStart", "in_hand": "com.rougeos.Launch.Ending"}[how]
             ok = began and before == [None, None] and all(a and a[0] == want for a in answers)
             if how in ("go", "bound"):
                 ok = ok and launches == 2 and [(c["how"], c["answered"]) for c in code] == [({"go": "loaded", "bound": "bound"}[how], 2)]
@@ -3209,7 +3273,11 @@ def loading(work):
                 ok = ok and launches == 2 and status == ["0"] and [(c["how"], c["answered"]) for c in code] == [("ended", 2)]
             elif how == "closed":
                 ok = ok and launches == 0 and status == ["0"] and [(c["how"], c["answered"]) for c in code] == [("ended", 2)]
-            check(f"launches.loading.{how}" + (".unheld" if how == "closed" else ""), ok, {"began": began, "next": next_launches, "before": before, "answers": [a and [a[0], str(a[1])[-120:]] for a in answers], "answer_ms": ms,
+            elif how == "given_throw":
+                ok = ok and [a[1] for a in answers] == [name] * 2 and status == ["1"] and launches == 2 and [(c["how"], c["answered"]) for c in code] == [("failed", 2)]
+            elif how == "in_hand":
+                ok = ok and launches == 0 and [(c["how"], c["answered"]) for c in code] == [("taken-back", 1)]
+            check(f"launches.loading.{how.replace('_', '-')}" + (".unheld" if how == "closed" else ""), ok, {"began": began, "next": next_launches, "before": before, "answers": [a and [a[0], str(a[1])[-120:]] for a in answers], "answer_ms": ms,
                                                   "launches": launches, "status": status, "code": code, "terminal": said,
                                                   "stderr": None if ok else "".join(lines(f"{d}/app.err", ""))[-600:]})
         finally:

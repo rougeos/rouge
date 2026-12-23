@@ -113,9 +113,12 @@ pub const ENDING: &str = "com.rougeos.Launch.Ending";
 /// file system or taken, and a start that sent it sends it again, to the same app, every
 /// [`BUSY_AGAIN_EVERY`].
 pub const BUSY: &str = "com.rougeos.Launch.Busy";
-/// The error a call is answered with when the start made for it ended before the app owned its name
-/// (T714): what the bus held for the app is answered by the app's own unit as it stops
-/// (`kit-react did-not-start`), with the app's id as the whole message. Nothing of the call was read.
+/// The error a call is answered with when the start made for it failed (T714), the app's id its whole
+/// message. Either the process ended before it owned the app's name, and the app's own unit answers
+/// what the bus held, as it stops (`kit-react did-not-start`), nothing of the call read; or the app's
+/// code failed as it loaded, and its process answers before it ends. Then the app may have been
+/// handed the launch already: this says that the start failed, not that nothing was done, and a
+/// sender does not send again by itself.
 pub const DID_NOT_START: &str = "com.rougeos.Launch.DidNotStart";
 /// How often a start sends an open again that was answered [`BUSY`]: 4 a second, well under the
 /// rate one caller is held to ([`MAX_PER_SECOND`]). The count for all callers together
@@ -904,13 +907,14 @@ pub fn unit_again_after(asked: u32) -> Duration {
 }
 
 /// What the user manager says of the last run of an app's unit: moments on the machine's monotonic
-/// clock, in microseconds as it gives them, 0 for one that never was.
+/// clock, in microseconds as it gives them, 0 for one that never was. All four are read by one
+/// question, so that they are of one moment, and of one run where they say so.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UnitTimes {
     /// The unit left `inactive` or `failed` (`InactiveExitTimestampMonotonic`).
     pub left_inactive: u64,
     /// The unit became `active` (`ActiveEnterTimestampMonotonic`): for an app's, which is
-    /// `Type=dbus`, the moment its name was owned.
+    /// `Type=dbus`, the moment the manager saw its name owned.
     pub became_active: u64,
     /// The main process of the last run began, and ended (`ExecMainStartTimestampMonotonic`,
     /// `ExecMainExitTimestampMonotonic`). While it runs, its end is the run's before, or 0.
@@ -919,16 +923,25 @@ pub struct UnitTimes {
 }
 
 impl UnitTimes {
-    /// Whether the last run owned the app's name at any time (T714). One that did took what the bus
-    /// held for the app, so a call that waits now waits for the next start, and must be left to it.
-    pub fn had_name(&self) -> bool {
+    /// Whether the manager saw the last run start, which for an app's unit is seeing it own its name
+    /// (T714). It decides whose a call is that the bus holds as the unit stops:
+    /// - a run seen to start ended the start that was asked for. A call that came later has asked for
+    ///   the next, which the manager keeps behind the stop: it must be left to it;
+    /// - one that was not is that start's failure, shared by every call that has asked for the app
+    ///   since, and nobody tells the bus.
+    ///
+    /// It is not quite whether the run owned its name. The manager reads that a process ended before
+    /// it reads that a name changed hands (systemd's order of events, manager.h), so a run that died
+    /// within moments of owning its name was not seen to start; the calls that wait then share its
+    /// failure like the others, which is what they are told.
+    pub fn did_start(&self) -> bool {
         self.became_active != 0 && self.became_active >= self.left_inactive && self.became_active >= self.main_began
     }
 
-    /// Whether the last run has ended without ever owning the app's name, its end after `asked`:
-    /// a run that ended before the unit was asked for says nothing of the one that was.
-    pub fn ended_unnamed_since(&self, asked: u64) -> bool {
-        self.main_ended > asked && self.main_ended >= self.main_began && !self.had_name()
+    /// Whether the last run has ended and was never seen to start, its end after `asked`: a run that
+    /// ended before the unit was asked for says nothing of the one that was.
+    pub fn failed_to_start_since(&self, asked: u64) -> bool {
+        self.main_ended > asked && self.main_ended >= self.main_began && !self.did_start()
     }
 }
 
@@ -944,7 +957,7 @@ pub enum AfterCall {
     /// The call may have reached the app (no answer, or the connection ended after it was sent):
     /// say so, and never send it again.
     Unknown,
-    /// The app ended before it owned its name ([`DID_NOT_START`]): say so.
+    /// The app failed to start ([`DID_NOT_START`]): say so.
     DidNotStart,
     /// The app, or the bus, answered with a refusal.
     Refused,
@@ -1538,25 +1551,25 @@ mod tests {
     }
 
     #[test]
-    fn a_units_times_tell_a_run_that_owned_its_name_from_one_that_never_did() {
+    fn a_units_times_tell_a_run_that_started_from_one_that_never_did() {
         let run = |left_inactive, became_active, main_began, main_ended| UnitTimes { left_inactive, became_active, main_began, main_ended };
         // Its first run, ended before it had its name; and that run while it still starts.
-        assert!(!run(100, 0, 110, 200).had_name() && run(100, 0, 110, 200).ended_unnamed_since(90));
-        assert!(!run(100, 0, 110, 0).ended_unnamed_since(90));
+        assert!(!run(100, 0, 110, 200).did_start() && run(100, 0, 110, 200).failed_to_start_since(90));
+        assert!(!run(100, 0, 110, 0).failed_to_start_since(90));
         // It had its name, and ended: closed, or crashed later.
-        assert!(run(100, 150, 110, 200).had_name() && !run(100, 150, 110, 200).ended_unnamed_since(90));
+        assert!(run(100, 150, 110, 200).did_start() && !run(100, 150, 110, 200).failed_to_start_since(90));
         // A run that had its name, then one that did not: the unit left `failed` in between, or
         // only its main process began again.
-        assert!(!run(300, 150, 310, 400).had_name() && run(300, 150, 310, 400).ended_unnamed_since(290));
-        assert!(!run(100, 150, 310, 400).had_name() && run(100, 150, 310, 400).ended_unnamed_since(290));
+        assert!(!run(300, 150, 310, 400).did_start() && run(300, 150, 310, 400).failed_to_start_since(290));
+        assert!(!run(100, 150, 310, 400).did_start() && run(100, 150, 310, 400).failed_to_start_since(290));
         // The second runs still: the end read is the first's.
-        assert!(!run(300, 0, 310, 200).ended_unnamed_since(90));
+        assert!(!run(300, 0, 310, 200).failed_to_start_since(90));
         // No process could be begun this time: the main process's times are the run's before.
-        assert!(!run(300, 150, 110, 200).had_name());
+        assert!(!run(300, 150, 110, 200).did_start());
         // It ended before the unit was asked for.
-        assert!(!run(100, 0, 110, 200).ended_unnamed_since(200));
+        assert!(!run(100, 0, 110, 200).failed_to_start_since(200));
         // A unit that never ran.
-        assert!(!UnitTimes::default().had_name() && !UnitTimes::default().ended_unnamed_since(0));
+        assert!(!UnitTimes::default().did_start() && !UnitTimes::default().failed_to_start_since(0));
     }
 
     #[test]

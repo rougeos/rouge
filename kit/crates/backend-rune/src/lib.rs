@@ -494,7 +494,7 @@ impl Backend for RuneBackend {
     }
 
     #[cfg(target_os = "linux")]
-    fn did_not_start(&self, id: &str) -> Result<Option<usize>, String> {
+    fn did_not_start(&self, id: &str) -> Result<(), String> {
         bus::did_not_start(id)
     }
 
