@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T05:34Z
+updated: 2026-12-23T05:48Z
 preview: page Emoji sets compared
 ---
 
@@ -144,3 +144,6 @@ Lean: 1
   - the second pass of the 130 is not faster than the first in any font: the picture time is dominated by something other than the glyph images
   - finding: Noto Color Emoji's own bitmap for the smiling face with hearts has a dark patch on one cheek and no blush on the other (read from the font's PNG); its vector build has both blushes; our renderer draws each as the font has it
   - remote job restarted as 20261223-051643-ed34, still fourth in the line at 05:34Z
+- 2026-12-23T05:48Z Remote job: the first try failed after 52 s on a fault of mine in its script (fixed); started again as 20261223-054844-574a
+  - read from it: the container's /usr/share/fonts is not writable, so the builds given through fontconfig from the job's own folder are read onto the heap, not mapped; its own Noto Color Emoji (vector) is mapped and is measured as a baseline
+  - own-build arithmetic, 256-color palette PNGs of the 3D strikes (a quick quantizer; it shifts colors, a better one was not tried): 48 px 8.3 MB (54% of 15.3), 64 px 10.2 MB (43% of 23.6), 96 px 14.2 MB (33% of 42.7), 128 px 18.6 MB (28% of 65.7); a lossless re-encode gains nothing (105%)

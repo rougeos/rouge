@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:33Z
+updated: 2026-12-23T05:51Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -107,3 +107,8 @@ Lean: 1
   - its check in the workflow's macOS job: os.mac.first-content.first-shown-holds-content (first_content_mac.py, macpointer watch): the window must not come on screen before its first frame, the first render kept back 1.5 s;
   - first-content.offscreen-not-held added; content defined as any node (ruled), with its limit written in the proposal.
   - The coordinator's way for hosted runs: once Linux passes on the build machine, they push the patch to a fork work branch and I pin it. The Linux job waits behind my queued T584 job.
+- 2026-12-23T05:51Z First build job 20261223-054117-efe2: the patch did not apply (no patch(1) on the machine, and a path dependency inside kit/ joined kit's workspace), so the parts ran on main's behaviour:
+  - as intended on main: holds, bound, first-commit-held fail on both painters; no-empty-frame and offscreen-not-held fail on the CPU painter (its frame of nothing);
+  - quit-during-hold was wrong: no app exports a quit action (UnknownAction); now the session's end (SIGTERM);
+  - lifetime all PASS on main, early-close included.
+  - Job fixed (git apply, the renderer under the repository's build/) and queued again: 20261223-055103-7ca6, with overlay-surfaces added.

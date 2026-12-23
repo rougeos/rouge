@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:37Z
+updated: 2026-12-23T05:45Z
 ---
 
 ## Goal
@@ -25,3 +25,8 @@ A visual change: designed with the owner first.
 ## Log
 
 - 2026-12-23T05:37Z started
+- 2026-12-23T05:45Z Compare entry written on kit/t622-window-edge (not pushed yet)
+  - "Window edge: an app window over another (compare)", Prototypes/Windows, in kit/apps/prototypes/windows/ (windowEdge.canvas.tsx, edgeScene.tsx, edgeWindow.tsx)
+  - three app windows with their own header (Files and Messages as isAppWindow) on the wallpaper, light and dark lines; Today, A (outline in the light shadow), B (the frame's hairline), C (a tight shadow all round), with sliders for A and C
+  - nothing outside the entry changed; type check and the structure, style and spelling checks pass
+  - the branch's native module is building for the off-screen pictures

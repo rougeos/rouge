@@ -5,9 +5,10 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:17Z
+updated: 2026-12-23T05:55Z
 blocked: waiting for the owner's answer
 waiting: the owner
+preview: page Other toolkits' controls beside ours
 ---
 
 ## Goal
@@ -22,19 +23,13 @@ The aim is rough parity of size, not our look: a button, a text field, a header 
 
 ## Choice
 
-How should GTK and GNOME apps be brought to about our size? Two points: the way, and a permission the way I lean to needs.
+GTK and GNOME apps at about our size: the pictures are now behind Open Preview on this task (a private page; each picture at its true size on a Retina screen, with the table of heights). Which way?
 
-Measured on our compositor: a GNOME button or field is 34 px tall against our 24 (1.4 times), a menu item 32, the header bar 46 against our 38, and its boxed list rows 55 against 24. Its text is only 1.13 times ours. Our font alone changes no height: GTK's heights are fixed minimums in its stylesheet. Qt apps already match ours with our font, so nothing more is needed there.
+In each row of the page, from left to right: the toolkit's defaults; our font only (option 4); the font plus a stylesheet of heights (options 1 and 2); the app shown at three quarters with its font raised (option 3).
 
-(1) The way. A stylesheet of about twelve rules, in the same generated file as the colors you decided on (D223), brings GNOME's buttons, fields, header bars and menus to exactly ours; boxed lists stay a little taller (1.2 times). It is sharp and shrinks nothing else. Its cost: the rules name GNOME's internal structure, so each GNOME release, every six months, can break one; a check of ours would fail when a size drifts.
+What the pictures show: the stylesheet brings GNOME's buttons, fields, header bar and menus to ours, sharp, and its boxed lists stay 1.2 times ours; the three-quarters scale shrinks everything in the app, pictures and icons too, and GTK 3 turns soft.
 
-The other way has the compositor show GTK apps at three quarters of their size with their font raised: no rules to keep, but icons, images and web pages in those apps shrink too, GTK 3 apps turn soft, and it is compositor work.
-
-(2) The permission. For the stylesheet (and for D223's colors) to reach Flatpak apps, which is most apps, every sandboxed app must be allowed to read the account's two GTK stylesheet folders, read-only. Anything else an account keeps in those folders, its own gtk.css included, becomes readable by every app. Without it, the stylesheet reaches only apps installed in the image. This changes what every app may read by default, so it is yours; the base system's coordinator records it.
-
-The options below are for (1). For (2) my lean is: allowed, read-only. Say otherwise in your answer if you want it narrower or refused.
-
-The study, with every picture at true size: desktop/docs/proposals/other-toolkits-size.md on main, and the page build/t481/index.html in the main checkout.
+The second point is unchanged: for the stylesheet and the colors (D223) to reach Flatpak apps, every sandboxed app must be allowed to read the account's two GTK stylesheet folders, read-only. My lean: allowed. Say otherwise in your answer if you want it narrower or refused.
 
 1. The stylesheet of heights, on by default, with the check against each GNOME release
 2. The same stylesheet, behind the switch with the colors, off at first
@@ -87,3 +82,8 @@ Lean: 1
   - On our layout the folders are ~/config/xdg/config/gtk-4.0 and gtk-3.0; an account's own gtk.css there becomes readable by every app, said in the question.
   - The check against each GNOME runtime needs the runtime fetched: it is kit's, on a schedule or by hand, not the base workflow's.
 - 2026-12-22T14:17Z reworded: How should GTK and GNOME apps be brought to about our size? Two points: the way, and a permission the way I lean to needs. Measured on our compositor: a GNOME button or field is 34 px tall against our 24 (1.4 times), a menu item 32, the header bar 46 against our 38, and its boxed list rows 55 against 24. Its text is only 1.13 times ours. Our font alone changes no height: GTK's heights are fixed minimums in its stylesheet. Qt apps already match ours with our font, so nothing more is needed there. (1) The way. A stylesheet of about twelve rules, in the same generated file as the colors you decided on (D223), brings GNOME's buttons, fields, header bars and menus to exactly ours; boxed lists stay a little taller (1.2 times). It is sharp and shrinks nothing else. Its cost: the rules name GNOME's internal structure, so each GNOME release, every six months, can break one; a check of ours would fail when a size drifts. The other way has the compositor show GTK apps at three quarters of their size with their font raised: no rules to keep, but icons, images and web pages in those apps shrink too, GTK 3 apps turn soft, and it is compositor work. (2) The permission. For the stylesheet (and for D223's colors) to reach Flatpak apps, which is most apps, every sandboxed app must be allowed to read the account's two GTK stylesheet folders, read-only. Anything else an account keeps in those folders, its own gtk.css included, becomes readable by every app. Without it, the stylesheet reaches only apps installed in the image. This changes what every app may read by default, so it is yours; the base system's coordinator records it. The options below are for (1). For (2) my lean is: allowed, read-only. Say otherwise in your answer if you want it narrower or refused. The study, with every picture at true size: desktop/docs/proposals/other-toolkits-size.md on main, and the page build/t481/index.html in the main checkout. (1: The stylesheet of heights, on by default, with the check against each GNOME release; 2: The same stylesheet, behind the switch with the colors, off at first; 3: The compositor scales GTK apps to three quarters, with their font raised; 4: The font only: accept GTK's controls at 1.3 to 1.4 times ours)
+- 2026-12-23T05:52Z answered: Can you use the preview feature so that I can directly see the results from the tasks app? Ask the coordinator about it if you're not sure what I'm talking about.
+- 2026-12-23T05:55Z preview: page Other toolkits' controls beside ours
+- 2026-12-23T05:55Z The owner, 2026-12-23, answering the question: "Can you use the preview feature so that I can directly see the results from the tasks app? Ask the coordinator about it if you're not sure what I'm talking about."
+  - The coordinator set the task's preview: a private page with the study's true-size half (the table of heights and the 18 pictures made at scale 2, each looked at before), opened by Open Preview. The question stays open as asked.
+- 2026-12-23T05:55Z asked: GTK and GNOME apps at about our size: the pictures are now behind Open Preview on this task (a private page; each picture at its true size on a Retina screen, with the table of heights). Which way? In each row of the page, from left to right: the toolkit's defaults; our font only (option 4); the font plus a stylesheet of heights (options 1 and 2); the app shown at three quarters with its font raised (option 3). What the pictures show: the stylesheet brings GNOME's buttons, fields, header bar and menus to ours, sharp, and its boxed lists stay 1.2 times ours; the three-quarters scale shrinks everything in the app, pictures and icons too, and GTK 3 turns soft. The second point is unchanged: for the stylesheet and the colors (D223) to reach Flatpak apps, every sandboxed app must be allowed to read the account's two GTK stylesheet folders, read-only. My lean: allowed. Say otherwise in your answer if you want it narrower or refused. (1: The stylesheet of heights, on by default, with the check against each GNOME release; 2: The same stylesheet, behind the switch with the colors, off at first; 3: The compositor scales GTK apps to three quarters, with their font raised; 4: The font only: accept GTK's controls at 1.3 to 1.4 times ours)

@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:15Z
+updated: 2026-12-23T05:41Z
 ---
 
 ## Goal
@@ -191,3 +191,4 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - a kept app's late call is an ordinary launch, decided under the same lock as the time (new check);
   - quiet-end is judged on the app's own clock, and what a person waits has its own line with argued bounds; the lock watch says UNJUDGED when no build watched.
   - Found sound. Hosted run started on a0cc4377 as overflow while the build machine's queue is five deep; it is the run to land on.
+- 2026-12-23T05:41Z Build machine job 20261223-050825-4925 on a0cc43775 passed: 10 PASS, 0 FAIL, 3 UNJUDGED (chroot lines, no root on the machine).

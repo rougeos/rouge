@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:33Z
+updated: 2026-12-23T05:45Z
 ---
 
 ## Goal
@@ -470,3 +470,8 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Command-W with a popup open will reach the window, and the dismissing press will be consumed. Both are T621, with renderer patches; I take it after this.
   - On this branch os.surface.closing prints KNOWN naming T621, and the desktop lines note the gap.
   - Pushed e95c9296f with [skip ci] (also a merge of main); the coordinator starts ci all on it.
+- 2026-12-23T05:45Z Remote run 20261223-051006-82d3 on e95c9296f passed:
+  - packages/cli 41 of 41;
+  - the default module (test-hooks only) holds the popup path, 38,996,352 bytes;
+  - mac_flick type-checks;
+  - the part 44 PASS at 2 and 4 CPUs.

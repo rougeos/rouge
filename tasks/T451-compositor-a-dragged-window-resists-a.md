@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:28Z
+updated: 2026-12-23T05:45Z
 ---
 
 ## Goal
@@ -134,3 +134,5 @@ Lean: 1
   - Proposal item 9 rewritten.
   - On the old head d52e573c8, window_align passed 3 rounds at 2 CPUs and 3 at 4, 24 to 25 s each.
 - 2026-12-23T05:28Z The agent met the coordinator's conditions at 6e053957 (not yet run anywhere): the speed is read over the last 50 ms of the pointer's travel and never over less than 20 ms, so a careful start next to a line is held and a throw at once after the press passes. Three new lines through real input cover both sides. The coordinator read the speed's code: a fast mouse (many events in the 50 ms) is measured over the window, not event by event, so the 20 ms floor only matters in a drag's first instants.
+- 2026-12-23T05:45Z The whole check on the old head ran but printed nothing: my job script stopped at the check's failing exit before reading its log (set -e). My mistake.
+  - Restarted on 6e0539570 with that fixed (run 20261223-054456-1b63): clippy, unit tests, window_align 2 rounds at 2 and at 4 CPUs, then the whole check.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:39Z
+updated: 2026-12-23T05:49Z
 ---
 
 ## Goal
@@ -32,3 +32,18 @@ A trial, behind a switch: on macOS, a menu, a context menu and a select's list a
   - Menu, ContextMenu and Select map; menu bar menus are not on this path.
   - The switch: MenuList hands the entries as data through a new core protocol message, and only kit-backend-rune turns it into the renderer's native menu, under KIT_SYSTEM_MENUS=1 on macOS.
   - Waiting on the coordinator for icons, groups and alignment.
+- 2026-12-23T05:43Z The agent's table, read by the coordinator. What maps as it is: an item's value, label, disabled, checked, shortcut (shown, registers nothing), a submenu, a separator; a context menu at the press; a select with its chosen item placed over the trigger, as a pop-up button does.
+  - No native form at the renderer's pin: our icons (it takes a system symbol's name only), a group's label, a destructive item's red, a menu aligned to its trigger's center or end, a select's sizes (the system has one row height).
+  - Not part of this: the menu bar (on macOS an app's menu bar is the system's main menu, another piece), popovers, tooltips, anything with custom content, and the canvas's previews, which keep the drawn menus.
+  - It brings the system's material, keys, type-ahead and VoiceOver for menus.
+  - For the trial: icons dropped and a group's label as a disabled item, both shown to the owner beside our own; the two faults of T621 judged on the hosted job, not assumed.
+- 2026-12-23T05:45Z The coordinator ruled on the trial (#3721): icons dropped, a group's label as a disabled item, start alignment only, no renderer patch.
+  - Sent where the switch goes: one backend file, system_menus.rs, under KIT_SYSTEM_MENUS=1 on macOS; a protocol message; only menuList.tsx changes.
+  - Pictures: the hosted job's helper captures our own process's windows only, with the test VM as the fallback.
+  - The patches a real version would want, with a size each.
+  - Building waits for T535's run to be read.
+- 2026-12-23T05:49Z Wrote the proposal kit/docs/proposals/system-menus.md on branch kit/t624-system-menus (from kit/t535-built-in).
+  - It covers the table, where the switch is, the check, and the pictures.
+  - It also says what the system's tracking loop means for our frames and timers: by the renderer's source, its observers in the common modes keep redraws, ticks and wakes going; the check measures it.
+  - Code waits for T535's run to be read.
+- 2026-12-23T05:49Z The proposal 16cac065b is sent to the coordinator; code waits for T535's run to be read.

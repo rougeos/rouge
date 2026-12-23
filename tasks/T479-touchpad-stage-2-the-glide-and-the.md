@@ -5,9 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:22Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T05:55Z
 ---
 
 ## Goal
@@ -38,6 +36,10 @@ The write-up with every table: desktop/compositor/docs/toolkits.md on the branch
 4. Not yet: I have questions
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T05:55Z wrote: 1. I don't understand the problem: can't we send a different kind of event, like a scroll with no momentum or something? Or maybe a scroll immediately followed by a stop, so that the app doesn't add momentum? 2. I'm not sure how the linux community has accepted to end up in this mess... but I guess that's also our opportunity to do the work and fix it. So yes, let's have presets by framework. Are there frameworks that we can give a variable too that set the multiplier rather than us having to do it on our end? You said Chromium has a setting, can it be set through env variable?
 
 ## Done when
 
@@ -87,3 +89,4 @@ Lean: 1
   - The write-up adds how a sandboxed app's toolkit would be known (from documentation, not tried; the worst case is a wrong factor for that one client) and what a client of no known toolkit gets (the plain values).
 - 2026-12-22T15:21Z Desktop run 51085653913 on 3869946e is green on all four parts, nothing failed. test_axis is refused without the test input on both renderers. The branch is ready for the coordinator to land.
 - 2026-12-22T15:22Z The stage's branch landed on main as 02beba63 (run 51085653913 read by the coordinator: the four parts green; the refusal of the test request without the test input seen on the gpu renderer in part 2, and reported on the cpu one in part 4). Landed with a run on main, since the window shadows change had touched the same check file minutes before. Stage 3 waits on the owner's answer.
+- 2026-12-23T05:55Z answered: 1. I don't understand the problem: can't we send a different kind of event, like a scroll with no momentum or something? Or maybe a scroll immediately followed by a stop, so that the app doesn't add momentum? 2. I'm not sure how the linux community has accepted to end up in this mess... but I guess that's also our opportunity to do the work and fix it. So yes, let's have presets by framework. Are there frameworks that we can give a variable too that set the multiplier rather than us having to do it on our end? You said Chromium has a setting, can it be set through env variable?
