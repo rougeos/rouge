@@ -1,11 +1,11 @@
 //! What the platform's ordinary calls cannot do safely with the person's files
-//! (packages/fs/README.md; D505). Six today: opening an entry only if it is a regular file
+//! (packages/fs/README.md; D505). Seven today: opening an entry only if it is a regular file
 //! (`open.rs`), moving an entry to another open directory without replacing anything (`moving.rs`),
 //! copying one in the same way (`copy.rs`), the lasting identity of an entry (`identity.rs`),
-//! moving one to the Trash and back (`trash.rs`), and, here, renaming an entry of an open directory
-//! only if its new name is free, which never replaces another item, even one created a moment before
-//! by another program. The check and the rename are one call of the system's, so nothing can come
-//! between them.
+//! which links lead to a folder inside another one (`links.rs`), moving an entry to the Trash and
+//! back (`trash.rs`), and, here, renaming an entry of an open directory only if its new name is free,
+//! which never replaces another item, even one created a moment before by another program. The check
+//! and the rename are one call of the system's, so nothing can come between them.
 //!
 //! - Linux: `renameat2` with `RENAME_NOREPLACE`. A file system that does not take the flag answers
 //!   `EINVAL` (NFS, 9p, a FUSE file system whose program has no such call): the operation answers
@@ -49,12 +49,14 @@ use std::os::unix::ffi::OsStrExt;
 
 mod copy;
 mod identity;
+mod links;
 mod moving;
 mod open;
 mod trash;
 
 pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_without_replacing};
 pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_entries, identify_open};
+pub use links::{LinkTarget, linked_folders};
 pub use moving::{MoveError, move_without_replacing};
 pub use open::{OpenError, open_regular_file};
 pub use trash::{RecordError, TrashError, TrashRecord, move_to_trash, put_back, read_trash_record};
