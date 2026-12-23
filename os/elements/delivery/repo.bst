@@ -34,10 +34,17 @@ config:
     set -eu
     export HOME=$PWD/home
     mkdir -p "$HOME"
+    # The SVG's loader wants a sandbox of its own too. It does without one
+    # where bwrap says it may not make a namespace, but does not know the
+    # words bwrap has for it here ("setting up uid map: Operation not
+    # permitted") and fails: so it is told in words that it knows.
+    mkdir bin
+    printf '#!/bin/sh\necho "bwrap: No permissions to create a new namespace" >&2\nexit 1\n' > bin/bwrap
+    chmod 755 bin/bwrap
     for d in /delivery/framework /delivery/apps/*; do
       # The icon check's own sandbox cannot start inside the build's.
       # --files: a runtime's are looked for in usr/ otherwise.
-      flatpak build-export --disable-sandbox --no-update-summary --arch=%{arch} --files=files \
+      PATH="$PWD/bin:$PATH" flatpak build-export --disable-sandbox --no-update-summary --arch=%{arch} --files=files \
         --timestamp=2011-11-11T11:11:11Z --subject="as built" repo "$d" "$(cat "$d/branch")"
     done
     for r in $(ostree --repo=repo refs); do
