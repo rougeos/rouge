@@ -108,7 +108,6 @@ pub enum BackendError {
     CapacityFull,
     Lockout,
     ReadOnlyStore,
-    PermissionDenied(String),
     InvalidArg(String),
     Internal(String),
 }
@@ -122,7 +121,6 @@ impl fmt::Display for BackendError {
             BackendError::CapacityFull => write!(f, "fingerprint capacity full"),
             BackendError::Lockout => write!(f, "biometrics locked out; password required"),
             BackendError::ReadOnlyStore => write!(f, "biometric persistence store is read-only"),
-            BackendError::PermissionDenied(s) => write!(f, "permission denied: {s}"),
             BackendError::InvalidArg(s) => write!(f, "invalid argument: {s}"),
             BackendError::Internal(s) => write!(f, "backend error: {s}"),
         }
@@ -152,7 +150,24 @@ pub trait BiometricsBackend: Send + Sync {
     fn cancel(&self) -> Result<(), BackendError>;
     fn delete(&self, uid: u32, id_hex: &str) -> Result<(), BackendError>;
     fn delete_all(&self, uid: u32) -> Result<u32, BackendError>;
+    /// Deletes any leftover print written by the kernel for the active
+    /// enrollment when the enrollment did not commit as `"completed"`.
+    fn cleanup_aborted_enroll(&self, uid: u32) -> Result<bool, BackendError> {
+        let _ = uid;
+        Ok(false)
+    }
+    /// Clears the recorded tag of a cleanly completed enrollment.
+    fn clear_active_enroll_tag(&self) {}
     fn invalidate(&self) {}
+}
+
+/// Returns `true` iff `path` exists without following symlinks and is a
+/// character device node (used at startup to avoid a 90 s systemd device wait).
+pub fn device_node_present(path: &Path) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    std::fs::symlink_metadata(path)
+        .map(|m| m.file_type().is_char_device())
+        .unwrap_or(false)
 }
 
 // ============================================================================
@@ -286,8 +301,14 @@ pub fn format_kernel_enrol_label(
     Ok(buf)
 }
 
-/// Parses a NUL-terminated kernel identity label back into `(owner_uid, finger, display_label)`.
-pub fn parse_kernel_label(raw: &[u8; uapi::LABEL_LEN]) -> (Option<u32>, u32, String) {
+/// Parses a NUL-terminated kernel identity label into
+/// `(owner_uid, finger, tag_hex, display_label)`.
+///
+/// Labels without a numeric `<uid>:<label>` tail are treated as unowned
+/// (`owner_uid = None`); `/etc/passwd` is never consulted.
+pub fn parse_kernel_label_with_tag(
+    raw: &[u8; uapi::LABEL_LEN],
+) -> (Option<u32>, u32, Option<String>, String) {
     let nul_pos = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
     let text = String::from_utf8_lossy(&raw[..nul_pos]).into_owned();
     let bytes = text.as_bytes();
@@ -303,36 +324,23 @@ pub fn parse_kernel_label(raw: &[u8; uapi::LABEL_LEN]) -> (Option<u32>, u32, Str
             .position(|&c| c == bytes[13])
             .map(|i| (i + 1) as u32)
             .unwrap_or(0);
+        let tag = text[15..23].to_string();
         let tail = &text[24..];
         if let Some((uid_part, label_part)) = tail.split_once(':') {
             if let Ok(uid) = uid_part.parse::<u32>() {
-                return (Some(uid), finger, label_part.to_string());
+                return (Some(uid), finger, Some(tag), label_part.to_string());
             }
         }
-        if let Some(uid) = resolve_passwd_uid(tail) {
-            return (Some(uid), finger, tail.to_string());
-        }
-        return (None, finger, tail.to_string());
+        return (None, finger, Some(tag), tail.to_string());
     }
 
-    (None, 0, text)
+    (None, 0, None, text)
 }
 
-fn resolve_passwd_uid(username: &str) -> Option<u32> {
-    if username.is_empty() {
-        return None;
-    }
-    let contents = std::fs::read_to_string("/etc/passwd").ok()?;
-    for line in contents.lines() {
-        let mut parts = line.split(':');
-        let name = parts.next()?;
-        let _pw = parts.next()?;
-        let uid_s = parts.next()?;
-        if name == username {
-            return uid_s.parse::<u32>().ok();
-        }
-    }
-    None
+/// Parses a NUL-terminated kernel identity label back into `(owner_uid, finger, display_label)`.
+pub fn parse_kernel_label(raw: &[u8; uapi::LABEL_LEN]) -> (Option<u32>, u32, String) {
+    let (owner_uid, finger, _, label) = parse_kernel_label_with_tag(raw);
+    (owner_uid, finger, label)
 }
 
 fn utc_yyyymmdd() -> [u8; 8] {
@@ -497,7 +505,7 @@ impl DevErrno {
     }
 }
 
-/// Low-level abstraction over `/dev/sep-bio` and `/dev/sep-bio-rearm` ioctls.
+/// Low-level abstraction over `/dev/sep-bio` ioctls.
 pub trait BioIoctl: Send + Sync {
     fn get_info(&self) -> Result<Info, DevErrno>;
     fn list(&self) -> Result<Box<List>, DevErrno>;
@@ -532,25 +540,20 @@ pub trait BioIoctl: Send + Sync {
 // Real Linux `/dev/sep-bio` v5 ioctl driver
 // ============================================================================
 
-/// Speaks directly to `/dev/sep-bio` and `/dev/sep-bio-rearm` via Linux ioctls.
+/// Speaks directly to `/dev/sep-bio` via Linux ioctls.
 pub struct LinuxSepBioDev {
     bio_path: PathBuf,
-    rearm_path: PathBuf,
     file: Mutex<Option<Arc<File>>>,
 }
 
 impl LinuxSepBioDev {
     pub fn new() -> Self {
-        Self::with_paths(uapi::DEVICE_PATH, uapi::REARM_DEVICE_PATH)
+        Self::with_path(uapi::DEVICE_PATH)
     }
 
-    pub fn with_paths(
-        bio_path: impl Into<PathBuf>,
-        rearm_path: impl Into<PathBuf>,
-    ) -> Self {
+    pub fn with_path(bio_path: impl Into<PathBuf>) -> Self {
         Self {
             bio_path: bio_path.into(),
-            rearm_path: rearm_path.into(),
             file: Mutex::new(None),
         }
     }
@@ -754,14 +757,7 @@ impl BioIoctl for LinuxSepBioDev {
 
     fn lockout_state(&self) -> Result<Lockout, DevErrno> {
         let mut lo = Lockout::default();
-        match self.ioctl_bio(uapi::IOC_LOCKOUT_STATE, &mut lo) {
-            Ok(()) => return Ok(lo),
-            Err(DevErrno::Enotty) => {}
-            Err(e) => return Err(e),
-        }
-        // Fallback for older kernels exposing IOC_LOCKOUT_STATE on /dev/sep-bio-rearm.
-        let rearm = open_chardev_nofollow(&self.rearm_path, false)?;
-        run_ioctl(&rearm, uapi::IOC_LOCKOUT_STATE, &mut lo)?;
+        self.ioctl_bio(uapi::IOC_LOCKOUT_STATE, &mut lo)?;
         Ok(lo)
     }
 
@@ -791,6 +787,7 @@ impl BioIoctl for LinuxSepBioDev {
 pub struct SepBioBackend<D: BioIoctl = LinuxSepBioDev> {
     dev: D,
     active_verify_uuids: Mutex<Vec<[u8; uapi::UUID_LEN]>>,
+    active_enroll_tag: Mutex<Option<(u32, String)>>,
     last_clock_offset_ns: Mutex<Option<u64>>,
 }
 
@@ -836,6 +833,7 @@ impl<D: BioIoctl> SepBioBackend<D> {
         Self {
             dev,
             active_verify_uuids: Mutex::new(Vec::new()),
+            active_enroll_tag: Mutex::new(None),
             last_clock_offset_ns: Mutex::new(None),
         }
     }
@@ -1003,6 +1001,10 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
         let existing = self.list_enrolled(uid)?;
         let finger = choose_finger_slot(&existing, label);
         let tag = read_random_bytes::<4>()?;
+        let tag_hex = format!(
+            "{:02x}{:02x}{:02x}{:02x}",
+            tag[0], tag[1], tag[2], tag[3]
+        );
         let kernel_label = format_kernel_enrol_label(uid, finger, label, tag, utc_yyyymmdd())?;
 
         let req = WipingEnrolStart(EnrolStart {
@@ -1026,6 +1028,10 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
             }
             return Err(e.into_backend_error("IOC_ENROL_START"));
         }
+        *self
+            .active_enroll_tag
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some((uid, tag_hex));
         Ok(())
     }
 
@@ -1212,10 +1218,11 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
 
         // Always require kernel-side per-account verification so VerifyStart never
         // acts as an enrollment-presence oracle for other users and never opens a
-        // cross-user matching window.
+        // cross-user matching window. Map to Internal so NotAllowed strictly means
+        // non-root caller everywhere.
         let verify_account_supported = (info.reserved[0] & uapi::INFO_VERIFY_ACCOUNT) != 0;
         if !verify_account_supported {
-            return Err(BackendError::PermissionDenied(
+            return Err(BackendError::Internal(
                 "per-account verification is not supported by this kernel".into(),
             ));
         }
@@ -1537,6 +1544,45 @@ impl<D: BioIoctl> BiometricsBackend for SepBioBackend<D> {
         Ok(deleted)
     }
 
+    fn cleanup_aborted_enroll(&self, uid: u32) -> Result<bool, BackendError> {
+        let recorded = self
+            .active_enroll_tag
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        let Some((recorded_uid, tag_hex)) = recorded else {
+            return Ok(false);
+        };
+        if recorded_uid != uid {
+            return Ok(false);
+        }
+        let list = self
+            .retry_repeatable(|| self.dev.list())
+            .map_err(|e| e.into_backend_error("IOC_LIST"))?;
+        let slice = Self::checked_list_slice(&list)?;
+        let mut deleted = false;
+        for ident in slice {
+            if ident.uuid == [0u8; uapi::UUID_LEN] {
+                continue;
+            }
+            let (owner_uid, _, tag, _) = parse_kernel_label_with_tag(&ident.label);
+            if owner_uid == Some(uid) && tag.as_deref() == Some(tag_hex.as_str()) {
+                self.dev
+                    .delete(&Delete { uuid: ident.uuid })
+                    .map_err(|e| e.into_backend_error("IOC_DELETE"))?;
+                deleted = true;
+            }
+        }
+        Ok(deleted)
+    }
+
+    fn clear_active_enroll_tag(&self) {
+        *self
+            .active_enroll_tag
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
     fn invalidate(&self) {
         self.dev.invalidate();
         if let Ok(mut g) = self.last_clock_offset_ns.lock() {
@@ -1600,6 +1646,7 @@ pub mod mock {
         after_boot: bool,
         failed_attempts_lockout: bool,
         pending_enroll: Option<(u32, String, u32)>,
+        active_enroll_id: Option<(u32, String)>,
         pending_verify: Option<u32>,
         verify_queue: VecDeque<MockVerifyOutcome>,
         enroll_queue: VecDeque<MockEnrollOutcome>,
@@ -1607,6 +1654,8 @@ pub mod mock {
         cancel_calls: u32,
         invalidate_calls: u32,
         fail_next_cancel: bool,
+        fail_next_cleanup_delete: bool,
+        verify_account_unsupported: bool,
     }
 
     #[derive(Clone)]
@@ -1630,6 +1679,7 @@ pub mod mock {
                     after_boot: false,
                     failed_attempts_lockout: false,
                     pending_enroll: None,
+                    active_enroll_id: None,
                     pending_verify: None,
                     verify_queue: VecDeque::new(),
                     enroll_queue: VecDeque::new(),
@@ -1637,6 +1687,8 @@ pub mod mock {
                     cancel_calls: 0,
                     invalidate_calls: 0,
                     fail_next_cancel: false,
+                    fail_next_cleanup_delete: false,
+                    verify_account_unsupported: false,
                 })),
             }
         }
@@ -1655,6 +1707,14 @@ pub mod mock {
 
         pub fn set_enroll_stages(&self, stages: u32) {
             self.state.lock().unwrap().enroll_stages = stages.max(1);
+        }
+
+        pub fn set_verify_account_unsupported(&self, unsupported: bool) {
+            self.state.lock().unwrap().verify_account_unsupported = unsupported;
+        }
+
+        pub fn fail_next_cleanup_delete(&self) {
+            self.state.lock().unwrap().fail_next_cleanup_delete = true;
         }
 
         pub fn push_verify_outcome(&self, outcome: MockVerifyOutcome) {
@@ -1916,6 +1976,7 @@ pub mod mock {
                     finger,
                     owner_uid: Some(uid),
                 });
+                st.active_enroll_id = Some((uid, id.clone()));
                 id
             };
             on_event(EnrollEvent::Done {
@@ -1935,6 +1996,11 @@ pub mod mock {
             }
             if st.pending_enroll.is_some() || st.pending_verify.is_some() {
                 return Err(BackendError::Busy);
+            }
+            if st.verify_account_unsupported {
+                return Err(BackendError::Internal(
+                    "per-account verification is not supported by this kernel".into(),
+                ));
             }
             // #4414 #2: return NotFound immediately without touching sensor when 0 prints exist.
             if uid == 0 || !st.enrolled.iter().any(|p| p.owner_uid == Some(uid)) {
@@ -2138,6 +2204,28 @@ pub mod mock {
             let before = st.enrolled.len();
             st.enrolled.retain(|p| !matches_owner(p.owner_uid, uid));
             Ok((before - st.enrolled.len()) as u32)
+        }
+
+        fn cleanup_aborted_enroll(&self, uid: u32) -> Result<bool, BackendError> {
+            let mut st = self.state.lock().unwrap();
+            let Some((rec_uid, id)) = st.active_enroll_id.take() else {
+                return Ok(false);
+            };
+            if rec_uid != uid {
+                return Ok(false);
+            }
+            if st.fail_next_cleanup_delete {
+                st.fail_next_cleanup_delete = false;
+                return Err(BackendError::Internal("IOC_DELETE: EIO".into()));
+            }
+            let before = st.enrolled.len();
+            st.enrolled
+                .retain(|p| !(p.owner_uid == Some(uid) && p.id == id));
+            Ok(st.enrolled.len() < before)
+        }
+
+        fn clear_active_enroll_tag(&self) {
+            self.state.lock().unwrap().active_enroll_id = None;
         }
 
         fn invalidate(&self) {
@@ -2822,5 +2910,52 @@ mod tests {
         let b = read_random_bytes::<32>().unwrap();
         assert!(a.iter().any(|&x| x != 0));
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn parse_kernel_label_does_not_consult_etc_passwd() {
+        let mut raw = [0u8; uapi::LABEL_LEN];
+        let text = b"FP1-20261222-7-aabbccdd-root";
+        raw[..text.len()].copy_from_slice(text);
+        assert_eq!(parse_kernel_label(&raw), (None, 7, "root".to_string()));
+    }
+
+    #[test]
+    fn cleanup_aborted_enroll_deletes_only_matching_tag_print() {
+        let fake = FakeSepBioDev::new();
+        {
+            let mut st = fake.state.lock().unwrap();
+            st.identities
+                .push(make_id(0xAA, "FP1-20261222-1-11111111-1000:Existing Thumb"));
+        }
+        let backend = SepBioBackend::with_dev(fake);
+
+        // Start enrollment (FakeSepBioDev inserts the enrolled identity with the generated tag).
+        backend.enroll_begin(1000, "Aborted Index").unwrap();
+        assert_eq!(backend.list_enrolled(1000).unwrap().len(), 2);
+
+        // Abort cleanup must delete ONLY the new tagged print, leaving Existing Thumb intact.
+        assert_eq!(backend.cleanup_aborted_enroll(1000), Ok(true));
+        let remaining = backend.list_enrolled(1000).unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].label, "Existing Thumb");
+    }
+
+    #[test]
+    fn verify_begin_without_verify_account_returns_internal() {
+        let fake = FakeSepBioDev::new();
+        {
+            let mut st = fake.state.lock().unwrap();
+            st.verify_account = false;
+            st.identities
+                .push(make_id(0xAA, "FP1-20261222-7-aabbccdd-1000:Alice Index"));
+        }
+        let backend = SepBioBackend::with_dev(fake);
+        assert_eq!(
+            backend.verify_begin(1000),
+            Err(BackendError::Internal(
+                "per-account verification is not supported by this kernel".into()
+            ))
+        );
     }
 }

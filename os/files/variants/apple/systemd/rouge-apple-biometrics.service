@@ -7,8 +7,8 @@
 # stopped before suspend so no pre-sleep capture or cache survives sleep.
 [Unit]
 Description=Rouge Apple Silicon Biometrics Service (com.rougeos.Biometrics)
-Requires=dev-sep\x2dbio.device rouge-apple-biometrics.socket
-After=dev-sep\x2dbio.device dev-sep\x2dbio\x2drearm.device rouge-apple-fwextract.service rouge-apple-biometrics.socket
+Requires=rouge-apple-biometrics.socket
+After=rouge-apple-fwextract.service rouge-apple-biometrics.socket
 Conflicts=sleep.target
 Before=sleep.target
 
@@ -23,14 +23,13 @@ CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
 # Read-only filesystem, no home directories, private /tmp.
-# PrivateDevices=yes is omitted because this service accesses /dev/sep-bio and
-# /dev/sep-bio-rearm; DevicePolicy=closed restricts access strictly to those nodes.
+# PrivateDevices=yes is omitted because this service accesses /dev/sep-bio;
+# DevicePolicy=closed restricts device access strictly to /dev/sep-bio.
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 DevicePolicy=closed
 DeviceAllow=/dev/sep-bio rw
-DeviceAllow=/dev/sep-bio-rearm r
 # No network, no other IPC, no keyrings of others.
 PrivateNetwork=yes
 IPAddressDeny=any

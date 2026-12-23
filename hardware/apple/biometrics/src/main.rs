@@ -4,6 +4,7 @@
 
 use std::env;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
@@ -12,11 +13,12 @@ use std::time::Duration;
 
 use rouge_peer::Slots;
 
-use rouge_biometrics_apple::backend::SepBioBackend;
+use rouge_biometrics_apple::backend::{device_node_present, SepBioBackend};
 use rouge_biometrics_apple::protocol;
 use rouge_biometrics_apple::service::{
-    create_nonblocking_pipe, Service, SLOTS_PER_UID, SLOTS_TOTAL,
+    create_nonblocking_pipe, serve_no_sensor, Service, SLOTS_PER_UID, SLOTS_TOTAL,
 };
+use rouge_biometrics_apple::uapi;
 
 static SIG_PIPE_TX: AtomicI32 = AtomicI32::new(-1);
 
@@ -84,6 +86,15 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    // If /dev/sep-bio is absent at startup, systemd's DeviceAllow=/dev/sep-bio rw
+    // will not admit the device node into this cgroup if it appears later. Drain
+    // waiting callers immediately with NoSensor (never blocking 90 s on a device
+    // unit) and exit 0 so the socket stays listening and starts fresh on the next call.
+    if !device_node_present(Path::new(uapi::DEVICE_PATH)) {
+        serve_no_sensor(&listener);
+        return ExitCode::SUCCESS;
+    }
 
     let sig_rx = match install_signal_pipe() {
         Ok(rx) => rx,

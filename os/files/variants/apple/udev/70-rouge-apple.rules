@@ -7,11 +7,11 @@ ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x106b", TEST=="power/control", 
 ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x14e4", ATTRS{vendor}=="0x106b", TEST=="power/control", ATTR{power/control}="auto"
 
 # 2. Apple Silicon SEP character devices:
-#    - sep-bio / sep-bio-rearm are root-owned with group access for
-#      rouge-apple-biometrics (UID/GID 851) so the daemon cannot chmod them
-#    - sep-key / sep-pnon remain strictly root-only
-KERNEL=="sep-bio",       SUBSYSTEM=="misc", OWNER:="root", GROUP:="rouge-apple-biometrics", MODE:="0660", TAG+="systemd"
-KERNEL=="sep-bio-rearm", SUBSYSTEM=="misc", OWNER:="root", GROUP:="rouge-apple-biometrics", MODE:="0440", TAG+="systemd"
+#    - sep-bio is root-owned with group access for rouge-apple-biometrics
+#      (UID/GID 851) so the daemon cannot chmod it
+#    - sep-bio-rearm / sep-key / sep-pnon remain strictly root-only
+KERNEL=="sep-bio",       SUBSYSTEM=="misc", OWNER:="root", GROUP:="rouge-apple-biometrics", MODE:="0660"
+KERNEL=="sep-bio-rearm", SUBSYSTEM=="misc", OWNER:="root", GROUP:="root", MODE:="0600"
 KERNEL=="sep-key",       SUBSYSTEM=="misc", OWNER:="root", GROUP:="root", MODE:="0600"
 KERNEL=="sep-pnon",      SUBSYSTEM=="misc", OWNER:="root", GROUP:="root", MODE:="0600"
 

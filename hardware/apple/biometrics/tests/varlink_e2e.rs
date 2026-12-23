@@ -376,7 +376,8 @@ fn e2e_cancel_before_commit_race_never_reports_matched_and_runs_ioc_cancel() {
     });
 
     at_commit.wait();
-    svc.request_cancel();
+    let flag = svc.active_cancel_flag().expect("capture must be active");
+    svc.request_cancel(&flag);
     allow_commit.wait();
 
     let frames = call_thread.join().unwrap();
@@ -604,9 +605,8 @@ fn unit_and_udev_files_match_approved_hardening_contract() {
         "SystemCallFilter=~@privileged @resources",
         "DevicePolicy=closed",
         "DeviceAllow=/dev/sep-bio rw",
-        "DeviceAllow=/dev/sep-bio-rearm r",
-        r"Requires=dev-sep\x2dbio.device rouge-apple-biometrics.socket",
-        r"After=dev-sep\x2dbio.device dev-sep\x2dbio\x2drearm.device rouge-apple-fwextract.service rouge-apple-biometrics.socket",
+        "Requires=rouge-apple-biometrics.socket",
+        "After=rouge-apple-fwextract.service rouge-apple-biometrics.socket",
         "Conflicts=sleep.target",
         "Before=sleep.target",
         "TasksMax=24",
@@ -618,10 +618,17 @@ fn unit_and_udev_files_match_approved_hardening_contract() {
             "rouge-apple-biometrics.service missing required line: {required}"
         );
     }
-    assert!(
-        !svc_unit.contains("~@ipc") && !svc_unit.contains(" @ipc"),
-        "seccomp filter must NOT block @ipc (blocks pipe2)"
-    );
+    for forbidden in [
+        "~@ipc",
+        " @ipc",
+        "sep-bio-rearm",
+        "dev-sep",
+    ] {
+        assert!(
+            !svc_unit.contains(forbidden),
+            "rouge-apple-biometrics.service must not contain: {forbidden}"
+        );
+    }
     assert!(
         !svc_unit.lines().any(|l| l.trim() == "ProtectProc=invisible"),
         "ProtectProc=invisible breaks rouge-peer /proc/PID/cgroup reads"
@@ -641,18 +648,285 @@ fn unit_and_udev_files_match_approved_hardening_contract() {
         );
     }
 
-    // udev rules must tag both SEP bio nodes for systemd device units (#9).
-    for line_needle in [
-        r#"KERNEL=="sep-bio""#,
-        r#"KERNEL=="sep-bio-rearm""#,
-    ] {
-        let line = udev
-            .lines()
-            .find(|l| l.contains(line_needle))
-            .expect("udev rule missing");
+    // udev rules: sep-bio is 0660 root:rouge-apple-biometrics (no TAG+="systemd"),
+    // sep-bio-rearm is strictly root:root 0600 (no TAG+="systemd").
+    let bio_line = udev
+        .lines()
+        .find(|l| l.contains(r#"KERNEL=="sep-bio""#))
+        .expect("sep-bio udev rule missing");
+    assert!(bio_line.contains(r#"GROUP:="rouge-apple-biometrics""#));
+    assert!(bio_line.contains(r#"MODE:="0660""#));
+    assert!(!bio_line.contains("TAG+="));
+
+    let rearm_line = udev
+        .lines()
+        .find(|l| l.contains(r#"KERNEL=="sep-bio-rearm""#))
+        .expect("sep-bio-rearm udev rule missing");
+    assert!(rearm_line.contains(r#"GROUP:="root""#));
+    assert!(rearm_line.contains(r#"MODE:="0600""#));
+    assert!(!rearm_line.contains("rouge-apple-biometrics"));
+    assert!(!rearm_line.contains("TAG+="));
+}
+
+#[test]
+fn e2e_cancelled_enroll_after_kernel_done_cleans_up_leftover_print() {
+    let mock = Arc::new(MockBiometricsBackend::new());
+    let svc = Arc::new(Service::new(mock.clone()));
+
+    let at_commit = Arc::new(Barrier::new(2));
+    let allow_commit = Arc::new(Barrier::new(2));
+    let b1 = Arc::clone(&at_commit);
+    let b2 = Arc::clone(&allow_commit);
+    svc.set_before_commit_hook(Some(Arc::new(move || {
+        b1.wait();
+        b2.wait();
+    })));
+    mock.push_enroll_outcome(MockEnrollOutcome::Success);
+
+    let s = Arc::clone(&svc);
+    let call_thread = thread::spawn(move || {
+        call_stream(
+            &s,
+            r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"CancelledAfterDone"},"more":true}"#,
+        )
+    });
+
+    // Kernel/mock has already completed STATE_DONE and persisted the print;
+    // cancel arrives right before the single-lock commit point!
+    at_commit.wait();
+    let flag = svc.active_cancel_flag().expect("enroll must be active");
+    svc.request_cancel(&flag);
+    allow_commit.wait();
+
+    let frames = call_thread.join().unwrap();
+    svc.set_before_commit_hook(None);
+
+    let done: EnrollDoneReply = serde_json::from_slice(frames.last().unwrap()).unwrap();
+    assert_eq!(done.parameters.uid, 1000);
+    assert_eq!(done.parameters.status, "cancelled");
+    assert!(done.parameters.id.is_empty());
+
+    // Leftover print stored by kernel must have been deleted!
+    let raw = call_once(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.ListEnrolled","parameters":{"uid":1000}}"#,
+        true,
+    );
+    let list: ListEnrolledReply = serde_json::from_slice(&raw).unwrap();
+    assert!(
+        list.parameters.fingerprints.is_empty(),
+        "leftover enrolled print was not cleaned up: {:?}",
+        list.parameters.fingerprints
+    );
+}
+
+#[test]
+fn e2e_cancelled_enroll_cleanup_failure_logs_leftover_and_drops_cache() {
+    let logs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let logs_cb = Arc::clone(&logs);
+    let mock = Arc::new(MockBiometricsBackend::new());
+    let svc = Arc::new(Service::with_logger(
+        mock.clone(),
+        Arc::new(move |line| {
+            logs_cb.lock().unwrap().push(line.to_string());
+        }),
+    ));
+
+    // Populate cached_status first via Status.
+    let _ = call_once(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Status","parameters":{}}"#,
+        true,
+    );
+    assert!(svc.has_cached_status());
+
+    let at_commit = Arc::new(Barrier::new(2));
+    let allow_commit = Arc::new(Barrier::new(2));
+    let b1 = Arc::clone(&at_commit);
+    let b2 = Arc::clone(&allow_commit);
+    svc.set_before_commit_hook(Some(Arc::new(move || {
+        b1.wait();
+        b2.wait();
+    })));
+    mock.push_enroll_outcome(MockEnrollOutcome::Success);
+    mock.fail_next_cleanup_delete();
+
+    let secret_label = "SecretLeftoverLabel77";
+    let s = Arc::clone(&svc);
+    let call_thread = thread::spawn(move || {
+        call_stream(
+            &s,
+            &format!(
+                r#"{{"method":"com.rougeos.Biometrics.Enroll","parameters":{{"uid":1000,"label":"{secret_label}"}},"more":true}}"#
+            ),
+        )
+    });
+
+    at_commit.wait();
+    let flag = svc.active_cancel_flag().expect("enroll must be active");
+    svc.request_cancel(&flag);
+    allow_commit.wait();
+
+    let frames = call_thread.join().unwrap();
+    svc.set_before_commit_hook(None);
+    assert!(svc.wait_idle(Duration::from_secs(1)));
+
+    let done: EnrollDoneReply = serde_json::from_slice(frames.last().unwrap()).unwrap();
+    assert_eq!(done.parameters.status, "cancelled");
+    assert!(
+        !svc.has_cached_status(),
+        "cached_status must be dropped when leftover cleanup fails"
+    );
+
+    let captured = logs.lock().unwrap();
+    assert!(
+        captured
+            .iter()
+            .any(|l| l == "rouge-apple-biometrics: enroll uid=1000 status=leftover"),
+        "expected leftover status log line, got: {captured:?}"
+    );
+    for line in captured.iter() {
         assert!(
-            line.contains(r#"TAG+="systemd""#),
-            "udev rule must include TAG+=\"systemd\": {line}"
+            !line.contains(secret_label),
+            "leftover log must never include fingerprint label: {line}"
+        );
+        assert!(
+            !line.contains("00000000000000000000000000000001"),
+            "leftover log must never include fingerprint ID: {line}"
         );
     }
+}
+
+#[test]
+fn e2e_stale_cancel_flag_does_not_cancel_new_capture() {
+    use std::sync::atomic::AtomicBool;
+
+    let mock = Arc::new(MockBiometricsBackend::new());
+    let svc = Arc::new(Service::new(mock.clone()));
+
+    let _ = call_stream(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
+    );
+
+    // Stale cancel flag from a different/prior capture.
+    let stale_flag = Arc::new(AtomicBool::new(false));
+
+    let at_commit = Arc::new(Barrier::new(2));
+    let allow_commit = Arc::new(Barrier::new(2));
+    let b1 = Arc::clone(&at_commit);
+    let b2 = Arc::clone(&allow_commit);
+    svc.set_before_commit_hook(Some(Arc::new(move || {
+        b1.wait();
+        b2.wait();
+    })));
+    mock.push_verify_outcome(MockVerifyOutcome::Match(None));
+
+    let s = Arc::clone(&svc);
+    let call_thread = thread::spawn(move || {
+        call_stream(
+            &s,
+            r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+        )
+    });
+
+    at_commit.wait();
+    // Stale flag MUST NOT cancel the newly active capture!
+    svc.request_cancel(&stale_flag);
+    allow_commit.wait();
+
+    let frames = call_thread.join().unwrap();
+    svc.set_before_commit_hook(None);
+
+    let done: VerifyDoneReply = serde_json::from_slice(&frames[0]).unwrap();
+    assert_eq!(
+        done.parameters.status, "matched",
+        "stale cancel_flag must not cancel a newly started capture"
+    );
+}
+
+#[test]
+fn e2e_cached_status_dropped_after_every_capture_including_no_match() {
+    let mock = Arc::new(MockBiometricsBackend::new());
+    let svc = Arc::new(Service::new(mock.clone()));
+
+    let _ = call_stream(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
+    );
+
+    // Populate cache via Status, then run Verify NoMatch -> cache MUST be dropped!
+    let _ = call_once(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Status","parameters":{}}"#,
+        true,
+    );
+    assert!(svc.has_cached_status());
+    mock.push_verify_outcome(MockVerifyOutcome::NoMatch);
+    let frames = call_stream(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+    );
+    let done: VerifyDoneReply = serde_json::from_slice(&frames[0]).unwrap();
+    assert_eq!(done.parameters.status, "no_match");
+    assert!(
+        !svc.has_cached_status(),
+        "cached_status must be dropped after Verify no_match"
+    );
+
+    // Populate cache via Status, then run Verify Match -> cache MUST be dropped!
+    let _ = call_once(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Status","parameters":{}}"#,
+        true,
+    );
+    assert!(svc.has_cached_status());
+    mock.push_verify_outcome(MockVerifyOutcome::Match(None));
+    let frames2 = call_stream(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+    );
+    let done2: VerifyDoneReply = serde_json::from_slice(&frames2[0]).unwrap();
+    assert_eq!(done2.parameters.status, "matched");
+    assert!(
+        !svc.has_cached_status(),
+        "cached_status must be dropped after Verify matched"
+    );
+}
+
+#[test]
+fn e2e_unsupported_verify_account_returns_internal_and_logs_refusal() {
+    let logs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let logs_cb = Arc::clone(&logs);
+    let mock = Arc::new(MockBiometricsBackend::new());
+    let svc = Arc::new(Service::with_logger(
+        mock.clone(),
+        Arc::new(move |line| {
+            logs_cb.lock().unwrap().push(line.to_string());
+        }),
+    ));
+
+    let _ = call_stream(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Enroll","parameters":{"uid":1000,"label":"Index"},"more":true}"#,
+    );
+
+    mock.set_verify_account_unsupported(true);
+    let raw = call_once(
+        &svc,
+        r#"{"method":"com.rougeos.Biometrics.Verify","parameters":{"uid":1000},"more":true}"#,
+        true,
+    );
+    let err: ErrorReply = serde_json::from_slice(&raw).unwrap();
+    assert_eq!(
+        err.error, "com.rougeos.Biometrics.Internal",
+        "unsupported per-account verification must return Internal (not NotAllowed)"
+    );
+    let captured = logs.lock().unwrap();
+    assert!(
+        captured.iter().any(|l| {
+            l == "rouge-apple-biometrics: verify refused: per-account verification unsupported by kernel"
+        }),
+        "expected refusal log line, got: {captured:?}"
+    );
 }

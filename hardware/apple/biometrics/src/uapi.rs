@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Linux 7.4.0 kernel UAPI ABI definitions for `/dev/sep-bio` (version 5) and
-//! `/dev/sep-bio-rearm`.
+//! Linux 7.4.0 kernel UAPI ABI definitions for `/dev/sep-bio` (version 5).
 //!
 //! Every ioctl number, struct layout, size assertion, field offset, and
 //! constant matches the kernel UAPI ABI byte-for-byte.
@@ -63,14 +62,13 @@ pub const fn _iowr<T>(ty: u32, nr: u32) -> u32 {
 }
 
 // ============================================================================
-// /dev/sep-bio & /dev/sep-bio-rearm UAPI constants (version 5)
+// /dev/sep-bio UAPI constants (version 5)
 // ============================================================================
 
 pub const MAGIC: u32 = 0xB1;
 pub const IFACE_VERSION: u32 = 5;
 
 pub const DEVICE_PATH: &str = "/dev/sep-bio";
-pub const REARM_DEVICE_PATH: &str = "/dev/sep-bio-rearm";
 
 pub const UUID_LEN: usize = 16;
 pub const LABEL_LEN: usize = 128;

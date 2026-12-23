@@ -104,7 +104,8 @@ config:
       '--self-test' \
       'ROUGE_BIOMETRICS_SELFTEST' \
       'MockBiometricsBackend' \
-      'io.rouge.Biometrics'
+      'io.rouge.Biometrics' \
+      'sep-bio-rearm'
     do
       rc=0
       grep -aFq -- "$forbidden" "$bin" || rc=$?
