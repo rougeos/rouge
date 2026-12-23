@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:24Z
+updated: 2026-12-23T07:24Z
 ---
 
 ## Goal
@@ -26,3 +26,7 @@ Integrates cleanly with the built-in camera ISP driver, Rouge's camera portal pe
   - 'For the upstream aurora things we could benefit from: I don't want some of it, I want all of it. Everything that we can benefit from.'
   - 'And still priviledge our own solution. For things like the audio daemon, and auto brightness, we might want to just take inspiration rather than taking their code fully.'
   - 'But in many cases, it makes sense to just use their fixes/patches as is.'
+- 2026-12-23T07:24Z Verified live built-in webcam capture on bare-metal M1 (7.4.0-rouge-apple):
+  - /dev/video0 (apple-isp, FaceTime HD Camera) captured 15x 1280x720 NV12 frames cleanly (rc=0, 20,736,000 bytes, 30 fps) and appears live in user-session PipeWire as 'FaceTime HD Camera (V4L2)'.
+  - /dev/video13 (apple-scaler) exposes V4L2 M2M multiplanar scaling/CSC (NV12/NM12/P010/AR24/XR24, 16x16 to 16384x16384), and libspa-libcamera + libgstlibcamera + libgstv4l2codecs are already present in the image.
+  - Observed gap in dmesg: apple-isp requests 'apple/isp_1820_01XX.dat' (falls back to untuned streaming when absent). Checking macOS APFS provenance to plan fwextract allowlist alongside apple/aop-als-cal.bin (T601).

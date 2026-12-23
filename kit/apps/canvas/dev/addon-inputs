@@ -3,28 +3,64 @@
 it instead of building its own (dev/build-mac with KIT_ADDON_REUSE=1; the focused canvas,
 dev/focus-mac, sets it).
 
-  addon-inputs stamp CHECKOUT DEPINFO OUT   write OUT: every file of CHECKOUT the build read (Cargo's
-                                            dep-info DEPINFO), with its hash, plus Cargo.lock,
-                                            Cargo.toml and rust-toolchain.toml
-  addon-inputs match CHECKOUT STAMP         exit 0 when every file STAMP lists has the same hash in
-                                            CHECKOUT (and none is missing), 1 otherwise
+  addon-inputs stamp CHECKOUT DEPINFO MODULE   write MODULE.inputs beside MODULE: the module's own
+                                               hash, the Cargo features it was asked with, who
+                                               built it (a run, or a checkout here), and every
+                                               file of CHECKOUT the build read (Cargo's dep-info
+                                               DEPINFO) with its hash, with the files that decide a
+                                               build and that no dep-info names (below)
+  addon-inputs match CHECKOUT MODULE           exit 0 when MODULE is the one MODULE.inputs was
+                                               written for, was built with the features asked now, and
+                                               every file listed is the same in CHECKOUT; 1 otherwise
+  addon-inputs first CHECKOUT [--built-here] MODULE...
+                                               print the first MODULE that matches; exit 1 if none
+                                               does. --built-here passes over those main's workflow made
+  addon-inputs key CHECKOUT [--commit C]       print the name of the module's inputs, as files or as
+                                               commit C has them: the same inputs, the same name
 
 The files are listed relative to the checkout's top, so a stamp written by one checkout is read
 against another. Paths outside the checkout (the registry, the renderer's pinned git checkout) are
 pinned by Cargo.lock, which is always listed.
+
+A key names more files than a build reads (every source of the crates below, those of other
+platforms too), so that it can be worked out without a build. It only finds a module; `match` says
+whether the module is the right one. `stamp` refuses a build that read a file no key covers: then
+CRATES or FILES below lacks an entry.
 """
 import hashlib
 import os
+import subprocess
 import sys
 
-ALWAYS = ["kit/Cargo.lock", "kit/Cargo.toml", "kit/rust-toolchain.toml"]
+# What a build reads without naming it in its dep-info: the lock, the profiles, the toolchain, how
+# the build is asked for, and Cargo's settings (listed as absent where there are none, so that one
+# that appears is a difference).
+FILES = ["kit/Cargo.lock", "kit/Cargo.toml", "kit/rust-toolchain.toml", "kit/crates/node-host/build-addon.sh",
+         "kit/.cargo/config.toml", "kit/.cargo/config", ".cargo/config.toml", ".cargo/config",
+         "kit/design/theme.css"]
+# The workspace's crates the module is made of, and what in them is never part of it.
+CRATES = ["autocorrect", "backend-rune", "core", "node-host"]
+NOT_BUILT = ("tests/", "examples/", "benches/", "docs/")
+# In each crate: its features and dependencies, and a build script that may come to exist.
+IN_CRATE = ["Cargo.toml", "build.rs"]
+# Settings that change what Cargo makes of the same files. A build under one is never stamped.
+SETTINGS = ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "CARGO_BUILD_TARGET", "CARGO_PROFILE_RELEASE_")
+ABSENT = "absent"
+
+
+def features():
+    """The Cargo features a build is asked with (build-addon.sh), in one spelling."""
+    return ",".join(sorted(set(os.environ.get("KIT_ADDON_FEATURES", "").replace(",", " ").split()))) or "default"
 
 
 def digest(path):
     h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+    except (FileNotFoundError, NotADirectoryError):
+        return ABSENT
     return h.hexdigest()
 
 
@@ -41,41 +77,128 @@ def depinfo_paths(path):
     return out
 
 
-def stamp(top, depinfo, out):
+def crate_of(rel):
+    parts = rel.split("/")
+    return parts[2] if len(parts) > 3 and parts[:2] == ["kit", "crates"] else None
+
+
+def in_key(rel):
+    if rel in FILES:
+        return True
+    crate = crate_of(rel)
+    inside = rel.split("/", 3)[3] if crate else ""
+    return crate in CRATES and not inside.startswith(NOT_BUILT) and not inside.endswith(".md")
+
+
+def stamp(top, depinfo, module):
+    out = module + ".inputs"
+    set_ = sorted(k for k in os.environ if k.startswith(SETTINGS) and os.environ[k])
+    if set_:
+        sys.exit(f"addon-inputs: no stamp: {', '.join(set_)} is set, which the stamp does not see")
     top = os.path.realpath(top)
-    rels = set(ALWAYS)
+    read = set()
     for p in depinfo_paths(depinfo):
         real = os.path.realpath(p)
         if real.startswith(top + os.sep):
-            rels.add(os.path.relpath(real, top))
-    lines = [f"{digest(os.path.join(top, r))}  {r}" for r in sorted(rels) if os.path.isfile(os.path.join(top, r))]
-    if len(lines) <= len(ALWAYS):
+            read.add(os.path.relpath(real, top))
+    if not read:
         sys.exit(f"addon-inputs: the dep-info lists no file of {top}")
+    unknown = sorted(r for r in read if not in_key(r))
+    if unknown:
+        sys.exit(f"addon-inputs: no stamp: the build read {', '.join(unknown[:5])}, which no key covers (CRATES and FILES in dev/addon-inputs)")
+    rels = read | set(FILES) | {f"kit/crates/{c}/{f}" for c in {crate_of(r) for r in read} - {None} for f in IN_CRATE}
+    by = f"run {os.environ.get('GITHUB_RUN_ID')}" if os.environ.get("GITHUB_ACTIONS") == "true" else "here"
+    lines = [f"module={digest(module)}", f"features={features()}", f"by={by}"]
+    lines += [f"{digest(os.path.join(top, r))}  {r}" for r in sorted(rels)]
     tmp = f"{out}.tmp.{os.getpid()}"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     os.replace(tmp, out)
 
 
-def match(top, stampfile):
+def read_stamp(path):
+    """The stamp's own facts and its files, or None for one that is missing, cut or of an older form."""
     try:
-        with open(stampfile, encoding="utf-8") as f:
-            entries = [l.rstrip("\n").split("  ", 1) for l in f if l.strip()]
-    except OSError:
-        return 1
-    for want, rel in entries:
-        p = os.path.join(top, rel)
-        if not os.path.isfile(p) or digest(p) != want:
-            return 1
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    facts, files = {}, {}
+    for line in lines:
+        want, two, rel = line.partition("  ")
+        if two:
+            files[rel] = want
+        else:
+            name, eq, value = line.partition("=")
+            if not eq:
+                return None
+            facts[name] = value
+    # A stamp from before it listed the crates' own Cargo.toml and the features (T673) cannot say
+    # that they are the same.
+    if not facts.get("module") or not facts.get("features") or not set(FILES) <= set(files) or len(files) <= len(FILES):
+        return None
+    return facts, files
+
+
+def match(top, module, built_here=False, known=None):
+    """`known` keeps the checkout's hashes from one module to the next."""
+    known = {} if known is None else known
+    read = read_stamp(module + ".inputs")
+    if read is None:
+        return False
+    facts, files = read
+    if facts["features"] != features() or (built_here and facts.get("by") != "here"):
+        return False
+    for rel, want in files.items():
+        if rel not in known:
+            known[rel] = digest(os.path.join(top, rel))
+        if known[rel] != want:
+            return False
     # A Rust file added to a crate is read by the build only if a module names it, and naming it
-    # changes a listed file; so the listed files are enough.
-    return 0 if entries else 1
+    # changes a listed file; so the listed files are enough. Last, the module itself: a pair that
+    # was being replaced when it was read or cloned is not one.
+    return digest(module) == facts["module"]
+
+
+def key(top, commit=None):
+    def git(*args, text=True, **kw):
+        return subprocess.run(["git", "-C", top, *args], check=True, capture_output=True, text=text, **kw).stdout
+    paths = FILES + [f"kit/crates/{c}" for c in CRATES]
+    if commit:
+        listed = [line.partition("\t") for line in git("ls-tree", "-r", "-z", commit, "--", *paths).split("\0") if line]
+        blobs = [(rel, meta.split()[2]) for meta, _, rel in listed if in_key(rel)]
+        said = subprocess.run(["git", "-C", top, "cat-file", "--batch"], check=True, capture_output=True,
+                              input="".join(blob + "\n" for _, blob in blobs).encode()).stdout
+        entries, at = [], 0
+        for rel, _ in blobs:
+            end = said.index(b"\n", at)
+            size = int(said[at:end].split()[2])
+            entries.append((rel, hashlib.sha256(said[end + 1:end + 1 + size]).hexdigest()))
+            at = end + 1 + size + 1
+    else:
+        # Tracked or new, but not what git ignores (a build's output).
+        rels = {r for r in git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *paths).split("\0") if r and in_key(r)}
+        entries = [(r, d) for r in rels for d in [digest(os.path.join(top, r))] if d != ABSENT]
+    if not entries:
+        sys.exit("addon-inputs: none of the module's inputs is here")
+    text = f"features={features()}\n" + "".join(f"{d}  {r}\n" for r, d in sorted(entries))
+    return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 5 and sys.argv[1] == "stamp":
-        stamp(sys.argv[2], sys.argv[3], sys.argv[4])
-    elif len(sys.argv) == 4 and sys.argv[1] == "match":
-        sys.exit(match(sys.argv[2], sys.argv[3]))
+    a = sys.argv[1:]
+    if len(a) == 4 and a[0] == "stamp":
+        stamp(*a[1:])
+    elif len(a) == 3 and a[0] == "match":
+        sys.exit(0 if match(*a[1:]) else 1)
+    elif len(a) >= 2 and a[0] == "first":
+        here = "--built-here" in a[2:]
+        known = {}
+        found = next((m for m in a[2:] if m != "--built-here" and match(a[1], m, here, known)), None)
+        if found is None:
+            sys.exit(1)
+        print(found)
+    elif len(a) in (2, 4) and a[0] == "key" and (len(a) == 2 or a[2] == "--commit"):
+        print(key(a[1], a[3] if len(a) == 4 else None))
     else:
         sys.exit(__doc__)

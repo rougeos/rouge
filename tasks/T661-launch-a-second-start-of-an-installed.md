@@ -1,0 +1,54 @@
+---
+id: T661
+title: Launch: a second start of an installed app reaches the one that is open
+status: in-progress
+owner: t656-app-package
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T08:04Z
+---
+
+## Goal
+
+A click on the icon of an installed app that is already open does nothing today: the second start is refused.
+
+Each start of an installed app is a sandbox of its own. The second finds the app's name taken and cannot read the process that holds it. Once it can, our own rule refuses a sandboxed owner, and the running app refuses a sandboxed caller. Read in kit/crates/core/src/launch.rs (check_owner, check_caller) on 2026-12-23, not run.
+
+Two parts:
+- the caller is known from the bus (GetConnectionCredentials gives a process handle), not from /proc, which a process cannot read across user namespaces. The Mac hardware work already does it this way;
+- a rule that lets a sandboxed app take a launch from another copy of the same app. How it knows that it is the same app is the design question.
+
+It blocks the first real installed app (T245, T656). A program of the image with a private temporary folder of its own needs only the first part.
+
+## Done when
+
+- [ ] A short design, read by the coordinator; the second start of an installed app that is open brings it forward, in the image; a launch from another app's sandbox is still refused; both outside readers have read the change before it merges
+
+## Log
+
+- 2026-12-23T07:29Z From the base system's trial of an installed app (T245, T656), 2026-12-23: the app installs, starts and draws; its second start is refused.
+  - Two limits, read in the code by T656's agent and not run:
+  - An ordinary program of the same account, outside any sandbox, can take an app's name on the bus: dropping the check on the owner would mean trusting those.
+  - The open app also refuses a sandboxed caller (check_caller, beside check_owner, in kit/crates/core/src/launch.rs): relaxing the owner's check alone would not make a second start work.
+- 2026-12-23T07:52Z assigned: t656-app-package
+- 2026-12-23T07:52Z Assigned. A design note first, then the coordinator's word, then code; both outside readers read the code before it merges.
+- 2026-12-23T07:52Z started
+- 2026-12-23T07:54Z Started on the design note, no code. Read so far: the launch rules, the bus module, the base system's notes on the proxy, T677's and T511's notes.
+  - known already, seen on the image: a sandboxed app reaches the bus through Flatpak's proxy; what the bus says of the app is the proxy's process, in the app's own control group
+  - not known: what a program INSIDE a sandbox can learn of a caller; a stock Flatpak is set up in a scratch folder of a local Linux machine to measure it
+  - asked of the launch code's owner: what T630 and T590 change in the same functions
+- 2026-12-23T08:00Z The design note is written: kit/docs/proposals/second-start.md on kit/t661-second-start. No code.
+  - measured with a stock Flatpak of the image's version, in a scratch folder of a local Linux machine (removed since); not on the image
+  - inside a sandbox the bus describes every caller alike: another copy, another app, an unsandboxed program
+  - the proxy keeps strangers out by default, but not an app granted the name, nor one whose id is the beginning of ours
+  - all copies of one app share a folder no other app sees; a copy lists its bus name there, and only listed names are taken. Tried with a stand-in: every hostile case was refused
+  - a document given to the second copy opens in the running one too: the portal gives it to the app, not to one start
+  - an image program with a private /tmp can still read a caller's control group, not its root: a smaller change that can land first
+  - three questions are for the base system's coordinator, in the note
+- 2026-12-23T08:02Z The base system's coordinator has read the note whole and agrees with the rule. Its three answers are in the note:
+  - an app is never granted another app's folder, not even by a grant file
+  - the image will refuse to start a Flatpak that gets no scope of its own (a patch still to be made)
+  - our own ids are to have exactly three parts, so that no other id can begin one
+- 2026-12-23T08:04Z The coordinator read the design note (kit/docs/proposals/second-start.md) and accepted it.
+  - The private /tmp change lands first and alone, then the rule for sandboxed copies; both outside readers read each.
+  - Added: a launch is sent to the owner's unique name, never to the app's name, so it cannot reach whoever takes the name in between.

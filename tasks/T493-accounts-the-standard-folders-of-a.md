@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T07:08Z
+updated: 2026-12-23T07:23Z
 ---
 
 ## Goal
@@ -68,3 +68,8 @@ One thing this does not change: Home itself is the folder named user on disk and
   - Found in the sources at the image's versions: xdg-user-dirs 0.20 does have a projects entry (XDG_PROJECTS_DIR), GLib 2.88.3 does not read it. GLib takes a value of $HOME/user as an ordinary folder.
   - Also: Flatpak gives user-dirs.dirs to an app only when the app keeps an xdg- or home permission, which our override removes, so by its source a sandboxed app is not told where Documents is. The accounts tests now record that.
 - 2026-12-23T07:08Z The Mac is overloaded: the cargo test already compiling is left to finish, and after it only targeted tests here. The full suite and the image go to the branch's Actions run.
+- 2026-12-23T07:12Z Pushed to base/person-folders with T657: base run 51273430730 (the image, the accounts tests and the graphics group only; the full run comes after it).
+  - Here, targeted tests only: the new folder's test passes on real LUKS and btrfs in the build machine, and so does its neighbour that closes a held folder.
+  - The full cargo test that was already compiling ended with 82 passed and 37 failed. The two failures looked at come from the machine: it has an account with ID 1000, which the tests' records use. The image's build runs the same suite.
+- 2026-12-23T07:23Z Both outside reviews' changes are in and pushed: Templates and Public are written as disabled ($HOME/), and the stage's chmod fails closed, with a check that the stage is a directory, root's, 0700.
+  - The two tests this touches pass here; the push replaces run 51273430730. Nothing in our session starts autostart entries, so xdg-user-dirs' entry does not run; the preset says so.

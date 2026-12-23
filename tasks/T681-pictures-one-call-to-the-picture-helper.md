@@ -1,0 +1,48 @@
+---
+id: T681
+title: Pictures: one call to the picture helper for every app
+status: queued
+owner: t102-quick-look
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T08:01Z
+---
+
+## Goal
+
+One call for every app that shows a picture it did not make: Quick Look, Files' rows, Preview.
+
+It starts the base's picture helper (T675) with an open file and gives back pixels the framework can draw, or a typed error. No app starts the helper by itself.
+
+Asked by the apps side on 2026-12-23, after both sides read the helper's proposed interface.
+
+## Done when
+
+- [ ] The call takes an open file, a size in display pixels, fit or fill, and a page; it can be canceled; it gives a DecodedImage with the original size, the number of pages and the kind, or one of the helper's error words
+- [ ] What the helper sends is checked before it is believed: one short line, whole sizes no larger than asked, exactly that many bytes
+- [ ] A picture being looked at does not wait behind thumbnails; canceled helpers do not pile up while an arrow key is held (measured)
+- [ ] An app in a sandbox of its own: how it reaches the helper is settled with the OS coordinator, or written as a limit
+- [ ] On main, with its entry in changes.md; the apps coordinator told
+
+## Log
+
+- 2026-12-23T07:38Z Two requirements from Files' thumbnail queue (T524), taken for the call's interface
+  - A canceled call settles only when its helper has gone: the queue holds one of its two slots until then. The picture being looked at does not wait behind thumbnails.
+  - The call never closes the caller's open file: Files compares the file's metadata before and after the decode. Quick Look closes its own file itself.
+- 2026-12-23T07:53Z Asked by the Preview side, to go in the proposal: the caller names the kinds it accepts.
+  - The picture helper has it since e2da60c9a: another kind is unsupported, judged from the first bytes, before a decoder starts.
+  - So a PDF named .jpg never starts the PDF decoder for a thumbnail.
+  - The proposal will have the caller state it each time: a listing names its kinds, a viewer says it takes all.
+  - The number of requests at once stays with the app.
+- 2026-12-23T07:56Z The OS side measured the picture helper on the lab machine (T675), a 24-megapixel JPEG to its last byte.
+  - 84 ms at 975 x 650 pixels, 96 ms at 1950 x 1300, 226 ms for a progressive one, 100 ms from inside a Flatpak.
+  - For the proposal: a request says whether it is background work, and the pixels are read on a native thread.
+  - Reading them through Node's pipe holds the JavaScript thread for 4 to 7 ms.
+  - The 100 ms bar is not shown to be met: it runs from key press to picture on screen, and the panel's own share is not measured.
+- 2026-12-23T07:57Z Ruled by the kit coordinator: T681 starts with Node's own pipe, no native thread in the proposal.
+  - An app's JavaScript runs in a worker, so the 4 to 7 ms of reading delay no frame. This corrects my entry before this one.
+  - The pipe is measured on a list of thumbnails before a native thread is proposed.
+  - Every thumbnail is a background request; the opened picture never is.
+- 2026-12-23T08:01Z Asked by the apps side, to go in the proposal: a request for the facts alone (the picture's own size and page count), with no pixels.
+  - Preview wants it when it opens a document, to size its window before the picture is ready.
+  - Quick Look stays at one call: the facts come with its picture.

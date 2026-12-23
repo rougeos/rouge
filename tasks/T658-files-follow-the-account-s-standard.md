@@ -5,9 +5,10 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:05Z
-blocked: The matching offscreen canvas build is queued behind two other builds since 06:55 UTC. T660 covers connecting real accounts.
+updated: 2026-12-23T07:37Z
+waiting: the owner
 parent: T493
+preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
 ---
 
 ## Goal
@@ -17,6 +18,13 @@ D407 names Documents, Downloads and Projects on disk for new accounts. The deskt
 Coordinate with Kit and OS on reading user-dirs.dirs and identifying the corresponding folders. Show ordinary user-created folders as usual. Existing accounts must remain intact.
 
 Start with the path and display model. Keep the active Quick Look and Files action previews independent of this branch.
+
+## Thread
+
+- 2026-12-23T07:23Z agent, iteration 1: Browse Home shows the proposed favorites for a new account. Try Documents, Downloads and Projects in the sidebar.
+  - In Redirected Downloads, try Downloads (Incoming) in Favorites, then open Downloads in Home. The first goes to Work/Incoming and the second opens the existing folder.
+  - Both accounts use sample data. Existing folders, including Desktop, are left intact.
+  - Your turn: do these favorites work for you, and is the destination clear when Downloads points elsewhere?
 
 ## Done when
 
@@ -38,3 +46,17 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T07:03Z Kit confirmed that Documents and Downloads will identify existing directories by exact Home-relative paths. The account settings distinguish a pending read from no destination. Changes are observed. T660 will send types before integration.
 - 2026-12-23T07:05Z Agreed on the T660 value for Files. Kit will provide exact paths as strings or bytes and resolve links to the real folder inside Home. Files will reuse its current byte-name keys and leave all ordinary names intact.
   - The draw has waited ten minutes for the shared Mac build. The first job is compiling the host module.
+- 2026-12-23T07:12Z Prepared the Files controller against the T660 source at ef5006174. It asks Kit for both folders together and preserves byte names using the same per-name keys as the folder cache. Unknown settings hold only the optional preload hints.
+  - The sample uses injected folder values exclusively. Files passed its focused type check. No real account was opened. Kit’s source and the two T295 build scripts remain temporary in this worktree.
+- 2026-12-23T07:19Z unblocked: T658 acquired the Mac lock at 07:17 UTC after about 21 minutes. The workspace install completed offline. The matching native module is compiling now.
+- 2026-12-23T07:22Z Both sample folders rendered in light and dark. The redirected account shows Downloads (Incoming) in Favorites, while its own Desktop and Downloads are still ordinary folders. No truncation in the two English samples.
+  - The first native build took 281 seconds after the queue. The installed module can now be reused in 0.184 seconds. Sent both samples for review before registration.
+- 2026-12-23T07:22Z blocked: Waiting for the Apps coordinator’s review of Browse Home and Redirected Downloads.
+- 2026-12-23T07:23Z Reviewed the light Home sample and the dark redirected account. Downloads (Incoming) in Favorites is distinct from the ordinary Downloads folder, which stays visible alongside Desktop. Cleared the two samples for review in the task.
+- 2026-12-23T07:23Z unblocked: Apps reviewed both sample layouts and the distinction between the configured and ordinary folders.
+- 2026-12-23T07:23Z preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
+- 2026-12-23T07:35Z Kit reported 36 passing package checks on x86_64, including 17 for folders. The first folder value arrived 0.6 to 2.8 ms after subscribing. I checked that only the package README differs between the tested source and the proposed package at 7d5ea539c.
+  - After Kit lands T660, share the controller with the dialogs. Handle two labels resolving to one folder, unknown versus missing, path changes and names represented as bytes. The installed app and aarch64 still need checks.
+- 2026-12-23T07:37Z Shared useStandardFolders with T659. Dialogs plan to reuse this controller once integrated. The current binding matches Kit’s 7d5ea539c source. The two owner samples remain injected and unchanged.
+  - Plan after approval. Check one sidebar destination when Documents and Downloads point to the same folder. Unknown should delay only optional preloads. A settled missing folder should give no shortcut or guessed destination.
+  - Change a redirect while inside the old destination and check that the shortcut updates while the current location and Back history retain their exact keys. Cover nested byte names, literal names resembling escaped bytes and matching translations using the real location keys throughout.

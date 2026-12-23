@@ -5,9 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:31Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T07:53Z
 ---
 
 ## Goal
@@ -27,6 +25,10 @@ A window of our apps is first shown with its content, never blank: that is being
 3. After 1 second, show the window as it is, empty, as today: the one case where a blank window is allowed
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T06:45Z option 1: Nothing is shown until there is content, however long. A start that hangs is then invisible until the dock and the bar show an app that is starting or not responding, which is not built yet (my lean: it is your rule, kept whole); You're right that we need a mechanism to show an app that hangs in the dock.
 
 ## Done when
 
@@ -144,3 +146,26 @@ Lean: 1
   - Ready for the hosted run on the coordinator's word; proposed after the T584 train lands, since the two conflict in changes.md and macpointer.swift.
 - 2026-12-23T06:31Z The coordinator started the macOS half alone on d501dfa1f (run 51266518582): its first build.
   - The full run comes once the T584 train is on main and main is merged here.
+- 2026-12-23T06:45Z answered: option 1 (Nothing is shown until there is content, however long. A start that hangs is then invisible until the dock and the bar show an app that is starting or not responding, which is not built yet (my lean: it is your rule, kept whole)); You're right that we need a mechanism to show an app that hangs in the dock.
+- 2026-12-23T06:46Z The owner's answer read (option 1): it is what is built, so no behaviour changes.
+  - The switch between keep holding and show is taken out of first_content.rs, and the answer is written in the proposal; committed locally, pushed once the macOS run has ended.
+  - Not in this task: a way to show an app that hangs or is still starting in the dock and the bar, which the owner agrees is needed.
+- 2026-12-23T06:56Z The macOS half passed its first build (run 51266518582, macos job 13m36s). The same run's Linux jobs failed: conformance and the four behaviour shards, all on motion (scroll bars, press fills, the caret, the switch).
+  - By reading, the renderer's patch is the cause: a held frame runs as a covered window's, which marks the window not live, and on the CPU painter nothing marks it live again after the release. So a window draws but its motion stays off.
+  - My build-machine jobs ran only first-content and lifetime, so they could not see it.
+  - Fix written (six lines, at the release), not built yet. A job comparing the same parts with the hold on and off is running first (20261223-065447-3db4).
+- 2026-12-23T06:57Z Main merged locally (afacedfb4, with the T584 train), the pin kept at f5cda955; app-structure, changes.md and the checklist line written.
+  - Not pushed: waiting for the macOS run to end, and for the motion fix to be tried on the build machine (its comparison job is queued behind others).
+- 2026-12-23T06:58Z Run 51266518582 has ended and is read.
+  - macOS judged and passing: os.mac.first-content.first-shown-holds-content, on screen 16 ms after its first frame, with the first render held back 1.5 s.
+  - Under our compositor (arm64): lifetime.ours, os.surface and os.window pass; first-content 36 of 36.
+  - Failing: only motion and what depends on it (scroll bars and drags on them, press fills, caret, switch), in conformance and the four shards.
+  - The merge of main and the docs pushed [skip ci] at 4f4bfb499. The pin there still has the motion fault.
+- 2026-12-23T07:12Z Confirmed on one build (job 20261223-065447-3db4 on d501dfa1f): the parts fade and table-columns fail 9 checks with the hold, none with it off (KIT_TEST_SHOW_BEFORE_CONTENT).
+  - The fix is being tried over caret, switch, fade, table-columns, main, tables, lists and first-content (job 20261223-071202-5081).
+- 2026-12-23T07:50Z The motion fix holds: 493 PASS, 0 FAIL over caret, switch, fade, table-columns, main, tables, lists and first-content (job 20261223-071202-5081).
+  - The follow-up patch is with the coordinator for the fork; the tracked patch file holds the whole.
+  - Left for the hosted run: prototypes, conformance, and the follow-up's first macOS build.
+- 2026-12-23T07:52Z The fork's follow-up is pushed by the coordinator (0a1cf38f, tag first-present-hold-2); its tree equals the one tested. Pinned, main merged (b2051e51b), pushed [skip ci] at 887f88a8f: the head for the full run.
+- 2026-12-23T07:53Z The motion fault is fixed: a window drawn on the processor kept its animations stopped after its hold ended. 493 checks pass and none fails on Linux arm64 with the fix.
+  - The full hosted run is going at 887f88a8f, both processors and macOS.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:29Z
+updated: 2026-12-23T08:05Z
 ---
 
 ## Goal
@@ -488,3 +488,10 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The coordinator took the answer on main's UNJUDGED os.mac.window line: the check's fault, gone when kit/t535-built-in lands with 8de40def6.
   - The section 16 docs commit (946232ebc) stays on that branch.
   - Waiting on the coordinator's word that the train has landed.
+- 2026-12-23T06:53Z The train is on main at 074ec8af (T535's built-in path as 436e26dc), read by the coordinator on both architectures and macOS (run 51262188453).
+  - One macOS group was unjudged there: the window did not come back after a press revealed the desktop, so the lines after it had no verdict.
+  - To fix on kit/t624-system-menus: the reveal gets its own app instance or goes last.
+- 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.
+- 2026-12-23T08:05Z Found by T642's agent, by reading: an overlay opened from inside a popup, replacing another in one commit against the same anchor and side, never learns where its anchor is. The second submenu would not open.
+  - Where: kit/crates/backend-rune/src/overlay.rs, attach(): its watch has no name of its own, so it takes the old one's place. A name from the overlay's own node would do.
+  - To be fixed, with a check that fails first, before this task's switch is turned on.
