@@ -38,6 +38,8 @@ pub const MAX_KINDS: usize = 1024;
 pub const MAX_NAME_CHARS: usize = 64;
 /// The most arguments a command line may make.
 pub const MAX_ARGS: usize = 256;
+/// The most bytes one argument may come to, its codes filled in (what the system takes).
+pub const MAX_ARG_BYTES: usize = 128 * 1024;
 
 /// The group of a desktop entry that describes the app, and of a list that holds the defaults.
 const ENTRY: &str = "Desktop Entry";
@@ -258,10 +260,12 @@ pub fn parse_entry(id: &str, file: &Path, is_image: bool, bytes: &[u8], locale: 
 pub enum BadCommand {
     /// The entry has none, or an empty one.
     None,
-    /// A quote left open, a backslash at the end, or more than [`MAX_ARGS`] arguments.
+    /// A quote left open, a backslash at the end, more than [`MAX_ARGS`] arguments, or one of
+    /// more than [`MAX_ARG_BYTES`].
     Malformed,
     /// A field code that is not one, or one inside quotes: `sh -c "view %f"` would have the shell
-    /// read the file's name as a command.
+    /// read the file's name as a command. Or one in the program's own word, where the file itself
+    /// could be what is run.
     BadCode,
     /// No place for a file (`%f`, `%F`, `%u`, `%U`), or more than one.
     NoPlace,
@@ -278,6 +282,9 @@ impl Entry {
         for word in words(line)? {
             // `%i` alone is two arguments, or none.
             if let [(b'%', false), (b'i', false)] = word[..] {
+                if out.is_empty() {
+                    return Err(BadCommand::BadCode);
+                }
                 if let Some(icon) = &self.icon {
                     out.extend([b"--icon".to_vec(), icon.clone().into_bytes()]);
                 }
@@ -287,6 +294,9 @@ impl Entry {
             let mut had_code = false;
             let mut letters = word.iter();
             while let Some(&(b, is_quoted)) = letters.next() {
+                if arg.len() > MAX_ARG_BYTES {
+                    return Err(BadCommand::Malformed);
+                }
                 if b != b'%' {
                     arg.push(b);
                     continue;
@@ -315,6 +325,9 @@ impl Entry {
                     b'd' | b'D' | b'n' | b'N' | b'v' | b'm' => {}
                     _ => return Err(BadCommand::BadCode),
                 }
+            }
+            if had_code && out.is_empty() {
+                return Err(BadCommand::BadCode);
             }
             // A word that was only a code with nothing to say is no argument.
             if !(had_code && arg.is_empty()) {
@@ -626,13 +639,17 @@ mod tests {
             (r"view \%f", BadCommand::BadCode),
             ("view %x %f", BadCommand::BadCode),
             ("view %f %", BadCommand::BadCode),
+            ("%f", BadCommand::BadCode),
+            ("%u --view", BadCommand::BadCode),
+            ("/opt%f %f", BadCommand::BadCode),
+            ("%d %f", BadCommand::BadCode),
             ("view", BadCommand::NoPlace),
             ("view %f %u", BadCommand::NoPlace),
             ("view \"%", BadCommand::Malformed),
             ("view 'a %f", BadCommand::Malformed),
             (r"view %f \\", BadCommand::Malformed),
             ("'' %f", BadCommand::Malformed),
-            ("%i", BadCommand::NoPlace),
+            ("%i %f", BadCommand::BadCode),
         ] {
             assert_eq!(command(exec), Err(why), "{exec}");
         }

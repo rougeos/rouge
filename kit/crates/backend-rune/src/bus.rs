@@ -1099,7 +1099,7 @@ impl Deliver for Apps {
     /// never to the name: what is asked is what was checked.
     fn on_bus(&self, id: &str, is_image: bool, uri: &str, handing: &Handing) -> Handed {
         let not_started = |why: &str| {
-            eprintln!("kit: {id} was not opened with a file: {why}");
+            eprintln!("kit: {} was not opened with a file: {why}", launch::printable(id));
             Handed::NotStarted
         };
         let Some(path) = object_path(id) else { return not_started("its id is not a bus name") };
@@ -1146,7 +1146,7 @@ impl Deliver for Apps {
     /// on when this app ends ([`crate::start`]).
     fn start(&self, id: &str, command: &Command, handing: &Handing) -> Handed {
         let Some(program) = Program::new(command) else {
-            eprintln!("kit: {id} was not started: its command line holds a zero byte");
+            eprintln!("kit: {} was not started: its command line holds a zero byte", launch::printable(id));
             return Handed::NotStarted;
         };
         let started = start::start(&program, |pid| {
@@ -1160,7 +1160,7 @@ impl Deliver for Apps {
             Err(NotStarted::Process(e)) => format!("no process for it: {e}"),
             Err(NotStarted::Program(e)) => format!("{}: {e}", launch::printable(&command.program.to_string_lossy())),
         };
-        eprintln!("kit: {id} was not started: {why}");
+        eprintln!("kit: {} was not started: {why}", launch::printable(id));
         Handed::NotStarted
     }
 }
