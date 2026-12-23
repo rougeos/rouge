@@ -5,8 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:09Z
-blocked: waiting for T641 to be on main
+updated: 2026-12-23T08:31Z
 ---
 
 ## Goal
@@ -55,3 +54,5 @@ One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so
   - Swapping the entry for a link, a folder or a pipe just before the pin opened nothing for reading and did not hang.
   - Not tried there: a real device, x86_64. The trial's code is not taken over.
 - 2026-12-23T08:09Z blocked: waiting for T641 to be on main
+- 2026-12-23T08:30Z started: T641 is on main (9503a59c), so the code starts, on the branch kit/t690-open-regular-file.
+- 2026-12-23T08:31Z unblocked

@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:08Z
+updated: 2026-12-23T08:24Z
 ---
 
 ## Goal
@@ -61,3 +61,10 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - read on the image by the base system: the user map is the one line the rule asks for
   - the temporary-folder task does not wait for this; it lets the image make /tmp itself private afterwards
   - the prompt for the two outside readers is written; the remote job waits for a slot
+- 2026-12-23T08:24Z The private /tmp change is compiled and tested on Linux (aarch64), at 0b1bf66f2.
+  - Unit tests: 31 pass. The launch checks (private /tmp, handing over, serving): 26 or so pass, none fails.
+  - Broken on purpose, twice: without the proxy's name rule the proxy is taken, and without the new branch the caller is not told by its name. The named checks fail each time.
+  - Not judged there: a real user namespace, which that machine does not let a process make. A stand-in gives the rule the same map. The real case is the image's to show.
+  - Next: both outside readers, started by the coordinator.
+- 2026-12-23T08:24Z Correction to the entry above: 25 launch checks pass, 0 fail, 4 not judged.
+- 2026-12-23T08:24Z Main merged into the branch (one conflict, in the changes file); the head is 2ad602ae1. Sent to the coordinator with the readers' prompt.
