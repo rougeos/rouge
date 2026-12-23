@@ -2903,6 +2903,40 @@ def g8_gio_mime(out, kind):
     return m.group(1), registered
 
 
+# G10 (task T591, kit T584): a sandboxed app's launch to an app of ours is
+# refused. Run by bash inside the tests' own Flatpak app (flatpak-repo.sh's
+# com.rougeos.test.Wayland, whose runtime holds bash and gdbus), its script
+# on standard input: the session bus policy its /.flatpak-info holds, one
+# `policy: ` line each, then gdbus's call of Activate on com.rougeos.Files
+# with an empty platform-data dictionary (typed, so that gdbus needs no
+# introspection to build it), its output, and `gdbus=<status>`.
+G10_SANDBOX = r"""p=
+while IFS= read -r l; do
+  case "$l" in "[Session Bus Policy]") p=1; continue ;; "["*) p= ;; esac
+  [ -n "$p" ] && [ -n "$l" ] && echo "policy: $l"
+done < /.flatpak-info
+gdbus call --session --timeout 20 --dest com.rougeos.Files --object-path /com/rougeos/Files \
+  --method org.freedesktop.Application.Activate '@a{sv} {}' 2>&1
+echo "gdbus=$?"
+"""
+
+
+def g10_answer(out):
+    """What gdbus said of the sandboxed call (G10): (its status, the D-Bus
+    error's name, its message, the policy lines). gdbus prints a call's
+    error as `Error: GDBus.Error:NAME: MESSAGE`; any other shape, or more
+    than one such line, gives no name."""
+    status = re.findall(r"^gdbus=(\d+)$", out, re.M)
+    errors = re.findall(r"^Error: GDBus\.Error:([A-Za-z_][A-Za-z0-9_.]*): (.*)$", out, re.M)
+    policy = re.findall(r"^policy: (.*)$", out, re.M)
+    name, message = errors[0] if len(errors) == 1 else (None, None)
+    return (int(status[0]) if len(status) == 1 else None), name, message, policy
+
+
+G10_SANDBOXED = ("com.rougeos.Launch.Sandboxed",
+                 "a sandboxed app cannot launch another app this way; it opens files through the portal")
+
+
 # G9 (task T571): the framework's helper for system values, kit-system
 # (kit/system.bst; kit/system/README.md). `system.py static`, as root: where
 # the launcher's KIT_ADDON puts the native module (read from /usr/bin/kit-react
@@ -3360,6 +3394,30 @@ def t_play():
              "status 0 within 3 s of its input being closed. Recorded: the lines, their times, the helpers' standard error, "
              "the binary's size, and the state of upower.service and the user's pipewire and wireplumber units")
     checks9, ev9 = {}, []
+    # G10, recorded from the same machine, in G8's second session (task T591,
+    # kit T584): a sandboxed app's launch to Files is refused, running or not.
+    title10 = "A sandboxed app's launch to an app of ours is refused, whether the app runs or the bus starts it"
+    crit10 = ("In the second session, before it, as root: the tests' Flatpak repository (flatpak-repo.sh, with its Wayland "
+              "app) is made and com.rougeos.test.Wayland installed for the user, and for this run only a grant file "
+              "/var/lib/rouge/flatpak/grants/com.rougeos.test.Wayland (root's, 644: 'rouge-flatpak-grant 1', 'talk "
+              "com.rougeos.Files') lets the image's permission ceiling pass the talk that `flatpak run "
+              "--talk-name=com.rougeos.Files` asks; the file is removed at the end. Files running (started at sign-in, its "
+              "main process owning com.rougeos.Files, no window of it in a checked reading of the control socket): inside "
+              "the sandbox (flatpak run --command=bash, through a service of the user's manager), its /.flatpak-info's "
+              "session bus policy names com.rougeos.Files=talk, and `gdbus call` of "
+              "org.freedesktop.Application.Activate on com.rougeos.Files at /com/rougeos/Files with an empty a{sv} exits "
+              "1 with exactly one error line, 'Error: GDBus.Error:com.rougeos.Launch.Sandboxed: a sandboxed app cannot "
+              "launch another app this way; it opens files through the portal'; then, read every 2 s for 10 s, each a "
+              "checked reading, no window of com.rougeos.Files, and the same main process owning the name, the only one "
+              "running Files, its restart count unchanged. Files not running (its unit stopped as the user, then within "
+              "15 s no owner of the name and no process): the same call, the same exit and error line; within 10 s the "
+              "unit is active and a new main process owns the name (the bus started it for that call); read every 2 s "
+              "for 10 s, no window of com.rougeos.Files. Then, 75 s after that refusal, the session's own Activate "
+              "(busctl as the user, as G8) exits 0 with an empty reply, and within 30 s one window of com.rougeos.Files "
+              "is listed and the unit's main process owns the name. Recorded, not judged: the unit's state at 15 s "
+              "and 75 s after the refusal (the framework ends a bus start whose calls were all refused after 60 s "
+              "with none taken), Files' journal lines of the refusals, and every reading")
+    checks10, ev10 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3476,6 +3534,7 @@ def t_play():
             record("G7", title, crit, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G8", title8, crit8, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -4443,6 +4502,69 @@ def t_play():
                 break
             time.sleep(3)
         pid_2 = f_2.get("MainPID", "")
+
+        # G10 (T591): a sandboxed app's Activate, with Files running and no
+        # window of it. The tests' Flatpak app, installed for the user now;
+        # the talk to com.rougeos.Files granted for this run only, by a grant
+        # file in the machine's /var (not in the image) and the run's own
+        # --talk-name, removed after G10.
+        t10 = time.time()
+        U10 = f"{mgr} systemd-run --user --wait --pipe --quiet --collect --"
+        grant10 = "/var/lib/rouge/flatpak/grants/com.rougeos.test.Wayland"
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "flatpak-repo.sh"), "/run/g7/flatpak-repo.sh")
+        rc_r, o_r = rcrun("bash /run/g7/flatpak-repo.sh /run/g7/repo-dir wayland", timeout=600, lines=5)
+        rc_i, o_i = rcrun(f"{U10} sh -c 'flatpak remote-add --user --if-not-exists "
+                          f"--gpg-import=/run/g7/repo-dir/key.gpg rouge-test file:///run/g7/repo-dir/repo && "
+                          f"flatpak install --user -y --noninteractive rouge-test com.rougeos.test.Wayland'",
+                          timeout=900, lines=5)
+        rc_g, o_g = rcrun(f"printf 'rouge-flatpak-grant 1\\n# G10 (T591): this run only\\ntalk com.rougeos.Files\\n' > {grant10} "
+                          f"&& chown 0:0 {grant10} && chmod 644 {grant10} && stat -c '%U:%G %a' {grant10}", timeout=60)
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
+            t.write(G10_SANDBOX)
+        push_file(v, t.name, "/run/g7/g10-sandbox.sh")
+        os.unlink(t.name)
+        v.run("chmod 644 /run/g7/g10-sandbox.sh")
+        checks10["the test app installed and the talk granted for this run"] = rc_r == 0 and rc_i == 0 and rc_g == 0
+        ev10.append(f"--- the test repository (rc {rc_r})\n{o_r}\n--- install (rc {rc_i})\n{o_i}\n--- the grant file (rc {rc_g})"
+                    f"\n{o_g}\n--- set up in {round(time.time() - t10)} s")
+        sandboxed = (f"{U10} flatpak run --talk-name=com.rougeos.Files --command=bash com.rougeos.test.Wayland -s "
+                     f"< /run/g7/g10-sandbox.sh")
+
+        def g10_call(label):
+            """The sandboxed Activate: gdbus's answer, judged by its status,
+            its one error line and the policy the sandbox holds."""
+            rc, o = rcrun(sandboxed, timeout=180, lines=30)
+            status, name, message, policy = g10_answer(o)
+            ok = (rc == 0 and status == 1 and (name, message) == G10_SANDBOXED
+                  and "com.rougeos.Files=talk" in policy)
+            ev10.append(f"--- {label}: the sandboxed Activate (rc {rc}): gdbus status {status}, error {name!r}: "
+                        f"{message!r}; policy {policy}\n{o}")
+            return ok, time.time()
+
+        def g10_no_window(label, pid=None):
+            """Every 2 s for 10 s, a checked reading with no window of Files;
+            with `pid`, the same process throughout."""
+            seen, last, end = [], {}, time.time() + 10
+            while time.time() < end:
+                last = files_state()
+                seen.append(last.get("windows_ok") is True and last["windows"] == []
+                            and (pid is None or (last.get("MainPID") == pid and last.get("owner_pid") == pid
+                                                 and last.get("procs", "").split() == [pid])))
+                time.sleep(2)
+            ev10.append(f"--- {label}: every 2 s for 10 s, no window of Files{' and the same process' if pid else ''}: "
+                        f"{seen}; last: {last}")
+            return len(seen) >= 3 and all(seen), last
+
+        f10a = files_state()
+        before10 = (bool(pid_2) and f10a.get("windows_ok") is True and f10a["windows"] == []
+                    and f10a.get("MainPID") == pid_2 and f10a.get("owner_pid") == pid_2)
+        ev10.append(f"--- Files running, before the call: {f10a}")
+        ok_a, _ = g10_call("Files running")
+        quiet_a, f10b = g10_no_window("Files running", pid_2)
+        checks10["Files running: the sandboxed Activate refused as Sandboxed, no window, the same process"] = (
+            before10 and ok_a and quiet_a and f10b.get("NRestarts") == f10a.get("NRestarts")
+            and str(f10a.get("NRestarts", "")).isdigit())
+
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
         with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as t:
@@ -4494,6 +4616,60 @@ def t_play():
                    f"--- before the open: {f_2b}; saved windows {rows_before}\n--- gio open /home/{u}/user/{child} "
                    f"(rc {rc_o2})\n{o_o2}\n--- then: {f_o2}; saved windows {rows_after}; new {new_rows}; "
                    f"the window's title (recorded) {titles}")
+
+        # G10 (T591), Files not running: its unit stopped, the name with no
+        # owner; the sandboxed call makes the bus start the unit, and is
+        # refused by that start before any of the app's code runs.
+        rc_s, o_s = rcrun(f"{mgr} systemctl --user stop {files_unit}", timeout=60, lines=3)
+        end, f10c = time.time() + 15, {}
+        while time.time() < end:
+            f10c = files_state()
+            if not f10c.get("owner_pid") and not f10c.get("procs", "").strip() and f10c.get("ActiveState") == "inactive":
+                break
+            time.sleep(1)
+        stopped10 = (rc_s == 0 and not f10c.get("owner_pid") and not f10c.get("procs", "").strip()
+                     and f10c.get("ActiveState") == "inactive" and f10c.get("windows_ok") is True and f10c["windows"] == [])
+        ev10.append(f"--- Files stopped (rc {rc_s})\n{o_s}\n--- then: {f10c}")
+        ok_c, t_refused = g10_call("Files not running")
+        end, f10d = time.time() + 10, {}
+        while time.time() < end:
+            f10d = files_state()
+            if f10d.get("ActiveState") == "active" and f10d.get("owner_pid") and f10d.get("owner_pid") == f10d.get("MainPID"):
+                break
+            time.sleep(1)
+        pid_10 = f10d.get("MainPID", "")
+        started10 = (f10d.get("ActiveState") == "active" and bool(pid_10) and pid_10 not in ("0", pid_2)
+                     and f10d.get("owner_pid") == pid_10)
+        ev10.append(f"--- after the call, the unit: {f10d}")
+        quiet_c, _ = g10_no_window("Files not running")
+        checks10["Files not running: the bus starts its unit for the sandboxed Activate, refused as Sandboxed, no window"] = (
+            stopped10 and ok_c and started10 and quiet_c)
+        # What the start does then, recorded: 15 s and 75 s after the refusal.
+        for at in (15, 75):
+            time.sleep(max(0, t_refused + at - time.time()))
+            ev10.append(f"--- {at} s after the refusal (recorded): {files_state()}")
+        _, fj10 = v.run(f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT={files_unit} --no-pager -o cat | "
+                        f"grep -a -E 'kit: a launch|refused|Sandboxed' | cut -c1-260 | tail -8", timeout=60)
+        ev10.append(f"--- Files' journal on the refusals (recorded)\n{fj10}")
+
+        # Then the session's own Activate, as G8 sends it: taken.
+        rc_e, o_e = rcrun(f"{mgr} busctl --user --timeout=10 call com.rougeos.Files /com/rougeos/Files "
+                          f"org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=60, lines=3)
+        reply_e = o_e.partition(f"rc={rc_e}\n")[2].strip() if f"rc={rc_e}\n" in o_e else None
+        end, f10e = time.time() + 30, {}
+        while time.time() < end:
+            f10e = files_state()
+            if f10e["windows_ok"] and f10e["windows"]:
+                break
+            time.sleep(2)
+        checks10["the session's own Activate is taken: an empty reply, one window"] = (
+            rc_e == 0 and reply_e == "" and f10e["windows_ok"] and len(f10e["windows"]) == 1
+            and f10e.get("ActiveState") == "active" and bool(f10e.get("MainPID"))
+            and f10e.get("owner_pid") == f10e.get("MainPID"))
+        ev10.append(f"--- the session's Activate (rc {rc_e}), reply {reply_e!r}\n{o_e}\n--- then: {f10e}")
+        rc_x, o_x = rcrun(f"rm -f {grant10}; test ! -e {grant10}", timeout=60)
+        checks10["the grant file removed"] = rc_x == 0
+        ev10.append(f"--- G10 took {round(time.time() - t10)} s")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
         checks["stop and sign-out"] = rc == 0 and rc2 == 0
@@ -4508,10 +4684,13 @@ def t_play():
         ev8.append("--- the harness failed: the traceback is in G7's evidence")
         checks9["harness"] = False
         ev9.append("--- the harness failed: the traceback is in G7's evidence")
+        checks10["harness"] = False
+        ev10.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
+    record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -5828,7 +6007,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519) and G9 (kit-system, T571)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) and G10 (a sandboxed caller, T591)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
