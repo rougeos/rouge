@@ -1,0 +1,8 @@
+# What this branch tries: see mac-trial beside this file. T629: the prototype of several desktops,
+# moved by strokes posted as a trackpad sends them. The renderer is the pin's own.
+patches=()
+keep=()
+parts() {
+  bundle desktopsTrial.tsx desktopsTrial.mjs
+  part desktops.mac 240 python3 kit/packages/components/test/desktops_mac.py
+}

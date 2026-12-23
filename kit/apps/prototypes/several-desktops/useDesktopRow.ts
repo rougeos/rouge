@@ -103,13 +103,16 @@ export function useDesktopRow(count: number, distance: number): DesktopRow {
     goal.current = to;
     setChosen(to);
     // A step for each frame that is shown, at the place of its own time: as even at 60 as at 120 Hz.
+    const frames: number[] = [];
     while (motion.current === m) {
       const [p, v] = during(m, performance.now());
       const isThere = Math.abs(p - to) < THERE && Math.abs(v) < THERE * 100;
       const shown = notifyOnNextCommit();
       draw(isThere ? to : p);
+      frames.push(Math.round(performance.now() - m.startedAt));
       if (isThere) {
         motion.current = undefined;
+        console.error(JSON.stringify({ event: "settled", to, frames }));
         return;
       }
       await Promise.race([shown, new Promise(r => setTimeout(r, 50))]);
