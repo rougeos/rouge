@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:48Z
+updated: 2026-12-23T04:53Z
 ---
 
 ## Goal
@@ -46,3 +46,7 @@ To design first, short: what 'has content' means for the framework (the first co
 - 2026-12-23T04:48Z The fixture and the check: app/firstContent.tsx, first_content.py, part first-content in shard 1 (sway only), 5a262b28f [skip ci].
   - Each drawn frame's content read from the scroll recorder's keys; four checks on both painters, kept and plain: holds, bound, unasked, stays.
   - Remote job 20261223-044826-1db3: the check on main's behaviour, expected to FAIL holds and bound.
+- 2026-12-23T04:53Z The check on main's behaviour (remote 20261223-044826-1db3, 15 s): FAIL holds (cpu) and bound (both painters), as it should.
+  - Found: the CPU painter draws a frame of nothing before the first commit; the GPU painter's first frame comes about 70 ms after the first render, which hid a 50 ms read on main.
+  - So the holds check reads at 100 ms; the unasked check judges frames, not a time.
+  - Gate b's measurement started: remote 20261223-045333-2944 (main as today, kept visible, and a start with no window that opens at its content; 12 interleaved rounds a painter).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:51Z
+updated: 2026-12-23T04:53Z
 ---
 
 ## Goal
@@ -441,3 +441,6 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Finding: the native module takes the backend with default-features = false, so the default goes in node-host's features too.
   - The image's element names its own features, so the image is untouched: that is the OS coordinator's call.
   - Measuring the module's size now: remote run 20261223-045126-44ec.
+- 2026-12-23T04:53Z The coordinator started the hosted run on kit/t535-built-in at 8de40def6 (#3635) and accepted the plan change. The feature goes in node-host's default too; the image stays out.
+  - Module size (remote run 20261223-045126-44ec, Linux arm64): 38,406,400 bytes before, 38,996,352 after (+589,952, +1.5%).
+  - Two commits held locally until the coordinator has read the run: 946232ebc (the design's section 16) and c056e5598 (the built-in default, with overlays.md's line on the image).

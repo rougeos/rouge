@@ -5,9 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:53Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T04:58Z
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
 ---
 
@@ -60,6 +58,10 @@ Nothing changes in any component until you choose. You can answer with five lett
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T04:57Z option 3: Not yet: I will say more in the thread
+
 ## Thread
 
 - 2026-12-22T08:34Z agent, iteration 1: The audit: 24 spacing values in 445 places of the library and the apps; 94% already sit on a ten-step scale, but places of one kind disagree (an icon to its label is 3 to 12 pt, a row's text 14 to 18 pt from its edge, a panel's padding 6 to 24).
@@ -67,6 +69,7 @@ Lean: 1
   - The switch at the top shows five screens (a window, a settings page, a dialog form, a menu, a list) in Today, A, B (no 10, no 20) and C (4, 8, 16, 24, 32). Only the spacing changes between them.
   - My pick is A: dialogs get macOS's 20 pt edge, toolbar items go 8 apart like the toolbar's own inset, and menus stay as you settled them.
   - Your turn: pick A, B or C, or tell me what to change in a screen.
+- 2026-12-23T04:57Z owner: I tend to think that less is often beneficial when it comes to this, at least early on. Could you try expanding C with 12?
 
 ## Done when
 
@@ -101,3 +104,6 @@ Lean: 1
   - p-panel, gap-panel, px-inset-regular and ms-panel resolve to the same style objects in both resolvers (ms gives ml, the core's left, as everywhere); an unknown name is refused in both.
   - So named places need no new feature in the style system, on either side.
 - 2026-12-22T08:53Z Branch run 51011990595 on 26ce49ae passed: build, compositor, conformance, unit-pictures and behaviour 1 to 3 (arm64). x86_64 and macOS were not run (nothing architecture-specific changed). Stage 1 done; stage 2 waits for the owner's choice.
+- 2026-12-23T04:57Z answered: option 3 (Not yet: I will say more in the thread)
+- 2026-12-23T04:58Z The owner answered, 2026-12-23T04:57Z: option 3, "Not yet: I will say more in the thread", and in the thread: "I tend to think that less is often beneficial when it comes to this, at least early on. Could you try expanding C with 12?"
+  - The coordinator woke the spacing agent: a scale D (4, 8, 12, 16, 24, 32) joins the switch beside Today, A, B and C, with what it cannot express shown per screen, on the latest main.

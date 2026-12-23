@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:52Z
+updated: 2026-12-23T04:56Z
 ---
 
 ## Goal
@@ -107,3 +107,9 @@ Lean: 1
   - The move and resize grabs call them; the scene is every other mapped window's frame (a maximized or fullscreen one only covers) and the output with its usable area.
   - The control socket has alignment and set_alignment (hold, pass_speed, gap; default true for the defaults).
   - The headless check's new step window_align is written; its first run on the build machine is started.
+- 2026-12-23T04:54Z Waiting on the build machine: my run is second in line for a slot (other agents' runs hold both).
+  - The run: clippy, the unit tests, and the new window_align step pinned at 2 and at 4 CPUs.
+  - Meanwhile the README (the rule, its limits, the settings) and the proposal (the owner's answers, the settled cases as coordinator-reviewed) are written.
+- 2026-12-23T04:56Z The gap's default is 1 point between two windows that meet, 0 at the screen's and the usable area's edges, as macOS was measured (the coordinator's reading of the owner's answer).
+  - Unit test, check lines, README and the proposal follow; head d0ed3a355.
+  - Its run on the build machine is queued.
