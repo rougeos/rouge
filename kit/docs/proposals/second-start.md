@@ -1,0 +1,272 @@
+# A second start of an installed app that is open
+
+Status: a design for T661. Nothing is built.
+
+An installed app is a Flatpak. Each start of it is a sandbox of its own. Today, clicking the icon
+of one that is open does nothing: the second start finds the app's name taken, cannot tell who
+holds it, and ends with status 1 (seen in the test image on 2026-12-23).
+
+**Wanted:** the click brings the open app forward, and a file opened with it reaches the running
+copy. A launch from another app's sandbox stays refused.
+
+## The answer, in short
+
+1. **The bus cannot say who a caller is, from inside a sandbox.** The same app, another app and an
+   ordinary program all look alike there. So no rule can be built on its credentials.
+2. **Flatpak gives all copies of one app a folder that no other app sees.** Each copy writes an
+   empty file there, named by its own name on the bus, before it does anything else.
+3. **The running copy takes a launch only from a name listed in that folder. The second copy hands
+   its launch only to a name listed there.** There is no secret to steal, and no permission is given
+   for an app's name (D183).
+4. The rest stays as it is: the same calls, the same bounds, the same exit statuses.
+5. A program of the image with a private `/tmp` needs a different and smaller change, which can land
+   first and alone.
+
+## What was measured
+
+Stock Flatpak 1.18.6 with `dbus-daemon` 1.16.4, on a Linux arm64 machine, 2026-12-23. These are the
+image's Flatpak version and kind of session bus, without the image's patches. Seven small test apps
+and a stand-in for the rule; none of our own code ran. **Read** marks what comes from a text.
+
+### What each side can learn of the other
+
+`GetConnectionCredentials` answers through the proxy, `ProcessFD` included. What it describes is
+the other side's **proxy**, as the base system saw on the image (`os/docs/service.md`).
+
+| Asked from | User | Process descriptor | Control group, root, program |
+| --- | --- | --- | --- |
+| Inside a sandbox, about anyone | yes | its number reads 0; asking the kernel about it gives `EREMOTE` | none: that process is not in the sandbox's `/proc` |
+| Outside, about a sandboxed app | yes | whole | all of it: the proxy's, with `/.flatpak-info` under its root |
+
+Inside, the answers about another copy, another app and an unsandboxed program had the same form.
+All that is left is the user, and whether the process still lives.
+
+### Who can reach the name `com.example.App`
+
+| Caller | Sees the owner | Its call arrives | May own the name |
+| --- | --- | --- | --- |
+| Another copy of the app | yes | yes | yes |
+| Another app, no permission | no | no (`ServiceUnknown`) | no |
+| An app granted the name (`talk`) | yes | **yes** | not tried |
+| An app granted to own it, or the whole session bus | yes | **yes** | **yes** |
+| `com.example.App.Extra` calling `com.example.App` | no | no | no |
+| `com.example.App` calling `com.example.App.Extra` | yes | **yes** | **yes**, for a name under its own (tried with one) |
+| An unsandboxed program | yes | yes | yes |
+
+So the proxy keeps strangers out by default, and that is not enough to build on:
+
+- a grant or the whole bus breaks it. The image's ceiling drops both unless listed (**read**), but the
+  app cannot see whether it runs under that ceiling;
+- **an app whose id is the beginning of ours needs no grant at all.** This is Flatpak's default, and
+  the ceiling keeps it (**read**);
+- an unsandboxed program passes, and looks no different from the app.
+
+### The folder
+
+`$XDG_RUNTIME_DIR/app/<app id>`, mode 700, in memory:
+
+- Two copies of an app see the same one, and both can write in it.
+- The app granted the name, the one with the whole bus, both apps of the prefix pair (each for the
+  other's folder), and one with `--filesystem=host` or `home` do not see it.
+- A sub-sandbox started with the portal's sandbox flag does not see it either. One started without
+  that flag, which has the app's own rights, does.
+- **One way in:** `--filesystem=xdg-run/app/com.example.App`, that folder by its name.
+
+### The rule, tried with a stand-in
+
+| Case | What happened |
+| --- | --- |
+| A second copy | taken |
+| Two copies started at once, 5 times | one owned the name, the other handed over, 5 times |
+| A copy that did not list itself | refused |
+| Apps granted the name, granted to own it, or with the whole bus, each having written the same file in its own sandbox | refused |
+| `com.example.App` calling `com.example.App.Extra` | refused |
+| An unsandboxed program that did not list itself | refused |
+| The name held by an unsandboxed program, or by the app granted to own it | the copy saw it was not listed, and sent nothing |
+| The app killed, then started again | the new one owned the name; the old file stayed, and did no harm |
+
+## The rule
+
+**Where we run is read once, at the start, from our own root:** `/.flatpak-info` is there or it is
+not. Never from the environment, and never from a read that failed: outside a sandbox, "I cannot
+see who you are" stays a refusal, with today's rules unchanged.
+
+**In a sandbox:**
+
+1. Before asking for its name, a start writes an empty file
+   `$XDG_RUNTIME_DIR/app/<app id>/launch-1/<the bus's id>/<its unique name>`.
+   - The id comes from `/.flatpak-info`, and must be the app's declared one.
+   - The bus gives a unique name once in its life, so a file left by a crash never names another
+     process. The bus's id (`GetId`, the same from inside and outside) covers a bus that restarts.
+2. **The owner, on a call:** is the sender listed? Yes: rules 4 and 5 of `launch.rs`, as today. No:
+   refused, with a new name, `com.rougeos.Launch.NotACopy`.
+3. **The second copy, before it sends anything:** is the owner of the name listed? No: it asks for
+   the name again, as today when an owner ends, and then ends with 1 and a line. No paths and no
+   token are sent.
+4. The file is removed at the end. The owner also removes files older than a minute that are not
+   its own, once it has the name (a second copy lives 12 s at most).
+
+A look at the folder is one `lstat` on a file system in memory. No question goes to the bus.
+
+**For the code's owner** (T486's agent, asked; T630 and T590 change none of these functions):
+
+- A listed name is remembered as allowed, as now. One that is not listed is not remembered, only
+  refused again for a second (`recent`): a file may come late.
+- The look still counts against `Questions`, so the bound on the serving thread stays one bound.
+- There is no control group to key the rate by. All copies of the app share one key.
+- If the folder cannot be written, the app still takes its name and says so in a line. Second starts
+  are then refused. Owning nothing instead would let two copies run on the same data.
+
+### What it does not hold against
+
+- **The person's unsandboxed programs.** They can write in the folder. They are the person (D183), and
+  can already do more than a launch does.
+- **An app with the whole session bus** can have the session's manager start anything (spec 03), so
+  it is no longer sandboxed.
+- **An app given our folder by its name.** The base system should never grant one (question 1).
+- **An app whose id begins ours, taking our name first.** Nothing is sent to it, but our app cannot
+  open. It is a nuisance and no leak, and it is the store's to prevent (question 3).
+
+### Options not taken
+
+| Option | Why not |
+| --- | --- |
+| Trust the proxy's filter alone | The prefix case, any grant, and an owner that is not the app |
+| Refuse when a grant exists | The app cannot see what other apps were granted |
+| A secret in the folder, sent with the call | A program that watches the bus reads it, and it can be used again. A listed name cannot |
+| A socket in the folder instead of the bus | The same guarantee, and a second way in with bounds of its own |
+
+## The desktop
+
+**It never calls an installed app's name.** The strip, the launcher and the entry point for files
+(T625) run the desktop entry's `Exec` line, since an installed app's entry is not `DBusActivatable`
+(T656). That starts a second copy, inside the app's own sandbox, which hands over by the rule. So
+the running app has one door, and no way to recognize the desktop is needed.
+
+- The activation token arrives: `flatpak run` passed `XDG_ACTIVATION_TOKEN` on. `forward` already
+  sends it with the launch. Using it on the window is T511's.
+- The cost is a sandbox and a start of the launcher. `flatpak run` of a program that does nothing
+  took 66 to 85 ms; our launcher's part is not measured.
+- **If that is too slow,** the desktop can call the name itself in a later step. It is outside, so it
+  can know the owner: by the shared reader of T677 (the proxy's control group and the running
+  instance). It would then list itself in the folder. No third reader is written for it.
+
+## What the second copy does
+
+| Case | What it does | Status |
+| --- | --- | --- |
+| The owner took the launch | nothing more | 0 |
+| No launch of its own (`--windowless`) | sends nothing | 0 |
+| The owner is ending | asks for the name again, for 1 s | the new app's, or 1 |
+| The owner judges another open | sends the open again every 250 ms, for 12 s | 0 or 1 |
+| The owner refused (a kind it does not open, an unreadable path) | says why in a line | 1 |
+| **No answer** in 2 s (12 s for an open) | says so, never sends again, **never opens a second window** | 1 |
+| The owner is not listed | says the name is held by something that is not this app | 1 |
+
+Only the last row's reason is new. A person sees nothing of the lines. An app that hangs is for the dock to
+show, as the owner answered on T590.
+
+**After an update** the open copy keeps running the old version, and the click brings that one
+forward. The new version comes with the next start. Two versions at once would write the same
+database, one of them without knowing the other's changes. So:
+
+- The new copy hands over whatever the owner's version is. An action the old one does not have is
+  refused by it, `UnknownAction`.
+- **The folder's form becomes a promise between versions,** and `launch-1` is its number. It belongs in
+  what the framework's interface number covers (T427). A framework from before this rule lists
+  nothing, so a copy would refuse it. That matters only if one is published first.
+
+## Files
+
+**A document from the portal opens in the running copy too.** This is not what we expected. The portal
+gives a document to the app and not to one start of it:
+
+- a file given to the second copy (`/run/user/1000/doc/…/name`) could be read by another copy that
+  was given nothing, also after the second had ended. A folder gets a path of the same form (reading it
+  from another copy was not tried);
+- another app does not see the path.
+
+If the app may read the file itself, Flatpak passes the real path, and the running copy has the same
+right. `/tmp` is shared by the copies too.
+
+**What the running copy cannot open:**
+
+- a place given to one start only (`flatpak run --filesystem=…` by hand), or allowed since the
+  running copy started;
+- a path of the sandbox itself: `/app` and `/usr` may be another version's, `/proc` is each one's own.
+
+The running copy judges each path itself, as today, and answers `Unreadable`. Nothing is passed on
+unjudged. To check: that the entry of an app with `%F`, exported by Flatpak, asks for the portal's
+paths.
+
+## A program of the image with a private `/tmp`
+
+This one is not in a sandbox. For a person's programs, systemd makes `PrivateTmp=yes` with a user
+namespace of its own (T657), and the kernel then refuses part of what we read of a caller:
+
+| Read of an ordinary program | Without | With `PrivateTmp=yes` |
+| --- | --- | --- |
+| Process descriptor and number, control group | yes | **yes** |
+| Its root, its mount namespace | yes | **refused** (`EACCES`) |
+| Its mount list | yes | yes, but a proxy's does not show `/.flatpak-info`, so it does not help |
+
+**Proposed:** a program that is itself in a user namespace of its own judges a caller by user and
+control group, and does not look under its root.
+
+- It is decided once, at the start, from our own `/proc/self/uid_map`, not from the refused read. Every
+  other program keeps the look.
+- **What is lost:** a sandboxed app that Flatpak started without a scope of its own. Its group is then
+  that of whoever started it, and only its root would give it away. Flatpak does that when it cannot
+  reach the service manager (`os/docs/service.md`). If the image can refuse such a start, nothing is
+  lost (question 2).
+
+**It can land first and alone.** It touches `flatpak_info_of` and one fact read at the start, shares
+nothing with the rest, and lets T657 give the image's apps a private `/tmp`. It loosens a check, so
+both outside readers read it.
+
+## Checks
+
+Each is seen to fail first. A refusal passes on today's code, where everything is refused, so those
+are first run with the rule replaced by "take every caller".
+
+**In the unit tests:** the rule as a plain function, over where we run, whether the name is listed,
+and each side.
+
+**In the workflow:** two starts of the fixture through Flatpak's proxy, each in a sandbox with a
+shared folder, if the container allows it (to try first).
+
+1. A second start: forwarded, status 0, one process. An open and an action too, with the token.
+2. Two starts at once, 20 times: one owner, one forwarded.
+3. A caller that is not listed; one listed in another app's folder; one listed under another bus's id.
+4. The name held by a program that is not listed: nothing sent. The holder records what it gets.
+5. An owner that does not answer: status 1, no second process.
+6. An owner killed: its file stays, the next start owns the name and later removes the file.
+7. A folder that cannot be written; an id in `/.flatpak-info` that is not the declared one.
+8. Outside a sandbox: a caller that cannot be read is still refused. This guards the old rule.
+9. With a private `/tmp`: an ordinary program is taken, one in a Flatpak's scope is refused.
+
+**On the image, in a virtual machine** (the base system's test, T245):
+
+10. The test app started twice from its entry: one window, and the second start ends with 0.
+11. A file opened with it while it is open, from Home and from outside what it may read.
+12. Another test app, granted the name for the test: refused. The prefix pair: refused.
+13. The app updated while open: the open one comes forward.
+14. The folder as described here, under the image's patches and ceiling.
+
+**Only on the lab machine,** which is the base system's to run: the time from the click to the window
+in front, on real hardware and a real display. The window coming forward needs T511 as well.
+
+## Order
+
+1. The private `/tmp` change, alone.
+2. The rule for sandboxes, with the checks above, read by both outside readers.
+3. The image test, then T511's token on the window.
+
+## Questions
+
+For the base system's coordinator:
+
+1. Can the ceiling's check refuse any line that grants `xdg-run/app/` or a folder under it?
+2. Can the image refuse to start a Flatpak that gets no scope of its own?
+3. Can the store refuse an app whose id begins, or is begun by, an id of another author? Flatpak
+   gives the shorter one the longer one's names.
