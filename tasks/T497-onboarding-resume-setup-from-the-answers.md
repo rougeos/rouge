@@ -5,9 +5,11 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:33Z
+updated: 2026-12-23T14:39Z
+blocked: Waiting for owner feedback on the full setup design. T864 separately covers the first sign-in boundary.
+waiting: the owner
 parent: T118
-preview: canvas kit/t497-app: Choose apps
+preview: canvas kit/t497-app: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
 ---
 
 ## Goal
@@ -23,6 +25,10 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-23T14:23Z owner: Is this supposed to be the OS onboarding or a single app's setup wizard? If it's the OS onboarding, I'm going to need something more comprehensive, and probably re-use the Sand background from the lock screen, in gold color.
 - 2026-12-23T14:23Z agent, state: seen
 - 2026-12-23T14:24Z agent, state: This is for OS onboarding. The first preview only demonstrated resuming one account setup step. I’ll show the full first-run experience starting at Welcome, try the lock screen’s Sand background in gold, and keep optional account setup later in the flow. I’m checking where sign-in belongs with OS and Kit.
+- 2026-12-23T14:39Z agent, iteration 2: Start at Welcome to Rouge on the lock screen’s gold Sand background. Try Accessibility from Welcome, then set language and keyboard, continue offline, and follow the sample through the first account, recovery and sign-in.
+  - Personal setup shows where a later user might start. It leads through appearance, apps, accounts and backup to a simulated desktop. T864 asks where the handoff belongs.
+  - This preview uses invented choices and resets when closed. It never asks for your password or changes your system. The earlier saved-answer example remains separate.
+  - Does the sequence feel complete for the first time you start a new computer?
 
 ## Done when
 
@@ -68,3 +74,11 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
 - 2026-12-23T14:28Z Staging a separate Welcome and first-run trial with the shared gold Sand background. Preserving the existing Choose apps and restart examples. All machine and personal steps are proposed samples while T864 is open.
 - 2026-12-23T14:29Z Rendered Welcome and network choices offscreen in both appearances at 1080 × 680. The draft imports a single still GoldBackground from the existing lock screen. A full-size offline choice is selected initially. Sent these two drawings for critique before building the other steps.
 - 2026-12-23T14:33Z Added the staged computer and personal setup flow. Preset names keep typing and passwords out of the trial. Back keeps earlier selections. The one-time example asks for confirmation before simulated sign-in. Accessibility can enlarge instructions and increase contrast. Drawing the full sequence at two stage sizes.
+- 2026-12-23T14:36Z The 17 staged drawings and nine combined entries rendered in both themes. The worktree type check passed. In a separate 760 × 560 trial, enlarged instructions and two-line headings fit. A deliberately expanded checkbox label was shortened by Kit. The sample uses a shorter confirmation.
+- 2026-12-23T14:37Z Signed local design 9b5df95a0 on kit/t497-app. The new entries are Welcome to Rouge, Personal setup and Welcome at smaller size. Preserved the six resume examples and the staged preview loader.
+  - Kit confirmed the shared gold scene in #6440. One still frame matches the lock screen component in all three entries. All nine entries rendered in both appearances, and the focused Welcome drawing matched. App TypeScript and whitespace checks passed.
+  - No live keyboard, speech, service or installed-session check. The preview keeps new choices in memory. The desktop has fixed status icons. Sent the design to Apps for the thread and registration.
+- 2026-12-23T14:39Z preview: canvas kit/t497-app: Apps/Onboarding/Welcome to Rouge; Apps/Onboarding/Personal setup
+- 2026-12-23T14:39Z Reviewed 9b5df95a0 in light and dark. The focused preview now opens on Welcome with Personal setup as a second entry. Offscreen review covered accessibility, offline setup, account, recovery and the transition to personal choices. The new flow is simulated. The original Choose apps trial still covers SQLite resumption.
+- 2026-12-23T14:39Z blocked: Waiting for owner feedback on the full setup design. T864 separately covers the first sign-in boundary.
+- 2026-12-23T14:39Z T870 tracks confirmation labels that end in an ellipsis in a narrow panel. The short sample fits. Kit has the longer example.
