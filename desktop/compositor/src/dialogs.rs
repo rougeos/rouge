@@ -462,11 +462,17 @@ impl Comp {
         self.put_inside(dialog);
         let menu = self.client_grab.as_ref().filter(|g| g.popup_root.as_ref() == Some(&root)).and_then(|g| Some((g.serial, g.popup.clone()?)));
         if let Some((serial, grab)) = menu {
-            // (No check reaches the last case: the press or the key that starts
-            // an app closes the menu of a window, and one that a window asks for
-            // while an app opens is refused its grab, as its serials went with
-            // the keyboard.)
-            let to = if takes { surface_of(dialog) } else { Some(&root).filter(|_| !self.is_opening()) };
+            let to = if takes {
+                surface_of(dialog)
+            } else if self.is_opening() {
+                // (No check reaches this: the press or the key that starts an app
+                // closes the menu of a window, and one that a window asks for
+                // while an app opens is refused its grab, as its serials went with
+                // the keyboard.)
+                None
+            } else {
+                Some(&root)
+            };
             self.end_menus_to(serial, grab, to);
             self.menu_presses_end(&held);
         }
