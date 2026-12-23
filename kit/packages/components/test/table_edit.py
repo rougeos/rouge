@@ -24,7 +24,9 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find, pointer, window_rect  # noqa: E402
 from focus_at_start import Sway  # noqa: E402
-from behaviour import bounds, check, click, failures, focused, key, node, out, typed, wait_for, walk  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import click, key, typed, wait_for  # noqa: E402
+from reading import bounds, focused, node, out, walk  # noqa: E402
 
 FIELD = "t-edit"
 

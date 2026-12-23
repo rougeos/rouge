@@ -182,6 +182,26 @@ Read:
   20261222-191426-5f91, a drag of 24 frames at pixman scale 2: forced live, 24 blurs (median 17.4
   ms a frame); forced frozen, 0 blurs (7.5 ms); the rule's own choice, frozen, 0 blurs (8.7 ms).
 
+**A see-through window's first frame** (T1061, 2026-12-23). Its first pass makes the blur, and the app
+is told that its frame is shown once that pass is drawn. Where the processor draws (pixman, which is
+also what the image uses when it finds no graphics card), at scale 1 on hosted runners, medians of 10
+to 12 starts, from the app's first frame sent to told shown:
+
+| | arm64, blur on | blur off | x86_64, blur on | blur off |
+| --- | --- | --- | --- | --- |
+| Tasks, 1100x720 | 32 ms | 3 ms | 34 and 51 ms (two runners) | 4 ms |
+| Files, 980x600 | 24 and 26 ms | 3 ms | 30 and 42 ms | 4 ms |
+| The template at 1100x720, not see-through | 4 ms | 4 ms | 4 ms | 4 ms |
+
+- It is drawing and not a wait: the pass begins at most about 2 ms after the frame is sent.
+- One blur is 26 ms of the 31 in Tasks on arm64 and 20 of the 24 in Files. Made again later in the same
+  window, it costs about as much.
+- The workflow's build (overflow checks) and the image's (release) are within 1.3 ms of each other.
+- The blur is made for the window's whole rectangle, which is what the window marks as its material,
+  though an opaque card covers most of it. What is in front is left in on purpose, so that moving
+  something over a material blurs nothing again (`src/blur.rs`, "Its place").
+- **Not measured:** the same with a graphics card.
+
 The match with the framework's own material (job 20261222-191426-5f91): flat blocks under a
 560x380 pt window whose whole surface is the material, against the canvas entry "Material: the
 compositor's match" (`kit/apps/prototypes/materials/compositorMatch.canvas.tsx`), both at scale 1.

@@ -3,7 +3,7 @@
 // checked in Rust (crates/core/src/apps.rs), and with real apps in openFile.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_FILES, appsForFile, appsForFiles, openFile, openFileWith, openFiles, openFilesWith, startApp } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openableKinds, openFile, openFileWith, openFiles, openFilesWith, saveDefaultApp, startApp } from "../src/index.ts";
 
 const viewer = { id: "org.example.Viewer", name: "Viewer" };
 const calls = [];
@@ -27,6 +27,8 @@ globalThis.__kitHost = {
     return answers(paths);
   },
   appsForFiles: (paths) => (calls.push(names(paths)), answers(paths)),
+  appsForKinds: async (kind) => (calls.push(kind), answer),
+  saveDefaultApp: async (kind, appId) => (calls.push([kind, appId]), answer),
   startApp: (appId, request) => {
     assert.equal(request.files, 1);
     calls.push([appId]);
@@ -177,5 +179,38 @@ test("a native module older than the package is said", async () => {
   globalThis.__kitHost = {};
   await assert.rejects(openFile("/a"), /older than @rouge-kit\/apps/);
   await assert.rejects(appsForFile("/a"), /older than @rouge-kit\/apps/);
+  await assert.rejects(saveDefaultApp("a/b", "a.b"), /older than @rouge-kit\/apps/);
   globalThis.__kitHost = host;
+});
+
+test("a kind is answered as a file is, with what to show of it", async () => {
+  const found = { kind: "apps", fileKind: "image/png", apps: [viewer], defaultId: viewer.id, defaultFrom: "person" };
+  const row = { fileKind: "image/png", apps: [viewer], defaultId: viewer.id, defaultFrom: "person", reason: undefined, group: "file", name: undefined, extensions: ["png"] };
+  answer = { kinds: [{ group: "file", extensions: ["png"], found }] };
+  assert.deepEqual(await openableKinds(), { kind: "kinds", kinds: [row] });
+  assert.deepEqual(await appsForKind("image/x-png"), { kind: "apps", ...row });
+  answer = { kinds: [] };
+  assert.deepEqual(await appsForKind("a/b"), { kind: "unknownKind" });
+  answer = { unavailable: "timedOut", kinds: [] };
+  for (const ask of [openableKinds, () => appsForKind("a/b")]) {
+    assert.deepEqual(await ask(), { kind: "unavailable", reason: "timedOut" });
+  }
+  assert.deepEqual(calls.splice(-5), [null, "image/x-png", "a/b", null, "a/b"]);
+});
+
+test("a choice that is saved says what became of it", async () => {
+  const results = [
+    { kind: "saved", didOthersChange: false }, { kind: "failed", didOthersChange: true },
+    { kind: "unknownKind" }, { kind: "appUnavailable" }, { kind: "choicesUnreadable" },
+  ];
+  for (const result of results) {
+    answer = result;
+    assert.deepEqual(await saveDefaultApp("a/b", viewer.id), result);
+  }
+  for (const reason of ["sandboxed", "timedOut"]) {
+    answer = { kind: reason };
+    assert.deepEqual(await saveDefaultApp("a/b", viewer.id), { kind: "unavailable", reason });
+  }
+  assert.deepEqual(calls.splice(-7), Array(7).fill(["a/b", viewer.id]));
+  await assert.rejects(saveDefaultApp("a/b"), TypeError);
 });

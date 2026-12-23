@@ -47,7 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 
@@ -154,9 +154,10 @@ def requests(log, since=0):
         return [m.groups() for m in map(REQUEST.search, f) if m]
 
 
-def told_first(a, dark):
-    """The window turned dark or light, from rest: whether the compositor was told before the first
-    commit of the window's surface after that, and what was asked up to the third commit."""
+def told_first(a, change, what, value):
+    """`change`, made from rest: whether the compositor was told of it (the shape's request `what`, with
+    `value`) before the first commit of the window's surface after that, and what was asked up to the
+    third commit."""
     size = lambda: os.path.getsize(a.err_path)
     before = size()
     for _ in range(20):
@@ -166,19 +167,19 @@ def told_first(a, dark):
             break
     # `get_xdg_surface(new id xdg_surface#5, wl_surface#4)`: the window's surface.
     window = next((OBJECT.findall(args)[1][1] for _, _, what, args in requests(a.err_path) if what == "get_xdg_surface"), None)
-    a.inspect.call("appearance", dark=dark)
+    change()
 
     def asked():
         got = []
-        for kind, id_, what, args in requests(a.err_path, before):
-            if kind == "rouge_window_shape_v1" and what == "set_appearance":
-                got.append(f"set_appearance({args})")
-            elif (kind, id_, what) == ("wl_surface", window, "commit"):
+        for kind, id_, request, args in requests(a.err_path, before):
+            if (kind, request) == ("rouge_window_shape_v1", what):
+                got.append(f"{what}({args})")
+            elif (kind, id_, request) == ("wl_surface", window, "commit"):
                 got.append("commit")
         return got
     wait_for(lambda: "commit" in asked() and any(s != "commit" for s in asked()), 10)
     got = asked()
-    return at_rest and got[:2] == [f"set_appearance({int(dark)})", "commit"], {"window": window, "asked": got[:4], "at_rest": at_rest}
+    return at_rest and got[:2] == [f"{what}({value})", "commit"], {"window": window, "asked": got[:4], "at_rest": at_rest}
 
 
 def cells(rects):
@@ -577,7 +578,7 @@ def run_order(work):
             a = open_app(n, rt, name, extra_env={"WAYLAND_DEBUG": "client"}, painter=painter)
             settled(a, ctl, "large")
             for dark in (True, False):
-                ok, seen = told_first(a, dark)
+                ok, seen = told_first(a, lambda: a.inspect.call("appearance", dark=dark), "set_appearance", int(dark))
                 on = (a.inspect.call("window").get("drawnOn") or {}).get("on") or ""
                 check(f"{tag}.{'dark' if dark else 'light-again'}", ok and on.startswith(painter), dict(seen, drawn_on=on))
         except Exception as e:  # noqa: BLE001

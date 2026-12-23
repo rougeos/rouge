@@ -130,7 +130,8 @@ for (const action of [request, move]) {
       await rename(path, path + "-old");
       if (swap === "item") await writeFile(path, "new");
       else await mkdir(path);
-      queue.keepBoth(row(queue), "note copy");
+      queue.propose(row(queue).conflict, "note copy");
+      queue.keepBoth(row(queue).conflict);
       const result = await until(() => row(queue).result);
       if (swap === "item") {
         assert.deepEqual(result, { kind: "otherItem" });
@@ -214,7 +215,11 @@ test("exact byte names, progress, cancellation and late publication", async t =>
   assert.deepEqual([...first.targetName], [255]);
   first.finish({ kind: "exists" });
   await until(() => row(queue).result);
-  queue.keepBoth(row(queue), "\\xFF");
+  queue.propose(row(queue).conflict, "\\xFF");
+  const { conflict } = row(queue);
+  assert.equal(conflict.targetLabel, "\\xFF ⟨/FF⟩");
+  assert.deepEqual(conflict.proposal, { key: "\\xFF", label: "\\xFF" });
+  queue.keepBoth(conflict);
   const second = await until(() => calls[1]);
   assert.deepEqual([...second.name], [255]);
   assert.equal(second.targetName.toString(), "\\xFF");
@@ -315,7 +320,8 @@ for (const [after, destinationStatus] of [
     queue.enqueue({ ...move, name: "\0ff" }, binding);
     (await until(() => calls[0])).finish({ kind: "exists" });
     await until(() => row(queue).result);
-    queue.keepBoth(row(queue), "\\xFF");
+    queue.propose(row(queue).conflict, "\\xFF");
+    queue.keepBoth(row(queue).conflict);
     const call = await until(() => calls[1]);
     assert.equal(call.control, undefined);
     assert.deepEqual(Buffer.from(call.item), binding.item);
@@ -743,6 +749,51 @@ async function nativeBinding(t, from, to, name) {
 }
 
 for (const operation of ["copy", "move"]) {
+  test("Kit " + operation + " asks again when the literal spelling is taken, then uses the exact byte key", native, async t => {
+    const { home, from, to } = await folders(t);
+    await writeFile(join(to, request.name), "existing");
+    const binding = await nativeBinding(t, from, to, Buffer.from(request.name));
+    if (!binding) return;
+    const cache = new FolderCache(home);
+    t.after(() => cache.close());
+    const queue = cache.transfers;
+    queue.enqueue({ ...request, operation }, binding);
+    const original = await until(() => row(queue).result);
+    if (!process.env.CI && original.kind === "unsupported") return t.skip("volume cannot transfer without replacement");
+    assert.equal(original.kind, "exists");
+
+    const literal = "\\xFF";
+    queue.propose(row(queue).conflict, literal);
+    const first = row(queue).conflict;
+    await writeFile(join(to, literal), "competitor", { flag: "wx" });
+    queue.keepBoth(first);
+    assert.equal((await until(() => row(queue).result)).kind, "exists");
+    assert.equal(row(queue).attempt, 2);
+    assert.equal(row(queue).targetName, literal);
+    assert.equal(row(queue).conflict.proposal, undefined);
+    queue.propose(row(queue).conflict, "\0ff");
+    const next = row(queue).conflict;
+    assert.equal(next.targetLabel, literal);
+    assert.deepEqual(next.proposal, { key: "\0ff", label: "\\xFF ⟨/FF⟩" });
+    queue.propose(first, "obsolete");
+    queue.keepBoth(first);
+    assert.equal(row(queue).conflict, next);
+    queue.keepBoth(next);
+    queue.keepBoth(next);
+    const done = await until(() => row(queue).result);
+    assert.equal(done.kind, operation === "move" ? "moved" : "copied");
+    assert.equal(row(queue).attempt, 3);
+    assert.equal(row(queue).name, request.name);
+    assert.equal(row(queue).targetName, "\0ff");
+    assert.equal(row(queue).conflict, undefined);
+    const raw = Buffer.concat([Buffer.from(to + "/"), Buffer.of(255)]);
+    assert.equal(await readFile(raw, "utf8"), "text");
+    assert.equal(await readFile(join(to, literal), "utf8"), "competitor");
+    assert.equal(await readFile(join(to, request.name), "utf8"), "existing");
+    if (operation === "move") await assert.rejects(readFile(join(from, request.name)), { code: "ENOENT" });
+    else assert.equal(await readFile(join(from, request.name), "utf8"), "text");
+  });
+
   test("Kit " + operation + " selection with a byte name, its literal spelling and a conflict", native, async t => {
     const { home, from, to } = await folders(t);
     const raw = dir => Buffer.concat([Buffer.from(dir + "/"), Buffer.of(255)]);
@@ -806,7 +857,8 @@ test("Kit copies a byte name once and refuses a replacement behind Keep Both", n
   queue.enqueue(copy, binding);
   assert.equal((await until(() => row(queue, 1).result)).kind, "exists");
   await rename(join(from, request.name), path(from));
-  queue.keepBoth(row(queue, 1), "other");
+  queue.propose(row(queue, 1).conflict, "other");
+  queue.keepBoth(row(queue, 1).conflict);
   assert.deepEqual(await until(() => row(queue, 1).result), { kind: "otherItem" });
   assert.equal(await readFile(path(to), "utf8"), "first");
   assert.equal(await readFile(path(from), "utf8"), "text");
@@ -833,7 +885,8 @@ test("Kit moves a byte name on Keep Both and refuses a replaced selection", nati
   assert.equal(conflict.kind, "exists");
   assert.equal(await readFile(raw(from), "utf8"), "selected");
   assert.equal(await readFile(raw(to), "utf8"), "existing");
-  queue.keepBoth(row(queue), "kept");
+  queue.propose(row(queue).conflict, "kept");
+  queue.keepBoth(row(queue).conflict);
   assert.deepEqual(await until(() => row(queue).result), { kind: "moved", destinationStatus: "confirmed" });
   assert.equal(await readFile(join(to, "kept"), "utf8"), "selected");
   assert.equal(await readFile(raw(to), "utf8"), "existing");

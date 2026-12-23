@@ -57,7 +57,7 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
 /// them out on its way down to it.
 pub(crate) fn way_down(h: &Host, id: NodeId, mut env: Env) -> (Env, Option<Curve>) {
     let tree = h.tree();
-    let follow = |plan: &kit_core::motion::Plan, children: &[NodeId]| kit_core::motion::flow(plan, children.iter().map(|c| tree.nodes.get(c).and_then(own_curve)));
+    let follow = |plan: &kit_core::motion::Plan, children: &[NodeId]| kit_core::motion::flow(plan, children.iter().map(|c| tree.nodes.get(c).and_then(|n| own_curve(n))));
     let (mut above, mut at) = (Vec::new(), id);
     while let Some(n) = tree.nodes.get(&at) {
         above.push((at, n));
@@ -124,7 +124,7 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         if follows_neighbours(n)
             && let Some(parent) = tree.nodes.get(&n.parent)
         {
-            for s in crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(is_group)) {
+            for s in crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(|n| is_group(n))) {
                 ver = mix(ver, tree.nodes[&s].props.forced().press as u64 + 1);
             }
         }
@@ -491,7 +491,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::view_size::followed(e, n, id);
     }
     // Semantics and events
-    if let Some(r) = p.role {
+    // On macOS a select's list is told as a menu, its chosen option as the item with the check.
+    let told = if cfg!(target_os = "macos") { tree.mac_role(id) } else { p.role };
+    let is_menu_choice = told == Some(Role::MenuItem) && p.role == Some(Role::Option);
+    if let Some(r) = told {
         e = e.role(role(r))
     }
     if let Some(l) = &p.label {
@@ -502,7 +505,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if p.mixed {
         e = e.checked_mixed()
-    } else if let Some(c) = p.checked {
+    } else if let Some(c) = p.checked.or(is_menu_choice.then_some(p.selected)) {
         e = e.checked(c)
     }
     if p.disabled {
@@ -522,6 +525,12 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // Collapsed is reported as such; an element that does not expand reports neither.
         e = e.expanded(x)
     }
+    if let Some(key) = &p.active_descendant {
+        e = e.active_descendant(key.as_str())
+    }
+    if p.reader_focus {
+        e = e.a11y_focused()
+    }
     if p.invalid {
         e = e.invalid(true)
     }
@@ -534,7 +543,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A list box's chosen option, a selected tab or toolbar button (the selectable roles).
     // An option reports selected or not (Rune otherwise reads an option it cannot focus as a group).
     // So does what a press only selects, a table's row.
-    if p.selected || p.press_selects || p.role == Some(kit_core::role::Role::Option) {
+    if !is_menu_choice && (p.selected || p.press_selects || p.role == Some(Role::Option)) {
         e = e.a11y_selected(p.selected)
     }
     // The renderer turns a client's request to take an element out of the selection into a press,
@@ -543,7 +552,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.press_selects && p.selected {
         e = e.a11y_actions(&[])
     }
-    for (n, name) in p.actions.iter().enumerate() {
+    for (n, name) in p.actions.iter().enumerate().filter_map(|(n, name)| Some((n, name.as_ref()?))) {
         e = e.a11y_action(n.to_string(), name.clone(), move |_h: &mut Host, tx: &mut Tx| {
             emit(Event::Action { id, n });
             tx.live_only();
@@ -716,7 +725,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if (fill.is_some() || border.is_some())
             && let Some(parent) = tree.nodes.get(&n.parent)
         {
-            let groups: Vec<_> = crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(is_group))
+            let groups: Vec<_> = crate::group_press::neighbours(&parent.children, id, |s| tree.nodes.get(&s).is_some_and(|n| is_group(n)))
                 .into_iter()
                 .map(|s| (s, tree.nodes[&s].props.forced().press))
                 .collect();
@@ -737,7 +746,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::group_press::group(e, id);
     }
     if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Window | Kind::Image) {
-        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(own_curve)));
+        let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| tree.nodes.get(c).and_then(|n| own_curve(n))));
         if group {
             crate::group_press::enter(id, p.forced().press);
             crate::group_focus::enter(&n.key, p.forced().focus, p.focusable == Some(true), p.selected);
@@ -828,7 +837,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
 fn content(h: &Host, mut parent: El, env: Env) -> El {
     let tree = h.tree();
     let inh = Inherited::default();
-    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(own_curve)));
+    let flow = kit_core::motion::flow(&Default::default(), tree.drawn_in(h.root).map(|c| tree.nodes.get(&c).and_then(|n| own_curve(n))));
     for c in tree.drawn_in(h.root) {
         parent = child(h, parent, c, &inh, env, flow)
     }
@@ -837,10 +846,13 @@ fn content(h: &Host, mut parent: El, env: Env) -> El {
 
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
-    crate::display_scale::seen(cx.env().scale);
+    crate::display_scale::seen(h.root, cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
+    if !crate::shell::active() {
+        crate::resized::seen(cx, (width, height));
+    }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
         inactive: h.window_inactive,
@@ -857,9 +869,10 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
+    h.program.last_env.set(Some(env));
     crate::window::before_build(cx);
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::before_build();
+    crate::popups::before_build(h);
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = if crate::shell::active() {
         // A shell surface: transparent, and as large as the surface's element on the axes the
@@ -908,6 +921,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     s.built += h.built.get();
     s.last_view_us = us;
     s.last_built = h.built.get();
+    drop(s);
+    crate::rows::note_view(h.root, us, h.built.get());
     root
 }
 

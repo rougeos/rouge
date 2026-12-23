@@ -1,11 +1,11 @@
 ---
 id: T957
 title: Text: the control that shows a cut name whole collapses a panel sized by its content
-status: in-progress
+status: done
 owner: t131-emoji
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:37Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -46,3 +46,12 @@ Found in the dock's folder panel (T780): the panel was 426 by 100 points in plac
   - Branch kit/t957-cut-tooltip-layout, on kit/joint-k2.
 - 2026-12-23T18:37Z checked: In a parent that takes its height or its width from its content, a text with the control around it lays out as the same text without it; a check compares the two
 - 2026-12-23T18:37Z checked: Table's and List's cut names look as before
+- 2026-12-23T19:34Z The change and its check are in the base of the next joint tree (kit/base-d).
+  - No work is left on my side. What remains is that tree's full run, where I read the lines of cut-text-layout, truncate-middle and table-in-view, and its landing by the coordinator.
+- 2026-12-23T20:08Z done
+- 2026-12-23T20:09Z In the joint tree's full run (51420238207, arm64) the check cut-text-layout passes: 11 of 11 lines, 8 seconds, the two popovers and the row among them.
+  - truncate-middle (29 of 29) and table-in-view (28 of 28) pass too.
+
+## Result
+
+On main in 6cec5d9df: the control that shows a cut name changes nothing in the layout around it; kit run 51420238207 and desktop run 51420244117, read job by job (Linux arm64 and macOS).

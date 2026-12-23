@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:12Z
+updated: 2026-12-23T21:29Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ How to see it: a screen of 1200 by 800, an app's window asked by its own code to
 
 ## Done when
 
-- [ ] It is shown with the framework's own app, and who does it is known
-- [ ] A window keeps the size it has when a message without a size comes; a check sees it and fails without the repair
+- [x] It is shown with the framework's own app, and who does it is known
+- [x] A window keeps the size it has when a message without a size comes; a check sees it and fails without the repair
 
 ## Log
 
@@ -28,3 +28,9 @@ How to see it: a screen of 1200 by 800, an app's window asked by its own code to
   - It is the renderer: it holds the window to its room at every message that gives no size. The repair is to hold it only when a room is told that it has not been held to yet: as it opens, and when the room changes. It goes to the coordinator as a proposed renderer patch, with a check in the framework's window-size part.
   - A second fault came up in the same trial, the compositor's, and gets its own task: a size a person gave the window comes back after the app has chosen another.
 - 2026-12-23T19:12Z The renderer's change is written as a proposed patch, wayland-bounds-held-to-once.patch, against the pin ebdc7cf0 (51e2c78d5 on kit/d-window-keeps-size): a room is held to when it is told, not at every message without a size. One job compiles the framework as pinned, where the new line must fail, and with the patch, where it must pass: gh-51415848365.
+- 2026-12-23T19:49Z Proved on a hosted arm64 runner (gh-51415848365). With the renderer as pinned, our app's window of 1595 goes to 1584 when the keyboard leaves it, and room-held-once fails. With the proposed patch it stays, and window-size, content-size, first-content and settled pass: 119 lines, none red.
+  - The patch is kit/patches/rune/proposed/wayland-bounds-held-to-once.patch, against the fork's ebdc7cf0. It is not in the pin: until it is, room-held-once is red, so commit 51e2c78d5 lands with the pin that has it.
+  - Not run: x86_64, a GPU painter, and the whole behaviour suite on the patched renderer.
+- 2026-12-23T19:49Z checked: It is shown with the framework's own app, and who does it is known
+- 2026-12-23T19:49Z checked: A window keeps the size it has when a message without a size comes; a check sees it and fails without the repair
+- 2026-12-23T21:29Z In the fifth joint tree (ad3cc006b on kit/joint-e0), with its check. Nothing is left to do here but the landing of that tree, which is the coordinator's.

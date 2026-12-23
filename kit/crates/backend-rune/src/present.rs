@@ -15,7 +15,10 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Mutex, Once};
 use std::time::{Duration, Instant};
 
+use rune::{PresentedOutcome, Tx};
 use serde_json::{Value, json};
+
+use crate::view::Host;
 
 /// How long the display system may take to confirm a frame that was handed over. From then on the
 /// answer is `"sent"`. A frame still to be drawn, on a machine however busy, does not count.
@@ -29,6 +32,13 @@ struct Waiting {
     batch: u64,
     /// The first frame drawn after the request was queued: the one that carries it.
     frame: Option<u64>,
+    /// How many show it: the window, or each surface that is shown.
+    asked: usize,
+    /// The names of those that drew a frame for it, and how it reached the screen, of those that
+    /// have: how many, and at the latest of them.
+    handed: Vec<Option<String>>,
+    shown: usize,
+    outcome: Option<PresentedOutcome>,
     /// What the window's frames came to since, for a request nothing answers (`unanswered`):
     /// how many were drawn, and the others by what kept them from it.
     drawn: u32,
@@ -37,9 +47,11 @@ struct Waiting {
 }
 
 enum Reply {
-    /// The frame that carries the request was handed over.
+    /// The frame that carries the request was handed over, by each that shows it.
     Handed,
     Answer(Value),
+    /// An app of shell surfaces asks for none to be shown now: there will be no frame.
+    NoSurface,
 }
 
 static WAITING: Mutex<Vec<Waiting>> = Mutex::new(Vec::new());
@@ -55,9 +67,12 @@ pub(crate) fn frame_ended(f: &rune::FrameEncoded) {
     let mut w = WAITING.lock().unwrap();
     for r in w.iter_mut() {
         if f.outcome() == rune::FrameOutcome::Drawn {
-            if r.frame.is_none() {
-                r.frame = Some(f.seq());
-                let _ = r.reply.send(Reply::Handed);
+            r.frame.get_or_insert(f.seq());
+            if r.handed.len() < r.asked && !r.handed.iter().any(|name| name.as_deref() == f.window()) {
+                r.handed.push(f.window().map(str::to_string));
+                if r.handed.len() == r.asked {
+                    let _ = r.reply.send(Reply::Handed);
+                }
             }
             r.drawn += 1;
             continue;
@@ -95,14 +110,35 @@ fn sent(r: &Waiting) -> Value {
     json!({"frame": r.frame, "batch": r.batch, "shown": "sent"})
 }
 
-fn answer(id: u64, outcome: rune::PresentedOutcome) {
-    let Some(r) = take(id) else { return };
+/// Both are on the screen from the later of the two on.
+fn both(a: PresentedOutcome, b: PresentedOutcome) -> PresentedOutcome {
+    use PresentedOutcome::{Discarded, Presented};
+    match (a, b) {
+        (Discarded, _) | (_, Discarded) => Discarded,
+        (Presented(Some(a)), Presented(Some(b))) => Presented(Some(a.max(b))),
+        (Presented(_), Presented(_)) => Presented(None),
+    }
+}
+
+fn answer(id: u64, outcome: PresentedOutcome) {
+    let (r, outcome) = {
+        let mut w = WAITING.lock().unwrap();
+        let Some(i) = w.iter().position(|r| r.id == id) else { return };
+        let r = &mut w[i];
+        r.shown += 1;
+        let outcome = r.outcome.map_or(outcome, |before| both(before, outcome));
+        r.outcome = Some(outcome);
+        if r.shown < r.asked {
+            return;
+        }
+        (w.remove(i), outcome)
+    };
     let v = match outcome {
-        rune::PresentedOutcome::Presented(Some(at)) => {
+        PresentedOutcome::Presented(Some(at)) => {
             json!({"frame": r.frame, "batch": r.batch, "shown": "display", "shownAt": crate::drags::wall(at)})
         }
-        rune::PresentedOutcome::Presented(None) => sent(&r),
-        rune::PresentedOutcome::Discarded => json!({"frame": r.frame, "batch": r.batch, "discarded": true}),
+        PresentedOutcome::Presented(None) => sent(&r),
+        PresentedOutcome::Discarded => json!({"frame": r.frame, "batch": r.batch, "discarded": true}),
     };
     let _ = r.reply.send(Reply::Answer(v));
 }
@@ -112,12 +148,38 @@ pub(crate) fn request(timeout_s: f64) -> Result<Value, String> {
     let h = crate::HANDLE.get().ok_or("not running")?;
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let (reply, rx) = mpsc::channel();
-    h.update_if(move |_host: &mut crate::view::Host, tx: &mut rune::Tx| {
-        WAITING.lock().unwrap().push(Waiting { id, batch: LAST_BATCH.load(Ordering::Relaxed), frame: None, drawn: 0, undrawn: Vec::new(), reply });
-        tx.after_presented(move |_h: &mut crate::view::Host, outcome, _tx: &mut rune::Tx| answer(id, outcome));
-        // Drawn even with nothing changed: the renderer draws a frame that carries a request
-        // to report its presentation.
+    // Drawn even with nothing changed: the renderer draws a frame that carries a request to report
+    // its presentation.
+    let shows = move |_h: &mut Host, tx: &mut Tx| {
+        tx.after_presented(move |_h: &mut Host, outcome, _tx: &mut Tx| answer(id, outcome));
         true
+    };
+    h.app.update_if(move |h: &mut Host, tx: &mut Tx| {
+        let surfaces = crate::shell::requested();
+        let asked = if crate::shell::active() { surfaces.len() } else { 1 };
+        if asked == 0 {
+            let _ = reply.send(Reply::NoSurface);
+            return false;
+        }
+        WAITING.lock().unwrap().push(Waiting {
+            id,
+            batch: LAST_BATCH.load(Ordering::Relaxed),
+            frame: None,
+            asked,
+            handed: Vec::new(),
+            shown: 0,
+            outcome: None,
+            drawn: 0,
+            undrawn: Vec::new(),
+            reply,
+        });
+        if !crate::shell::active() {
+            return shows(h, tx);
+        }
+        for o in surfaces {
+            o.update_if(shows);
+        }
+        false
     });
     let end = Instant::now() + Duration::from_secs_f64(timeout_s);
     let mut unconfirmed = None;
@@ -126,6 +188,7 @@ pub(crate) fn request(timeout_s: f64) -> Result<Value, String> {
         match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
             Ok(Reply::Handed) => unconfirmed = Some(Instant::now() + UNCONFIRMED),
             Ok(Reply::Answer(v)) => return Ok(v),
+            Ok(Reply::NoSurface) => return Err("no frame was shown: the app has no shell surface to show one".into()),
             Err(RecvTimeoutError::Timeout) if until < end => {
                 // None: the answer came just now, and is read next.
                 let Some(r) = take(id) else {

@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:10Z
+updated: 2026-12-23T19:34Z
 waiting: the owner
 preview: canvas kit/t780-dock: Dock: choose; Dock: what an icon can say
 ---
@@ -76,3 +76,7 @@ The canvas has a prototype of it, whose sizes, colors and behavior were its agen
 - 2026-12-23T18:10Z Iteration 1 is posted and waits for the owner (e97a9e8cf, main merged in).
   - The last hosted trial with a real pointer is as meant, both second options, a drag and the zoom included.
   - Not seen: the motion at full speed or in dark, and combinations of the second options.
+- 2026-12-23T19:34Z For the real piece, from T511's second landing (2e601de39):
+  - What the dock starts needs a token handed on, or its window opens behind the one in front. launchEnvironment() gives it, asked for at the press.
+  - Which apps ask for attention is in the shell feed's state line, under attention; the piece needs readsShellFeed. It gives no number, which is the state iteration 1 shows as "Asks for you".
+  - Where it is written: kit/docs/shell-surfaces.md and desktop/compositor/docs/activation.md.

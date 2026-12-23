@@ -26,7 +26,8 @@
 //   with none. An app that runs without a window (`kit.runsWithoutWindow`) starts with none
 //   (`--windowless`) and the allocator's two pools (MALLOC_ARENA_MAX=2, which saves the
 //   launcher's new start), and is started again after a crash, more and more slowly when it
-//   crashes again; an app without the field starts with its window and ends with it, and is not
+//   crashes again, and it follows the graphical session (T574): ordered after its target, stopped
+//   with it; an app without the field starts with its window and ends with it, and is not
 //   restarted. No unit has a start limit (T693). A start that ends before it owns its name has the
 //   launches that wait for it answered by the unit's `ExecStopPost=` (T714). The unit is Type=dbus,
 //   BusName= the app's id: it follows the app's name (T579).
@@ -110,6 +111,11 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // one: a kept app that crashes is started again more and more slowly (below), and the
       // others are started only by a call.
       "StartLimitIntervalSec=0",
+      // A kept app follows the graphical session (T574): the target is active only while a compositor
+      // is ready (specs/34-session.md, section 3), so the app starts with a display to open its
+      // window on, and stops with the session, and while the compositor restarts. What starts it
+      // again then is the image's link in the target's `.wants`; a launch does in any case.
+      ...(kept ? ["After=graphical-session.target", "PartOf=graphical-session.target"] : []),
       "",
       "[Service]",
       // Type=dbus with the app's name (T579): the unit follows the name. The app lets its name go

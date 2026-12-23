@@ -1,12 +1,11 @@
 ---
 id: T946
 title: Files — Preserve each selected file’s identity until the dialog closes
-status: in-progress
+status: done
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:02Z
-blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
+updated: 2026-12-23T19:35Z
 parent: T659
 ---
 
@@ -20,7 +19,7 @@ Use the existing listing checks. Reuse the same code for restoring a window wher
 
 - [x] Retain the ordered folder and item answers from Kit at selection. Preserve exact names and distinguish missing, failed and unavailable results. A new listing, selection or cancellation must invalidate an old reply.
 - [x] Cover independent choosers, same-name replacement and cancellation while a read is pending. Check that unrelated rows are never identified and no directory handle remains while choosing.
-- [ ] Review the nonvisual chooser and check window restoration and selection on both Linux targets before landing. Leave all grants and replacement policy separate.
+- [x] Review the nonvisual chooser and check window restoration and selection on both Linux targets before landing. Leave all grants and replacement policy separate.
 
 ## Log
 
@@ -52,3 +51,15 @@ Use the existing listing checks. Reuse the same code for restoring a window wher
 - 2026-12-23T18:40Z Confirmed the reviewed change in Kit run 51407557066 on kit/joint-c2 at 3703f545c. The run began at 18:31 UTC. Check both Linux targets before closing.
 - 2026-12-23T18:40Z blocked: Waiting for the results of Kit run 51407557066 and the landing. Check by 19:31 UTC.
 - 2026-12-23T19:02Z Read the arm64 unit log of 51407557066 on 3703f545c. Files passed 368 checks. The missing-helper case skipped because the helper was available. The x86_64 build has started.
+- 2026-12-23T19:33Z unblocked
+- 2026-12-23T19:33Z Read both unit logs from 51407557066 at 3703f545c. On each Linux target Files passed 368 checks and skipped the one for a missing picture helper. All five app suites passed 427 checks per target. Sent Kit the approval to land. Compare the Files tree on main before closing.
+- 2026-12-23T19:33Z checked: Review the nonvisual chooser and check window restoration and selection on both Linux targets before landing. Leave all grants and replacement policy separate.
+- 2026-12-23T19:33Z blocked: Waiting for Kit to land the approved joint tree on main.
+- 2026-12-23T19:35Z unblocked
+- 2026-12-23T19:35Z done
+
+## Result
+
+Open keeps the selected file identities in order until the chooser closes. The grant and replacement policy are separate.
+
+Landed in edd2fef5f. The Files tree at 4412a5210 matches run 51407557066 on both Linux targets.

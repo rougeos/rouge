@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadHost } from "@rouge-kit/react/platform";
-import { MAX_FILES, appsForFile, appsForFiles, openFile, openFileWith, openFiles, openSettings, startApp } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, saveDefaultApp, startApp } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "kit-apps-test-"));
 const at = (...parts) => join(root, ...parts);
@@ -572,6 +572,77 @@ test("no app, several, a choice that is gone, and no file", options, async () =>
   if (process.getuid() !== 0) assert.deepEqual(await openFile(path), { kind: "fileUnreadable", code: "EACCES" });
 });
 
+test("a kind has the apps that a file of it has, the person's choice with them", options, async () => {
+  const path = file("kind.kit");
+  put(at("image/mime", `${KIND}.xml`), '<comment>Test file</comment><comment xml:lang="fr">fichier de test</comment>');
+  entry("org.example.One", "Exec=/bin/true %f");
+  entry("org.example.Two", "Exec=/bin/true %f", `${KIND};x-scheme-handler/https`);
+  const choices = at("config/mimeapps.list");
+  const choose = (id) => put(choices, `[Default Applications]\n${KIND}=${id}.desktop\n`);
+  const same = async () => {
+    const { kind, ...ofFile } = await appsForFile(path);
+    const { kind: answered, group, name, extensions, ...ofKind } = await appsForKind(KIND);
+    assert.deepEqual([kind, answered, ofKind, group, name, extensions], ["apps", "apps", ofFile, "file", "Test file", ["kit"]]);
+    const all = await openableKinds();
+    assert.deepEqual(all.kinds.map((one) => one.fileKind), ["x-scheme-handler/https", "x-scheme-handler/mailto", KIND]);
+    assert.deepEqual(all.kinds[2], { ...ofFile, group, name, extensions });
+    return [ofKind.defaultId, ofKind.defaultFrom, ofKind.reason, ofKind.apps.length];
+  };
+  try {
+    assert.deepEqual(await same(), [undefined, undefined, "noDefault", 2]);
+    choose("org.example.Two");
+    assert.deepEqual(await same(), ["org.example.Two", "person", undefined, 2]);
+    choose("org.example.Gone");
+    assert.deepEqual(await same(), [undefined, undefined, "savedAppUnavailable", 2]);
+    rmSync(choices);
+    mkdirSync(choices);
+    assert.deepEqual(await same(), [undefined, undefined, "choicesUnreadable", 2]);
+  } finally {
+    rmSync(choices, { recursive: true, force: true });
+  }
+  // A choice made elsewhere is there at the next call.
+  const web = await appsForKind("x-scheme-handler/https");
+  assert.deepEqual([web.group, web.name, web.defaultId, web.defaultFrom], ["web", undefined, "org.example.Two", "onlyApp"]);
+  assert.deepEqual((await appsForKind("x-kit/other")).apps, []);
+  for (const text of ["", "x-kit/none", "x-scheme-handler/http", "x-scheme-handler/rouge-settings", "a".repeat(1_000_000)]) {
+    assert.deepEqual(await appsForKind(text), { kind: "unknownKind" });
+  }
+});
+
+test("a choice is saved by the platform's own tool, and files go by it", options, async () => {
+  const choices = at("config/mimeapps.list");
+  const before = process.env.XDG_RUNTIME_DIR;
+  mkdirSync(at("run"), { recursive: true });
+  process.env.XDG_RUNTIME_DIR = at("run");
+  entry("org.example.One", "Exec=/bin/true %f", `${KIND};x-scheme-handler/http;x-scheme-handler/https`);
+  entry("org.example.Two", "Exec=/bin/true %f");
+  const chosen = async (kind) => {
+    const { defaultId, defaultFrom, reason } = await appsForKind(kind);
+    return [defaultId, defaultFrom, reason];
+  };
+  try {
+    assert.deepEqual(await chosen(KIND), [undefined, undefined, "noDefault"]);
+    for (const id of ["org.example.Two", "org.example.One"]) {
+      assert.deepEqual(await saveDefaultApp(KIND, id), { kind: "saved", didOthersChange: false });
+      assert.deepEqual(await chosen(KIND), [id, "person", undefined]);
+      assert.deepEqual(await openFile(file("saved.kit")), { kind: "delivered", app: { id, name: id } });
+    }
+    assert.deepEqual(await saveDefaultApp("x-scheme-handler/https", "org.example.One"), { kind: "saved", didOthersChange: false });
+    assert.match(readFileSync(choices, "utf8"), /^x-scheme-handler\/http=org\.example\.One\.desktop$/m);
+    // Nothing is written for a choice that cannot be made, or over a list with a line that the tool cannot read.
+    const damaged = `${readFileSync(choices, "utf8")}no known line\n`;
+    put(choices, damaged);
+    assert.deepEqual(await saveDefaultApp(KIND, "org.example.Two"), { kind: "choicesUnreadable" });
+    assert.deepEqual(await saveDefaultApp(KIND, "org.example.None"), { kind: "appUnavailable" });
+    assert.deepEqual(await saveDefaultApp("x-kit/none", "org.example.Two"), { kind: "unknownKind" });
+    assert.equal(readFileSync(choices, "utf8"), damaged);
+  } finally {
+    if (before === undefined) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = before;
+    rmSync(choices, { recursive: true, force: true });
+  }
+});
+
 test("a program that cannot begin", options, async () => {
   entry("org.example.Bad", `Exec=${put(at("bin/bad"), "no program", 0o755)} %f`);
   assert.equal((await openFile(file("d.kit"))).kind, "startFailed");
@@ -583,7 +654,8 @@ test("an app of ours that runs takes a file, and its refusals are told apart", o
   const app = { id, name: id };
   const ours = await running(id);
   assert.deepEqual(await openFile(file("é %41 b.kit")), { kind: "delivered", app });
-  assert.deepEqual(await openFile(file(Buffer.from([0xff, ...Buffer.from(".kit")]))), { kind: "nameNotCarried", app });
+  // Its address carries a name that is not text (T663).
+  assert.deepEqual(await openFile(file(Buffer.from([0xff, ...Buffer.from(".kit")]))), { kind: "delivered", app });
   // What its entry says and what the app takes can differ: the app decides.
   entry(id, "DBusActivatable=true", `x-kit/other;${KIND}`);
   assert.deepEqual(await openFile(file("e.other")), { kind: "kindNotOpened", app, fileKind: "x-kit/other" });

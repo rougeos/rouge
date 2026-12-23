@@ -66,7 +66,7 @@ started from the prepared image when there is one.
 | behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
 | unit-pictures: pictures | after unit, in the same job and container (T152), in one session at scale 2, `packages/components/test/snapshots.sh`; then `apps/canvas/test/restart.sh`, `apps/canvas/test/switches.sh` and `packages/components/test/cap-centring.mjs` (labels centered by their cap height, in a headless canvas of its own); the snapshot folders are uploaded as `kit-pictures-<arch>` |
-| unit-pictures: volumes | on the runner itself, after the suites (`tests/ci/fs-volumes.sh`): images of btrfs, ext4, exFAT and FAT mounted as root, for what a file operation answers after a remount; then `kit_core::fs`'s own checks on btrfs and on ext4 |
+| unit-pictures: volumes | on the runner itself, after the suites (`tests/ci/fs-volumes.sh`): images of btrfs, ext4, exFAT and FAT mounted as root, for what a file operation answers after a remount; then `kit_core::fs`'s own checks on btrfs and on ext4, and that of a new name chosen in a dialog on all four |
 | conformance | `tests/conformance/run.sh`, with the `scroll_trace` the build job made |
 | macos (arm64) | on a hosted macOS runner, from the start of the run (on a branch, only when needed, below): `crates/node-host/build-addon.sh`, the native module for macOS (below) |
 
@@ -343,8 +343,11 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `switch` (the switch thumb's curve, frame by frame, from T147) | about 35 s, estimated; 28 s on 2026-12-22 | 3 (since T418) |
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
 | `min-prop` (the smallest size a window gives itself, T439) | 11 (hosted, arm64) | 4 |
+| `kept-size` (a window opens at the size the person left it, T565) | 21 (hosted, arm64) | 2 |
+| `list-ends` (a list keeps its end when its window's width and height change in one step, T307; needs the renderer patch) | 21 to 26 (hosted, arm64) | 1 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
+| `pinch` (a touchpad's pinch reaches `onZoom`, T1025) | not measured yet | 2 |
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
 | `patches` (checks that prove a renderer patch nothing else sees, T042: `patches.present-confirmed`, and `patches.layer-only` with our compositor) | not measured yet | 2 |
 | `range` (a list at rest tells its app no range, T471) | 32 s on arm64, 2026-12-22 | 3 |
@@ -389,16 +392,20 @@ seconds either way; x86_64 gives the same order):
 | `prototype-windows`, `blur`, `inline-text`, `truncate-fade`, `edge-fade` | 8, 8, 4, 4, 2 | 3 |
 | `assistive`, `images`, `pictures`, `dialogs`, `spelling`, `patches` | 1 or 2 each | 3, except `patches` (2) |
 | `template` (the template app, then an app made from it by `kit-react create`, built and checked; T244, added after the measure) | about 15 on the remote machine | 3 |
-| `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure) | about 12 on the remote machine (5 of them working starts left running) | 3 |
+| `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure; an app that fails around its first frame, T306) | about 12 on the remote machine (5 of them working starts left running); 15 on a hosted arm64 runner with T306's cases (6 of them one that must go on) | 4 |
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
 | `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
 | `field-caret` (where a field's caret is, told and asked, and a long text opened where it was; T791, added after the measure) | 10 | 3 |
 | `shorter-field` (a field that gets shorter keeps its caret's line in view, on both painters; T900, added after the measure) | 22 on a hosted runner | 3 |
 | `text-foot` (a press and a drag in the empty foot of a text area; T901, added after the measure) | 17 on a hosted runner | 3 |
+| `soft-hyphens` (a line that ends at a soft hyphen shows a hyphen; T958, added after the measure) | 8 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 | `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
+| `cut-text-layout` (the control that shows a cut name whole changes nothing in the layout around it, in boxes and in popovers; T957, added after the measure) | 8 (job gh-51408042647) | 4 |
 | `new-emoji` (the characters new in Emoji 18.0 drawn from an emoji font the check makes; T652, added after the measure) | under 1 (job gh-51395286688) | 4 |
+| `emoji-layers` (an emoji of colored layers keeps its colors at soft edges, on white and on black; T945, added after the measure) | 1 (job gh-51398234970) | 4 |
+| `older-bundle` (an app built as its interface was first published, on today's framework, and four copies spoiled on purpose; T427, added after the measure) | 28 (job gh-51419972221) | 4 |
 
 The parts that use our compositor (above, "Our compositor") stay in
 shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of
@@ -473,7 +480,9 @@ after two forced collections and the backend's release of free memory to the sys
 off (by the 20th close): what is in use grows within 2 MB from close 40 to 60, and the private
 memory at the 60th close is within 34 MB of the windowless start's. Ten runs sat 20.1 to 24.1 MB
 over the start; the reconciler keeping removed descendants (a leak at each close), 170 MB; the
-core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. `list-cycles`, a
+core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. That last figure is from
+before T581: the map's slots now hold a pointer and not the node, so a map kept empty is by its size
+about 0.1 MB, and this case no longer sees it. `list-cycles`, a
 list of 1,000 template rows opened and closed 30 times: what is in use at the 30th close within
 2 MB of the tenth.
 
@@ -553,14 +562,22 @@ the remote machine (20261223-065715-26d9 and 20261223-064723-66dd); they are in 
 `overlay-surfaces` (T535: a menu at a small window's edge, in the window and in a popup of its
 own, under our compositor on the CPU painter, 5 opens a path and the behaviors of each) took
 30 s on the remote machine's container at 2 CPUs and at 4, with the compositor of T583 (run
-20261223-021644-4db8; 61 s before it, when a dismissing press could need a second); it needs the
+20261223-021644-4db8; 61 s before it, when a dismissing press could need a second), and 39 s on a
+hosted arm64 runner with its menus read over the accessibility bus (gh-51408385395); it needs the
 compositor and is in shard 2. The backend's `overlay-surfaces` feature is built in by default,
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
 
 `shell-menus` (T879: menus out of a bar of the shell that never takes the keyboard, each way one can
-end, from title to title, and the bar taken away and at another scale with one open) took 24 and
-26 s on a hosted arm64 runner (gh-51389254699); it needs the compositor and is in shard 2.
+end, from title to title, and the bar taken away and at another scale with one open; T535: the same
+menu read over the accessibility bus, and no work done for a reader when there is none, counted) took
+53 s on a hosted arm64 runner (gh-51408385395; 24 and 26 s before the reader's checks), before the cases
+of a second surface (T808); it needs the compositor and is in shard 2.
+
+`several-surfaces` (T808: two and five shell surfaces of one program, on sway and under our
+compositor) took 26 s on a hosted arm64 runner (gh-51405107778). It is in shard 2, for the
+compositor. `surface-gap` (T808: what the launcher and the lock screen do to the
+bar's animation in the same program) took 19 s there; it needs no compositor and is in shard 3.
 
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
@@ -677,6 +694,8 @@ anywhere but in the workflow.
 A fourth, `view-size` (T865; `packages/components/test/view_size.py`), is the Linux part's own script:
 the size a component reads of an element (`useViewSize`) as the window is resized and the element is
 moved, hidden and left alone. It goes through the inspect interface, so none of it is UNJUDGED.
+After it, `first-size` (T865; `packages/components/test/first_size.py`): a window that is loading until
+a picture is made at the size of its box has that picture in its first drawn frame.
 
 A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_mac.py`), opens the
 app of `packages/components/test/app/lifetime.tsx` with its window said to stay, reads which of the
@@ -699,6 +718,17 @@ part's own script (`min-prop`): the smallest size a window gives itself holds a 
 posted through the system, and a size asked. The drags are UNJUDGED where the session takes no
 posted input.
 
+A seventh, `kept-size` (T565; `packages/components/test/kept_size.py`), is the Linux part's own script:
+a window opens at the size the person left it, which the app is told once, as they let go of the
+corner. The drag is UNJUDGED where the session takes no posted input; the sizes a window opens at
+never are.
+
+Another, `os.mac.control-tab` (T991; `packages/components/test/control_tab_mac.py`), holds two keys that
+AppKit would keep to move among a window's views and that our renderer hands on: Control-Tab and
+Shift-Control-Tab as an app's shortcuts, from a field and with nothing focused, with Tab and Shift-Tab
+as before. The keys are posted through the system (`mac_input.py`). UNJUDGED, with why, where a press or
+a key did not reach the window. About 15 s.
+
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
@@ -709,9 +739,9 @@ drives the app through the inspect interface and posts no input, so it is never 
 that needs real keys, the focus ring's, is Linux's only.
 
 `description` (T544) runs there too, the same script and app as the Linux part of that name: an element's
-name and description read from outside the app, there through the system's accessibility interface
-(`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the system does not let the
-check read other apps.
+name and description, and a window's name (T376), read from outside the app, there through the system's
+accessibility interface (`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the
+system does not let the check read other apps.
 
 Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename and the move that never replace another item and the open that takes only a regular
@@ -919,6 +949,9 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   uses the newest one from `main` or from its own branch, and makes a new one only when none
   exists, so it is rebuilt when the pin or the toolchain moves. Cargo still rebuilds whatever is
   stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
+  **A landing on `main` that moves the renderer's pin is followed at once by a kit run on `main`**
+  (`gh workflow run kit.yml --ref main`): until it has kept its build, every new branch and every
+  hosted job that compiles builds the renderer from nothing.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
   commit>-rust<toolchain>` (737 MB).
 - Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`

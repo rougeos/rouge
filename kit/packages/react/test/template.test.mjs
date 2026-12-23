@@ -100,6 +100,14 @@ if (process.argv.includes("--write")) {
     assert.deepEqual(c.root.bind, { disabled: { eq: [{ f: "state" }, { lit: "off" }] } });
   });
 
+  test("a named action may depend on a field, and keeps its place and its name", () => {
+    const action = (isDisabled) => ({ name: "Open", isDisabled, onInvoke: () => "open" });
+    const row = (first) => capture((r) => h("view", { accessibleActions: [first(r), { name: "Remove", onInvoke: () => "remove" }] }), toWire).root;
+    const said = (root) => [root.props.accessibleActions.map((a) => a.isDisabled), root.on.actions, root.bind];
+    assert.deepEqual(said(row((r) => action(r.isShut))), [[false, undefined], [0, 1], { actionsDisabled: [{ f: "isShut" }, null] }]);
+    assert.deepEqual(said(row(() => action(true))), [[true, undefined], [0, 1], undefined], "never offered: no field is read");
+  });
+
   test("a part under a variant is made once, not once per value", () => {
     // Before T075 the walk made every part again for every value of every variant above it:
     // the cursor, under the band's 2 values and the line's 10, was made 20 times.

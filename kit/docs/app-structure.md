@@ -401,7 +401,8 @@ quit does (T858; [proposals/work-under-way.md](proposals/work-under-way.md)). On
 app, set from what holds the work (a queue), not from a window:
 
 ```ts
-setUnfinishedWork({ summary: t.string`Copying 214 photos`, onQuitRequest: () => showQuitQuestion() });
+const mayStart = setUnfinishedWork({ summary: t.string`Copying 214 photos`, onQuitRequest: () => showQuitQuestion() });
+if (!mayStart) return; // the app is quitting: start nothing
 // The person chose to finish first: when the queue is empty, quit().
 // The person chose to stop: stop safely, then quit().
 setUnfinishedWork(undefined); // all done, and nobody asked to quit
@@ -411,6 +412,12 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
   answer is waited for. The app shows its question, or finishes, and calls `quit()` when it is ready.
   A second Quit calls it again: show the question that is open. With nothing set, a quit ends the app
   at once, as always.
+- **Announce each piece of work before you start it, and start it only on `true`** (T1055). `false`
+  says that the app is quitting, which `onClosing` has perhaps not told you yet: a quit was accepted
+  while nothing was set, or `quit()` or SIGTERM came first.
+  - The answer is there when the call returns. Call it for each new piece, the same `summary` too.
+  - A `false` keeps what was set before. A Quit that the person cancels was never accepted, so the
+    next call gives `true`.
 - **What asks:** the Quit command (`role("quit")`), a Mac's Quit, its Dock and its log out, and the
   close of the one window of an app that ends with its window, which then stays. On a Mac, a log out
   that is held stops, and the Mac says so.
@@ -453,8 +460,8 @@ An app states them in its declaration, beside its minimum size (T561;
 
 - **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
   that resumes the person's work keeps its window's last size in its database (D501), and that
-  size is the one to restore over this one; `size` is what a window opens at when nothing was
-  kept. Kit has no call yet for an app to open its window at a size it kept (T565).
+  size is the one to restore over this one (below); `size` is what a window opens at when nothing
+  was kept.
 - **A window that shows a document may open at the document's size** instead (below).
 - **Every way of starting reads them**: `kit-react start` and `dev`, the unit and the desktop entry
   the image ships, a start by the session's bus, and a window a kept app opens again. So they are
@@ -485,8 +492,37 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
 - **An open window keeps its size** when its document is replaced, also by a `<Window>` with another
   `key` rendered in the same commit: that is the same window. One that closed and is rendered again
   is a new window, with its own first size.
-- Which size a window opens at, the first that is given: `--size`, `initialContentSize`, `size` in
-  the declaration, the framework's default.
+- Which size a window opens at, the first that is given: `--size`, `initialSize` (below),
+  `initialContentSize`, `size` in the declaration, the framework's default.
+
+### A window that opens at the size it kept
+
+A window the person resized opens at that size the next time (T565, D501). The app keeps the size in
+its database, as it keeps the rest of its working state:
+
+```tsx
+const { size, keep } = useWindowSize();
+
+<Window initialSize={size} onResizeEnd={keep} onClose={onClose}>
+```
+
+The template does it whole: `useWindowSize.ts` is the controller, with its table, and
+`appWindow.tsx` the window.
+
+- **`onResizeEnd` gives the size once, when the person lets go of the window's edge.** Only their own
+  sizes are told: not the first one, nor one that the framework or the desktop chose, nor a
+  maximized, tiled or full-screen window's. So keep what it gives, always.
+- **`initialSize` is the whole window's, as `kit.size` is**, and goes over `initialContentSize`. Leave
+  it out while nothing was kept: a picture nobody resized takes its size from the picture again.
+- **Give it before the window is shown**: read the row before the first render, as the template does,
+  or say `isLoading` meanwhile. A later value does nothing, so passing the row as it changes is fine.
+- **The window stays within the screen and never goes under its smallest size.** A size kept on a
+  larger display is cut for this opening only: the app is not told of the cut one.
+- **Keep one for each window**, by the key the window is restored by, not one for the app: a new
+  document does not open at the size another was dragged to.
+- An app that runs without a window gives it on each `<Window>` it renders.
+- Where the window goes on the screen is the desktop's to say, never the app's.
+- To lay out by the size as it changes, follow an element with `useViewSize`.
 
 ### The smallest a window may be
 
@@ -673,7 +709,7 @@ A launch is one of four things, and the app gets each as it comes with `onLaunch
 ```ts
 type Launch =
   | { readonly kind: "activate" }                                  // show the app
-  | { readonly kind: "open"; readonly paths: readonly string[] }  // show these files or folders
+  | { readonly kind: "open"; readonly paths: readonly (string | Buffer)[] }  // show these files or folders
   | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```
@@ -696,13 +732,16 @@ type Launch =
   (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
   refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 256
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
-  escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
-  `NotText`, since the paths an app is given are text); each path, in order, is in the place the
+  escape, an escaped slash, a NUL or a raw blank refused); each path, in order, is in the place the
   app opens files and folders in, when it declares one (`kit.opensWithin`), and of a kind it opens
   (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
   refused, `Stalled`); an action is one the app exports, with its input. A refusal is answered to the caller as an error with its name
   (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
   kind.
+- **A path is a string, or a `Buffer`** when its name is not UTF-8, which Linux allows (T663).
+  `node:fs`, `@rouge-kit/fs` and `@rouge-kit/apps` take both, so an app that only opens the file passes it
+  on. Never make text of the `Buffer` to open it: the text names another file. To show it, or to look at
+  its ending, ask first: `typeof path === "string"`.
 - **Paths come as given**, decoded but not resolved: `/a/b/../c` is passed on as it is, and `..`,
   `.` and repeated slashes are the file system's to resolve when the app opens the path (a link on
   the way makes `/a/link/../x` another file than `/a/x`). Compare paths the app has opened, never

@@ -1,6 +1,7 @@
 // An error that no boundary caught never leaves dev mode's window blank (src/reconciler.ts, "an
 // error nothing caught"; T823): the app is mounted again once, then the error is shown until the
-// next hot reload. A built app only logs it. The reconciler is compiled with esbuild and runs against
+// next hot reload. A built app logs it and tells the native module, which ends an app with no window
+// on screen (T306); a program that goes on after errors is not told of. The reconciler is compiled with esbuild and runs against
 // a fake native host that keeps the texts of the tree it is given: no window, no native module.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +26,11 @@ await build({
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 const batches = [];
-globalThis.__kitHost = { connect() {}, apply(json) { batches.push(JSON.parse(json)); }, request() { return "null"; }, dropBytes() {} };
+const failures = [];
+globalThis.__kitHost = {
+  connect() {}, apply(json) { batches.push(JSON.parse(json)); }, request() { return "null"; }, dropBytes() {},
+  appFailed(error, hasDrawn) { failures.push([error, hasDrawn]); },
+};
 const { render } = await import(pathToFileURL(join(dir, "reconciler.mjs")).href);
 
 /** What the app under test does: its text, or an error in its render or in an effect. */
@@ -64,6 +69,22 @@ test("a built app is taken down and is not mounted again", async () => {
   assert.equal(mounts, 1);
   assert.equal(isDown(), "no");
   assert.ok(!last().includes("is not drawn"));
+  // This host never says that a frame was shown.
+  assert.deepEqual(failures, [["Error: a built app's error", false]]);
+});
+
+test("a program that goes on after errors is not ended for one of a render", async () => {
+  globalThis.__kitGoesOnAfterErrors = true;
+  act = () => "first";
+  render(h(App));
+  await shows("first");
+  let renders = 0;
+  act = () => { renders++; throw new Error("a part's error"); };
+  render(h(App));
+  await until(() => renders > 0, "the render that throws");
+  await turns();
+  assert.equal(failures.length, 1);
+  globalThis.__kitGoesOnAfterErrors = false;
 });
 
 test("in dev mode, an error that a fresh mount does not have brings the app back at once", async () => {

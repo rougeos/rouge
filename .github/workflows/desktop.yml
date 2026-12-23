@@ -16,7 +16,7 @@
 # either. A branch that changes only desktop/touchpad/ (but its glide/) runs it alone.
 #
 # A sixth, `portal` (T340), builds and checks the portal backend (desktop/portal/: unit tests,
-# clippy, and its check on a private bus with the distribution's own xdg-desktop-portal). It needs
+# clippy, and its two checks on private buses with the distribution's own xdg-desktop-portal). It needs
 # nothing of the compositor's, and a branch that changes only desktop/portal/ runs it alone.
 #
 # Named `desktop`, never `base`: the OS tools look for "the latest base run" by name.
@@ -214,10 +214,10 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - name: Install a bus, GLib's Python module and the portal's front end
+    - name: Install a bus, GLib's Python module, FUSE and the portal's front end
       run: |
         "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
-        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 xdg-desktop-portal
+        sudo apt-get install -y -q --no-install-recommends dbus-daemon python3-gi gir1.2-glib-2.0 fuse3 xdg-desktop-portal
         dpkg-query -W xdg-desktop-portal dbus-daemon
     - name: Install the toolchain (rust-toolchain.toml)
       run: |
@@ -240,12 +240,17 @@ jobs:
         mkdir -p ../../build
         python3 -I test/check.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-check.log
         exit "${PIPESTATUS[0]}"
-    - name: Keep the check's log
+    # Its steps run side by side: 2 min 15 s, as long as the longest, which leaves a dialog open.
+    - name: The check of the file dialogs, with a stand-in for Files (T935)
+      run: |
+        python3 -I test/dialogs.py --program target/checked/rouge-portal 2>&1 | tee ../../build/portal-dialogs.log
+        exit "${PIPESTATUS[0]}"
+    - name: Keep the checks' logs
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: desktop-portal-check-arm64
-        path: build/portal-check.log
+        path: build/portal-*.log
         retention-days: 14
         if-no-files-found: ignore
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:33Z
+updated: 2026-12-23T21:59Z
 blocked: Nothing to build here now. The image starts the one piece with the desktop's next pin (os-coordinator, launcher.bst in that same commit; main's pin is still 96c35739, from before the program). The memory on the test PC is measured after it. A second part waits for T808's step 2, which is not on main yet.
 ---
 
@@ -88,3 +88,7 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - Item 1: the bar is one line in kit/apps/shell/src/main.tsx, and the next part is one more.
   - Item 2: killed with windows open, it is back at 457 ms and no window moved (run 51368569000, the program's checks under our compositor).
 - 2026-12-23T18:33Z blocked: Nothing to build here now. The image starts the one piece with the desktop's next pin (os-coordinator, launcher.bst in that same commit; main's pin is still 96c35739, from before the program). The memory on the test PC is measured after it. A second part waits for T808's step 2, which is not on main yet.
+- 2026-12-23T21:59Z For the image's half, from T972 (the launcher): the desktop's program has a second part, the launcher, and its piece file one line more.
+  - The line is `launcher = com.rougeos.Shell.launcher`. kit-react writes it from the program's declaration (`launcherSurface` in kit/apps/shell/package.json), as it does `feed` and `keys`, so nothing is written by hand.
+  - A piece file without that line gives a desktop with no launcher: the compositor then leaves Command-Space to the apps.
+  - The compositor's half is in the fifth tree; the part itself is on kit/t972-framework and lands after it.

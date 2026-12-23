@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:33Z
+updated: 2026-12-23T21:35Z
 blocked: Waiting for owner feedback on iteration 4. The design uses generated apps. T836 handles the separate installation checks.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
@@ -102,3 +102,8 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T15:07Z The removal choice controller landed in 028faeb6b. Both Linux targets passed with a controlled recipient. The preview uses examples and cannot remove an installed app.
 - 2026-12-23T18:31Z The T965 rehearsal showed that deducing retained data from a missing desktop entry would mislabel two active installations while the account list loads. Kit emits the image entries first. Use the canonical list for launch and explicit service evidence for retained data and removal. Sent the finding to Kit and OS.
 - 2026-12-23T18:33Z T773 and T869 reached main at ccb7327f2. T968 connects installed rows and explicit launch requests independently of the pending layout review. Neither the launch list nor T817 can establish that an app was removed.
+- 2026-12-23T19:45Z The T997 review found the retained-data sample still requires T772. Give the row a short accessible name with its explanation as a description, following T544.
+- 2026-12-23T20:40Z The installed-list controller is on main. Both unit jobs passed its five checks. Before calling a real second launch verified, check Kit’s separate launches.copies.ran failure from x86_64 job 158915020575. T661 covers the packaged second start.
+- 2026-12-23T20:40Z Kit assigned the failed second-start check to its T486 agent. It suspects the check itself. Wait for the result before drawing a conclusion about actual packaged launches.
+- 2026-12-23T21:31Z Kit T661 reproduced the x86_64 launch log failure in 5 of 2,826 starts. Two writers could interleave parts of a line. In 1653443e9 the native writer sends the whole line together. This explains the unreadable trace. The installed launch still needs an independent check.
+- 2026-12-23T21:35Z T1060 reproduced the same confirmation and request for one account version and two versions sharing data. List and Access still describe the starting version. Asked OS in T770 how Remove and EraseData will check what remains at delivery. The current reader supplies no installation record, so Files cannot offer a real removal yet.

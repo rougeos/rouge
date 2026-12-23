@@ -545,7 +545,7 @@ export const IconTwins = entry("Icon twins", () => (
 ), { group: "Foundations/Icons", size: "content" });
 
 // The corner check: the same shape with circular and with continuous corners, outlined, large, so
-// the snapshot test can compare the curve with a circular arc (test/measure.test.mjs). Under it,
+// the snapshot test can compare the curve with a circular arc (test/picture.mjs). Under it,
 // the radius tokens (theme.css), with continuous corners as the components draw them.
 export const Corners = entry("Corners", () => (
   <Preview>

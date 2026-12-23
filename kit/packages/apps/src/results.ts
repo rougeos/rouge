@@ -1,6 +1,6 @@
 // What a request to open files or to start an app came to, and what the native module's answer says of it.
 import { getSystemErrorName } from "node:util";
-import type { AppsAnswer } from "@rouge-kit/react/platform";
+import type { AppsAnswer, KindAnswer } from "@rouge-kit/react/platform";
 
 /** The app that a request is about: one a file can be opened in, or the one that was reached. */
 export interface TargetApp {
@@ -85,20 +85,67 @@ export type StartResult =
    *  in time. */
   | { readonly kind: "startFailed"; readonly app: TargetApp };
 
-export type AppsResult =
-  | {
-      readonly kind: "apps";
-      readonly fileKind: string;
-      /** The apps that declare the file's kind, by name. */
-      readonly apps: readonly TargetApp[];
-      /** The default's id. None: opening asks. */
-      readonly defaultId: string | undefined;
-      /** None with no default. */
-      readonly defaultFrom: DefaultFrom | undefined;
-      /** Why there is no default. None with one. */
-      readonly reason: ChoiceReason | undefined;
-    }
-  | FileFailure;
+/** The apps for a kind of file, and which one is used without asking. */
+export interface AppsOfKind {
+  /** The system's own name for the kind, a MIME type. */
+  readonly fileKind: string;
+  /** The apps that declare the kind, by name. */
+  readonly apps: readonly TargetApp[];
+  /** The default's id. None: opening asks. */
+  readonly defaultId: string | undefined;
+  /** None with no default. */
+  readonly defaultFrom: DefaultFrom | undefined;
+  /** Why there is no default. None with one. */
+  readonly reason: ChoiceReason | undefined;
+}
+
+export type AppsResult = ({ readonly kind: "apps" } & AppsOfKind) | FileFailure;
+
+/** A kind of file or of link with its apps, for a page that lists kinds. */
+export interface KindApps extends AppsOfKind {
+  /** `web` and `mail` are links: `x-scheme-handler/https`, which stands for http too, and
+   *  `x-scheme-handler/mailto`. */
+  readonly group: "file" | "web" | "mail";
+  /** "PDF document", in the session's language: safe to show. None for the web and mail, which the page names
+   *  itself, and for a kind that the system has no name for. */
+  readonly name: string | undefined;
+  /** The endings of such files' names, without the dot: `["jpg", "jpeg"]`. Empty for a link and a folder. */
+  readonly extensions: readonly string[];
+}
+
+export type KindResult =
+  | ({ readonly kind: "apps" } & KindApps)
+  /** No file or link has this kind here. Not the same as a kind that no app opens, which has empty `apps`. Also
+   *  the answer for `x-scheme-handler/http`: ask for https, one choice covers both. */
+  | { readonly kind: "unknownKind" }
+  | KindsUnavailable;
+
+export type KindsResult = { readonly kind: "kinds"; readonly kinds: readonly KindApps[] } | KindsUnavailable;
+
+/** Nothing can be said of any kind: this app runs in a sandbox, or the system's disk did not answer. */
+export interface KindsUnavailable {
+  readonly kind: "unavailable";
+  readonly reason: "sandboxed" | "timedOut";
+}
+
+/** What became of a choice that was to be saved. Read the kind again after any of them. */
+export type SaveResult =
+  /** The person's list has it, read back. `didOthersChange`, here and in `failed`: another maker's program wrote the
+   *  list at the same moment, and the choices for other kinds are not what they were. Nothing is put back: read all
+   *  the kinds again, and say it. */
+  | { readonly kind: "saved"; readonly didOthersChange: boolean }
+  /** No file or link has this kind here, as for {@link KindResult}. */
+  | { readonly kind: "unknownKind" }
+  /** The app is not installed any more, or does not open the kind. */
+  | { readonly kind: "appUnavailable" }
+  /** The list of the person's choices cannot be read whole. It was left as it is: writing would lose the others.
+   *  It can come where the kind's own default is shown, for a fault in another line. */
+  | { readonly kind: "choicesUnreadable" }
+  /** It was not written, or for the web only half. Saving it again is safe. */
+  | { readonly kind: "failed"; readonly didOthersChange: boolean }
+  /** In a sandbox nothing was done. `timedOut`: it is not known. Another save may be under way that does not end, or a
+   *  disk does not answer. */
+  | KindsUnavailable;
 
 /** The apps for a selection. */
 export type SelectionAppsResult =
@@ -135,6 +182,12 @@ export function startResult(answer: AppsAnswer): StartResult {
 /** The native module's answer for a file whose apps were asked for. */
 export function appsResult(answer: AppsAnswer): AppsResult {
   return resultOf(answer) as AppsResult;
+}
+
+/** The native module's answer for a kind. */
+export function kindApps({ group, name, extensions, found }: KindAnswer): KindApps {
+  const { kind, ...apps } = resultOf(found) as { kind: "apps" } & AppsOfKind;
+  return { ...apps, group, name: name ?? undefined, extensions };
 }
 
 /** The answer as one of the results: only the fields its kind has. */

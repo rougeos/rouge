@@ -25,6 +25,7 @@ shares no build with the renderer.
     terminals through logind. While a piece of the shell says `keys = system`, the system keys
     (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
     a client, and the compositor repeats a held level itself at the same delay and rate (T555).
+    While a piece has the launcher, Command-Space shows its panel and reaches no client (T972).
   - A pause of the session (a switch to another virtual terminal, a sleep) gives the screen and
     input back. A frame in flight is dropped with it. At the return (T443), the compositor takes
     input and the screen back and draws every buffer again. It writes one line saying so, which
@@ -114,16 +115,21 @@ shares no build with the renderer.
     with its finger count and end with its cancelled flag, to the pointer's focus. That is how an
     app stops a glide when fingers come down on the pad; our apps stop one for two fingers, not
     for one (`kit/docs/scrolling.md`).
-    - Only holds of one or two fingers are forwarded. Three and more stay with the compositor
-      until its own gestures are designed. Swipes and pinches are not forwarded.
-    - One hold at a time: a client gets a begin, then exactly one end for it. Smithay keeps each
-      client's hold paired as the focus moves (a cancel when the pointer leaves the surface, and
-      no end with no begin). The compositor keeps which touchpad's hold is in progress, and the
-      latest begin wins: any begin, from that touchpad or another, ends the hold in progress
-      (cancelled) and starts its own, so nothing waits on an end that never comes. An end is
-      forwarded only from the touchpad whose hold is in progress. The hold in progress also ends
+    - Only holds of one or two fingers are forwarded. Three and more stay with the compositor,
+      whose own gestures they are (T629).
+    - Two fingers that spread, close or turn (T1025) are forwarded the same way, as the protocol's
+      pinch: its begin, its changes (the scale since the begin, the turn and the travel since the
+      last change) and its end, as libinput gives them. That is how an app zooms; our apps get it
+      as `onZoom`. A pinch of three fingers or more is not forwarded, nor is any swipe.
+    - One gesture at a time, a hold or a pinch: a client gets a begin, then exactly one end for it.
+      Smithay keeps each client's gestures paired as the focus moves (a cancel when the pointer
+      leaves the surface, and no change and no end with no begin), so a pinch never goes on in
+      another window. The compositor keeps which touchpad's gesture is in progress, and the
+      latest begin wins: any begin, from that touchpad or another, ends the gesture in progress
+      (cancelled) and starts its own, so nothing waits on an end that never comes. A change and an
+      end are forwarded only from the touchpad whose gesture is in progress. That gesture also ends
       cancelled when a grab starts (a move, a resize, a menu, a drag), when its touchpad goes
-      away and when the session is paused; the touchpad's own end after that is dropped.
+      away and when the session is paused; what the touchpad still says of it is dropped.
     - While a client's menu holds the pointer, a begin is not forwarded if the pointer's focus is
       another client's surface: a menu opened from the keyboard keeps the focus where the pointer
       rested, until it moves. Over the menu's own client, holds go on, so a long menu that glides
@@ -260,16 +266,21 @@ shares no build with the renderer.
     the output's far edges); the output drawn again in full. A client's last buffer is shown at
     its own scale until it draws a new one, so nothing goes blank. The cascade keeps each window
     inside the usable area while it fits, at a fresh start too.
-  - **Windows after a change** (T361). A window's *home* is the place and size it had before a
+  - **Windows after a change** (T361, T956). A window's *home* is the place and size it had before a
     change first fitted it, with the usable area it was in; a maximized or fullscreen window's
     home is its saved place, not the output. At each change a window is fitted from its home, not
     from what the last change left: each side keeps the home's length if that fits the place
-    area, else it is the area's less 8 points at each end (a new window's rule, T299), and the
+    area, else it is the area's less 8 points at each end, but never less than the smallest size
+    its client said it takes (a new window's rule, T299, T956), and the
     compositor asks the window for that size when it is not the one it has (in the change's one
-    configure, with the bounds). It is placed where a fresh start would place a window of the
+    configure, with the bounds, which are then never less than that size: told less, an app that
+    keeps within its bounds would shrink at the next configure that asks for no size). It is placed where a fresh start would place a window of the
     home's size if nobody has moved or resized it since it was placed (its step in the cascade is
     kept while it does not fit, so that it goes back to it); else at the home's place, at the same
-    fraction of the room around it (a window that overhung an edge keeps its offset). So a window
+    fraction of the room around it. Then it lies whole in the usable area, its bar included, or,
+    on a side whose smallest length is longer than the area, starts at the area's start, so that its
+    title bar is in reach (T956); a window the person had hung over an edge is brought inside too,
+    and is back over it when the area it was in is back. So a window
     fitted at 1.5 is back at its place and size at 1, and of a window of which only one side
     fits, that side is back. A window taken out of a mode goes to its home fitted the same way.
     The home goes when the person moves or resizes the window (where they put it is its place from
@@ -463,6 +474,11 @@ shares no build with the renderer.
       feed which apps keep the screen on, and can stop one there (below, "Keeping the screen on").
       One piece has it, the first that asks: the menu bar, once it shows it (T868). While none has
       it, no app keeps the screen on.
+    - `launcher` (optional, needs `feed = yes`): the namespace of the layer surface of the piece's
+      that is the launcher's panel, `com.example.Shell.launcher` say (letters, digits, `.`, `-` and
+      `_`, at most 128). It is kept off the screen and shown at the launcher's key (below, "The
+      launcher's panel"). One piece has it, the first that asks; another starts without, in one line
+      of the log.
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
@@ -533,9 +549,12 @@ shares no build with the renderer.
   first size does not fit is never held back: it is shown at once at the area's top left (8 points
   in where its fitted size leaves room) and sent one configure for the fitted size, each side on
   its own (a side that fits is kept; one that does not is the area's less 8 points at each end, the
-  bar counted); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
+  bar counted, but never less than the smallest size the client said it takes, T956); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
   until the client acknowledges a configure carrying it, so a configure sent or held back meanwhile
-  carries it too; later configures do not repeat it (T299). When the area is shorter than a bar and a point, the output is used
+  carries it too; later configures do not repeat it (T299). The size a person's resize gave a window,
+  or the one it was given back from maximized, stays in its configures while its client keeps the
+  size it answered with (a terminal's is a whole number of cells, T1067); once it has left that for a
+  size of its own, they ask for none (T983). When the area is shorter than a bar and a point, the output is used
   instead. Its first configure tells it that area's size less 8 points at each end as its bounds, less
   the bar when it asked for a server frame: the size a window too big is fitted to, so that an app
   that keeps within its bounds clears the bar and the dock (T668). It gets the keyboard (unless a menu
@@ -599,7 +618,10 @@ shares no build with the renderer.
   protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
   16 points deep, with the design's line one point wide just outside the edge (T622), which is in
-  the piece too: a window is never left without one. The picture's corners are drawn pixel for pixel
+  the piece too: a window is never left without one. Either is clear where the window
+  covers the whole pixel, so that a see-through window does not show it: the one made in code
+  (T1021), and the painter's, which is painted under the window too and is cleared as it is cut
+  (T1048). The picture's corners are drawn pixel for pixel
   at any scale, and its edges, stretched along the window, are read inside their ends, so that they
   meet with no step (T622, T795). The corners (T377, T563) are the same on
   both renderers:
@@ -1074,7 +1096,7 @@ shares no build with the renderer.
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion`,
   `test_scroll`, `test_axis` (one axis frame sent as given, past the feel: the toolkit check's,
-  `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_focus` (the keyboard on a window by its id, mapped or not) and
+  `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_pinch`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
   `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) answer only on
   the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
@@ -1083,7 +1105,7 @@ shares no build with the renderer.
   | Request | Answer |
   | --- | --- |
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
-  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing), `toolkit` (which one its client uses, or `unknown`) |
+  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing), `toolkit` (which one its client uses, or `unknown`), `dialog` (`parent`, the window it is a dialog of; `modal`; `held_by`, the dialog that holds it: ids or null) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless: `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
@@ -1099,6 +1121,7 @@ shares no build with the renderer.
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
   | `{"cmd":"wallpaper"}` | what is behind everything (above, "The wallpaper"): `shows` (`gradient` or `none`), its mean `color` (null with none), the kept picture's `size` in pixels, how many were made since the start (`makes`) and what the last took (`made_ms`) |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
+  | `{"cmd":"launcher"}` | the launcher's panel: whether there is a `surface`, it is `ready`, it is `open`, a key `waits` for it, and its process was `ended` for having none; and `shown_us`, the last 64 openings in microseconds, from the key's own time to the refresh that shows the panel (headless: the refresh a screen would show it at) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known), and `damaged_px`: the pixels damaged in the frames drawn since start (headless only; the sum of each frame's damage rectangles) |
 
@@ -1128,7 +1151,8 @@ What a client can and cannot do today:
   sandbox, or the shell only, which is also the rule for a global that is not in the list. It is
   asked when a client is told of the globals and when it binds one. What an app may have is the
   owner's to rule (D184, `docs/proposals/security-context.md`); until then an app gets what every client
-  got before, and only the security context's own global and a popup's exit (T769) are kept from it. Nothing privileged is
+  got before, and only the security context's own global, a popup's exit (T769) and the use of another
+  app's window handle (T664) are kept from it. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
 - **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
@@ -1175,6 +1199,8 @@ What a client can and cannot do today:
   scroll. Delivery follows the pointer's focus, which a grab or a pointer lock can keep on a
   surface the pointer is no longer over. While the focus is elsewhere the client gets nothing,
   and no client can cause a hold. Holds of three or more fingers are not sent to any client.
+  A pinch of two fingers (T1025) is sent by the same rules, to a client that asks for a pinch
+  object: how far the fingers spread, turned and moved, and when they lifted.
 - layer-shell, with which a client can put a surface above or below every window and take the
   keyboard while it is there, is offered only on the shell's connections: those the compositor
   made itself for the processes it started (`--shell`). An ordinary client, connected through
@@ -1313,15 +1339,63 @@ What a client can and cannot do today:
     piece without `keys = system` has no `capsLock` and no key lines.
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
+- **The launcher's panel** (T972, `src/launcher.rs`; why it is so is in
+  `kit/docs/proposals/launcher.md`) is a layer surface of the shell that is always drawn. The
+  compositor keeps it off the screen, and shows it itself at Command-Space: it asks nobody, so the
+  panel is there at the next refresh and has the keyboard before the next key, also while the shell
+  is busy. A frame already handed to the screen when the key comes stays for that one refresh, without
+  the panel, or with it as it closes.
+  - It is the surface whose namespace a piece's file gives (`launcher`), made by that piece's process
+    that runs now. A client cannot ask for it, and another piece's surface of that name is an ordinary
+    one. The panel of a process that ends is let go with it, whatever still holds its connection.
+  - Kept off the screen, it is out of the output's layer map: not drawn, not under the pointer,
+    never given the keyboard, not counted as seen. It is still told its size, the scale and that it
+    is on the output, and it gets its frame callbacks, at most one a refresh and only for what it
+    commits. So it can draw what changed before the key is pressed. Presentation feedback is answered
+    `discarded`, and a popup is dismissed at once.
+  - It stands in the middle of the display, whatever edges it asks for and whatever the bar keeps, at
+    the size it asks for, or the display's where it asks for 0.
+  - It is ready when it has a buffer, asks for the keyboard exclusively and is on the top or the
+    overlay layer. The shell asks for no keyboard to have it taken away, and for it again when it is
+    ready for the next time.
+  - The key again, a press outside, the shell, the end of its process and another surface that takes
+    the keyboard exclusively (a system prompt) close it, and its popups with it. The press outside does
+    nothing else, as with a menu. The keyboard goes back to the window that had it. A mouse button held
+    on the panel then stays the panel's to its release.
+  - The key is the person's press: activation tokens made before it open nothing after it. It gives
+    no client a serial, and its release is not forwarded. An open menu closes first. While another
+    surface has the keyboard exclusively, it does nothing. With no such piece, or once it is left
+    stopped, it is any client's key again, in one line of the log.
+  - With no panel ready, the key waits, and the panel opens when it is ready. While a mouse button is
+    held it waits too, for the release of the last one: a drag, a first click and a press end where they
+    began, and the panel opens over what they did. Another key, a button, the way out or the key again
+    take it back, and after 10 s it opens nothing. A modifier or a system key (the volume) does not. If
+    no timer can be set, the key does not wait, and the log says so.
+  - If there is still no panel 2 s after the key (or the release), and 2 s after the first picture of
+    anything the process drew, the key is dropped and the process is ended. It starts again as after any
+    end. That happens once, and not again until a frame with a panel went to the screen: a launcher that
+    is broken for good must not take the bar away at every press. From then on the key writes one line in
+    the log. A process that has drawn nothing yet is starting, and is never ended for this. The check
+    shortens the 2 s, and the 10 s to five times that, with `ROUGE_COMPOSITOR_TEST_LAUNCHER_MS` (headless
+    and test input only).
+  - Its piece's state line on the feed carries `"launcher":"closed"` or `"launcher":"opened"`, from the
+    first line on: this compositor keeps the panel off the screen until the key. Under one that says
+    nothing, the piece makes no panel, which would be on the screen at once. A state is never dropped,
+    and the latest replaces one not yet sent: `"launcherOpenings":3`, how often the panel was on the
+    screen, tells of one that came and went between two lines. `{"launcher":"wanted"}`, a line of its
+    own, is for a key that found none ready: an event, in order with the key lines, and under the same
+    bound.
 - A client cannot take the keyboard, and with it the clipboard, by opening a window
-  (`src/activation.rs`; `docs/activation.md`). Six new windows still get it:
+  (`src/activation.rs`; `docs/activation.md`). Seven new windows still get it:
   1. one with a good token (below);
   2. the first of a program that the person's last press started;
   3. one of the app that press went to, once; not for a press that was typing;
   4. one of the app that has the keyboard;
   5. one of an app whose window went with the keyboard, once, within 10 s of the last that went and
      with nothing pressed since (a splash screen, then the app's window);
-  6. any, when nothing has the keyboard.
+  6. any, when nothing has the keyboard;
+  7. a dialog of the window that has it, whichever app the dialog is of, unless the person is typing
+     there. A dialog of another app's window gets it by none of 3, 4 and 5.
 
   Any other opens directly under the window that has the keyboard, or a dialog directly over its
   parent, and is marked as asking for attention. A window is not focused when it maps while a menu
@@ -1341,6 +1415,22 @@ What a client can and cannot do today:
   - A program that the app with the last press started after that press asks as that app would: a
     command typed in a terminal (`src/launched.rs`; "Started by another app" in the same note). Who
     started whom is read from `/proc` by a thread of its own, once, when the program connects.
+- **A dialog may belong to another app's window** (T664, `src/foreign.rs`, `src/dialogs.rs`;
+  [docs/proposals/foreign-dialogs.md](docs/proposals/foreign-dialogs.md)). An app gives out a handle of
+  its window (`xdg-foreign` v2, every app); a program outside any sandbox uses it to put a window of its
+  own above that one. The file portal does so with Files.
+  - **A handle** is 32 letters and digits from the kernel's generator, and is in no line of the log. It
+    ends with its window, when its app withdraws it, or with its app. A process, or an app in a sandbox,
+    has at most 64 given out and 64 in use; past that one opens nothing. It gives no picture, size, place
+    or name.
+  - **A modal dialog holds its window** (`xdg-dialog`): no press, scroll, hover or drop reaches it, and it
+    is not given the keyboard. A press on it brings the dialog forward, and so does its close button. Its
+    bar, its edges and zoom still work.
+  - **The hold is worked out each time and never stored.** It ends when the dialog closes, drops its mark
+    or its parent, or when its app does not answer for 3 s; a press on the held window asks the dialog's
+    app too.
+  - A window's dialogs stay above it and come forward with it. A modal one opens over its middle and moves
+    along with it.
 - A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
   `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
@@ -1411,6 +1501,9 @@ What a client can and cannot do today:
   thousands of windows makes every commit slower (not measured).
   - The lists a surface sends are bounded, and the lists an app's surfaces send are bounded
     together (`src/damage.rs`).
+  - The list of types a copy or a drag announces is bounded: the first 256, and of those as many as
+    come to 16 KiB with their names (`src/copied.rs`, T1008; step `copied_types`). It still pastes.
+    The longest lists found in real apps are 30 types and 1,076 bytes.
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused
@@ -1444,7 +1537,7 @@ What a client can and cannot do today:
   pictures it may recognize (`recognize.rs`, `read`). A window's corners are cut from what the
   renderer itself draws, on both renderers (T563), not from the client's memory. A pool the
   client makes smaller under us raises SIGBUS; Smithay's handler maps zeroes over it and marks the thread-local
-  `SIGBUS_GUARD`, which `Pool::with_data` (src/wayland/shm/pool.rs at our pin, 82b88fd40dfe) reads
+  `SIGBUS_GUARD`, which `Pool::with_data` (src/wayland/shm/pool.rs at our pin, ffdc374943c7) reads
   after our closure returns, and then reports the pool as bad (and posts `wl_shm.invalid_fd` to
   the client). The guard is a plain cell, and the compiler knows nothing of the handler: it may
   move the guard's setting or reading across our copy, or reuse the value it stored (seen once,
@@ -1917,6 +2010,11 @@ Seen to fail before T563: on pixman every window through a viewport was square, 
 soft at the fractional scales. `corners_review` has the subsurfaces, the window that stopped
 answering, the changes of geometry, their damage, and a window with no painter, on both.
 
+Then a window whose next buffer, the same size and through shared memory, has transparency where the
+last had none, or the reverse (task T796, step `buffer_format`), on both renderers, plain and rounded:
+a point in its body and one inside its corner's square are as its new buffer says. What a see-through
+window looks like is read from one that is see-through from its first buffer.
+
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
 a frame with its bar above its content, and one that asks client side gets none; the bar's three
@@ -2158,6 +2256,13 @@ a two-finger hold's begin and end, and a one-finger one's begin and cancel, reac
 under the pointer as they came; none reaches it with the pointer elsewhere; a malformed hold is
 refused. The touchpad step checks that `test_hold` is refused without the test input.
 
+Then a pinch (T1025, `pinches`) with `test_pinch` (`{"phase":"begin","fingers":2}`, then
+`{"phase":"change","scale":1.25,"turn":2.5,"dx":1,"dy":0}` and `{"phase":"end"}`), the probe holding
+a pinch object: its scale, turns, travel and end reach the surface under the pointer as they came;
+one of three or four fingers reaches none; one whose pointer goes to another window, that a window
+mapped on top or a grab takes, or whose surface or client goes away ends there, and no other window
+gets anything of it; of two touchpads the latest wins. `glides` has a pinch ending a glide.
+
 Then one scroll distance in every app (T755, `toolkits`), with probes that map a file named as a
 toolkit's (`PROBE_MAPS`), each in a folder no system has: each is known as that toolkit, 60 points
 of a finger move its content by 60 once multiplied by its factor, as do 20 made of steps of a tenth
@@ -2259,6 +2364,29 @@ reaches the window, press and release (the second reading: a release goes where 
 session pauses and a keyboard unplugged are the screen backend's and not in the headless check;
 the record they share with the ordinary release is unit-tested (`state.rs`, `release_decision`).
 
+Then the launcher's panel (T972, `launcher`), with a test client as the piece that has it. The key
+before there is a panel is remembered, and a process that has drawn nothing is not ended. The panel
+is on the screen in the first picture after the key, with the letters typed at once, and the key held
+counts once. The key again, a press outside (which reaches no window; the next one does) and the
+shell close it, and the window has the keyboard. Kept off the screen, it gets one callback for one
+commit, at most 62 in a second when it commits at each, and no frame is drawn for it; a new size and
+scale reach it, and the next opening shows what it drew meanwhile. The key does nothing while another
+surface has the keyboard, closes an open menu, and ends an earlier token. A process that draws and
+has no panel is ended once, not at the next presses, and again once a panel was shown; the key that
+ended it opens nothing after, nor one pressed twice. The times from
+the key to the screen are printed (MEASURE).
+
+Its edges (`launcher_edges`): with a button held on a window the key waits, for longer than a panel is
+waited for, and the panel opens at the release, over the window that the release brought forward, whose
+press and release are its own; a button held on the panel as it closes stays the panel's. On a layer
+under the windows it is not ready, and open it closes as it goes there. A key given up is none. The
+feed's state line says whether it is open and how often it was. Kept, its feedback is `discarded`, a
+popup is dismissed, and it is told of no output as its size changes; closing takes a popup with no grab
+along. A picture taken away is
+answered with nothing, and it can come back. With no size of its own it has the display's. A process
+that ends while a child of it holds its connection: the panel is let go, and what that draws is no
+picture of the process that runs next, nor a panel that it makes the launcher's.
+
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed
 by the frame it has committed; one configure for a decoration request; a configure held back is not
@@ -2288,6 +2416,12 @@ A new window with no token opens under the one with the keyboard, marked, and th
 app, but for the exceptions, each a case. In every other step the check's windows open as ones the
 person asked for: with `PROBE_CONTROL`, the client gets a press's token from the control socket
 (`test_token`, headless only).
+
+Then dialogs of another app's window (task T664, `dialogs`): the handles and their limits, the hold
+and each way it ends, what was begun before it, the keyboard, the place (with both painters; the rest
+with one), and orders that nobody means. [The page](docs/proposals/foreign-dialogs.md) lists them.
+`--only dialogs_cost` measures them with 1,000 windows; it is not in the usual run. What real toolkits'
+dialogs do is `test/toolkits/dialogs.py` ([docs/toolkits.md](docs/toolkits.md)).
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the
@@ -2366,7 +2500,11 @@ resized by its client while fitted keeps that size and is not put back; 900x700 
 width and fits its height, fits at 1.5, is as it was at 1.25 again, and is home at 1; a maximized
 or fullscreen window taken out at 1.5 is fitted and is home at 1, and one taken out at 1 is home;
 a reserving piece added at 1.5 and gone leaves the home, and one that stays gives the window its
-size back in the room left. Then
+size back in the room left. Then where a window lies at 2 under a bar of the shell (T956), after the
+change, once its client has chosen its size again (a configure that asks for none) and back at 1:
+one whose smallest height is more than the room, not moved and moved, and one whose smallest width
+is; one as wide as the room, and one a little narrower; one the person hung over a corner; one taken out of maximized, with a size of
+its own and without; one opened at 2. Then
 `scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
 

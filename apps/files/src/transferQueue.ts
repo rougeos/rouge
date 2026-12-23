@@ -1,6 +1,7 @@
 // One Files queue for all views of the same operations (T814).
 import { plural, t } from "@rouge-kit/intl";
-import { isNameKey } from "./byteNames.ts";
+import type { UnfinishedWork } from "@rouge-kit/react";
+import { byteNames, isNameKey, nameBytes } from "./byteNames.ts";
 import { combinedRate, TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
 export interface TransferRequest {
@@ -57,15 +58,37 @@ export type TransferProducer = (request: TransferAttempt, options: {
   }) => void;
 }) => Promise<TransferResult>;
 
+// This object identifies one choice, even when the proposed key cycles
+// back to an earlier name. Only the key can be submitted to the producer.
+interface TransferConflict {
+  readonly id: string;
+  readonly targetLabel: string;
+  readonly proposal?: { readonly key: string; readonly label: string };
+}
+
+function conflictFor({ id, targetName }: TransferAttempt, key?: string): TransferConflict {
+  // Distinguish a byte escape from a literal lookalike just as a folder
+  // listing does. Neither display string can be used to recover the key.
+  const names = key === undefined ? [targetName] : [targetName, key];
+  const [target, offered] = byteNames(names.map(name => ({
+    name: name.startsWith("\0") ? nameBytes(name) : Buffer.from(name),
+  })));
+  return Object.freeze({
+    id,
+    targetLabel: target.label,
+    proposal: key === undefined ? undefined : Object.freeze({ key, label: offered.label }),
+  });
+}
+
 export interface QueuedTransfer extends TransferProgress, TransferAttempt {
   readonly isQueued: boolean;
   readonly isCanceling: boolean;
   readonly result: TransferResult | undefined;
+  readonly conflict: TransferConflict | undefined;
 }
 
-// The two process calls from Kit's work-under-way proposal (T858).
 interface TransferHost {
-  setUnfinishedWork(work: { readonly summary: string; readonly onQuitRequest: () => void } | undefined): void;
+  setUnfinishedWork(work: UnfinishedWork | undefined): boolean;
   quit(): void;
 }
 
@@ -73,17 +96,24 @@ interface Quit {
   readonly phase: "question" | "finish" | "stop" | "ended";
 }
 
-interface QueueSnapshot extends TransferSnapshot {
+export interface QueueSnapshot extends TransferSnapshot {
   readonly quit: Quit | undefined;
   readonly transfers: readonly QueuedTransfer[];
 }
+
+export type TransferWindowReason = "work" | "result" | undefined;
 
 interface Job {
   readonly request: TransferAttempt;
   readonly binding: TransferBinding | undefined;
   controller?: AbortController;
   result?: TransferResult;
+  conflict?: TransferConflict;
   row?: QueuedTransfer;
+}
+
+function isUnfinished({ result }: Job) {
+  return !result || result.kind === "exists";
 }
 
 function resultPhase(result: TransferResult) {
@@ -106,9 +136,11 @@ export class TransferQueue {
   private readonly waiting = new Set<Job>();
   private readonly listeners = new Set<() => void>();
   private isScheduling = false;
+  private scheduleAgain = false;
   private running = 0;
   private nextId = 1;
   private readonly host: TransferHost | undefined;
+  private needsClear = false;
   private summary: string | undefined;
   private quit: Quit | undefined;
 
@@ -130,6 +162,23 @@ export class TransferQueue {
     return () => { this.listeners.delete(listener); };
   }
 
+  // Results can be dismissed. Keep looking for work that must stay visible
+  // even after finding a failure or a move that needs checking.
+  windowReason(visible: ReadonlySet<string>): TransferWindowReason {
+    if (this.quit?.phase === "ended") return;
+    let reason: TransferWindowReason;
+    for (const job of this.jobs.values()) {
+      if (visible.has(job.request.id)) continue;
+      if (isUnfinished(job)) return "work";
+      const { result } = job;
+      if (result && (resultPhase(result) === "failed"
+        || (result.kind === "moved" && result.destinationStatus !== "confirmed"))) {
+        reason = "result";
+      }
+    }
+    return reason;
+  }
+
   // Views read on changes and on their own clock ticks while showing rates.
   snapshot(): QueueSnapshot {
     const now = this.now();
@@ -146,6 +195,7 @@ export class TransferQueue {
         isQueued: !controller && !result,
         isCanceling: controller?.signal.aborted ?? false,
         result,
+        conflict: job.conflict,
       };
       // Only running jobs need a fresh clock reading. A conflict still has
       // an editable target, so give each view its own copy of that row.
@@ -156,9 +206,14 @@ export class TransferQueue {
   }
 
   private readonly requestQuit = () => {
-    if (this.summary && !this.quit) {
+    if (this.quit) return;
+    if (this.summary) {
       this.quit = { phase: "question" };
       this.notify();
+    } else if (this.needsClear) {
+      // Kit still holds the previous callback but there is nothing to save.
+      this.quit = { phase: "finish" };
+      this.schedule();
     }
   };
 
@@ -189,7 +244,7 @@ export class TransferQueue {
     for (const job of this.jobs.values()) {
       if (job.controller) {
         job.controller.abort();
-      } else if (!job.result || job.result.kind === "exists") {
+      } else if (isUnfinished(job)) {
         this.record(job, { kind: "canceled" });
       }
     }
@@ -197,13 +252,13 @@ export class TransferQueue {
 
   // Only structural changes need an update. Neither progress ticks nor a
   // view's lifetime affect this public, name-free description.
-  private publishWork() {
+  private publishWork(isStarting: boolean) {
     if (!this.host || this.quit?.phase === "ended") return;
     let copies = 0;
     let moves = 0;
-    for (const { request, result } of this.jobs.values()) {
-      if (result && result.kind !== "exists") continue;
-      if (request.operation === "copy") copies++;
+    for (const job of this.jobs.values()) {
+      if (!isUnfinished(job)) continue;
+      if (job.request.operation === "copy") copies++;
       else moves++;
     }
     const count = copies + moves;
@@ -211,12 +266,27 @@ export class TransferQueue {
       : !moves ? t.string`${plural(count, { one: "Copying # item", other: "Copying # items" })}`
       : !copies ? t.string`${plural(count, { one: "Moving # item", other: "Moving # items" })}`
       : t.string`${plural(count, { one: "Transferring # item", other: "Transferring # items" })}`;
-    if (summary !== this.summary) {
+    if (isStarting || this.needsClear || summary !== this.summary) {
       this.summary = summary;
       try {
-        this.host.setUnfinishedWork(summary ? { summary, onQuitRequest: this.requestQuit } : undefined);
+        if (!this.host.setUnfinishedWork(summary ? { summary, onQuitRequest: this.requestQuit } : undefined)) {
+          // Quit already won, even if the closing event has not arrived.
+          this.end();
+          return;
+        }
+        this.needsClear = false;
       } catch {
-        // A missing host must not strand a job or hide a producer's result.
+        // A failed update cannot undo a commit. Without an answer for a
+        // start, leave the waiting work visible for an explicit retry.
+        if (isStarting) {
+          for (const job of this.waiting) this.record(job, { kind: "failed" });
+          this.waiting.clear();
+          this.scheduleAgain = true;
+        } else if (!summary && !this.needsClear) {
+          // Retry a lost clear once. Never loop on a broken host.
+          this.needsClear = true;
+          this.scheduleAgain = true;
+        }
       }
     }
     if (!count && this.quit) {
@@ -254,6 +324,8 @@ export class TransferQueue {
       return id;
     });
     this.schedule();
+    // A later refusal cannot erase the ids of jobs that already started.
+    if (this.isStopping && ids.every(id => this.jobs.get(id)?.result?.kind === "canceled")) return undefined;
     return ids;
   }
 
@@ -266,7 +338,7 @@ export class TransferQueue {
 
   cancel(shown: QueuedTransfer) {
     const job = this.current(shown);
-    if (!job || (job.result && job.result.kind !== "exists")) {
+    if (!job || !isUnfinished(job)) {
       return;
     }
     if (job.controller) {
@@ -281,13 +353,22 @@ export class TransferQueue {
     this.finish(job, { kind: "canceled" });
   }
 
-  keepBoth(shown: QueuedTransfer, targetName: string) {
-    if (this.isStopping) return;
-    const job = this.current(shown);
-    if (job?.result?.kind === "exists" && targetName !== job.request.targetName) {
-      this.stage({ ...job.request, attempt: shown.attempt + 1, targetName }, job.binding);
-      this.schedule();
-    }
+  // Capture the conflict before looking for a name. A delayed suggestion
+  // cannot replace a newer one, even after the proposal was withdrawn.
+  propose(shown: TransferConflict, key: string | undefined) {
+    const job = this.jobs.get(shown.id);
+    if (this.isStopping || !job || job.conflict !== shown) return;
+    if (key !== undefined && shown.proposal?.key === key) return;
+    const offered = isNameKey(key) && key !== job.request.targetName ? key : undefined;
+    job.conflict = conflictFor(job.request, offered);
+    this.notify();
+  }
+
+  keepBoth(shown: TransferConflict) {
+    const job = this.jobs.get(shown.id);
+    if (this.isStopping || !job || job.conflict !== shown || !shown.proposal) return;
+    this.stage({ ...job.request, attempt: job.request.attempt + 1, targetName: shown.proposal.key }, job.binding);
+    this.schedule();
   }
 
   retry(shown: QueuedTransfer) {
@@ -301,7 +382,7 @@ export class TransferQueue {
 
   dismiss(shown: QueuedTransfer) {
     const job = this.current(shown);
-    if (job?.result && job.result.kind !== "exists") {
+    if (job && !isUnfinished(job)) {
       this.jobs.delete(shown.id);
       this.meter.remove(shown.id);
       this.notify();
@@ -334,22 +415,27 @@ export class TransferQueue {
   }
 
   private schedule() {
-    this.publishWork();
-    // A producer can throw before returning a promise. Keep draining in
-    // this loop if finish calls back into schedule during a start.
+    // A producer may enqueue more work or fail synchronously. Always ask
+    // for each start, even when Keep Both leaves the summary unchanged.
     if (this.isScheduling) {
+      this.scheduleAgain = true;
       return;
     }
     this.isScheduling = true;
-    for (const job of this.waiting) {
-      if (this.isStopping || this.running >= MAX_RUNNING) {
-        break;
-      }
-      this.waiting.delete(job);
-      this.running++;
-      void this.run(job);
+    try {
+      do {
+        this.scheduleAgain = false;
+        const job = !this.isStopping && this.running < MAX_RUNNING ? this.waiting.values().next().value : undefined;
+        this.publishWork(!!job);
+        if (job && this.waiting.delete(job)) {
+          this.running++;
+          void this.run(job);
+          if (this.waiting.size && this.running < MAX_RUNNING) this.scheduleAgain = true;
+        }
+      } while (this.scheduleAgain);
+    } finally {
+      this.isScheduling = false;
     }
-    this.isScheduling = false;
     this.notify();
   }
 
@@ -397,6 +483,7 @@ export class TransferQueue {
       ? { ...result, sizes: Object.freeze({ ...result.sizes }) }
       : { ...result });
     const { id } = job.request;
+    job.conflict = result.kind === "exists" ? conflictFor(job.request) : undefined;
     // A partial, unpublished copy contributes no bytes to the summary.
     const written = result.kind === "copied" && !result.isShared ? result.completedBytes : undefined;
     this.meter.remove(id);

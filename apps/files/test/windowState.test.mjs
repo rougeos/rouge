@@ -274,9 +274,9 @@ test("an interrupted migration rolls back and a newer version is left intact", a
   const windows = new FilesWindows(db);
   const key = windows.create();
   windows.save(key, left);
-  db.raw.exec("PRAGMA user_version = 4");
+  db.raw.exec("PRAGMA user_version = 5");
   assert.throws(() => new FilesWindows(db), /Unsupported/);
-  assert.equal(db.get("PRAGMA user_version").user_version, 4);
+  assert.equal(db.get("PRAGMA user_version").user_version, 5);
   assert.equal(db.get("SELECT path FROM open_windows").path, left.path);
 });
 
@@ -1050,7 +1050,7 @@ test("a v1 upgrade preserves names, other windows and unrelated tables but resto
   }), /interrupt/);
   assert.equal(db.get("PRAGMA user_version").user_version, 1);
   const windows = new FilesWindows(db);
-  assert.equal(db.get("PRAGMA user_version").user_version, 3);
+  assert.equal(db.get("PRAGMA user_version").user_version, 4);
   assert.deepEqual(windows.keys(), ["a", "b"]);
   const observe = t.mock.fn();
   const window = windows.open("a", observe);
@@ -1061,6 +1061,67 @@ test("a v1 upgrade preserves names, other windows and unrelated tables but resto
   assert.equal(db.get("SELECT value FROM workspace").value, "other work");
   assert.equal(observe.mock.callCount(), 0);
   window.finish("quit");
+});
+
+test("window sizes migrate from v3, survive restart by key and leave navigation and the sidebar alone", async t => {
+  const file = join(dir, "window-sizes.db");
+  let db = await LiveDb.open(file);
+  t.after(() => db.raw.close());
+  db.raw.exec(`
+    CREATE TABLE open_windows(window_key TEXT PRIMARY KEY, path TEXT NOT NULL, selected TEXT NOT NULL,
+      direction TEXT NOT NULL, selection_proof TEXT, sidebar_width INTEGER NOT NULL, sidebar_hidden INTEGER NOT NULL) STRICT;
+    INSERT INTO open_windows VALUES ('a', 'work', '["draft"]', 'ascending', 'proof', 260, 1);
+    INSERT INTO open_windows VALUES ('b', 'print', '[]', 'descending', NULL, 230, 0);
+    PRAGMA user_version = 3;
+  `);
+  assert.throws(() => db.transaction(() => {
+    new FilesWindows(db);
+    throw new Error("interrupt");
+  }), /interrupt/);
+  assert.equal(db.get("PRAGMA user_version").user_version, 3);
+  let windows = new FilesWindows(db);
+  assert.equal(db.get("PRAGMA user_version").user_version, 4);
+  assert.equal(windows.size("a"), undefined);
+  const view = windows.open("a");
+  const state = view.get();
+  const sidebar = view.sidebar.get();
+  const notify = t.mock.fn();
+  view.subscribe(notify);
+  view.sidebar.subscribe(notify);
+  const first = { width: 1521.5, height: 801.25 };
+  const second = { width: 900, height: 590 };
+  windows.resize("a", first);
+  windows.resize("b", second);
+  for (const side of [0, -1, Infinity, NaN]) {
+    windows.resize("a", { width: 850, height: side });
+    windows.resize("a", { width: side, height: 400 });
+  }
+  assert.equal(notify.mock.callCount(), 0);
+  assert.equal(view.get(), state);
+  assert.equal(view.sidebar.get(), sidebar);
+  assert.equal(proof(db, "a"), "proof");
+  view.finish("quit");
+  db.raw.close();
+
+  db = await LiveDb.open(file);
+  windows = new FilesWindows(db);
+  assert.deepEqual(windows.size("a"), first);
+  assert.deepEqual(windows.size("b"), second);
+  assert.deepEqual(windows.get("a"), { path: "work", selected: ["draft"], direction: "ascending" });
+  const reopened = windows.open("a");
+  assert.deepEqual(reopened.sidebar.get(), { width: 260, isCollapsed: true });
+  reopened.sidebar.resize(300);
+  reopened.update({ direction: "descending" });
+  assert.deepEqual(windows.size("a"), first);
+  reopened.finish("closed");
+  windows.resize("a", second);
+  assert.deepEqual(windows.keys(), ["b"]);
+  assert.equal(windows.size("a"), undefined);
+  assert.deepEqual(windows.size("b"), second);
+  for (const invalid of ["NULL, 400", "900, 0", "-1, 400", "900, 1e999"]) {
+    db.raw.exec(`UPDATE open_windows SET (window_width, window_height) = (${invalid})`);
+    assert.equal(windows.size("b"), undefined);
+  }
 });
 
 test("the v2 upgrade and a resize during restore preserve the exact pending selection", async t => {
@@ -1086,6 +1147,7 @@ test("the v2 upgrade and a resize during restore preserve the exact pending sele
   const window = windows.open("a", () => gate.promise);
   assert.deepEqual(window.sidebar.get(), { width: 200, isCollapsed: false });
   window.sidebar.resize(260);
+  windows.resize("a", { width: 1000, height: 640 });
   window.sidebar.setCollapsed(true);
   assert.deepEqual(window.get().selected, []);
   gate.resolve({ parent: token(1), items: [token(2), token(3)] });
@@ -1271,7 +1333,7 @@ test("a legacy connection cannot carry proof through A to B to A or attach a lat
   assert.throws(() => old.raw.exec("INSERT INTO open_windows VALUES ('b', '', '[]', 'ascending')"));
   view.update(right);
   const before = proof(db, "a");
-  old.raw.exec("PRAGMA user_version = 4");
+  old.raw.exec("PRAGMA user_version = 5");
   pending.shift()(ids);
   await settled();
   assert.equal(proof(db, "a"), before);
@@ -1279,6 +1341,7 @@ test("a legacy connection cannot carry proof through A to B to A or attach a lat
   assert.throws(() => view.update({ direction: "ascending" }), /Unsupported/);
   assert.throws(() => view.sidebar.resize(245), /Unsupported/);
   assert.throws(() => view.sidebar.setCollapsed(true), /Unsupported/);
+  assert.throws(() => windows.resize("a", { width: 950, height: 600 }), /Unsupported/);
   assert.throws(() => windows.create(), /Unsupported/);
   assert.throws(() => windows.retire("a"), /Unsupported/);
   assert.deepEqual(windows.get("a"), right);
