@@ -1,5 +1,7 @@
 //! Variants this resolver maps that the conformance list alone does not explain, and what classes
 //! under different variants make together. The TypeScript twin is packages/style/test/resolve.test.mjs.
+use std::collections::BTreeSet;
+
 use kit_style_resolve::Resolver;
 use serde_json::{Value, json};
 
@@ -82,7 +84,9 @@ fn a_gradient_across_variants() {
         assert_eq!(style(&format!("{cls}{dark}")), json!({"dark": {"grad": grad(180.0, from, via, to)}}), "{cls}");
     }
     // A direction to a side has no corner, whatever is under it; and none is none.
-    assert_eq!(style("bg-linear-to-br from-red-500 to-blue-500 dark:bg-linear-to-b")["dark"]["grad"], json!({"a": 180.0, "s": [[0.0, RED], [1.0, BLUE]]}));
+    let s = style("bg-linear-to-br from-red-500 to-blue-500 dark:bg-linear-to-b");
+    assert_eq!(s["grad"]["c"], json!([1.0, 1.0]));
+    assert_eq!(s["dark"]["grad"], json!({"a": 180.0, "s": [[0.0, RED], [1.0, BLUE]]}));
     assert_eq!(style(&format!("{base} bg-none"))["grad"], json!({"a": 180.0, "s": []}));
 }
 
@@ -121,6 +125,7 @@ fn a_spring_beside_a_transition() {
 /// What a state cannot change is an error of the variant's own class, whatever the base says of it.
 #[test]
 fn a_state_in_a_variant() {
-    let (_, issues) = Resolver::new(None).resolve_in_context(&["hover:bg-red-500"], &["hover:px-4"], &[]);
-    assert!(issues.iter().any(|i| i.cls == "hover:px-4"), "{issues:?}");
+    let (_, issues) = Resolver::new(None).resolve_in_context(&["hover:bg-red-500"], &["hover:px-4", "hover:border", "hover:bg-black"], &[]);
+    let named: BTreeSet<&str> = issues.iter().map(|i| i.cls.as_str()).collect();
+    assert_eq!(named, BTreeSet::from(["hover:px-4", "hover:border"]), "{issues:?}");
 }

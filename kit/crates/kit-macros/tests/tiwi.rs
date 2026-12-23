@@ -76,6 +76,7 @@ fn a_variant_is_resolved_with_the_base() {
 tiwi! {
     Bar = view "bg-linear-to-r from-violet-500 via-sky-500 to-pink-500" { at: { from: "from-10%", via: "dark:via-45%", to: "to-90%" } }
     Marked = view "focus:ring-2 ring-sky-500" { wrong: "ring-red-500 dark:ring-red-300" }
+    Outlined = view "ring-sky-500" { on: "ring-2" }
     Moving = view "transition duration-300" { sprung: "spring-bouncy" }
     Sprung = view "spring-bouncy" { moving: "transition", still: "transition-none" }
 }
@@ -88,6 +89,8 @@ fn a_variant_says_a_part_of_what_the_base_draws() {
         assert_eq!(Bar::new().at(at).style(), resolved(&format!("{bar} {cls}")), "{cls}");
     }
     assert_eq!(Marked::new().wrong(true).style(), resolved("focus:ring-2 ring-red-500 dark:ring-red-300"));
+    // A color of the base that only a variant draws does something: it compiles.
+    assert_eq!(Outlined::new().on(true).style(), resolved("ring-2 ring-sky-500"));
     assert_eq!(Moving::new().sprung(true).style(), resolved("spring-bouncy"));
     assert_eq!(Sprung::new().moving(true).style(), resolved("spring-bouncy"));
     assert_eq!(Sprung::new().still(true).style(), resolved("transition-none"));

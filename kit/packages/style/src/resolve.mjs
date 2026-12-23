@@ -37,6 +37,8 @@ export const DEFAULT_CSS = '@import "tailwindcss/theme" theme(inline); @import "
 // ------------------------------------------------------------------ the resolver
 
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** What the parts that are worked out once a set's classes are read become. */
+const WORKED_OUT = { __bw: ["bw", "bws"], __corners: ["radius", "corners"], __pos: ["abs"], __inset: ["abs"], __none: ["motion"], __dur: ["motion", "presence"], __ease: ["motion", "presence"] };
 /** What the properties made of several classes are called in a message. */
 const NAMES = { ring: "ring", shadow: "shadow", grad: "gradient", off: "offset" };
 
@@ -212,7 +214,7 @@ export async function createResolver({ cssFile, css } = {}) {
           const res = map(val, vars);
           if (res.no) { err(it.cls, `not supported: ${res.no}`); continue; }
           for (const [k, v] of Object.entries(res.ok)) {
-            from[k] = it.cls;
+            for (const name of WORKED_OUT[k] ?? [k]) from[name] = it.cls;
             if (k === "__dur") dur = v;
             else if (k === "__ease") ease = { v, cls: it.cls };
             else if (k === "__none") { none = true; delete part.motion; }

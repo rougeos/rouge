@@ -102,7 +102,7 @@ test("styled templates: a class whose other half is in another variant of the co
 });
 
 test("styled templates: what a state cannot change is an error in a variant, whatever the base says of that state", () => {
-  const src = 'import { tiwi } from "@rouge-kit/style";\nexport const A = tiwi.view`hover:bg-red-500 ${{ isWide: "hover:px-4 hover:border" }}`;\n';
+  const src = 'import { tiwi } from "@rouge-kit/style";\nexport const A = tiwi.view`hover:bg-red-500 ${{ isWide: "hover:px-4 hover:border hover:bg-black" }}`;\n';
   assert.deepEqual([...new Set(transformSource(src, "/app/src/A.tsx", r).diagnostics.map((d) => d.cls))], ["hover:px-4", "hover:border"]);
 });
 

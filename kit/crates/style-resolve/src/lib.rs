@@ -54,6 +54,21 @@ enum D {
     Width(&'static [usize], f64),
 }
 
+impl D {
+    /// The style properties it gives, or may once every class of its set is read.
+    fn becomes(&self) -> &[&'static str] {
+        match self {
+            D::Set(k, _) => std::slice::from_ref(k),
+            D::Corners(..) => &["radius", "corners"],
+            D::Width(..) => &["bw", "bws"],
+            D::Inset(..) | D::Trigger("abs" | "flow") => &["abs"],
+            D::Trigger("transition" | "duration" | "ease" | "transition_none") => &["motion", "presence"],
+            D::Trigger("text") => &["lh", "lhr"],
+            _ => &[],
+        }
+    }
+}
+
 type R = Result<Vec<D>, String>;
 
 /// A class of the list being resolved: its place in the list and what it does.
@@ -184,10 +199,10 @@ impl Resolver {
             let mut inset_cls = String::new();
             for Item { cls, ds, .. } in items {
                 for d in ds {
+                    for k in d.becomes() { from.insert(k, cls); }
                     match d {
                         D::Set(k, v) => {
                             part.insert(k.to_string(), v.clone());
-                            from.insert(k, cls);
                             if *k == "motion" { still = false }
                         }
                         D::Trigger("transition_none") => { part.remove("motion"); still = true; }
