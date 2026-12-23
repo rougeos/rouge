@@ -100,8 +100,8 @@ window, on an active one too. No glyph under the pointer, no press, and announce
   app's name and a way to end it (T662, not built). Until that exists, a second Quit after those 2 s
   ends the app.
 - **Found while reading: an app of ours has no way to quit.** **(R)** `role("quit")` is drawn
-  disabled unless the app handles it, and nothing public ends the app. This gives the role its
-  handler and exports `quit()`.
+  disabled unless the app handles it, and nothing public ends the app. `role("close")` is the same
+  for its window. This gives both roles their handler and exports `quit()`.
 
 ## The session's end
 
@@ -163,7 +163,7 @@ each rule is seen to fail once with its code taken out.
 | | What | Files waits for it |
 | --- | --- | --- |
 | 1 | `isClosable`, `isMinimizable`: the refusal, a Mac's buttons, `WindowFrame`'s look and its canvas entry | yes |
-| 2 | `setUnfinishedWork`, `quit()`, the Quit role: every row of the quit table, on Linux and a Mac | yes |
+| 2 | `setUnfinishedWork`, `quit()`, the Quit and Close Window roles: every row of the quit table, on Linux and a Mac | yes |
 | 3 | Our compositor draws the controls disabled and refuses the press: one request more in `rouge_window_shape_v1`, for windows with its frame too | no: until then the control looks live and does nothing |
 | 4 | The line in the login service's list, against a stand-in; the real one is the image's check (T859) | no |
 | 5 | The desktop's dialog: a design round with the owner first, then the build in the desktop's program | no |
