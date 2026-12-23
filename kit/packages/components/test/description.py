@@ -10,16 +10,22 @@ system's accessibility interface on macOS (macax.swift). The app is app/descript
 - `description.long-name`: a name taken from an element's own text stops at 400 bytes, at the end of
   a character, for a status, and is the whole text for a button (docs/component-style.md, "Names
   and descriptions").
+- `description.password`: a password field is read as one, with the name given to it (`label`), and
+  its content as a dot a letter; the letters are nowhere, neither in what is read from outside nor in
+  the inspect tree (T984).
+- `description.password-typed`: Linux, with real keys: neither are they in what the app says as they
+  are typed.
 - `description.window-name`: the window has the name that the app declares (`kit.name`), in the
   inspect tree and as it is read from outside. For two apps: this one, and the same code under
   another declaration.
 
-It posts no input. UNJUDGED on macOS where the system does not let the check read other apps.
+It posts no input on macOS. UNJUDGED there where the system does not let the check read other apps.
 
     python3 description.py    # Linux, in the headless session; on macOS with KIT_ADDON
 
 Exit status: 1 with a failure, 2 when it could not be judged, else 0."""
-import functools, json, os, subprocess, sys, tempfile, time
+import functools, json, os, re, subprocess, sys, tempfile, time
+from typing import NamedTuple, Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -37,11 +43,21 @@ LONG_BUTTON = "b" + "ö" * 300
 # A button's role as each reader gives it: AT-SPI's number for it, macOS's name.
 BUTTON = "AXButton" if IS_MAC else "43"
 WINDOW = "AXWindow" if IS_MAC else "23"
+PASSWORD = "AXSecureTextField" if IS_MAC else "40"
+SECRET = "Kumquat7"  # what app/description.tsx's Fill puts in the password field
 REFUSED = "this system does not let the check read other apps (the Accessibility permission)"
 
 
 class Refused(Exception):
     """The system does not let the check read other apps."""
+
+
+class Element(NamedTuple):
+    """An element as it is read: its text is a field's content."""
+    role: str
+    name: str
+    description: Optional[str]
+    text: Optional[str]
 
 
 def linux_reader(pid):
@@ -54,7 +70,8 @@ def linux_reader(pid):
             said = client.prop(n["path"], "Accessible", "Description")
             # The reply is `(<'text'>,)`, in double quotes when the text holds a single one.
             text = said.strip()[3:-4] if said.strip().startswith("(<") else ""
-            out.append((n["role"], n["name"], text or None))
+            content = re.search(r' text=(".*") caret=', client.details(n))
+            out.append(Element(n["role"], n["name"], text or None, json.loads(content.group(1)) if content else None))
         return out
 
     return read
@@ -75,7 +92,9 @@ def mac_reader(pid):
         r = subprocess.run([os.path.join(work.name, "macax"), str(pid)], capture_output=True, text=True, timeout=30, cwd=work.name)
         if r.returncode == 3:
             raise Refused()
-        return [(n.get("role", ""), n.get("title") or n.get("description") or "", n.get("help")) for n in map(json.loads, r.stdout.splitlines())]
+        # A password field is a text field by its role, and told by its subrole.
+        return [Element(PASSWORD if n.get("subrole") == PASSWORD else n.get("role", ""), n.get("title") or n.get("description") or "",
+                        n.get("help"), n.get("value")) for n in map(json.loads, r.stdout.splitlines())]
 
     return read
 
@@ -84,13 +103,13 @@ def described(seen):
     """Each name read, with its description. The texts inside an element may have the same words as
     names; the element that is named comes first."""
     out = {}
-    for _, name, description in seen:
-        out.setdefault(name, description)
+    for e in seen:
+        out.setdefault(e.name, e.description)
     return out
 
 
 def until(read, holds, timeout=10):
-    """What `read` gives (every element's role, name and description) once it `holds` (a tree is
+    """What `read` gives (every element) once it `holds` (a tree is
     built when it is first asked for), or at last."""
     end = time.time() + timeout
     while True:
@@ -111,8 +130,38 @@ def declared(folder, name):
 def window_names(a):
     """The name of the app's window: in the inspect tree, and each one read from outside."""
     read = (mac_reader if IS_MAC else linux_reader)(a.p.pid)
-    seen = until(read, lambda s: any(role == WINDOW for role, _, _ in s))
-    return a.tree().get("label"), [name for role, name, _ in seen if role == WINDOW]
+    seen = until(read, lambda s: any(e.role == WINDOW for e in s))
+    return a.tree().get("label"), [e.name for e in seen if e.role == WINDOW]
+
+
+def password(a, read):
+    """The password field empty, filled by the app, and typed into."""
+    def field(seen):
+        return next((e for e in seen if e.role == PASSWORD), None)
+
+    empty = field(read())
+    a.action("fill")
+    a.inspect.idle(5)
+    seen = until(read, lambda s: (e := field(s)) is not None and (e.text or "") not in ("", "Password"), 5)
+    full, tree = field(seen), a.tree()
+    told = [e.role for e in seen if SECRET in f"{e.name} {e.description} {e.text}"]
+    inside = find(tree, "password") or {}
+    check("description.password", empty is not None and full is not None and empty.name == full.name == inside.get("label") == "Password for Ada"
+          and full.text == "•" * len(SECRET) and not told and SECRET not in json.dumps(tree),
+          {"empty": empty, "filled": full, "told in": told, "inspect": inside})
+    if IS_MAC:
+        return
+    sys.path.insert(0, HERE)
+    from atspi import Client
+    from behaviour import click, typed
+    client = Client(a.p.pid)
+    click(a, "password")
+    with client.events() as ev:
+        typed("Zebra")
+    changes = [l for l in ev.lines if "TextChanged" in l]
+    texts = [t for l in changes for t in re.findall(r"<'([^']*)'>", l)]
+    check("description.password-typed", len(changes) >= 5 and texts != [] and all(set(t) <= {"•"} for t in texts)
+          and not re.search("Kumquat|Zebra", " ".join(ev.lines)), {"changes": len(changes), "texts": texts[:12], "first": changes[:2]})
 
 
 def run(a):
@@ -129,15 +178,16 @@ def run(a):
     got = {k: seen.get(k, "not found") for k in WANT}
     check("description.read", got == WANT, {"read": got, "names": sorted(k[:40] for k in seen)[:20]})
     # The status comes before the text inside it; a button is looked for by its role.
-    status = next((name for _, name, _ in elements if name.startswith("aä")), "")
-    button = next((name for role, name, _ in elements if role == BUTTON and name.startswith("bö")), "")
+    status = next((e.name for e in elements if e.name.startswith("aä")), "")
+    button = next((e.name for e in elements if e.role == BUTTON and e.name.startswith("bö")), "")
     check("description.long-name", (status, button) == (LONG_STATUS, LONG_BUTTON),
           {"status bytes": len(status.encode()), "button bytes": len(button.encode()),
-           "roles": [[role, name[:2]] for role, name, _ in elements if name[:2] in ("aä", "bö")]})
+           "roles": [[e.role, e.name[:2]] for e in elements if e.name[:2] in ("aä", "bö")]})
     a.action("save")
     a.inspect.idle(5)
     after = described(until(read, lambda s: described(s).get("Save") == "Saved"))
     check("description.changes", after.get("Save") == "Saved", {"read": after.get("Save")})
+    password(a, read)
 
 
 def main():
