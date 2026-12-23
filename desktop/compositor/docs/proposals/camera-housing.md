@@ -18,8 +18,9 @@ Claims are marked **(R)** read in our source, **(D)** read in the kernel's or a 
 
 ## 2. What is read
 
-I found no property for this in the upstream kernel. One was discussed in 2021 ([1]). What follows is what our kernel for such machines offers (D; the links are in the Mac area's task, T598). It is read by its
-name and form, never by the maker or the model.
+I found no property for this in the upstream kernel. One was discussed in 2021 ([1]). What follows is what our kernel
+for such machines offers (D; the links belong in the Mac area's task, T598). It is read by its name and form, never by
+the maker or the model.
 
 | What | Where | Says |
 | --- | --- | --- |
@@ -72,7 +73,7 @@ The scale does not depend on the choice: the kernel gives the matching physical 
 - **Full screen is below the strip.** The window is told that size, and the strip above it is black. An app that draws
   larger than told is cut at the right and the bottom, and a smaller picture is centered (as today, R). The four places
   in `mode.rs` that use the whole screen for this (size, place, centering, cut) take it from one function.
-  - The kernel's mark can then never lie over a film: it is in the strip.
+  - The kernel's mark is by default in the strip, beside the housing (D), so it lies on that black and not on a film.
   - Not chosen: going back to `hidden` for each full screen window. It would change the screen's size for all apps.
 - **Apps that want the strip.** An experimental protocol tells an app of cutouts, for its full screen and zoomed
   windows ([2]). We add nothing until it is stable and somebody needs it.
