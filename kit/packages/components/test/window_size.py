@@ -26,7 +26,9 @@ of 2026-12-22 (T042):
     A message that gives no size does not hold the window to that room again
     (kit/patches/rune/README.md, "a room is held to once").
   - `own-after-person` (T983): a person resizes the window by its edge, then the app gives it
-    another size. The person's size does not come back.
+    another size. The person's size does not come back. The keyboard leaves more than a second
+    after that: until then the renderer sets aside by itself a size the window has just left, and
+    the check would not see the fault.
 
 The app is the plain lists app (test/app/lists.tsx, built by behaviour.sh). Our compositor's
 binary as for the painter's check (painter.py): KIT_COMPOSITOR, or target/compositor/
@@ -54,6 +56,8 @@ ROUNDS = 5
 SMALL, FLOORED = (528, 288), (528, 400)
 # On our compositor's 1600x1000: wider than the room a window is told, 8 points less at each end.
 WIDE = (1595, 700)
+# The renderer sets aside a size the window left less than a second ago (STALE_ECHO_WINDOW).
+LEFT_LONG_AGO_S = 1.2
 TAKE_S = 2.0  # a size is taken in a few ms (2 to 17 measured); the rest is room for a loaded runner
 
 
@@ -130,6 +134,7 @@ def own_sizes(a, ctl):
     person = [round(x) for x in settles_at(a, (1040, 700))]
     a.inspect.call("resize", width=GROW[0], height=GROW[1])
     had = [round(x) for x in settles_at(a, GROW)]
+    time.sleep(LEFT_LONG_AGO_S)
     gone, got = keyboard_leaves(a, ctl)
     check("window-size.ours.own-after-person", gone and person == [1040, 700] and had == got == list(GROW),
           {"by the person": person, "asked": list(GROW), "had": had, "no keyboard": gone, "then": got})
