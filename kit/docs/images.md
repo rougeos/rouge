@@ -173,6 +173,37 @@ of 4 MiB made and dropped one after another, 800 MiB with no `release()`, never 
 48 MiB at once. The allocator may keep up to 64 MiB of free room after such a run, and uses it for the
 next.
 
+### A picture at the size it is shown
+
+An app that makes its picture (a page, a drawing) asks for it at the size of its box, and again when
+that changes. `useViewSize` gives the box in points. With `when: "settled"` a window whose edge is
+dragged asks once, when the drag rests; the picture held is stretched meanwhile.
+
+```tsx
+export const usePagePicture = controller(function usePagePicture(box: RefObject<HostNode | null>, page: number): DecodedImage | undefined {
+  const size = useViewSize(box, { when: "settled" });
+  const scale = useDisplayScale();
+  const [picture, setPicture] = useState<DecodedImage>();
+
+  // Whole pixels: a box that changes by less than one asks for nothing.
+  const width = size && Math.round(size.width * scale);
+  useEffect(() => {
+    if (width === undefined) return;
+    const request = new AbortController();
+    // The app's own; it answers `undefined` when it is cancelled.
+    void drawPage(page, width, request.signal).then(p => {
+      if (p) setPicture(p);
+    });
+    return () => request.abort();
+  }, [page, width]);
+
+  return picture;
+});
+```
+
+`width` is `undefined` in the first render, before there is a layout, so nothing is asked for at a
+size that is then replaced. An `Image` given a file or bytes does all of this by itself.
+
 ## Formats
 
 PNG (and APNG's first frame), JPEG, WebP and SVG, and also GIF, BMP and ICO: all decoded by what

@@ -130,6 +130,13 @@ export function fieldInset(m: ControlMetrics): { pt: number; pb: number } {
   return { pt: pad + m.lower, pb: pad - m.lower };
 }
 
+/** The style of a label that wraps, in a row that grows with it: its first line sits where a one-line
+ *  label does (centred in a row of the control's height, moved by `lower`). */
+export function wrappingLabelStyle(m: ControlMetrics): { pt: number; pb: number } {
+  const pad = (m.height - m.line) / 2;
+  return { pt: pad + m.lower, pb: pad - m.lower };
+}
+
 /** The style of a control's label: lowered where the scale says (`lower`), its box grown by twice that at the top so it stays centred (raised, where `lower` is below zero: grown at the bottom). */
 export function labelStyle(m: ControlMetrics): Record<string, number> | undefined {
   if (!m.lower) return undefined;

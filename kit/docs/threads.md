@@ -267,6 +267,15 @@ carries over; React state does not, as on a page reload. Before this, the second
 from 1 and rendered into the first's root: the host replaced the first's nodes with the second's
 and deleted them with the first's tree, and the window stayed blank (`insert: unknown child N`).
 
+**An error that nothing catches, in dev mode** (T823). React takes the whole tree down when an error
+of a render or an effect meets no boundary, and the window was blank until a later save. In dev mode
+the app is now mounted again from nothing, once for each hot reload; if it throws again, the window
+shows the error and the app's frames until the next hot reload, which mounts the app anew
+(`packages/react/src/reconciler.ts`, "an error nothing caught"; `test/uncaught.test.mjs`). A built app
+only logs the error, as before. The usual cause is gone too: hooks in plain `.ts` files (an app's
+controllers) are signed for React's refresh like components, so one that calls another hook after an
+edit starts its component anew, where it threw before.
+
 When the host reports a node the renderer named and it does not hold (`unknown node`, `unknown
 parent`, `unknown child`), the two no longer agree, and every later batch is suspect. Each
 report is counted (`stats.hostFaults`) and logged. In dev mode the app is mounted again from

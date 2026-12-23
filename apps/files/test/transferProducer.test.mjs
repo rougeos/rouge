@@ -42,7 +42,7 @@ async function folders(t) {
 
 // The Kit wrappers and all handles are real. Only the native host is
 // controlled. Replaced objects stay in this fixture under another name.
-async function controlled(t, refresh) {
+async function controlled(t, refresh, now) {
   const { home, from, to } = await folders(t);
   const token = info => Buffer.from(String(info.ino));
   const binding = {
@@ -90,7 +90,7 @@ async function controlled(t, refresh) {
   }, async (...edit) => {
     changed.push(edit);
     return refresh?.();
-  }));
+  }), now);
   t.after(() => {
     globalThis.__kitHost = previous;
     for (const call of calls) call.finish(canceled);
@@ -168,6 +168,40 @@ for (const action of [request, move]) {
     assert.equal(calls.length, 0);
   });
 }
+
+test("Kit's first poll can give zero and a count together, without a measured interval", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let now = 0;
+  const { queue, binding, calls } = await controlled(t, undefined, () => now);
+  queue.enqueue(request, binding);
+  await until(() => calls[0]);
+  queue.enqueue(request, binding);
+  await until(() => calls.length === 2);
+  const step = 16 << 20;
+  const count = completedBytes => ({ phase: "copying", completedBytes, totalBytes: 8 * step });
+  calls[0].control.progress = () => count(0);
+  calls[1].control.progress = () => count(step);
+  now = 5_000;
+  t.mock.timers.tick(100);
+  assert.equal(row(queue, 1).fraction, 1 / 8);
+  now++;
+  assert.equal(row(queue, 1).bytesPerSecond, undefined);
+  now = 6_500;
+  assert.equal(row(queue, 1).bytesPerSecond, undefined);
+  calls[0].control.progress = () => count(step);
+  t.mock.timers.tick(100);
+  assert.equal(row(queue).bytesPerSecond, step * 1_000 / 1_500);
+  assert.equal(queue.snapshot().bytesPerSecond, undefined);
+  now = 7_000;
+  calls[1].control.progress = () => count(2 * step);
+  t.mock.timers.tick(100);
+  assert.equal(row(queue, 1).bytesPerSecond, step / 2);
+  assert.equal(queue.snapshot().bytesPerSecond, step);
+  now = 9_000;
+  assert.equal(queue.snapshot().bytesPerSecond, 0);
+  for (const call of calls) call.finish(canceled);
+  await until(() => queue.snapshot().transfers.every(item => item.result));
+});
 
 test("exact byte names, progress, cancellation and late publication", async t => {
   const { queue, binding, calls, changed } = await controlled(t);

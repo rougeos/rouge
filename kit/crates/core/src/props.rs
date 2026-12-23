@@ -41,6 +41,21 @@ pub enum TextUnit {
     Byte,
 }
 
+/// Two byte offsets of `text` (an editor's anchor and focus) as a range in UTF-16 code units, its
+/// ends in order: where a field's caret is, as the app counts and as [`InitialSelection`] takes it
+/// back.
+pub fn utf16_range(text: &str, a: usize, b: usize) -> (usize, usize) {
+    let (lo, hi) = (a.min(b), a.max(b));
+    let (mut start, mut end) = (0, 0);
+    for (at, c) in text.char_indices().take_while(|&(at, _)| at < hi) {
+        if at < lo {
+            start += c.len_utf16();
+        }
+        end += c.len_utf16();
+    }
+    (start, end)
+}
+
 impl<'de> Deserialize<'de> for InitialSelection {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         // As JavaScript's numbers: a negative end (`lastIndexOf` finding nothing) is 0, by the
@@ -228,14 +243,20 @@ pub struct Forced {
 /// A place in a list or scroll area to show: its start, its end, a template list's row by its
 /// record's key, centred unless it is already in view (`{"row": "<key>"}`), or the same row
 /// brought into view by the smallest move, none if it is already fully visible
-/// (`{"visible": "<key>"}`: the keyboard moving a selection). `"start"` and `"end"` on the wire.
-#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq, Eq)]
+/// (`{"visible": "<key>"}`: the keyboard moving a selection), or that row as the first in view
+/// (`{"top": {"key": "<key>", "inset": 8}}`: a section's header), or so many points from its start
+/// (`{"offset": 240}`: a document shown where the person left it). `inset` is how far below the
+/// list's edge the row's top lands, in points; without one it lands clear of the list's whole
+/// `scroll-fade` there. `"start"` and `"end"` on the wire.
+#[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum ScrollPlace {
     Start,
     End,
     Row(String),
     Visible(String),
+    Offset(f32),
+    Top { key: String, inset: Option<f32> },
 }
 
 /// When an element is shown, against the row (the nearest `group`) around it: a control a row
@@ -299,9 +320,10 @@ pub struct Props {
     pub sort: Option<SortDirection>,
     /// Several of the options or rows inside may be selected at once (a list or a table).
     pub multiselectable: bool,
-    /// Where a list or scroll area shows from when it is built, applied before its first frame
-    /// is drawn (a thread opening at its end, a table showing the row the user came back to).
-    /// Read when the node is created; later, the `show` op moves it.
+    /// Where a list, a scroll area or a multi-line input shows from when it is built, applied
+    /// before its first frame is drawn (a thread opening at its end, a table showing the row the
+    /// user came back to, a document where it was left). Read when the node is created; later, the
+    /// `show` op moves it.
     pub scroll_start: Option<ScrollPlace>,
     /// A template list that follows its end, as a conversation or a log does: it opens at its
     /// end (unless `scroll_start` says otherwise), and while it is at its end, records added
@@ -373,6 +395,8 @@ pub struct Props {
     /// A press on this node drags the `draggable` node of this id (itself, when it has no handle
     /// of its own).
     pub handle_of: Option<crate::NodeId>,
+    /// Tell the client this node's laid-out size ([`crate::protocol::Event::Size`]).
+    pub follows_size: bool,
     /// A scroll area that scrolls horizontally; with `vertical` too, both ways.
     pub horizontal: bool,
     /// With `horizontal`, a scroll area that scrolls both ways (alone, vertical is the default).
