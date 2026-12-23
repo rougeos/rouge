@@ -39,14 +39,18 @@ sudo modprobe null_blk nr_devices=0 2>/dev/null || {
 if sudo mkdir "$slow" 2>/dev/null; then
   for pair in size=512 blocksize=512 memory_backed=1 mbps=20 power=1; do echo "${pair#*=}" | sudo tee "$slow/${pair%%=*}" >/dev/null; done
   sudo udevadm settle
-  device=nullb$(sudo cat "$slow/index")
-  sudo mkfs.exfat "/dev/$device" >/dev/null
-  mkdir "$dir/stick"; sudo mount -o "uid=$(id -u)" "/dev/$device" "$dir/stick"
-  measure "exfat at 20 MB/s" stick "$device" random 64 32
+  # Named after its folder, or numbered by an older kernel.
+  device=slow; [ -b /dev/slow ] || device=nullb$(sudo cat "$slow/index")
+  mkdir "$dir/stick"
+  if sudo mkfs.exfat "/dev/$device" >/dev/null && sudo mount -o "uid=$(id -u)" "/dev/$device" "$dir/stick"; then
+    measure "exfat at 20 MB/s" stick "$device" random 64 30
+  else
+    echo "COUNT exfat at 20 MB/s: not measured, no file system on /dev/$device"
+  fi
 else
   echo "COUNT exfat at 20 MB/s: not measured, this kernel has no such device"
 fi
 # The same speed by the container's own limit, on a file system whose late writing it covers.
 device=${loops[1]}
-measure "ext4 at 20 MB/s" ext4 "${device#/dev/}" random 64 32 --device-write-bps "$device:20mb"
+measure "ext4 at 20 MB/s" ext4 "${device#/dev/}" random 64 30 --device-write-bps "$device:20mb"
 echo "copy-count.sh: $((SECONDS - t0)) s"
