@@ -82,11 +82,26 @@ export function serveFileRequests(server: FileRequestServer): () => void;
 
 export interface FileRequestServer {
   /** What Files can show. The rest is refused before `choose` hears of it. */
-  readonly serves: readonly ("openFiles" | "openFolders" | "openSeveral" | "save" | "saveSeveral")[];
+  readonly serves: readonly Served[];
   /** Called once for each request. It settles with what the person did. A rejection is a failure. */
-  readonly choose: (request: FileRequest, signal: AbortSignal) => Promise<FileAnswer>;
+  readonly choose: (request: FileRequest, turn: RequestTurn) => Promise<FileAnswer>;
   /** The ids of the requests that Files has: those being prepared and those on the screen. */
   readonly active: () => readonly string[];
+}
+
+export type Served =
+  | "openFiles" | "openSeveralFiles" | "openFolders" | "openSeveralFolders" | "save" | "saveSeveral"
+  /** Requests that have filters, of whatever kind. */
+  | "filters";
+
+/** What belongs to one request, from the call of `choose` until it settles. */
+export interface RequestTurn {
+  readonly signal: AbortSignal;
+  /** What the person confirmed: opens the folder, looks at each item in it, and says which are no longer what
+   *  the dialog showed. It sends nothing. A new call lets go of what the last one held, at once. */
+  readonly pinChoice: (picked: Picked) => Promise<PinResult>;
+  /** Lets go of what is held: the person went back to choosing. */
+  readonly releaseChoice: () => void;
 }
 
 export type FileRequest = OpenRequest | SaveRequest | SaveSeveralRequest;
@@ -143,10 +158,6 @@ export type FileAnswer =
   | { readonly kind: "chosen"; readonly choice: PinnedChoice; readonly filter: number | undefined }
   | { readonly kind: "canceled" };
 
-/** What the person confirmed, before `choose` settles: opens the folder, looks at each item in it, and says
- *  which are no longer what the dialog showed. It sends nothing. */
-export function pinChoice(picked: Picked): Promise<PinResult>;
-
 export interface Picked {
   readonly folder: FilePath;
   /** What `identifyEntries` said of the folder when it was shown. */
@@ -167,9 +178,11 @@ export type PinResult =
   /** The folder is gone, is another one, or could not be opened. */
   | { readonly kind: "folderUnavailable" }
   /** Items that no app can be given: a link, a pipe, a device. Their indexes. */
-  | { readonly kind: "notAllowed"; readonly items: readonly number[] };
+  | { readonly kind: "notAllowed"; readonly items: readonly number[] }
+  /** Another `pinChoice` or `releaseChoice` came after this one, or the signal was aborted. Nothing is held. */
+  | { readonly kind: "superseded" };
 
-/** The open folder and its items. The framework's: Files only passes it on. */
+/** The open folder and its items. The framework's: Files only passes it on, to the same request. */
 export interface PinnedChoice {
   readonly [pinned]: true;
 }
@@ -187,8 +200,12 @@ export interface PinnedChoice {
   the asking app gets response 2. Files never answers it in part or as another kind. At first that is
   `saveSeveral`, until Files can show the folder, the names, those that are taken and every new name before the
   person confirms. A rejection of `choose` is `Failed`, whatever its reason.
-- **An Open that allows several** may be answered with one file. So one that `serves` has no `openSeveral` for
-  is not refused: Files is given it with `allowsSeveral` false.
+- **An Open that allows several** may be answered with one item. So one that `serves` has no
+  `openSeveralFiles` for, or no `openSeveralFolders`, is not refused: Files is given it with `allowsSeveral`
+  false.
+- **A request with filters** (a list that is not empty) is `NotSupported` while `serves` has no `filters`. Most
+  apps send them, so until Files can honor them it serves few requests, and the dialogs are not switched on
+  for apps.
 - **`FilePath`** is that of `@rouge-kit/apps`: text, or bytes for a name that is not text. The service passes
   `folder`, `file` and `names` byte for byte. A save's suggested name is always text, by the portal's own type.
 - **`filter`** is an index in the request's own list, both ways, from 0. In an answer it is left out when the
@@ -202,7 +219,7 @@ export interface PinnedChoice {
 | | Who holds it | Until |
 | --- | --- | --- |
 | The identity of the folder, and of an item from when it is selected | Files, from `identifyEntries` | the dialog closes |
-| The open folder | the framework, from `pinChoice` | the answer is sent, the signal is aborted, or `choose` settles without it |
+| The open folder | the framework, from `pinChoice` | the answer is sent, the next `pinChoice` or `releaseChoice`, the signal, or `choose` settling without it |
 | The folder in the message | the service | its own look ends |
 
 - **Files gives no descriptor and gets none.** It names the folder, and the framework opens it. So nothing has to
@@ -213,6 +230,10 @@ export interface PinnedChoice {
 - **A changed item comes back to the dialog before it closes.** `pinChoice` answers while `choose` still waits, and
   Files does what the owner says of T929: ask again, or go on with the same `choice`, which holds the item as
   it is now. Neither answer changes the types.
+- **A request holds one choice at most** (the apps and the kit coordinator, 2026-12-23). A second attempt
+  replaces the first, and the first one's folder is closed at once, though the dialog stays open. A slow
+  `pinChoice` that a later one has overtaken answers `superseded`. `choose` fails if it settles with a choice
+  that is no longer the one held, or with another request's.
 - **"Cannot tell" is not "changed"** (the kit coordinator, 2026-12-23). FAT, exFAT, network folders and FUSE prove
   no item. There the choice goes on, as elsewhere in Files; stopping would refuse every file on a USB stick.
 - **A link is never handed over,** also if the dialog lets one be chosen: any program that can write in the folder
