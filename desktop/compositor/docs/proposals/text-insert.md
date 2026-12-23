@@ -2,6 +2,9 @@
 
 Security design, for review before anything is built. Nothing here is built.
 
+The desktop's coordinator accepted it as the design to try, and the OS coordinator has no objection to building it once
+the owner has answered on the protocol for apps (both 2026-12-23). Their points are in the text.
+
 A key opens the emoji picker over any app, and the chosen emoji lands in the text field in use (D147). For that, the
 compositor does something new: it puts text into an app that the person did not type there. This page says who may cause
 that, where the text can land, and what each side learns.
@@ -46,6 +49,24 @@ dock are not offered it. It is decided by how the process was started, never by 
   wrong in itself (text that is not in the list, a copy in a session opened to insert) is a protocol error, and the
   piece's connection ends, as the painter's does.
 
+**When the picker isn't running.** It is started with the session and, like every piece, started again when it ends: after
+100 ms, then twice as long each time, 30 s at most.
+
+- A press of the key while it is away opens nothing. The compositor writes one line in its log, and starts the picker at
+  once if it was waiting for its next try, so that the next press finds it. The first press is not kept for later: a
+  panel that opens by itself some seconds on would take keys meant for the app.
+- The app does not get that press either, so that the key never means one thing now and another later.
+- If no piece declares `inserts = emoji`, or the one that does is left stopped, the key is an ordinary key again and goes
+  to the app. The system keys work the same way.
+- The person is told nothing on the screen in the first version. Notifications are decided (D207) but not built; once
+  they are, a picker that keeps ending can say so there.
+
+**Between openings it sleeps.** The panel is not mounted, and there is no timer and no frame. Its memory is a cost paid
+all day for something opened a few times, so it is measured and written here before the picker lands. The one figure
+there is today is for another piece drawn on the GPU, the desktop's background: 291 MB resident
+(`kit/docs/shell-surfaces.md`), which is too much for this. The other way, to start it at the key, costs its start each
+time: 271 ms for that same piece.
+
 **Why not the two standard ways to type for someone.** An input method (input-method-v2) reads the text around the caret
 in every field, and a virtual keyboard types anything anywhere. Both are more than a picker needs.
 
@@ -84,6 +105,7 @@ The picker is a grab, like an open menu, so the rules menus have today hold: a n
 
 | What happens while it is open | What the compositor does |
 | --- | --- |
+| The key is pressed while a menu, a move or a resize holds the input | Nothing opens |
 | A press outside the picker | Closes it and consumes the press, as for a menu |
 | Another app opens a window | The window opens without the keyboard. The picker stays |
 | An app uses an activation token | It gets no focus. The opening key must count as a press here, unlike the volume keys, so that older tokens are void |
@@ -93,7 +115,19 @@ The picker is a grab, like an open menu, so the rules menus have today hold: a n
 | The caret moves, or the text changes | Nothing. The emoji goes where the caret is at the insert. The panel does not move |
 | The opening key is pressed again | Closes the picker, by the compositor alone |
 | The screen locks (there is no lock yet), or the session is paused | Closes the picker |
-| The picker ends or is started again | The session is over. The keys are the app's again at once |
+| The picker ends or is started again | The session is over. New keys are the app's again at once |
+
+**The app gets no serial out of it.** With the serial of a key or a press, an app shows that the person acted in it, and
+some requests are granted only for one, such as coming forward or opening a menu that holds the keyboard. The opening
+key, the keys in the picker, a press on the panel and the insert itself give the app none. The number that comes with an
+insert is text input's own count and names no press. This gets a test of its own.
+
+**The rule for menus must change with it.** Today, when the keyboard is held, the compositor takes the client that has
+its focus for the one that holds it, and lets that client open a further menu with any serial (`popup_grab_allowed`).
+That is true of every grab there is today. The picker's is the first where it is not: the app keeps the focus and does
+not hold the keyboard. It could then open a menu by itself, which would end the picker and take the keys that follow. So
+the rule must ask whose grab it is, and refuse every such menu while the picker is open. Found by reading the code; it
+gets a test, seen to fail first.
 
 **Within one window there is a gap, and it stays open in a first version.**
 
@@ -124,8 +158,11 @@ text when it loses the focus, and a web page is told too. Opening the picker mus
   session and hides the panel. The opening key always closes it, with no help from the picker.
 - **Keys typed right after the choice** belong to the app: someone picks an emoji with Return and goes on writing. Until
   the insert, the picker still has the keys, and would take them as a search. So after a Return, or a press on the panel,
-  the compositor holds the keys that follow until the picker has answered, 250 ms at most. Then it gives them to whoever
-  has the keyboard. The app gets the emoji first, then the keys, in order.
+  the compositor holds the keys that follow until the picker has answered, 250 ms at most. Then it gives them to the
+  session's window, and to no other. The app gets the emoji first, then the keys, in order.
+- **Keys are dropped, never replayed, in every other case.** If the session's window no longer has the keyboard, the held
+  keys go nowhere. If the picker hangs, or the session ends for any other reason, the keys it was given and did not
+  answer are gone. They were typed for a search, and must not turn up in someone's document.
 
 ## 6. An app that can't receive text
 
@@ -138,7 +175,9 @@ so, and a choice goes to the clipboard.
 - Any app that has the keyboard afterwards can read it, as anything copied.
 - An app that asked for text input but has no field active is the other case: the key does nothing.
 
-The copy form has no drawing yet. It needs a short round with the owner before it is built.
+The copy form has no drawing yet. It needs a short round with the owner before it is built. One more question belongs in
+that round: in an app that takes text but has no field active, the key does nothing, which may read as broken. Should it
+say something there?
 
 ## 7. Who could misuse it
 
@@ -187,8 +226,8 @@ method (`set_compositor_input_method`), which is close. Four things are missing 
 - It speaks version 1, which has no `no_emoji`.
 - An app that makes its text input when its window already has the keyboard is not told so, unless an input method runs.
 
-A module of our own is a few hundred lines by my estimate, and T332 needs the same one. The other way is to carry a
-change to Smithay.
+So it is a module of our own, a few hundred lines by my estimate, and not a change to Smithay (the desktop's coordinator).
+Input methods use the same one (T332), so it is a file by itself that knows nothing of the picker.
 
 **To try before the rest is written:**
 
@@ -204,16 +243,23 @@ change to Smithay.
 
 **Checks, each written first and seen to fail:** one for each row of section 4 and each check of section 3; a picker that
 sends a word, two emoji, an old session and nothing at all; an app that lies about its caret; a picker that hangs; keys
-typed right after Return; an ordinary app and the bar refused the private protocol.
+typed right after Return, and typed when the window has changed meanwhile; an insert and a press on the panel whose serial
+the app then tries to use; an app that opens a menu by itself while the picker is open; the key with no picker running.
+
+**In the image's test of globals (T611):** the name and the version of each, in four rows: an ordinary app, an app in a
+sandbox, the bar, the picker. The image's build also checks that exactly one piece file says `inserts = emoji`.
+
+**In the compositor's README when it is built:** the gap inside one window (section 4), which stays open in the first
+version.
 
 ## 10. What is not decided here
 
-**For the owner,** through the desktop's coordinator (D184): may every app have `zwp_text_input_manager_v3`? I recommend
-yes. Without it no app can receive an emoji, and an app learns nothing from it but the text it is given.
+**For the owner,** asked by the desktop's coordinator on T332 (D184): may every app have `zwp_text_input_manager_v3`? I
+recommend yes, if the second trial above finds ordinary typing unharmed. Without it no app can receive an emoji, and an
+app learns nothing from it but the text it is given.
 
 **For the coordinators:**
 
-- The OS coordinator asked to see this before any build: the new global goes in the image test's list (T611).
 - The order with input methods and dictation (T332, D146). All three put text into a field, and only one can at a time. I
   propose that the compositor stays the only one that inserts, and that an engine becomes a second source with rules of
   its own. The picker's search field will want the engine too, to search in Japanese for example.
@@ -221,5 +267,5 @@ yes. Without it no app can receive an emoji, and an app learns nothing from it b
   picker, which this design does without. If it comes, the rule for coming forward fits: only for the person's last
   press, once (`docs/activation.md`).
 - Apps made for X11 are not covered: there is no XWayland yet (D118).
-- The code goes to both outside readers before it merges (`agents/outside-reviews.md`). I suggest they also read this page
-  first, because the rules are cheaper to change here.
+- Both outside readers read this page before code is written, and the code before it merges
+  (`agents/outside-reviews.md`).
