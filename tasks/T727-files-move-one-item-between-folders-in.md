@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:40Z
-blocked: Waiting for the T706/T707 landing and the T726 native host for actual move checks on both Linux architectures. Local controlled checks are complete at bd1be0440.
+updated: 2026-12-23T11:14Z
+blocked: Handed signed 5b83cf05b to the coordinator, awaiting joint T726 verification with the real Linux call. Its latest TypeScript declarations match 8ec34cacb with only a comment change.
 parent: T726
 ---
 
@@ -37,3 +37,8 @@ A move should update both visible folders and invalidate cached subfolders. Pres
   - The actual move and competing-item checks need the joint Kit host. The staged Kit sources exactly match the exported and native declarations at 8ec34cacb. The merge-tree of bd1be0440 with Kit is clean.
 - 2026-12-23T10:40Z checked: Check a missing destination, a competing name, a folder moved into itself and a refusal across volumes. Keep all existing data. No replacement or copy-and-delete fallback.
 - 2026-12-23T10:40Z blocked: Waiting for the T706/T707 landing and the T726 native host for actual move checks on both Linux architectures. Local controlled checks are complete at bd1be0440.
+- 2026-12-23T11:12Z unblocked: T706 and T707 landed in c2bef5e17. Updating the local signed Files-only branch for the joint T726 verification.
+- 2026-12-23T11:13Z Signed local merge 5b83cf05b from bd1be0440 and main 5de9519ad, including T706 and T707. Files matches the reviewed branch exactly. Against main only folderCache.ts and its test differ, with the same patch ID. Whitespace and staged 8ec34cacb typecheck passed.
+  - The current T726 candidate c39977155 overlaps main in Kit files only, including T690. Coordinating that merge with Kit before the hosted workflow. No push here.
+- 2026-12-23T11:13Z blocked: Handed signed 5b83cf05b to the coordinator, awaiting joint T726 verification with the real Linux call. Its latest TypeScript declarations match 8ec34cacb with only a comment change.
+- 2026-12-23T11:14Z Pushed kit/t727-files-move at 5b83cf05bb483507743b8117e34787991dca89fe over main. Two Files paths only. The patch matches the local review. Kit has the head for the next shared check with T726.

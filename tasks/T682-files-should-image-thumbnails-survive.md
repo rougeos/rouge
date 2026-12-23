@@ -1,11 +1,11 @@
 ---
 id: T682
 title: Files — Should image thumbnails survive sign-out?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:16Z
+updated: 2026-12-23T11:17Z
 parent: T524
 ---
 
@@ -51,3 +51,8 @@ Lean: 1
 - 2026-12-23T11:16Z D513 specifies retention and the app directory layout. Specs 16 and 20 describe Files and backup behavior. T758 is testing the 32 MiB trial with generated images, including eviction, source changes and loss of access.
 - 2026-12-23T11:16Z checked: Record the owner’s retention choice in the Files and backup designs. Tell OS and Kit what the decision requires.
 - 2026-12-23T11:16Z checked: Give T524 a measurable cache limit to try and define what happens on source replacement, deletion and lost access.
+- 2026-12-23T11:17Z done
+
+## Result
+
+D513 landed in da5cea3f2. Files keeps thumbnails across sign-outs in its own cache. History and backups skip app cache and temporary folders. OS accepted T756 and Kit accepted T757. T758 is measuring a possible limit on generated data. Real thumbnails stay in memory until OS and Kit provide the excluded location.

@@ -1,12 +1,11 @@
 ---
 id: T715
 title: Files — Keep the selection after a rename or a new folder
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:24Z
-blocked: Reviewed c851ff5d7. Awaiting both hosted Linux checks in a joint run with Kit. T717 proceeds independently.
+updated: 2026-12-23T11:14Z
 parent: T634
 ---
 
@@ -20,7 +19,7 @@ Keep the live actions out of the design sample. Use generated homes and the exis
 
 - [x] Follow the exact item key after success in the original window. Reopen the window and verify the saved result.
 - [x] Exercise collisions, a second window, later selection changes, navigation away and back, and closing during an operation. Keep later user actions intact.
-- [ ] Review and land the nonvisual change after the Linux checks on both architectures.
+- [x] Review and land the nonvisual change after the Linux checks on both architectures.
 
 ## Log
 
@@ -41,3 +40,11 @@ Keep the live actions out of the design sample. Use generated homes and the exis
 - 2026-12-23T10:21Z All 20 focused window tests passed on Linux arm64 at c851ff5d7 with no skips against the reused T703 module.
 - 2026-12-23T10:22Z Published the signed joint branch kit/t715-files-folders at 8b601d791 for Kit. The combined change merges cleanly with main and separately with the pending Files reader, Open Once and Preview changes.
 - 2026-12-23T10:24Z Kit started workflow 51308578790 on 6778469aa. Verified that 8b601d791 is in its history, the entire Files tree matches 35bb00901 and the lockfile is unchanged. Check with Kit at 11:08 UTC if still pending.
+- 2026-12-23T11:08Z The 11:07 UTC reading of 51308578790 confirmed the head 6778469aa. Both builds, macOS and the required arm64 checks passed. Six x86_64 jobs still running.
+- 2026-12-23T11:14Z unblocked: All 19 executed jobs passed at 6778469aa in 51308578790. Both unit logs have 60 Files passes and no skips. Compared every added and removed line with the tested branch before landing at b809c65b1.
+- 2026-12-23T11:14Z checked: Review and land the nonvisual change after the Linux checks on both architectures.
+- 2026-12-23T11:14Z done
+
+## Result
+
+Landed on main as b809c65b1. The requesting window saves the new selection after a successful rename or folder creation. Later navigation and selection changes take priority. The interactive design continues in T634.

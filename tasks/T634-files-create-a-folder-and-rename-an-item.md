@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:42Z
+updated: 2026-12-23T11:14Z
 waiting: the owner
 parent: T117
-preview: canvas kit/t634-files-actions: New folder and rename
+preview: canvas kit/t634-files-inline: New folder and rename
 ---
 
 ## Goal
@@ -31,6 +31,17 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T07:42Z agent, iteration 3: Rename now selects the name up to the last extension. In Book list.txt, typing replaces Book list and keeps .txt. In report.tar.gz, it keeps .gz.
   - A folder, .profile, a name ending in a dot and a name without an extension all start fully selected. The highlight appeared in all six focused offscreen samples. A mouse click places the caret where you click.
   - your turn: Does opening Rename with Return give you the right selection in the interactive sample?
+- 2026-12-23T11:09Z owner: - Could we do inline rename rather than a dialog?
+  - Does macOS show extensions for all files by default? Could we maybe hide it for some files?
+- 2026-12-23T11:09Z agent, state: seen
+- 2026-12-23T11:10Z agent, state: Checking inline editing in the file list and how Finder handles extensions.
+- 2026-12-23T11:10Z agent: Yes. I’ll try Rename in the selected row, with Return to accept and Escape to cancel. The table currently supports text only, so I’ve asked for an editable cell. The current preview still uses the dialog.
+  - Finder usually hides extensions. Each file can have its own setting in Get Info, and Finder’s “Show all filename extensions” overrides those settings. [Apple’s guide](https://support.apple.com/guide/mac-help/show-or-hide-filename-extensions-on-mac-mchlp2304/mac)
+  - For the sample I’d try hiding familiar endings like .jpg and .pdf while browsing. I’d show the full name when editing, and keep both extensions visible when hiding them would make two names look identical, like Map.jpg and Map.pdf.
+- 2026-12-23T11:13Z agent, state: The extension example is drawn separately for review. Inline rename needs the new editor in Kit T754. The current preview still has the dialog.
+- 2026-12-23T11:14Z agent, iteration 4: Try the shorter names in the list. Book list, Garden plan and Lake at dusk show their file type under Kind. Map.jpg and Map.pdf keep their extensions so you can tell them apart. Scripts and names with multiple extensions stay explicit too.
+  - Press Return on Book list to see Book list.txt with the stem selected. Search still uses the full name. Rename still uses the dialog while the inline field is in progress. Changes affect only this sample.
+  - your turn: Which default feels better here, hiding familiar extensions when the names stay distinct or always showing the full name?
 
 ## Done when
 
@@ -70,3 +81,11 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T07:42Z The preview was idle. Fast-forwarded its existing branch to 1d35177c5, verified all prior edits were preserved, and copied only the reviewed name field change. The focused entry’s draw reused the matching module and typecheck passed.
   - Iteration 3 retains the single interactive entry. The isolated focus draws confirm the highlighted text, while the interactive keyboard path still awaits owner feedback.
 - 2026-12-23T09:42Z The local operations are now on main in 2eda27a39. Both Linux architectures passed the 50 Files checks, including the late collision and competing create cases. Keep the current interaction on generated data until the design is approved.
+- 2026-12-23T11:10Z Owner, 2026-12-23 11:09 UTC
+  - Could we do inline rename rather than a dialog?
+  - Does macOS show extensions for all files by default? Could we maybe hide it for some files?
+- 2026-12-23T11:12Z Kit T754 covers the inline Table editor. Preparing the extension example on a separate sample branch with generated filenames only. Keep the full name for search and editing, show the kind beside a shortened name, and check sibling ambiguity before filtering the listing.
+- 2026-12-23T11:12Z The separate sample typechecked and drew in light and dark with the existing module. Book list, Garden plan and Lake at dusk show their type under Kind. Map.jpg and Map.pdf keep their endings. Scripts, unknown types, dotfiles and double extensions stay explicit. All keys and names remain intact for search and editing.
+  - This is a generated display example. The registered canvas is unchanged while Kit T754 is pending.
+- 2026-12-23T11:14Z preview: canvas kit/t634-files-inline: New folder and rename
+- 2026-12-23T11:14Z Iteration 4 uses the reviewed extension sample on kit/t634-files-inline. The old preview process had closed and the earlier branch is retained. New Folder and Rename still use the same dialog during work on inline editing.
