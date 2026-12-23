@@ -114,6 +114,10 @@ export interface WindowFrameProps {
 // Style.
 //
 
+// The shadow is on an outer box: the frame clips its content, and a clipped box clips its shadow.
+// A window's material (WindowChromeContext) is on that box too, not on the frame: a shadow is kept
+// out from under the box that casts it only by that box's own fill, and seen through the frame's
+// it darkened the material (T490).
 // The window's edge is two lines (T622): a dark one just outside, in the shadow tokens, and a
 // light one just inside, the frame's. An app's own window has the inside one from the framework
 // where our compositor frames it (crates/backend-rune/src/shape.rs), and none where the platform
@@ -121,10 +125,19 @@ export interface WindowFrameProps {
 // the content by half a point). The bar's separator is a border, so the bar adds a point above
 // to keep its controls and title centred on the whole bar.
 // The window's own shadow tokens (theme.css), each with its dark value: in dark, on the model of a
-// macOS window, a dark outline outside the edge and a stronger lift (T127, T142). They are on the
-// frame itself, never on a box around it: a shadow is kept out from under the box that casts it
-// only where that box has the fill, and under a translucent frame it darkened the material (T490).
-//
+// macOS window, a dark outline outside the edge and a stronger lift (T127, T142).
+const Shadow = tiwi.view`
+  rounded-window
+  corner-continuous
+
+  ${{
+    focus: {
+      active: "shadow-window",
+      inactive: "shadow-window-inactive",
+    },
+  }}
+`;
+
 // Unified, the frame's background is the chrome tone (`bg-chrome`: the material made opaque, T061),
 // and the material itself (`bg-material`, the translucent tint) where the compositor blurs what is
 // behind the window (`translucent:`; the app's window marks its frame as the window's material,
@@ -152,10 +165,6 @@ const Frame = tiwi.view`
       ring-[0.5px]
       ring-window-rim
     `,
-    focus: {
-      active: "shadow-window",
-      inactive: "shadow-window-inactive",
-    },
     $defaultVariants: {
       layout: "divided",
     },
@@ -292,7 +301,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
   );
   // The app's own window keeps its controls at the start, where the platform puts them.
   const at = isAppWindow ? "start" : controls;
-  return (
+  const frame = (
     <Frame
       role="window"
       aria-label={title}
@@ -301,9 +310,8 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       windowRadius={isAppWindow ? WINDOW_RADIUS : undefined}
       isWindowMaterial={isAppWindow && layout === "unified" && !material && !chromePreview}
       $edge={!isAppWindow}
-      $focus={isAppWindow ? undefined : isActive ? "active" : "inactive"}
       $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}
-      style={isAppWindow ? material : { ...material, w: width, h: height }}
+      style={isAppWindow ? material : undefined}
     >
       {/* The unified layout's bar and sidebar are on the window's material (material-context.ts);
           its content card is not (windowContent.tsx). */}
@@ -338,5 +346,8 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
         </WindowLayoutContext.Provider>
       </OnMaterial.Provider>
     </Frame>
+  );
+  return isAppWindow ? frame : (
+    <Shadow $focus={isActive ? "active" : "inactive"} style={{ ...material, w: width, h: height }}>{frame}</Shadow>
   );
 };
