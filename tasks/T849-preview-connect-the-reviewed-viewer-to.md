@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:15Z
-blocked: Waiting for both Linux targets with 3b974249b. The earlier a870cf48c run covers the original viewer only. Live launch still requires a read-only grant and T865 viewport measurement.
+updated: 2026-12-23T15:34Z
+blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 parent: T643
 ---
 
@@ -49,3 +49,6 @@ Keep the sample preview available. A second document’s window policy, the firs
 - 2026-12-23T15:14Z Signed and verified local 3b974249b on kit/t849-preview-recovery. The four-file diff matches the reviewed patch and the worktree is clean. No push.
 - 2026-12-23T15:15Z Reviewed 3b974249b against cbcdab702, including three failing command checks before the fix and 25 passes after. Sent the signed replacement for a joint check. OS T844 now checks the spelling of the read-only declaration. This does not enforce the grant.
 - 2026-12-23T15:15Z blocked: Waiting for both Linux targets with 3b974249b. The earlier a870cf48c run covers the original viewer only. Live launch still requires a read-only grant and T865 viewport measurement.
+- 2026-12-23T15:20Z The original viewer passed 21 checks on arm64 in 51361676102. The missing-helper case skipped. The pictures job failed on an unrelated emoji picker check. The new recovery command cases still need the next shared run.
+- 2026-12-23T15:25Z Run 51361676102 ended with x86_64 skipped after the arm64 pictures failure. Keep 3b974249b in the next shared check.
+- 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
