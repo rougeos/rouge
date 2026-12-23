@@ -1269,7 +1269,8 @@ What a client can and cannot do today:
   same in the middle of the window; one wholly behind an opaque one of its window is left out of
   the scene). Each commit walks the windows' list and the popups' list, so a client with
   thousands of windows makes every commit slower (not measured).
-  - The lists a surface sends are bounded (`src/damage.rs`).
+  - The lists a surface sends are bounded, and the lists an app's surfaces send are bounded
+    together (`src/damage.rs`).
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused
