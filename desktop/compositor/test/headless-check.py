@@ -14661,10 +14661,6 @@ def launcher(renderer, target, work):
     def now():
         return ask(ctl, {"cmd": "launcher"})["launcher"]
 
-    def told(sp):
-        """What the feed said of the launcher, in order: each change of its state, and each key."""
-        return launcher_told(sp)
-
     def middle():
         return pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], *MIDDLE)
 
@@ -14708,24 +14704,24 @@ def launcher(renderer, target, work):
         n, pid = count(o), desk("pid")
         chord()
         r = now()
-        check(r["waits"] and not r["open"] and told(desk) == ["closed", "wanted"] and count(o) == n + 1,
-              f"{renderer}: the key before there is a panel is remembered, told, and no window's: {r}, {told(desk)}, the window's keys {n} then {count(o)} (Super only) (T972)")
+        check(r["waits"] and not r["open"] and launcher_told(desk) == ["closed", "wanted"] and count(o) == n + 1,
+              f"{renderer}: the key before there is a panel is remembered, told, and no window's: {r}, {launcher_told(desk)}, the window's keys {n} then {count(o)} (Super only) (T972)")
         time.sleep(PATIENCE + 0.4)
         check(now()["waits"] and desk("pid") == pid, f"{renderer}: a process that has drawn nothing is waited for, and not ended (T972)")
         desk(MAKE)
-        check(shows(RED) and now()["open"] and told(desk) == ["closed", "wanted", "opened"], f"{renderer}: the panel opens as soon as it is ready: {now()}, {told(desk)} (T972)")
+        check(shows(RED) and now()["open"] and launcher_told(desk) == ["closed", "wanted", "opened"], f"{renderer}: the panel opens as soon as it is ready: {now()}, {launcher_told(desk)} (T972)")
         chord()
-        check(not close(middle(), RED) and told(desk)[-1] == "closed" and o("kfocus") == "kfocus main",
-              f"{renderer}: the key again takes it away at once, and the window has the keyboard: {told(desk)}, {o('kfocus')} (T972)")
+        check(not close(middle(), RED) and launcher_told(desk)[-1] == "closed" and o("kfocus") == "kfocus main",
+              f"{renderer}: the key again takes it away at once, and the window has the keyboard: {launcher_told(desk)}, {o('kfocus')} (T972)")
 
         # Another piece's surface of the same name is an ordinary one.
         prompt(f"layer {PANEL} overlay 200 120 aaaa22")
         check(shows((0xaa, 0xaa, 0x22)) and now()["ready"] and not now()["open"], f"{renderer}: another piece's surface of that name is not the launcher's: {now()} (T972)")
-        check(told(prompt) == [], f"{renderer}: another piece is told nothing of the launcher: {told(prompt)} (T972)")
+        check(launcher_told(prompt) == [], f"{renderer}: another piece is told nothing of the launcher: {launcher_told(prompt)} (T972)")
         prompt(f"layer-destroy {PANEL}")
 
         # The key held, with letters typed at once.
-        n, m, before = count(o), count(desk), len(told(desk))
+        n, m, before = count(o), count(desk), len(launcher_told(desk))
         key(LOGO, "press")
         key(SPACE, "press")
         for code in (KEY_A, KEY_B):
@@ -14736,7 +14732,7 @@ def launcher(renderer, target, work):
         key(LOGO, "release")
         check(close(first, RED), f"{renderer}: the panel is on the screen in the first picture after the key: {first} (T972)")
         check(count(desk) == m + 2 and count(o) == n + 1, f"{renderer}: the letters typed right after the key are the panel's: its keys {m} then {count(desk)}, the window's {n} then {count(o)} (Super only) (T972)")
-        check(now()["open"] and told(desk)[before:] == ["opened"], f"{renderer}: held down, it counts once: {told(desk)[before:]} (T972)")
+        check(now()["open"] and launcher_told(desk)[before:] == ["opened"], f"{renderer}: held down, it counts once: {launcher_told(desk)[before:]} (T972)")
 
         # Presses inside and outside.
         n, m = count(o, "pointer"), count(desk, "pointer")
@@ -14752,7 +14748,7 @@ def launcher(renderer, target, work):
         # The shell puts it away, and makes it ready again.
         chord()
         desk(f"layer-keyboard {PANEL} none")
-        check(not now()["open"] and told(desk)[-1] == "closed" and o("kfocus") == "kfocus main" and not close(middle(), RED),
+        check(not now()["open"] and launcher_told(desk)[-1] == "closed" and o("kfocus") == "kfocus main" and not close(middle(), RED),
               f"{renderer}: the shell puts it away by asking for no keyboard: {now()}, {o('kfocus')} (T972)")
         chord()
         waits = now()
@@ -14795,12 +14791,12 @@ def launcher(renderer, target, work):
         chord()
 
         # Another surface has the keyboard: a system prompt.
-        n, before = count(prompt), told(desk)
+        n, before = count(prompt), launcher_told(desk)
         prompt("layer prompt overlay 100 60 ffff00 anchor=b keyboard=exclusive")
         chord()
         time.sleep(PATIENCE + 0.2)
         r = now()
-        check(not r["open"] and not r["waits"] and told(desk) == before and count(prompt) == n + 1 and desk("pid") == pid,
+        check(not r["open"] and not r["waits"] and launcher_told(desk) == before and count(prompt) == n + 1 and desk("pid") == pid,
               f"{renderer}: the key does nothing while a prompt has the keyboard: {r}, the prompt's keys {n} then {count(prompt)} (Super only) (T972)")
         prompt("layer-destroy prompt")
         chord()
@@ -17217,10 +17213,10 @@ STEP_SECONDS = {
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
-    # T972: not yet measured; its fixed waits are 6 s.
-    "launcher": (15, 15),
-    # T972: not yet measured; its fixed waits are 8 s.
-    "launcher_edges": (18, 18),
+    # T972: 15.5 s pixman, 15.6 s gles on a hosted arm64 runner.
+    "launcher": (16, 16),
+    # The same: 8.9 s and 8.9 s.
+    "launcher_edges": (9, 9),
     "focus_after_menu": (8, 8),
     # T769: 18.1 s pixman, 17.0 s gles on run 51365974317, two clients more since.
     "popup_exit": (21, 22),

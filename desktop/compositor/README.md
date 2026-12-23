@@ -1361,15 +1361,16 @@ What a client can and cannot do today:
     anything the process drew, the key is dropped and the process is ended. It starts again as after any
     end. That happens once, and not again until a frame with a panel went to the screen: a launcher that
     is broken for good must not take the bar away at every press. From then on the key writes one line in
-    the log. A process that
-    has drawn nothing yet is starting, and is never ended for this. The check shortens the 2 s, and the
-    10 s to five times that, with `ROUGE_COMPOSITOR_TEST_LAUNCHER_MS` (headless and test input only).
+    the log. A process that has drawn nothing yet is starting, and is never ended for this. The check
+    shortens the 2 s, and the 10 s to five times that, with `ROUGE_COMPOSITOR_TEST_LAUNCHER_MS` (headless
+    and test input only).
   - Its piece's state line on the feed carries `"launcher":"closed"` or `"launcher":"opened"`, from the
     first line on: this compositor keeps the panel off the screen until the key. Under one that says
     nothing, the piece makes no panel, which would be on the screen at once. A state is never dropped,
     and the latest replaces one not yet sent: `"launcherOpenings":3`, how often the panel was on the
-    screen, tells of one that came and went between two lines. `{"launcher":"wanted"}`, a line of its own, is for a key
-    that found none ready: an event, in order with the key lines, and under the same bound.
+    screen, tells of one that came and went between two lines. `{"launcher":"wanted"}`, a line of its
+    own, is for a key that found none ready: an event, in order with the key lines, and under the same
+    bound.
 - A client cannot take the keyboard, and with it the clipboard, by opening a window
   (`src/activation.rs`; `docs/activation.md`). Six new windows still get it:
   1. one with a good token (below);
@@ -2332,8 +2333,9 @@ Its edges (`launcher_edges`): with a button held on a window the key waits, for 
 waited for, and the panel opens at the release, over the window that the release brought forward, whose
 press and release are its own; a button held on the panel as it closes stays the panel's. On a layer
 under the windows it is not ready, and open it closes as it goes there. A key given up is none. The
-feed's state line says whether it is open and how often it was. Kept, its feedback is `discarded`, a popup is dismissed, and
-no output is told as its size changes; closing takes a popup with no grab along. A picture taken away is
+feed's state line says whether it is open and how often it was. Kept, its feedback is `discarded`, a
+popup is dismissed, and it is told of no output as its size changes; closing takes a popup with no grab
+along. A picture taken away is
 answered with nothing, and it can come back. With no size of its own it has the display's. A process
 that ends while a child of it holds its connection: the panel is let go, and what that draws is no
 picture of the process that runs next, nor a panel that it makes the launcher's.
