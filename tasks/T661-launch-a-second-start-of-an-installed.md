@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:08Z
+updated: 2026-12-23T10:36Z
 ---
 
 ## Goal
@@ -61,3 +61,65 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - read on the image by the base system: the user map is the one line the rule asks for
   - the temporary-folder task does not wait for this; it lets the image make /tmp itself private afterwards
   - the prompt for the two outside readers is written; the remote job waits for a slot
+- 2026-12-23T08:24Z The private /tmp change is compiled and tested on Linux (aarch64), at 0b1bf66f2.
+  - Unit tests: 31 pass. The launch checks (private /tmp, handing over, serving): 26 or so pass, none fails.
+  - Broken on purpose, twice: without the proxy's name rule the proxy is taken, and without the new branch the caller is not told by its name. The named checks fail each time.
+  - Not judged there: a real user namespace, which that machine does not let a process make. A stand-in gives the rule the same map. The real case is the image's to show.
+  - Next: both outside readers, started by the coordinator.
+- 2026-12-23T08:24Z Correction to the entry above: 25 launch checks pass, 0 fail, 4 not judged.
+- 2026-12-23T08:24Z Main merged into the branch (one conflict, in the changes file); the head is 2ad602ae1. Sent to the coordinator with the readers' prompt.
+- 2026-12-23T08:35Z The private /tmp change is read by both outside readers.
+  - No way in for a sandboxed app was found, beyond the case accepted in the design.
+  - The checks have a gap: the second start ran outside the private /tmp. Fixed in one round, with a read at the start instead of at the first call.
+  - The image's own test of a sandbox without a scope is asked of the OS coordinator.
+- 2026-12-23T08:35Z Both outside readers answered on the private /tmp change; the coordinator ruled: one round of six small changes, mostly in the checks.
+  - No way in for a sandboxed app was found beyond the case already accepted.
+- 2026-12-23T08:37Z The review round on the private /tmp change is written, at 63774b215; one remote job is in line for it.
+  - A second start in the checks runs where the first runs, and must tell the owner by its name; a new check has it refuse an owner named as the bus proxy.
+  - The app reads its own namespace once, as it claims its name.
+  - The three reasons a machine makes no user namespace are three lines; tried here against stand-ins for the program.
+  - The note lists each further caller that is taken now, and what holds if the proxy is ever renamed.
+- 2026-12-23T08:54Z The review round passes on Linux (aarch64), at 63774b215: 31 unit tests, and all the launch checks: 115 pass, 0 fail, 4 not judged.
+  - Broken on purpose in two ways, the named checks fail each time, the new one for the owner included.
+  - Not shown yet: a real user namespace, which is the image's to show.
+  - Sent to the coordinator to read and land.
+- 2026-12-23T08:55Z Read whole by the coordinator, 2026-12-23: the code, its checks and the note. Accepted at 63774b21.
+  - It changes only an app that runs with a private /tmp; every other app judges its callers as before.
+  - The name of Flatpak's proxy is what tells a sandboxed app with no group of its own. An image test with a real one has to hold that name.
+  - A full run on the joint tree (kit/joint-train-1223c) has started. It lands after that.
+- 2026-12-23T08:55Z The private /tmp change is accepted at 63774b215 and is in today's joint run; its branch is frozen.
+  - Next: the rule for copies of a sandboxed app, a page of design first.
+- 2026-12-23T08:57Z The page of design for the code is in the note, and with the coordinator and the launch code's owner.
+  - In a sandbox nothing is asked of the bus about a caller: a look in the app's own folder answers.
+  - The workflow's container lets no process make a sandbox, so its checks use a stand-in folder; the image's checks hold the rest.
+  - Waiting for the coordinator's word before code.
+- 2026-12-23T08:57Z The code's design for an installed app's second start is read whole and accepted, 2026-12-23 (kit/docs/proposals/second-start.md, "The code").
+  - Three additions: the start must not get slower, with the figure; one line in the log when the app's folder cannot be used; the folder must be the person's own and closed to others.
+  - The checks on the image (11 to 15 in the page) are needed before this task is done.
+- 2026-12-23T08:58Z The page is accepted; the code of the rule for sandboxed copies is begun, on its own branch.
+  - Added by the coordinator: the start must not get slower (a figure is wanted), a folder that cannot be used is said in one line, and the folder is opened once and must be the person's own and closed to others.
+- 2026-12-23T09:04Z The code of the rule for sandboxed copies is written, at ea3bba04e; not compiled yet, a remote job is in line.
+  - The launch code's owner read the page first and found two faults in it, both corrected: one rate for all copies would have refused ordinary clicks, and a second start that becomes the app must keep its file.
+  - The job runs all launch checks, then breaks the rule in eleven ways and looks for the named checks to fail. It also gives the time a start's claim takes with the rule and without it.
+- 2026-12-23T09:05Z Correction: the job breaks the rule in eight ways, not eleven.
+- 2026-12-23T09:30Z Preview is named as the first app to ship as a package, and its later opens depend on this task.
+  - Two things it needs are not checked yet: that an exported entry asks for the portal's paths, and whether such a path can be written through. Said to the coordinators, for the image's test.
+- 2026-12-23T09:32Z The base system tried a file opened with an exported entry on the lab machine (T701): the portal's path is given, the open copy reads it, and it can be written through too. The note says so.
+- 2026-12-23T09:49Z The rule for sandboxed copies compiles and passes on Linux (aarch64), at ea3bba04e: the core's unit tests, and all launch checks: 135 pass, 0 fail, 4 not judged.
+  - Two starts at once, 20 times: one owner each time.
+  - Broken on purpose in eight ways, every named check fails.
+  - A start's claim takes 0.34 ms with the rule and 0.33 ms without it (no Flatpak proxy between).
+  - One check did not reach the case it was made for (a second start answered Ending, which becomes the app). It has a check of its own now, and a second job is in line.
+- 2026-12-23T10:28Z The rule for sandboxed copies is ready for both outside readers, on its branch at 5787d199d, main merged in.
+  - The second job passed: all launch checks, 136 pass, 0 fail, 4 not judged; the rule broken in nine ways, every named check fails.
+  - New: a second start that is told Ending and becomes the app stays listed, so a third start reaches it.
+  - A short job runs the ninth break alone, to see that its check fails for that reason.
+  - Left for the image: checks 11 to 16 of the note.
+- 2026-12-23T10:36Z Both outside readers have read the rule for sandboxed copies: it holds. No other app can have a launch accepted, and a second start sends its files to a copy only.
+  - What changes before it lands is its behavior on a bad day: a copy's file is held by a lock and no longer judged by its age, so that a sleep of the machine or a jump of the clock never unlists a running app.
+  - A caller that is not a copy can no longer use up the allowance of ordinary clicks.
+- 2026-12-23T10:36Z Both outside readers have answered: the rule holds. Changes to make, as the coordinator ruled.
+  - A copy's file is held by a lock for its life, and the age of a file goes.
+  - GetId gets a time limit; the end of the name is confirmed before the file goes.
+  - More checks: the rate of one copy and of all, a listed caller of another app, one owner left listed.
+  - Three more things for the image's list.

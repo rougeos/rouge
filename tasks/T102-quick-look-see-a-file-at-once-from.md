@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T08:19Z
+updated: 2026-12-23T10:54Z
 ---
 
 ## Goal
@@ -149,3 +149,40 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-23T08:19Z The kit coordinator started the full run on 1f4d39503, macOS included. The targeted Linux run was stopped, since it would show the same.
   - The fix for the shared picture runs ahead of the rest in a joint run and lands as its own commit.
   - Waiting for the coordinator to read the run. Nothing is pushed until then.
+- 2026-12-23T08:44Z The full run on 1f4d39503 ended red on arm64. macOS and three of the behaviour jobs are green.
+  - To explain: two of the new reopen checks, a canceled press that still activated, the tree of tables, a label off center in the canvas entry, and four entries' first frame.
+  - Reading the logs now.
+- 2026-12-23T08:46Z The red run is explained, but for one part. None of it is the panel or the framework.
+  - The two reopen checks pressed End, which scrolls a list and selects nothing: the check was wrong and now steps with Down.
+  - A stored tree lacked a readout added for the Space check. A label in the canvas entry stood beside the panel. Three entries did not say that their picture loads after the first frame.
+  - The canceled press that activated looks like a runner that stood still for 0.7 s; 71 earlier runs pass. It is repeated nine times to see.
+  - Pushed: fe73340d3. The four parts wait for a slot: 20261223-084622-178f.
+- 2026-12-23T09:12Z Files T650 can be waiting for a folder refresh when the person steps to a different picture. Open High noon.jpg and rename another file alongside it during that open. Dismiss Quick Look before the refresh reaches Files.
+  - Could the panel pass its existing AbortSignal into item.open so Files can stop waiting? A file that still arrives belongs to the panel to close as today. Files is testing a bounded retry with the current interface.
+- 2026-12-23T09:16Z The four red parts: two green, two fixed, a second remote job is running
+  - quick-look, assistive and first-frame pass on x86_64 at fe73340d3.
+  - blur: a fault of the test session, not a runner stall as logged before. The input tool's own keyboard kept the focus after the quick-look part. The session's blur now removes it too.
+  - snapshots: a sample file name tipped the centering check by 0.9 pt. The sample is renamed, the check is unchanged.
+  - An item's open is now given a signal that fires when it is no longer shown, with two tests.
+  - main is merged. Type check clean, 161 Node tests pass. The two fixes are not yet shown by a run: job 20261223-091611-cb91 at 880076193.
+- 2026-12-23T09:51Z The panel takes decoded pixels (T642 is on main); committed in the work folder, not pushed yet
+  - The thumbnail is a DecodedImage. The file's picture is pixels with the size of the file's own picture, or the file's bytes until T681.
+  - Pixels replace the thumbnail in the frame that is given them. A new test shows it and fails without the change.
+  - The canvas samples are drawn as pixels, when an entry is first shown.
+  - Type check clean, 173 Node tests pass. Nothing native has run on it.
+  - It is pushed once job 20261223-091611-cb91 has been read; the job was 6th in line.
+- 2026-12-23T10:16Z Job 20261223-091611-cb91 read: blur is fixed, two reds left, both changed since
+  - blur passes right after quick-look and held-typing, the order that broke it.
+  - snapshots: the centering of one sample's row. The first rename did not help; the sample has another name now, and the next job prints every row's reading.
+  - first-frame: the thumbnail was decoded after the first frame while it was a file's bytes. It is decoded pixels now; the next job runs the part three times.
+  - Pushed at c2c317997, with the panel on decoded pixels. Short job 20261223-101615-b74a is in line.
+- 2026-12-23T10:53Z Short job 20261223-101615-b74a at c2c317997 is green, and its pictures were looked at
+  - quick-look and snapshots: 0 failures. first-frame: green three times of three.
+  - The renamed sample's row reads the same as the rows around it: 0.24 to 0.27 pt at scale 1, 0.25 at scale 2.
+  - The samples as decoded pixels are right in light and dark.
+  - Not covered: arm64 and macOS at this head, the 100 ms bar, a file's picture through the confined decoder (T681).
+  - Next: main is merged once T706 and T690 are on it, then the head goes to the coordinator for the full run.
+- 2026-12-23T10:54Z Correction: the remote jobs ran on arm64, not on x86_64 as logged above
+  - The build machine is arm64 only (kit/docs/remote.md). This holds for all the remote jobs of this task.
+  - Not covered at c2c317997: x86_64 and macOS, which the full run checks.
+  - Waiting for T690, T706 and T707 on main; then one merge, and the head goes to the coordinator.

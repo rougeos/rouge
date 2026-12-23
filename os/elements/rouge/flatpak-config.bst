@@ -22,7 +22,9 @@
 #   only reaches the default system installation, where nothing is ever
 #   installed.
 # - A user service that adds any of those remotes the user's installation
-#   lacks, when their session starts (enabled by rouge/presets.bst).
+#   lacks, when their session starts (enabled by rouge/presets.bst). Our own
+#   sources, which carry no key, are added and kept checked by it too
+#   (T245, os/docs/app-delivery.md).
 kind: manual
 
 sources:
@@ -62,5 +64,8 @@ config:
   - install -Dm644 global-override "%{install-root}%{datadir}/rouge/flatpak/overrides/global"
   - install -Dm644 rouge-flatpak.conf "%{install-root}%{indep-libdir}/tmpfiles.d/rouge-flatpak.conf"
   - install -Dm644 /flathub%{sysconfdir}/flatpak/remotes.d/flathub.flatpakrepo "%{install-root}%{datadir}/rouge/flatpak/remotes/flathub.flatpakrepo"
+  # Our own sources, described with no key (D406): none yet, as they have no
+  # address. The folder is there for the tests, which stand in for it.
+  - install -d "%{install-root}%{datadir}/rouge/flatpak/sources"
   - install -Dm755 rouge-flatpak-remotes "%{install-root}%{libexecdir}/rouge/flatpak-remotes"
   - install -Dm644 -t "%{install-root}%{userunitdir}" rouge-flatpak-remotes.service

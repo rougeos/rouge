@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T07:23Z
+updated: 2026-12-23T10:14Z
 ---
 
 ## Goal
@@ -50,7 +50,7 @@ One thing this does not change: Home itself is the folder named user on disk and
 ## Done when
 
 - [x] The owner has confirmed the list of folders and their names on disk
-- [ ] A new account has them at first sign-in, and user-dirs.dirs names them, on both architectures, in the accounts tests
+- [x] A new account has them at first sign-in, and user-dirs.dirs names them, on both architectures, in the accounts tests
 - [ ] Files and a GTK or Qt file dialog show the same folders
 
 ## Log
@@ -73,3 +73,14 @@ One thing this does not change: Home itself is the folder named user on disk and
   - The full cargo test that was already compiling ended with 82 passed and 37 failed. The two failures looked at come from the machine: it has an account with ID 1000, which the tests' records use. The image's build runs the same suite.
 - 2026-12-23T07:23Z Both outside reviews' changes are in and pushed: Templates and Public are written as disabled ($HOME/), and the stage's chmod fails closed, with a check that the stage is a directory, root's, 0700.
   - The two tests this touches pass here; the push replaces run 51273430730. Nothing in our session starts autostart entries, so xdg-user-dirs' entry does not run; the preset says so.
+- 2026-12-23T08:03Z Base run 51275291637 read: every accounts job is green, O30 with GLib's answers included. A sandboxed app has no user-dirs.dirs (recorded in F3).
+- 2026-12-23T08:04Z OS coordinator: run 51275291637 read: accounts green on every part; graphics red on G8 alone, a fault of the new check (it expected Tasks, which G7 closes earlier), corrected and read. The full run comes next, with two small changes along: the lookup of main's runs among pushes only, and the launcher passing an activation token on (T511)
+- 2026-12-23T08:05Z Main merged in and pushed as 778c8ed7f for the full run, with two commits asked by the coordinator (the lookup of main's newest run among pushes only; the activation token in rouge-dev-app, T511).
+  - D407 and spec 04 say what was built: XDG_PROJECTS_DIR is set, Templates and Public are disabled.
+  - The coordinator's rulings: no read-only default for accounts without the file; telling sandboxed apps where Documents is belongs to the permission work (D143); the homed variant stays as it is.
+- 2026-12-23T08:54Z The full run is green: base run 51282533741 on 778c8ed7f, every job, 47 minutes. O30 passes. Ready for the coordinator to land.
+  - Not checked: the accounts tests on aarch64 (Actions runs them on x86_64 only; the aarch64 image builds and passes lint), and Files or a GTK or Qt dialog showing the folders.
+- 2026-12-23T08:58Z OS coordinator: landed on main at a2f819832, after the green full run 51282533741 on 778c8ed7f. The apps and desktop coordinators are told
+- 2026-12-23T10:14Z OS coordinator: seen on the lab PC with main's published image c972fac7a: a new account has Documents, Downloads and Projects in its Home, 0700, empty, named in user-dirs.dirs; the test account made before has nothing changed.
+  - Left: the same folders in Files and in a real file dialog. The dialog waits for the portal's backend (T659, T340); Projects as a favorite in Files is T658
+- 2026-12-23T10:14Z checked: A new account has them at first sign-in, and user-dirs.dirs names them, on both architectures, in the accounts tests

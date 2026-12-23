@@ -1,0 +1,259 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { createElement } from "react";
+import { act, create } from "react-test-renderer";
+
+// Exercise the real controller and decodedImage. Only the picture reader
+// and the host holding its generated pixels are stand-ins.
+const app = fileURLToPath(new URL("..", import.meta.url));
+const root = join(app, "../../build");
+await mkdir(root, { recursive: true });
+const dir = await mkdtemp(join(root, "preview-"));
+after(() => rm(dir, { recursive: true, force: true }));
+const bundle = join(dir, "document.mjs");
+await build({
+  stdin: {
+    contents: 'export { useDocument } from "./src/useDocument.ts"; export { decodedImage } from "@rouge-kit/react";',
+    resolveDir: app,
+  },
+  outfile: bundle,
+  platform: "node",
+  format: "esm",
+  bundle: true,
+  external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
+});
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const pixels = [];
+globalThis.__kitHost = {
+  putPixels(width, height, rgba) {
+    assert.equal(rgba.length, width * height * 4);
+    const held = { id: pixels.length + 1, releases: 0, release() { this.id = 0; this.releases++; } };
+    pixels.push(held);
+    return held;
+  },
+};
+const { useDocument, decodedImage } = await import(pathToFileURL(bundle).href);
+
+async function until(ready) {
+  for (let i = 0; i < 500; i++) {
+    if (ready()) return;
+    await act(async () => { await delay(2); });
+  }
+  assert.fail("The document request did not settle");
+}
+
+function picture(page, pages = 12) {
+  const { image } = decodedImage({ width: 1, height: 1, rgba: Uint8Array.of(page, 0, 0, 255) });
+  const pdf = pages > 1;
+  const original = pdf ? { width: 612.5, height: 792, unit: "points" } : { width: 864, height: 540, unit: "pixels" };
+  return { kind: "picture", image, format: pdf ? "pdf" : "jpeg", original, page, pages };
+}
+
+async function fixture(t) {
+  const files = [], calls = [], first = pixels.length;
+  const name = join(dir, "sample");
+  const second = join(dir, "other");
+  await writeFile(name, "generated input");
+  await writeFile(second, "other generated input");
+  const sourceFor = path => async () => {
+    const file = await open(path, "r");
+    files.push(file);
+    return file;
+  };
+  const source = sourceFor(name);
+  const otherSource = sourceFor(second);
+  const read = request => {
+    const call = Promise.withResolvers();
+    calls.push({ ...request, ...call });
+    return call.promise;
+  };
+  function viewer() {
+    let tree;
+    const history = [];
+    function Probe({ open, page, size }) {
+      history.push(useDocument(open, page, size, read));
+      return null;
+    }
+    const close = async () => {
+      if (tree) await act(() => tree.unmount());
+      tree = undefined;
+    };
+    t.after(close);
+    return {
+      history, close, get current() { return history.at(-1); },
+      show: (page, open = source, size = { width: 420, height: 600 }) => act(() => {
+        const element = createElement(Probe, { open, page, size });
+        if (tree) tree.update(element);
+        else tree = create(element);
+      }),
+    };
+  }
+  const view = viewer();
+  t.after(async () => {
+    for (const call of calls) call.resolve({ kind: "canceled" });
+    await until(() => files.every(file => file.fd === -1));
+    await view.close();
+    for (const held of pixels.slice(first)) assert.equal(held.releases, 1);
+  });
+  return { files, calls, name, source, otherSource, viewer, view };
+}
+
+test("load one requested page, retaining its result and dimensions only until the selection changes", async t => {
+  const { view, calls, files, source } = await fixture(t);
+  await view.show(3);
+  await until(() => calls.length === 1);
+  const [call] = calls;
+  assert.equal(call.file, files[0]);
+  assert.equal(call.isBackground, false);
+  assert.equal(call.fit, "contain");
+  assert.equal(call.page, 3);
+  assert.deepEqual(call.size, { width: 420, height: 600 });
+  assert.deepEqual(call.formats, ["jpeg", "png", "webp", "avif", "gif", "jxl", "tiff", "bmp", "svg", "pdf"]);
+  const page = picture(3);
+  call.resolve(page);
+  await until(() => view.current === page);
+  assert.equal(files[0].fd, -1);
+  await view.show(3);
+  assert.equal(view.current, page);
+  assert.equal(pixels.at(-1).releases, 0);
+  await view.show(3, source, { width: 840, height: 1200 });
+  assert.deepEqual(view.current, { kind: "loading" });
+  assert.equal(pixels.at(-1).releases, 1);
+  await until(() => calls.length === 2);
+  assert.deepEqual(calls[1].size, { width: 840, height: 1200 });
+  calls[1].resolve({ kind: "noSuchPage", pages: 2 });
+  await until(() => view.current.kind === "noSuchPage");
+  assert.equal(view.current.pages, 2);
+});
+
+test("a late success from the previous document never appears under the new name", async t => {
+  const { view, calls, files, otherSource } = await fixture(t);
+  await view.show(1);
+  await until(() => calls.length === 1);
+  await view.show(1, otherSource);
+  await until(() => calls.length === 2);
+  assert.equal(calls[0].signal.aborted, true);
+  assert.notEqual(files[0].fd, -1);
+  const image = picture(1, 1);
+  calls[1].resolve(image);
+  await until(() => view.current === image);
+  const late = picture(1);
+  calls[0].resolve(late);
+  await until(() => pixels.at(-1).releases === 1);
+  assert.equal(view.history.includes(late), false);
+  assert.equal(view.current, image);
+  assert.equal(pixels.at(-2).releases, 0);
+});
+
+test("returning to the same page starts a fresh request and drops the abandoned page", async t => {
+  const { view, calls, otherSource, files } = await fixture(t);
+  await view.show(1);
+  await until(() => calls.length === 1);
+  await view.show(1, otherSource);
+  await until(() => calls.length === 2);
+  await view.show(2);
+  await view.show(1);
+  assert.equal(files.length, 2);
+  for (const call of calls) assert.equal(call.signal.aborted, true);
+  const first = picture(1);
+  calls[0].resolve(first);
+  await until(() => calls.length === 3);
+  assert.equal(calls[2].page, 1);
+  assert.deepEqual(view.current, { kind: "loading" });
+  calls[1].resolve({ kind: "damaged" });
+  const current = picture(1, 4);
+  calls[2].resolve(current);
+  await until(() => view.current === current);
+  assert.equal(view.history.includes(first), false);
+  assert.equal(view.history.some(result => result.kind === "damaged"), false);
+});
+
+test("rapid page turns replace pending work for this window only", async t => {
+  const { view, viewer, files, calls } = await fixture(t);
+  const other = viewer();
+  await view.show(1);
+  await until(() => calls.length === 1);
+  await other.show(2);
+  await until(() => calls.length === 2);
+  for (const page of [2, 3, 1, 4, 5]) await view.show(page);
+  assert.equal(files.length, 2);
+  assert.equal(calls[1].signal.aborted, false);
+  calls[0].resolve({ kind: "canceled" });
+  await until(() => calls.length === 3);
+  assert.deepEqual(calls.map(call => call.page), [1, 2, 5]);
+  const a = picture(5), b = picture(2);
+  calls[2].resolve(a);
+  calls[1].resolve(b);
+  await until(() => view.current === a && other.current === b);
+  await other.close();
+});
+
+test("closing during a read keeps the borrowed file until the helper settles", async t => {
+  const { view, calls, files } = await fixture(t);
+  await view.show(1);
+  await until(() => calls.length === 1);
+  await view.close();
+  assert.equal(calls[0].signal.aborted, true);
+  assert.notEqual(files[0].fd, -1);
+  calls[0].resolve(picture(1));
+  await until(() => pixels.at(-1).releases === 1);
+  assert.equal(view.history.some(result => result.kind === "picture"), false);
+});
+
+test("an open that finishes after close never reaches the decoder", async t => {
+  const { view, calls, source } = await fixture(t);
+  const pending = Promise.withResolvers();
+  await view.show(1, () => pending.promise);
+  await view.close();
+  const file = await source();
+  pending.resolve(file);
+  await until(() => file.fd === -1);
+  assert.equal(calls.length, 0);
+});
+
+test("a mismatched page and a rejected reader never escape to the view", async t => {
+  const { view, calls } = await fixture(t);
+  await view.show(2);
+  await until(() => calls.length === 1);
+  calls[0].resolve(picture(1));
+  await until(() => view.current.kind === "failed");
+  await view.show(3);
+  await until(() => calls.length === 2);
+  calls[1].reject(new Error("private detail"));
+  await until(() => view.current.kind === "failed");
+  assert.deepEqual(view.current, { kind: "failed" });
+});
+
+test("an in-place edit during a decode discards the picture", async t => {
+  const { view, calls, name } = await fixture(t);
+  await view.show(1);
+  await until(() => calls.length === 1);
+  await writeFile(name, "different generated input");
+  calls[0].resolve(picture(1));
+  await until(() => view.current.kind === "failed");
+});
+
+test("a file error carries no prior page or raw error detail", async t => {
+  const { view, calls } = await fixture(t);
+  await view.show(1);
+  await until(() => calls.length === 1);
+  calls[0].resolve(picture(1));
+  await until(() => view.current.kind === "picture");
+  for (const kind of ["locked", "damaged", "unsupported", "tooLarge", "outOfTime", "failed", "canceled"]) {
+    const i = calls.length;
+    await view.show(i + 1);
+    assert.deepEqual(view.current, { kind: "loading" });
+    await until(() => calls.length > i);
+    calls[i].resolve({ kind });
+    await until(() => view.current.kind === kind);
+    assert.deepEqual(view.current, { kind });
+  }
+  await view.show(1, async () => { throw new Error("private detail"); });
+  await until(() => view.current.kind === "failed");
+  assert.deepEqual(view.current, { kind: "failed" });
+});

@@ -164,6 +164,7 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
             std::thread::sleep(CLOSING_BOUND);
         }
         if let Some((token, sent)) = PENDING.lock().unwrap().take() {
+            crate::trace_window("closing-bound", &format!(r#""after_ms":{}"#, sent.elapsed().as_millis()));
             eprintln!(
                 "kit: the app did not finish closing within {} ms (its onClosing handlers had not settled {} ms after `closing`), so the process ends now",
                 CLOSING_BOUND.as_millis(),
@@ -172,10 +173,12 @@ pub(crate) fn cleanup(_: &mut Host, token: QuitCleanup, _: &mut Tx) {
             drop(token);
         }
         std::thread::sleep(HELD_MARGIN);
+        crate::trace_window("closing-held", &format!(r#""after_ms":{}"#, asked.elapsed().as_millis()));
         // SAFETY: `_exit` takes any status and does not return; nothing is torn down under the
         // threads still running.
         unsafe { libc::_exit(0) }
     });
+    crate::trace_window("closing-sent", &format!(r#""reason":"{reason:?}","connected":{}"#, crate::connected()));
     // After the bound's thread is started: on the interface thread the app's handlers run inside
     // this call. Held until the app's thread connects, when it has not yet (launches.rs).
     crate::launches::send_or_hold(Event::Closing { reason });
@@ -194,7 +197,8 @@ pub(crate) fn ending_unseen() {
 
 /// The app has finished closing: the wait ends, and with it the process.
 pub(crate) fn done() {
-    if let Some((token, _)) = PENDING.lock().unwrap().take() {
+    if let Some((token, sent)) = PENDING.lock().unwrap().take() {
+        crate::trace_window("closing-answered", &format!(r#""after_ms":{}"#, sent.elapsed().as_millis()));
         token.finish();
     }
 }

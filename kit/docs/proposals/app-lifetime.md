@@ -414,6 +414,23 @@ process, told two ways, either enough:
   against the descriptor once read. A process whose root cannot be read is refused as
   `UnknownCaller`: a host process of the same user has a root that can be read, unless it made
   itself unreadable (not dumpable), and is then refused the same way.
+- **an app with a private `/tmp`** (`PrivateTmp=yes`, T657) is in a user namespace that maps its user
+  alone, and the kernel lets it read no other process's root. It knows that of itself, from its own
+  `/proc/self/uid_map`, read once as it starts (never when `/.flatpak-info` is under its own root: a
+  sandbox has the same map). There a caller is refused when it is Flatpak's bus proxy by its
+  name (`/proc/<pid>/comm`), and its root is not looked under (T661). So these callers, refused by
+  every other app, are taken there, each a process of the person's:
+  - one that made itself unreadable (not dumpable);
+  - one with file capabilities, or with a group other than the person's own;
+  - one that ended after its call and is not reaped yet;
+  - one in a root or a mount namespace of its own that does not answer in time, or cannot be read;
+  - one in a container that is not Flatpak's and has a `/.flatpak-info` of its own;
+  - a Flatpak app that has no scope and was given the whole session bus: it has no proxy, and can
+    start any program outside its sandbox anyway.
+
+  The name holds only as long as Flatpak's proxy is called that. Were it renamed, a sandboxed app
+  with no scope of its own would be taken. The image's test, with a real sandbox that has no scope,
+  is what holds it.
 
 A sandboxed caller's connection is its bus proxy's, a process of Flatpak's that runs inside the
 app's own sandbox (T512; `os/docs/service.md`): so the refusal reads the caller's group and root,
@@ -590,12 +607,14 @@ Slice=app.slice
 ExecStart=/usr/bin/kit-react start --app /usr/lib/rouge/apps/files --windowless
 # Only for an app that runs without a window: saves the launcher's one new start (step 1).
 Environment=MALLOC_ARENA_MAX=2
+# Only for an app that runs without a window: after a crash, 1 s, then longer each time, to 30 s.
 Restart=on-failure
 RestartSec=1
+RestartSteps=5
+RestartMaxDelaySec=30s
 TimeoutStopSec=5
 [Unit]
-StartLimitBurst=3
-StartLimitIntervalSec=60
+StartLimitIntervalSec=0
 ```
 
 - The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named
@@ -617,10 +636,24 @@ StartLimitIntervalSec=60
   (it was refused as refused until T558's second review, 2026-12-22: judging in the drain could
   take 10 s against its bound of 100 ms). A start of the unit that finds its name held by a process outside
   it (a development copy) says so in one line and ends with status 0: a failing status would have
-  the manager start it again until its start limit, and real launches would find the app locked
-  out for minutes after that copy has gone (the base system's reading, 2026-12-22). No session
-  bus, or a control group that cannot be read, stay failures: faults that repeat. A start through the unit asks the manager again while nobody holds the name, at most
-  every 200 ms.
+  the manager start it again and again while that copy lives. No session bus, or a control group
+  that cannot be read, stay failures: faults that repeat. A start through the unit asks the
+  manager again while nobody holds the name, after 200 ms and then after twice as long each time:
+  six times in the 10 s it waits (T693).
+- No unit has a start limit, `StartLimitIntervalSec=0` (T693, 2026-12-23). It was three starts in
+  60 s for an app that runs without a window, and systemd's five in 10 s for the others. The
+  manager counts every start, those after a clean end too, and does not tell the bus when it
+  refuses one: the bus then holds the call for its own 120 s, and every later call with it. On the
+  lab machine, quitting and opening Files four times in a minute left it dead for two minutes. What
+  the limit was for is done otherwise:
+  - an app that crashes at every start is started again 1 s after the first crash and then later
+    and later, 30 s at most (`RestartSteps=5`, `RestartMaxDelaySec=30s`);
+  - a click does not wait for that: it has the unit started at once. Measured by the base system on
+    the lab machine, in a unit with these values: six clean stops and starts, 39 to 49 ms each; six
+    crashes, each followed by a click, 32 to 36 ms each; left alone, one start every 30 s at most;
+  - an app that is not restarted is started only by a call or by hand, so nothing repeats by itself.
+    How often a client whose calls are refused can have it started is bounded by the time a refused
+    start stays (`QUIET_FOR`, [opens.md](opens.md)).
   A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user
   manager (the end of the session, an update) runs `closing` with its reason (section 6).
 - The unit has no `@instance`: one process per app. Whether spec 32's naming takes a unit without
@@ -728,9 +761,9 @@ with `"closed"`, no bus name, no `onLaunch` events, a second launch starts a sec
 
 ## 7. When it goes wrong
 
-- **A crash while windowless.** The unit restarts it, windowless, after a second, at most three
-  starts in a minute (the same limits as the compositor's unit, spec 34, section 3). Past the
-  limit the unit is left failed, and the next launch starts it again (a launch resets it). The
+- **A crash while windowless.** The unit restarts it, windowless, after a second. If it crashes
+  again it waits longer each time, 30 s at most, and is never given up (T693: with a limit on its
+  starts, a launch past it had no answer for two minutes). A launch starts it at once. The
   person sees nothing; the next window may be cold. A crash while a window is open: the window
   goes, and the person sees it go, as today; the unit restarts the app windowless, and the window
   comes back only if the person launches it again or the session restores it (T426).

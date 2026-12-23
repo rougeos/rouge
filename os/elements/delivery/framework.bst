@@ -1,0 +1,106 @@
+# The app framework as one Flatpak extension, which every app of ours that is
+# installed as a Flatpak declares (task T245; decisions D402 and D406;
+# os/docs/app-delivery.md). In no image: nothing under oci/ depends on it.
+#
+#   runtime/com.rougeos.Platform.Kit/ARCH/COMMIT-PLATFORM
+#
+# COMMIT is the first 12 digits of the commit the framework was built from
+# (the native module's source-commit): until the framework's interface has a
+# number of its own, each framework release is its own branch, and an app
+# runs on the one it was built with. PLATFORM is the stock Freedesktop
+# Platform's branch. Both are read here, so moving the framework's pin or
+# freedesktop-sdk needs no change in this file.
+#
+# The files are the image's own, copied unchanged from the same artifacts and
+# compared after the copy (strip is off):
+#
+#   /files/bin/node                    rouge/nodejs.bst
+#   /files/bin/kit-run                 os/files/delivery/kit-run: starts an app
+#   /files/lib/libcares.so.2           freedesktop-sdk's c-ares: Node links it and the
+#                                      stock Platform does not have it (measured, T245)
+#   /files/kit/                        kit/node-host.bst's module, fonts and source-commit,
+#                                      kit/launcher.bst's kit-react.mjs
+#   /files/share/autocorrect/          kit/node-host.bst's word lists
+#   /files/share/licenses/             the licences of all of it (Node's file holds c-ares's too)
+#   /metadata, /branch, /ref           the extension's metadata, its branch, its full name
+#   /framework.json                    what an app's packaging needs to name it: extension,
+#                                      branch, platform, directory, libraries, start,
+#                                      app_branch. The names are written there once
+#
+# Left out: kit-system (kit/system.bst), the helper for system values. It
+# reads the system bus and runs two of the image's own programs, and a
+# sandboxed app has neither.
+kind: manual
+
+sources:
+- kind: local
+  path: files/delivery
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
+- freedesktop-sdk.bst:components/c-ares.bst
+- rouge/nodejs.bst
+- kit/node-host.bst
+- kit/launcher.bst
+
+(@):
+- include/delivery.yml
+
+variables:
+  # The files stay the image's own.
+  strip-binaries: ''
+  kitdir: '%{prefix}/lib/rouge/kit'
+  out: '%{install-root}/files'
+
+config:
+  build-commands:
+  # Every library Node and the module link is in the stock Platform
+  # (platform-libraries, by name) or carried here. A new one stops the build:
+  # an app would not start.
+  - |
+    set -eu
+    for ld in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$ld" ] && break; done
+    known=" libcares.so.2 "
+    while read -r n _; do case "$n" in ''|'#'*) ;; *) known="$known$n " ;; esac; done < platform-libraries
+    bad=0
+    for b in %{bindir}/node %{kitdir}/kit_node_host.node; do
+      "$ld" --list "$b" > linked
+      while read -r n _; do
+        n=${n##*/}
+        # The file itself, the kernel's page and the loader.
+        case "$n" in '('*|linux-vdso.so.*|ld-linux*) continue ;; esac
+        case "$known" in *" $n "*) ;; *) echo "$b links $n, which is not in platform-libraries"; bad=1 ;; esac
+      done < linked
+    done
+    exit $bad
+
+  install-commands:
+  - |
+    set -eu
+    same() { [ "$(sha256sum < "$1")" = "$(sha256sum < "$2")" ] || { echo "$2 is not $1"; exit 1; }; }
+    copy() { install -Dm"$1" "$2" "%{out}/$3"; same "$2" "%{out}/$3"; }
+    copy 755 %{bindir}/node bin/node
+    copy 755 %{libdir}/libcares.so.2 lib/libcares.so.2
+    copy 755 %{kitdir}/kit_node_host.node kit/kit_node_host.node
+    copy 644 %{kitdir}/kit-react.mjs kit/kit-react.mjs
+    copy 644 %{kitdir}/source-commit kit/source-commit
+    n=0
+    for f in %{kitdir}/fonts/*; do copy 644 "$f" "kit/fonts/${f##*/}"; n=$((n + 1)); done
+    [ "$n" -eq 3 ] || { echo "$n fonts, 3 expected (kit-run names them)"; exit 1; }
+    for f in %{datadir}/rouge-kit/autocorrect/*; do copy 644 "$f" "share/autocorrect/${f##*/}"; done
+    copy 755 kit-run bin/kit-run
+    install -d "%{out}/share/licenses"
+    cp -R %{datadir}/licenses/rouge-kit "%{out}/share/licenses/rouge-kit"
+    copy 644 %{datadir}/licenses/rouge/nodejs/LICENSE share/licenses/nodejs/LICENSE
+  - |
+    set -eu
+    commit=$(cat %{kitdir}/source-commit)
+    [ ${#commit} -eq 40 ] || { echo "source-commit is '$commit'"; exit 1; }
+    branch=${commit:0:12}-%{platform-branch}
+    printf '[Runtime]\nname=%{framework-id}\n' > "%{install-root}/metadata"
+    # directory: where the app mounts the extension, below /app. libraries and
+    # start: below that directory.
+    printf '{\n  "extension": "%s",\n  "branch": "%s",\n  "platform": "%s",\n  "directory": "%s",\n  "libraries": "%s",\n  "start": "%s",\n  "app_branch": "%s"\n}\n' \
+      "%{framework-id}" "$branch" "%{platform-branch}" lib/kit lib bin/kit-run stable | tee "%{install-root}/framework.json"
+    echo "$branch" > "%{install-root}/branch"
+    echo "runtime/%{framework-id}/%{arch}/$branch" | tee "%{install-root}/ref"

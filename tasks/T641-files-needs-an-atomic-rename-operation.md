@@ -1,11 +1,11 @@
 ---
 id: T641
 title: Files needs an atomic rename operation that never replaces another item
-status: in-progress
+status: done
 owner: t641-rename (kit agent)
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:42Z
+updated: 2026-12-23T08:30Z
 parent: T638
 ---
 
@@ -21,7 +21,7 @@ OS confirmed renameat2 with RENAME_NOREPLACE in a real account. Preserve Linux f
 
 - [x] Give Apps a narrow operation and an error contract for collisions, missing sources and unsupported filesystems. No new service.
 - [x] Check both file and folder renames, concurrent creation, byte names and conflicts on Linux without touching real user data.
-- [ ] Land and tell Apps the interface and commit for T635.
+- [x] Land and tell Apps the interface and commit for T635.
 
 ## Log
 
@@ -75,3 +75,18 @@ OS confirmed renameat2 with RENAME_NOREPLACE in a real account. Preserve Linux f
 - 2026-12-23T07:42Z The head is now db282428f, not 4c0823d3c: main had moved and conflicted in two files, merged with both sides kept. The operation's code is unchanged. Remote job 20261223-074206-71e8 checks the new head: the four crates, the package, and the whole workspace's npm test.
 - 2026-12-23T07:42Z Both failures of the first hosted run are explained and fixed (db282428f, on the newest main). Its full run is going: both processors and macOS.
 - 2026-12-23T07:42Z The kit coordinator started the full hosted run on db282428f (both processors and macOS). The queued remote job 20261223-074206-71e8 is stopped at their word: it would show less, later. Nothing is pushed until the run is read.
+- 2026-12-23T08:21Z The hosted run 51278620882 at db282428f, read at 08:21Z: every arm64 job and the macOS job have passed; five x86_64 jobs still run.
+  - macOS: the rename's tests give 11 passed, 0 failed, 1 skipped (names that are not UTF-8). The same name twice now answers exists there, a second hard link too, and a change of case only gives renamed.
+  - arm64: the four crates' tests 239 passed, 0 failed, the compiler's message among them; the workspace's npm test 524 of 524, none skipped, the rename's race included.
+- 2026-12-23T08:26Z main has moved again and two files conflict with db282428f: changes.md (both entries stay) and platform.ts (main's removal of an autocorrect setting stands, the rename's lines stay). The merge was tried and type-checked in the worktree, then undone; the kit coordinator has the resolution. Nothing is pushed while the hosted run is read.
+- 2026-12-23T08:29Z On main at 9503a59c; run 51278620882 green on every job, macos.rename 11 pass and 1 skipped.
+- 2026-12-23T08:30Z checked: Land and tell Apps the interface and commit for T635.
+- 2026-12-23T08:30Z done
+
+## Result
+
+An app can rename an item inside an open folder with the promise that nothing is ever replaced (@rouge-kit/fs, renameWithoutReplacing). When the name is taken, the answer says so. When the file system cannot promise it, the answer says that too, and nothing is renamed.
+
+It holds on Linux and on a Mac, under 1,000 rounds of two programs racing for one name (run 51278620882). On main at 9503a59c.
+
+Not tried: a real SMB or NFS share.

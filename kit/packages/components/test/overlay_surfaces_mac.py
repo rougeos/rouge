@@ -83,7 +83,7 @@ class MacApp:
             time.sleep(0.05)
         try:
             self.call("idle", wait=20, timeout=5)
-        except RuntimeError:
+        except Exception:
             self.stop()
             raise
         time.sleep(0.5)
@@ -417,12 +417,12 @@ def run(work, pointer, path, offsets):
 
         # Command-W with the menu open: the window goes, with no fault.
         open_menu(a, w, trigger)
-        a.run("cmdkey", W)
+        held = a.run("cmdkey", W).stdout.strip()
         gone = wait_for(lambda: a.p.poll() is not None or a.frame() is None, 5, 0.1)
         bad = [l for l in open(a.err_path, errors="replace") if "panicked" in l]
         # In a panel, the renderer gives every key but Command-Q, -H, -M, -` and -Tab to the menu,
         # so Command-W does not reach the window yet (T621).
-        known_or_check(f"os.{path}.closing", gone and not bad, {"gone": gone, "status": a.p.poll(), "log": bad[:2]},
+        known_or_check(f"os.{path}.closing", gone and not bad, {"gone": gone, "status": a.p.poll(), "log": bad[:2], "modifiers after": held},
                        "T621: Command-W with a popup menu open does not reach the window" if surfaces else None)
     finally:
         a.stop()

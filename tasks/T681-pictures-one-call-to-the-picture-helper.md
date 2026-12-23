@@ -5,7 +5,7 @@ status: queued
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:08Z
+updated: 2026-12-23T10:44Z
 ---
 
 ## Goal
@@ -50,3 +50,47 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
   - A file opened by native code (T690) then fits, with no path opened again. As far as known, Node has no public way to make a FileHandle from a descriptor.
   - T681 never closes the file; whoever opened it does, once the call has settled. Quick Look closes what its caller's open gave it.
   - Waiting for the kit coordinator's word on the type.
+- 2026-12-23T08:41Z Asked by the apps side: what if a file is changed in place while it is decoded, before the folder's watch has said so.
+  - Proposed: T681 does not recheck, since only its caller knows what the picture is for.
+  - Quick Look compares the open file before and after the decode, and decodes once more if it changed. It comes with the step that puts T681 behind the panel.
+  - A thumbnail store rechecks before it keeps a picture. Another file under the same name is told by a new id, from the app.
+  - Waiting for the kit coordinator's word.
+- 2026-12-23T08:41Z The Preview side proposed that a caller of Quick Look can say, after the decode, whether the file is still the current one.
+  - Answered against it: the panel could only wait for a new id, which the app can give at once with the same knowledge, and the look at the folder would cost time before each picture.
+  - The kit coordinator decides.
+- 2026-12-23T08:42Z The Preview side improved the proposal for a file that changes while Quick Look decodes it, and it is taken.
+  - At most two decodes. If the file changed during both, the panel shows the icon and says the file is still changing, until the next id.
+  - So nothing half-written is drawn. The words are for the design round. Waiting for the kit coordinator's word.
+- 2026-12-23T08:42Z Ruled by the kit coordinator: T681 rechecks nothing. Quick Look compares the open file around the decode and decodes once more if it changed, with no new prop.
+  - A caller does not recheck inside the panel: it gives a new id when dev, ino, size, mtimeNs or ctimeNs changes. A store rechecks before it keeps a picture.
+  - A folder without watch events shows what was read until it is opened again: accepted, to be said in the component's doc.
+  - Asked: whether a file that changed during the second decode too shows its result, as ruled, or the icon, as the apps side and the author agreed since.
+- 2026-12-23T08:42Z Ruled: a file that changed during both decodes shows the icon and the ordinary line for a file that cannot be shown, until a new id.
+  - Words of its own for it are for the design round. T681 gets a check that a second decode from the same open file works.
+- 2026-12-23T10:09Z The call's shape is agreed as a draft between the kit coordinator and the author, so that Preview can start (T710)
+  - readPicture(request) answers a picture with its original size, page, pages and format, or one word for why there is none.
+  - Changed from the first draft: the file is an OpenFile and not a number; formats is one word in the request and the answer; isBackground is required; no bound on calls at once inside.
+  - failed also covers a sandbox that could not be made and an answer that does not check out; the call logs which.
+  - Once the signal has fired the answer is canceled, after the helper has ended.
+  - Open: whether a question for the facts alone is wanted (left out for now), and the package it lives in.
+  - No code yet. The written interface comes after T102's full run.
+- 2026-12-23T10:09Z Correction to the entry before: the shape is the author's answer to the kit coordinator's draft. The coordinator has not ruled on the changes yet.
+  - The apps side uses it provisionally (T710).
+  - Calls at once stay each app's own count: two for Preview; for Files two thumbnails beside the picture looked at, fewer on a machine with 4 processors.
+- 2026-12-23T10:09Z Ruled by the kit coordinator: calls at once are a budget by purpose, for each process. The caller keeps to it; the call holds no queue and counts nothing.
+  - One for the picture being looked at, which never waits.
+  - One ahead of it, only when nobody waits for the first.
+  - Two in the background, for rows. Two is ours until a measurement asks for more.
+- 2026-12-23T10:10Z Ruled by the kit coordinator: the interface is settled as the author wrote it, and Preview may build on it (T710)
+  - A question for the facts alone comes later, and only if Preview measures that the facts with the first picture come too late.
+  - The package is still to be proposed with the written interface. The coordinator leans to a package of its own, beside @rouge-kit/fs.
+- 2026-12-23T10:44Z Ruled by the kit coordinator: one place in each process for the picture being looked at, over all Quick Look panels
+  - It is held in the library, not by a panel. The newest showing comes first.
+  - An item no longer shown is canceled at once, and its place is free only when its helper has ended. So a quick run of arrow keys decodes the item it stops on, and at most the one already running.
+  - Thumbnails keep their own two places in the background. No read-ahead for now.
+  - Its check: two panels, twenty quick changes, never two helpers for the panels, and the last item is shown.
+  - This replaces the author's proposal to let two panels decode at the same moment.
+- 2026-12-23T10:44Z Corrected by the kit coordinator: the rule in the entry before is taken back
+  - One picture being looked at means one for each panel shown. Panels do not know of each other, and the library keeps no shared place for them.
+  - A panel ends its earlier read when its item changes or it closes. Files does no canceling of its own for the panel; it says which item each view shows.
+  - The check is for one panel: twenty quick changes, never two helpers that both go on, and the last item is shown.

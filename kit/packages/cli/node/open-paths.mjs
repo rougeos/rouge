@@ -33,7 +33,7 @@ const REPLACEMENT = "\uFFFD";
  *  and starts no instance of its own). Every reader of a command line goes through this table
  *  (readArgs): the split at `--files` and `--`, the paths, the start again's rewrite, and
  *  cli.mjs's `opt` and `flag`. */
-export const VALUE_OPTIONS = new Set(["--app", "--bundle", "--size", "--title-bar", "--open", "--entry", "--css", "--out", "--id", "--name", "--installed", "--launcher", "--order"]);
+export const VALUE_OPTIONS = new Set(["--app", "--bundle", "--size", "--title-bar", "--open", "--entry", "--css", "--out", "--id", "--name", "--installed", "--launcher", "--order", "--framework", "--arch"]);
 
 /** A command's arguments read with VALUE_OPTIONS: its own, in order, each with its index `at`
  *  (`{ name, value }` for an option that takes a value, the value undefined when the line ends

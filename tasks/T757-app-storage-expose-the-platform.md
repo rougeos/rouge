@@ -1,0 +1,38 @@
+---
+id: T757
+title: App storage — Expose the platform directories to Kit apps
+status: in-progress
+owner: t656-app-package
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T11:16Z
+parent: T682
+---
+
+## Goal
+
+The owner chose ~/apps/<id>/{data,cache,tmp} in T682 on 2026-12-23. Files wants to keep thumbnails across sign-outs while its window database remains durable. Coordinate the OS mapping and support image and Flatpak launches.
+
+Please identify the supported Kit path for obtaining each directory. If the existing API suffices, document and check it. Files must be able to tell when the excluded cache is unavailable and continue with memory alone.
+
+## Done when
+
+- [ ] Show how an app and its helper obtain the same app-specific folders under the OS mapping. Preserve data used by installed apps.
+- [ ] Check two app IDs with generated homes. A missing cache location must not direct thumbnail writes to the general cache or the app database. Send the supported usage to Apps.
+
+## Log
+
+- 2026-12-23T11:13Z assigned: t656-app-package
+- 2026-12-23T11:14Z started
+- 2026-12-23T11:15Z Read: the owner's answer in T682, T756, T657, D507, the session's variables, the Flatpak patch and how Files opens its database.
+  - The framework has no call for an app's folders today. Files builds its data path itself.
+  - A plain app of the image sees the person's general cache in XDG_CACHE_HOME.
+  - Asked the OS coordinator what the variables will be before writing the note.
+- 2026-12-23T11:16Z The note is with the coordinator; no code yet.
+  - Proposed: one function that gives data, cache and temporary, from the variables the OS will set.
+  - The cache counts only when its folder is the app's own, by name; else it is undefined, and the app goes on with memory.
+  - Open with the OS: the settings folder, what a started program inherits, and what installed apps already keep.
+- 2026-12-23T11:16Z Agreed with the OS coordinator, for when its part lands:
+  - The OS makes the folders and sets the variables in the same change that leaves cache and tmp out of history.
+  - A tool an app starts for its own work keeps the app's folders. Another app is opened through the service manager. The app documentation will say so.
+  - Waiting for the desktop coordinator's word on the interface.
