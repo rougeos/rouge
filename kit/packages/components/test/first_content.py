@@ -10,10 +10,12 @@ painters, for an app that runs without a window and for one that does not:
   where the first frame shows the loading state, or nothing (the CPU painter draws a frame
   before the first commit). 100 ms and not 50: the GPU painter's first frame came about 70 ms
   after the first render on the remote machine, so a read of 50 ms was over before it on main.
-- `first-content.bound.*`: the same with rows that take 2 s: the window is shown at the bound,
-  150 ms from its first commit (between 100 and 400 ms here), with its loading state, long before
-  the rows. FAIL on main, where it is shown at its first commit. Its line also gives
-  `release_to_first_frame_ms` (KIT_TRACE_LAUNCH's `release` to `first-frame`): measured, not judged.
+- `first-content.bound.*`: the same with rows that take 2 s: the window is let go at the bound,
+  150 ms from its first commit (between 100 and 400 ms here), and shown at once (SHOWN_WITHIN_MS)
+  with its loading state, before the rows. FAIL on main, where it is shown at its first commit.
+  Both times are the app's own (KIT_TRACE_LAUNCH's `first-commit`, `release` and `first-frame`).
+  The time from the first render to the first frame is printed, not judged: on the GPU painter it
+  holds the graphics driver's start as well, which took three times as long in 3 of 54 arm64 runs.
 - `first-content.unasked.*`: an app that does not say: shown before its rows, with its loading
   state, as before (its time from the first render to the first frame is printed, not judged).
 - `first-content.stays.*`: once shown, a later `isLoading` does not hide the window.
@@ -65,7 +67,13 @@ BLOCK_MS = 3000
 PICTURE_WITHIN_MS = 500
 HELD_BLOCK_MS = 1500
 BOUND_FROM_MS, BOUND_TO_MS = 100, 400
+# From a window's release to its first frame: 33 ms at most in 81 hosted runs, on either painter.
+SHOWN_WITHIN_MS = 100
 SLOW_READ_MS = 2000
+# When the rows come in `unasked`, and the second read begins in `stays`: after the first frame,
+# or there is nothing to judge. The CPU painter's comes 3 ms after the first render; the GPU
+# painter's after 100 to 210 ms, and up to 630 on a hosted runner that was slow.
+LATER_MS = {"cpu": 300, "gpu": 1500}
 
 
 class Run:
@@ -178,19 +186,18 @@ def main():
             r = started(work, f"bound-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_SAYS": "1", "FIRST_CONTENT_READ_MS": str(SLOW_READ_MS), "KIT_TRACE_LAUNCH": "1"})
             try:
                 k = [f for f in r.keys() if f["held"] != "none"]
-                ff, at = r.first_frame(), r.first_render_at()
-                held_ms = round(ff["ms"] - at) if ff and at else None
-                gap = round((k[1]["t"] - k[0]["t"]) * 1000) if len(k) >= 2 else None
-                check(f"first-content.bound.{name}", bool(k) and k[0]["held"] == "loading" and held_ms is not None
-                      and BOUND_FROM_MS <= held_ms <= BOUND_TO_MS and len(k) >= 2 and k[1]["held"] == "content" and gap >= SLOW_READ_MS - BOUND_TO_MS - 300,
-                      {"frames": k[:4], "first_render_to_first_frame_ms": held_ms, "loading_to_content_ms": gap,
-                       # Measured, not judged: what showing a held window costs after its release.
-                       "release_to_first_frame_ms": (lambda t: round(t["first-frame"]["ms"] - t["release"]["ms"], 1)
-                                                     if "release" in t and "first-frame" in t else None)(r.traced())})
+                ff, at, t = r.first_frame(), r.first_render_at(), r.traced()
+                traced = all(n in t for n in ("first-commit", "release", "first-frame"))
+                held_ms = round(t["release"]["ms"] - t["first-commit"]["ms"], 1) if traced else None
+                shown_ms = round(t["first-frame"]["ms"] - t["release"]["ms"], 1) if traced else None
+                check(f"first-content.bound.{name}", traced and BOUND_FROM_MS <= held_ms <= BOUND_TO_MS and 0 <= shown_ms <= SHOWN_WITHIN_MS
+                      and [f["held"] for f in k[:2]] == ["loading", "content"],
+                      {"frames": k[:4], "first_commit_to_release_ms": held_ms, "release_to_first_frame_ms": shown_ms,
+                       "first_render_to_first_frame_ms": round(ff["ms"] - at) if ff and at else None})
             finally:
                 r.stop()
 
-            r = started(work, f"unasked-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_READ_MS": "300"})
+            r = started(work, f"unasked-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_READ_MS": str(LATER_MS[painter])})
             try:
                 every = r.keys()
                 check(f"first-content.no-empty-frame.{name}", bool(every) and every[0]["held"] != "none", {"frames": every[:3]})
@@ -203,7 +210,7 @@ def main():
             finally:
                 r.stop()
 
-            r = started(work, f"stays-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_SAYS": "1", "FIRST_CONTENT_READ_MS": "50", "FIRST_CONTENT_AGAIN_MS": "300"})
+            r = started(work, f"stays-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_SAYS": "1", "FIRST_CONTENT_READ_MS": "50", "FIRST_CONTENT_AGAIN_MS": str(LATER_MS[painter])})
             try:
                 wait_for(lambda: any(e.get("again") for e in r.lines(r.out)), 5, 0.01)
                 time.sleep(0.4)

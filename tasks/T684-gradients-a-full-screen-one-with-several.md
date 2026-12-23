@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:33Z
+updated: 2026-12-23T15:25Z
 ---
 
 ## Goal
@@ -73,3 +73,6 @@ Any app or wallpaper with a large gradient pays it, and an older laptop pays mor
   - Left: the 75 timing runs, when nobody is at the machine (it is in use, load 57 to 63), and after T766. Then the build's outputs are removed.
 - 2026-12-23T13:31Z The Mac timings are still not taken: the Mac was in use each time it was looked at since 11:46Z (idle 0 to 3 s, load 33 to 105). A watch now wakes the agent when nobody has used it for five minutes and the load is under 20. The patch itself is ready: its pictures are checked on both systems.
 - 2026-12-23T13:33Z The patch goes into the next joint pin without its timings (coordinator). Its file now carries its message, 3691e5f21; the sources it gives are the same as before. The watch for a quiet Mac goes on for the timings.
+- 2026-12-23T15:25Z The timings were started and stopped after 40 seconds: someone was at the Mac. They are taken again by themselves when nobody has been there for five minutes and the display is off.
+  - The seven figures it took match last night's, at loads from 15 to 46. So the load may now be up to 50, not 20; the figure is the app's own time on the graphics chip.
+  - The old and the new renderer take turns, five rounds each. A round that is interrupted is dropped and taken again.

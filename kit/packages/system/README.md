@@ -7,7 +7,8 @@ the app's own (D209, [docs/app-structure.md](../../docs/app-structure.md)), so a
 fakes the controller and shows the screen in any state with no service running. The design is
 D228; the study is [docs/proposals/system-values.md](../../docs/proposals/system-values.md).
 
-One plain call is here too: `appFolders()`, [the app's own folders](#the-apps-own-folders).
+Plain calls are here too: `appFolders()`, [the app's own folders](#the-apps-own-folders), and
+`callService` and `followService`, [calls to the system's own services](#calling-a-service-of-the-systems).
 
 ```ts
 // src/useBatteryStatus.ts
@@ -266,6 +267,77 @@ export function openThumbnails() {
 
 **Not yet on the image** (T756): until the system names the folders, both are `undefined` there too.
 
+## Calling a service of the system's
+
+A service of ours (its page is in `os/docs`) is asked over its socket, with no socket code in the app
+(T817, D237): `callService` for one answer, `followService` for a request that says how far it is.
+Both are called in a controller hook, so a canvas entry fakes the controller and needs no service.
+
+```ts
+// src/useInstalledApps.ts
+import { useCallback, useEffect, useRef, useState } from "react";
+import { controller } from "@rouge-kit/react";
+import { appsService, callService, type InstalledApps } from "@rouge-kit/system";
+
+export interface InstalledAppsController {
+  readonly installed: InstalledApps | undefined;
+  /** The last request did not get the list: `installed` is what an earlier one got. */
+  readonly isOutOfDate: boolean;
+  readonly readAgain: () => void;
+}
+
+export const useInstalledApps = controller(function useInstalledApps(): InstalledAppsController {
+  const [installed, setInstalled] = useState<InstalledApps | undefined>(undefined);
+  const [isOutOfDate, setIsOutOfDate] = useState(false);
+  const request = useRef<AbortController | undefined>(undefined);
+  const readAgain = useCallback(async () => {
+    request.current?.abort();
+    const own = new AbortController();
+    request.current = own;
+    const result = await callService(appsService.list, {}, { signal: own.signal });
+    if (own.signal.aborted) return;
+    if (result.kind === "done") setInstalled(result.value);
+    setIsOutOfDate(result.kind !== "done");
+  }, []);
+  useEffect(() => {
+    void readAgain();
+    return () => request.current?.abort();
+  }, [readAgain]);
+  return { installed, isOutOfDate, readAgain };
+});
+```
+
+A result says first whether the service may have acted:
+
+| `kind` | |
+| --- | --- |
+| `done` | `value`, the answer. Only this can say that a list is empty |
+| `failed` | the service's own error: `error`, its whole name, and `parameters`, as they came |
+| `notSent` | nothing reached the service. `reason`: `noService` (there is none, or the app cannot see it, as in a sandbox), `notAllowed` (the system does not let the app open the socket), `busy`, `tooLong` (over 4,096 bytes), `noConnection`, `stopped` |
+| `unknown` | the call went out and its end was not seen. `reason`: `closed` (the service ended, or was full), `timeout`, `unreadable`, `tooLarge`, `stopped` |
+
+- **Nothing is ever sent again by itself.** After `unknown`, a request that only reads may be asked
+  again. For one that changes something, the service's page says whether it may.
+- **Stopping stops the answers, not the work.** Abort `signal` when the view goes: the connection ends,
+  and nothing that comes later is delivered.
+- **`followService` takes `onProgress`**, called with each answer before the last. The last one is the
+  result.
+- **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
+  between two when followed, 1 MiB an answer.
+
+`appsService` is the apps service (`list`, `look`, `refresh`), for every app that asks it;
+`appsServiceError` turns a result's `error` into one of its own names. A field that the service could
+not give is a `Given`: its value, or the reason there is none.
+
+A service that only one app asks is described in that app, as a `ServiceMethod`: the interface and the
+socket as its page gives them, and `read`, which turns the answer's JSON into a type. `read` throws at
+what is not an answer and passes over a field it does not know. One that a second app needs moves here,
+with a test against the service's interface file.
+
+`@rouge-kit/system/testing` has `startFakeService`, a stand-in on a socket of its own for an app's
+tests. It answers as the test says: steps, errors, half an answer, a close. For a service that runs for
+each person, start the app under test with the fake's `folder` as `XDG_RUNTIME_DIR`.
+
 ## Setting a value
 
 ```ts
@@ -421,5 +493,6 @@ stripping, which checks no type), then the helper's processes as the package run
 helper (`test/fakeHelper.mjs`), and the values read from its lines; then the standard folders over
 accounts made for the test, on Linux, and the app's own folders; then the running apps over a tree of
 units made for the test, and, where the user has a service manager, over real units against its own
-count. The helper with an app's side
+count; then the calls to a service, against the package's fake one, and the apps service's readers
+against its interface file. The helper with an app's side
 (Node with this package, its wakeups at rest) is checked by `kit/system/tests/power.py`.

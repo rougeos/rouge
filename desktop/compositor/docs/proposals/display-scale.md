@@ -368,8 +368,8 @@ and enlarged (clearly blurry).
   until the GLES path clipped in a shader (README, "Shadows and rounded corners"). Under (c), (d)
   and (e), our own apps use a viewport at every fractional scale. So the shader clip was
   necessary, not optional, before fractional scales are offered. It is built (T377): on GLES
-  every window is cut in a shader, whatever its buffer; pixman keeps the mask path and its
-  square corners for such buffers.
+  every window is cut in a shader, whatever its buffer. Since T563 pixman cuts them the same,
+  from what it draws there itself.
 - **Cursors.**
   - *Today.* The built-in arrow is drawn at the ceiling of the output's scale (`cursor::arrow`).
   - *With fractional scales.* The vector cursors of T106 should be rasterized at the exact

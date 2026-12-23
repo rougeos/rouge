@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:17Z
+updated: 2026-12-23T15:28Z
 parent: T625
 ---
 
@@ -49,3 +49,5 @@ Known before the design:
 - 2026-12-23T14:17Z The kit coordinator agreed to the interface and to all three bounds: 256 files a call and a launch, once measured on two processors and from a cold cache; past it nothing opens; at most 16 programs started by one call.
   - The code begins once step 1 of T625 is on main. One outside reader reads it before its run, started by the coordinator.
 - 2026-12-23T14:17Z checked: The interface and the bound on the count are agreed with the kit and apps coordinators before code.
+- 2026-12-23T15:28Z The code is written, on top of T714's head (which changes how long an app's answer is waited for), in the agent's worktree. Nothing of its Rust is compiled yet: its job follows T625's on the build machine.
+  - The TypeScript side type-checks and its six plain tests pass.
