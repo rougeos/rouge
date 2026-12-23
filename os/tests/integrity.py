@@ -976,7 +976,11 @@ def t_computer():
         if not up:
             return
 
-        # CA2: cut while the four are being written, over and over.
+        # CA2: cut while the four are being written, over and over. This is the
+        # only proof on the image's own mount: the 80 cuts tried by hand while
+        # the step was written (the name lost in 2 of 40 before the good copy
+        # was kept, in none of 40 after) were on a small btrfs mounted with
+        # flushoncommit, which the machine area's mount does not have.
         writes = f"nohup sh -c \"while :; do {ca_set(*B1)}; {ca_set(*A1)}; done\" >/dev/null 2>&1 &"
         ev, good = [], True
         for n, secs in enumerate((2.0, 3.3, 4.1), 1):
