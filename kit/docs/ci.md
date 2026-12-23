@@ -932,6 +932,9 @@ Both need a `gh` token with the `read:packages` and `delete:packages` scopes
   uses the newest one from `main` or from its own branch, and makes a new one only when none
   exists, so it is rebuilt when the pin or the toolchain moves. Cargo still rebuilds whatever is
   stale in it, which is always our own crates. A run started by hand with `fresh` ignores it.
+  **A landing on `main` that moves the renderer's pin is followed at once by a kit run on `main`**
+  (`gh workflow run kit.yml --ref main`): until it has kept its build, every new branch and every
+  hosted job that compiles builds the renderer from nothing.
   The macOS job carries its own the same way, as `kit-renderer-macos-arm64-<renderer
   commit>-rust<toolchain>` (737 MB).
 - Between runs: the image's own fonts and fontconfig files, for the behaviour part `image-fonts`
