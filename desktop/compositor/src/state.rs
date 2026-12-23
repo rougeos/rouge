@@ -80,6 +80,7 @@ use smithay::{
 use smithay::utils::IsAlive;
 
 use crate::{
+    activation::Stroke,
     backend::Backend,
     grabs::{self, MoveGrab, ResizeGrab},
     render::FrameLog,
@@ -1397,9 +1398,8 @@ impl Comp {
         // alone is no press of the person's. None for a key the seat absorbs
         // (one already held, on another keyboard say): no client is sent it.
         let mut modifier = None;
-        // And whether it may be typing (`Presses::pressed`). Return is not:
-        // it asks for something, as a shortcut does.
-        let mut plain = false;
+        // And whether it may be typing (`Presses::pressed`).
+        let mut stroke = Stroke::Command;
         let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, held, keysym| {
             let code = keysym.raw_code();
             modifier = Some(keysym.raw_syms().first().is_some_and(|s| s.is_modifier_key()));
@@ -1408,7 +1408,14 @@ impl Comp {
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
             }
             let sym = keysym.modified_sym().raw();
-            plain = !(held.ctrl || held.alt || held.logo || matches!(sym, keysyms::KEY_Return | keysyms::KEY_KP_Enter));
+            stroke = match sym {
+                _ if held.ctrl || held.alt || held.logo => Stroke::Command,
+                keysyms::KEY_Return | keysyms::KEY_KP_Enter => Stroke::Command,
+                // (With Shift, it goes back.)
+                keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab => Stroke::Tab,
+                keysyms::KEY_space => Stroke::Space,
+                _ => Stroke::Plain,
+            };
             // Who gets a system key is decided by the key's first-level
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
@@ -1459,7 +1466,7 @@ impl Comp {
         // release names the press before it.
         let to = focus.as_ref().and_then(|f| f.client()).filter(|_| kept.is_none() && modifier.is_some()).map(|c| c.id());
         if pressed && modifier == Some(false) && kept != Some(0) {
-            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), plain);
+            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), stroke);
             if let Some(c) = to {
                 self.activation.presses.sent(c, serial.into());
             }
@@ -1563,7 +1570,7 @@ impl Comp {
             // The person's last press from here on, sent to no client until
             // it is (below): wherever this function returns before that, no
             // client has it and the tokens made before it are over.
-            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), false);
+            self.activation.presses.pressed(std::time::Instant::now(), crate::launched::step_now(), Stroke::Command);
         } else {
             self.buttons_down.retain(|b| *b != button);
         }

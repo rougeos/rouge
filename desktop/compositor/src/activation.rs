@@ -66,6 +66,19 @@ const SERIALS: usize = 16;
 /// asked for (`Presses::launching`).
 const TYPING: Duration = Duration::from_secs(1);
 
+/// What a press is, as far as typing goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stroke {
+    /// It asks for something: Return, a key with Ctrl, Alt or Super, a button.
+    Command,
+    Tab,
+    /// Right after a Tab it asks for something too: it presses the control
+    /// that the person went to.
+    Space,
+    /// Any other key.
+    Plain,
+}
+
 /// Why a token opens nothing. For the log and the tests, never told a client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -111,8 +124,9 @@ struct Press<C> {
 pub struct Presses<C> {
     last: Option<Press<C>>,
     count: u64,
-    /// When the last press was a plain key: its time, never which.
-    plain: Option<Instant>,
+    /// When the last press was a plain key: its time, and whether it was a
+    /// Tab; never which other.
+    plain: Option<(Instant, bool)>,
     closed: Option<Closed<C>>,
 }
 
@@ -136,12 +150,17 @@ impl<C> Default for Presses<C> {
 impl<C: PartialEq> Presses<C> {
     /// The person pressed a key or a button, sent to no client so far. Every
     /// token made before opens nothing from now on. `step`: now, in the
-    /// kernel's steps. `plain`: a key that may be typing, so neither Return
-    /// nor one with Ctrl, Alt or Super.
-    pub fn pressed(&mut self, now: Instant, step: u64, plain: bool) {
+    /// kernel's steps.
+    pub fn pressed(&mut self, now: Instant, step: u64, stroke: Stroke) {
         self.count += 1;
-        let typed = plain && self.plain.is_some_and(|t| now.saturating_duration_since(t) <= TYPING);
-        self.plain = plain.then_some(now);
+        let before = self.plain;
+        let is_plain = match stroke {
+            Stroke::Command => false,
+            Stroke::Space => before.is_none_or(|(_, was_tab)| !was_tab),
+            Stroke::Tab | Stroke::Plain => true,
+        };
+        let typed = is_plain && before.is_some_and(|(t, _)| now.saturating_duration_since(t) <= TYPING);
+        self.plain = is_plain.then_some((now, stroke == Stroke::Tab));
         self.last = Some(Press { number: self.count, to: None, serials: Vec::new(), at: now, step, used: false, typed });
     }
 
@@ -386,7 +405,7 @@ impl Activation {
     /// For the check: a press of nobody's in particular, and a good token
     /// for it, as the person's own start of an app gives one.
     pub fn press_token(&mut self) -> String {
-        self.presses.pressed(Instant::now(), crate::launched::step_now(), false);
+        self.presses.pressed(Instant::now(), crate::launched::step_now(), Stroke::Command);
         let press = self.presses.last.as_ref().map(|p| p.number);
         let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
         data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default() });
@@ -679,7 +698,7 @@ mod tests {
 
     /// A press sent to `to` with `serial`.
     fn press(p: &mut Presses<u32>, to: u32, serial: u32, now: Instant) {
-        p.pressed(now, STEP, false);
+        p.pressed(now, STEP, Stroke::Command);
         p.sent(to, serial);
     }
 
@@ -718,7 +737,7 @@ mod tests {
         assert!(p.follows(&MAIL, later(19), LIFE), "10 s from the last that went");
         assert!(!p.follows(&MAIL, later(20), LIFE), "and no more");
         goes(&mut p, 3);
-        p.pressed(t, STEP, true);
+        p.pressed(t, STEP, Stroke::Plain);
         assert!(!p.follows(&MAIL, t, LIFE), "after a key");
         goes(&mut p, 4);
         p.forget();
@@ -735,13 +754,30 @@ mod tests {
         let (mut p, t) = (Presses::<u32>::default(), Instant::now());
         let at = |ms| t + Duration::from_millis(ms);
         assert!(!p.is_typing(t), "no press at all");
-        p.pressed(at(0), STEP, true);
+        p.pressed(at(0), STEP, Stroke::Plain);
         assert!(!p.is_typing(at(0)), "one key");
-        p.pressed(at(200), STEP, true);
+        p.pressed(at(200), STEP, Stroke::Plain);
         assert!(p.is_typing(at(200)) && p.is_typing(at(1200)));
         assert!(!p.is_typing(at(1201)), "a while after the last");
-        p.pressed(at(400), STEP, false);
+        p.pressed(at(400), STEP, Stroke::Command);
         assert!(!p.is_typing(at(400)), "Return, a shortcut or a button ends it");
+    }
+
+    #[test]
+    fn a_space_after_a_tab_presses_a_control() {
+        use Stroke::{Command, Plain, Space, Tab};
+        let is_typing = |strokes: &[Stroke]| {
+            let (mut p, t) = (Presses::<u32>::default(), Instant::now());
+            strokes.iter().for_each(|s| p.pressed(t, STEP, *s));
+            p.is_typing(t)
+        };
+        assert!(!is_typing(&[Tab, Space]) && !is_typing(&[Plain, Plain, Tab, Tab, Space]));
+        assert!(!is_typing(&[Tab, Space, Plain]), "the count starts again");
+        assert!(is_typing(&[Tab, Space, Plain, Plain]));
+        // Where text is typed: a space after anything else.
+        assert!(is_typing(&[Plain, Space]) && is_typing(&[Tab, Plain, Space]) && is_typing(&[Space, Space]));
+        assert!(is_typing(&[Tab, Tab]) && is_typing(&[Plain, Tab]) && is_typing(&[Tab, Plain]));
+        assert!(!is_typing(&[Tab, Command]) && !is_typing(&[Tab, Command, Space]));
     }
 
     #[test]
@@ -791,7 +827,7 @@ mod tests {
         let before = p.request(&MAIL, Some(7), None, true, t, LIFE).ok();
         // On a frame, or the desktop: sent to nobody. Its release, or a
         // modifier's, may still reach a client.
-        p.pressed(t, STEP, false);
+        p.pressed(t, STEP, Stroke::Command);
         p.followed(&MAIL, 8);
         assert_eq!(p.request(&MAIL, Some(8), None, true, t, LIFE), Err(Refusal::NotItsPress));
         assert_eq!(p.request(&MAIL, Some(7), None, true, t, LIFE), Err(Refusal::NotItsPress));
@@ -893,7 +929,7 @@ mod tests {
         assert_eq!(p.request(&MAIL, None, Some(1), true, t, LIFE), Err(Refusal::NoSerial));
         assert_eq!(p.request(&MAIL, Some(0), Some(1), true, t, LIFE), Err(Refusal::NotItsPress));
         // A press sent to nobody starts nothing.
-        p.pressed(t, STEP, false);
+        p.pressed(t, STEP, Stroke::Command);
         assert_eq!(p.launching(t, LIFE), None);
     }
 
@@ -902,7 +938,7 @@ mod tests {
         let (mut p, t) = (Presses::default(), Instant::now());
         let at = |ms| t + Duration::from_millis(ms);
         let mut key = |ms, plain| {
-            p.pressed(at(ms), STEP, plain);
+            p.pressed(at(ms), STEP, if plain { Stroke::Plain } else { Stroke::Command });
             p.sent(STRIP, 1);
             p.launching(at(ms), LIFE).is_some()
         };

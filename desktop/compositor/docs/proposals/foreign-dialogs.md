@@ -175,7 +175,8 @@ changes, this rule has to be looked at again.
 
 The rule is D225's, in the two rows of `activation.md` that are marked "not built":
 
-- **The window has the keyboard and the person is not typing:** the dialog takes it.
+- **The window has the keyboard and the person is not typing:** the dialog takes it. Tab to "Open…" and Space is not
+  typing, however quick.
 - **Otherwise:** it opens above its window without the keyboard, and asks for attention.
 
 A dialog goes by the window it belongs to, not by its own app. The person may be in a window of Files as another app's

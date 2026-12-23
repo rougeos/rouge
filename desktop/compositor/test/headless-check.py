@@ -14284,6 +14284,7 @@ def dialogs(renderer, target, work):
     os.mkdir(rt, 0o700)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     KEY_A, KEY_B, RETURN, CTRL, LOGO, RIGHT = 30, 48, 28, 29, 125, 0x111
+    TAB, SPACE, SHIFT = 15, 57, 42
     TOP = 28  # the strip's
     given = []  # every handle of the step
 
@@ -14996,6 +14997,22 @@ def dialogs(renderer, target, work):
         expect(menu == ("ok done 1", ia), f"a held window that still has the keys opens no menu with one of them: {menu}")
         expect(s == (ia, [ib, ia, "ask"], True, "ask") and n == 1 and t == "ask",
                f"the person types in the window: the dialog opens above it without the keyboard, and asks for attention: {s}; the keys go on to the window ({n}) until the next press: {t}")
+
+        # A button gone to with Tab and pressed with Space, as fast as one can.
+        got = {}
+        for what, codes in (("Tab, Space", (TAB, SPACE)), ("words, Tab, Tab, Space", (KEY_A, KEY_B, TAB, TAB, SPACE)),
+                            ("Shift+Tab, Space", (SHIFT, TAB, SPACE)), ("a letter, Space", (KEY_A, SPACE)), ("Tab, a letter, Space", (TAB, KEY_A, SPACE)), ("Tab, Tab", (TAB, TAB))):
+            k.click(k.corner(ia))
+            if SHIFT in codes:
+                k.key(SHIFT, "press")
+                k.key(TAB)
+                k.key(SHIFT, "release")
+            for c in codes[2:] if SHIFT in codes else codes:
+                k.key(c)
+            f(opens)
+            got[what] = k.keyboard()
+            f("d close ask")
+        expect(list(got.values()) == ["ask", "ask", "ask", ia, ia, ia], f"a Space right after a Tab presses a button: the dialog has the keyboard; after a letter it is typing: {got}")
 
         k.click(k.mid(ib))
         f(opens)

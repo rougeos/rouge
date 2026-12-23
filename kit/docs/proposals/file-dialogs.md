@@ -371,8 +371,9 @@ a slow start does not interrupt typing, and takes nothing from a draft opened la
 **Typing is two or more plain keys in the parent within the last second.** A modifier does not count. A
 shortcut sets the count to zero, and so does Return, because it asks for something too: a command's name
 typed in a palette, then Return, may open the dialog. So a dialog opened by Ctrl+O, or by Return on
-Attach, takes the keyboard although a key was pressed just before. The compositor keeps the count and the
-time, never which keys. Both numbers are to be tuned (the kit coordinator, 2026-12-23; with T511's rules).
+Attach, takes the keyboard although a key was pressed just before. A Space right after a Tab is none either:
+it presses the button that the person went to. The compositor keeps the count, the time and whether the last
+key was a Tab, never which other. Both numbers are to be tuned (the kit coordinator, 2026-12-23; with T511's rules).
 
 What it costs: in running text, a slow dialog that appears just after a Return, before two more letters,
 takes the keyboard. The next letters then move the selection in its list. Nothing is confirmed unless
