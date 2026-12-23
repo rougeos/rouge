@@ -28,11 +28,14 @@ pub struct Host {
     pub dark_override: Option<bool>,
     /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
     pub reduced_motion_override: Option<bool>,
-    /// The window is not the active one (the platform's window activation), for `inactive:`.
+    /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
-    /// The window has had the focus since it last lost it: only then does losing it close the
-    /// open overlays (`overlay::window_left`), never in a window that starts without it.
-    pub window_focused: bool,
+    /// The display server's own word on whether the window is the active one, once it has given
+    /// it (Wayland windows); None where it never does, and the look follows the keyboard.
+    pub window_activated: Option<bool>,
+    /// The window was active or had the keyboard since it was last left: only then does leaving
+    /// it close the open overlays (`overlay::window_left`), never in a window that starts behind.
+    pub window_in_use: bool,
     /// States and styles a review tool forces on elements (kit_core::overrides).
     pub overrides: kit_core::overrides::Overrides,
     /// The environment of the last view run, for the review requests.

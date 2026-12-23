@@ -13,9 +13,13 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
   alignment, a gap, kept a margin away from the window's edges, flipped or shifted when it does
   not fit, and at most as long as the room left.
 - Dismissal: a press outside or Escape asks the owner to close; an overlay never closes itself.
-  So does the window's losing the focus, for an overlay that a press outside closes (T560): a
-  menu, a popover, a select, a context menu. Only when a window that had the focus loses it,
-  never in one that never had it (a picture, an off-screen snapshot); a dialog stays. The case of
+  So does the window's being left, for an overlay that a press outside closes (T560): a menu, a
+  popover, a select, a context menu. A window is left when it stops being the active one or loses
+  the keyboard to anything but a popup of its own ([backend.md](backend.md), "The active look").
+  A shell piece that takes the keyboard, such as the launcher, closes them too, though the window
+  keeps its active look, as on macOS with Spotlight (D63).
+  Only a window that was in use can be left, never one that never was (a picture, an off-screen
+  snapshot); a dialog stays. The case of
   a window chosen by a switching key, from no focus, is unchecked until our compositor has that key.
 - Focus moved into a popup or dialog when it opens, kept inside a modal one (Tab cycles), and
   given back to where it was when it closes.
