@@ -35,8 +35,9 @@ from content_size import COMPOSITOR, Session, windows  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "keptSize.mjs")
 FIRST, MIN, LARGER, KEPT = (720, 560), (400, 300), (700, 500), (740, 520)
 KIT_SECTION = {"id": "com.rougeos.test.KeptSize", "runsWithoutWindow": True, "size": list(FIRST), "minSize": list(MIN)}
-# What our compositor gives a window of its screen (content_size.py).
-ROOM = (1440, 820)
+# What our compositor gives a window of its screen (content_size.py), under the bar it draws over this
+# one (28, desktop/compositor/src/decorations.rs).
+ROOM = (1440, 820 - 28)
 # How long a size too many is waited for: one that does not come cannot be waited for.
 QUIET_S = 0.5
 
