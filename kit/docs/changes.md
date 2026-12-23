@@ -612,6 +612,8 @@ Each entry says what changed, and one of:
     or `unknown`. An empty list is only ever a `done`. Nothing is sent again by itself.
   - `appsService` is the apps service (T807): `list`, `look`, `access` and `refresh`, typed, for the App
     Store, Settings and Files. No image has the service yet: the answer there is `notSent`, `noService`.
+    Its interface is now `com.rougeos.Apps`; one that knows only `io.rouge.Apps` is asked by that name.
+    Name an error with `appsServiceError`, never by its whole text.
   - What an app may do is in `look` (the build the source offers) and in `access` (the
     installed one, as it is now): what it gets without asking the person, what it asked for and is
     refused, and what it gets of that.
