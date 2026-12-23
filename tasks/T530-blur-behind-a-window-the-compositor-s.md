@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:29Z
+updated: 2026-12-23T08:04Z
 ---
 
 ## Goal
@@ -391,3 +391,33 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-23T06:27Z Kit run 51261832421 on 04c6f425 (the blur's app half merged with main alone), read by the coordinator: every job passed but behaviour-2 on arm64, where one line failed, hold.edge.home (the scroll hold check: the list read at 10.3 points after the lift, 631 other lines of the part passing). Nothing in the branch touches scrolling, and the same check passed on the train's larger tree. It is filed as its own task and does not hold the landing, which rests on the train's run.
 - 2026-12-23T06:29Z The app half's hosted run 51261832421 on 04c6f4259: every job passed but one line in behaviour-2 on arm64, hold.edge.home (the scroll hold check, not this branch's; filed as T649), as read by the coordinator.
   - The landing rests on the train's run 51262188453, in progress. Nothing is pushed until the coordinator says it has landed; then the scratch goes (the renderer copies).
+- 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.
+- 2026-12-23T06:55Z The scratch renderer copies are removed from the worktree (about 870 MB): both held only what the fork has.
+  - Pictures of a translucent app window: the landed run 51262188453 has none.
+  - Its material check reads pixels and keeps no picture, and its window lies over the compositor's plain background.
+  - The canvas scenes with windows on a desktop are drawn by the renderer in one picture, opaque, with no compositor in them.
+  - Next: one job on the remote machine makes them from main: the app window on our headless compositor, over a colorful background and over another window, light and dark.
+- 2026-12-23T06:57Z Pictures of a real app over color: job 20261223-065712-8d7d is in the remote machine's line, on main as it is.
+  - The Files app (its chrome is the material) on our headless compositor, over a colorful background and partly over another window: light and dark, scale 1 and 2, CPU painter and OpenGL ES in software, and the opaque form at scale 1 to compare.
+  - The coordinator has agreed to the job (it builds the renderer).
+- 2026-12-23T07:12Z FAULT on main, found by looking at the pictures: an app's translucent chrome shows no blur.
+  - Job 20261223-065712-8d7d, the Files app over a colorful background: the chrome is one flat color everywhere, (253, 253, 254) in light and (28, 29, 29) in dark, on both painters.
+  - The compositor blurs correctly (its own test window does show the color). The app's tint is mixed with the opaque background our backend paints as the root of every app's window (view.rs, kit-root, #f4f5f8 and #16171b), which lies under the frame.
+  - It has been so since the app half was written; the landed check missed it: it asks only that the band's pixel is not the opaque form's, and its window lies over a plain background.
+  - Next: the smallest fix, and a check that judges the color behind.
+- 2026-12-23T07:16Z The fix is written: f900a4ede on kit/t530-chrome-ground (from main, no workflow run).
+  - The backend leaves out its own window background while the window is translucent and has a material.
+  - The material check has a new case: over a window of two flat colors the chrome must show each, in light and dark, the same after small repaints, and so for a panel.
+  - Job 20261223-071636-089b runs the check three times with the fix, once without it (it must fail there), and takes the Files pictures again.
+- 2026-12-23T07:16Z The coordinator, 2026-12-23, on the fault: the landing of the app half was judged on a check that could not see it, and no picture of a real app window was looked at first.
+  - Before the fix lands: the first frame of a window already shows the blur, and a part an app leaves unpainted shows the ordinary background.
+- 2026-12-23T07:22Z The coordinator's two points on the first version are in b59e0c98a.
+  - The first frame: the compositor's answer is asked while the first frame with a marked element is built, and the rectangles go with that frame's own commit, so the opaque form is no longer shown first.
+  - What an app forgets to paint: our background is painted beside the material's rectangles, read from the layout before the frame is painted; left out only in a frame where the material moves; nothing is declared opaque that was not painted.
+  - New cases: every frame of a window being opened, and a window that marks a panel and paints nothing else.
+  - The first job was stopped while it waited (its commit is replaced); job 20261223-072211-9000 takes its place, at the end of the line.
+- 2026-12-23T08:04Z Job 20261223-072211-9000 (kit/t530-chrome-ground at b59e0c98a): the chrome now shows the blur, one fault left.
+  - Unit cases 4 of 4. The material check three times: 43 pass, 2 fail each time, the same two: resized-no-stale at scale 1 and 2.
+  - The new cases pass at both scales (light and dark over two known colors, repainted, the first frame, a panel that jumps, a panel alone).
+  - The control, main's backend under the new check: 35 pass, 10 fail, as wanted.
+  - The fault: on a resize the new strip shows the tint over a backdrop that is not blurred, for one frame. Likely cause, not yet confirmed: the new rectangle is told one commit after the resized frame; our opaque background hid that before.

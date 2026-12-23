@@ -118,27 +118,36 @@ def swap_check(a, events, before):
     """The tall picture in the card's place, and a late element of a picture already shown."""
     def trace(kind):
         return re.findall(r"kit: image %s .*" % kind, open(a.err_path, errors="replace").read())
-    timers = len(trace("timer"))
+    timers, boxes = len(trace("timer")), [find(a.tree(), i)["bounds"] for i in SWAPS[:4]]
     a.action("im-swap")
     end = time.time() + 5  # a fault leaves an element with no state: read after a while all the same
     while time.time() < end:
         tree = a.tree()
-        states = {i: (find(tree, i) or {}).get("states") for i in SWAPS + ["im-late"]}
-        if all("shown" in (s or []) for s in states.values()):
+        states = {i: (find(tree, i) or {}).get("states") for i in SWAPS}
+        if all("shown" in (s or []) for s in states.values()) and len(trace("request im-swap-new-size")) > 1:
             break
         time.sleep(0.05)
     a.inspect.idle(5)
     at = reader(a, tree)
     for i in SWAPS:
-        seen = [at(i, 10, 70), at(i, 35, 70), at(i, 60, 70)]
+        seen = [at(i, x, 50) for x in (10, 50, 90)]
         check("images.%s" % i[3:], near(before[i], RED) and all(near(c, TALL) for c in seen) and "shown" in (states[i] or []),
               {"before": before[i], "seen": seen, "states": states[i]})
     held = re.findall(r"kit: image trace im-swap-new-size shown .* held Some\((\[.*?\])\)", "\n".join(trace("trace")))
-    check("images.swap-new-size.decoded-once-laid-out", held[-1:] == ["[140, 140]"] and len(trace("timer")) == timers,
+    check("images.swap-new-size.decoded-once-laid-out", held[-1:] == ["[100, 100]"] and len(trace("timer")) == timers,
           {"held": held, "timers": len(trace("timer")) - timers})
-    late = "image-load: im-late 400 200" in open(events, errors="replace").read()
-    check("images.late-one-of-a-picture-shown", "shown" in (states["im-late"] or []) and late and near(at("im-late", 10, 70), RED),
-          {"states": states["im-late"], "loaded": late, "left": at("im-late", 10, 70)})
+    # Boxes that stayed where they were, or the renderer would have told the new elements theirs.
+    check("images.swap.nothing-moved", [find(tree, i)["bounds"] for i in SWAPS[:4]] == boxes, boxes)
+
+    a.action("im-mount")
+    end, late, state = time.time() + 3, False, None
+    while time.time() < end and not (late and state == ["shown"]):
+        state = (find(a.tree(), "im-late") or {}).get("states")
+        late = "image-load: im-late 400 200" in open(events, errors="replace").read()
+        time.sleep(0.05)
+    at = reader(a, a.tree())
+    check("images.late-one-of-a-picture-shown", state == ["shown"] and late and near(at("im-late", 10, 70), RED),
+          {"states": state, "loaded": late, "left": at("im-late", 10, 70)})
 
 
 def resize_check(a):

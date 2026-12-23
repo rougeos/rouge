@@ -2,12 +2,10 @@
 id: T135
 title: Drags follow the pointer without the trip through the app: measured on the Mac, then moved to the interface thread
 status: in-progress
-owner: drag agent
+owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T03:47Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T07:49Z
 parent: T115
 ---
 
@@ -87,6 +85,10 @@ The constraints themselves are about two weeks to build. Fourteen cases are writ
 2. I answer with four letters
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T07:07Z option 1: a a a a: all four as picked; build it
 
 ## Done when
 
@@ -341,3 +343,26 @@ Lean: 1
 - 2026-12-23T03:47Z The owner, 2026-12-23, in the task's answer: the interface is a base element, Draggable, that the dragged element starts from (option 1).
   - The proposal (kit/docs/proposals/drag-constraints.md) is rewritten to that shape when the four remaining choices are answered; they go back to the owner now, written with Draggable.
 - 2026-12-23T03:47Z asked: Drags, the four choices left, now written with Draggable. Each has my pick first; you can answer with four letters, for example: a a a a. The shape you chose: ```tsx const Knob = tiwi(Draggable)` size-[18px] rounded-full `; <Knob place={[place, 0]} handle={track} grab="center" constraints={[axis("x"), stops(ticks), within("parent")]} onDrag={e => setPlace(e.placed[0])} /> ``` (1) How are the constraints written? a) An ordered list of small named constraints, as above, the same in Rust; where two disagree the last one wins. My pick. b) A builder chain: constraints={drag().axis("x").stops(ticks).within("parent")}. c) Flat props on Draggable: axis="x" stops={ticks} within="parent". Shorter for a slider, but the order between them can no longer be said. (2) How does a constraint or the handle name another element? a) By ref (handle={track}), plus the words "parent" and "siblings". My pick. b) By its test id, as the handle is named today. c) Both. (3) Who places the dragged element? a) The app, through place, from the position the constraints gave it (e.placed), so it never repeats its limits. The interface thread draws one frame ahead and the app keeps the last word. My pick. b) The app, from the raw travel of the pointer, as today. c) The interface thread alone; the app is only told where it ended. A larger exception to the rule that the app's state decides. (4) App code on the interface thread? a) Declared constraints only for now. JavaScript functions there are feasible (measured on Linux arm64 only) and are built when the first case needs them, likely reordering a list or the dock: about four weeks then. My pick. b) Build JavaScript functions right after the constraints: about four weeks. c) A second, embedded engine: five to six weeks. d) A restricted subset compiled to an expression tree: about five weeks. The constraints themselves are about two weeks to build. Fourteen cases are written out in kit/docs/proposals/drag-constraints.md (slider, split view, column resize and reorder, sheet heights, crop rectangle, dock reorder and others). (1: a a a a: all four as picked; build it; 2: I answer with four letters)
+- 2026-12-23T07:07Z answered: option 1 (a a a a: all four as picked; build it)
+- 2026-12-23T07:08Z The owner, 2026-12-23, in the task's answer: "a a a a: all four as picked; build it". Recorded as D233.
+  - It is built in three steps, each landed on its own: the constraints in the core, Draggable with the slider on it, then the split view and the table's columns.
+- 2026-12-23T07:09Z assigned: t135-draggable
+- 2026-12-23T07:09Z started
+- 2026-12-23T07:11Z Read the design, today's follow and its users; the first list of constraints (axis, step, stops, within) with signatures, seven corrections to the proposal and four questions sent to the coordinator.
+  - No split view component exists in kit, so step 3's divider has nothing to sit on yet: asked.
+  - Step 1 starts on kit/t135-constraints-core with the four constraints and the reconciliation; the questions hold up steps 2 and 3 only.
+- 2026-12-23T07:14Z Step 1's code is on kit/t135-constraints-core at 01c6009a9: kit_core::drag (axis, step, stops, within; the reconciliation with a late app) and its tests. Not compiled yet: remote run 20261223-071441-290d is queued.
+  - Also found: a stop measured from the pointer let go again once the pointer went well past the parent's edge (a collapsed pane would open); the pointer is now kept in the parent for that measure.
+- 2026-12-23T07:15Z The coordinator accepted the four constraints with percentages and `from`; snapToEdges, "siblings" and minVisible wait until a drag asks for them.
+  - Step 3 is the table's columns only. The slider gets one body on Draggable, always following. Its fill uses a sixth prop, drives={{ name, at }}, `at` being the value at rest.
+  - A check for the fault in today's code (a second press before the release is answered sends the window back) is on kit/t135-draggable, to be run on main's code first.
+- 2026-12-23T07:16Z Waiting on the build machine's queue: step 1's unit tests (remote run 20261223-071441-290d) are place 7 of 8 since 07:14Z. The code is not compiled until it runs.
+  - The check on kit/t135-draggable (e806437f9) goes to the machine after it, one job at a time.
+- 2026-12-23T07:39Z Step 1 verified on kit/t135-constraints-core at 01c6009a9, remote run 20261223-071441-290d (Linux arm64): kit-core's 207 tests pass, 20 of them new for the constraints and the late app, and follow's 6 unchanged.
+  - Not run: x86_64, macOS, and any hosted workflow run. Nothing uses the module yet, so nothing drawn changes.
+  - The second-press check is queued on main's code (kit/t135-draggable), where it should fail.
+- 2026-12-23T07:39Z Step 1, the constraints and the late app, is read and accepted (01c6009a9). It is on both processors now in a joint run with T660, then lands.
+- 2026-12-23T07:49Z Step 2's code is on kit/t135-draggable: Draggable in TSX over the core's constraints, the backend's part, the slider and the Materials desktop on it, and the follow prop removed, with drags.md rewritten and the proposal corrected.
+  - Checked here: the type check of the kit is clean, and 13 Node tests pass (5 new for the handles and the answers, the reconciler's 3 for forgotten nodes, 5 for the component structure).
+  - Not compiled yet: the Rust part waits for the build machine, where the second-press check on main's code is still in the line (one job at a time).
+  - Two things go with follow: the Materials desktop's Dragging switch and the drag bench's --through-app, since nothing moves through the app alone any more.

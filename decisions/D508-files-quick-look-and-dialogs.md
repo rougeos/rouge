@@ -1,12 +1,12 @@
 ---
 id: D508
 title: Files ships Quick Look and the native Open and Save dialogs
-status: decided
+status: refined
 date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D509]
 refines: [D168]
 specs:
   - specs/16-files-app.md
@@ -41,4 +41,4 @@ The standalone Preview app remains separate. Files keeps its own thumbnail cache
 
 ## Relationship to earlier decisions
 
-This refines [D168](D168-quick-look-and-preview.md) by identifying who ships Quick Look. Its desktop-wide role is unchanged. See [Files](../specs/16-files-app.md), [first-party apps](../specs/17-first-party-apps.md) and the [session](../specs/34-session.md). T650 covers the initial Quick Look interaction and T659 covers the dialogs.
+This refines [D168](D168-quick-look-and-preview.md) by identifying who ships Quick Look. Its desktop-wide role is unchanged. Later on 2026-12-23, [D509](D509-file-dialogs-in-the-files-process.md) placed Open and Save in the running Files process. See [Files](../specs/16-files-app.md), [first-party apps](../specs/17-first-party-apps.md) and the [session](../specs/34-session.md). T650 covers the initial Quick Look interaction and T659 covers the dialogs.

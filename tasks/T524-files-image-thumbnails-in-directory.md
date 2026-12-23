@@ -5,9 +5,10 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T06:43Z
-blocked: Waiting for Kit T642 to show pictures in rows and OS T640 to decode real images. T636 settled storage.
+updated: 2026-12-23T08:05Z
+waiting: the owner
 parent: T117
+preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
 
 ## Goal
@@ -17,6 +18,12 @@ The owner, 2026-12-22, on T484
 “On the roadmap: image thumbnail generation.”
 
 Coordinate shared image decoding with Preview and Quick Look. Keep folder opening independent of thumbnail work.
+
+## Thread
+
+- 2026-12-23T07:28Z agent, iteration 1: Five sample pictures use the existing 16 pt icon space. Compare Forest trail.jpg with Sunrise panorama.jpg. Old scan.png shows the icon that stays when a preview is unavailable.
+  - Try sorting the list or selecting a picture to see how its edges look against the row. All pictures here are generated. This round focuses on the list. The proposed sidebar is in T658.
+  - Your turn: is this size useful, and would you prefer the current plain edges, slightly rounded corners or a fine outline?
 
 ## Done when
 
@@ -74,3 +81,52 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T06:39Z T636 settled thumbnail storage inside Files’ own app directory. Use the app’s cache area for rebuildable results. The OS question about temporary directories is separate in T657.
 - 2026-12-23T06:39Z blocked: Waiting for Kit T642 to show pictures in rows and OS T640 to decode real images. T636 settled storage.
 - 2026-12-23T06:43Z OS agrees the cache belongs in Files’ private cache folder, separate from saved data. Use the runtime’s temporary directory for scratch work. OS has taken T657 to check the per-app behavior.
+- 2026-12-23T07:19Z Kit 9d9100b6 adds Table.onRowsInView. Feed only the latest visible keys to the bounded queue. Picture rows still need T642 step b and T672. Real decoding remains with T640.
+- 2026-12-23T07:20Z unblocked: T642 now gives Files the keys of visible rows. Feed the independent queue from these keys while picture display and decoding remain separate.
+- 2026-12-23T07:20Z Table.onRowsInView can omit an update if keys stay the same. Use the last keys again when the folder or its entry objects change. No picture or real decoder in this step.
+- 2026-12-23T07:22Z T675 will supply the confined pixels. T640 measured 3 to 7 ms per file for starting confinement alone on x86_64. Prioritize Quick Look over background thumbnail requests. OS reports HEIC unsupported on the current image.
+- 2026-12-23T07:22Z Files passes the visible keys to its per-window queue and reuses them on a listing or path change. Without a decoder there is no callback. The sample decoder returns no picture.
+  - Six nonvisual checks passed including a controller check for repeated keys, replacement, rapid changes, clearing the view and unmounting. The Files type check passed against main’s current table.
+- 2026-12-23T07:23Z Prepared the callback wiring for review in local commit 654a2bf32. The table callback uses main’s T642 change 9d9100b6d. No native build, disk cache, image reads, visible changes or push.
+- 2026-12-23T07:23Z blocked: Waiting for Kit T642 picture support after T672 before connecting visible sample pictures. T675 covers real decoding.
+- 2026-12-23T07:25Z Reviewed 654a2bf32 against the T642 callback. The queue tracks visible keys and entry identity. Its controller test covers identical names after replacement and navigation. No picture is returned in this revision.
+  - The T642 branch now has TableColumn.picture, so the next design can use generated pixels with a fallback icon. Use only a matching native module. The real decoder is still T675.
+- 2026-12-23T07:25Z unblocked: Preparing a generated sample against Kit’s candidate picture API. Keep unsupported, failed and pending entries on the usual icons.
+- 2026-12-23T07:26Z T642 confirmed its picture callback and a matching native build. The candidate accepts decoded pixels. Use only generated samples in the design. AVIF and SVG are candidates for the real helper after T675 confirms format support. Keep ordinary icons for missing or unsupported formats.
+- 2026-12-23T07:28Z Prepared Image thumbnails using the T642 candidate ffe7ac33c and a matching existing Mac module. No native build. The type check and offscreen light and dark draws passed at 1× and 2×.
+  - Five generated images keep their shape in the usual icon slot. Old scan.png has no usable preview and retains the image icon. The decoder is stable across renders and paints only after visible rows are reported.
+  - OS confirms JPEG, PNG, AVIF and SVG on the image. WebP, GIF and JPEG XL still need confirmation. Live support is unchanged.
+- 2026-12-23T07:28Z blocked: Waiting for Apps to review the Image thumbnails sample before registration.
+- 2026-12-23T07:28Z Reviewed the 1× dark and 2× light samples. Five generated pictures with different aspect ratios fit the existing icon slot. Old scan.png keeps the regular image icon. T658 covers the newer folder sidebar.
+  - Cleared the design for the first owner round. The actual Files app still reads no image content.
+- 2026-12-23T07:28Z unblocked: Apps reviewed the dark and light samples, including the five thumbnail shapes and the ordinary fallback icon.
+- 2026-12-23T07:28Z preview: canvas kit/t524-files-thumbnails: Image thumbnails
+- 2026-12-23T07:36Z Measured raw RGBA arrays for the five generated shapes fitted to a 16 pt slot. No user files, decoder or disk cache were involved.
+  - At 1×, 1.25×, 1.5×, 2× and 3×, five pictures use 3,520, 5,600, 8,064, 14,080 and 31,680 bytes. The current canvas always supplies the 2× samples.
+  - Repeating that mix for 10,000 pictures would take 6.7, 10.7, 15.4, 26.9 and 60.4 MiB before indexing or disk allocation. Square pictures would take 9.8, 15.3, 22.0, 39.1 and 87.9 MiB.
+  - Kit’s measured second copy while drawing and about 480 bytes per object put 60 square 2× pictures at about 508 KiB, excluding temporary arrays, decoder work and window overhead.
+- 2026-12-23T07:36Z Proposed limits for discussion. Keeping only visible pictures uses no disk. A 4 MiB allowance for recent pictures could hold about 916 square 2× pictures in memory before index overhead. A separate 32 MiB Files cache could hold at most 8,192 such raw pictures before metadata. Evict least recently used entries, counting bytes and entries, with a hard space limit including indexes and temporary writes.
+  - Recheck read access and the current file identity before reuse and after decoding. Compare device, inode, size and precise modification and change times. On replacement invalidate even a same-name result. On removal or access loss discard the old pixels and invalidate the saved entry. Any remaining row keeps its ordinary icon.
+  - D507 fixes the location only. The OS excludes config/cache and config/flatpak from history, with no such exclusion for Files under apps/ (specs/20-backup.md). Deleting a cached picture would not remove older snapshots. Sign-out retention, size, history and reuse remain open.
+- 2026-12-23T07:36Z Reviewed the proposed T675 helper at 78437a227. A fit request in physical pixels can return ready-to-display RGBA. The caller must validate the header, dimensions, exact byte count and child exit before showing a picture. Errors leave the ordinary icon. Sent interface notes to OS and Apps.
+- 2026-12-23T07:37Z The owner question on sign-out and backups is T682. Keep the first design in memory. Try a 32 MiB cap only as an estimate for persistent cache sizing. Reject stale results on replacement, deletion or access loss. Kit T681 covers the shared decoder call.
+- 2026-12-23T07:38Z Kit confirmed T681 keeps the caller’s file open and a canceled request settles only after its helper exits. Files can compare the open file with the current path before closing it and keep the queue slot occupied until the helper is gone.
+  - The current two slots are per window. A process-wide limit for multiple windows belongs in Files if needed. T682 holds the retention question. No real images or stored cache in this design round.
+- 2026-12-23T07:39Z Trying a process-wide limit in the isolated queue. Two Files windows and a dialog will share the same generated decoder budget. Check a busy list, delayed cancellation and an independent foreground request. The owner sample stays unchanged.
+- 2026-12-23T07:42Z Local ce101448a shares two adjustable background slots across Files listings. Each waiting listing gets one turn before it goes to the back, regardless of scrolling. Closing retires its waiting rows but keeps active slots occupied until those jobs settle.
+  - All seven isolated queue checks and the focused Files type check passed. Simulated two windows and a dialog. With a single slot and 40 scroll updates in one window, both other lists took a turn before it got another.
+  - In a separate generated-data trial, a direct foreground picture request completed while the two background slots remained occupied. Only after the canceled window’s request settled did the dialog start. This checks the intended call pattern. T681, the live helper and actual multi-window integration still need verification.
+  - No disk cache, owner sample edits, push or workflow.
+- 2026-12-23T07:43Z Reviewed ce101448a. The in-memory queue shares two slots between listings. In the cancellation example a dialog must wait for a closed window’s request to finish. In the one-slot example the busy listing still gets its queued turn, then both newcomers run before its next turn.
+  - The seven queue checks used generated inputs. Quick Look will call T681 directly. The 100 ms target with real images and thumbnails competing still needs measurement.
+- 2026-12-23T07:44Z Read the T642 candidate at 6d58b100a against the sample’s ffe7ac33c. Table’s picture column, visible row keys, decodedImage and stable DecodedImage object contract are unchanged. The only Table change is for the optional outline.
+  - The sample keeps its plain edge and matching native host. An outline comparison would require the newer Kit host that draws borders over pictures. No build or sample change.
+- 2026-12-23T07:54Z T675’s revised interface can restrict the decoder to image formats chosen by the caller. Kit agreed to require an explicit choice in T681. A PDF renamed to .jpg can then fall back to an icon before a PDF decoder starts.
+  - JPEG, PNG, AVIF and SVG were seen on both architectures. WebP, GIF, JPEG XL, TIFF and BMP still need the aarch64 image check. No file hints or queue limits changed in the sample.
+- 2026-12-23T07:54Z Kit agreed T681 takes the caller’s allowed image kinds. The helper checks the content before decoding. A PDF called example.jpg should keep its ordinary icon in the listing without starting a PDF decoder.
+  - Try JPEG, PNG, AVIF and SVG first. OS has checked those on both target images. Two background requests across all listings remain the initial trial.
+- 2026-12-23T07:56Z Local 69872a3cf separates image icons from thumbnail requests. The trial uses one list of JPEG, PNG, AVIF and SVG. Both .jpg and .jpeg map to JPEG regardless of case. Recognize the suffix of the real byte name even when its display label carries a collision marker. WebP and GIF keep their image icon.
+  - All nine isolated queue checks and the focused type check passed. New cases include a late result after a format change, an unsupported replacement with the same name, and names that only look like image files. No changes to the generated sample, live file reads or persistent storage. T681 will still have to check the file’s contents against the list.
+- 2026-12-23T07:57Z Kit will mark each listing request as background in T681. OS reported 84 ms for the 24 MP JPEG to 975 × 650 pixels during four background decodes on the lab PC. With four processors the background flag kept the foreground read at 84 ms versus 101 ms without it.
+  - This was a trial from a running Node program through the last byte. The time from pressing Space to seeing a picture remains unmeasured. Keep two slots for the trial.
+- 2026-12-23T08:05Z The shared file operation is with T650. Agreed on a handle for the exact listed row, checked again for current identity and read access before publishing. T524 will hold it through the T681 request, close it on every exit and reject a late result if the listing has moved. Awaiting the shared handle and picture interfaces.

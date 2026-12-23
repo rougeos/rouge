@@ -2,10 +2,10 @@
 id: T664
 title: Kit — A file dialog parented to another app with Quick Look inside
 status: queued
-owner: unassigned
+owner: coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:54Z
+updated: 2026-12-23T07:38Z
 parent: T659
 ---
 
@@ -22,3 +22,13 @@ Please advise how Kit can present wide content attached to the requesting window
 - [ ] Agree with Apps and OS how a chooser stays above the requesting window and cancels on caller loss. Keep the choice of process layout open for the owner's review.
 - [ ] Show a wide folder list and a Quick Look panel in the same dialog. Escape should dismiss a visible Quick Look panel first, and only the next Escape should cancel the dialog.
 - [ ] Check two concurrent requests, keyboard focus returning to each caller and an existing Files window staying unchanged.
+
+## Log
+
+- 2026-12-23T06:56Z assigned: coordinator
+- 2026-12-23T07:34Z Apps update for the first item. The owner chose the Files browser process to host the dialogs in T666 (D509). The separate decision about who answers the portal is still open. Kit will ask after the T625 trial.
+  - The Attach a Picture and Save a Picture designs in T659 share Quick Look with T650. The designs run on sample files without a cross-app parent.
+- 2026-12-23T07:35Z The coordinator's rule for a dialog above another app's window, for the design on kit/t625-default-apps:
+  - The dialog holds its parent window while the request is alive, as on the classic Mac (D63). The hold ends with the request, so a file dialog that hangs holds a window for 15 seconds at most.
+- 2026-12-23T07:38Z The coordinator's rule, simpler than the one before: the hold on the parent window belongs to the dialog on the screen.
+  - It begins when the dialog is shown and ends when the dialog closes or its app stops answering, which the compositor already notices after 3 seconds. So a hung file dialog never locks another app's window.

@@ -13,6 +13,11 @@
                                                 replaces the branch's run in progress
     kit/tests/tools/ci macos [BRANCH]           the same with the macOS job
     kit/tests/tools/ci all [BRANCH]             the same with both
+    kit/tests/tools/ci module [OLD]             after a landing on main: has main's native module for
+                                                macOS made (kit-mac-module.yml), which worktrees take
+                                                instead of compiling it. Does nothing when main has the
+                                                same Rust as OLD, main before the landing (its first
+                                                parent if not given), or when the module is kept already
 
 BRANCH defaults to the current branch. Polls no faster than every two minutes (the API's rate
 limit is shared by every agent). x86_64 jobs are reported but do not fail the run. A kit/
@@ -156,6 +161,32 @@ def counted_done(jobs):
     return all(done(n) if isinstance(n, str) else (done(n[0]) or all(done(m) for m in n[1])) for n in COUNTED)
 
 
+def module(old):
+    dev = os.path.join(ROOT, "kit/apps/canvas/dev")
+    main_ = "refs/remotes/origin/main"
+    if subprocess.run(["git", "-C", ROOT, "fetch", "-q", "origin", f"+refs/heads/main:{main_}"]).returncode:
+        print("ci: not known: main could not be fetched", file=sys.stderr)
+        return UNKNOWN
+    def key(commit):
+        p = subprocess.run([f"{dev}/addon-inputs", "key", ROOT, "--commit", commit], capture_output=True, text=True)
+        if p.returncode:
+            sys.exit(f"ci: {commit} has no module's inputs: {p.stderr.strip().splitlines()[-1:]}")
+        return p.stdout.strip()
+    if key(main_) == key(old or f"{main_}^1"):
+        print("module: nothing the native module is made of changed: nothing to do")
+        return 0
+    p = subprocess.run([f"{dev}/addon-prebuilt", "exists", ROOT, "--commit", main_], capture_output=True, text=True)
+    if p.returncode == 0:
+        print(f"module: main's is kept already: {p.stdout.strip()}")
+        return 0
+    if p.returncode != 1:
+        print(f"ci: not known: {p.stderr.strip()}", file=sys.stderr)
+        return UNKNOWN
+    gh("workflow", "run", "kit-mac-module.yml", "--ref", "main")
+    print("module: started kit-mac-module.yml on main; worktrees find the module once it has ended")
+    return 0
+
+
 def main():
     a = sys.argv[1:]
     if not a or a[0] in ("-h", "--help"):
@@ -211,6 +242,8 @@ def main():
         return 0
     if cmd == "painter":
         sys.exit("ci: every run of kit's jobs builds our compositor now (T437); `ci painter` is gone")
+    if cmd == "module" and len(rest) <= 1:
+        return module(rest[0] if rest else None)
     kinds = {"x86": ["x86_64"], "macos": ["macos"], "all": ["x86_64", "macos"]}
     if cmd in kinds and len(rest) <= 1:
         br = branch_of(rest)

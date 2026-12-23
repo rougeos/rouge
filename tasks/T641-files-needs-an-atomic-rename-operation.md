@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename (kit agent)
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:39Z
+updated: 2026-12-23T07:42Z
 parent: T638
 ---
 
@@ -20,7 +20,7 @@ OS confirmed renameat2 with RENAME_NOREPLACE in a real account. Preserve Linux f
 ## Done when
 
 - [x] Give Apps a narrow operation and an error contract for collisions, missing sources and unsupported filesystems. No new service.
-- [ ] Check both file and folder renames, concurrent creation, byte names and conflicts on Linux without touching real user data.
+- [x] Check both file and folder renames, concurrent creation, byte names and conflicts on Linux without touching real user data.
 - [ ] Land and tell Apps the interface and commit for T635.
 
 ## Log
@@ -51,3 +51,27 @@ OS confirmed renameat2 with RENAME_NOREPLACE in a real account. Preserve Linux f
   - The right build's one failure there is the byte-name check, a known fault of that folder.
   - Read in the public Linux 7.4 source, not measured: on an SMB share the kernel takes the flag but asks the server for a rename that replaces, so a file another machine creates in between can be lost. The documents say so.
   - Asked the kit coordinator whether the operation should answer unsupported on SMB. The hosted run waits for that answer.
+- 2026-12-23T06:42Z The kit coordinator decided: SMB shares answer unsupported, under D505. Pushed to the branch, with the approved macOS step that runs the package's tests with the module that job builds.
+  - Read in the Linux 7.4 source, not measured: SMB is the only one of the shared and network file systems read that takes the flag and passes on a rename that replaces. The list is in the Rust documentation.
+  - Job 20261223-064203-25bf runs every check again at this head, and the macOS step's script as Linux can run it.
+- 2026-12-23T06:43Z Job 20261223-064203-25bf at bcd69b52a (Linux arm64): every check of the operation passes.
+  - kit-core 109 of 109, 14 of them this operation; the whole workspace's npm test 524 of 524 with none skipped; type-check and image resolver pass.
+  - The job ended red for a fault in its own script, which cut the macOS step's first line when it copied the step out of the workflow file. That part runs again alone.
+- 2026-12-23T06:47Z Job 20261223-064336-d23f: the macOS step's script passes 12 of 12 on Linux as written, and fails as it must with no module.
+  - It found a real fault in the step: where Node does not load TypeScript, compiling the test failed on another runtime's modules. Fixed and pushed; the same job runs again.
+- 2026-12-23T06:49Z Ready for the hosted run at c4c47ae88; the kit coordinator has the head and the counts.
+  - Job 20261223-064717-1b88 passed: the macOS step's script works on Linux as written and with the test compiled first, and fails with no module.
+  - The hosted run decides x86_64 and macOS. A real SMB or NFS share stays unverified.
+- 2026-12-23T06:49Z checked: Check both file and folder renames, concurrent creation, byte names and conflicts on Linux without touching real user data.
+- 2026-12-23T07:15Z Hosted run 51269757563 at c4c47ae88 is red in two jobs; nothing lands until both are explained: one check of macos.rename, and a compiler message that kit-macros compares word for word.
+- 2026-12-23T07:18Z Both failures of run 51269757563 are read; the fix is pushed (4c0823d3c, main merged) and one remote job is running (20261223-071843-1151).
+  - macOS: the same name given twice. The Mac's call succeeds there and changes nothing, where Linux answers that the name exists; the operation now answers exists on both. A second hard link of one file answers exists on both already (one allowed call on this Mac, on files made for it and removed).
+  - The compiler's message: the suspect is a variant called From in the operation's own enum. It is renamed, the expected text is untouched, and the job runs the check with and without such a variant to prove it.
+- 2026-12-23T07:26Z The Files work (T635) asked for a Linux native module of this branch: none is kept from the jobs. It will be told when the Linux job of 4c0823d3c has passed; that job is waiting in the remote machine's line (place 7 of 11).
+- 2026-12-23T07:41Z Both failures of run 51269757563 are explained and fixed; the head for the next hosted run is 4c0823d3c. Remote job 20261223-071843-1151 passed (arm64).
+  - The compiler's message: a variant called From in the operation's enum caused it. With it the check fails 3 of 3, without it it passes 3 of 3, and one unused enum with such a variant brings the failure back. The expected text is untouched.
+  - The same job: the workflow's four crates 230 passed, 0 failed, 10 ignored; the package's tests 12 of 12.
+  - Still open: the Mac's answer for the same name twice is fixed but has not run on a Mac; the hosted run shows it.
+- 2026-12-23T07:42Z The head is now db282428f, not 4c0823d3c: main had moved and conflicted in two files, merged with both sides kept. The operation's code is unchanged. Remote job 20261223-074206-71e8 checks the new head: the four crates, the package, and the whole workspace's npm test.
+- 2026-12-23T07:42Z Both failures of the first hosted run are explained and fixed (db282428f, on the newest main). Its full run is going: both processors and macOS.
+- 2026-12-23T07:42Z The kit coordinator started the full hosted run on db282428f (both processors and macOS). The queued remote job 20261223-074206-71e8 is stopped at their word: it would show less, later. Nothing is pushed until the run is read.
