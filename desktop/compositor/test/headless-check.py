@@ -3339,6 +3339,28 @@ def shapes(renderer, target, work):
         check(not any(close(c, C1) for c in corners) and close(pixel(rows, x - 20, y + 100), (0, 0, 0)),
               f"{name}: the corners cut and the painter's shadow around: {corners} (radius)")
 
+        # The appearance (T812): light until said, at the commit, and back. The styled test
+        # painter paints a dark piece with its red and blue exchanged, and a dark shadow blue.
+        DARK_BUTTON, DARK_SHADOW = BUTTON[::-1], (0, 0, 0x80)
+
+        def looks():
+            rows = pic()
+            return pixel(rows, x + 10 + 3, y + 20), pixel(rows, x - 20, y + 100)
+        said = [(byid(id1).get("shape") or {}).get("dark")]
+        p1("shape appearance 1")
+        said.append((byid(id1).get("shape") or {}).get("dark"))
+        p1("shape commit")
+        said.append((byid(id1).get("shape") or {}).get("dark"))
+        in_dark = wait_for(lambda: (lambda b, s: close(b, DARK_BUTTON) and close(s, DARK_SHADOW))(*looks()), 5)
+        dark_looks = looks()
+        check(said == [False, False, True] and in_dark,
+              f"{name}: a window that says it is dark has dark's shadow and buttons, from its commit: said {said}, button and shadow {dark_looks} (appearance; T812)")
+        p1("shape appearance 0")
+        p1("shape commit")
+        in_light = wait_for(lambda: (lambda b, s: close(b, BUTTON) and close(s, (0, 0, 0)))(*looks()), 5)
+        check(in_light and (byid(id1).get("shape") or {}).get("dark") is False,
+              f"{name}: and light's again when it says so: button and shadow {looks()} (appearance; T812)")
+
         # A press in the drag region moves the window; the client sees no press.
         b0 = int(p1("pointer").split()[3])
         drag(x + 150, y + 30, 30, 20)
@@ -3413,6 +3435,17 @@ def shapes(renderer, target, work):
         b5 = int(p1("pointer").split()[3])
         check(s["decorated"] and close(pixel(rows, s["x"] + 13 + 40, s["y"] + 20), C1) and (s2["x"], s2["y"]) == (s["x"], s["y"]) and b5 > b4,
               f"{name}: a server-framed window ignores its shape: no controls, the drag region inert (server frame)")
+        # But for its appearance, which the compositor's bar follows (T812).
+        fr = byid(id1)["frame"]
+        # Past the title's room and the buttons', at the bar's end.
+        bar_at = lambda: pixel(pic(), fr["x"] + fr["width"] - 14, fr["y"] + 14)
+        light_bar = bar_at()
+        p1("shape appearance 1")
+        p1("shape commit")
+        followed = wait_for(lambda: close(bar_at(), light_bar[::-1]) and not close(light_bar, light_bar[::-1]), 5)
+        check(followed, f"{name}: the bar of a server-framed window follows the appearance it says: {light_bar} then {bar_at()} (server frame; T812)")
+        p1("shape appearance 0")
+        p1("shape commit")
         p1("decoration")
         p1("frame 300")
 
@@ -3445,6 +3478,7 @@ def shapes(renderer, target, work):
 
         # The bounds as protocol errors.
         for cmds, word in ((["shape radius 33"], "bad_radius"), (["shape drag-many 65"], "too_complex"),
+                           (["shape appearance 2"], "bad_appearance"), (["shape appearance 4294967295"], "bad_appearance"),
                            (["shape radius 1", "shape second"], "already_shaped")):
             pe, _ = new("777777", 100, 80)
             answers = [pe(c) for c in cmds]
@@ -8601,10 +8635,37 @@ def shadow_reach(renderer, target, work):
                   f"{what}: {why}: the window has the shadow made in code: 3 points out {got[0]}, 40 out {got[1]}{', refused in the log' if refused else ''} (T329)")
         return body
 
+    def made_dark(scale):
+        # The shadow made in code follows the window's appearance, and its line with it: just
+        # outside the edge, a dark window's is nearly black, a light one's a shade of the ground.
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-shadow-dark-{scale}", env,
+                                     ("--no-shell-folders",) + (("--scale", str(scale)) if scale != 1 else ()))
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 120 80 3355aa")
+            for c in (f"shape radius {R}", "shape commit"):
+                pr(c)
+            w = window(ctl)
+
+            def line():
+                rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+                return pixel(rows, int(w["x"] * scale) - 1, int((w["y"] + 40) * scale))
+            wait_for(lambda: sum(line()) < 0.8 * sum(BACK), 5)
+            light = line()
+            pr("shape appearance 1")
+            pr("shape commit")
+            ok = wait_for(lambda: sum(line()) < 0.2 * sum(BACK), 5)
+            check(ok and 0.35 * sum(BACK) < sum(light) < 0.8 * sum(BACK),
+                  f"{renderer} at {scale}x: with no painter, the line outside the edge of a light window {light}, of a dark one {line()}, over {BACK} (T622, T812)")
+        finally:
+            pr.close()
+            stop(comp, log)
+
     for scale in (1, 2):
         case("design", scale, f"{tp} --set a --shadow-reach 59", accepted)
         case("refused", scale, f"{tp} --set a --shadow-reach 140", made_in_code("a shadow refused"))
         case("none", scale, None, made_in_code("no painter"))
+        made_dark(scale)
 
 
 def corners_any(renderer, target, work):

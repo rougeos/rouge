@@ -296,9 +296,10 @@ window's own controls go (`window_controls`), and says how round the window's co
   keeps also when the app does not answer. Its corners are `window_radius` round, with the
   compositor's shadow and the dark line just outside the edge that is part of it; the backend draws
   the light line just inside the edge, over the content, while the window does not fill the screen
-  (T622); the compositor's own three buttons go where `window_controls` asks (their
-  start edge and center line; their size is the compositor's, and the `window_controls` node is as
-  wide as the design's lights, 52 points); and a press in the `moves_window` nodes, less the nodes
+  (T622). The backend says whether the window is drawn light or dark, and the shadow, its line and
+  the buttons follow (T812). The compositor's own three buttons go where `window_controls` asks
+  (their start edge and center line; their size is the compositor's, and the `window_controls` node
+  is as wide as the design's lights, 52 points), and a press in the `moves_window` nodes, less the nodes
   inside them that take presses (buttons, fields, anything that listens for a press, a drag or
   a track), less the `window_controls` node and an overlay drawn over them, is the compositor's:
   it moves the window at once, with no round trip to the app, and a double press zooms. The

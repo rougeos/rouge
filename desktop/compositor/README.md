@@ -589,8 +589,10 @@ shares no build with the renderer.
   in `src/shape.rs`). Offered to every client, it describes only the client's own window: its
   corner radius (0 to 32 points; the compositor cuts the corners and gives it the painter's
   shadow), its drag region (a press there is the compositor's move, a double press zooms; the
-  client sees no press), and the place of the compositor's own close, minimize and zoom buttons,
-  drawn above the content and hit before it. All three apply at the toplevel's commit, relative to
+  client sees no press), the place of the compositor's own close, minimize and zoom buttons,
+  drawn above the content and hit before it, and whether it is drawn light or dark (version 2,
+  T812): the painter is asked for the window's shadow, line, buttons and bar in that appearance,
+  and the shadow made in code follows it. All apply at the toplevel's commit, relative to
   the window geometry's origin, and are taken against the geometry as it is when used (the drag
   region intersected with it, the controls' block, 54 by 14 points, clamped inside it, and none
   for a window smaller than the block). Coordinates beyond ±65536 are brought into that range where
@@ -598,9 +600,11 @@ shares no build with the renderer.
   alone, with no other held and no grab in progress, and a popup above it wins. The radius drawn
   is bounded by half the window's smaller side; an explicit 0 is square. A shaped window also gets
   the resize band around its outline, at its own radius (below, "Where a window resizes").
-  Maximized: no radius or shadow, the buttons and the drag region still work; fullscreen: none of them. A window with a server frame ignores its shape. The
+  Maximized: no radius or shadow, the buttons and the drag region still work; fullscreen: none of them. A window with a server frame ignores its shape,
+  but for the appearance, which its bar and shadow follow. The
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
-  than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
+  than 64 rectangles, an appearance that is neither, a second shape object, a request after the
+  toplevel is gone) are protocol
   errors, logged in one line.
 - **The material: a blur behind a surface** (task T530, D226's look; `rouge_material_v1` in
   [protocols/rouge-material-v1.xml](protocols/rouge-material-v1.xml), the requests in

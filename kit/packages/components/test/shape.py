@@ -13,7 +13,8 @@ inspect tree:
   button and its search field), to within a point along their edges;
 - the window's edge (T622): a dark line one point wide just outside it, from the compositor (here
   with no painter, so in the shadow it makes itself), and a light one just inside it, from the
-  framework; no line on the zoomed window, which fills the output; and a press on the toolbar's
+  framework; when the window is drawn dark, it says so and the outside line is dark's (T812); no
+  line on the zoomed window, which fills the output; and a press on the toolbar's
   button reaches it, the inside line lying over the whole window;
 - it is declared again when the bar changes: the toolbar's size switched, and the window zoomed by
   a double press in the region (as wide as the output);
@@ -244,6 +245,17 @@ def run(scale, work):
             # left of the ground.
             return "outside" in seen and sum(seen["outside"]) < 0.85 * sum(seen["beyond"]) and sum(seen["inside"]) > sum(seen["body"]) + 30
         check(f"{tag}.edge", bool(wait_for(both_lines, 5)), dict(seen))
+        # Drawn dark, it says so, and its outside line is dark's, nearly solid; then light's again.
+        looks = {}
+
+        def told(dark):
+            shape = (the_window(ctl) or {}).get("shape") or {}
+            looks[dark] = dict(edge(ctl, scale, w, bar, f"edge-{'dark' if dark else 'light'}-{scale}.png"), told=shape.get("dark"))
+            solid = sum(looks[dark].get("outside", (255,) * 3)) < 0.4 * sum(looks[dark].get("beyond", (0,)))
+            return shape.get("dark") is dark and solid is dark
+        for dark in (True, False):
+            a.inspect.call("appearance", dark=dark)
+            check(f"{tag}.edge.{'dark' if dark else 'light-again'}", bool(wait_for(lambda: told(dark), 5)), looks.get(dark))
         new = (find(tree, "win-new") or {}).get("bounds")
         if new:
             ask(ctl, {"cmd": "test_click", "x": w["x"] + new[0] + new[2] / 2, "y": w["y"] + new[1] + new[3] / 2})

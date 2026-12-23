@@ -17,7 +17,9 @@
 //!   there is the compositor's: it moves the window with no round trip, also when we do not answer.
 //!
 //! The line just inside the window's edge is ours to draw ([`rim`]): the compositor draws the one
-//! just outside, with the window's shadow, and does not know the window's appearance.
+//! just outside, with the window's shadow. We tell it whether the window is drawn light or dark
+//! ([`drawn_in`]), and its shadow, that line and its buttons follow (T812). A compositor whose
+//! protocol is older than the request is not told, and draws light's.
 //!
 //! The requests take effect with the window's next commit, so after sending them we ask the
 //! renderer for one more frame. A maximized or fullscreen window keeps its declaration: the
@@ -67,6 +69,8 @@ thread_local! {
     static PARTS: RefCell<HashMap<NodeId, (Part, Live<[f32; 4]>)>> = RefCell::new(HashMap::new());
     /// The tree's `window_radius` and the node that gives it, as last built.
     static RADIUS: Cell<Option<(NodeId, f32)>> = const { Cell::new(None) };
+    /// The appearance the window's view was last built in ([`drawn_in`]).
+    static DARK: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Whether the window was opened for our compositor's shape.
@@ -187,6 +191,12 @@ pub(crate) fn rim(cx: &rune::Cx<Host>, dark: bool) -> Option<El> {
     Some(line.border(kit_core::theme::WINDOW_RIM_WIDTH, crate::paint::cv(&kit_core::theme::window_rim(), dark)).motion(rune::Spring::NONE).inert())
 }
 
+/// The appearance the window's view is being built in: the compositor is told after the frame that
+/// draws it, as with the rest of the shape.
+pub(crate) fn drawn_in(dark: bool) {
+    DARK.with(|d| d.set(dark));
+}
+
 /// After the window's tree is built: forget the nodes that left it.
 pub(crate) fn after_build(h: &Host) {
     if !active() {
@@ -208,6 +218,8 @@ pub(crate) struct Declared {
     pub controls: Option<(i32, i32)>,
     /// The drag region, rectangles added then subtracted; none when nothing moves the window.
     pub region: Option<Vec<(bool, i32, i32, i32, i32)>>,
+    /// Whether the window is drawn dark.
+    pub dark: bool,
 }
 
 /// The shape of the tree as last drawn. `last` is what was told before: a controls node hidden
@@ -266,7 +278,7 @@ fn current(last: Option<&Declared>) -> Declared {
             Some(rects)
         }
     };
-    Declared { radius, controls, region }
+    Declared { radius, controls, region, dark: DARK.with(Cell::get) }
 }
 
 thread_local! {
@@ -297,6 +309,7 @@ pub(crate) fn report() -> serde_json::Value {
     if let Some(d) = wl::told() {
         return serde_json::json!({
             "radius": d.radius,
+            "dark": d.dark,
             "controls": d.controls.map(|(x, y)| [x, y]),
             "region": d.region.map(|r| r.iter().map(|(add, x, y, w, h)| serde_json::json!([if *add { "add" } else { "sub" }, x, y, w, h])).collect::<Vec<_>>()),
         });
@@ -367,7 +380,7 @@ mod wl {
         wayland_scanner::generate_client_code!("../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
     }
     use proto::rouge_window_shape_manager_v1::RougeWindowShapeManagerV1;
-    use proto::rouge_window_shape_v1::RougeWindowShapeV1;
+    use proto::rouge_window_shape_v1::{Appearance, RougeWindowShapeV1};
 
     /// The XML as an input of this file, so a change to it rebuilds the crate.
     const _PROTOCOL: &[u8] = include_bytes!("../../../../desktop/compositor/protocols/rouge-window-shape-v1.xml");
@@ -492,7 +505,7 @@ mod wl {
             let (globals, queue) = registry_queue_init::<Objects>(&conn).ok()?;
             let qh = queue.handle();
             let compositor: WlCompositor = globals.bind(&qh, 1..=4, ()).ok()?;
-            let manager: RougeWindowShapeManagerV1 = globals.bind(&qh, 1..=1, ()).ok()?;
+            let manager: RougeWindowShapeManagerV1 = globals.bind(&qh, 1..=2, ()).ok()?;
             // SAFETY: the window's live `xdg_toplevel` (rune::wayland_toplevel), used on the
             // thread that draws the window, while it is open.
             let id = unsafe { ObjectId::from_ptr(XdgToplevel::interface(), toplevel_ptr.as_ptr().cast()) }.ok()?;
@@ -510,6 +523,9 @@ mod wl {
             if last.map(|l| l.radius) != Some(d.radius) {
                 self.shape.set_corner_radius(d.radius);
             }
+            if last.is_none_or(|l| l.dark != d.dark) {
+                self.set_appearance(d.dark);
+            }
             if last.map(|l| l.controls) != Some(d.controls) {
                 match d.controls {
                     Some((x, y)) => self.shape.set_controls(x, y),
@@ -518,6 +534,7 @@ mod wl {
                         self.shape.destroy();
                         self.shape = self.manager.get_window_shape(&self.toplevel, &self.qh, ());
                         self.shape.set_corner_radius(d.radius);
+                        self.set_appearance(d.dark);
                         self.set_region(&d.region);
                         self.told = Some(d);
                         let _ = self.conn.flush();
@@ -532,6 +549,13 @@ mod wl {
             self.told = Some(d);
             let _ = self.conn.flush();
             true
+        }
+
+        fn set_appearance(&self, dark: bool) {
+            // A compositor from before the request offers version 1.
+            if self.shape.version() >= 2 {
+                self.shape.set_appearance(if dark { Appearance::Dark } else { Appearance::Light });
+            }
         }
 
         fn set_region(&self, region: &Option<Vec<(bool, i32, i32, i32, i32)>>) {

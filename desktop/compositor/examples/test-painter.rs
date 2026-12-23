@@ -9,7 +9,8 @@
 //!
 //! --styled: each kind and state its own color (a bar's `--color` when
 //! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
-//! inactive; a title 222222, 555555 inactive), for the frames' checks.
+//! inactive; a title 222222, 555555 inactive), for the frames' checks. Asked
+//! in dark, each with its red and blue exchanged, and a shadow 000080.
 //! --line: a bar's last rows are a 1 pt line, 00ff40: the nearest whole
 //! number of device pixels at the scale asked, at least one (D205), so a
 //! check can count them.
@@ -87,6 +88,7 @@ struct Paint {
     width: i32,
     height: i32,
     text: String,
+    dark: bool,
 }
 
 #[derive(Default)]
@@ -100,12 +102,13 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 
 impl Dispatch<RougePainterManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougePainterManagerV1, ev: mgr::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        let mgr::Event::Paint { serial, kind, state, scale, width, height, text, .. } = ev;
+        let mgr::Event::Paint { serial, kind, state, scale, width, height, text, appearance, .. } = ev;
         let kind = match kind {
             wayland_client::WEnum::Value(k) => k as u32,
             wayland_client::WEnum::Unknown(k) => k,
         };
-        st.asked.push(Paint { serial, scale, kind, state, width: width as i32, height: height as i32, text });
+        let dark = appearance == wayland_client::WEnum::Value(mgr::Appearance::Dark);
+        st.asked.push(Paint { serial, scale, kind, state, width: width as i32, height: height as i32, text, dark });
     }
 }
 
@@ -355,9 +358,10 @@ fn main() {
                     let e = px(if inactive { 12 } else { shadow_reach });
                     let radius = px(p.state >> 1);
                     let c = if inactive { 0x60 } else { 0 };
+                    let blue = if styled && p.dark { 0x80 } else { c };
                     let n = w;
                     let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
-                        if x < e || y < e || x >= n - e || y >= n - e { [c, c, c, 255] } else { [0, 0, 0, 0] }
+                        if x < e || y < e || x >= n - e || y >= n - e { [blue, c, c, 255] } else { [0, 0, 0, 0] }
                     });
                     (buf, file, e + radius, e)
                 }
@@ -411,6 +415,7 @@ fn main() {
                 }
                 _ => {
                     let [cr, cg, cb] = if styled { styled_color(p.kind, p.state, [r, g, b]) } else { [r, g, b] };
+                    let (cr, cb) = if styled && p.dark { (cb, cr) } else { (cr, cb) };
                     let is_bar = p.kind <= mgr::Kind::BarEnd as u32;
                     let thick = ((p.scale as f64 / 120.0).round() as i32).max(1);
                     let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |_, y| {
