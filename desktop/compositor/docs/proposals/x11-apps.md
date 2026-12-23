@@ -36,7 +36,7 @@ X11 needs a window manager. Either Smithay's, inside our compositor, or a progra
 | Menus and windows an app places itself | Exact: we know X11's coordinates | Translated to Wayland popups. Fractional scales have open faults (read) |
 | Upkeep | Ours, with the library | A project of few people, in the middle of a rewrite (read) |
 
-**The satellite is proposed.** It is what D118 describes, and it makes "one per app" simple: one more process, one more
+**The satellite is chosen** (the kit coordinator, 2026-12-23; the OS coordinator agrees). It is what D118 describes, and it makes "one per app" simple: one more process, one more
 Wayland client.
 
 The rest of this page (the socket, the unit, the lifetime, the permission) is the same either way. If the satellite
@@ -225,11 +225,6 @@ X11 apps have. The connecting process's unit name says it, and an app cannot for
    something out of an X11 app into another app would come later. Recommended: yes.
 2. **X11 programs with no sandbox** (started from a terminal, or in a dev container): in the first release, none. A server for each
    dev container would come next, the same way. Recommended: yes, as the image has no such program.
-
 3. **The license of our changes to the satellite.** It is MPL-2.0, and changes to its files stay under that license, in a repository
    that is MIT (D122). The OS coordinator has asked the owner, together with the same question for our Flatpak patches. Until the
    answer, the satellite is tried only as it is released, and no patch to it is pushed.
-
-**For the kit coordinator**
-
-4. The satellite, or Smithay's window manager in the compositor (section 2).
