@@ -8,6 +8,9 @@ import {
 import { byteNames, isNameKey, isTextName, nameBytes } from "./byteNames.ts";
 import { isPreviewName } from "./fileKinds.ts";
 
+import { copyProducer } from "./copyProducer.ts";
+import { TransferQueue } from "./transferQueue.ts";
+
 export interface FolderEntry {
   readonly label?: string;
   readonly name: string;
@@ -66,6 +69,17 @@ export class FolderCache {
   private readonly folders = new Map<string, Folder>();
   private reads = 0;
   private closed = false;
+
+  // Do not create a listing or revive a watcher just for a copy.
+  readonly transfers = new TransferQueue(process.platform === "linux"
+    ? copyProducer(path => {
+      if (this.closed) throw staleEntry();
+      return this.openDirectory(path);
+    }, path => {
+      const folder = this.folders.get(path);
+      if (folder) void this.invalidate(folder);
+    })
+    : async () => ({ kind: "unsupported" }));
 
   constructor(
     home: string, renameEntry = renameWithoutReplacing, openFile = openRegularFile, moveEntry = moveWithoutReplacing,
