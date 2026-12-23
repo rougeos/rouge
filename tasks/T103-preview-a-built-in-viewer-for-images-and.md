@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T07:18Z
+updated: 2026-12-23T07:21Z
 ---
 
 ## Goal
@@ -62,3 +62,4 @@ Lean: 1
 - 2026-12-23T07:18Z The owner, 2026-12-23 UTC
   - “Viewing first, choose editing features later”
   - The first release covers images and PDFs, including zoom, fit and page navigation. The sample and the shared decoder can proceed. Opening real files by default on both architectures is still outstanding.
+- 2026-12-23T07:21Z OS T675 proposes one confined helper for pictures and PDF pages. Requested original dimensions, page size and count with the first image to support a correctly sized window and navigation without a second decode.

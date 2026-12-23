@@ -5,8 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:05Z
-blocked: The matching offscreen canvas build is queued behind two other builds since 06:55 UTC. T660 covers connecting real accounts.
+updated: 2026-12-23T07:19Z
 parent: T493
 ---
 
@@ -38,3 +37,6 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T07:03Z Kit confirmed that Documents and Downloads will identify existing directories by exact Home-relative paths. The account settings distinguish a pending read from no destination. Changes are observed. T660 will send types before integration.
 - 2026-12-23T07:05Z Agreed on the T660 value for Files. Kit will provide exact paths as strings or bytes and resolve links to the real folder inside Home. Files will reuse its current byte-name keys and leave all ordinary names intact.
   - The draw has waited ten minutes for the shared Mac build. The first job is compiling the host module.
+- 2026-12-23T07:12Z Prepared the Files controller against the T660 source at ef5006174. It asks Kit for both folders together and preserves byte names using the same per-name keys as the folder cache. Unknown settings hold only the optional preload hints.
+  - The sample uses injected folder values exclusively. Files passed its focused type check. No real account was opened. Kit’s source and the two T295 build scripts remain temporary in this worktree.
+- 2026-12-23T07:19Z unblocked: T658 acquired the Mac lock at 07:17 UTC after about 21 minutes. The workspace install completed offline. The matching native module is compiling now.
