@@ -81,7 +81,7 @@ export const EmojiTrial: FC<EmojiTrialProps> = props => {
         <SegmentedControl label={t`Emoji font`} options={loaded.map((f) => ({ value: f.label, label: f.label }))} value={chosen} testID="emoji-font" onChange={choose} />
         <Text $tone="secondary"><Tr>In use: {inUse}</Tr></Text>
       </Header>
-      <Note><Tr>Every emoji here is drawn by our renderer from the font chosen above, a file given when the canvas started; Latin text is the interface font. Each line starts and ends with Latin letters (Aa, xy) to show the baseline and spacing beside them.</Tr></Note>
+      <Note><Tr>Every emoji here is drawn by our renderer from the font chosen above, a file given when the canvas started; Latin text is the interface font. Each line starts and ends with Latin letters, to show the baseline and spacing beside them.</Tr></Note>
       {refused.map((f) => {
         const reason = f.reason ?? "";
         return <Note key={f.label}><Tr>{f.label}: not loaded ({reason}).</Tr></Note>;
