@@ -23,9 +23,10 @@ command; nobody is asked to type the updater's (bootc's) own commands.
 After going back (D185, the owner's rules): the version left is set aside. It
 is never installed again by itself; it is still offered, with what happened
 and when, and nobody is prompted to take it (`--again` takes it). When the
-name the machine follows gives a later version, it is staged as usual; once
-it runs (after the restart) the record is closed, and the version kept to go
-back to is the one that worked (bootc's staging keeps the version that runs beside the new
+name the machine follows gives a later version (by number, D194), it is
+staged as usual; once a version later than the one set aside runs (after
+the restart) the record is closed, and the version kept to go back to is the
+one that worked (bootc's staging keeps the version that runs beside the new
 one: bootc_composefs/boot.rs, the staged entries). What is kept, and why, is
 in RECORD (see "The record" below).
 
@@ -43,9 +44,11 @@ at the first that says so. Today:
              store, f_bavail times f_bsize, must be at least the sum of the
              sizes of all the layers of the target's manifest), plus MARGIN.
   2. new     when that version is the one set aside, or the machine already
-             runs it, has it staged or keeps it to go back to, there is
-             nothing to do: it says so (one line with --auto) and stops here,
-             before any room is asked (exit 0).
+             runs it, has it staged or keeps it to go back to, or it is older
+             than the version that runs (by number, D194; T265 stage B: no
+             form moves this computer to an older version), there is nothing
+             to do: it says so (one line with --auto) and stops here, before
+             any room is asked (exit 0). decide() has the whole order.
   3. room    ask the account service to make that much free (its `room`
              request), aiming at WANT_FACTOR times the layers (what an update
              writes, more than bootc checks): it takes the space back from
@@ -81,6 +84,13 @@ reads the fields it knows and writes the record back with its own schema).
                later run, how it happened unknown), reason (null: not known
                yet; for a later stage, a version that did not start),
                login_uid (who ran `back`, when known)
+  also_set_aside  (absent when empty; T265 stage B) versions set aside
+               before the current one and still in force, the fields of
+               set_aside: when a person goes back from a version that is not
+               later by number than the one already set aside (the name was
+               moved back by its publisher to a version between), the earlier
+               one is kept here, not closed; each is closed as the history
+               says, "later" when a version later than it by number runs.
   last_update  null, or the last change of version this command made: digest,
                over (the digest that ran then), image, at, by ("update",
                "again"), and before (the change it replaced, the same fields,
@@ -90,7 +100,8 @@ reads the fields it knows and writes the record back with its own schema).
                command. A change of name only (to the version that runs or is
                staged, under another name) is not recorded.
   history      the versions set aside before, closed: the fields above, and
-               closed (UTC) and closed_by ("later": a later version runs;
+               closed (UTC) and closed_by ("later": a version later than it
+               runs, by number when either has one;
                "again": installed again; "runs": it ran again with no going
                back queued; "back": only in records written before `back`
                refused to lead onto it); the newest HISTORY_MAX, the oldest
@@ -107,7 +118,11 @@ kept to go back to, or it runs with a going back queued (a later version
 staged does not close it, only one that runs), and no update takes the
 version kept, or stages anything while a change is queued, record or not.
 The invariant holds for this command's own changes; the updater's own
-commands, typed on a dev image, can break it.
+commands, typed on a dev image, can break it, and so does one case of
+ordered versions (T265 stage B): a version between the one gone back to and
+the one set aside, taken because the name was moved back to it, drops the
+version set aside from the disk while it stays set aside; from then on only
+the record keeps it from being taken.
 
 Exit status: 0 done (or nothing to do), 1 failed or refused, 2 usage, 3 not
 enough space (the account service's refusal). Must run as root. One at a time
@@ -359,6 +374,13 @@ def check_record(v):
     if not isinstance(h, list) or len(h) > HISTORY_MAX:
         raise ValueError(f"the history is not a list of at most {HISTORY_MAX}")
     out["history"] = [_aside(x, "history", closed=True) for x in h]
+    # T265 stage B: versions set aside before and still in force. Written only
+    # when there are some, so that a record without them is as stage A's.
+    also = v.get("also_set_aside", [])
+    if not isinstance(also, list) or len(also) > HISTORY_MAX:
+        raise ValueError(f"also_set_aside is not a list of at most {HISTORY_MAX}")
+    if also:
+        out["also_set_aside"] = [_aside(x, "also_set_aside") for x in also]
     return out
 
 
@@ -481,6 +503,21 @@ class Records:
             os.close(dfd)
 
 
+def put_aside_before(rec, left, when):
+    """Before the version `left` is set aside: the one set aside until now,
+    if any, kept in force in also_set_aside when `left` is not later than it
+    by number (T265 stage B), else closed as later (stage A)."""
+    x = rec["set_aside"]
+    if x is None:
+        return
+    o = order((left or {}).get("version"), x.get("version"))
+    if o is not None and o <= 0:
+        rec["also_set_aside"] = (rec.get("also_set_aside", []) + [x])[-HISTORY_MAX:]
+        rec["set_aside"] = None
+    else:
+        close_aside(rec, "later", when)
+
+
 def close_aside(rec, how, when):
     """The version set aside, moved to the history."""
     x = rec["set_aside"]
@@ -507,9 +544,15 @@ def notice(rec, dep, queued, when):
     - The version set aside runs, with no going back queued: it was
       installed again some other way (or chosen in the boot menu): closed.
     - It is staged: closed (installed again).
-    - The version last staged runs, and is not the one set aside: a later
-      version runs; closed. Staged is not enough: until the restart the
-      version set aside is still the one kept (`back` would start it)."""
+    - The version last staged runs, is not the one set aside, and is later
+      than it (by number, D194; when neither has one, any other version):
+      a later version runs; closed. Staged is not enough: until the restart
+      the version set aside is still the one kept (`back` would start it).
+      A version between the one gone back to and the one set aside (a name
+      moved back by its publisher) does not close it.
+    - A version set aside before and still in force (also_set_aside) is
+      closed the same ways, when it runs, is staged, or a version later
+      than it by number runs."""
     rec = json.loads(json.dumps(rec))
     said = []
     r, s, k = ((dep.get(n) or {}).get("digest") for n in ("running", "staged", "kept"))
@@ -525,7 +568,7 @@ def notice(rec, dep, queued, when):
             back_to, left = p, dep["running"]
         if back_to is not None:
             if rec["set_aside"] is None or rec["set_aside"]["digest"] != d:
-                close_aside(rec, "later", when)
+                put_aside_before(rec, left, when)
                 rec["set_aside"] = {"digest": d, "image": lu["image"] or (left or {}).get("image"),
                                     "version": (left or {}).get("version"), "since": when, "went_back_to": back_to,
                                     "how": "noticed", "reason": None, "login_uid": None}
@@ -545,9 +588,28 @@ def notice(rec, dep, queued, when):
         elif s == x["digest"]:
             close_aside(rec, "again", when)
             said.append(f"{label(x)}, set aside, is staged; it is no longer set aside")
-        elif lu is not None and lu["digest"] != lu["over"] and lu["digest"] == r and r != x["digest"] and not queued:
+        elif (lu is not None and lu["digest"] != lu["over"] and lu["digest"] == r and r != x["digest"] and not queued
+              and later_than(dep["running"], x)):
             close_aside(rec, "later", when)
             said.append(f"a later version, {label(dep['running'])}, runs; {label(x)} is no longer set aside")
+    # The versions set aside before and still in force (T265 stage B: each
+    # is later by number than every version that ran since it was left).
+    if rec.get("also_set_aside") and r is not None:
+        keep = []
+        for x in rec["also_set_aside"]:
+            o = order(dep["running"].get("version"), x.get("version"))
+            how = ("runs" if r == x["digest"] and not queued else "again" if s == x["digest"]
+                   else "later" if o is not None and o > 0 and not queued else None)
+            if how is None:
+                keep.append(x)
+                continue
+            rec["history"] = (rec["history"] + [dict(x, closed=when, closed_by=how)])[-HISTORY_MAX:]
+            said.append(f"{label(x)}, set aside before, is no longer set aside"
+                        + (f": a later version, {label(dep['running'])}, runs" if how == "later" else ""))
+        if keep:
+            rec["also_set_aside"] = keep
+        else:
+            del rec["also_set_aside"]
     return rec, said
 
 
@@ -562,20 +624,48 @@ def label(v, digest=None):
     return f"{rouge_version.shown(v.get('version'))} ({d[:19] + '…' if d else 'digest unknown'})"
 
 
+def order(a, b):
+    """-1, 0 or 1 as the version text `a` is older than, the same as, or
+    later than `b` (D194, rouge_version.compare: a text that is not a
+    version is older than every version); None when neither is a version:
+    two images from before versions are not ordered, and "later" is then
+    stage A's "not one of these"."""
+    if rouge_version.parse(a) is None and rouge_version.parse(b) is None:
+        return None
+    return rouge_version.compare(a, b)
+
+
+def later_than(v, x):
+    """Whether the version `v` (from bootc) is later than `x` (a version set
+    aside) where a rule needs it: by number, or, when neither has one, as
+    stage A had it (not the same digest)."""
+    o = order((v or {}).get("version"), x.get("version"))
+    return o is None or o > 0
+
+
 def day(t):
     """2026-12-21T03:46:00Z -> 2026-12-21 at 03:46 UTC."""
     return f"{t[:10]} at {t[11:16]} UTC" if isinstance(t, str) and TIME.fullmatch(t) else "an unknown date"
 
 
-def aside_message(x, form):
+def aside_message(x, form, build=None, again=True):
     """What a person reads about the version set aside (D185 rule 2: what
-    happened, plainly, with no prompt), or the one line --auto writes."""
+    happened, plainly, with no prompt), or the one line --auto writes.
+    `build`: what the name gives is another build of it (its number, another
+    digest). `again`: --again installs it (only the newest set aside)."""
     how = "" if x["how"] == "back" else " (how it went back is not known)"
+    if build is not None:
+        if form == "auto":
+            return (f"rouge-update: not taken: {label(build)} is another build of {label(x)}, set aside (this computer "
+                    f"went back from it on {day(x['since'])}{how})")
+        return (f"This version, {label(build)}, is another build of {label(x)}, which this computer went back from on "
+                f"{day(x['since'])}{how}.\nIt is not installed again by itself."
+                + (" To install the version set aside anyway: rouge-update --again" if again else ""))
     if form == "auto":
         return (f"rouge-update: not taken: {label(x)} is set aside (this computer went back from it on "
                 f"{day(x['since'])}{how})")
     return (f"This computer went back from this version, {label(x)}, on {day(x['since'])}{how}.\n"
-            f"It is not installed again by itself. To install it anyway: rouge-update --again")
+            f"It is not installed again by itself." + (" To install it anyway: rouge-update --again" if again else ""))
 
 
 def change(rec, digest, over, image, when, by):
@@ -614,13 +704,15 @@ def record_staged(rec, form, when):
 
 
 def record_back(rec, dep, when, uid):
-    """After `back`: the version left is set aside. One set aside at a time:
-    an earlier one goes to the history (gone back to, when it is the one kept)."""
+    """After `back`: the version left is set aside. An earlier one still set
+    aside is never the version kept (decide_back refuses), so a version ran
+    since: when that one, left now, is not later than it by number (a name
+    moved back by its publisher to a version between), it stays in force,
+    in also_set_aside; otherwise (later, or neither has a number) it goes to
+    the history, as stage A had it."""
     rec = json.loads(json.dumps(rec))
     r, k = dep["running"], dep["kept"]
-    if rec["set_aside"] is not None:
-        # Never the version kept (decide_back refuses): a later one ran since.
-        close_aside(rec, "later", when)
+    put_aside_before(rec, r, when)
     rec["set_aside"] = {"digest": r["digest"], "image": r["image"], "version": r["version"], "since": when,
                         "went_back_to": k["digest"], "how": "back", "reason": None, "login_uid": uid}
     rec["last_update"] = None
@@ -857,9 +949,11 @@ def step_target(c):
     c["need"] = c["layers"] + MARGIN
     c["want"] = wants(c["layers"])
     # Its version and files, from its config's labels (task T325): what a
-    # person reads, and whether it has the files of a version on the disk.
-    # Not needed to update: when they cannot be read, the update goes on.
-    c["new"] = {"digest": c["digest"], "version": None, "files": None}
+    # person reads, whether it has the files of a version on the disk, and
+    # whether it is older than the version that runs (T265 stage B). When
+    # they cannot be read ("read" false), the update goes on only where its
+    # number is not needed: when the version that runs has none (decide).
+    c["new"] = {"digest": c["digest"], "version": None, "files": None, "read": True}
     try:
         cdesc = manifest.get("config") if isinstance(manifest.get("config"), dict) else {}
         cd = cdesc.get("digest")
@@ -868,19 +962,22 @@ def step_target(c):
         ref = skopeo_ref(transport, by_digest(name, c["digest"]) if transport == "registry" else name)
         c["new"]["version"], c["new"]["files"] = image_labels(c.get("read_config", inspect_config)(ref), cd)
     except (Stop, OSError, *SHAPE_ERRORS) as e:
-        print(f"rouge-update: the update's labels cannot be read ({str(e)[:200]}); going on", flush=True)
+        c["new"].update(version=None, files=None, read=False)
+        print(f"rouge-update: the update's labels cannot be read ({str(e)[:200]})", flush=True)
 
 
 # -- step 2: is there anything new --------------------------------------------
 
-def decide(form, names, dep, aside, same_name, new=None):
+def decide(form, names, dep, aside, same_name, new=None, also=()):
     """What an update does with the version `names` (its index's and its
     manifest's digests) gives, by form ("hand": a person, Settings or --to;
     "auto": the timer): None to go on and stage it, or (exit status,
-    message). The order is the table in the self-test (D185):
+    message). The order is the table in the self-test (D185, D194):
 
-      set aside           hand: what happened, and how to install it anyway;
-                          auto: one line. Nothing is staged (rule 1).
+      set aside           (the version set aside, or one set aside before
+                          and still in force, `also`; by digest) hand: what
+                          happened, and how to install it anyway; auto: one
+                          line. Nothing is staged (rule 1).
       runs, or staged     nothing to update (F1, U4).
       kept to go back to  it is on the disk already, as the previous version;
                           `back` starts it. Nothing is staged automatically:
@@ -892,15 +989,23 @@ def decide(form, names, dep, aside, same_name, new=None):
                           refuses to stage it ("Target image has the same
                           fs-verity digest as the existing ... deployment",
                           bootc 1.17.6).
+      by its number       (`new`: its version; by_order) another build of a
+                          version set aside: as set aside. Older than the
+                          version that runs: not taken, by either form. The
+                          same number under another digest: not taken, unless
+                          both files digests are known and differ.
       anything else       a later version: staged (rule 4).
 
-    "Later" means only "not one of these": the updater does not yet order
-    versions by their number (rouge_version.compare, for the going-back
-    rules), so a name that gives an older version not on the disk is staged
-    like a newer one."""
+    Versions are ordered by rouge_version.compare (D194): a text that is
+    not a version (every image published before versions) is older than
+    every version; when neither the version that runs nor the one the name
+    gives is a version, they are not ordered and "later" is stage A's "not
+    one of these"."""
     r, s, k = ((dep.get(n) or {}).get("digest") for n in ("running", "staged", "kept"))
-    if aside is not None and aside["digest"] in names:
-        return 0, aside_message(aside, form)
+    asides = [x for x in (aside, *also) if x is not None]
+    for x in asides:
+        if x["digest"] in names:
+            return 0, aside_message(x, form, again=x is aside)
     said = nothing_new(names, r, s, same_name, dep)
     if said:
         return 0, said
@@ -913,8 +1018,9 @@ def decide(form, names, dep, aside, same_name, new=None):
     same = [n for n in ("running", "staged", "kept") if files and (dep.get(n) or {}).get("files") == files]
     if same:
         x, it = dep[same[0]], label(new)
-        if aside is not None and aside["digest"] == x["digest"]:
-            return 0, aside_message(aside, form)
+        for a in asides:
+            if a["digest"] == x["digest"]:
+                return 0, aside_message(a, form, again=a is aside)
         if same[0] == "kept":
             if form == "auto":
                 return 0, f"rouge-update: not taken: {it} has the files of the version kept to go back to, {label(x)}"
@@ -925,7 +1031,47 @@ def decide(form, names, dep, aside, same_name, new=None):
             return 0, f"rouge-update: nothing to update: {it} has the same files as the version this computer {does}, {label(x)}"
         return 0, (f"This computer already {does} the files of this version ({it}): they are those of {label(x)}; "
                    f"there is nothing to update.")
+    if new is not None and not names & {r, s}:
+        return by_order(form, new, dep, asides, aside)
     return None
+
+
+def by_order(form, new, dep, asides, aside=None):
+    """decide(), by the versions' numbers (T265 stage B): None to go on, or
+    (exit status, message). `new` is what the name gives ("read": whether
+    its labels could be read at all); compared with the version that runs
+    only (a version staged is replaced by any version later than that)."""
+    running = dep.get("running")
+    if running is None:
+        return None
+    vr, vn = running.get("version"), new.get("version")
+    if not new.get("read", True):
+        if rouge_version.parse(vr) is None:
+            return None
+        if form == "auto":
+            return 1, (f"rouge-update: not taken: the update's version cannot be read, so whether it is older than "
+                       f"{label(running)} is not known")
+        return 1, (f"The update's version cannot be read, so whether it is older than the version this computer runs, "
+                   f"{label(running)}, is not known; nothing was installed.")
+    if rouge_version.parse(vn) is not None:
+        for x in asides:
+            if x.get("version") == vn:
+                return 0, aside_message(x, form, build=new, again=x is aside)
+    o = order(vn, vr)
+    if o is None or o > 0:
+        return None
+    if o == 0:
+        nf, rf = new.get("files"), running.get("files")
+        if nf and rf and nf != rf:
+            return None
+        if form == "auto":
+            return 0, f"rouge-update: not taken: {label(new)} is another build of the version this computer runs, {label(running)}"
+        return 0, (f"What the name gives, {label(new)}, is another build of the version this computer runs, {label(running)}; "
+                   f"nothing was installed.")
+    if form == "auto":
+        return 0, f"rouge-update: not taken: {label(new)} is older than the version this computer runs, {label(running)}"
+    return 0, (f"What the name gives, {label(new)}, is older than the version this computer runs, {label(running)}.\n"
+               f"Nothing was installed: an update never moves this computer to an older version.")
 
 
 def nothing_new(names, booted, staged, same_name, dep=None):
@@ -949,7 +1095,8 @@ def nothing_new(names, booted, staged, same_name, dep=None):
 def step_new(c):
     if c["dep"]["running"] is None:
         print("rouge-update: the version this computer runs cannot be read; going on", flush=True)
-    said = decide(c["form"], c["names"], c["dep"], c["record"]["set_aside"], c["same_name"], c.get("new"))
+    said = decide(c["form"], c["names"], c["dep"], c["record"]["set_aside"], c["same_name"], c.get("new"),
+                  c["record"].get("also_set_aside", ()))
     if said:
         raise Stop(*said)
 
@@ -1220,9 +1367,10 @@ def run(form, to=None, records=None):
     print(f"Staged {label(c.get('new'), c['digest'])}; it runs after the next restart.", flush=True)
 
 
-def decide_back(dep, queued, aside=None):
+def decide_back(dep, queued, aside=None, also=()):
     """(exit status, message) when `back` has nothing to do or is refused,
-    else None. It never leads onto the version set aside: that one is the
+    else None. It never leads onto a version set aside (`aside`, or one set
+    aside before and still in force, `also`): the version set aside is the
     version kept until a later one runs (a later one staged does not change
     it), and only --again, on purpose, installs it."""
     if dep["running"] is None:
@@ -1231,10 +1379,11 @@ def decide_back(dep, queued, aside=None):
         return 1, "There is no previous version on this computer to go back to."
     if queued:
         return 0, queued_message(dep)
-    if aside is not None and dep["kept"]["digest"] == aside["digest"]:
-        return 1, (f"The previous version on this computer, {label(aside)}, is the one this computer went back from, "
-                   f"on {day(aside['since'])}; going back would start it again.\n"
-                   f"To install it anyway: rouge-update --again")
+    for x in (aside, *also):
+        if x is not None and dep["kept"]["digest"] == x["digest"]:
+            return 1, (f"The previous version on this computer, {label(x)}, is one this computer went back from, "
+                       f"on {day(x['since'])}; going back would start it again."
+                       + ("\nTo install it anyway: rouge-update --again" if x is aside else ""))
     return None
 
 
@@ -1272,7 +1421,7 @@ def run_back(records=None):
         unwritten = None
     except OSError as e:
         rec, unwritten = None, str(e)[:TEXT_MAX]
-    said = decide_back(dep, queued, rec["set_aside"] if rec else None)
+    said = decide_back(dep, queued, rec["set_aside"] if rec else None, rec.get("also_set_aside", ()) if rec else ())
     if said:
         raise Stop(*said)
     r, s, k = dep["running"], dep["staged"], dep["kept"]
@@ -1396,7 +1545,9 @@ def again_digest_ok(digest, names):
 
 
 STATUS_FIELDS = ("schema", "follows", "running", "staged", "kept", "next_start", "set_aside", "can_go_back",
-                 "can_install_again", "record", "record_error", "update_running", "history")
+                 "can_install_again", "record", "record_error", "update_running", "history",
+                 # Added by T265 stage B (fields are added, never renamed).
+                 "next_change", "after_restart", "also_set_aside")
 
 
 def status_view(dep, queued, rec, err, follows, busy, registry=True):
@@ -1409,8 +1560,27 @@ def status_view(dep, queued, rec, err, follows, busy, registry=True):
     def version(v):
         return None if v is None else {k: v[k] for k in ("digest", "image", "version", "timestamp")}
     aside = rec["set_aside"] if rec is not None else None
+    also = rec.get("also_set_aside", []) if rec is not None else []
     ondisk = {(dep.get(n) or {}).get("digest") for n in ("running", "staged", "kept")} - {None}
     again = decide_again(dep, queued, aside) if rec is not None else None
+    r, s, k = dep["running"], dep["staged"], dep["kept"]
+    # What waits for the next restart (T265 stage B), and what runs and is
+    # kept after it: bootc's rollback queued starts the version kept, and
+    # the one that runs becomes the one kept; a version staged starts, and
+    # the one that runs is kept beside it (the version kept now leaves).
+    lu = (rec or {}).get("last_update")
+    if queued:
+        nxt, after = "other", (k, r)
+        if aside is not None and r is not None and aside["digest"] == r["digest"]:
+            nxt = "back"
+        elif lu is not None and lu["by"] == "again" and k is not None and lu["digest"] == k["digest"]:
+            nxt = "again"
+    elif s is not None:
+        nxt, after = "update", (s, r)
+        if lu is not None and lu["by"] == "again" and lu["digest"] == s["digest"]:
+            nxt = "again"
+    else:
+        nxt, after = None, (r, k)
     return {
         "schema": SCHEMA,
         "follows": follows,
@@ -1420,7 +1590,7 @@ def status_view(dep, queued, rec, err, follows, busy, registry=True):
         "next_start": "kept" if queued else "staged" if dep["staged"] else "running",
         "set_aside": None if aside is None else dict({k: aside[k] for k in (
             "digest", "image", "version", "since", "went_back_to", "how", "reason")}, on_disk=aside["digest"] in ondisk),
-        "can_go_back": not busy and rec is not None and decide_back(dep, queued, aside) is None,
+        "can_go_back": not busy and rec is not None and decide_back(dep, queued, aside, also) is None,
         "can_install_again": not busy and (again == "rollback" or (again == "fetch" and registry)),
         "record": "ok" if rec is not None and err is None else "unreadable",
         "record_error": err,
@@ -1428,27 +1598,66 @@ def status_view(dep, queued, rec, err, follows, busy, registry=True):
         "history": [] if rec is None else [{k: h[k] for k in (
             "digest", "image", "version", "since", "went_back_to", "how", "reason", "closed", "closed_by")}
             for h in rec["history"]],
+        "next_change": nxt,
+        "after_restart": {"running": version(after[0]), "kept": version(after[1])},
+        "also_set_aside": [dict({f: x[f] for f in ("digest", "image", "version", "since", "went_back_to", "how", "reason")},
+                                on_disk=x["digest"] in ondisk) for x in also],
     }
 
 
 def status_text(v):
+    """`status` for a person: each line true in the state it shows (T265
+    stage B: after --again, the version one goes forward to is not "kept to
+    go back to")."""
     def one(x):
         return label(x) + (f", from {x['image']}" if x and x.get("image") else "") if x else "nothing"
-    nxt = {"kept": "the version kept to go back to", "staged": "the staged version"}.get(v["next_start"], "the same version")
-    lines = [f"Runs:                 {one(v['running'])}",
-             f"Staged:               {one(v['staged'])}",
-             f"Kept to go back to:   {one(v['kept'])}",
-             f"At the next restart:  {nxt}",
+    r, s, k = v["running"], v["staged"], v["kept"]
+    after, nxt = v["after_restart"], v["next_change"]
+    aside = {x["digest"] for x in [v["set_aside"], *v["also_set_aside"]] if x}
+
+    def kept_as(x, now):
+        if x is None:
+            return "nothing"
+        if x["digest"] not in aside:
+            return label(x)
+        return f"{label(x)} (set aside{': rouge-update back does not start it' if now else ''})"
+    if nxt is None:
+        kept = one(k) if k is None or k["digest"] not in aside else kept_as(k, True)
+        at = "nothing changes"
+    elif v["next_start"] == "kept":
+        # bootc's rollback is queued: the version kept now starts.
+        kept = f"{kept_as(after['kept'], False)}, after the restart" if after["kept"] else "nothing"
+        why = {"back": "going back to it", "again": "installed again"}.get(nxt, "a change of version waits for it")
+        at = f"{label(after['running'])} starts ({why})"
+    else:
+        kept = f"{kept_as(k, True) if k else 'nothing'} until the restart; then {kept_as(after['kept'], False)}"
+        at = f"{label(after['running'])} starts ({'installed again' if nxt == 'again' else 'an update'})"
+    lines = [f"Runs:                 {one(r)}",
+             f"Staged:               {one(s)}",
+             f"Kept to go back to:   {kept}",
+             f"At the next restart:  {at}",
              f"Follows:              {v['follows'] or 'nothing'}"]
     x = v["set_aside"]
+
+    def where(x):
+        if r and x["digest"] == r["digest"]:
+            return "it runs until the restart" if v["next_start"] == "kept" else "it runs"
+        if k and x["digest"] == k["digest"] and v["next_start"] != "kept":
+            return "on this computer as the previous version"
+        if k and x["digest"] == k["digest"]:
+            return "it starts at the restart"
+        return "on this computer" if x["on_disk"] else "no longer on this computer"
     if x is not None:
         how = "with rouge-update back" if x["how"] == "back" else "how is not known"
-        lines.append(f"Set aside:            {label(x)}, since {day(x['since'])} ({how}); it is not installed again "
-                     f"by itself{' (rouge-update --again installs it)' if v['can_install_again'] else ''}")
+        lines.append(f"Set aside:            {label(x)}, since {day(x['since'])} ({how}); {where(x)}; it is not installed "
+                     f"again by itself{' (rouge-update --again installs it)' if v['can_install_again'] else ''}")
     elif v["record"] != "ok":
         lines.append("Set aside:            not known")
     else:
         lines.append("Set aside:            nothing")
+    for x in v["also_set_aside"]:
+        lines.append(f"Also set aside:       {label(x)}, since {day(x['since'])}; {where(x)}; it is not installed again "
+                     f"by itself (no version later than it has run since)")
     if v["record_error"]:
         lines.append(f"The record of the versions set aside cannot be read: {v['record_error']}")
     if v["update_running"]:
@@ -1851,6 +2060,7 @@ def self_test():
     self_test_t265(check, stops)
     self_test_review(check, stops)
     self_test_t325(check, stops)
+    self_test_order(check, stops)
     print(f"self-test: {failed} failed")
     return 1 if failed else 0
 
@@ -1931,15 +2141,18 @@ def self_test_t325(check, stops):
         return raw
     c = {"target": ("registry", "r.example/os:latest"), "arch": "arm64", "read": reads.__getitem__, "read_config": rc}
     step_target(c)
-    check("T325 target: its version and files", lambda: c["new"] == {"digest": sha256(man), "version": "1.20261222.2787", "files": FA})
+    check("T325 target: its version and files", lambda: c["new"] == {"digest": sha256(man), "version": "1.20261222.2787", "files": FA,
+                                                                  "read": True})
     check("T325 target: the config read by the manifest's digest", lambda: asked == [f"docker://r.example/os@{sha256(man)}"])
 
     def failing(ref):
         raise Stop(1, "unreachable")
     c2 = dict(c, read_config=failing)
     step_target(c2)
-    check("T325 target: labels that cannot be read: the update goes on, unversioned",
-          lambda: c2["new"] == {"digest": sha256(man), "version": None, "files": None} and c2["layers"] == 10)
+    # Stage B of T265: "read" false, so that decide does not take an unread
+    # label for an image from before versions (by_order).
+    check("T325 target: labels that cannot be read: the update goes on to decide, its version not read",
+          lambda: c2["new"] == {"digest": sha256(man), "version": None, "files": None, "read": False} and c2["layers"] == 10)
     c3 = dict(c, read_config=lambda ref: b"not json")
     step_target(c3)
     check("T325 target: a config that is not the one named: goes on, unversioned", lambda: c3["new"]["files"] is None)
@@ -2548,6 +2761,334 @@ def self_test_review(check, stops):
           and "secret" not in _err(lambda: layers_total({"layers": [{"size": "\x1b[2Jsecret"}]})))
     check("R10: an error's tail is cut at a word and shown plainly",
           lambda: tail("word" * 50 + " the end\x1b[2J\nof it", 14) == "end[2J of it")
+    return 0
+
+
+def self_test_order(check, stops):
+    """Stage B of T265: versions put in order where a rule needs one (D185,
+    D194). The state table first, then the paths against a model of bootc's
+    deployments with versions. Grafted onto stage A's code, the checks of
+    what changes failed (48 of the first 58, T265's log); the others keep
+    stage A's behaviour where versions give no order, and pass on both."""
+    A, B, C, D, E, W = ("sha256:" + ch * 64 for ch in "abcdef")
+    V5, V6, V7, V9, V10 = "1.20261222.5", "1.20261222.6", "1.20261222.7", "1.20261222.9", "1.20261223.10"
+    T0, T1 = "2026-12-21T03:46:00Z", "2026-12-22T00:00:00Z"
+    FA, FB = "a" * 128, "b" * 128
+
+    def v(d, version=None, files=None):
+        return None if d is None else {"digest": d, "image": "r.example/os:latest", "version": version, "timestamp": None,
+                                       "files": files}
+
+    def dep(r, s=None, k=None):
+        return {"running": r, "staged": s, "kept": k}
+
+    def new(d, version, files=None, read=True):
+        return {"digest": d, "version": version, "files": files, "read": read}
+
+    def aside(d, version, to=A):
+        return {"digest": d, "image": "r.example/os:latest", "version": version, "since": T0, "went_back_to": to,
+                "how": "back", "reason": None, "login_uid": None}
+
+    def rec(x=None, lu=None, history=(), also=None):
+        out = {"schema": SCHEMA, "set_aside": x, "last_update": lu, "history": list(history)}
+        if also:
+            out["also_set_aside"] = list(also)
+        return out
+
+    def lu(d, over, by="update"):
+        return {"digest": d, "over": over, "image": "r.example/os:latest", "at": T0, "by": by}
+
+    def got(form, n, d, x=None, also=(), same_name=True):
+        return decide(form, {n["digest"]}, d, x, same_name, n, also)
+
+    def taken(n, d, x=None, also=()):
+        return got("hand", n, d, x, also) is None and got("auto", n, d, x, also) is None
+
+    def refused(n, d, x=None, also=(), code=0):
+        h, a = got("hand", n, d, x, also), got("auto", n, d, x, also)
+        return h is not None and a is not None and h[0] == code and a[0] == code and "\n" not in a[1] \
+            and "bootc" not in h[1] and "?" not in h[1]
+
+    def x_of(r):
+        return (r["set_aside"] or {}).get("digest")
+
+    def n_(r, d, q=False):
+        return notice(r, d, q, T1)[0]
+
+    # -- the table: what the name gives, against the version that runs --
+    runs5 = dep(v(A, V5), k=v(B, V5))
+    runs9 = dep(v(A, V9), k=v(B, V5))
+    check("T265B order: a later version, not on the disk: taken by hand and by --auto", lambda: taken(new(C, V9), runs5))
+    check("T265B order: an older version, not on the disk: taken by neither form", lambda: refused(new(C, V7), runs9))
+    check("T265B order: ... by hand it says plainly that it is older than what this computer runs, with both numbers",
+          lambda: "older than the version this computer runs" in got("hand", new(C, V7), runs9)[1]
+          and V7 in got("hand", new(C, V7), runs9)[1] and V9 in got("hand", new(C, V7), runs9)[1]
+          and "Nothing was installed" in got("hand", new(C, V7), runs9)[1])
+    check("T265B order: ... --auto says it in one line, exit 0", lambda: "older" in got("auto", new(C, V7), runs9)[1])
+    check("T265B order: ... and by another name (--to) as well",
+          lambda: (decide("hand", {C}, runs9, None, False, new(C, V7)) or (None,))[0] == 0)
+    check("T265B order: the version that runs is unversioned (an image from before versions): a version is later",
+          lambda: taken(new(C, V5), dep(v(A, "0.1"), k=v(B))) and taken(new(C, V5), dep(v(A, None), k=v(B))))
+    check("T265B order: what the name gives is unversioned, the version that runs is one: older, not taken",
+          lambda: refused(new(C, "0.1"), runs5) and refused(new(C, None), runs5))
+    check("T265B order: both unversioned: not ordered, taken as before (stage A: 'later' is 'not one of these')",
+          lambda: taken(new(C, "0.1"), dep(v(A, "0.1"), k=v(B, "0.1"))) and taken(new(C, None), dep(v(A, None))))
+    check("T265B order: the update's labels cannot be read and a version runs: not taken, exit 1 (cannot tell)",
+          lambda: refused(new(C, None, read=False), runs5, code=1)
+          and "cannot be read" in got("hand", new(C, None, read=False), runs5)[1])
+    check("T265B order: ... and an unversioned image runs: taken (anything is at least as late)",
+          lambda: taken(new(C, None, read=False), dep(v(A, "0.1"))))
+    check("T265B order: the version that runs cannot be read: going on, as stage A",
+          lambda: taken(new(C, V5), dep(None, k=v(B, V9))))
+    check("T265B order: the same version under another digest, files not known: not taken (a rebuild of one commit)",
+          lambda: refused(new(C, V5), runs5) and refused(new(C, V5, FB), dep(v(A, V5), k=v(B, V5))))
+    check("T265B order: ... said as another build of the version that runs",
+          lambda: "another build" in got("hand", new(C, V5), runs5)[1] and "another build" in got("auto", new(C, V5), runs5)[1])
+    check("T265B order: the same version under another digest, both files known and different: taken",
+          lambda: taken(new(C, V5, FB), dep(v(A, V5, FA), k=v(D, V5, "c" * 128))))
+    check("T265B order: the same version with the same files: nothing to update (T325's rule)",
+          lambda: "nothing to update" in got("hand", new(C, V5, FA), dep(v(A, V5, FA)))[1])
+    check("T265B order: older, and it is the version kept: the kept version's answer (back starts it)",
+          lambda: "rouge-update back" in got("hand", new(B, V5), runs9)[1])
+    check("T265B order: older, and it is staged: already staged",
+          lambda: "already staged" in got("hand", new(C, V7), dep(v(A, V9), s=v(C, V7), k=v(B, V5)))[1])
+    check("T265B order: later than what runs, older than what is staged: taken (compared with what runs)",
+          lambda: taken(new(C, V7), dep(v(A, V5), s=v(D, V9), k=v(B, V5))))
+    check("T265B order: another name for the version that runs: still goes to bootc (a change of name only)",
+          lambda: decide("hand", {A}, runs5, None, False, new(A, V5)) is None)
+
+    # -- the version set aside: by digest first, then a rebuild of it --
+    gone_back = dep(v(A, V5), k=v(B, V9))
+    xb = aside(B, V9)
+    check("T265B aside: the version set aside, whatever its order: set aside's answer first",
+          lambda: "went back from this version" in got("hand", new(B, V9), gone_back, xb)[1]
+          and "went back from this version" in got("hand", new(B, V5), dep(v(A, V9), k=v(B, V5)), aside(B, V5))[1])
+    check("T265B aside: another build of the version set aside (its number, another digest): not taken by either form",
+          lambda: refused(new(C, V9), gone_back, xb) and "another build of" in got("hand", new(C, V9), gone_back, xb)[1])
+    check("T265B aside: ... and an unversioned version set aside matches no other build",
+          lambda: taken(new(C, "0.1"), dep(v(A, "0.1"), k=v(B, "0.1")), aside(B, "0.1")))
+    check("T265B aside: a version set aside before, still in force: not taken, by hand nor by --auto",
+          lambda: refused(new(B, V9), dep(v(D, V7), k=v(A, V5)), aside(D, V7), (xb,)))
+
+    # -- closing a version set aside: a version later than it runs --
+    later = rec(xb, lu(C, A))
+    check("T265B close: a later version (by number) staged: still set aside until it runs",
+          lambda: x_of(n_(later, dep(v(A, V5), s=v(C, V10), k=v(B, V9)))) == B)
+    check("T265B close: ... it runs: closed, as later",
+          lambda: n_(later, dep(v(C, V10), k=v(A, V5)))["set_aside"] is None
+          and n_(later, dep(v(C, V10), k=v(A, V5)))["history"][-1]["closed_by"] == "later")
+    between = rec(xb, lu(D, A))
+    check("T265B close: a version between the one gone back to and the one set aside runs: still set aside",
+          lambda: x_of(n_(between, dep(v(D, V7), k=v(A, V5)))) == B)
+    check("T265B close: ... and the name giving the version set aside then: not taken",
+          lambda: refused(new(B, V9), dep(v(D, V7), k=v(A, V5)), n_(between, dep(v(D, V7), k=v(A, V5)))["set_aside"]))
+    check("T265B close: ... then a version later than it runs: closed",
+          lambda: n_(rec(xb, lu(E, D)), dep(v(E, V10), k=v(D, V7)))["set_aside"] is None)
+    check("T265B close: the same number under another digest runs: not later, still set aside",
+          lambda: x_of(n_(rec(xb, lu(C, A)), dep(v(C, V9), k=v(A, V5)))) == B)
+    check("T265B close: unversioned set aside, unversioned later one runs: closed (stage A's rule)",
+          lambda: n_(rec(aside(B, "0.1"), lu(C, A)), dep(v(C, "0.1"), k=v(A, "0.1")))["set_aside"] is None)
+    check("T265B close: unversioned set aside, a version runs: closed (unversioned is older)",
+          lambda: n_(rec(aside(B, None), lu(C, A)), dep(v(C, V5), k=v(A, None)))["set_aside"] is None)
+
+    # -- back while a version set aside is still in force --
+    mid = dep(v(D, V7), k=v(A, V5))
+    after = record_back(rec(xb), mid, T1, None)
+    check("T265B back: going back from a version between: it is set aside, and the earlier one stays in force",
+          lambda: x_of(after) == D and [x["digest"] for x in after.get("also_set_aside", [])] == [B])
+    check("T265B back: ... the record is valid, and written whole", lambda: check_record(json.loads(json.dumps(after))) == after)
+    check("T265B back: ... both are not taken",
+          lambda: refused(new(B, V9), dep(v(A, V5), k=v(D, V7)), after["set_aside"], after["also_set_aside"])
+          and refused(new(D, V7), dep(v(A, V5), k=v(D, V7)), after["set_aside"], after["also_set_aside"]))
+    check("T265B back: ... a later version than both runs: both closed, as later",
+          lambda: (lambda r: r["set_aside"] is None and not r.get("also_set_aside")
+                   and [(h["digest"], h["closed_by"]) for h in r["history"]] == [(D, "later"), (B, "later")])(
+              n_(dict(after, last_update=lu(E, A)), dep(v(E, V10), k=v(A, V5)))))
+    check("T265B back: ... one later than the newer only: the earlier stays in force",
+          lambda: (lambda r: r["set_aside"] is None and [x["digest"] for x in r["also_set_aside"]] == [B])(
+              n_(dict(after, last_update=lu(C, A)), dep(v(C, "1.20261222.8"), k=v(A, V5)))))
+    check("T265B back: unversioned versions: the earlier one is closed as before (stage A)",
+          lambda: (lambda r: x_of(r) == D and not r.get("also_set_aside") and r["history"][-1]["closed_by"] == "later")(
+              record_back(rec(aside(B, None)), dep(v(D, None), k=v(A, None)), T1, None)))
+    check("T265B back: refused when the version kept is one set aside before",
+          lambda: (decide_back(dep(v(A, V5), k=v(B, V9)), False, None, (xb,)) or (None,))[0] == 1)
+    check("T265B notice: the updater's own rollback from a version between: the earlier one stays in force too",
+          lambda: (lambda r: x_of(r) == D and [x["digest"] for x in r.get("also_set_aside", [])] == [B])(
+              n_(rec(xb, lu(D, A)), dep(v(A, V5), k=v(D, V7)))))
+    check("T265B record: a record without also_set_aside reads as before",
+          lambda: "also_set_aside" not in check_record(rec(xb)))
+    check("T265B record: also_set_aside of a bad shape is refused",
+          lambda: not _ok(lambda: check_record(dict(rec(), also_set_aside=[{"digest": "x"}])))
+          and not _ok(lambda: check_record(dict(rec(), also_set_aside="x"))))
+
+    # -- status: every line true in each state --
+    def text_of(d, q, r):
+        return status_text(status_view(d, q, r, None, "r.example/os:latest", False))
+
+    def line(t, start):
+        return [x for x in t.splitlines() if x.startswith(start)][0]
+    plain = status_view(dep(v(A, V5), k=v(B, V9)), False, rec(), None, "r", False)
+    check("T265B status: every field of stage A is still there, and the new ones",
+          lambda: {"schema", "follows", "running", "staged", "kept", "next_start", "set_aside", "can_go_back", "can_install_again",
+                   "record", "record_error", "update_running", "history"} <= set(plain)
+          and {"after_restart", "next_change", "also_set_aside"} <= set(plain))
+    check("T265B status: nothing waits: next_change null, after the restart as now",
+          lambda: plain["next_change"] is None and plain["after_restart"]["running"]["digest"] == A
+          and plain["after_restart"]["kept"]["digest"] == B)
+    check("T265B status: ... the text says nothing changes at the next restart",
+          lambda: "nothing changes" in line(text_of(dep(v(A, V5), k=v(B, V9)), False, rec()), "At the next restart"))
+    st = dep(v(A, V5), s=v(C, V10), k=v(B, V9))
+    sv = status_view(st, False, rec(lu=lu(C, A)), None, "r", False)
+    check("T265B status: an update staged: next_change update; after the restart C runs and A is kept",
+          lambda: sv["next_change"] == "update" and sv["after_restart"]["running"]["digest"] == C
+          and sv["after_restart"]["kept"]["digest"] == A)
+    check("T265B status: ... the text: the kept version until the restart, then the one that runs now",
+          lambda: B[:19] in line(text_of(st, False, rec(lu=lu(C, A))), "Kept to go back to")
+          and A[:19] in line(text_of(st, False, rec(lu=lu(C, A))), "Kept to go back to")
+          and "until the restart" in line(text_of(st, False, rec(lu=lu(C, A))), "Kept to go back to")
+          and C[:19] in line(text_of(st, False, rec(lu=lu(C, A))), "At the next restart"))
+    # After back: B runs, set aside, A starts at the next restart.
+    bq = dep(v(B, V9), k=v(A, V5))
+    rb = rec(aside(B, V9))
+    svb = status_view(bq, True, rb, None, "r", False)
+    check("T265B status: back queued: next_change back; after the restart A runs and B is kept",
+          lambda: svb["next_change"] == "back" and svb["after_restart"]["running"]["digest"] == A
+          and svb["after_restart"]["kept"]["digest"] == B and svb["next_start"] == "kept")
+    check("T265B status: ... the text never calls A kept to go back to; it says A starts at the restart, going back",
+          lambda: A[:19] not in line(text_of(bq, True, rb), "Kept to go back to")
+          and B[:19] in line(text_of(bq, True, rb), "Kept to go back to")
+          and A[:19] in line(text_of(bq, True, rb), "At the next restart")
+          and "going back" in line(text_of(bq, True, rb), "At the next restart"))
+    check("T265B status: ... the version set aside runs until the restart",
+          lambda: "runs until the restart" in line(text_of(bq, True, rb), "Set aside"))
+    # After --again by rollback (the lab PC's case): A runs, B (set aside, now
+    # closed) starts at the next restart.
+    ga = record_again(rec(aside(B, V9)), dep(v(A, V5), k=v(B, V9)), False, T1)
+    gq = dep(v(A, V5), k=v(B, V9))
+    sva = status_view(gq, True, ga, None, "r", False)
+    check("T265B status: --again queued: next_change again; after the restart B runs and A is kept",
+          lambda: sva["next_change"] == "again" and sva["after_restart"]["running"]["digest"] == B
+          and sva["after_restart"]["kept"]["digest"] == A)
+    check("T265B status: ... the text does not call B, which one goes forward to, the version kept to go back to",
+          lambda: B[:19] not in line(text_of(gq, True, ga), "Kept to go back to")
+          and "kept to go back to" not in line(text_of(gq, True, ga), "At the next restart")
+          and B[:19] in line(text_of(gq, True, ga), "At the next restart")
+          and "installed again" in line(text_of(gq, True, ga), "At the next restart"))
+    check("T265B status: a change queued another way: next_change other",
+          lambda: status_view(dep(v(A, V5), k=v(B, V9)), True, rec(), None, "r", False)["next_change"] == "other")
+    fetched = status_view(dep(v(A, V5), s=v(B, V9), k=v(C, V5)), False, rec(lu=lu(B, A, "again")), None, "r", False)
+    check("T265B status: --again by fetching (staged): next_change again", lambda: fetched["next_change"] == "again")
+    check("T265B status: set aside and kept: on this computer as the previous version",
+          lambda: "as the previous version" in line(text_of(gone_back, False, rec(xb)), "Set aside"))
+    check("T265B status: set aside and kept, nothing waits: the kept line says that back does not start it",
+          lambda: "back does not start it" in line(text_of(gone_back, False, rec(xb)), "Kept to go back to")
+          and "back does not start it" not in line(text_of(dep(v(A, V5), k=v(C, V9)), False, rec(xb)), "Kept to go back to"))
+    check("T265B status: set aside and gone from the disk: said so",
+          lambda: "no longer on this computer" in line(text_of(mid, False, rec(xb)), "Set aside"))
+    sa = status_view(dep(v(A, V5), k=v(D, V7)), False, after, None, "r", False)
+    check("T265B status: a version set aside before, in force: in also_set_aside, with on_disk",
+          lambda: [x["digest"] for x in sa["also_set_aside"]] == [B] and sa["also_set_aside"][0]["on_disk"] is False)
+    check("T265B status: ... and a line of the text", lambda: B[:19] in line(text_of(dep(v(A, V5), k=v(D, V7)), False, after),
+                                                                          "Also set aside"))
+    check("T265B status: no state's text names the updater's commands",
+          lambda: all("bootc" not in text_of(d, q, r) for d, q, r in ((bq, True, rb), (gq, True, ga), (st, False, rec()))))
+
+    # -- the paths, against a model of bootc's deployments with versions --
+    class Bootc:
+        def __init__(self, installed):
+            self.entries, self.running, self.staged = [installed], installed, None
+
+        def status(self):
+            other = [e for e in self.entries if e != self.running]
+            return dep(self.running, self.staged, other[0] if other else None), self.entries[0] != self.running
+
+        def stage(self, x):
+            self.staged = x
+
+        def rollback(self):
+            self.staged = None
+            self.entries.reverse()
+
+        def restart(self):
+            if self.staged is not None:
+                self.entries = [self.staged, self.running]
+                self.staged = None
+            self.running = self.entries[0]
+
+    class Person:
+        def __init__(self, m):
+            self.m, self.rec, self.said = m, empty_record(), []
+
+        def _state(self):
+            d, q = self.m.status()
+            self.rec = notice(self.rec, d, q, T0)[0]
+            return d, q
+
+        def update(self, form, image):
+            d, q = self._state()
+            if q:
+                return "queued"
+            said = decide(form, {image["digest"]}, d, self.rec["set_aside"], True, new(image["digest"], image["version"]),
+                          self.rec.get("also_set_aside", ()))
+            if said:
+                self.said.append(said[1])
+                return "nothing"
+            self.rec = record_staging(self.rec, d, image["digest"], "r.example/os:latest", form, T0)
+            self.m.stage(image)
+            return "staged"
+
+        def back(self):
+            d, q = self._state()
+            if decide_back(d, q, self.rec["set_aside"], self.rec.get("also_set_aside", ())):
+                return "nothing"
+            self.m.rollback()
+            self.rec = record_back(self.rec, d, T0, None)
+            return "back"
+
+    def path():
+        a, b, dd, w, e = v(A, V5), v(B, V9), v(D, V7), v(W, V6), v(E, V10)
+        m = Bootc(a)
+        p = Person(m)
+        steps, ok = [], True
+
+        def step(what, got_, want):
+            nonlocal ok
+            good = got_ == want
+            ok &= good
+            steps.append(f"{what}: {got_}{'' if good else f' (want {want})'}")
+        step("--auto: B (9) over A (5)", p.update("auto", b), "staged")
+        m.restart()
+        step("back from B", p.back(), "back")
+        m.restart()
+        step("A runs, B set aside", (m.running["digest"], x_of(p.rec)), (A, B))
+        step("the publisher moves the name back to D (7): --auto takes it (later than A)", p.update("auto", dd), "staged")
+        m.restart()
+        step("D runs; B still set aside, gone from the disk", (m.running["digest"], x_of(p._state() and p.rec),
+                                                               B in [x["digest"] for x in m.entries]), (D, B, False))
+        step("the name gives B again: --auto skips it", p.update("auto", b), "nothing")
+        step("the name gives W (6), older than D: --auto stays", p.update("auto", w), "nothing")
+        step("... by hand too", p.update("hand", w), "nothing")
+        step("... said as older", "older" in p.said[-1], True)
+        step("back from D", p.back(), "back")
+        m.restart()
+        step("A runs; D set aside, B still in force", (m.running["digest"], x_of(p.rec),
+                                                       [x["digest"] for x in p.rec.get("also_set_aside", [])]), (A, D, [B]))
+        step("the name gives B: --auto skips it", p.update("auto", b), "nothing")
+        step("E (10) published: --auto takes it", p.update("auto", e), "staged")
+        m.restart()
+        p._state()
+        step("E runs, A kept; both closed as later", (m.running["digest"], m.status()[0]["kept"]["digest"], p.rec["set_aside"],
+                                                     p.rec.get("also_set_aside", []),
+                                                     [(h["digest"], h["closed_by"]) for h in p.rec["history"]]),
+             (E, A, None, [], [(D, "later"), (B, "later")]))
+        step("the name gives B (9) now: older than E, not taken", p.update("auto", b), "nothing")
+        step("the record is valid all along", check_record(p.rec) == p.rec, True)
+        if not ok:
+            print("\n".join(steps))
+        return ok
+    check("T265B paths: update, back, a name moved back to a version between, older ones refused, back again, a later "
+          "version closes both", path)
+    check("T265B: the docstring of decide no longer says versions are not ordered", lambda: "does not yet order" not in decide.__doc__)
     return 0
 
 
