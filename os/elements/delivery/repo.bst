@@ -34,10 +34,13 @@ config:
     set -eu
     export HOME=$PWD/home
     mkdir -p "$HOME"
-    # The SVG's loader wants a sandbox of its own too. It does without one
-    # where bwrap says it may not make a namespace, but does not know the
-    # words bwrap has for it here ("setting up uid map: Operation not
-    # permitted") and fails: so it is told in words that it knows.
+    # A stand-in for bwrap, first in PATH for the export alone. It replaces
+    # the sandbox in which gdk-pixbuf's loader (glycin) reads an SVG, for the
+    # check of our own apps' icons. That sandbox cannot start inside the
+    # build's, and the loader fails on bwrap's words for it here ("setting up
+    # uid map: Operation not permitted"); told in words that it knows, it
+    # reads the icon inside the build's sandbox. The install commands check
+    # that it is in nothing that leaves this build.
     mkdir bin
     printf '#!/bin/sh\necho "bwrap: No permissions to create a new namespace" >&2\nexit 1\n' > bin/bwrap
     chmod 755 bin/bwrap
@@ -60,3 +63,10 @@ config:
     rm -rf "%{install-root}/repo/tmp" "%{install-root}/repo/.lock"
     install -d "%{install-root}/repo/tmp"
     install -Dm644 refs.txt "%{install-root}/refs.txt"
+    # Only the repository and its list, and no bwrap in any of its commits.
+    test "$(ls -A "%{install-root}" | sort | tr '\n' ' ')" = "refs.txt repo "
+    while read -r ref commit; do
+      ostree --repo=repo ls -R "$commit" > listing
+      test -s listing
+      if grep -E '/bwrap( |$)' listing; then echo "$ref holds a bwrap"; exit 1; fi
+    done < refs.txt
