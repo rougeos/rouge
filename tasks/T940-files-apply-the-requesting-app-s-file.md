@@ -5,7 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:51Z
+updated: 2026-12-23T17:58Z
+blocked: Waiting for T942 and joint native checks on both Linux targets. Kit will include the Files change after its matcher.
 parent: T659
 ---
 
@@ -51,3 +52,10 @@ Use the shared chooser work in T935 and T936. Keep display filtering separate fr
   - The tracked tests supply controlled matching answers. Native addon integration and both Linux workflow checks remain for the combined tree. No UI, service registration, grants or portal requests.
 - 2026-12-23T17:51Z Review found a pending filter switch could use an empty result while a folder refresh was matching, dropping still-compatible selections. Requested a check that keeps their order until the actual result. Hidden Save conflicts must still use the full listing.
 - 2026-12-23T17:51Z Reproduced both review cases with failing tests. A filter switch during refresh discarded compatible names before matching finished. Open also accepted a hidden name if supplied by an outdated selection update.
+- 2026-12-23T17:51Z Revised patch ready for review. Switching while matching keeps candidate keys in order until the latest filter has an answer. A refresh alone never reduces the choice. Open checks visible rows and Save still checks the full listing.
+  - Files type checking passed against the aa1ecccba overlay. The two regressions now pass. macOS chooser and launch tests had 47 passes and two skips. Linux arm64 chooser tests had 21 passes. Repeated the generated nine-filter Kit replay successfully.
+- 2026-12-23T17:51Z Signed 888e126eb4fa8fdfe37c48c46698f96424fa8df3 on kit/t940-files-filters. The two-file diff before and after commit matched the approved patch byte for byte. No push or workflow.
+- 2026-12-23T17:51Z blocked: Waiting for the combined Files and Kit native checks on both Linux targets.
+- 2026-12-23T17:52Z Verified the signed diff and sent 888e126eb to Kit for checks after T936 and T942. Reviewed the switch while matching, byte-name batches and Save conflict check. The public matcher still needs the real native binding in the combined build.
+- 2026-12-23T17:58Z Kit confirmed it will include this change after T942. The first matcher run found three test fixture problems. Kit corrected the tests and is checking a3a7eb578, including the 255-byte filter entry limit.
+- 2026-12-23T17:58Z blocked: Waiting for T942 and joint native checks on both Linux targets. Kit will include the Files change after its matcher.

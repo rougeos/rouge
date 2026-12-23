@@ -1,11 +1,12 @@
 ---
 id: T948
 title: Files — Track when a chooser is visible and ready to confirm
-status: queued
+status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:49Z
+updated: 2026-12-23T17:58Z
+blocked: The nonvisual timing replay is complete. Live per-window checks need Kit T949 and T664, with the Save destination reviewed in T659.
 parent: T659
 ---
 
@@ -18,5 +19,17 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
 ## Done when
 
 - [ ] Report each request from preparation through first presentation, handoff, retry and close. Keep concurrent dialogs independent and ignore late events after caller loss or shutdown.
-- [ ] Check 499 and 500 ms with a controlled clock. Refuse a held key, a press begun too early and repeat input across refocus. Check the default button, double press and assistive action without delaying Escape or Cancel.
+- [x] Check 499 and 500 ms with a controlled clock. Refuse a held key, a press begun too early and repeat input across refocus. Check the default button, double press and assistive action without delaying Escape or Cancel.
 - [ ] When a caller suggests where to save, show the whole destination before confirmation. Review in T659 and check the actual per-window signals with Kit T664 and T935 on both Linux targets.
+
+## Log
+
+- 2026-12-23T17:52Z started
+- 2026-12-23T17:52Z Read T935 at 725cc802a and the Kit proposal at 635b328cb. Files at 888e126eb currently reports IDs only. The public next-commit callback has no dialog identity. A key repeat bit and press count do not establish when an input began. Trying the missing state with a controlled clock and independent window identities.
+- 2026-12-23T17:53Z Controlled replay now passes 50 state and input checks. The real Files service handled IDs, listings, local Open confirmation, cancellation and disposal. The trial supplied per-window facts and modeled the wait flag and operation outcomes.
+  - Observed two dialogs independently. A frame at 2500 ms refused fresh input at 2999 and accepted at 3000. Keyboard focus at 6400 refused at 6899 and accepted at 6900. The original request could not start a new dialog clock even with deliberate ID reuse. A Save folder hint is unsupported by the internal request today.
+- 2026-12-23T17:54Z Repeatable controlled replay completed with 85 active-list and input assertions plus result checks. At 499 and 500 ms the trial covered Return, default, pointer, double press and accessible activation after presentation and keyboard refocus. Escape and Cancel used the real cancel operation before a frame, during the guard and during work.
+  - The proposed waiting bit, focus, gesture start, handoff and retries are simulated. T949 needs presentation tied to a live window, focus cause and input origin on the same clock, including held or repeated keys and canceled gestures. The actual Files server still returns IDs only. Full Save destination and owner review remain in T659.
+- 2026-12-23T17:54Z checked: Check 499 and 500 ms with a controlled clock. Refuse a held key, a press begun too early and repeat input across refocus. Check the default button, double press and assistive action without delaying Escape or Cancel.
+- 2026-12-23T17:54Z blocked: The nonvisual timing replay is complete. Live per-window checks need Kit T949 and T664, with the Save destination reviewed in T659.
+- 2026-12-23T17:58Z Kit accepted the portal proposal in T935. Shared the replay results and requested input timing details in T949. Kit starts with a stand-in while Files checks Save destinations.
