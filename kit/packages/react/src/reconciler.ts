@@ -1187,7 +1187,7 @@ function handle(m: any, traced = false) {
   } finally {
     currentPriority = prev;
     const dt = performance.now() - t0;
-    if (timingInputs() && (m.t === "press" || m.t === "keydown")) tracer().event = { t: m.t, at: performance.timeOrigin + t0, handlerEnd: wall() };
+    if (timingInputs() && (m.t === "press" || m.t === "row" || m.t === "keydown")) tracer().event = { t: m.t, at: performance.timeOrigin + t0, handlerEnd: wall() };
     stats.events++;
     stats.handlerMs += dt;
     stats.lastHandlerMs = dt;

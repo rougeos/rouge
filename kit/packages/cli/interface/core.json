@@ -7,13 +7,13 @@
     {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["rv",4],["ff",1,7],["fp",1,8],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}]]}
   ],
   "counts": {
-    "events": 42,
+    "events": 43,
     "examples": 110,
     "fields": 279,
     "kinds": 13,
     "listen": 20,
     "operations": 19,
-    "requests": 18,
+    "requests": 19,
     "words": 120
   },
   "events": {
@@ -133,6 +133,10 @@
     ],
     "range": [
       {"first":1,"id":7,"last":20,"t":"range"}
+    ],
+    "rest": [
+      {"quiet":1500.5,"req":7,"t":"rest"},
+      {"req":7,"t":"rest"}
     ],
     "row": [
       {"action":3,"alt":true,"cmd":true,"count":2,"id":7,"key":"r1","shift":true,"t":"row"},
@@ -572,6 +576,7 @@
     {"anchor":"edit","entries":[{"icon":{"o":"M4 12h16","v":20},"isChecked":true,"label":"Copy","shortcut":"Mod+C","value":"copy"},{"separator":true},{"group":"Change"},{"entries":[{"isDestructive":true,"label":"Upper","value":"upper"}],"isDisabled":true,"label":"More"}],"gap":2.0,"iconSize":14.0,"iconStroke":1.5,"id":7,"minWidth":160.0,"op":"system-menu","selected":"copy"},
     {"at":[12.0,34.5],"entries":[],"id":8,"op":"system-menu"},
     {"op":"activationToken","req":3},
+    {"op":"rest","req":7},
     {"op":"unfinished","summary":"Copying"},
     {"asks":true,"op":"quit"},
     {"op":"closeWindow"},

@@ -55,9 +55,11 @@ class Copy:
             text = f.read()
         whole = text[:text.rfind("\n") + 1]
         self.read += len(whole.encode())
-        for line in whole.splitlines():
+        # Two threads write there, so a line may hold several, one after another.
+        at = -1
+        while (at := whole.find('{"event":"trace', at + 1)) >= 0:
             try:
-                yield json.loads(line[line.index("{"):])
+                yield json.JSONDecoder().raw_decode(whole, at)[0]
             except ValueError:
                 pass
 
@@ -73,7 +75,7 @@ class Copy:
                     return line
                 self.said.append(line)
             time.sleep(0.002)
-        raise SystemExit(f"no frame for {view}: {self.app.p.poll()}")
+        raise SystemExit(f"no frame for {view} (the app's status: {self.app.p.poll()})\n" + open(self.app.err_path, errors="replace").read()[-3000:])
 
     def due(self):
         return self.left + self.rest_s + PAST_S

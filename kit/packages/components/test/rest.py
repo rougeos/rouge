@@ -28,7 +28,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from checks import check, failures, not_judged  # noqa: E402
 from driving import click  # noqa: E402
-from kitapp import App, centre, pointer  # noqa: E402
+from kitapp import App, centre, pointer, window_rect  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "rest.mjs")
 REST_MS = 1000
@@ -110,6 +110,9 @@ def person():
         click(r.app, "field")
         x, y = centre(r.app, "scrolled")
         cx, cy = centre(r.app, "card")
+        # A place of the page with nothing in it.
+        w = window_rect(r.app.p.pid)
+        ex, ey = int(w["x"] + w["width"] / 2), int(w["y"] + w["height"] - 20)
         since = now()
         gaps, starts = {}, {}
 
@@ -118,7 +121,7 @@ def person():
             gaps[name] = round(do(steps))
 
         phase("typing", [lambda: pointer("key", K, "down"), lambda: pointer("key", K, "up")])
-        phase("moving", [lambda: pointer("move", 600, 20), lambda: pointer("move", 610, 24)])
+        phase("moving", [lambda: pointer("move", ex, ey), lambda: pointer("move", ex + 10, ey + 4)])
         pointer("move", int(x), int(y))
         phase("scrolling", [lambda: pointer("scroll", 40), lambda: pointer("scroll", -40)])
         pointer("move", int(cx), int(cy))
@@ -146,12 +149,14 @@ def person():
 
 def goes_on(does, why):
     """While `does` goes on: judged, held for `why` (nothing to judge while the app draws), never
-    collected. Once it stops: one collection."""
+    collected. Once it stops: one collection. A rest as short as this one may be held first by the
+    last of the app's own start (`busy`)."""
     r = Rests(0, does)
     try:
         time.sleep(4 * REST_MS / 1000)
         said = r.said()
-        ok = not [x for x in said if x["why"] == "collected"] and (all(x["why"] == why for x in said) and bool(said) if why else not said)
+        seen = {x["why"] for x in said}
+        ok = why in seen and seen <= {why, "busy"} if why else not seen - {"busy"}
         check(f"rest.{does}", ok, said)
         since = now()
         r.app.inspect.act("stop")
