@@ -29,6 +29,8 @@
 //!   is, another open is answered `com.rougeos.Launch.Busy` before anything of it is decoded, and
 //!   our launcher sends it again. An open's count of URIs and their lengths are checked before a
 //!   thread is begun for it.
+//! - [`Apps`]: a file this app opens in another: `Open` on that app's name, its holder checked as
+//!   above, or its program started as a service of the user manager (`kit_core::apps`).
 //! - [`release`]: at the start of `closing` (and at the end of a start by the bus of an app that is
 //!   not kept, whose calls were all refused or that had none, [`first_call`]) the gate shuts
 //!   ([`shut`]): an open still being judged is answered `Ending` at once, and every call from then
@@ -43,19 +45,22 @@
 //! the same 128 MiB, dbus-broker's 16 MiB). Nothing of a body is decoded before its size is
 //! checked here ([`kit_core::launch::MAX_BODY_BYTES`]).
 
-use std::ffi::CString;
+use std::ffi::{CString, OsStr, OsString};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+use kit_core::apps::{Command, Deliver, Handing, Reply as Handed};
 use kit_core::backend::Claim;
 use kit_core::copies::{self, Copies, Sandbox};
 use kit_core::launch::{self, Action, AfterCall, Caller, Known, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, Verdicts};
 use kit_core::opens::{JUDGE_INLINE, Judge, Judging, Opens};
 use kit_core::stuck::Stuck;
-use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, Reply, Value, VarDict, Wakeup, fdo, poll_until};
+use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MatchRule, MethodError, ObjectPath, PollSource, Reply, Signature, Value, VarDict, Wakeup, fdo, poll_until};
+
+use crate::start::{self, NotStarted, Program};
 
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
@@ -297,6 +302,13 @@ const BUS: &str = "org.freedesktop.DBus";
 const BUS_PATH: &str = "/org/freedesktop/DBus";
 const APPLICATION: &str = "org.freedesktop.Application";
 const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
+/// The user manager.
+const MANAGER: &str = "org.freedesktop.systemd1";
+const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
+const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
+/// How long the user manager may take to be on the bus again when it is not for a moment, and then to
+/// begin a program, which it reads from a disk that may have to wake.
+const BEGUN_WITHIN: Duration = Duration::from_secs(10);
 
 /// What the serving thread and the rest of the process share, while the process owns its name.
 ///
@@ -497,8 +509,10 @@ static SERVING: Mutex<Option<Arc<Shared>>> = Mutex::new(None);
 /// what lib.rs acts on when this process serves no name.
 pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens, from_bus: Option<Option<Launch>>) -> Claim {
     let began = Instant::now();
+    // Read here first: later it is asked on other threads.
+    is_traced();
     let claim = claim_name(id, own, actions, opens, from_bus);
-    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+    if is_traced() {
         eprintln!(r#"{{"event":"trace-launch","what":"claimed","ms":{:.3}}}"#, began.elapsed().as_secs_f64() * 1000.0);
     }
     claim
@@ -509,7 +523,8 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
         eprintln!("kit: {} is not a bus name: this process owns nothing on the session bus", launch::printable(id));
         return Claim::First;
     };
-    let conn = match Connection::session_timeout(SETUP_WITHIN) {
+    let bus = BusAt::of(|k| std::env::var_os(k));
+    let conn = match bus.connect(SETUP_WITHIN) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("kit: no session bus ({}): {id} owns no name there, and a second start of it starts a second process", launch::printable(&e.to_string()));
@@ -521,7 +536,8 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     let sandbox = sandbox_of(&conn, id);
     let unit = launch::unit_name(id);
     // In a sandbox `/usr` is the platform's, and no unit of the app's is ours to go through.
-    let shipped = (matches!(sandbox, Sandbox::None) && unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit.as_str());
+    let shipped = if matches!(sandbox, Sandbox::None) { shipped_unit(id) } else { None };
+    let shipped = shipped.as_deref();
     let own_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| launch::cgroup_of(&t));
     // Read here, once, and kept: read at the first call, a moment with no free descriptor would
     // have every launch refused until the app ends.
@@ -539,7 +555,7 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     // What serving needs, before the name is asked for: a process that cannot serve owns nothing.
     // In a sandbox nothing is asked about a caller, so no second connection is made.
     let credentials = if matches!(sandbox, Sandbox::None) {
-        let Ok(credentials) = Connection::session_timeout(SETUP_WITHIN) else {
+        let Ok(credentials) = bus.connect(SETUP_WITHIN) else {
             eprintln!("kit: {id} could not open a second connection to the session bus, to read its callers: it owns no name there");
             return Claim::First;
         };
@@ -575,7 +591,7 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     // One count of reads stuck in the kernel for the app, its judging of opens and its reads of
     // callers' roots together (kit_core::stuck).
     let stuck = Stuck::default();
-    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, Judge::new(opens, stuck.clone()), stuck, sandbox.clone(), credentials));
+    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, Judge::new(opens, stuck.clone()), stuck, sandbox.clone(), bus, credentials));
 
     let deadline = Instant::now() + HANDOVER_WITHIN;
     let mut is_last = false;
@@ -634,7 +650,7 @@ fn sandbox_of(conn: &Connection, id: &str) -> Sandbox {
     let listed = bus
         .map_err(|e| format!("the session bus did not give its id: {}", launch::printable(&e.to_string())))
         .and_then(|bus| Copies::list(&root, id, own_uid(), &bus, conn.unique_name().unwrap_or("")));
-    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+    if is_traced() {
         eprintln!(r#"{{"event":"trace-launch","what":"listed","is_listed":{},"ms":{:.3}}}"#, listed.is_ok(), began.elapsed().as_secs_f64() * 1000.0);
     }
     match listed {
@@ -748,7 +764,7 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>, sandbox: Sandbox) ->
                     && let Sandbox::Listed(copies) = &sandbox
                 {
                     let removed = copies.remove_left();
-                    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+                    if is_traced() {
                         match removed {
                             Ok(n) => eprintln!(r#"{{"event":"trace-launch","what":"left-files","removed":{n}}}"#),
                             Err(e) => eprintln!(r#"{{"event":"trace-launch","what":"left-files","error":"{}"}}"#, launch::printable(&e.to_string())),
@@ -806,7 +822,7 @@ fn first_call(shared: &Shared, owned_at: Instant) -> Claim {
     let (quiet_from, decided_at) = (std::cell::Cell::new(None::<Instant>), std::cell::Cell::new(None::<Instant>));
     let ms = |at: Option<Instant>| at.map(|a| format!("{:.2}", a.saturating_duration_since(owned_at).as_secs_f64() * 1000.0)).unwrap_or_else(|| "null".into());
     let trace = |outcome: &str| {
-        if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+        if is_traced() {
             let came = came_ms.map(|m| format!("{m:.2}")).unwrap_or_else(|| "null".into());
             eprintln!(
                 r#"{{"event":"trace-launch","what":"first-call","came_ms":{came},"quiet_from_ms":{},"decided_ms":{},"outcome":"{outcome}","refused":{},"quiet_ms":{}}}"#,
@@ -1002,49 +1018,103 @@ enum Forward {
     NotListed,
 }
 
-/// Hands this start's launch to the owner of `id`, once the owner is checked. `shipped`: the
-/// app's unit, when the image ships it.
-/// `route`: this start's own (Claim inside the app's unit, ThroughUnit from a terminal).
-/// `sandbox`: this start's, where the owner must be a listed copy, and a start not listed itself
-/// hands nothing over. The launch goes to the unique name that was checked, never to `id`, which may
-/// change hands between the check and the call.
-fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>, route: Route, sandbox: &Sandbox) -> Forward {
+/// Why no process is sent a launch for a name.
+enum NoOwner {
+    /// Nobody holds the name, or its holder has just let it go.
+    Gone,
+    /// Its holder is not one to send to.
+    Not(OwnerRefusal),
+    /// The bus did not say who holds it: what it answered instead.
+    Unsaid(String),
+    /// It is held, and this start, in a sandbox, could not list itself for its other copies.
+    Alone,
+}
+
+impl NoOwner {
+    /// The refusal in words, for the app's log and a terminal.
+    fn line(&self, id: &str, shipped: Option<&str>) -> String {
+        match self {
+            NoOwner::Gone => format!("nobody holds {id} on the session bus: nothing was sent"),
+            NoOwner::Unsaid(why) => format!("the session bus did not say which process holds {id} ({why}): nothing was sent"),
+            NoOwner::Alone => {
+                format!("{id} is held on the session bus, and this start could not list itself for its other copies: it hands nothing over, and ends")
+            }
+            NoOwner::Not(OwnerRefusal::NotACopy) => format!("{id} is held on the session bus by a program that is not listed as a copy of it: nothing was sent to it"),
+            NoOwner::Not(OwnerRefusal::Unknown) => format!("{id} is held on the session bus by a process that could not be read: nothing was sent to it"),
+            NoOwner::Not(OwnerRefusal::OtherUser) => format!("{id} is held on the session bus by another user's process: nothing was sent to it"),
+            NoOwner::Not(OwnerRefusal::Sandboxed(cgroup)) => {
+                format!("{id} is held on the session bus by a sandboxed app ({}): nothing was sent to it", launch::printable(cgroup))
+            }
+            NoOwner::Not(OwnerRefusal::NotTheUnit(cgroup)) => format!(
+                "{id} is held on the session bus by another program ({}), not by the app's own {}: nothing was sent to it; end that program and start the app again",
+                launch::printable(cgroup),
+                shipped.unwrap_or_default()
+            ),
+        }
+    }
+}
+
+/// The process that holds `id`, by its own name on the bus, once it is checked as one to send a
+/// launch to ([`launch::check_owner_read`]). `shipped`: the app's unit, when the image ships it.
+/// `sandbox`: this process's, where the owner must be a listed copy, and a start not listed itself
+/// hands nothing over. A launch goes to the name given here, never to `id`, which may change hands
+/// between the check and the call.
+fn checked_owner(conn: &Connection, id: &str, shipped: Option<&str>, sandbox: &Sandbox) -> Result<String, NoOwner> {
+    // One count for the process: an owner whose root never answers, asked for again and again,
+    // leaves no more threads waiting than that. Several files may go to one owner at one moment, so
+    // each look waits its turn; no caller of this is the thread that serves the app's launches.
+    static STUCK: OnceLock<Stuck> = OnceLock::new();
     let owner: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
     let owner = match owner {
         Ok(o) => o,
-        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Forward::OwnerGone,
-        Err(e) => return Forward::Done(Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string())))),
+        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(NoOwner::Gone),
+        Err(e) => return Err(NoOwner::Unsaid(launch::printable(&e.to_string()))),
     };
     if matches!(sandbox, Sandbox::Alone) {
-        return Forward::Done(Claim::Refused(format!("{id} is held on the session bus, and this start could not list itself for its other copies: it hands nothing over, and ends")));
+        return Err(NoOwner::Alone);
     }
-    let read = sandbox.look(&owner).unwrap_or_else(|| caller_of(conn, &owner, own_uid(), &Stuck::default(), CREDENTIALS_WITHIN));
+    let read = sandbox.look(&owner).unwrap_or_else(|| caller_of(conn, &owner, own_uid(), STUCK.get_or_init(Stuck::in_turn), CREDENTIALS_WITHIN));
     if read == Read::Gone {
-        return Forward::OwnerGone;
+        return Err(NoOwner::Gone);
     }
     if read == Read::Unreadable {
         // The owner may have ended between the two questions: if the name has gone, or another
         // now holds it, ask for the name again.
-        let again: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN);
-        if again.as_deref().map_or(true, |o| o != owner) {
-            return Forward::OwnerGone;
+        match conn.call::<_, String>(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(id,), CREDENTIALS_WITHIN) {
+            Ok(o) if o == owner => {}
+            Ok(_) => return Err(NoOwner::Gone),
+            Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => return Err(NoOwner::Gone),
+            Err(e) => return Err(NoOwner::Unsaid(launch::printable(&e.to_string()))),
         }
     }
-    if let Err(why) = launch::check_owner_read(&read, own_uid(), shipped) {
-        let is_held_elsewhere = launch::is_held_elsewhere(route, shipped, &why);
-        let line = match why {
-            OwnerRefusal::NotACopy => return Forward::NotListed,
-            OwnerRefusal::Unknown => format!("{id} is held on the session bus by a process that could not be read: nothing was sent to it"),
-            OwnerRefusal::OtherUser => format!("{id} is held on the session bus by another user's process: nothing was sent to it"),
-            OwnerRefusal::Sandboxed(cgroup) => format!("{id} is held on the session bus by a sandboxed app ({}): nothing was sent to it", launch::printable(&cgroup)),
-            OwnerRefusal::NotTheUnit(cgroup) => format!(
-                "{id} is held on the session bus by another program ({}), not by the app's own {}: nothing was sent to it; end that program and start the app again",
-                launch::printable(&cgroup),
-                shipped.unwrap_or_default()
-            ),
-        };
-        return Forward::Done(if is_held_elsewhere { Claim::Yielded(line) } else { Claim::Refused(line) });
+    launch::check_owner_read(&read, own_uid(), shipped).map_err(NoOwner::Not)?;
+    Ok(owner)
+}
+
+/// The error's name, as [`launch::after_call`] reads it: None when no answer came in time.
+fn call_error(e: &rune_dbus::Error) -> Option<String> {
+    match e {
+        rune_dbus::Error::TimedOut => None,
+        rune_dbus::Error::MethodError { name, .. } => Some(name.to_string()),
+        _ => Some("org.freedesktop.DBus.Error.Disconnected".to_string()),
     }
+}
+
+/// Hands this start's launch to the owner of `id`, once the owner is checked. `shipped`: the
+/// app's unit, when the image ships it.
+/// `route`: this start's own (Claim inside the app's unit, ThroughUnit from a terminal).
+/// `sandbox`: this start's ([`checked_owner`]).
+fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&str>, route: Route, sandbox: &Sandbox) -> Forward {
+    let owner = match checked_owner(conn, id, shipped, sandbox) {
+        Ok(owner) => owner,
+        Err(NoOwner::Gone) => return Forward::OwnerGone,
+        Err(NoOwner::Not(OwnerRefusal::NotACopy)) => return Forward::NotListed,
+        Err(why) => {
+            let is_held_elsewhere = matches!(&why, NoOwner::Not(r) if launch::is_held_elsewhere(route, shipped, r));
+            let line = why.line(id, shipped);
+            return Forward::Done(if is_held_elsewhere { Claim::Yielded(line) } else { Claim::Refused(line) });
+        }
+    };
     // A start with no launch of its own (--windowless: the session's, at sign-in) asks nothing of
     // the app that already runs.
     let Some(own) = own else { return Forward::Done(Claim::Forwarded) };
@@ -1071,14 +1141,10 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
             }
         };
         let Err(e) = answer else { return Forward::Done(Claim::Forwarded) };
-        let name = match &e {
-            rune_dbus::Error::TimedOut => None,
-            rune_dbus::Error::MethodError { name, .. } => Some(name.to_string()),
-            _ => Some("org.freedesktop.DBus.Error.Disconnected".to_string()),
-        };
+        let name = call_error(&e);
         let is_again = launch::after_call(name.as_deref()) == AfterCall::Again;
         if is_again && first_sent.elapsed() + launch::BUSY_AGAIN_EVERY < FORWARD_OPEN_WITHIN {
-            if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+            if is_traced() {
                 eprintln!(r#"{{"event":"trace-launch","what":"again","after":"{}"}}"#, launch::BUSY);
             }
             std::thread::sleep(launch::BUSY_AGAIN_EVERY);
@@ -1089,7 +1155,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
     let name = name.as_deref();
     Forward::Done(Claim::Refused(match launch::after_call(name) {
         AfterCall::Retry => {
-            if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+            if is_traced() {
                 eprintln!(r#"{{"event":"trace-launch","what":"retry","after":"{}"}}"#, launch::printable(name.unwrap_or("")));
             }
             return Forward::OwnerGone;
@@ -1122,15 +1188,7 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => {}
         Err(e) => return Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string()))),
     }
-    let started: Result<ObjectPath, _> = conn.call(
-        Some("org.freedesktop.systemd1"),
-        "/org/freedesktop/systemd1",
-        Some("org.freedesktop.systemd1.Manager"),
-        "StartUnit",
-        &(unit, "replace"),
-        SETUP_WITHIN,
-    );
-    if let Err(e) = started {
+    if let Err(e) = start_unit(conn, unit) {
         return Claim::Refused(format!("the user manager would not start {unit} for {id} ({}): nothing was sent", launch::printable(&e.to_string())));
     }
     let deadline = Instant::now() + UNIT_WITHIN;
@@ -1146,19 +1204,286 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
                 // closing lets the name go first), and that start did nothing. Asked again, less
                 // and less often; the manager queues a start behind a stop under way.
                 if asked_at.elapsed() >= launch::unit_again_after(asked) {
-                    let _: Result<ObjectPath, _> = conn.call(
-                        Some("org.freedesktop.systemd1"),
-                        "/org/freedesktop/systemd1",
-                        Some("org.freedesktop.systemd1.Manager"),
-                        "StartUnit",
-                        &(unit, "replace"),
-                        SETUP_WITHIN,
-                    );
+                    let _ = start_unit(conn, unit);
                     (asked, asked_at) = (asked + 1, Instant::now());
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
         }
+    }
+}
+
+/// Asks the user manager to start `unit`: answered as the start is queued, not once it has run.
+fn start_unit(conn: &Connection, unit: &str) -> Result<ObjectPath, rune_dbus::Error> {
+    conn.call(Some(MANAGER), MANAGER_PATH, Some(MANAGER_INTERFACE), "StartUnit", &(unit, "replace"), SETUP_WITHIN)
+}
+
+/// The app's unit, when the image ships one.
+fn shipped_unit(id: &str) -> Option<String> {
+    let unit = launch::unit_name(id);
+    (unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit)
+}
+
+/// Files opened in other apps (docs/proposals/open-file.md; `kit_core::apps` has the rules). Each
+/// request has a connection of its own, closed with it: this process may own no name, and what it
+/// serves under its own is not touched.
+pub(crate) struct Apps;
+
+impl Deliver for Apps {
+    /// Started if it does not run: by its unit when it is the image's, else by the bus. The call goes
+    /// to the process that then holds the name, checked as [`forward`] checks it, and never to the
+    /// name: what is asked is what was checked. An entry of the image's without a unit of the image's
+    /// is not used: there would be nothing to check the holder of the name by.
+    fn on_bus(&self, id: &str, is_image: bool, uri: &str, handing: &Handing) -> Handed {
+        let not_started = |why: &str| {
+            eprintln!("kit: {} was not opened with a file: {why}", launch::printable(id));
+            Handed::NotStarted
+        };
+        let Some(path) = object_path(id) else { return not_started("its id is not a bus name") };
+        let conn = match BusAt::for_request(handing).connect(SETUP_WITHIN) {
+            Ok(c) => c,
+            Err(e) => return not_started(&format!("no session bus ({})", launch::printable(&e.to_string()))),
+        };
+        let unit = if is_image { shipped_unit(id) } else { None };
+        if is_image && unit.is_none() {
+            return not_started("its entry is the system's, which has no unit for it");
+        }
+        let deadline = Instant::now() + UNIT_WITHIN;
+        let start = || match &unit {
+            Some(unit) => start_unit(&conn, unit).map(drop),
+            // Answered once the app holds the name, or cannot be started.
+            None => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                conn.call::<_, u32>(Some(BUS), BUS_PATH, Some(BUS), "StartServiceByName", &(id, 0u32), left).map(drop)
+            }
+        };
+        let mut asked: Option<(u32, Instant)> = None;
+        loop {
+            // No app in a sandbox comes this far.
+            match checked_owner(&conn, id, unit.as_deref(), &Sandbox::None) {
+                Ok(owner) => {
+                    if let Some(reply) = open_in(&conn, &owner, &path, uri, handing) {
+                        return reply;
+                    }
+                    handing.did_not_arrive();
+                }
+                Err(NoOwner::Gone) => {}
+                Err(why) => return not_started(&why.line(id, unit.as_deref())),
+            }
+            // Nobody holds the name, or its holder is ending. Asked again as in `through_unit`:
+            // a start asked for while the app was ending did nothing, and one that ends before it
+            // has its name is not asked for in a row.
+            if handing.is_given_up() {
+                return Handed::NotHanded;
+            }
+            if Instant::now() >= deadline {
+                return not_started(&format!("it did not take its name within {} s", UNIT_WITHIN.as_secs()));
+            }
+            if asked.is_none_or(|(times, at)| at.elapsed() >= launch::unit_again_after(times)) {
+                if let Err(e) = start()
+                    && asked.is_none()
+                {
+                    return not_started(&launch::printable(&e.to_string()));
+                }
+                asked = Some((asked.map_or(1, |(times, _)| times + 1), Instant::now()));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// By the person's service manager, as a service of its own: a process of the manager's, with the
+    /// session's variables and in the session's namespaces, whatever this app has of its own (a
+    /// private `/tmp`), and one that goes on when this app ends. On a system that has no user managers (a
+    /// test's, one of another kind) this process starts it ([`crate::start`]); on one that has them, a
+    /// manager that is not on the bus is waited for, and nothing is started without it.
+    fn start(&self, id: &str, command: &Command, handing: &Handing) -> Handed {
+        let at = BusAt::for_request(handing);
+        let not_started = |why: &str| {
+            eprintln!("kit: {} was not started: {why}", launch::printable(id));
+            Handed::NotStarted
+        };
+        let bus_error = |e: rune_dbus::Error| format!("the session bus did not answer ({})", launch::printable(&e.to_string()));
+        match at.connect(SETUP_WITHIN) {
+            Ok(conn) => {
+                let deadline = Instant::now() + BEGUN_WITHIN;
+                loop {
+                    match conn.call::<_, String>(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(MANAGER,), CREDENTIALS_WITHIN) {
+                        Ok(manager) => match start_as_service(&conn, &manager, id, command, handing) {
+                            Ok(Some(handed)) => return handed,
+                            // It ended before it was asked: as one that is not there.
+                            Ok(None) => {}
+                            Err(why) => return not_started(&why),
+                        },
+                        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => {
+                            if !handing.has_manager() {
+                                break;
+                            }
+                        }
+                        Err(e) => return not_started(&bus_error(e)),
+                    }
+                    if handing.is_given_up() {
+                        return Handed::NotHanded;
+                    }
+                    if Instant::now() >= deadline {
+                        return not_started(&format!("the user manager was not on the session bus for {} s", BEGUN_WITHIN.as_secs()));
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+            Err(_) if !handing.has_manager() && at.is_nothing_there() => {}
+            Err(e) => return not_started(&bus_error(e)),
+        }
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| eprintln!("kit: no user manager on the session bus: an app started from here is started by this process"));
+        let Some(program) = Program::new(command) else { return not_started("its command line holds a zero byte") };
+        if handing.is_given_up() {
+            return Handed::NotHanded;
+        }
+        match start::start(&program, |_| if handing.may_go() { Ok(()) } else { Err(()) }) {
+            Ok(_) => Handed::Taken,
+            Err(NotStarted::NotAdopted(())) => Handed::NotHanded,
+            Err(NotStarted::Late) => Handed::NoAnswer,
+            Err(NotStarted::Process(e)) => not_started(&format!("no process for it: {e}")),
+            Err(NotStarted::Program(e)) => not_started(&format!("{}: {e}", launch::printable(&command.program.to_string_lossy()))),
+        }
+    }
+}
+
+/// The program as a transient service of the user manager, `manager` by its own name on the bus.
+/// The error is why it was not started, and only for what proves that: after any other failure the
+/// manager may have the program, and start it yet. None when the manager had ended before it could be
+/// asked: another may take its place.
+///
+/// - `Type=exec`: the manager's job ends once the program runs, or could not be, and says which.
+/// - `ExitType=cgroup`: a program that hands over to another of its own and ends (a wrapper script)
+///   keeps its unit until the last one has. As the manager's own services for apps at sign-in.
+/// - `Restart=no`: a program that fails is not run again with the same file. It is what a unit has, sent
+///   to say so; the image's check holds that no file of its own changes it (os/).
+/// - `no-env-expand`: without it the manager would put its variables in the arguments, in a file
+///   named `$HOME` too.
+/// - Its environment and its two outputs are the manager's: nothing of this process goes with it.
+fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Command, handing: &Handing) -> Result<Option<Handed>, String> {
+    // The bus carries text alone.
+    if !command.is_name_text {
+        return Ok(Some(Handed::NotText));
+    }
+    let args = command.args.iter().map(|a| std::str::from_utf8(a)).collect::<Result<Vec<_>, _>>();
+    let (Ok(args), Some(program), Some(dir)) = (args, command.program.to_str(), command.dir.to_str()) else {
+        return Err("its program, its folder or its own entry has a name that is not text".into());
+    };
+    let failed = |e: rune_dbus::Error| launch::printable(&e.to_string());
+    let array = |of: &str, values: Vec<Value>| Ok::<_, String>(Value::Array(Signature::new(of).map_err(|e| e.to_string())?, values));
+    let text = |s: &str| Value::Str(s.to_string());
+    let line = vec![text(program), array("s", args.into_iter().map(text).collect())?, array("s", vec![text("no-env-expand")])?];
+    let properties: Vec<(String, Value)> = vec![
+        ("Type".into(), text("exec")),
+        ("ExitType".into(), text("cgroup")),
+        ("ExecStartEx".into(), array("(sasas)", vec![Value::Struct(line)])?),
+        ("WorkingDirectory".into(), text(dir)),
+        ("Slice".into(), text("app.slice")),
+        ("Restart".into(), text("no")),
+        // Gone with its last process, however that one ended.
+        ("CollectMode".into(), text("inactive-or-failed")),
+    ];
+    let auxiliary: Vec<(String, Vec<(String, Value)>)> = Vec::new();
+    let unit = launch::start_unit_name(id, std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), id));
+    // Asked for before the start: the job may end before its number is told.
+    let ended = MatchRule::signal().sender(manager).path(MANAGER_PATH).interface(MANAGER_INTERFACE).member("JobRemoved");
+    let ended = conn.subscribe(ended, SETUP_WITHIN).map_err(failed)?;
+    if !handing.may_go() {
+        return Ok(Some(Handed::NotHanded));
+    }
+    let unknown = |why: &str| {
+        eprintln!("kit: {} may have started, or not ({unit}): {why}", launch::printable(id));
+        Ok(Some(Handed::NoAnswer))
+    };
+    let deadline = Instant::now() + BEGUN_WITHIN;
+    let job: ObjectPath = match conn.call(Some(manager), MANAGER_PATH, Some(MANAGER_INTERFACE), "StartTransientUnit", &(unit.as_str(), "fail", properties, auxiliary), BEGUN_WITHIN) {
+        Ok(job) => job,
+        Err(e) if matches!(launch::after_call(call_error(&e).as_deref()), AfterCall::Retry) => {
+            handing.did_not_arrive();
+            return Ok(None);
+        }
+        Err(e) if launch::proves_no_start(call_error(&e).as_deref()) => return Err(format!("the user manager would not start it ({})", failed(e))),
+        Err(e) => return unknown(&format!("the user manager answered {}", failed(e))),
+    };
+    loop {
+        // Asked here and not only of the wait, which gives what has already come, the time past or not:
+        // the ends of other jobs, one after another, would go on for ever.
+        let left = deadline.saturating_duration_since(Instant::now());
+        let signal = if left.is_zero() { None } else { conn.wait_signal(ended, Some(left), None).ok() };
+        let Some(signal) = signal else { return unknown("the user manager did not say in time") };
+        match signal.decode_body::<(u32, ObjectPath, String, String)>() {
+            Ok((_, which, _, how)) if which == job => {
+                let how = how.as_str();
+                return match how {
+                    "done" => Ok(Some(Handed::Taken)),
+                    _ if launch::never_ran(how) => Err(format!("its unit {unit} did not start ({how}): the journal has why")),
+                    _ => unknown(&format!("its job ended as {}", launch::printable(how))),
+                };
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `Open` with one file, sent to `owner`. None when it is known not to have reached the app, which
+/// was ending: another process may take its name.
+fn open_in(conn: &Connection, owner: &str, path: &str, uri: &str, handing: &Handing) -> Option<Handed> {
+    if !handing.may_go() {
+        return Some(Handed::NotHanded);
+    }
+    let first_sent = Instant::now();
+    loop {
+        let within = FORWARD_OPEN_WITHIN.saturating_sub(first_sent.elapsed());
+        let answer: Result<(), _> = conn.call(Some(owner), path, Some(APPLICATION), "Open", &(vec![uri.to_string()], VarDict::new()), within);
+        let Err(e) = answer else { return Some(Handed::Taken) };
+        let name = call_error(&e);
+        match launch::after_call(name.as_deref()) {
+            AfterCall::Again if first_sent.elapsed() + launch::BUSY_AGAIN_EVERY < FORWARD_OPEN_WITHIN => std::thread::sleep(launch::BUSY_AGAIN_EVERY),
+            AfterCall::Retry => return None,
+            AfterCall::Unknown => return Some(Handed::NoAnswer),
+            AfterCall::Again | AfterCall::Refused => return Some(Handed::Refused(name.unwrap_or_default())),
+        }
+    }
+}
+
+/// Where the session's bus is, by the session's variables. Worked out here: the bus library would read
+/// them itself as it connects, on whatever thread that is, while JavaScript may be changing them.
+struct BusAt {
+    address: String,
+    /// Its socket, when no address is said.
+    socket: Option<PathBuf>,
+}
+
+impl BusAt {
+    fn of(variable: impl Fn(&str) -> Option<OsString>) -> BusAt {
+        let said = |k: &str| variable(k).filter(|v| !v.is_empty());
+        if let Some(address) = said("DBUS_SESSION_BUS_ADDRESS") {
+            return BusAt { address: address.to_string_lossy().into_owned(), socket: None };
+        }
+        let folder = said("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|f| f.is_absolute());
+        let socket = folder.unwrap_or_else(|| format!("/run/user/{}", own_uid()).into()).join("bus");
+        // An address keeps these bytes as they are, and has every other by its number.
+        let is_kept = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'/' | b'.');
+        let path: String = socket.as_os_str().as_encoded_bytes().iter().map(|&b| if is_kept(b) { char::from(b).to_string() } else { format!("%{b:02x}") }).collect();
+        BusAt { address: format!("unix:path={path}"), socket: Some(socket) }
+    }
+
+    /// By the variables that were read as the request was made.
+    fn for_request(handing: &Handing) -> BusAt {
+        BusAt::of(|k| handing.variable(k).map(OsStr::to_os_string))
+    }
+
+    fn connect(&self, within: Duration) -> Result<Connection, rune_dbus::Error> {
+        Connection::connect_address(&self.address, within)
+    }
+
+    /// Whether the session has no bus at all: no address is said, and no socket is there. One that
+    /// cannot be looked at is there.
+    fn is_nothing_there(&self) -> bool {
+        use std::io::ErrorKind::{NotADirectory, NotFound};
+        self.socket.as_ref().is_some_and(|s| s.symlink_metadata().is_err_and(|e| matches!(e.kind(), NotFound | NotADirectory)))
     }
 }
 
@@ -1181,6 +1506,8 @@ struct Application {
     /// A connection of its own for credentials questions, asked while a call is handled; made
     /// again, at most once a second, when it fails.
     credentials: Mutex<(Option<Connection>, Instant)>,
+    /// Where that connection is made again.
+    bus: BusAt,
     rate: Mutex<Rate>,
     questions: Mutex<Questions>,
     verdicts: Mutex<Verdicts>,
@@ -1191,7 +1518,7 @@ struct Application {
 struct NotTaken(Refusal, String);
 
 impl Application {
-    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, judge: Judge, stuck: Stuck, sandbox: Sandbox, credentials: Option<Connection>) -> Self {
+    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, judge: Judge, stuck: Stuck, sandbox: Sandbox, bus: BusAt, credentials: Option<Connection>) -> Self {
         Self {
             id: id.to_string(),
             shared,
@@ -1200,6 +1527,7 @@ impl Application {
             stuck,
             uid: own_uid(),
             sandbox,
+            bus,
             credentials: Mutex::new((credentials, Instant::now())),
             rate: Mutex::new(Rate::default()),
             questions: Mutex::new(Questions::default()),
@@ -1229,7 +1557,7 @@ impl Application {
         let began = Instant::now();
         let mut held = self.credentials.lock().unwrap();
         if held.0.is_none() && held.1.elapsed() >= RECONNECT_EVERY {
-            *held = (Connection::session_timeout(CREDENTIALS_WITHIN).ok(), Instant::now());
+            *held = (self.bus.connect(CREDENTIALS_WITHIN).ok(), Instant::now());
         }
         let Some(conn) = held.0.as_ref() else { return Read::Transport };
         let rest = CREDENTIALS_WITHIN.saturating_sub(began.elapsed());
@@ -1265,7 +1593,7 @@ impl Application {
                 // CREDENTIALS_WITHIN and ROOT_READ_WITHIN, which must not shorten what is kept of it
                 // (ASK_AGAIN_AFTER) or the rate's second.
                 now = Instant::now();
-                if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+                if is_traced() {
                     eprintln!(r#"{{"event":"trace-launch","what":"question","unique":"{}","read":"{}"}}"#, launch::printable(unique), read.kind());
                 }
                 let verdict = launch::check_read(&read, self.uid);
@@ -1310,7 +1638,7 @@ impl Application {
             let Some(reply) = ctx.defer() else { return Err(MethodError::failed("the call's reply was taken already")) };
             *pending = Some(reply);
         }
-        if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+        if is_traced() {
             eprintln!(r#"{{"event":"trace-launch","what":"deferred","unique":"{}"}}"#, launch::printable(unique));
         }
         let deferred = Deferred {
@@ -1524,7 +1852,7 @@ impl Interface for Application {
                 // URIs not even decoded: no thread is begun for it, so a launcher that sends it
                 // again adds none (they would fill the count of reads with its own retries).
                 if held(&self.shared.pending).is_some() {
-                    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+                    if is_traced() {
                         eprintln!(r#"{{"event":"trace-launch","what":"busy","unread":{}}}"#, args.remaining());
                     }
                     return Err(refuse(Refusal::Busy));
@@ -1674,9 +2002,16 @@ fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
     }
 }
 
-/// How a caller was told from a sandbox's, a line for the checks (KIT_TRACE_LAUNCH).
+/// Whether the lines for the checks are written (KIT_TRACE_LAUNCH). Read once, on the thread that may
+/// change this process's variables: as the app claims its name, or as its first file is opened.
+pub(crate) fn is_traced() -> bool {
+    static IS: OnceLock<bool> = OnceLock::new();
+    *IS.get_or_init(|| std::env::var_os("KIT_TRACE_LAUNCH").is_some())
+}
+
+/// How a caller was told from a sandbox's, a line for the checks ([`is_traced`]).
 fn trace_root(pid: i32, how: &str) {
-    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+    if is_traced() {
         eprintln!(r#"{{"event":"trace-launch","what":"root","pid":{pid},"how":"{how}"}}"#);
     }
 }
@@ -1788,6 +2123,29 @@ fn object_path(id: &str) -> Option<String> {
 mod tests {
     use super::*;
     use std::sync::TryLockError;
+
+    #[test]
+    fn the_session_bus_is_where_the_sessions_variables_have_it() {
+        let of = |vars: &[(&str, &str)]| BusAt::of(|k| vars.iter().find(|(name, _)| *name == k).map(|(_, v)| v.into()));
+        let said = of(&[("DBUS_SESSION_BUS_ADDRESS", "unix:path=/none"), ("XDG_RUNTIME_DIR", "/run/me")]);
+        assert_eq!(said.address, "unix:path=/none");
+        assert!(!said.is_nothing_there(), "one that is said is there, answering or not");
+        assert_eq!(of(&[("DBUS_SESSION_BUS_ADDRESS", ""), ("XDG_RUNTIME_DIR", "/a b,c;%é")]).address, "unix:path=/a%20b%2cc%3b%25%c3%a9/bus");
+        let own = format!("unix:path=/run/user/{}/bus", own_uid());
+        assert_eq!((of(&[]).address, of(&[("XDG_RUNTIME_DIR", "run/me")]).address), (own.clone(), own));
+        let folder = std::env::temp_dir().join(format!("kit-bus-at-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let at = of(&[("XDG_RUNTIME_DIR", folder.to_str().unwrap())]);
+        assert!(at.is_nothing_there());
+        std::fs::write(folder.join("bus"), "").unwrap();
+        assert!(!at.is_nothing_there());
+        // One that cannot be looked at: the folder is closed to us (never to root).
+        let closed = std::os::unix::fs::PermissionsExt::from_mode;
+        std::fs::set_permissions(&folder, closed(0)).unwrap();
+        assert!(!at.is_nothing_there());
+        std::fs::set_permissions(&folder, closed(0o700)).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 
     /// A reply's stand-in: notes, as it is dropped, whether the gate was free then.
     struct Noted<'a>(&'a Mutex<Gate>, &'a AtomicBool);
