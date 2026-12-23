@@ -215,7 +215,7 @@ impl Resolver {
                     "--ui-bar-corners" => out.push(Set("bar_corners", json!(v != "none"))),
                     "--ui-fade" => out.push(Set("fade", json!(v != "none"))),
                     "--ui-edge-fade" => out.push(Set("edge_fade", json!(v != "none"))),
-                    "--ui-truncate" if v == "fade" => out.push(Set("truncate", json!("fade"))),
+                    "--ui-truncate" if v == "fade" || v == "middle" => out.push(Set("truncate", json!(v))),
                     // The material's backdrop (design/theme.css, `backdrop-material`): a blur in
                     // px and a saturation, as the CSS property writes them.
                     "backdrop-filter" => {

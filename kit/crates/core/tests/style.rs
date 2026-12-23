@@ -36,12 +36,15 @@ fn decodes_the_truncation_modes() {
     assert_eq!(style(json!({"truncate": false})).truncate, Some(Truncate::Off));
     let f = style(json!({"truncate": "fade", "truncate_fade": 24}));
     assert_eq!((f.truncate, f.truncate_fade), (Some(Truncate::Fade), Some(24.0)));
-    assert!(serde_json::from_value::<Style>(json!({"truncate": "middle"})).is_err());
+    assert_eq!(style(json!({"truncate": "middle"})).truncate, Some(Truncate::Middle));
+    assert!(serde_json::from_value::<Style>(json!({"truncate": "start"})).is_err());
     // Later wins between the modes: `truncate truncate-fade` fades, `truncate-fade text-ellipsis`
     // ends with an ellipsis.
     let mut a = style(json!({"truncate": true}));
     a.merge(&style(json!({"truncate": "fade"})));
     assert_eq!(a.truncate, Some(Truncate::Fade));
+    a.merge(&style(json!({"truncate": "middle"})));
+    assert_eq!(a.truncate, Some(Truncate::Middle));
     a.merge(&style(json!({"truncate": true})));
     assert_eq!(a.truncate, Some(Truncate::Ellipsis));
 }

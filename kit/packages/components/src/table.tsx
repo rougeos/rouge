@@ -115,6 +115,9 @@ export interface TableColumn<T> {
   readonly flex?: number;
   /** Numbers: aligned to the end, with digits of equal width. */
   readonly isNumeric?: boolean;
+  /** Where a text too long for the column is cut: at its `end` (default), or in its `middle`, for
+   *  a file's name, whose end tells two revisions apart. Not for numbers. */
+  readonly cut?: "end" | "middle";
   /** A click on the header asks to sort by this column (`onSort`). */
   readonly isSortable?: boolean;
   /** An icon before the cell's text (the first column only: a file's or a folder's icon). */
@@ -698,6 +701,10 @@ const CellText = tiwi.text`
   truncate
 `;
 
+const CellTextWithEnds = tiwi(CellText)`
+  truncate-middle
+`;
+
 const CellNumber = tiwi.text`
   grow
   min-w-0
@@ -1074,7 +1081,7 @@ export function Table<T>(props: TableProps<T>) {
                     >
                       <Cursor role="none" $cur={r.isCursor} />
                       {cols.map((c, i) => {
-                        const T = c.isNumeric ? CellNumber : CellText;
+                        const T = c.isNumeric ? CellNumber : c.cut === "middle" ? CellTextWithEnds : CellText;
                         const icon = <Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} />;
                         return (
                           <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>

@@ -100,6 +100,9 @@ export interface ListProps {
   /** Where a two-line row's accessory sits: centred at the row's end (default), or at the end of
    *  the title's line (a time over a count, as in Mail and Messages). */
   readonly accessoryPlacement?: "center" | "title";
+  /** Where a title too long for its row is cut: at its `end` (default), or in its `middle`, for a
+   *  file's name, whose end tells two revisions apart. */
+  readonly titleCut?: "end" | "middle";
   /** The row to show: the list is built showing it, and moved to it in the frame that draws a
    *  change of it (centred unless already in view). */
   readonly reveal?: string;
@@ -353,6 +356,10 @@ const Title = tiwi.text`
   truncate
 `;
 
+const TitleWithEnds = tiwi(Title)`
+  truncate-middle
+`;
+
 const Subtitle = tiwi.text`
   w-full
   min-w-0
@@ -466,6 +473,10 @@ const LineTitle = tiwi.text`
   truncate
 `;
 
+const LineTitleWithEnds = tiwi(LineTitle)`
+  truncate-middle
+`;
+
 const LineSubtitle = tiwi.text`
   grow
   w-0
@@ -539,7 +550,7 @@ const BadgeText = tiwi.text`
 export const List: FC<ListProps> = props => {
   const {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
-    isAlternating = false, accessoryPlacement = "center", reveal, contentKey, look: ownLook = "fill",
+    isAlternating = false, accessoryPlacement = "center", titleCut = "end", reveal, contentKey, look: ownLook = "fill",
     emptyText = t`No Items`, shouldBounce = false, isInSidebar = false, shouldAutoFocus, focusRing = "row", forceState, className,
     testID = "list", onSelectionChange,
   } = props;
@@ -549,6 +560,8 @@ export const List: FC<ListProps> = props => {
   const hasPeople = useMemo(() => items.some((i) => i.avatar), [items]);
   const rowHeight = rowHeightGiven ?? (hasPeople ? AVATAR_ROW_HEIGHT : isTwoLine ? TWO_LINE_HEIGHT : ROW_HEIGHTS[size]);
   const isOnTitle = accessoryPlacement === "title" && isTwoLine;
+  const TitleText = titleCut === "middle" ? TitleWithEnds : Title;
+  const LineTitleText = titleCut === "middle" ? LineTitleWithEnds : LineTitle;
   const order = useMemo(() => items.map((i) => i.id), [items]);
   const disabled = useMemo(() => new Set(items.filter((i) => i.isDisabled).map((i) => i.id)), [items]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
@@ -668,7 +681,7 @@ export const List: FC<ListProps> = props => {
                       {isOnTitle ? (
                         <Texts role="none">
                           <TextLine role="none">
-                            <LineTitle style={titleText}>{r.title}</LineTitle>
+                            <LineTitleText style={titleText}>{r.title}</LineTitleText>
                             {when(r.hasAccessory, <Accessory $ink={r.ink.is(...ROW_INKS)} $onTitle>{r.accessory}</Accessory>)}
                           </TextLine>
                           <TextLine role="none">
@@ -678,7 +691,7 @@ export const List: FC<ListProps> = props => {
                         </Texts>
                       ) : (
                         <Texts role="none">
-                          <Title style={{ ...titleText, ...lower }}>{r.title}</Title>
+                          <TitleText style={{ ...titleText, ...lower }}>{r.title}</TitleText>
                           {when(r.hasSubtitle, <Subtitle $ink={r.ink.is(...ROW_INKS)}>{r.subtitle}</Subtitle>)}
                         </Texts>
                       )}

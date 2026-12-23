@@ -196,8 +196,9 @@ pub struct Style {
     pub align: Option<TextAlign>,
     // Text (not inherited)
     /// How a text that does not fit is cut ([`Truncate`]): one line with an ellipsis (`true`, the
-    /// `truncate` class, which also sets `clip`), or one line that fades out at its end where it
-    /// is cut (`"fade"`, `truncate-fade`). `false` turns either off.
+    /// `truncate` class, which also sets `clip`), one line that fades out at its end where it is
+    /// cut (`"fade"`, `truncate-fade`), or one line with the ellipsis in its middle (`"middle"`,
+    /// `truncate-middle`). `false` turns each off.
     pub truncate: Option<Truncate>,
     /// The length of `truncate: "fade"`'s fade, in points (`truncate-fade-N`); without it, 1.5
     /// times the text's size.

@@ -70,7 +70,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
   `whitespace-normal` wraps between words, and a word longer than its line between its
   characters (never inside one), as `line-clamp-*` does, so no `break-*` class is needed;
-  `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead, below);
+  `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead and
+  `truncate-middle` cuts its middle, below);
   `underline` underlines in the text's colour (at the font's own position: `underline-offset-*`,
   `decoration-*`, `overline` and `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element
   is a run (`kit/docs/proposals/inline-text.md`): only the text classes apply there, and the core
@@ -133,6 +134,14 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   keeps that many lines, and when more would follow, the last line it keeps fades out over its
   own last stretch (where that line ends, its left for a Hebrew or Arabic line) in place of the
   ellipsis; the lines past it are not drawn but stay the element's text. Not on a text field.
+- **Middle truncation** (ours, `utilities.css`; T861): `truncate-middle` keeps a text to one line
+  and, where it is cut, leaves out its middle for an ellipsis, so that both ends stay: "North
+  coast surv…rev 2.pdf". It is for a file's name, whose end tells two revisions or two kinds
+  apart. As many letters stay before the ellipsis as after it (one more before, when the count is
+  odd); the cut falls between whole letters, never inside an emoji or an accented one, and the
+  spaces beside the ellipsis go. A text that fits is drawn whole. The whole string stays the
+  element's: the accessible name, copying and the inspect tree have all of it. Later wins between
+  the modes, as above. Inline: `truncate: "middle"`. Not on a text field.
 - **Edge fade** (ours, `utilities.css`; T315): on any element but a scroller (which has the scroll
   fade), `edge-fade-*` makes what it contains (a box's children, a text's glyphs) fade to
   transparent toward one or more of its sides, and clips it to its box at the others, as
