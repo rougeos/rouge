@@ -54,6 +54,16 @@ The desktop can ask which dialogs are waiting for a person. Count each from its 
 
 Ignore confirmation for the first 500 ms after the dialog appears or regains keyboard focus without a press on it. Ignore a key held across that boundary. Cancellation stays available throughout. Kit T949 tracks the signals this needs.
 
+**Starting location trial (T952, T954).** A suggested folder may start Open or Save inside Home. Keep each path component in its original bytes, separate from its label. A suggestion grants no access. Never tell the caller whether it exists.
+
+For Save, try these rules when the caller sends conflicting suggestions.
+
+- If the file exists and is a regular file, use its folder and name together. If its name cannot be shown as text, keep the folder and leave the field blank.
+- If the file is missing, prefer an explicit name to the missing file’s name. Try the suggested folder, then the file’s parent, then Home. A non-text filename still leaves the field blank in its own usable folder.
+- Never let a late suggestion replace typing or navigation. Check for an existing file against the complete listing, even if the current filter hides that name.
+
+Five runs in a generated Home on Linux arm64 checked the proposed rules with the existing chooser and a simulated adapter. The first run took a median 0.51 ms to resolve an existing file with a fresh cache and 0.29 ms with a reused cache over 31 samples each. This measures preparation on a memory filesystem. The visible dialog and the access check remain separate.
+
 **Selection cost (T941).** In a generated folder of 10,000 files, identifying one item took 0.37 ms and identifying 1,000 took 1.18 ms. In a separate comparison, identifying every item before sorting increased the time to prepare the rows from 6.05 to 16.29 ms. These are medians over 21 runs on Linux arm64 with files in memory, excluding painting.
 
 The chooser trial (T946) asks for the selected items together and closes the folder while the person decides. Keep the difference between an item that disappeared, a failed lookup and a disk that cannot provide a stable identity. The trial grants no access.

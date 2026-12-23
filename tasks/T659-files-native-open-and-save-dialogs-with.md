@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:49Z
+updated: 2026-12-23T18:04Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -155,3 +155,5 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T17:20Z Kit T935 is preparing the portal design. Apps will review the handoff and owns the chooser. T845 already covers early cancellation and two independent callers. T936 will check multiple documents and folder choices without changing this preview.
 - 2026-12-23T17:49Z Accepted the revised T935 handoff for the desktop service trial. First expose Open for one or several files, Save for one name and filters. Choosing folders stays off for the owner’s decision. Saving several files also waits.
   - T948 and Kit T949 track the per-dialog first frame, input and handoff. Show the entire destination for a Save suggested by a caller. T929 remains open. No change to the current preview.
+- 2026-12-23T18:04Z T952 tried a Save with conflicting suggestions. When Work/Original.txt exists, begin with that file. When it is absent, try the explicit Draft.txt in the suggested Other folder. A non-text filename leaves an empty field in its own folder.
+  - Show the complete destination as it changes. In the trial a late hint never replaced typing or navigation, and a filtered-out existing name still needed Replace. Check readability on deep paths and distinguish literal escape marks from byte names in the design round.

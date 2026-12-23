@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:23Z
+updated: 2026-12-23T18:04Z
 blocked: The queue checks passed. Waiting for T858 and T820, the T797 design review and the actual last-window handoff. Apply the notification ordering change with the host connection.
 parent: T797
 ---
@@ -76,3 +76,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T17:23Z Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main. The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
   - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
 - 2026-12-23T17:23Z blocked: The queue checks passed. Waiting for T858 and T820, the T797 design review and the actual last-window handoff. Apply the notification ordering change with the host connection.
+- 2026-12-23T18:04Z Kit’s T858 application API is on main in 171946f81. A summary must contain no names. T820 still gates real separate windows and the compositor sign-out change has its own review.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:20Z
+updated: 2026-12-23T18:04Z
 blocked: The measured decoder trial is complete. The real Preview window still needs the T865 renderer change with T668 and T912, then frame checks on Linux arm64 and x86_64. Installed opening also needs the read-only grant.
 parent: T643
 ---
@@ -76,3 +76,4 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
   - Recommend keeping the first read until the viewport needs more detail. A missing facts helper can leave a smaller picture to replace. Check for a loading transition on a real window.
 - 2026-12-23T17:20Z I read the paired runs. For all 24 matching-size opens the second approach kept one decoder request instead of two. Keep the opening read until measured dimensions call for more detail. With no early dimensions, a larger image can still cross the first-frame deadline. Real frame timing remains open.
 - 2026-12-23T17:20Z blocked: The measured decoder trial is complete. The real Preview window still needs the T865 renderer change with T668 and T912, then frame checks on Linux arm64 and x86_64. Installed opening also needs the read-only grant.
+- 2026-12-23T18:04Z The first part of T865 and the T912 picture facts are on main in 171946f81. Kit confirms the first frame at the measured size still waits for a later renderer pin. T920 adds the read-only declaration, with enforcement tracked separately.
