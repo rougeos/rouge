@@ -157,8 +157,20 @@ while it is busy is to be proposed apart (agreed with T809).
 **A surface that is not shown** must cost next to nothing (T808's goal). (P) An unmounted one is
 hidden and kept under its name, as today. Closing it would give back 3 MB more for four of them (M),
 which alone is no reason to change what happens now. Step 2 measures how long each takes to be on
-the screen again; if a closed one is as quick, it is closed. Until then a name is not made up at run
-time, since each new one would leave a hidden surface behind.
+the screen again; if a closed one is as quick, it is closed.
+
+Built: a closed one is as quick, so an unmounted surface is closed. From the change in the app to the
+first frame on the screen, in ms, the median of 20 (hosted runners, arm64, sway, no graphics card)
+(M). The columns are two runs, and the second's machine was about 15% faster (a panel's very first
+show took 51 and 44):
+
+| | Hidden, shown again | Closed, made again |
+| --- | --- | --- |
+| A panel, 320 points wide | 40 | 37 |
+| The same with 600 boxes in it | 70.5 | 46.5 |
+| A dock | 40 | 36 |
+
+So a name may be made up at run time: nothing of it stays behind.
 
 ## 5. What a window will need that a surface does not (T820)
 

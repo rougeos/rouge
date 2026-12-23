@@ -50,6 +50,8 @@ GREEN, RED, OCHRE, GREY, BLUE = (0x20, 0xC0, 0x40), (0xC0, 0x20, 0x40), (0xC0, 0
 FIVE = ["background", "bar", "dock", "panel", "overlay"]
 # The panel's top: 100 from the edge, under the space the bar reserves.
 PANEL_Y = 128
+# What three more surfaces may cost, and what may be left of it once they are gone (read: 2 and 0).
+MORE_MB, KEPT_MB = 15, 5
 
 
 class Told:
@@ -117,14 +119,15 @@ def used_mb(pid):
 
 
 def memory(a, told):
-    """Two surfaces, five, and two again, once each was drawn before."""
+    """Two surfaces, five, and two again, once each was drawn before. Three more cost 2 MB on the
+    painter that has no graphics card (a program of its own costs 140); what they cost is given back."""
     readings = []
     for names in (FIVE, ["background", "bar"], FIVE, ["background", "bar"]):
         told.say(*names)
         shown(a, *names)
         readings.append(round(used_mb(a.p.pid), 1))
     _, two, five_, again = readings
-    check("several.memory", True, {"two": two, "five": five_, "two_again": again, "first_five": readings[0]})
+    check("several.memory", five_ - two <= MORE_MB and again - two <= KEPT_MB, {"two": two, "five": five_, "two_again": again, "first_five": readings[0]})
 
 
 def five(a, w, told):
