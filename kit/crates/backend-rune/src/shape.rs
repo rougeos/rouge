@@ -333,7 +333,7 @@ mod wl {
     use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop};
     use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
 
-    use super::Declared;
+    use super::{Declared, Held};
 
     #[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
     mod proto {
