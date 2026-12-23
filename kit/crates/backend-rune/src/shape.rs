@@ -47,6 +47,8 @@ const RECTS_MAX: usize = 64;
 
 /// The window was opened for our compositor's shape (the probe found the protocol).
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The window is released, and none was made since ([`window_released`]).
+static RELEASED: AtomicBool = AtomicBool::new(false);
 
 /// What a drawn node is to the shape.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -291,6 +293,36 @@ pub(crate) fn frame_drawn() {
     }
 }
 
+/// The window is about to be destroyed (the renderer's hook, on the window's thread, its Wayland
+/// objects still live): our objects for it go first, the shape's and the material's (material.rs),
+/// and none are made until a window opens again ([`window_opened`]).
+///
+/// Nothing later can tell that they are stale. The window's objects are of the renderer's own
+/// client library, so ours cannot see that they are gone (its `is_alive` always says yes), and the
+/// next window's are often made at the same address. One kept past its window was used for the
+/// next, and the compositor ended the app ("the toplevel is gone"); or it wrote to a surface
+/// already freed (T668, T766).
+pub(crate) fn window_released() {
+    RELEASED.store(true, Ordering::Relaxed);
+    #[cfg(target_os = "linux")]
+    {
+        wl::release();
+        crate::material::window_released();
+    }
+}
+
+/// A window was made, before its first frame (the renderer's hook, on the window's thread).
+pub(crate) fn window_opened() {
+    RELEASED.store(false, Ordering::Relaxed);
+}
+
+/// The window is released, or on its way: the renderer may still hold it (its painter's thread
+/// does for a moment), and names it until it lets go.
+#[cfg(target_os = "linux")]
+pub(crate) fn is_released() -> bool {
+    RELEASED.load(Ordering::Relaxed)
+}
+
 /// The inspect interface's `window` request: what was last told.
 pub(crate) fn report() -> serde_json::Value {
     #[cfg(target_os = "linux")]
@@ -305,8 +337,8 @@ pub(crate) fn report() -> serde_json::Value {
 }
 
 /// Objects of ours on the renderer's display, kept by the window's thread (this file's and
-/// material.rs's): dropped only while the display is live, on the window's thread (by their
-/// `declare`, after a frame, and by material.rs as a frame is built). What is left when the
+/// material.rs's): dropped only while the display is live, on the window's thread, as the window is
+/// released ([`window_released`]) or as another window's are made. What is left when the
 /// thread's destructors run is forgotten, not destroyed (T623): when the compositor goes away, the
 /// renderer's loop ends on the lost connection, closes its display and exits (status 1) on this
 /// thread, and the C library's `exit` runs this thread's destructors after that. A destroy, or the
@@ -561,22 +593,27 @@ mod wl {
         }
     }
 
+    /// The window's shape object goes, before its toplevel does.
+    pub(super) fn release() {
+        SHAPED.with(|s| s.borrow_mut().take());
+    }
+
     /// The shape worked out by `current` (given what was told), told if it changed; whether it
     /// was. The objects are made for the window's toplevel, and made again for a new one.
     pub(super) fn declare(current: fn(Option<&Declared>) -> Declared) -> bool {
         if GAVE_UP.with(std::cell::Cell::get) {
             return false;
         }
-        let Some((display, toplevel)) = rune::wayland_toplevel() else {
+        let Some((display, toplevel)) = rune::wayland_toplevel().filter(|_| !super::is_released()) else {
             // The window is closed: its toplevel, and our shape with it, are gone.
             SHAPED.with(|s| s.borrow_mut().take());
             return false;
         };
         SHAPED.with(|s| {
             let mut s = s.borrow_mut();
-            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel || !s.toplevel.is_alive()) {
-                // Another toplevel, maybe at the same address (a window opened again): the old
-                // one's shape went with it (only destroy is allowed).
+            if s.as_ref().is_some_and(|s| s.toplevel_ptr != toplevel) {
+                // Another window's toplevel. One made at a closed one's address is not seen here:
+                // the closed one's shape went with it (`release`).
                 *s = None;
             }
             if s.is_none() {

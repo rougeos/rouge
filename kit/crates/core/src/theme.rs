@@ -27,16 +27,16 @@ pub fn placeholder_base(dark: bool) -> Color {
     if dark { Color::WHITE } else { Color::BLACK }
 }
 
-/// The spring used by the `layout` prop when no other motion is set: duration, bounce.
-pub const LAYOUT_SPRING: (f32, f32) = (0.45, 0.2);
-/// The spring a dragged element returns to rest with, when its `drag` prop names none.
-pub const DRAG_RETURN_SPRING: (f32, f32) = (0.5, 0.35);
+/// The spring used by the `layout` prop when no other motion is set: duration, bounce. The
+/// standard's Resize (`motion-resize`; D229, kit/docs/motion.md).
+pub const LAYOUT_SPRING: (f32, f32) = (0.3, 0.0);
+/// The spring a dragged element returns to rest with, when its `drag` prop names none: the
+/// standard's Follow (`motion-follow`; D229).
+pub const DRAG_RETURN_SPRING: (f32, f32) = (0.3, 0.0);
 /// The smoothing spring on bound values (`bind`).
 pub const BIND_SMOOTHING: (f32, f32) = (0.35, 0.0);
 /// Shortest spring a `motion` style may ask for, in seconds.
 pub const MIN_MOTION_DURATION: f32 = 0.05;
-/// How an element with an `enter` style and no motion of its own appears: the design's dialog
-/// entrance, 150 ms ease-out (kit/design/tokens.md, "Motion").
 /// How a blur fade's blur trails its fade when the style does not say ([`crate::style::Style::blur_trail`]):
 /// in step, the blur is the radius × (1 − progress). The animated number and CrossFade trail by 3
 /// (`blur-trail-3`: an eighth of the radius at half opacity; T283, the owner, 2026-12-21: "We need
@@ -44,9 +44,12 @@ pub const MIN_MOTION_DURATION: f32 = 0.05;
 /// say.
 pub const BLUR_TRAIL: f32 = 1.0;
 
-pub const ENTER_CURVE: Curve = Curve::Ease { duration: 0.15, bezier: [0.0, 0.0, 0.2, 1.0] };
-/// How an element with an `exit` style and no motion of its own leaves: 120 ms ease-in.
-pub const EXIT_CURVE: Curve = Curve::Ease { duration: 0.12, bezier: [0.4, 0.0, 1.0, 1.0] };
+/// How an element with an `enter` style and no motion of its own appears: the standard's Appear
+/// (`motion-appear`; D229, kit/docs/motion.md), a spring of 0.25 s with no bounce.
+pub const ENTER_CURVE: Curve = Curve::Spring { duration: 0.25, bounce: 0.0 };
+/// How an element with an `exit` style and no motion of its own leaves: Appear's way out
+/// (`motion-appear-out`), a spring of 0.2 s with no bounce.
+pub const EXIT_CURVE: Curve = Curve::Spring { duration: 0.2, bounce: 0.0 };
 /// The curve a shared-element morph (`matched`) flies on when the element has no motion of its
 /// own: duration, bounce.
 pub const MATCHED_SPRING: (f32, f32) = (0.4, 0.0);

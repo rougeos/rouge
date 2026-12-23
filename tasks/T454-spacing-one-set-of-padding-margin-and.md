@@ -5,7 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:34Z
+updated: 2026-12-23T13:07Z
 waiting: the owner
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
 ---
@@ -84,6 +84,14 @@ Lean: 1
   - New in the switch: "D, edge 24", at the end. Same six steps; only the edge of the dialog and the page changes, and the space above the dialog's buttons with it.
   - At 24, the settings page keeps the side margins it has today, and the dialog gets 8 pt more on each side. At 16, it is the other way round: the dialog keeps its sides, the page loses 8.
   - My pick is 24. Your turn: 16 or 24 for D's edge?
+- 2026-12-23T13:04Z owner: In the setting panel, can you show grouped rows like we have in the settings prototype.
+- 2026-12-23T13:04Z agent, state: on it: grouped rows in the settings screen, as in the settings prototype
+- 2026-12-23T13:07Z agent, iteration 4: The settings page now shows grouped rows, as in the settings prototype: a title, rows on a rounded panel with hairlines, the label at the start and a small control at the end, a footnote.
+  - Today there is the settings prototype's own spacing. The switch changes only the spacing, as on the other screens.
+  - Inside the panels D changes one thing: a label and the description under it go from 2 pt apart to 0, because D has no 2. The panel's sides (12) and each row's top and bottom (8) are already on D.
+  - Around the panels, D puts groups 24 apart (16 today) and a title 8 above its panel (6 today). The page's edge is 16 in "D: C with 12, edge 16" and 24 in "D, edge 24".
+  - I moved the dialog and the menu under the window to make room. Close and reopen the preview if it was open before this.
+  - Still yours to choose: D or A, and under D an edge of 16 or 24. My pick for the edge is 24: the panels keep the side margins they have today. Your turn.
 
 ## Done when
 
@@ -141,3 +149,9 @@ Lean: 1
   - Iteration 3 (e8a31f71a on kit/t454-spacing, [skip ci]): the switch has "D, edge 24" beside D. Pictures of it read, light and dark. The proposal shows both and now picks 24.
   - Nothing is settled yet: the scale and the edge wait for the owner.
 - 2026-12-23T11:34Z Took the canvas fix from main (T674: a zoomed page scrolls to its edges) into the branch, fb6d2b9b4, as the coordinator asked. The preview window was closed; the next Open Preview has it.
+- 2026-12-23T13:04Z The owner, in the thread, 2026-12-23T13:04Z: "In the setting panel, can you show grouped rows like we have in the settings prototype."
+- 2026-12-23T13:07Z The owner's request of 13:04Z is in the compare entry: the settings page shows grouped rows, as in the settings prototype (T372). Commit d83b470b1 on kit/t454-spacing.
+  - The rows are copies under the prototype's folder; no component and nothing of T372's branch changed. 'Today' there is the prototype's own spacing, with the page's edge from the Tasks app's details pane.
+  - On D: a panel's sides (12) and a row's top and bottom (8) stay. Groups go 16 to 24 apart, a title to its panel 6 to 8, a label to its description 2 to 0, because D has no 2.
+  - The dialog and the menu now sit under the window, so that all five screens fit the entry.
+  - Checked: types, the structure check, 7 entries rendered with 0 failed, every set's picture read in light and dark. This also covers the canvas's zoom fix taken from main, not rendered until now. No workflow run ([skip ci]).

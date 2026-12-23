@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:01Z
+updated: 2026-12-23T13:18Z
 ---
 
 ## Goal
@@ -139,3 +139,11 @@ Lean: 1
   - (f) kept, "as little as possible": a cursor of an app's own stays allowed, for apps such as CAD, and every one that we recognize is drawn as ours.
   - On (a), from the protocol's public documentation: when its window comes to the front, an app is told what kinds of thing were copied (text, a picture), not the contents. It gets the contents when it asks. Nothing in the protocol ties the asking to a paste, and Linux has no standard call for a paste. The system's clipboard portal is for remote control and is no answer to it.
   - Apple describes asking the person first when an app reads what was copied without a paste (its documentation names macOS 15.4). A paste the person starts is always let through. Reports say that it is not on by default yet.
+- 2026-12-23T12:21Z Pushed kit/t609-callbacks, on today's main, two commits, each on its own:
+  - a1561c511: a client's frame callback goes out when a frame begins, not after it is drawn. Bench on the headless screen, 60 Hz, an arm64 build machine, two runs each; the full table is in the compositor's README.
+  - Where the compositor draws for 8 ms and the client for 10, refreshes missed of 300 go from 133 and 136 to 0 and 0; at 3 and 14 ms from 90 and 87 to 2 and 6.
+  - What it costs: a client that draws all the time, and fast, sees a press later by about what our drawing takes (39 to 45 ms where we draw for 3 ms). A window at rest is not changed.
+  - The second commit: there is no primary selection any more, by the owner's answer (b). No client is offered it, the shell included, and there is no data-control protocol. Copy and paste are now checked both ways, between a program of the person's and a sandboxed app.
+  - Checked: the steps layer_first, callback_times, stage1, scrolling and sandboxed on both renderers, 0 failed; unit tests 178 of 178; clippy clean.
+  - Not checked: our own apps with the earlier callback. Only the workflow does that, and it needs the coordinator's word.
+- 2026-12-23T13:18Z Merged T511's first step (5c45b4de0) into kit/t609-callbacks: both changes kept in the four files they share. The whole headless check runs on it now; it is pushed when that is read.

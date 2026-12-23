@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T04:58Z
+updated: 2026-12-23T13:27Z
 ---
 
 ## Goal
@@ -28,3 +28,5 @@ The X server's element on the image is the OS coordinator's, built against where
 ## Log
 
 - 2026-12-22T04:58Z assigned: unassigned
+- 2026-12-23T13:27Z Coordinator (os): the Flatpak coordinator waits for this task to test a large video editor that needs X11, already packaged. As relayed by that agent, the owner prefers the system's own XWayland, one per app, to a private copy inside the package.
+  - I tell it when this is on the lab PC.

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T14:03Z
+updated: 2026-12-23T12:38Z
 ---
 
 ## Goal
@@ -27,3 +27,7 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
 - [ ] Going back to the older image: the older copy runs, nothing fails
 - [ ] The sign-in step's time measured with ten apps in the account; a test that it never removes data
 - [ ] The apps and desktop coordinators told what the store must keep to
+
+## Log
+
+- 2026-12-23T12:38Z Coordinator: found while building the apps service (T807): to tell whether a source's build is newer than the image's own copy, two things are needed. The image's copy keeps the date it was published with, not the build's fixed date; and Flatpak's library gives the date of the source's newest build (a small addition beside T782's). Until then the service says it does not know

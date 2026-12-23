@@ -44,6 +44,10 @@ Across the apps:
 
 OS T803 covers measurements. On the trial image the outer volume reported 969 GB used out of 976 GB with 3 GB of files. The system had already allocated space to the account. Show disk capacity, the account’s free space and possible growth separately. Do not present space allocated to an account as bytes of files. Count shared runtimes once on their own line. Leave unknown usage unattributed. A reclaimable estimate is part of used space, so keep it separate from the capacity bar. Cleanup actions remain open.
 
+**Proposed accounting (T803, T831).** Show the program’s estimated installed size separately from the space the account uses for its data. The system image and the account can each carry a copy. Identify a copy by its location and full Flatpak reference, and show which one starts. Count the data shared by all copies of an app once, by app ID.
+
+Use a category total only when that measurement is complete. A complete total can stand alone if the service cannot break it down. For example, 70 MB of app data might include 30 MB for installed apps, 25 MB kept after removal and 15 MB that could not be matched. If the list of programs is incomplete, the 25 MB may still belong to installed apps. In that case show 40 MB unmatched and leave the retained amount unknown. The total stays 70 MB.
+
 ## Account packages and protocol adapters (D500, owner, 2026-12-21)
 
 Apple and Google each have a provider package, with multiple accounts per provider wherever possible. Our own future adapters use the signed-in system account without adding another account. Mail communicates with reusable OS protocol adapters according to the configured accounts. [D500](../decisions/D500-account-providers-and-protocol-adapters.md) records the direction. The [adapter proposal](19-adapters.md) also covers Messages, Calendar, Notes, Photos, cloud storage in Files and potentially Music. Shared protocols ship as signed Flatpaks with an offline copy in the image ([D503](../decisions/D503-offline-protocol-adapters.md)).
