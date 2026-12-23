@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:07Z
-blocked: Ready for Apps review and the two Linux targets. Kit confirmed request ownership. Desktop and image checks remain with T659, T664 and T341.
+updated: 2026-12-23T15:34Z
+blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 parent: T659
 ---
 
@@ -40,3 +40,5 @@ Use controlled requests and real Files sessions. Leave transport, permission dec
 - 2026-12-23T14:04Z blocked: Ready for Apps review and the two Linux targets. Kit confirmed request ownership. Desktop and image checks remain with T659, T664 and T341.
 - 2026-12-23T14:05Z Reviewed b901b8ad4, the 22 passing checks and the session shutdown and late reply cases. The branch merges cleanly with 5f027db1a. Asked Kit to include it in the next shared run. Folder selection and saving several files require separate support.
 - 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
+- 2026-12-23T15:09Z blocked: The dialog checks passed on both targets in 51351437019. Hold for T625 after the x86_64 cancellation failure. Replacement 51362524548 at 0a65f4799 is running. Check by 16:08 UTC.
+- 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
