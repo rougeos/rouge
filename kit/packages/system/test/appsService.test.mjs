@@ -14,7 +14,7 @@ const APP = {
   place: "account", in_image: false, running: true, update: true,
 };
 const SOURCE = {
-  name: "flathub", title: "Flathub", ours: false, state: "on",
+  name: "flathub", title: "Flathub", ours: false, state: "on", branch: "stable",
   catalogue: { path: "/home/ana/config/flatpak/appstream/flathub/x86_64/active", asked: 1798027200 },
 };
 
@@ -35,7 +35,7 @@ test("List: the page's example", async (t) => {
     }],
     sharedDisk: { kind: "value", value: 2469606195 },
     sources: [{
-      name: "flathub", title: "Flathub", isOurs: false, isOn: true,
+      name: "flathub", title: "Flathub", isOurs: false, isOn: true, branch: { kind: "value", value: "stable" },
       catalogue: { kind: "value", value: { path: SOURCE.catalogue.path, askedAt: 1798027200 } },
     }],
   });
@@ -51,9 +51,9 @@ test("List: no apps is an empty list, and what is left out says why", () => {
   assert.deepEqual([app.name, app.version, app.hasUpdate], [
     { kind: "missing", reason: "not-given" }, { kind: "missing", reason: "not-known" }, { kind: "missing", reason: "never-asked" },
   ]);
-  const { catalogue, ...source } = SOURCE;
-  assert.deepEqual(read({ apps: [], sources: [{ ...source, state: "off", catalogue_missing: "never-fetched" }] }).sources[0],
-    { name: "flathub", title: "Flathub", isOurs: false, isOn: false, catalogue: { kind: "missing", reason: "never-fetched" } });
+  const { catalogue, branch, ...source } = SOURCE;
+  assert.deepEqual(read({ apps: [], sources: [{ ...source, state: "off", branch_missing: "not-given", catalogue_missing: "never-fetched" }] }).sources[0],
+    { name: "flathub", title: "Flathub", isOurs: false, isOn: false, branch: { kind: "missing", reason: "not-given" }, catalogue: { kind: "missing", reason: "never-fetched" } });
 });
 
 test("List: an answer without what the page promises is no answer", () => {
@@ -80,18 +80,19 @@ test("what breaks the service's contract is no answer; what only says more is on
 test("Look: the page's example, and a reason to refuse that is not known here", () => {
   const { read } = appsService.look;
   const answer = {
-    id: "org.gnome.Maps", source: "flathub", name: "Maps", developer: "The GNOME Project", commit: "9e02", download: 3145728, disk: 12582912,
+    id: "org.gnome.Maps", source: "flathub", branch: "stable", name: "Maps", developer: "The GNOME Project", commit: "9e02", download: 3145728, disk: 12582912,
     brings: [{ id: "org.gnome.Platform.Locale", branch: "49", download: 356515840, disk: 1181116006, partial: true }],
     can: "yes", version: "49.3", permissions_missing: "not-given",
   };
   assert.deepEqual(read(answer), {
-    id: "org.gnome.Maps", source: "flathub", name: { kind: "value", value: "Maps" }, developer: { kind: "value", value: "The GNOME Project" },
+    id: "org.gnome.Maps", source: "flathub", branch: "stable", name: { kind: "value", value: "Maps" }, developer: { kind: "value", value: "The GNOME Project" },
     version: { kind: "value", value: "49.3" }, commit: "9e02",
     download: 3145728, disk: 12582912,
     brings: [{ id: "org.gnome.Platform.Locale", branch: "49", download: 356515840, disk: 1181116006, isPartial: true }],
     can: "yes", permissions: { kind: "missing", reason: "not-given" },
   });
   assert.equal(read({ ...answer, can: "SomethingNew" }).can, "not-known");
+  assert.throws(() => read({ ...answer, branch: undefined }), "it always says which branch");
 });
 
 // What an app gets, as the service answers for the three apps of os/tests/flatpak-would-get.
@@ -114,8 +115,8 @@ test("what an app gets: all, a part or none of what it asks, and what an install
   const answers = { "org.example.All": WOULD_GET.all, "org.example.Part": WOULD_GET.part, "org.example.None": WOULD_GET.none };
   const fake = await answering(t, (call) => {
     const { id } = call.parameters;
-    if (call.method === "Access") return call.answer({ id, place: "account", source: "test", commit: "old", access: { gets: [...given(NETWORK, WAYLAND, ALL_DEVICES), EVERY_APP], refused: [] } });
-    call.answer({ id, source: "test", name: "Test", developer_missing: "not-listed", version_missing: "not-given", commit: "new", download: 1, disk: 2, brings: [], can: "yes", permissions: answers[id] });
+    if (call.method === "Access") return call.answer({ id, place: "account", source: "test", branch: "stable", commit: "old", access: { gets: [...given(NETWORK, WAYLAND, ALL_DEVICES), EVERY_APP], refused: [] } });
+    call.answer({ id, source: "test", branch: "stable", name: "Test", developer_missing: "not-listed", version_missing: "not-given", commit: "new", download: 1, disk: 2, brings: [], can: "yes", permissions: answers[id] });
   });
   const look = async (id) => (await callService(fake.at(appsService.look), { id, source: "test" })).value;
   const names = (list) => list.map(({ what }) => what.name);
@@ -137,7 +138,7 @@ test("what an app gets: all, a part or none of what it asks, and what an install
 });
 
 test("what an app gets: asked for nothing, not known, and words of a later service", () => {
-  const read = (permissions) => appsService.access.read({ id: "a", place: "image", source: "s", commit: "c", ...permissions }).access;
+  const read = (permissions) => appsService.access.read({ id: "a", place: "image", source: "s", branch: "stable", commit: "c", ...permissions }).access;
   // Asked for just what every app has, it is not an app that asked for nothing.
   const isAnythingAsked = ({ value }) => value.refused.length > 0 || value.gets.some((g) => g.isAsked);
   assert.equal(isAnythingAsked(read({ access: { gets: [EVERY_APP], refused: [] } })), false);
