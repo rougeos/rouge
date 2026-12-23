@@ -5,9 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T03:25Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T06:31Z
 ---
 
 ## Goal
@@ -39,10 +37,14 @@ The Mac coordinator wants to put this in the same kernel revision as the rebase 
 1. The small check in our kernel fork (Recommended)
 2. The driver as it is; the service holds the broad capability
 
+## Answer
+
+- 2026-12-23T06:15Z option 1: The small check in our kernel fork (Recommended); And so to be clear, we start muted, and then that service is alone able to unmute?
+
 ## Done when
 
-- [ ] The ways to keep everyone but the protection service out are written with their costs: the driver's newer interface (which asks the service for a broad capability), a narrow check in our kernel fork, or the lease ending with the descriptor that took it
-- [ ] One is chosen, by the owner if it changes what privilege a service holds or what our kernel fork carries, and recorded as a decision
+- [x] The ways to keep everyone but the protection service out are written with their costs: the driver's newer interface (which asks the service for a broad capability), a narrow check in our kernel fork, or the lease ending with the descriptor that took it
+- [x] One is chosen, by the owner if it changes what privilege a service holds or what our kernel fork carries, and recorded as a decision
 - [ ] A check refuses an image that enables the service without that boundary
 - [ ] Seen on the laptop: with the service stopped or killed, a process of the signed-in person cannot raise the speakers above the ceiling
 
@@ -57,3 +59,10 @@ The Mac coordinator wants to put this in the same kernel revision as the rebase 
 - 2026-12-23T03:24Z Coordinator: a correction of my own. I had told the Mac coordinator that the check in our kernel fork was my firm ruling, and that I would write its decision record. This task's second item says the choice is the owner's when it changes what the kernel fork carries, and it does. The question is in the owner's inbox with both ways and my lean; the Mac coordinator is told that the commit may be written and kept local, and is not pushed before the answer
 - 2026-12-23T03:25Z asked: Speakers on the Mac: who may unlock them above the safe level? Two ways, and the first adds a patch of ours to the kernel fork, so it is your call. The sound protection service keeps the laptop's speakers under a safe level. To play at full range it takes an unlock from the kernel's speaker driver, and keeps it only while it runs. Whoever else can take that unlock can drive the speakers above the safe level, which can damage them. Today nothing is exposed: the driver refuses the unlock to every ordinary process, and the service is switched on for no machine. The question is how the service itself gets in. a) A small check of ours in the kernel fork. About 20 lines: the driver gives the unlock to an administrator and to one fixed user id, the service's, set by a file of the image. The service then runs with no special privilege at all. - Cost: one more patch of ours to carry at each rebase of the fork. It goes on the list of changes its own project should have. b) The driver as it is. No kernel change, but the driver then asks for the broad administrative capability on every write, so the service holds it for its whole life. - Cost: a service that reads hardware data runs with close to root's powers, where the base's rule is that a service holds the least it needs. Read in the driver's source and measured by the removal test on the service; not yet seen on the laptop (that is this task's last item, after either choice). The Mac coordinator wants to put this in the same kernel revision as the rebase and one other fix, to pay one cold build. It prepares the commit meanwhile; nothing is pushed before your answer. (1: The small check in our kernel fork (Recommended); 2: The driver as it is; the service holds the broad capability)
 - 2026-12-23T03:25Z Coordinator: a correction of my own. I had told the Mac coordinator that the check in our kernel fork was my firm ruling, and that I would write its decision record. This task's second item says the choice is the owner's when it changes what the kernel fork carries, and it does. The question is in the owner's inbox with both ways and my recommendation; the Mac coordinator is told that the commit may be written and kept local, and is not pushed before the answer
+- 2026-12-23T06:15Z answered: option 1 (The small check in our kernel fork (Recommended)); And so to be clear, we start muted, and then that service is alone able to unmute?
+- 2026-12-23T06:31Z Coordinator: the owner chose the first option (2026-12-23): the small check in our kernel fork. Recorded as D405.
+  - Their question ('we start muted, and then that service is alone able to unmute?') is answered there from the driver's source: yes, with two precisions. Root can take the unlock too; and on two of the models the driver knows it holds a low fixed volume instead of silence.
+  - The kernel commit is read whole: signed, no attribution, unpushed; the unlock's lock and every renewing write of both interfaces are behind the check; unset, it refuses everyone but an administrator. Cleared for its push.
+  - Left: the image's file that sets the user id, the check that refuses a mismatch, and the laptop's test
+- 2026-12-23T06:31Z checked: The ways to keep everyone but the protection service out are written with their costs: the driver's newer interface (which asks the service for a broad capability), a narrow check in our kernel fork, or the lease ending with the descriptor that took it
+- 2026-12-23T06:31Z checked: One is chosen, by the owner if it changes what privilege a service holds or what our kernel fork carries, and recorded as a decision
