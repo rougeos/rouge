@@ -30,9 +30,26 @@ def stroke(total, steps=20, ms=12, dy=0.0, back=0.0, rest=0.1, glide=True):
     return out
 
 
-def middle(lines, key):
-    v = sorted(l[key] for l in lines if l.get(key) is not None)
-    return round(v[len(v) // 2], 1) if v else None
+def frames_after_lift(record, name):
+    """What the app drew in the half second after the last lift, by the backend's recorder (scroll_record.rs). The
+    holes are counted from the last frame before the lift, so a wait right after it is seen."""
+    lines = [json.loads(l) for l in open(record).read().splitlines() if l.endswith("}")]
+    lift = max((l["t"] for l in lines if l["k"] == "ev" and not l["os_momentum"]), default=None)
+    ended = [l for l in lines if l["k"] == "enc"]
+    drawn = [l for l in ended if l["outcome"] == "drawn"]
+    if lift is None or not drawn:
+        return f"NOTE {name}: the recorder has no stroke, or no frame"
+    before = [l for l in drawn if l["t"] < lift][-1:]
+    after = [l for l in drawn if lift <= l["t"] <= lift + 0.5]
+    skipped = [l for l in ended if lift <= l["t"] <= lift + 0.5 and l["outcome"] == "skipped"]
+    ms = lambda v: round(v * 1000, 1)
+    gaps = [ms(y["t"] - x["t"]) for x, y in zip(before + after, after if before else after[1:])]
+    settled = sorted(ms(y["t"] - x["t"]) for x, y in zip(after, after[1:]))
+    half = lambda v: sorted(v)[len(v) // 2] if v else None
+    work = lambda key: half([round(l[key], 1) for l in after if l.get(key) is not None])
+    return (f"NOTE {name}: {len(after)} frames in 0.5 s after the lift, the first {ms(after[0]['t'] - lift) if after else None} ms after it, one every {half(settled)} ms; "
+            f"longest hole {max(gaps, default=None)} ms, holes over 25 ms {[g for g in gaps if g > 25]}; skipped {len(skipped)} {sorted({l['skip'] for l in skipped})}; "
+            f"the display's rate {round(after[0]['hz'], 1) if after and after[0]['hz'] else None}; each frame's own work: update {work('update')} ms, encode {work('encode')} ms")
 
 
 def on(a, tool, pointer, record):
@@ -62,22 +79,7 @@ def on(a, tool, pointer, record):
         time.sleep(1.0)
         a.inspect.idle(6)
         check(f"desktops.mac.{name}", state() == want and len(slots()) == 1, {"before": before, "after": state(), "want": want, "desktops": slots(), "said": said()})
-        drawn(name)
-
-    def drawn(name):
-        """The frames the app drew in the half second after the lift, by the backend's recorder (scroll_record.rs)."""
-        lines = [json.loads(l) for l in open(record).read().splitlines() if l.endswith("}")]
-        lift = max((l["t"] for l in lines if l["k"] == "ev" and not l["os_momentum"]), default=None)
-        if lift is None:
-            print(f"NOTE {name}: the recorder has no stroke")
-            return
-        after = [l for l in lines if l["k"] == "enc" and lift <= l["t"] <= lift + 0.5]
-        shown = [l for l in after if l["outcome"] == "drawn"]
-        gaps = sorted(round((y["t"] - x["t"]) * 1000, 1) for x, y in zip(shown, shown[1:]))
-        kinds = {o: sum(1 for l in after if l["outcome"] == o) for o in ("drawn", "unchanged", "skipped")}
-        print(f"NOTE {name}: frames in 0.5 s after the lift {kinds}, over {round((shown[-1]['t'] - shown[0]['t']) * 1000) if shown else None} ms, "
-              f"middle gap {gaps[len(gaps) // 2] if gaps else None} ms, longest {gaps[-1] if gaps else None} ms, the display's rate {shown[0]['hz'] if shown else None}, "
-              f"each frame's own work: update {middle(shown, 'update')} ms, encode {middle(shown, 'encode')} ms")
+        print(frames_after_lift(record, name), flush=True)
 
     case("far", ("Terminal", 3), stroke(-300))
     if state()[0] == "Notes" and "last swipe" not in said():
