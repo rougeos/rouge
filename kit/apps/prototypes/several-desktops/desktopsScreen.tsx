@@ -122,9 +122,15 @@ const Dot = tiwi.view`
   }}
 `;
 
-const Dock = tiwi(Row)`
+const DockRow = tiwi(Row)`
   absolute
+  left-0
+  right-0
   bottom-2
+  justify-center
+`;
+
+const Dock = tiwi(Row)`
   gap-1.5
   p-1.5
   rounded-2xl
@@ -152,7 +158,7 @@ const Desktop: FC<DesktopProps> = memo(props => {
     <>
       {hasWallpaper ? <Wallpaper role="none" /> : undefined}
       {desktop?.windows.map((w, i) => (
-        <Place key={w.title} style={{ left: w.x, top: w.y }}>
+        <Place key={w.title} role="none" style={{ abs: [w.x, w.y] }}>
           <WindowFrame title={w.title} width={w.width} height={w.height} isActive={isChosen && i === desktop.windows.length - 1}>
             <DrawnContent kind={w.kind} tint={desktop.tint} />
           </WindowFrame>
@@ -180,7 +186,7 @@ export const DesktopsScreen: FC<DesktopsScreenProps> = props => {
   }
 
   return (
-    <Screen style={{ width: SCREEN.width, height: SCREEN.height }} swipe={onSwipe ? "both" : undefined} onSwipe={onSwipe} testID={testID}>
+    <Screen style={{ w: SCREEN.width, h: SCREEN.height }} swipe={onSwipe ? "both" : undefined} onSwipe={onSwipe} testID={testID}>
       {wallpaper === "stays" ? <Wallpaper role="none" /> : undefined}
       {slots}
       <Bar>
@@ -200,9 +206,11 @@ export const DesktopsScreen: FC<DesktopsScreenProps> = props => {
         ) : undefined}
         <BarText>{CLOCK}</BarText>
       </Bar>
-      <Dock role="none" style={{ left: (SCREEN.width - 5 * 36 - 4 * 6 - 12) / 2 }}>
-        {DOCK.map(color => <Tile key={color} role="none" className={color} />)}
-      </Dock>
+      <DockRow role="none">
+        <Dock role="none">
+          {DOCK.map(color => <Tile key={color} role="none" className={color} />)}
+        </Dock>
+      </DockRow>
     </Screen>
   );
 };
