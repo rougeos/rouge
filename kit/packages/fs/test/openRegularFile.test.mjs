@@ -118,7 +118,10 @@ test("a second close leaves a reused descriptor alone", { skip }, async (t) => {
   const { file } = await openRegularFile(d.handle, "a");
   const { fd } = file;
   assert.ok(isOpenOn(fd, d.at("a")));
-  await file.close();
+  // The second while the first is still under way.
+  const closing = [file.close(), file.close()];
+  assert.equal(file.fd, -1);
+  await Promise.all(closing);
   assert.equal(file.fd, -1);
   assert.ok(!isOpenOn(fd, d.at("a")));
   // A new file gets the lowest free number: opened until that one is given again.

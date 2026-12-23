@@ -2,6 +2,7 @@
 //! Node's thread pool, so neither the interface thread nor the app's JavaScript thread waits on
 //! the disk; its promise settles on the JavaScript thread that asked.
 
+use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::fs::{File, Metadata};
 use std::io;
@@ -110,7 +111,9 @@ pub struct FileFacts {
 /// (where an app runs) about a descriptor that Node did not open itself.
 #[napi]
 pub struct OpenedFile {
-    file: Option<File>,
+    /// In a cell, so that `close` borrows the object as `fd` does: the binding holds a method's
+    /// borrow until its task has run, and refuses any other call beside one that may change it.
+    file: RefCell<Option<File>>,
     facts: Metadata,
 }
 
@@ -119,7 +122,7 @@ impl OpenedFile {
     /// JavaScript thread: the descriptor; -1 once `close` was called.
     #[napi(getter)]
     pub fn fd(&self) -> i32 {
-        self.file.as_ref().map_or(-1, |f| f.as_raw_fd())
+        self.file.borrow().as_ref().map_or(-1, |f| f.as_raw_fd())
     }
 
     /// JavaScript thread.
@@ -138,7 +141,7 @@ impl OpenedFile {
     /// JavaScript thread: closes the file on the thread pool, where a file system that is another
     /// program or another machine can take its time. A second call has nothing to close.
     #[napi]
-    pub fn close(&mut self) -> AsyncTask<Close> {
+    pub fn close(&self) -> AsyncTask<Close> {
         AsyncTask::new(Close(self.file.take()))
     }
 }
@@ -175,7 +178,7 @@ impl Task for Open {
             Err(e) => Err(OpenError::Other(again(e))),
         };
         Ok(opened.and_then(|file| match file.metadata() {
-            Ok(facts) => Ok(OpenedFile { file: Some(file), facts }),
+            Ok(facts) => Ok(OpenedFile { file: RefCell::new(Some(file)), facts }),
             Err(e) => Err(OpenError::Other(e)),
         }))
     }
