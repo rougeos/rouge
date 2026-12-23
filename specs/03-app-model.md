@@ -179,6 +179,16 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 
 A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp` in its cache. An app that runs as a plain program of the image gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when the app stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. Both are in memory, so large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
 
+### 4.7 Installing and updating (D410)
+
+- **One service installs, updates and removes** (`rouge-apps`, for each signed-in person). The App Store is a sandboxed app that asks it.
+- **The system shows no question at an install.** It checks that the request comes from our store: the kernel says which sandbox the calling program is in, and the store's code and runtime are the image's or carry our signature. Anything else is refused.
+- **Apps update by themselves, the store included.** That is the default, and a setting turns it off. A new version is put beside the running one, and the next start of the app uses it.
+- **A request from the store never erases an app's data.** That is asked in Files or Settings.
+- **Other sources and downloaded app files** are not in the first release.
+
+Built so far: the part that reads (T807).
+
 ## 5. Access rules (D24, D26)
 
 **Decided:** an app reaches its own folder and the user's `user` folder, not other apps or settings (D24). It gets read-write access to all of `~/user` by default, not per-file grants (D26).
