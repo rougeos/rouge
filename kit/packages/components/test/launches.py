@@ -63,6 +63,14 @@ process of the session may make them. Checked:
   file, as the image's will name its unit), holds the call until the app owns its name, and the
   app is given it; its window takes the size its package.json declares (`kit.size`, T561), with
   no `--size` on the command the bus runs.
+- **not-started** (T714): a start that ended before it owned its name. What an app's unit runs as
+  it stops (`kit-react did-not-start`) answers each call the bus holds with
+  `com.rougeos.Launch.DidNotStart` and the app's id, and the name goes with it. It takes nothing
+  after an end with status 0, after a run that had its name (a launch held then is for the next
+  start, and reaches it), when the user manager does not say, outside the app's unit, or while the
+  app owns its name. A start from a terminal says at once that the app did not start, and
+  does not take the end of a run before it for its own. The container runs no user manager: a
+  stand-in answers for it here, and that the manager runs the two in turn is the image's to show.
 - **kept**: an app that runs without a window, started with none, opens it on an Activate; a
   second start with none (the session's) asks nothing of it; a second start's open reaches it. The time from the call to its window's first frame is in the
   PASS line, and the cold start's to its own.
@@ -2253,12 +2261,274 @@ def deferred(work):
         wait_for(lambda: owner_pid() is None, 10, 0.05)
 
 
+class Wire:
+    """A connection to the session bus that reads whole messages: what `send` sent is known to have
+    been read by the bus once a later call of the same connection is answered."""
+
+    def __init__(self):
+        self.s, self.serial, self.buf, self.got = bus_connection(), 1, b"", {}
+
+    def send(self, dest, path, iface, member, sig="", body=b""):
+        self.serial += 1
+        raw_call(self.s, self.serial, dest, path, iface, member, sig, body)
+        return self.serial
+
+    def next(self, timeout):
+        """The next message: its type, its serial, its header fields by their codes, its body."""
+        end = time.monotonic() + timeout
+        while True:
+            if len(self.buf) >= 16:
+                body, serial, fields = struct.unpack_from("<III", self.buf, 4)
+                start = 16 + fields + (-fields % 8)
+                if len(self.buf) >= start + body:
+                    m, self.buf = self.buf[:start + body], self.buf[start + body:]
+                    return m[1], serial, self.fields(m, 16 + fields), m[start:]
+            self.s.settimeout(max(0.001, end - time.monotonic()))
+            chunk = self.s.recv(65536)
+            if not chunk:
+                raise ConnectionError("the bus closed the connection")
+            self.buf += chunk
+
+    @staticmethod
+    def fields(m, end):
+        at, out = 16, {}
+        while at < end:
+            at += -at % 8
+            code, n = m[at], m[at + 1]
+            sig, at = m[at + 2:at + 2 + n].decode(), at + 3 + n
+            if sig == "g":
+                n = m[at]
+                out[code], at = m[at + 1:at + 1 + n].decode(), at + 2 + n
+                continue
+            at += -at % 4
+            (n,), at = struct.unpack_from("<I", m, at), at + 4
+            if sig == "u":
+                out[code] = n
+            else:
+                out[code], at = m[at:at + n].decode(), at + n + 1
+        return out
+
+    def reply(self, serial, timeout=5):
+        """The answer to the call `serial`: ("return", body) or (the error's name, its text).
+        None when none came in that time."""
+        end = time.monotonic() + timeout
+        while serial not in self.got:
+            try:
+                kind, _, fields, body = self.next(end - time.monotonic())
+            except (socket.timeout, BlockingIOError):
+                return None
+            if kind == 2:
+                self.got[fields[5]] = ("return", body)
+            elif kind == 3:
+                self.got[fields[5]] = (fields[4], strings(body)[0] if body else "")
+        return self.got[serial]
+
+    def settled(self):
+        """Every call sent on this connection has been read by the bus, and what it had to say
+        until now has been read here."""
+        return self.reply(self.send("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId")) is not None
+
+    def close(self):
+        self.s.close()
+
+
+def strings(body):
+    """The strings a body of nothing else holds."""
+    at, out = 0, []
+    while at < len(body):
+        at += -at % 4
+        n = struct.unpack_from("<I", body, at)[0]
+        out.append(body[at + 4:at + 4 + n].decode())
+        at += 5 + n
+    return out
+
+
+def wire_text(v):
+    return struct.pack("<I", len(v.encode())) + v.encode() + b"\0"
+
+
+class Manager:
+    """A stand-in for the user manager on the session bus, which the container runs none of: it
+    answers StartUnit (after `on_start`, given how many there have been), GetUnit (an error while
+    `times` is None) and the four times of a unit, `times`: microseconds of the machine's clock."""
+    TIMES = ("InactiveExitTimestampMonotonic", "ActiveEnterTimestampMonotonic", "ExecMainStartTimestampMonotonic", "ExecMainExitTimestampMonotonic")
+
+    def __init__(self):
+        import threading
+        self.times, self.on_start, self.starts, self.asked = None, lambda n: None, 0, 0
+        self.w = Wire()
+        name = wire_text("org.freedesktop.systemd1")
+        n = self.w.send("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", "su",
+                        name + b"\0" * (-len(name) % 4) + struct.pack("<I", 4))
+        self.owns = self.w.reply(n) == ("return", struct.pack("<I", 1))
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            try:
+                kind, serial, fields, body = self.w.next(3600)
+            except (OSError, ConnectionError):
+                return
+            if kind != 1:
+                continue
+            member = fields[3]
+            if member == "StartUnit":
+                self.starts += 1
+                self.on_start(self.starts)
+                self.answer(fields[7], serial, "o", wire_text("/org/freedesktop/systemd1/job/1"))
+            elif member == "GetUnit" and self.times:
+                self.asked += 1
+                self.answer(fields[7], serial, "o", wire_text("/org/freedesktop/systemd1/unit/app"))
+            elif member == "Get" and self.times:
+                self.answer(fields[7], serial, "v", b"\x01t\0" + b"\0" * 5 + struct.pack("<Q", self.times[self.TIMES.index(strings(body)[1])]))
+            else:
+                self.answer(fields[7], serial, "s", wire_text("no such unit"), error="org.freedesktop.systemd1.NoSuchUnit")
+
+    def answer(self, dest, serial, sig, body, error=None):
+        self.w.serial += 1
+        f = b"\x05\x01u\0" + struct.pack("<I", serial) + b"\x06\x01s\0" + wire_text(dest)
+        if error:
+            f += b"\0" * (-len(f) % 8) + b"\x04\x01s\0" + wire_text(error)
+        f += b"\0" * (-len(f) % 8) + b"\x08\x01g\0" + bytes([len(sig)]) + sig.encode() + b"\0"
+        m = bytes([0x6c, 3 if error else 2, 1, 1]) + struct.pack("<III", len(body), self.w.serial, len(f)) + f
+        self.w.s.sendall(m + b"\0" * (-len(m) % 8) + body)
+
+    def close(self):
+        self.w.close()
+
+
+def not_started(work):
+    """A start that ended before it owned its name (T714)."""
+    d = os.path.join(work, "not-started")
+    units = os.path.join(d, "units")
+    os.makedirs(units)
+    open(os.path.join(units, f"app-{ID}.service"), "w").close()
+    # What the bus starts for the name: a program that never takes it, as one the user manager
+    # was asked for and that died is to the bus. The bus holds the calls meanwhile.
+    pids = os.path.join(d, "pids")
+    script = os.path.join(d, "start.sh")
+    with open(script, "w") as f:
+        f.write(f"#!/bin/sh\necho $$ >> '{pids}'\nexec sleep 60\n")
+    os.chmod(script, 0o755)
+    services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
+    os.makedirs(services, exist_ok=True)
+    service = os.path.join(services, ID + ".service")
+    with open(service, "w") as f:
+        f.write(f"[D-BUS Service]\nName={ID}\nExec={script}\n")
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                    "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
+    now = lambda: time.monotonic_ns() // 1000
+
+    def failed_run():
+        """The times of a run that ended before it had its name, the one before it having had it."""
+        t = now()
+        return [t - 300_000, t - 5_000_000, t - 290_000, t]
+
+    def helper(status="1", in_unit=True):
+        """What the unit runs as it stops, given the program's status as the manager gives it."""
+        t = time.monotonic()
+        p = subprocess.run([NODE, CLI, "did-not-start", ID], capture_output=True, text=True, timeout=20,
+                           env=env(KIT_TEST_IMAGE_UNITS=units, EXIT_CODE="exited", EXIT_STATUS=status, **({"KIT_TEST_OWN_UNIT": "1"} if in_unit else {})))
+        return p.returncode, p.stderr.strip()[-300:], round((time.monotonic() - t) * 1000)
+
+    def terminal():
+        folder = os.path.join(d, "terminal")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "package.json"), "w") as f:
+            json.dump({"name": "launches-not-started", "private": True, "kit": PLAIN}, f)
+        t = time.monotonic()
+        p = subprocess.run([NODE, CLI, "start", "--bundle", BUNDLE], cwd=folder, capture_output=True, text=True, timeout=30,
+                           env=env(LAUNCHES_OUT=os.path.join(folder, "launches.jsonl"), KIT_TEST_IMAGE_UNITS=units))
+        return p.returncode, p.stderr.strip()[-300:], round((time.monotonic() - t) * 1000)
+
+    manager, held, app = Manager(), [], None
+    try:
+        # Two callers wait; the run that was made for them never had its name.
+        for member in ("Activate", "Open"):
+            w = Wire()
+            held.append((w, w.send(ID, PATH, "org.freedesktop.Application", member)))
+            w.settled()
+        waiting = [w.got.get(n) for w, n in held]
+        manager.times = failed_run()
+        code, said, ms = helper()
+        answers = [w.reply(n, 2) for w, n in held]
+        check("launches.not-started.answered", manager.owns and waiting == [None, None] and code == 0 and "told so: 2" in said
+              and answers == [("com.rougeos.Launch.DidNotStart", ID)] * 2 and owner_pid() is None,
+              {"stand_in": manager.owns, "before": waiting, "status": code, "said": said, "helper_ms": ms, "answers": answers, "owner_pid": owner_pid()})
+
+        # One caller waits for the next start: what the unit runs leaves it to it, each time.
+        w = Wire()
+        n = w.send(ID, PATH, "org.freedesktop.Application", "Activate", "a{sv}", b"\0" * 8)
+        w.settled()
+        t = now()
+        had_name = [t - 300_000, t - 200_000, t - 290_000, t]
+        left = {}
+        for label, times, status, in_unit in (("ended-well", failed_run(), "0", True), ("had-its-name", had_name, "1", True),
+                                              ("manager-silent", None, "1", True), ("not-the-unit", failed_run(), "1", False)):
+            manager.times, asked = times, manager.asked
+            code, said, ms = helper(status, in_unit)
+            w.settled()
+            left[label] = {"status": code, "said": said, "ms": ms, "asked": manager.asked - asked, "answer": w.got.get(n), "owner_pid": owner_pid()}
+        app = Started(work, "not-started-next", PLAIN, args=("--from-bus",))
+        answer = w.reply(n, 30)
+        app.wait_launches(1)
+        check("launches.not-started.left-to-the-next", all(x["answer"] is None and x["owner_pid"] is None for x in left.values())
+              and [x["status"] for x in left.values()] == [0, 0, 1, 1] and [x["asked"] for x in left.values()] == [0, 1, 0, 0]
+              and answer and answer[0] == "return" and app.launches() == [{"kind": "activate"}],
+              {"left": left, "answer": answer, "launches": app.launches(), "stderr": None if answer else app.stderr()})
+
+        # The app owns its name: nothing of it is taken.
+        manager.times = failed_run()
+        code, said, _ = helper()
+        after = gdbus("Activate", "{}")
+        app.wait_launches(2)
+        check("launches.not-started.name-owned", code == 0 and not said and owner_pid() == app.p.pid and after[0] == 0 and len(app.launches()) == 2,
+              {"status": code, "said": said, "owner_pid": owner_pid(), "pid": app.p.pid, "activate_after": after, "launches": app.launches()})
+        app.stop()
+        wait_for(lambda: owner_pid() is None, 10, 0.05)
+
+        # A start from a terminal, whose unit's run ends without the name; and one whose unit was
+        # still ending when it was asked first, a run that had its name: it asks again.
+        def runs(n):
+            t = now()
+            manager.times = [t - 20, t - 5_000_000, t - 10, now()]
+
+        manager.starts, manager.on_start = 0, runs
+        code, said, ms = terminal()
+        check("launches.not-started.terminal", code == 1 and f"{ID} did not start" in said and manager.starts == 1 and ms < 5000,
+              {"status": code, "said": said, "start_ms": ms, "unit_starts": manager.starts})
+
+        def ends_first(n):
+            t = now()
+            if n == 1:
+                manager.times = [t - 300_000, t - 200_000, t - 290_000, now()]
+            else:
+                runs(n)
+
+        manager.starts, manager.on_start = 0, ends_first
+        code, said, ms = terminal()
+        check("launches.not-started.terminal-after-an-end", code == 1 and f"{ID} did not start" in said and manager.starts == 2 and ms < 5000,
+              {"status": code, "said": said, "start_ms": ms, "unit_starts": manager.starts})
+    finally:
+        os.remove(service)
+        manager.close()
+        for w, _ in held:
+            w.close()
+        if app:
+            app.stop()
+        try:
+            for pid in open(pids).read().split():
+                os.kill(int(pid), signal.SIGKILL)
+        except (OSError, ValueError):
+            pass
+
+
 def main():
     if not os.path.exists(BUNDLE):
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        parts = (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus, private_tmp, serving)
+        parts = (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus, not_started, private_tmp, serving)
         only = [p for p in os.environ.get("LAUNCHES_PARTS", "").split(",") if p]
         for part in parts:
             if only and part.__name__ not in only:

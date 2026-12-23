@@ -612,6 +612,8 @@ Restart=on-failure
 RestartSec=1
 RestartSteps=5
 RestartMaxDelaySec=30s
+# Each time it stops: tells the launches that wait for a start that failed (T714).
+ExecStopPost=-/usr/bin/kit-react did-not-start com.rougeos.Files
 TimeoutStopSec=5
 [Unit]
 StartLimitIntervalSec=0
@@ -654,7 +656,22 @@ StartLimitIntervalSec=0
   - an app that is not restarted is started only by a call or by hand, so nothing repeats by itself.
     How often a client whose calls are refused can have it started is bounded by the time a refused
     start stays (`QUIET_FOR`, [opens.md](opens.md)).
-  A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user
+- A start that ends before the app owns its name is told to those who wait for it (T714,
+  2026-12-23). The bus does not learn of such an end from the user manager, and held the call for
+  its 120 s. So the unit runs `kit-react did-not-start` each time it stops (`ExecStopPost=`): it
+  takes the name, answers what the bus held with `com.rougeos.Launch.DidNotStart` and the app's id,
+  and ends, the name with it. Tried by the base system on the lab machine, with a stand-in that
+  only took the name and left: the caller had its answer 44 ms after a start that failed at once,
+  43 ms with the program missing, 406 ms after a crash at 0.3 s.
+  - It answers only for a run that never had the name, by the times the manager keeps of the unit.
+    After a close or a later crash, a launch that waits is for the start queued behind that stop.
+    After an exit with status 0 it ends before Node is started: that is what an ordinary quit pays.
+  - The manager starts the unit again only once it has ended, so it cannot hold the name against the
+    app's next start. That is why it is not a unit of its own (`OnFailure=`), which could.
+  - A start asked for while it runs is given the failure of the one before (the same trial): right
+    for a double click, and why it waits for nothing.
+  - A start from a terminal reads the same times, and says at once that the app did not start.
+- A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user
   manager (the end of the session, an update) runs `closing` with its reason (section 6).
 - The unit has no `@instance`: one process per app. Whether spec 32's naming takes a unit without
   one (`app-<id>.service`) is for the OS coordinator (A: the freedesktop naming allows it for an

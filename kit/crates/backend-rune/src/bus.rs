@@ -43,13 +43,13 @@
 
 use std::ffi::CString;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use kit_core::backend::Claim;
-use kit_core::launch::{self, Action, AfterCall, Caller, Known, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, Verdicts};
+use kit_core::launch::{self, Action, AfterCall, Caller, Known, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, UnitTimes, Verdicts};
 use kit_core::opens::{JUDGE_INLINE, Judge, Judging, Opens};
 use kit_core::stuck::Stuck;
 use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MethodError, ObjectPath, PollSource, Reply, Value, VarDict, Wakeup, fdo, poll_until};
@@ -70,6 +70,9 @@ const HANDOVER_WITHIN: Duration = Duration::from_secs(1);
 const UNIT_WITHIN: Duration = Duration::from_secs(10);
 /// How long `closing` waits for the name to be let go.
 const RELEASE_WITHIN: Duration = Duration::from_millis(50);
+/// How long each step of `did_not_start` may take, its connection to the bus and each question: well
+/// inside the unit's stop time (TimeoutStopSec=5, service-files.mjs).
+const ANSWER_WITHIN: Duration = Duration::from_millis(500);
 /// How long a start by the bus (`--from-bus`) waits for its first call once it owns its name,
 /// before it takes itself to have none (a start of its unit by hand, or by the bus for a message
 /// that is no launch): a kept app then goes on windowless, and one that is not kept opens nothing
@@ -279,10 +282,28 @@ const RECONNECT_EVERY: Duration = Duration::from_secs(1);
 /// in the proposal, section 4).
 const IMAGE_UNITS: &str = "/usr/lib/systemd/user";
 
+/// IMAGE_UNITS, or in the behaviour checks' build (the `test-hooks` feature) KIT_TEST_IMAGE_UNITS.
+fn image_units() -> PathBuf {
+    #[cfg(feature = "test-hooks")]
+    if let Some(folder) = std::env::var_os("KIT_TEST_IMAGE_UNITS") {
+        return folder.into();
+    }
+    IMAGE_UNITS.into()
+}
+
+/// The unit the image ships for `id`, by its name, if it ships one.
+fn shipped_unit(id: &str) -> Option<String> {
+    let unit = launch::unit_name(id);
+    (unit.len() <= launch::MAX_UNIT_NAME_BYTES && image_units().join(&unit).exists()).then_some(unit)
+}
+
 const BUS: &str = "org.freedesktop.DBus";
 const BUS_PATH: &str = "/org/freedesktop/DBus";
 const APPLICATION: &str = "org.freedesktop.Application";
 const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
+const SYSTEMD: &str = "org.freedesktop.systemd1";
+const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
+const SYSTEMD_MANAGER: &str = "org.freedesktop.systemd1.Manager";
 
 /// What the serving thread and the rest of the process share, while the process owns its name.
 ///
@@ -493,15 +514,16 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
             return Claim::First;
         }
     };
-    let unit = launch::unit_name(id);
-    let shipped = (unit.len() <= launch::MAX_UNIT_NAME_BYTES && Path::new(IMAGE_UNITS).join(&unit).exists()).then_some(unit.as_str());
+    let unit = shipped_unit(id);
+    let shipped = unit.as_deref();
     let own_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| launch::cgroup_of(&t));
     // Read here, once, and kept: read at the first call, a moment with no free descriptor would
     // have every launch refused until the app ends.
     is_in_own_user_namespace();
     match launch::route(own_cgroup.as_deref(), own_uid(), shipped) {
-        Route::ThroughUnit => return through_unit(&conn, id, &unit, own),
+        Route::ThroughUnit => return through_unit(&conn, id, shipped.unwrap_or_default(), own),
         Route::Unknown => {
+            let unit = shipped.unwrap_or_default();
             return Claim::Refused(format!(
                 "{id} is installed (its unit {unit} is in {IMAGE_UNITS}), and this process's own control group could not be read (/proc/self/cgroup, control groups v2): it can't tell whether it is that unit, so it does not start"
             ));
@@ -980,6 +1002,12 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
             }
             return Forward::OwnerGone;
         }
+        AfterCall::DidNotStart => did_not_start_line(id, shipped),
+        // The process that answers for a start that failed (`did_not_start`) had the name, and
+        // ended before it read this call.
+        AfterCall::Unknown if route == Route::ThroughUnit && shipped.and_then(|unit| unit_times(conn, unit)).is_some_and(|t| t.ended_unnamed_since(0)) => {
+            did_not_start_line(id, shipped)
+        }
         AfterCall::Unknown => {
             let within = if matches!(own, Launch::Open { .. }) { FORWARD_OPEN_WITHIN } else { FORWARD_WITHIN };
             format!("{id} was sent the launch and did not answer within {} s: it may have it; nothing is sent again", within.as_secs())
@@ -1008,10 +1036,11 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
         Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => {}
         Err(e) => return Claim::Refused(format!("the session bus did not say which process holds {id} ({}): nothing was sent", launch::printable(&e.to_string()))),
     }
+    let since = monotonic_us();
     let started: Result<ObjectPath, _> = conn.call(
-        Some("org.freedesktop.systemd1"),
-        "/org/freedesktop/systemd1",
-        Some("org.freedesktop.systemd1.Manager"),
+        Some(SYSTEMD),
+        SYSTEMD_PATH,
+        Some(SYSTEMD_MANAGER),
         "StartUnit",
         &(unit, "replace"),
         SETUP_WITHIN,
@@ -1028,14 +1057,19 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
                 return Claim::Refused(format!("{unit} was started and {id} did not take its name within {} s: nothing was sent", UNIT_WITHIN.as_secs()));
             }
             Forward::OwnerGone => {
+                // A run that ended after the unit was asked for and never had the name: the app did
+                // not start, said at once (T714).
+                if unit_times(conn, unit).is_some_and(|t| t.ended_unnamed_since(since)) {
+                    return Claim::Refused(did_not_start_line(id, Some(unit)));
+                }
                 // Nobody holds the name: the unit may have been ending when it was asked (its
                 // closing lets the name go first), and that start did nothing. Asked again, less
                 // and less often; the manager queues a start behind a stop under way.
                 if asked_at.elapsed() >= launch::unit_again_after(asked) {
                     let _: Result<ObjectPath, _> = conn.call(
-                        Some("org.freedesktop.systemd1"),
-                        "/org/freedesktop/systemd1",
-                        Some("org.freedesktop.systemd1.Manager"),
+                        Some(SYSTEMD),
+                        SYSTEMD_PATH,
+                        Some(SYSTEMD_MANAGER),
                         "StartUnit",
                         &(unit, "replace"),
                         SETUP_WITHIN,
@@ -1046,6 +1080,97 @@ fn through_unit(conn: &Connection, id: &str, unit: &str, own: Option<&Launch>) -
             }
         }
     }
+}
+
+/// The machine's monotonic clock in microseconds, as the user manager stamps a unit's times.
+fn monotonic_us() -> u64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: `t` is a timespec of ours, written by the call; this clock is always there.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t) };
+    t.tv_sec as u64 * 1_000_000 + t.tv_nsec as u64 / 1000
+}
+
+/// What the user manager says of `unit`'s last run. None when it did not say: no manager, or a unit
+/// it no longer holds (one that ended well and that nothing asks for).
+fn unit_times(conn: &Connection, unit: &str) -> Option<UnitTimes> {
+    let path: ObjectPath = conn.call(Some(SYSTEMD), SYSTEMD_PATH, Some(SYSTEMD_MANAGER), "GetUnit", &(unit,), ANSWER_WITHIN).ok()?;
+    let read = |interface: &str, property: &str| conn.get_property::<u64>(SYSTEMD, path.as_str(), interface, property, ANSWER_WITHIN).ok();
+    Some(UnitTimes {
+        left_inactive: read("org.freedesktop.systemd1.Unit", "InactiveExitTimestampMonotonic")?,
+        became_active: read("org.freedesktop.systemd1.Unit", "ActiveEnterTimestampMonotonic")?,
+        main_began: read("org.freedesktop.systemd1.Service", "ExecMainStartTimestampMonotonic")?,
+        main_ended: read("org.freedesktop.systemd1.Service", "ExecMainExitTimestampMonotonic")?,
+    })
+}
+
+fn did_not_start_line(id: &str, unit: Option<&str>) -> String {
+    let log = unit.map(|unit| format!(" (its log: journalctl --user -u '{unit}')")).unwrap_or_default();
+    format!("{id} did not start: it ended before it took its name on the session bus{log}")
+}
+
+/// Whether this process runs in `unit`; in the behaviour checks' build, KIT_TEST_OWN_UNIT says so.
+fn is_in_unit(unit: &str) -> bool {
+    #[cfg(feature = "test-hooks")]
+    if std::env::var_os("KIT_TEST_OWN_UNIT").is_some() {
+        return true;
+    }
+    let own_cgroup = std::fs::read_to_string("/proc/self/cgroup").ok().and_then(|t| launch::cgroup_of(&t));
+    launch::route(own_cgroup.as_deref(), own_uid(), Some(unit)) == Route::Claim
+}
+
+/// Answers every call with [`launch::DID_NOT_START`] and the app's id, nothing of it read.
+struct NotStarted {
+    id: String,
+    answered: Arc<AtomicUsize>,
+}
+
+impl Interface for NotStarted {
+    fn name(&self) -> &'static str {
+        APPLICATION
+    }
+
+    fn call(&self, _ctx: &CallContext<'_>, _member: &str, _args: &mut Decoder<'_>) -> Result<EncodedBody, MethodError> {
+        self.answered.fetch_add(1, Ordering::AcqRel);
+        Err(MethodError::custom(launch::DID_NOT_START, self.id.clone()))
+    }
+}
+
+/// `kit-react did-not-start`, which the app's unit runs each time it stops (`ExecStopPost=`,
+/// service-files.mjs; T714, docs/proposals/app-lifetime.md, section 4). The bus does not learn that
+/// a program it had started through the user manager died before it owned its name, and holds the
+/// callers for its own 120 s. So this takes the name in its place, and tells them.
+///
+/// It does so only after a run that never owned the name ([`UnitTimes::had_name`]). After any other
+/// (the app closed, or crashed later), a call the bus holds is for the start that the manager has
+/// queued behind this stop, and answering it would lose that launch. When the manager does not say,
+/// nothing is done.
+///
+/// It cannot meet the app's next start, which the manager makes only once this has ended. Nothing
+/// is waited for: the bus hands over what it held as it gives the name, so once it has answered one
+/// more question, every held call has been read. The name is kept until the process ends, so that a
+/// call that comes in the last moment is ended by the bus, not held for a start already over.
+pub(crate) fn did_not_start(id: &str) -> Result<Option<usize>, String> {
+    let printed = launch::printable(id);
+    let path = object_path(id).ok_or_else(|| format!("{printed} is not a bus name"))?;
+    let unit = shipped_unit(id).ok_or_else(|| format!("no unit of {printed} is in {}", image_units().display()))?;
+    if !is_in_unit(&unit) {
+        return Err(format!("it is for {unit} to run as it stops, and this process is not in it"));
+    }
+    let said = |e: rune_dbus::Error| format!("the session bus: {}", launch::printable(&e.to_string()));
+    let conn = Connection::session_timeout(ANSWER_WITHIN).map_err(said)?;
+    let times = unit_times(&conn, &unit).ok_or_else(|| format!("the user manager did not say how {unit} ended: a launch that waits for it is not answered"))?;
+    if times.had_name() {
+        return Ok(None);
+    }
+    let answered = Arc::new(AtomicUsize::new(0));
+    conn.serve_at(&path, NotStarted { id: id.to_string(), answered: Arc::clone(&answered) });
+    if conn.request_name(id, fdo::REQUEST_NAME_DO_NOT_QUEUE, ANSWER_WITHIN).map_err(said)? != fdo::REQUEST_NAME_REPLY_PRIMARY_OWNER {
+        // Another process holds it, and has what the bus held.
+        return Ok(None);
+    }
+    let read = conn.name_has_owner(id, ANSWER_WITHIN).map_err(said);
+    std::mem::forget(conn);
+    read.map(|_| Some(answered.load(Ordering::Acquire)))
 }
 
 /// The application interface, served while the process owns its name.

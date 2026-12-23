@@ -493,6 +493,11 @@ impl Backend for RuneBackend {
         claim
     }
 
+    #[cfg(target_os = "linux")]
+    fn did_not_start(&self, id: &str) -> Result<Option<usize>, String> {
+        bus::did_not_start(id)
+    }
+
     fn closing_done(&self) {
         closing::done();
     }

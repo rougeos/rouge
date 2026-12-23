@@ -581,6 +581,10 @@ type Launch =
 - **While the app ends** (from the start of `closing`), a call is answered
   `com.rougeos.Launch.Ending` and does not reach it; a `kit-react start` that gets that answer starts
   the app again.
+- **When the app cannot start** (it ends before it has its name on the bus), a call that waited for
+  it is answered `com.rougeos.Launch.DidNotStart`, with the app's id as the whole message, and a
+  `kit-react start` ends with status 1 and says so (T714). A program that opens apps must handle
+  that error, and say to the person which app could not start.
 - **What the app does with one.** A window that is open has been brought forward already. An app
   that runs without a window opens it in its handler (it renders its `<Window>`). An `open` names
   paths the person asked to see: the app shows them, and never runs or hands to another program

@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A launch of an app that cannot start is answered** (T714;
+  [app-structure.md](app-structure.md), "Launches"). When an installed app ended before it had its
+  name on the session's bus, whoever launched it waited two minutes for nothing. Now the call is
+  answered at once with `com.rougeos.Launch.DidNotStart` and the app's id, and a start from a
+  terminal says it and ends with status 1.
+  - An app that opens others (a launcher, Files) handles that error. How it is shown to the person
+    is still to be designed.
+  - The app's unit has one line more (`ExecStopPost=`), written by `kit-react service-files`.
+
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
   limit on its starts: three a minute with `kit.runsWithoutWindow`, five in 10 s for the others. The
