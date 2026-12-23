@@ -948,15 +948,13 @@ impl<T> Cache<T> {
     /// that drew its materials with none failing).
     fn finish(&mut self, t0: Instant, frame: Option<bool>) {
         if let Some(failed) = frame {
+            let was_off = self.health.off();
             match self.health.end_frame(Instant::now(), failed) {
                 Told::Off(n, wait) => {
                     tracing::warn!(
                         "material: {n} frames in a row had a blur failing; materials are drawn without their blur and the clients told, until a blur tried again in {} s is drawn",
                         wait.as_secs_f64()
                     );
-                    // One frame, so that the blurs drawn earlier in this one go, and their
-                    // pictures and the scratch with them.
-                    self.refresh = true;
                 }
                 Told::On => tracing::warn!("material: a whole frame drawn with no blur failing; the clients are told the blur is drawn again"),
                 Told::Same => {}
@@ -964,8 +962,10 @@ impl<T> Cache<T> {
             if !failed {
                 self.fail_said = false;
             }
-            // A failing frame asks for another only while the blur is on.
-            self.refresh |= failed && !self.health.off();
+            // A failing frame asks for another only while the blur is on; the frame that turns
+            // it off, whatever the clients were told, asks for one more, so that the blurs drawn
+            // earlier in it go, and their pictures and the scratch with them.
+            self.refresh |= (failed && !self.health.off()) || (!was_off && self.health.off());
         }
         self.again = false;
         self.stats.kept = self.entries.values().filter(|e| e.tex.is_some()).count();
@@ -2093,6 +2093,24 @@ mod tests {
         assert!(c.take_refresh());
         c.finish(t0, Some(false));
         assert!(!c.told_off(), "told after a prepass that drew its materials with none failing");
+        // A try that succeeds, then three failing frames before the clients are told: off
+        // again with nothing told, and still one more frame asked.
+        let mut d = Cache::<()>::default();
+        d.set_retry_first(Duration::ZERO);
+        for _ in 0..3 {
+            d.finish(t0, Some(true));
+        }
+        let later = Instant::now() + Duration::from_secs(400);
+        assert!(d.health.due(later));
+        d.tried_again(later, Ok(()));
+        d.finish(t0, None);
+        let _ = d.take_refresh();
+        d.finish(t0, Some(true));
+        d.finish(t0, Some(true));
+        let _ = d.take_refresh();
+        d.finish(t0, Some(true));
+        assert!(d.health.off() && d.told_off());
+        assert!(d.take_refresh(), "off again with nothing told: one more frame asked");
     }
 
     /// Admitted pictures of another size go before any blur: held never passes what admission
