@@ -6,7 +6,7 @@ date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D241]
 refines: [D184]
 specs:
   - specs/13-app-framework.md
@@ -50,4 +50,4 @@ Permissions start from "block everything" (D184), and each one is ruled on by it
 ## Open
 
 - Reading what was last copied. The owner asked whether the desktop could hold it back until the person pastes ("Is there no standard paste API in linux so that the app doesn't have to know what's in it before a paste is initiated?"). That is task T781.
-- Whether apps that are not ours may keep the screen on (T764).
+- Whether apps that are not ours may keep the screen on: answered on 2026-12-23, D241.

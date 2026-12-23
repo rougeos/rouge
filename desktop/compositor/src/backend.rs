@@ -157,6 +157,16 @@ impl Backend {
         shrink.blur_pixman.set_fail(fail);
     }
 
+    /// The check's: no fill's corner can be cut smooth, or as they can (fill.rs, `steps`).
+    pub fn set_fills_in_steps(&mut self, steps: bool) {
+        let shrink = match self {
+            Backend::Headless(h) => &mut h.shrink,
+            Backend::Udev(u) => &mut u.shrink,
+        };
+        shrink.blur_gles.fills.in_steps = steps;
+        shrink.blur_pixman.fills.in_steps = steps;
+    }
+
     /// A move or resize by the pointer is under way (blur.rs, `Cache::held`).
     pub fn set_material_held(&mut self, held: bool) {
         let shrink = match self {
@@ -207,6 +217,16 @@ impl Backend {
         shrink.blur_gles.take_refresh() | shrink.blur_pixman.take_refresh()
     }
 
+    /// The materials' fills (fill.rs): what the control socket reports, of the painter in use.
+    pub fn material_fills(&self) -> crate::fill::Stats {
+        let shrink = match self {
+            Backend::Headless(h) => &h.shrink,
+            Backend::Udev(u) => &u.shrink,
+        };
+        let (gles, pixman) = (shrink.blur_gles.fills.stats(), shrink.blur_pixman.fills.stats());
+        if pixman.renewed > 0 { pixman } else { gles }
+    }
+
     /// The materials' blurs (blur.rs): what the control socket reports.
     pub fn material_stats(&self) -> crate::blur::Stats {
         let shrink = match self {
@@ -218,6 +238,15 @@ impl Backend {
             Backend::Udev(u) if matches!(u.renderer, ScreenRenderer::Pixman(_)) => shrink.blur_pixman.stats.clone(),
             _ => shrink.blur_gles.stats.clone(),
         }
+    }
+
+    /// The wallpaper's kept picture (wallpaper.rs): what the control socket reports.
+    pub fn wallpaper_stats(&self) -> crate::wallpaper::Stats {
+        let (shrink, pixman) = match self {
+            Backend::Headless(h) => (&h.shrink, matches!(h.gfx, HeadlessGfx::Pixman { .. })),
+            Backend::Udev(u) => (&u.shrink, matches!(u.renderer, ScreenRenderer::Pixman(_))),
+        };
+        if pixman { shrink.wall_pixman.stats } else { shrink.wall_gles.stats }
     }
 
     /// The display properties of the screen's device (display_props.rs;

@@ -5,7 +5,9 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T13:40Z
+updated: 2026-12-23T13:59Z
+blocked: waiting for the owner's answer
+waiting: the owner
 preview: page App icons: round 7
 ---
 
@@ -21,33 +23,21 @@ Drawn by an outside drawing agent under the direction of one of ours, which look
 
 ## Choice
 
-Round 6 of the app icons is ready: press Open Preview. Each icon is beside what it was, and the full set is near the end.
+Round 7 of the app icons: which Photos, and is the set ready to go in? Press Open Preview.
 
-I looked at every one before sending it, and each is now measured for centering. Is the set right as recommended?
+Photos has the same drawing with four treatments: a blue sky, a pale blue sky, a blue sky in a white border, and a stronger shadow on the white sky.
 
-(a) Calendar and Notes: the medium strength, the same rule for both.
+I recommend the blue sky. It is the clearest at every size, also at 16. The stronger shadow alone changes little where the sky meets the tile.
 
-(b) Messages: the single bubble, centered.
+Everything else is as you chose. Calendar has gray days with today in red, because your white Calendar showed them that way; pink days are beside it.
 
-(c) Music: white tile, red note. Black and green are drawn too, for your easter egg.
+You have not said anything on Files (moved up a little), Passwords, Terminal and Agents. A yes covers them too.
 
-(d) Videos: the television is gone. Two outside reviewers found its stand was what looked off. A frame of film replaces it.
-
-(e) Store: the asterisk printed flat, about a quarter smaller.
-
-(f) White tiles: Calendar and Notes could join Photos and Music. The full set shows two white tiles; the section before it shows four.
-
-(g) Browser: five new versions. We recommend a globe turning from day to night, on a night-sky tile. On the light blue tile it looks a little like a beach ball.
-
-About the name Cosmos: Microsoft has a database called Cosmos DB, and there is a Linux desktop called COSMIC. We have not searched trademarks, so it needs a proper check before it is used in public.
-
-1. Yes, all as recommended, with two white tiles
-2. Yes, all as recommended, with four white tiles
+1. Yes: blue sky, and the whole set goes in
+2. Yes, with another Photos: I say which
 3. Not yet: I say what to change
 
-## Answer
-
-- 2026-12-23T13:25Z option 3: Not yet: I say what to change; Calendar: Recommended (medium). Notes: Firm. Messages: Centered. Music: Red. Video: Stack of clips. Store: Flat (recommended). Cosmos: Day and night. White tiles: Calendar, Photos, Notes, Music. Not cosmos. For the photos icon: we need a bit more contrast between background and sky. Maybe blue sky? Or we need a stronger shadow. Let's see options.
+Lean: 1
 
 ## Thread
 
@@ -261,3 +251,4 @@ About the name Cosmos: Microsoft has a database called Cosmos DB, and there is a
   - Calendar and Notes on white are set again at the strengths the owner chose: Calendar 1.8 (medium), Notes 2.1 (firm), at 64.
   - Checks: all fourteen of the set pass centering, no overlaps in the seven new drawings, looked at large and at 64, 32 and 16, light and dark.
 - 2026-12-23T13:40Z preview: page App icons: round 7
+- 2026-12-23T13:59Z asked: Round 7 of the app icons: which Photos, and is the set ready to go in? Press Open Preview. Photos has the same drawing with four treatments: a blue sky, a pale blue sky, a blue sky in a white border, and a stronger shadow on the white sky. I recommend the blue sky. It is the clearest at every size, also at 16. The stronger shadow alone changes little where the sky meets the tile. Everything else is as you chose. Calendar has gray days with today in red, because your white Calendar showed them that way; pink days are beside it. You have not said anything on Files (moved up a little), Passwords, Terminal and Agents. A yes covers them too. (1: Yes: blue sky, and the whole set goes in; 2: Yes, with another Photos: I say which; 3: Not yet: I say what to change)

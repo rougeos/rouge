@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:38Z
+updated: 2026-12-23T14:23Z
 ---
 
 ## Goal
@@ -49,3 +49,8 @@ Wanted: one answer from the base for an app that is not installed, from the same
 - 2026-12-23T13:36Z Asked by the apps coordinator: three generated apps with their real answers as files beside F13 (all given, part given, all refused), for the store's reader and T807's types. F13 will compare the real output with the files.
 - 2026-12-23T13:38Z The three examples exist, from real output, in os/tests/flatpak-would-get on base/app-look (not pushed): all given, part given, all refused. F13 with them passes in the VM.
   - The names keep apart what an app would get at the install, before any answer, and what an installed app has now with a grant.
+- 2026-12-23T13:53Z At the push, base/virtual-keyboard (T838) is merged in first, so that one full run covers both; its check in G7 is read beside F13.
+- 2026-12-23T14:14Z Pushed base/app-look at 93a374ee6: main with T756, then base/virtual-keyboard (T838, T844), merged without a conflict. Full run 51353045629, no job named.
+  - Checked before the push: the harness's own 40 tests and the self-test of desktop-entries-check. F13, G7's keyboard check and the entries check are read when it ends.
+- 2026-12-23T14:23Z Run 51353045629 failed while building the image, before any test: rouge/game-controllers.bst (T838) calls sed, which its build sandbox does not have.
+  - Fixed on base/app-look in a commit of its own (34b5beccf), with grep, which the element uses already. The coordinator is told. Pushed again for a full run.

@@ -48,3 +48,5 @@ On a Mac an app declares whether it only reads the files a person picks or saves
 ## Open
 
 - How an app that is not ours could say it.
+- When one app opens a file in another (a mail app opening its attachment): whether the first may decide that the second only reads it. Asked of the owner before that way is offered to sandboxed apps.
+- Files dropped on an app or pasted into it, and a whole folder the person picks.

@@ -210,7 +210,7 @@ def run(renderer, target, work):
     log = open(os.path.join(rt, "compositor.log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
-         "--renderer", renderer, "--socket", "wayland-check", "--control"],
+         "--renderer", renderer, "--socket", "wayland-check", "--control", "--wallpaper", "none"],
         env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(rt, "wayland-check.control")
     client = None
@@ -389,14 +389,17 @@ class Probe:
             self.p.wait()
 
 
-def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None):
+def start(renderer, target, rt, name, extra_env=None, extra_args=(), preexec_fn=None, plain=True):
+    """A compositor for a step; `plain`: with no wallpaper, so that what is
+    behind windows is one color (BG) that a step can compare with."""
     env = dict(os.environ, XDG_RUNTIME_DIR=rt, **(extra_env or {}))
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("NOTIFY_SOCKET", None)
     log = open(os.path.join(rt, name + ".log"), "w")
     comp = subprocess.Popen(
         [os.path.join(target, "rouge-compositor"), "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}",
-         "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",))],
+         "--renderer", renderer, "--socket", name, "--control", *(extra_args or ("--no-shell-folders",)),
+         *(("--wallpaper", "none") if plain else ())],
         env=env, stdout=log, stderr=subprocess.STDOUT, preexec_fn=preexec_fn)
     ctl = os.path.join(rt, name + ".control")
     wait_for(lambda: os.path.exists(ctl))
@@ -622,7 +625,7 @@ def bad_options(target):
         before = [l[:120] for l in r.stdout.splitlines() if "control socket" not in l]
         check("must be inside" in r.stdout and not before and not os.listdir(rt),
               f"the refusal comes first: nothing of the renderer, the seat or the socket before it ({len(before)} other line(s): {before[:3]}) (security 11)")
-    for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"]):
+    for opts in (["--scale", "0"], ["--scale", "nan"], ["--scale", "10000"], ["--size", "0x600"], ["--size", "99999x99999"], ["--wallpaper", "photo"]):
         r = subprocess.run([os.path.join(target, "rouge-compositor"), "--headless", *opts],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
         check(r.returncode == 2, f"{' '.join(opts)} is refused: exit {r.returncode} (security 18)")
@@ -10458,6 +10461,201 @@ def corner_coverage(rect, radius, corners, x, y):
     return min(max(0.5 - d, 0.0), 1.0)
 
 
+def wallpaper(renderer, target, work):
+    """T810: the wallpaper, drawn by the compositor with no program. At 1, at
+    1.75 and at 1.75 the shrink way, on both renderers:
+    - with nothing asked, every pixel looked at is the gradient's own formula
+      (kit's three colors to the bottom right, mixed in sRGB), its color is
+      the mean of the picture in light, and one picture was made of the pass's
+      size;
+    - at rest nothing is drawn, and windows that come, move and go make no
+      other picture: what they leave is the gradient again;
+    - the background program of an older image, its layer over the whole
+      display, covers it and leaves it whole when it goes;
+    - a window over the whole display hides it, and so does the black of one
+      that has not followed yet; it is back after;
+    - another scale the exact way keeps the picture, the shrink way makes one
+      of its own size, and coming back one of the display's;
+    - `--wallpaper none` is the plain color, with no picture and no color."""
+    rt = os.path.join(work, renderer + "-wallpaper")
+    os.mkdir(rt, 0o700)
+    probe = os.path.join(target, "examples", "probe-client")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    COLORS = ((0x3d, 0x4a, 0x5c), (0x5b, 0x4a, 0x6b), (0x8a, 0x6a, 0x52))
+    WIN, OLD = (0x33, 0x55, 0xaa), (0x20, 0x20, 0x20)
+    CTRL, LOGO = 29, 125
+    W, H = SIZE
+
+    def want(x, y):
+        t = (x + 0.5) / W + (y + 0.5) / H
+        i = 0 if t < 1 else 1
+        return tuple(a + (b - a) * (t - i) for a, b in zip(COLORS[i], COLORS[i + 1]))
+
+    def comp_with(n, *args):
+        sock = os.path.join(rt, f"probe{n}.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(4)
+        comp, ctl, cenv, log = start(renderer, target, rt, f"wayland-wall{n}", env, ("--shell", f"{probe} --connect {sock}", *args), plain=False)
+        sh = ShellProbe(listener)
+        listener.close()
+        return comp, ctl, cenv, log, sh
+
+    def rows(ctl):
+        return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+    def wall(ctl):
+        return ask(ctl, {"cmd": "wallpaper"}).get("wallpaper") or {}
+
+    def park(ctl, scale=1):
+        """The pointer, which a picture has in it, to where `off` does not look."""
+        ask(ctl, {"cmd": "test_motion", "x": (W - 60) / scale, "y": 40 / scale})
+
+    def off(ctl, skip=None):
+        """The largest difference from the gradient over the display, a pixel
+        in 7 each way and its edges, leaving out the parked pointer and the
+        rectangle `skip`."""
+        got, worst = rows(ctl), (0, None)
+        for y in [*range(0, H, 7), H - 1]:
+            for x in [*range(0, W, 7), W - 1]:
+                if (x >= W - 64 and 36 <= y < 100) or (skip and skip[0] <= x < skip[2] and skip[1] <= y < skip[3]):
+                    continue
+                e = max(abs(a - b) for a, b in zip(pixel(got, x, y), want(x, y)))
+                worst = max(worst, (round(e, 2), (x, y)), key=lambda v: v[0])
+        return worst
+
+    # The program it replaces, while it is in the tree: the same colors.
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "kit", "apps", "shell-background", "src", "main.tsx")).read()
+    kits = [tuple(bytes.fromhex(m[1])) if (m := re.search(rf"\b{k}-\[#([0-9a-f]{{6}})\]", src)) else None for k in ("from", "via", "to")]
+    check(kits == list(COLORS) and "bg-linear-to-br" in src, f"{renderer}: the gradient's colors are those of kit's background program: {kits} (T810)")
+
+    linear = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    encoded = lambda v: v * 12.92 if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055
+    seen = [want(x, y) for y in range(0, H, 5) for x in range(0, W, 5)]
+    mean = tuple(round(encoded(sum(linear(c[k] / 255) for c in seen) / len(seen)) * 255) for k in range(3))
+
+    for n, (scale, way) in enumerate(((1, None), (1.75, None), (1.75, "shrink"))):
+        name = f"{renderer} at {scale}{' (shrink)' if way else ''}"
+        # The shrink way smooths a larger picture down: half a level more.
+        near = 1.6 if way else 1.1
+        comp, ctl, cenv, log, sh = comp_with(n, *(("--scale", str(scale)) if scale != 1 else ()), *(("--scale-way", way) if way else ()))
+        pr = None
+        try:
+            wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1)
+            park(ctl, scale)
+            time.sleep(0.3)  # a picture is the last frame drawn
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near, f"{name}: with nothing asked, the display shows the gradient: largest difference {e} (T810)")
+            color = tuple(bytes.fromhex((w.get("color") or "#000000")[1:]))
+            check(w.get("shows") == "gradient" and close(color, mean, 1), f"{name}: its color is the picture's mean in light, {mean}: {w} (T810)")
+            size = w.get("size") or [0, 0]
+            large = size == [W, H] if not way else size[0] > W and size[1] > H
+            check(w.get("makes") == 1 and large, f"{name}: one picture, of the pass's size: {size}, {w.get('makes')} (T810)")
+            print(f"MEASURE {name}: the wallpaper's picture made in {w.get('made_ms', 0):.1f} ms (T810)", flush=True)
+            time.sleep(0.3)
+            f0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+            time.sleep(0.5)
+            f1 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+            check(f1 == f0, f"{name}: at rest nothing is drawn: {f1 - f0} frames in half a second (T810)")
+
+            # A window that comes, moves and goes.
+            pr = Probe(target, cenv)
+            pr(f"toplevel 240 160 {'%02x%02x%02x' % WIN}")
+            win = wait_for(lambda: window(ctl))
+            mid = lambda v: (round((v["x"] + 120) * scale), round((v["y"] + 80) * scale))
+            box = lambda v: tuple(round(k * scale) for k in (v["x"] - 60, v["y"] - 60, v["x"] + v["width"] + 60, v["y"] + v["height"] + 60))
+            over = wait_for(lambda: close(pixel(rows(ctl), *mid(win)), WIN))
+            e = off(ctl, box(win))
+            check(over and e[0] <= near, f"{name}: a window is over it, the rest is the gradient: {pixel(rows(ctl), *mid(win))}, {e} (T810)")
+            # The desktop's own move: Ctrl+Logo and a drag anywhere in it.
+            keys = lambda state, *codes: [ask(ctl, {"cmd": "test_key", "code": c, "state": state}) for c in codes]
+            keys("press", CTRL, LOGO)
+            ask(ctl, {"cmd": "test_drag", "x": win["x"] + 120, "y": win["y"] + 80, "to_x": win["x"] + 220, "to_y": win["y"] + 150})
+            keys("release", LOGO, CTRL)
+            park(ctl, scale)
+            time.sleep(0.3)
+            now = window(ctl)
+            e = off(ctl, box(now))
+            check((now["x"], now["y"]) != (win["x"], win["y"]) and e[0] <= near,
+                  f"{name}: where a window was, the gradient is back: from {win['x'], win['y']} to {now['x'], now['y']}, {e} (T810)")
+            # The move above took the window out of what it may ask for
+            # (mode.rs, `take_out`): a press in it gives that back.
+            for state in ("press", "release"):
+                ask(ctl, {"cmd": "test_button", "x": now["x"] + 120, "y": now["y"] + 80, "state": state})
+            park(ctl, scale)
+            whole = lambda: [pixel(rows(ctl), x, y) for x, y in ((3, 3), (W // 2, 3), (W - 4, H - 4), (W // 2, H // 2))]
+            pr("fullscreen on")
+            time.sleep(0.2)
+            got = whole()
+            check(all(close(p, (0, 0, 0)) for p in got[:3]) and close(got[3], WIN),
+                  f"{name}: a full-screen window that has not followed yet is on its black, not on the gradient: {got} (T810)")
+            pr("frame 500")
+            full = wait_for(lambda: all(close(p, WIN) for p in whole()))
+            check(full, f"{name}: a window over the whole display hides it: {whole()} (T810)")
+            pr("fullscreen off")
+            pr("frame 500")
+            wait_for(lambda: window(ctl)["width"] == now["width"])
+            time.sleep(0.3)
+            e = off(ctl, box(window(ctl)))
+            check(e[0] <= near, f"{name}: out of full screen, the gradient is back: {e} (T810)")
+            pr.close()
+            pr = None
+            wait_for(lambda: window(ctl) is None)
+            time.sleep(0.2)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near and w.get("makes") == 1, f"{name}: the window gone, the gradient is whole, and still the one picture: {e}, {w.get('makes')} (T810)")
+
+            # An older image's background program, over ours.
+            sh(f"layer bg background 0 0 {'%02x%02x%02x' % OLD} anchor=tblr")
+            time.sleep(0.3)
+            got = rows(ctl)
+            # The shrink way smooths the last column and row with what is past
+            # them, and so does pixman a buffer drawn larger (this layer's at 1.75).
+            i = 2 if scale != 1 else 0
+            pts = [pixel(got, x, y) for x, y in ((i, i), (W - 1 - i, i), (W // 2, H // 2), (i, H - 1 - i), (W - 1 - i, H - 1 - i))]
+            check(all(close(p, OLD) for p in pts), f"{name}: a background layer covers it whole: {pts} (T810)")
+            sh("layer-destroy bg")
+            time.sleep(0.3)
+            e = off(ctl)
+            check(e[0] <= near, f"{name}: the background layer gone, ours shows: {e} (T810)")
+            if scale != 1:
+                continue
+            # A picture for each size of pass, and none for an exact scale.
+            ask(ctl, {"cmd": "set_scale", "scale": 2})
+            park(ctl, 2)
+            time.sleep(0.3)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near and w.get("makes") == 1, f"{name}: another scale the exact way keeps its picture: {e}, {w.get('makes')} (T810)")
+            ask(ctl, {"cmd": "set_scale", "scale": 1.75, "way": "shrink"})
+            park(ctl, 1.75)
+            time.sleep(0.4)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= 1.6 and w.get("makes") == 2 and w["size"][0] > W, f"{name}: the shrink way makes one of its own size: {e}, {w} (T810)")
+            ask(ctl, {"cmd": "set_scale", "scale": 1, "way": "exact"})
+            park(ctl)
+            time.sleep(0.4)
+            e, w = off(ctl), wall(ctl)
+            check(e[0] <= near and w.get("makes") == 3 and w["size"] == [W, H], f"{name}: back at 1, one of the display's size: {e}, {w} (T810)")
+        finally:
+            if pr:
+                pr.close()
+            sh.close()
+            stop(comp, log)
+
+    comp, ctl, cenv, log, sh = comp_with(9, "--wallpaper", "none")
+    try:
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1)
+        park(ctl)
+        time.sleep(0.3)
+        got, w = rows(ctl), wall(ctl)
+        pts = [pixel(got, x, y) for x, y in ((0, 0), (W - 1, 0), (W // 2, H // 2), (W - 1, H - 1))]
+        check(all(close(p, BG) for p in pts) and w.get("shows") == "none" and w.get("color") is None and w.get("makes") == 0,
+              f"{renderer}: --wallpaper none is the plain color, with no picture: {pts}, {w} (T810)")
+    finally:
+        sh.close()
+        stop(comp, log)
+
+
 def desktop_corners(renderer, target, work):
     """T431: the desktop's rounded corners. Black outside a rounded
     rectangle, the output less what is reserved at its top edge, with the
@@ -11040,13 +11238,19 @@ def popup_keyboard(renderer, target, work):
                   f"{renderer}: a press outside that menu dismisses it ({d1 - d0} of 1): {kf1}, grabs {g1}, gone {bool(left)} (T683)")
         a("popup-hide")
         # What the compositor logged meanwhile: nothing above information
-        # but the library's own line for such a commit (docs/upstream.md).
+        # but the library's own line for such a commit (docs/upstream.md),
+        # and the event loop's for a source taken out in the same turn as its
+        # event came: that event is dropped, which is what is wanted (hosted
+        # run 51341671554 had it here). It comes from the frame callbacks'
+        # timer; branch kit/t683-removed-source has that timer end by itself.
+        # When it is on main, this allowance goes: such a line is then news.
         log.flush()
         with open(log.name, errors="replace") as f:
             f.seek(log_at)
             loud = [ln.strip() for ln in f if " ERROR " in ln or " WARN " in ln]
         known = [ln for ln in loud if ln.endswith("surface missing from known popups")]
-        check(len(known) == len(loud), f"{renderer}: nothing else is logged as an error or a warning by it: {[ln for ln in loud if ln not in known]} (T683)")
+        other = [ln for ln in loud if ln not in known and "calloop::loop_logic: Received an event for non-existent source" not in ln]
+        check(not other, f"{renderer}: nothing else is logged as an error or a warning by it: {other} (T683)")
         print(f"    NOTE {renderer}: the library logged a hidden popup's bare commit {len(known)} times"
               + ("" if known else ": no longer, so its row in docs/upstream.md can go") + " (T683)", flush=True)
 
@@ -12963,6 +13167,530 @@ def materials(renderer, target, work):
         run_at(scale)
 
 
+# Where pictures to look at are kept (`--pictures`); None: nowhere.
+PICTURES = [None]
+
+
+def fill_wallpaper(renderer, target, work):
+    """T816 with T810: the fills take the color of the wallpaper that the compositor draws. With
+    nothing asked, the tint is the gradient's own mean, and an opaque fill is the tone that the
+    design's code gives for it (kit/apps/prototypes/materials/wallpaper-tint.ts, `tint` at 0.3),
+    light and dark. With `--pictures`, the display at scale 1 and 2, light and dark, to look at: a
+    window that is all chrome, filled by the compositor, and the same with no tint. With no
+    wallpaper there is no tint."""
+    MEAN = "#5f5064"
+    LOOKS = {"light": ("e5e5e5", "cc", (0xe8, 0xe3, 0xea)), "dark": ("181818", "c2", (0x1a, 0x17, 0x1b))}
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    global SIZE
+    size0 = SIZE
+    for scale, wall in ((1, True), (2, True), (1, False)):
+        name = f"{renderer} s{scale}{'' if wall else ' no wallpaper'}"
+        rt = os.path.join(work, f"{renderer}-fw-{scale}{'' if wall else 'n'}")
+        os.mkdir(rt, 0o700)
+        SIZE = (size0[0] * scale, size0[1] * scale)
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-fw-{scale}{'' if wall else 'n'}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{tp} --set s --design-shadow"), plain=not wall)
+        finally:
+            SIZE = size0
+        pr = None
+        try:
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            told = ask(ctl, {"cmd": "material"})["tint"]
+            check(told == (MEAN if wall else None), f"{name}: the fills are tinted by the wallpaper's own color: {told} (tint)")
+            for look, (rgb, alpha, tone) in LOOKS.items():
+                pr = Probe(target, cenv)
+                pr("material version 2")
+                pr("toplevel 560 380 03000000")
+                answers = [pr(c) for c in ("shape radius 18", "shape commit", "material win rects 0 0 560 380 0", f"material win fill {rgb}ff", "material win commit")]
+                bad = [a for a in answers if a != "ok"]
+                w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), None), 5)
+                at = [round((w["x"] + 280) * scale), round((w["y"] + 190) * scale), 1, 1]
+                want = tone if wall else tuple(int(rgb[k:k + 2], 16) for k in (0, 2, 4))
+                got = [None]
+
+                def there():
+                    got[0] = pixel(png_rgba(ask(ctl, {"cmd": "picture", "rect": at}, timeout=30)["png"])[2], 0, 0)
+                    return close(got[0], want, 1)
+                ok = wait_for(there, 3, 0.1)
+                check(ok and not bad, f"{name}: {look}: an opaque fill: {got[0]}, want {want}; answers that are not ok: {bad} (tone)")
+                if PICTURES[0] and wall:
+                    pr(f"material win fill {rgb}{alpha}")
+                    pr("material win commit")
+                    for color, tag in ((MEAN, ""), (None, "-untinted")):
+                        ask(ctl, {"cmd": "set_tint", "color": color})
+                        time.sleep(0.4)
+                        with open(os.path.join(PICTURES[0], f"fill-{look}-{scale}-{renderer}{tag}.png"), "wb") as out:
+                            out.write(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])
+                    ask(ctl, {"cmd": "set_tint", "color": MEAN})
+                pr.close()
+                pr = None
+                wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 5)
+        finally:
+            if pr:
+                pr.close()
+            stop(comp, log)
+
+
+def fills(renderer, target, work):
+    """T816: the material's fill (rouge_material_v1 version 2, set_fill; src/fill.rs): the client
+    leaves its material unpainted and the compositor paints the color it told, tinted by the
+    wallpaper's color. Over a background of one color, so that each picture is known: the fill
+    over the blur, light and dark, with no tint and with two, the tones the design's own code
+    gives (kit/apps/prototypes/materials/wallpaper-tint.ts). The fill is the same picture as a
+    client painting that color itself, the corners included. Never a hole: with the blur off,
+    failing, and past its caps, fullscreen and maximized, on a client that has stopped, on a
+    popup and on a layer surface. A new tint reaches a stopped client's window: no client is
+    asked for anything. Pending until the commit; a fill taken back; a fill on a surface that is
+    gone; the idle line; many fills. A client that binds version 1 is the step `materials`."""
+    BG = (0x40, 0x70, 0xa0)
+    # A fill (RRGGBBAA), and its tones by no tint and by two wallpapers' colors.
+    TINTS = (None, "#ba6047", "#af67b7")
+    LOOKS = {"light": ("cc", ("ffffff", "fff7ee", "fff6ff")), "dark": ("c2", ("1e1e1e", "2d1812", "281729"))}
+    OPAQUE = ("e5e5e5", "fcddd4", "f4dcf6")
+    CLEAR = "03000000"
+    probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    size0 = SIZE
+
+    def saturate(c):
+        l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        return tuple(min(255.0, max(0.0, l + (v - l) * 2.4)) for v in c)
+
+    def over(rgb, alpha, c):
+        a = int(alpha, 16)
+        return tuple(round((int(rgb[k:k + 2], 16) * a + c[k // 2] * (255 - a)) / 255) for k in (0, 2, 4))
+
+    def run_at(scale):
+        global SIZE
+        name = f"{renderer} s{scale}"
+        rt = os.path.join(work, f"{renderer}-fills-s{scale}")
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        SIZE = (round(size0[0] * scale), round(size0[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-fills-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}",
+                                          "--shell", f"{tp} --set s --design-shadow"))
+        finally:
+            SIZE = size0
+        probes = []
+
+        def windows():
+            return ask(ctl, {"cmd": "windows"})["windows"]
+
+        def new(cmd, *then):
+            """A window, then each command: with its answers' first that is not ok, if any."""
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in windows()}
+            pr("material version 2")
+            pr(cmd)
+            wid = wait_for(lambda: next((w["id"] for w in windows() if w["id"] not in before and w["mapped"]), None), 5)
+            bad = [a for a in (pr(c) for c in then) if a != "ok"]
+            check(not bad, f"{name}: {cmd}: every command answered ok: {bad} (asked)")
+            return pr, wid
+
+        def gone(pr):
+            pr.close()
+            probes.remove(pr)
+
+        def byid(i):
+            return next(w for w in windows() if w["id"] == i)
+
+        def rows():
+            return png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+
+        def px(x, y):
+            at = [round(x * scale), round(y * scale), 1, 1]
+            return pixel(png_rgba(ask(ctl, {"cmd": "picture", "rect": at}, timeout=30)["png"])[2], 0, 0)
+
+        def becomes(x, y, want, timeout=3, tol=3):
+            got = [None]
+
+            def ok():
+                got[0] = px(x, y)
+                return close(got[0], want, tol)
+            wait_for(ok, timeout, 0.1)
+            return close(got[0], want, tol), got[0]
+
+        def tint(color):
+            ask(ctl, {"cmd": "set_tint", "color": color})
+
+        def told():
+            return ask(ctl, {"cmd": "material"})
+
+        shaped = ("shape radius 18", "shape commit")
+        try:
+            bg = ShellProbe(listener)
+            bg("layer wall background 0 0 %02x%02x%02x anchor=tblr" % BG)
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            sat = saturate(BG)
+            for look, (alpha, tones) in LOOKS.items():
+                p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", f"material win fill {tones[0]}{alpha}")
+                w = byid(wid)
+                cx, cy = w["x"] + 120, w["y"] + 80
+                time.sleep(0.2)
+                got = px(cx, cy)
+                check(close(got, BG, 3), f"{name}: {look}: a fill set and not committed, nothing yet: {got}, the background {BG} (pending)")
+                p("material win commit")
+                for color, tone in zip(TINTS, tones):
+                    tint(color)
+                    ok, got = becomes(cx, cy, over(tone, alpha, sat))
+                    check(ok, f"{name}: {look}, tint {color}: {got}, want {over(tone, alpha, sat)}, #{tone} at {alpha} over the blur (tone)")
+                check(told()["fill"]["fills"] == 1 and told()["tint"] == TINTS[-1], f"{name}: the control socket tells one fill and the tint: {told()['fill']}, {told()['tint']} (told)")
+                # Outside the window's curve, the fill is cut away.
+                got = px(w["x"], w["y"])
+                check(not close(got, over(tones[-1], alpha, sat), 24), f"{name}: {look}: the window's corner is cut: {got} (corner)")
+                # The blur off: the fill over the background itself, and never the background alone.
+                ask(ctl, {"cmd": "set_material", "on": False})
+                want = over(tones[-1], alpha, BG)
+                ok, got = becomes(cx, cy, want)
+                check(ok, f"{name}: {look}: the blur off, the fill stays: {got}, want {want} (off)")
+                # The opaque form a client then asks for, tinted the same.
+                p(f"material win fill {OPAQUE[0]}ff")
+                p("material win commit")
+                want = over(OPAQUE[-1], "ff", BG)
+                ok, got = becomes(cx, cy, want)
+                check(ok, f"{name}: the opaque form, tinted: {got}, want {want} (off)")
+                ask(ctl, {"cmd": "set_material", "on": True})
+                # Taken back: the client paints its own again (here, nothing).
+                p("material win fill ffffff00")
+                p("material win commit")
+                ok, got = becomes(cx, cy, tuple(round(v) for v in sat), tol=4)
+                check(ok, f"{name}: a fill taken back: the blur alone, {got}, want {sat} (none)")
+                tint(None)
+                gone(p)
+
+            # The same picture as a client that paints the color itself, corners and edge included.
+            shots = []
+            for cmd, extra in ((f"toplevel 240 160 {LOOKS['light'][0]}ffffff", ()), (f"toplevel 240 160 {CLEAR}", ("material win fill ffffffcc",))):
+                p, wid = new(cmd, *shaped, "material win rects 0 0 240 160 0", *extra, "material win commit")
+                w = byid(wid)
+                becomes(w["x"] + 120, w["y"] + 80, over("ffffff", "cc", sat))
+                time.sleep(0.2)
+                r = rows()
+                x0, y0, x1, y1 = (round(v * scale) for v in (w["x"] - 2, w["y"] - 2, w["x"] + 242, w["y"] + 162))
+                shots.append([[pixel(r, x, y) for x in range(x0, x1)] for y in range(y0, y1)])
+                gone(p)
+            corner = round(26 * scale)
+            h, wd = len(shots[0]), len(shots[0][0])
+            left, top, right, bottom = (int(v * scale + 0.5) - o for v, o in ((w["x"], x0), (w["y"], y0), (w["x"] + 240, x0), (w["y"] + 160, y0)))
+            want = over("ffffff", "cc", sat)
+            most, worst, edge = {"corners": 0, "edge": 0, "rest": 0}, {}, []
+            for y in range(h):
+                for x in range(wd):
+                    d = max(abs(a - b) for a, b in zip(shots[0][y][x], shots[1][y][x]))
+                    at = "rest"
+                    if min(x, wd - 1 - x) < corner and min(y, h - 1 - y) < corner:
+                        at = "corners"
+                    elif left <= x < right and top <= y < bottom and (x in (left, right - 1) or y in (top, bottom - 1)):
+                        at = "edge"
+                        edge.append(shots[1][y][x])
+                    if d > most[at]:
+                        most[at], worst[at] = d, ((x - left, y - top), shots[0][y][x], shots[1][y][x])
+            seen = f"{name}: a fill against the client painting it: at most {most['rest']} of 255 apart, {most['edge']} in the outermost pixels, {most['corners']} in the corners: {worst} (same)"
+            # pixman takes a client's corners through the painter's mask, resampled at any scale but
+            # 1 (T563), and a client's buffer, stretched, fades in its outermost pixels: it blends
+            # them with nothing. The fill's are the design's curve and the whole color, so there it
+            # is judged against its tone and not against the client's.
+            fades = renderer == "pixman" and scale != int(scale)
+            check(most["rest"] <= 2 and (most["edge"] <= 2 or fades) and (most["corners"] <= 24 or renderer == "pixman"), seen)
+            off = [e for e in edge if not close(e, want)]
+            check(len(edge) > 400 and not off, f"{name}: the fill's {len(edge)} outermost pixels are the whole color {want}: {off[:3]} (same)")
+
+            # The corners in steps (nothing can cut them smooth: no program, no picture, or past
+            # the bounds): the whole color wherever it was whole, and nothing where there was
+            # nothing, outside the window's curve.
+            p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", "material win fill ffffffcc", "material win commit")
+            becomes(w["x"] + 120, w["y"] + 80, want)
+            time.sleep(0.2)
+            pics = []
+            for steps in (False, True):
+                ask(ctl, {"cmd": "set_material", "on": True, "steps": steps})
+                wait_for(lambda: told()["fill"]["smooth"] == (0 if steps else 1), 3)
+                time.sleep(0.2)
+                r = rows()
+                pics.append([[pixel(r, x, y) for x in range(x0 + left, x0 + right)] for y in range(y0 + top, y0 + bottom)])
+            ask(ctl, {"cmd": "set_material", "on": True, "steps": False})
+            n = {"whole": 0, "outside": 0}
+            bad = []
+            out = round(3 * scale)
+            for y in range(bottom - top):
+                for x in range(right - left):
+                    a, b = pics[0][y][x], pics[1][y][x]
+                    if close(a, want):
+                        n["whole"] += 1
+                        ok = close(b, want)
+                    elif min(x, right - left - 1 - x) < out and min(y, bottom - top - 1 - y) < out:
+                        n["outside"] += 1
+                        ok = close(b, a)
+                    else:
+                        continue
+                    if not ok:
+                        bad.append(((x, y), a, b))
+            check(not bad and n["outside"] == 4 * out * out and n["whole"] > (right - left) * (bottom - top) * 0.97,
+                  f"{name}: corners in steps: {n} pixels as they are smooth, but {len(bad)}: {bad[:3]} (steps)")
+            gone(p)
+
+            # No client is asked for anything: a stopped one's window takes the new tint.
+            p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", "material win fill ffffffcc", "material win commit")
+            w = byid(wid)
+            cx, cy = w["x"] + 120, w["y"] + 80
+            becomes(cx, cy, over("ffffff", "cc", sat))
+            os.kill(p.p.pid, signal.SIGSTOP)
+            try:
+                tint(TINTS[1])
+                want = over(LOOKS["light"][1][1], "cc", sat)
+                ok, got = becomes(cx, cy, want)
+                check(ok, f"{name}: a stopped client's window takes a new tint: {got}, want {want} (stopped)")
+            finally:
+                os.kill(p.p.pid, signal.SIGCONT)
+            # At rest, no frame; the same tint again is no change.
+            time.sleep(0.5)
+            f0 = frames(ctl)
+            tint(TINTS[1])
+            time.sleep(1.0)
+            check(frames(ctl) == f0, f"{name}: a second at rest, the same tint told again: {frames(ctl) - f0} frames (idle)")
+            tint(None)
+            # Maximized, then fullscreen (no blur, over black): the fill is there.
+            for cmd, want in (("maximize", over("ffffff", "cc", sat)), ("fullscreen on", over("ffffff", "cc", (0, 0, 0)))):
+                p(cmd)
+                w1, h1 = (int(v) for v in p("states").split()[-2:])
+                p(f"buffer {w1} {h1}")
+                p(f"material win rects 0 0 {w1} {h1} 0")
+                p("material win commit")
+                s = byid(wid)
+                ok, got = becomes(s["x"] + w1 / 2, s["y"] + h1 / 2, want)
+                check(ok and w1 > 240, f"{name}: {cmd}: the fill over the whole window ({w1}x{h1}): {got}, want {want} (modes)")
+                # A buffer larger than what the mode shows, its material one round part: cut
+                # straight at the screen's edges, round only at the part's own corner. The same
+                # for the blur alone (nothing asks for a fill: version 1's picture).
+                p(f"buffer {w1 + 120} {h1 + 90}")
+                p(f"material win rects 0 0 {w1 + 120} {h1 + 90} 32")
+                p("material win commit")
+                s = byid(wid)
+                far = (s["x"] + w1 - 1 / scale, s["y"] + h1 - 1 / scale)
+                # (The far pixel had this color before: the near one says when it is drawn.)
+                cut = wait_for(lambda: not close(px(s["x"], s["y"]), want, 24), 3, 0.1)
+                ok, got = becomes(*far, want)
+                near = px(s["x"], s["y"])
+                check(ok and cut, f"{name}: {cmd}, a buffer past the screen: the fill to the screen's corner, {got}, want {want}, and cut at its own, {near} (clip)")
+                if cmd == "maximize":
+                    p("material win fill ffffff00")
+                    p("material win commit")
+                    # (At 1.5 pixman fades the ground's own picture at the display's edge, by 6.)
+                    ok, got = becomes(*far, tuple(round(v) for v in sat), tol=8)
+                    near = px(s["x"], s["y"])
+                    check(ok and not close(near, sat, 24), f"{name}: {cmd}, the same with the blur alone: {got}, want {sat}, and {near} (clip)")
+                    p("material win fill ffffffcc")
+                    p("material win commit")
+            gone(p)
+            # A layer surface's fill, and a popup's.
+            bg("material version 2")
+            bg("layer dock top 200 60 %s anchor=t" % CLEAR)
+            for c in ("rects 0 0 200 60 20", "fill 1e1e1ec2", "commit"):
+                bg(f"material layer:dock {c}")
+            want = over("1e1e1e", "c2", sat)
+            ok, got = becomes(size0[0] / 2, 30, want)
+            check(ok, f"{name}: a layer surface's fill: {got}, want {want} (layer)")
+            bg("layer-destroy dock")
+            p, wid = new("toplevel 360 260 %02x%02x%02x" % BG, *shaped)
+            w = byid(wid)
+            p(f"popup-at 170 120 120 80 {CLEAR}")
+            for c in ("rects 0 0 120 80 12", "fill ffffffcc", "commit"):
+                p(f"material popup {c}")
+            want = over("ffffff", "cc", sat)
+            ok, got = becomes(w["x"] + 180, w["y"] + 130, want)
+            check(ok, f"{name}: a popup's fill: {got}, want {want} (popup)")
+            gone(p)
+            if scale == 2:
+                # Eight windows of the largest corners, all with a new tint at once, the blur off:
+                # on pixman more than one frame's work. The frames owed are asked for, and all the
+                # corners are smooth in the end, with nothing else drawing.
+                ask(ctl, {"cmd": "set_material", "on": False})
+                for _ in range(8):
+                    new(f"toplevel 160 120 {CLEAR}", "shape radius 32", "shape commit", "material win rects 0 0 160 120 32", "material win fill ffffffcc", "material win commit")
+                wait_for(lambda: told()["fill"]["smooth"] == 8, 5)
+                r0 = told()["fill"]["renewed"]
+                tint(TINTS[1])
+                ok = wait_for(lambda: told()["fill"]["renewed"] >= r0 + 8 and told()["fill"]["smooth"] == 8, 5)
+                st = told()["fill"]
+                time.sleep(0.5)
+                f0 = frames(ctl)
+                time.sleep(0.7)
+                check(ok and frames(ctl) == f0 and (st["bytes"] > 0) == (renderer == "pixman"),
+                      f"{name}: eight windows' corners after a new tint, the blur off: {st}; then {frames(ctl) - f0} frames (owed)")
+                tint(None)
+                # An opaque window over all of them: none keeps pictures (pixman), and they come back.
+                big, wid = new("toplevel 780 560 405060")
+                big("maximize")
+                full = tuple(int(v) for v in big("states").split()[-2:])
+                big("buffer %d %d" % full)
+                b = byid(wid)
+                hidden = (b["x"], b["y"], *full) == (0, 0, *size0)
+                left_ = 0 if renderer == "pixman" else 8
+                ok = wait_for(lambda: told()["fill"]["smooth"] == left_, 3)
+                st = told()["fill"]
+                gone(big)
+                back = wait_for(lambda: told()["fill"]["smooth"] == 8, 5)
+                check(hidden and ok and back, f"{name}: under an opaque window (over all of them: {hidden}): {st}; and once it is gone: {told()['fill']} (covered)")
+                for q in list(probes):
+                    gone(q)
+                ask(ctl, {"cmd": "set_material", "on": True})
+            if scale != 1:
+                return
+            # A new color of the client's is one new look, whatever a tint makes of it: two that
+            # come to the same bytes, with a tint and without.
+            p, wid = new(f"toplevel 80 40 {CLEAR}", "material win rects 0 0 80 40 0", "material win fill 0a0a0a01", "material win commit")
+            looks = []
+            for color in (None, TINTS[1]):
+                tint(color)
+                p("material win fill 0a0a0a01")
+                p("material win commit")
+                time.sleep(0.2)
+                r0 = told()["fill"]["renewed"]
+                p("material win fill 0b0b0b01")
+                p("material win commit")
+                wait_for(lambda: told()["fill"]["renewed"] != r0, 2)
+                time.sleep(0.2)
+                looks.append(told()["fill"]["renewed"] - r0)
+            check(looks == [1, 1], f"{name}: a new color is one new look, with no tint and with one: {looks} (look)")
+            tint(None)
+            gone(p)
+            # Every blur failing: the fill is drawn in each of those frames and after them.
+            p, wid = new(f"toplevel 240 160 {CLEAR}", *shaped, "material win rects 0 0 240 160 0", "material win fill ffffffcc", "material win commit")
+            w = byid(wid)
+            cx, cy = w["x"] + 120, w["y"] + 80
+            becomes(cx, cy, over("ffffff", "cc", sat))
+            # Moved by a drag, a frame at a time: it is where the window is, and no part of it
+            # is made again.
+            st = told()["fill"]
+            b0 = int(p("pointer").split()[3])
+            ask(ctl, {"cmd": "test_button", "x": cx, "y": cy, "state": "press"})
+            held = wait_for(lambda: int(p("pointer").split()[3]) > b0, 2) and p("move") == "ok"
+            f0 = frames(ctl)
+            for k in range(1, 11):
+                ask(ctl, {"cmd": "test_motion", "x": cx + 7 * k, "y": cy + 5 * k})
+                time.sleep(0.04)
+            ask(ctl, {"cmd": "test_button", "x": cx + 70, "y": cy + 50, "state": "release", "still": True})
+            m = byid(wid)
+            by, drawn = (m["x"] - w["x"], m["y"] - w["y"]), frames(ctl) - f0
+            # By its right edge, where the window was not (and where its own shadow is under it).
+            ok, got = becomes(m["x"] + 230, m["y"] + 80, over("ffffff", "cc", sat), tol=12)
+            check(held and min(by) > 20 and drawn >= 5 and ok and told()["fill"] == st,
+                  f"{name}: a window moved by {by} in {drawn} frames, its fill with it ({got}), and none of it made again: {st}, then {told()['fill']} (moved)")
+            cx, cy = m["x"] + 120, m["y"] + 80
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
+            ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
+            want = over("ffffff", "cc", BG)
+            ok, got = becomes(cx, cy, want)
+            check(ok, f"{name}: every blur failing, the fill stays: {got}, want {want} (failing)")
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
+            ok, got = becomes(cx, cy, over("ffffff", "cc", sat), timeout=6)
+            check(ok, f"{name}: the blur back under it: {got} (failing)")
+            gone(p)
+            # Past the blur's caps: 34 windows (32 are admitted), each its own color, each drawn. The
+            # first two, behind the others and so the ones left out, are large: seen around them.
+            made = []
+            for k in range(34):
+                rgb = f"{40 + 6 * k:02x}{240 - 6 * k:02x}80"
+                bw, bh = {0: (720, 500), 1: (520, 360)}.get(k, (80, 40))
+                p, wid = new(f"toplevel {bw} {bh} {CLEAR}", f"material win rects 0 0 {bw} {bh} 0", f"material win fill {rgb}fe", "material win commit")
+                made.append((wid, rgb, bw, bh))
+            wait_for(lambda: told()["fill"]["fills"] == 34, 5)
+            time.sleep(0.3)
+            r, ws, holes, looked = rows(), {w["id"]: w for w in windows()}, [], []
+            for k, (wid, rgb, bw, bh) in enumerate(made):
+                w = ws[wid]
+                in_front = [(ws[i], ow, oh) for i, _, ow, oh in made[k + 1:]]
+                at = next(((x, y) for y in range(w["y"] + 2, w["y"] + bh - 2, 3) for x in range(w["x"] + 2, w["x"] + bw - 2, 3)
+                           if 0 <= x < size0[0] and 0 <= y < size0[1] and not any(o["x"] <= x < o["x"] + ow and o["y"] <= y < o["y"] + oh for o, ow, oh in in_front)), None)
+                if at is None:
+                    continue
+                looked.append(k)
+                if not close(pixel(r, *at), over(rgb, "fe", BG), 4):
+                    holes.append((k, at, pixel(r, *at), rgb))
+            st = told()["stats"]
+            check(looked[:2] == [0, 1] and len(looked) > 4 and not holes and st["materials"] == 34 and st["admitted"] == 32,
+                  f"{name}: {st['materials']} windows with a fill, {st['admitted']} blurs admitted: {looked} seen, each its own color, but {holes} (caps)")
+            for p in list(probes):
+                gone(p)
+            # Round parts one over the other, past the usual cut's bound (fill.rs, `pieces`): each
+            # pixel of them is filled once (the color is translucent: twice, it is another), and
+            # none beside them. The blur off: the fill over the background.
+            many = [(0, 0, 191, 199, 4), (4, 30, 120, 148, 12), (11, 27, 184, 74, 12), (179, 24, 19, 67, 12), (137, 1, 48, 197, 12), (28, 4, 46, 173, 12),
+                    (69, 34, 24, 21, 0), (117, 5, 67, 190, 32), (1, 20, 199, 144, 4), (29, 6, 166, 167, 32), (24, 88, 85, 75, 12)]
+            ask(ctl, {"cmd": "set_material", "on": False})
+            p, wid = new(f"toplevel 200 200 {CLEAR}", "material win rects " + " ".join(str(v) for m in many for v in m), "material win fill ffffff80", "material win commit")
+            w = byid(wid)
+            want = over("ffffff", "80", BG)
+            becomes(w["x"] + 100, w["y"] + 100, want)
+            time.sleep(0.2)
+            r, wrong, judged = rows(), [], {"in": 0, "out": 0}
+            for y in range(1, 199):
+                for x in range(1, 199):
+                    in_ = [m for m in many if m[0] <= x < m[0] + m[2] and m[1] <= y < m[1] + m[3]]
+                    far = lambda m: min(x - m[0], m[0] + m[2] - 1 - x) > 1.25 * m[4] + 2 or min(y - m[1], m[1] + m[3] - 1 - y) > 1.25 * m[4] + 2
+                    if in_ and not any(far(m) for m in in_):
+                        continue  # In a corner's curve.
+                    judged["in" if in_ else "out"] += 1
+                    got = pixel(r, w["x"] + x, w["y"] + y)
+                    if not close(got, want if in_ else BG, 2):
+                        wrong.append(((x, y), got))
+            check(judged["in"] > 30000 and judged["out"] > 50 and not wrong,
+                  f"{name}: eleven round parts one over the other, each pixel filled once and none beside them: {judged} judged, {len(wrong)} wrong, {wrong[:3]}, want {want} (once)")
+            gone(p)
+            # The same in a window with a curve: nothing outside it, however its parts are drawn.
+            p, wid = new(f"toplevel 200 200 {CLEAR}", *shaped, "material win rects " + " ".join(str(v) for m in many for v in m), "material win fill ffffff80", "material win commit")
+            w = byid(wid)
+            # (With the blur off the window's own shadow shows through its fill, as through a color
+            # the client paints: a few levels at a corner.)
+            ok, got = becomes(w["x"] + 9, w["y"] + 9, want, tol=8)
+            outside = [px(w["x"] + d, w["y"] + e) for d, e in ((0, 0), (1, 1), (3, 0), (0, 3), (2, 2))]
+            check(ok and all(close(c, BG, 24) for c in outside), f"{name}: the same in a window with round corners: {got} within its curve, want {want}, and outside it {outside} (curve)")
+            ask(ctl, {"cmd": "set_material", "on": True})
+            gone(p)
+            # What a client can cost: sixteen round parts of its whole window, a new color at each
+            # frame, and a flood of colors; the compositor answers all the while.
+            p, wid = new(f"toplevel 600 400 {CLEAR}", *shaped)
+            p("material win rects " + " ".join(f"{k * 7} {k * 5} {600 - k * 14} {400 - k * 10} 32" for k in range(16)))
+            t = []
+            for k in range(20):
+                p(f"material win fill {k * 12:02x}8040cc")
+                t0 = time.monotonic()
+                p("material win commit")
+                ask(ctl, {"cmd": "info"})
+                t.append((time.monotonic() - t0) * 1000)
+            flood = p("material win fill-flood 20000", timeout=30)
+            p("material win fill ffffffcc")
+            p("material win commit")
+            ok, got = becomes(byid(wid)["x"] + 300, byid(wid)["y"] + 200, over("ffffff", "cc", sat))
+            check(flood == "ok" and ok and comp.poll() is None, f"{name}: sixteen round parts, a new color a frame, then 20,000 colors: {flood}, {got} (bound)")
+            print(f"    NOTE {name}: a commit of a new color over sixteen round parts and the compositor's next answer: "
+                  f"median {sorted(t)[len(t) // 2]:.1f} ms, most {max(t):.1f} ms (recorded, not judged)", flush=True)
+            # A client killed: its fill goes with its window.
+            p.p.kill()
+            left = wait_for(lambda: told()["fill"]["fills"] == 0, 5)
+            check(left and close(px(size0[0] / 2, size0[1] / 2), BG, 3), f"{name}: the client killed, no fill is left: {told()['fill']['fills']} (gone)")
+            # A fill asked of a surface that is gone: the protocol's error, as for a rectangle.
+            pe, _ = new("toplevel 100 80 777777", "material win fill ffffffcc", "material win commit")
+            answer = pe("material win gone")
+            check(answer.startswith("dead"), f"{name}: a request after the surface is gone: {answer[:60]} (gone)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+            listener.close()
+
+    for scale in (1, 2, 1.5):
+        run_at(scale)
+
+
 def window_align(renderer, target, work):
     """T451: a dragged window resists where it lines up (src/align.rs). Every
     motion carries its own time (`time_us`), so a speed is what the check
@@ -13337,16 +14065,19 @@ STEP_SECONDS = {
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
-    # T563: 21.5 s pixman, 24.9 s gles on a loaded arm64 build machine (five
-    # compositors, and two more on gles; two thirds of it pictures decoded);
-    # not yet measured on a runner.
-    "corners_any": (22, 25),
-    # T377, T563: 19.8 s pixman, 16.8 s gles on the same machine (with the
-    # 6,000 subsurfaces of the overlap bound); not yet measured on a runner.
-    "corners_review": (20, 17),
-    # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
-    # compositors, 20 pictures), one and a half times that for a runner.
-    "materials": (25, 23),
+    # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
+    # and two more on gles; most of it pictures decoded).
+    "corners_any": (11, 17),
+    # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
+    # out of the scene and the third stack since, about 8 s (4.2 of them waits).
+    "corners_review": (20, 21),
+    # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
+    # bounds since, about 2 s.
+    "materials": (38, 38),
+    # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
+    "fills": (39, 35),
+    # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
+    "fill_wallpaper": (5, 6),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
@@ -13355,6 +14086,8 @@ STEP_SECONDS = {
     "holds": (6, 6),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
+    # T810: 18.8 s pixman, 19.1 s gles on run 51344104038.
+    "wallpaper": (19, 19),
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
@@ -13477,11 +14210,15 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
+    ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
+    if a.pictures:
+        os.makedirs(a.pictures, exist_ok=True)
+        PICTURES[0] = a.pictures
     if a.only:
         steps = [f for f in steps + ASKED if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
