@@ -16,13 +16,23 @@ painters, for an app that runs without a window and for one that does not:
 - `first-content.unasked.*`: an app that does not say: shown before its rows, with its loading
   state, as before (its time from the first render to the first frame is printed, not judged).
 - `first-content.stays.*`: once shown, a later `isLoading` does not hide the window.
+- `first-content.no-empty-frame.*`: every window holds its first present until the app's first
+  commit: the first frame drawn holds the app's tree, never nothing. FAIL on main on the CPU
+  painter, which draws a frame of nothing first (12 starts of 12, T590's measurement).
+- `first-content.first-commit-bound.*`: an app whose first render comes 3 s late (its JavaScript
+  busy): its window is presented at the bound, 1 s from the backend's start (0.9 to 1.5 s here),
+  with nothing in it, and its tree after. FAIL on main, where it is presented at once.
+- `first-content.launch-during-hold.*`, `first-content.quit-during-hold.*`: an Activate sent while
+  the window is held (the app's JavaScript busy for its first 1.5 s) is answered before any frame
+  is presented and reaches the app once it runs; a quit sent then ends the process with no frame
+  presented. FAIL on main, where a frame is presented at once.
 
 Linux, in the shard's sway session:
 
     python3 packages/components/test/first_content.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, re, sys, tempfile, time
+import json, os, re, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -38,6 +48,11 @@ PLAIN = {"id": "com.rougeos.test.FirstContentPlain"}
 # The bound the framework holds a window for (docs/proposals/first-content.md), and the room
 # around it that a loaded machine needs.
 BOUND_MS = 150
+# Every window's hold until the app's first commit is bound at 1 s from the window's making
+# (docs/proposals/first-content.md); the room around it for a loaded machine.
+FIRST_COMMIT_BOUND_FROM_MS, FIRST_COMMIT_BOUND_TO_MS = 900, 1500
+BLOCK_MS = 3000
+HELD_BLOCK_MS = 1500
 BOUND_FROM_MS, BOUND_TO_MS = 100, 400
 SLOW_READ_MS = 2000
 
@@ -45,7 +60,7 @@ SLOW_READ_MS = 2000
 class Run:
     """One start of the fixture in a folder of its own, recorded."""
 
-    def __init__(self, work, label, kit, painter, env):
+    def __init__(self, work, label, kit, painter, env, own_name=False):
         self.dir = os.path.join(work, label)
         os.mkdir(self.dir)
         with open(os.path.join(self.dir, "package.json"), "w") as f:
@@ -54,7 +69,8 @@ class Run:
         self.rec = os.path.join(self.dir, "frames.jsonl")
         self.a = App(bundle=BUNDLE, size="400x300", n=0, painter=painter, cwd=self.dir,
                      env={"FIRST_CONTENT_OUT": self.out, "KIT_SCROLL_RECORD": self.rec,
-                          "KIT_SCROLL_RECORD_KEYS": "fc-loading,fc-content", "KIT_NEW_INSTANCE": "test", **env})
+                          "KIT_SCROLL_RECORD_KEYS": "fc-loading,fc-content", "KIT_NEW_INSTANCE": None if own_name else "test", **env})
+        self.id = kit["id"]
 
     def lines(self, path):
         try:
@@ -72,6 +88,24 @@ class Run:
             held = "content" if found.get("fc-content") else "loading" if found.get("fc-loading") else "none"
             out.append({"t": e.get("t"), "held": held})
         return out
+
+    def presented(self):
+        """When each drawn frame reached the screen, in ms on the recorder's clock (from the
+        backend's start)."""
+        return [e["t"] * 1000 for e in self.lines(self.rec) if e.get("k") == "pr" and e.get("t") is not None]
+
+    def call(self, member, *args):
+        p = subprocess.run(["gdbus", "call", "--session", "--dest", self.id, "--object-path", "/" + self.id.replace(".", "/"), "--method",
+                            f"org.freedesktop.Application.{member}", *args], capture_output=True, text=True, timeout=20)
+        return p.returncode, (p.stdout + p.stderr).strip()
+
+    def owns_name(self):
+        p = subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                            "--method", "org.freedesktop.DBus.NameHasOwner", self.id], capture_output=True, text=True, timeout=10)
+        return "true" in p.stdout
+
+    def events(self, name):
+        return [e for e in self.lines(self.out) if e.get("event") == name]
 
     def first_frame(self):
         try:
@@ -132,6 +166,8 @@ def main():
 
             r = started(work, f"unasked-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_READ_MS": "300"})
             try:
+                every = r.keys()
+                check(f"first-content.no-empty-frame.{name}", bool(every) and every[0]["held"] != "none", {"frames": every[:3]})
                 # A frame drawn before the tree's first commit holds neither (as on main).
                 k = [f for f in r.keys() if f["held"] != "none"]
                 ff, at = r.first_frame(), r.first_render_at()
@@ -149,6 +185,42 @@ def main():
                 shown = window_rect(r.a.p.pid)
                 check(f"first-content.stays.{name}", bool(shown) and len(k) >= 2 and k[-1]["held"] == "loading" and r.a.p.poll() is None,
                       {"frames": k[:5], "window": shown})
+            finally:
+                r.stop()
+
+            # Hold 1's bound: the first render 3 s late.
+            r = Run(work, f"late-{kind}-{painter}", {**kit, "id": kit["id"] + "Late"}, painter, {"FIRST_CONTENT_BLOCK_MS": str(BLOCK_MS)})
+            try:
+                wait_for(lambda: r.presented() or r.a.p.poll() is not None, 10, 0.01)
+                wait_for(lambda: any(k["held"] != "none" for k in r.keys()) or r.a.p.poll() is not None, BLOCK_MS / 1000 + 10, 0.02)
+                shown, k = r.presented(), r.keys()
+                check(f"first-content.first-commit-bound.{name}", bool(shown) and FIRST_COMMIT_BOUND_FROM_MS <= shown[0] <= FIRST_COMMIT_BOUND_TO_MS
+                      and bool(k) and k[0]["held"] == "none" and any(f["held"] != "none" for f in k),
+                      {"first_presented_ms": round(shown[0]) if shown else None, "frames": k[:3]})
+            finally:
+                r.stop()
+
+            # Launches and a quit while the window is held (the JavaScript busy for its first 1.5 s;
+            # its name is served by its own thread meanwhile).
+            r = Run(work, f"held-launch-{kind}-{painter}", {**kit, "id": kit["id"] + "Held"}, painter, {"FIRST_CONTENT_BLOCK_MS": str(HELD_BLOCK_MS)}, own_name=True)
+            try:
+                owned = wait_for(lambda: r.owns_name() or r.a.p.poll() is not None, 10, 0.02) and r.a.p.poll() is None
+                code, said = r.call("Activate", "{}") if owned else (None, "the app did not own its name")
+                shown_at_answer = r.presented()
+                got = wait_for(lambda: r.events("launch"), HELD_BLOCK_MS / 1000 + 10, 0.02)
+                check(f"first-content.launch-during-hold.{name}", bool(owned) and code == 0 and shown_at_answer == [] and bool(got),
+                      {"answer": [code, said[-160:]], "presented_at_answer_ms": [round(t) for t in shown_at_answer[:2]], "launches": r.events("launch")[:3]})
+            finally:
+                r.stop()
+            r = Run(work, f"held-quit-{kind}-{painter}", {**kit, "id": kit["id"] + "Quit"}, painter, {"FIRST_CONTENT_BLOCK_MS": str(HELD_BLOCK_MS)}, own_name=True)
+            try:
+                owned = wait_for(lambda: r.owns_name() or r.a.p.poll() is not None, 10, 0.02) and r.a.p.poll() is None
+                t = time.monotonic()
+                code, said = r.call("ActivateAction", "quit", "[]", "{}") if owned else (None, "the app did not own its name")
+                ended = wait_for(lambda: r.a.p.poll() is not None, HELD_BLOCK_MS / 1000 + 5, 0.02)
+                ms = round((time.monotonic() - t) * 1000)
+                check(f"first-content.quit-during-hold.{name}", bool(owned) and code == 0 and bool(ended) and r.presented() == [],
+                      {"answer": [code, said[-160:]], "quit_to_end_ms": ms, "presented_ms": [round(t) for t in r.presented()[:2]]})
             finally:
                 r.stop()
     return len(failures)

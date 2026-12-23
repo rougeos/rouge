@@ -12,6 +12,8 @@
 // FIRST_CONTENT_SHOWN_AT_CONTENT: "1" hides the window (`isShown`) until the rows have come, the
 // first time: with a start that has no window (an app that runs without one, `--windowless`), the
 // window is opened when its content is there, as the gate would (the measurement of T590).
+// FIRST_CONTENT_BLOCK_MS: the JavaScript thread is kept busy that long before the first render, as a
+// start that hangs or starts cold is: the window's first commit comes that late.
 // FIRST_CONTENT_OUT: a JSON line for each render's state change and each launch, with `at`.
 import { appendFileSync } from "node:fs";
 import { useEffect, useState, type FC } from "react";
@@ -27,6 +29,7 @@ const SAYS = process.env.FIRST_CONTENT_SAYS === "1";
 const AGAIN_MS = Number(process.env.FIRST_CONTENT_AGAIN_MS ?? 0);
 const SHOWN_AT_CONTENT = process.env.FIRST_CONTENT_SHOWN_AT_CONTENT === "1";
 const OUT = process.env.FIRST_CONTENT_OUT ?? "";
+const BLOCK_MS = Number(process.env.FIRST_CONTENT_BLOCK_MS ?? 0);
 const ROWS = Array.from({ length: 40 }, (_, i) => `Row ${i + 1}`);
 
 const note = (line: object) => {
@@ -109,5 +112,13 @@ const App: FC = () => {
     </Window>
   );
 };
+
+if (BLOCK_MS > 0) {
+  note({ event: "block", ms: BLOCK_MS });
+  const until = Date.now() + BLOCK_MS;
+  while (Date.now() < until) {
+    // Busy, as a start that hangs is: nothing else runs on this thread meanwhile.
+  }
+}
 
 render(<App />);
