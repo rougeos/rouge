@@ -271,6 +271,12 @@ Each entry says what changed, and one of:
   - The element takes its place at once, is not seen while it waits, and can take the focus.
   - An exit has no delay, and `delay-*` is still an error.
 
+  - `player.current` finds the session bus by itself in the same way (T719). With a bus that takes the
+    connection and never answers it now says `noService`, after 3 seconds, and one player that never
+    stops changing no longer keeps the others from showing.
+  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
+    it read as "no battery".
+
 - **Note. A table that is rendered again with nothing changed prepares no row again** (T734). Every
   render of a `Table` went over all its rows, three times as a folder of Files opened. It now does so
   only when `rows`, `rowKey`, `columns` or `isDisabled` is another object, or the selection or a
