@@ -93,18 +93,23 @@ const COLUMNS = [{ id: "name", title: "Name", value: () => "The same", icon: (r:
 export const Icons = entry("Reload icons", () => <Table testID="reload-icons" label="Files" rows={ROWS} rowKey={(r) => r.id} columns={COLUMNS} />, { group: "Lab/Reload icons" });
 '''
 ICONS_ENTRY = os.path.join(COMPONENTS, "zzReloadIcons.canvas.tsx")
-# An app's component and its controller, in files of their own as an app has them.
+# An app's component and its controller, in files of their own as an app has them: a component in the
+# entry's file starts anew at each of its updates, and shows nothing of what a refresh keeps.
 HOOKED_SOURCE = '''import { entry } from "@rouge-kit/canvas";
+import { ReloadProbe } from "./zzReloadProbe.tsx";
+
+export const HookedEntry = entry("Reload hook", () => <ReloadProbe />, { group: "Lab/Reload hook" });
+'''
+PROBE_COMPONENT_SOURCE = '''import type { FC } from "react";
 import { Text } from "./text.tsx";
 import { useReloadProbe } from "./useReloadProbe.ts";
 
-const Hooked = () => {
+export const ReloadProbe: FC = () => {
   const said = useReloadProbe();
   return <Text testID="reload-hooked">{said}</Text>;
 };
-
-export const HookedEntry = entry("Reload hook", () => <Hooked />, { group: "Lab/Reload hook" });
 '''
+PROBE_COMPONENT = os.path.join(COMPONENTS, "zzReloadProbe.tsx")
 HOOKED_ENTRY = os.path.join(COMPONENTS, "zzReloadHook.canvas.tsx")
 HOOK_SOURCE = '''import { useMemo, useState } from "react";
 import { controller } from "@rouge-kit/react";
@@ -312,6 +317,7 @@ def main():
         quiet()
         # T823. The hook of an entry's component, in its own file, calls one more hook.
         files.write(HOOK, HOOK_SOURCE)
+        files.write(PROBE_COMPONENT, PROBE_COMPONENT_SOURCE)
         files.write(HOOKED_ENTRY, HOOKED_SOURCE)
         quiet()
         try:
