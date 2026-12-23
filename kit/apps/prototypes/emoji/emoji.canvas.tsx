@@ -50,6 +50,14 @@ const Title = tiwi.text`
   text-primary
 `;
 
+const Note = tiwi.text`
+  w-[420px]
+  whitespace-normal
+  text-sm
+  font-semibold
+  text-primary
+`;
+
 const Paragraph = tiwi.text`
   w-[420px]
   whitespace-normal
@@ -142,7 +150,7 @@ export const InText = entry("Emoji: drawn by us, in text, fields and a conversat
       <FieldCell>
         <Title>Running text</Title>
         <Paragraph>{PARAGRAPH}</Paragraph>
-        <Title>Text fields: click in one, then select across the emoji (Shift and the arrow keys, or drag)</Title>
+        <Note>Text fields: click in one, then select across the emoji (Shift and the arrow keys, or drag).</Note>
         <TextInput label="Emoji in a field" defaultValue={FIELD} spelling="off" shouldAutoFocus />
         <TextArea label="Emoji in a text area" defaultValue={PARAGRAPH} minLines={7} maxLines={7} spelling="off" />
       </FieldCell>
