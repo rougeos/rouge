@@ -59,6 +59,7 @@ mod edge_fade;
 mod scroll_record;
 pub mod surface;
 mod system_menus;
+mod resized;
 mod rows;
 mod scene;
 mod shape;
@@ -402,6 +403,7 @@ fn run_loop(w: WindowSpec) {
     let app = app
         .on_window(|_window: &rune::WindowHandle| {
             shape::window_opened();
+            resized::window_opened();
             #[cfg(feature = "overlay-surfaces")]
             {
                 if !popups::enabled() {

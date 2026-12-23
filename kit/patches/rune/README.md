@@ -1940,6 +1940,26 @@ size.
   given. No unit case of the renderer's is written, as its suite is never run here.
 - In the pin since 2026-12-23: `5da84072` (in `432b3e09`, tag `pin-2026-12-23d`), on `0a1cf38f` (c).
 
+### Window: whether the person is resizing the window (T565)
+
+`proposed/window-being-resized.patch`, written on the fork's `f809ec8b`. It applies with
+`proposed/held-present-fitted.patch` too, in either order.
+
+- **What**: `Cx::is_being_resized()`, true while the person drags an edge or a corner of the window.
+  The view runs again when it changes, as for the other window-manager state it is kept with
+  (`WindowManagerState::resizing`). On Wayland it is `xdg_toplevel`'s `resizing` state, which the
+  renderer read and did not pass on. On macOS it is AppKit's live resize, whose end now asks for a
+  frame. Elsewhere it is false.
+- **Why**: a window's new size does not say whose it is. An app that keeps the size of its window must
+  keep the person's alone, not one that it asked for itself, a minimum's, or a tiling's.
+- **Used by**: `kit-backend-rune` (`src/resized.rs`), for `<Window onResizeEnd>`.
+- **Limits**: X11 and Windows do not say it. A compositor may say it of a tiled window; kit reads the
+  tiled state beside it.
+- **Tests**: none in the renderer (its suite is never compiled). In the framework, behaviour
+  `kept-size`, on Linux and in the macOS job.
+- **To drop it**: kit does not build (`resized.rs`).
+- **Upstream**: general and small; worth offering.
+
 ### Window: a Wayland window hears its own activated state (T593)
 
 - **What**: `window-activated.patch` (this folder; the fork's commit `48527b0d`). `xdg_toplevel`'s

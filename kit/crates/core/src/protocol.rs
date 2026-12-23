@@ -169,6 +169,10 @@ pub struct Batch {
     /// changes; `Some(None)`: the app gives none, and the one it declares counts
     /// ([`crate::backend::window_min_size`]).
     pub min_size: Option<Option<(f32, f32)>>,
+    /// The size the app's open window is to be first shown at (`<Window initialSize>`), in points,
+    /// sent when it changes; `Some(None)`: the app gives none. It goes over `content_size`, and the
+    /// last one before the window is shown counts.
+    pub first_size: Option<Option<(f32, f32)>>,
     /// The interface runs in development: a `content_size` that comes too late to be used, or one
     /// used while the window's layout was still changing, is said in the app's log.
     pub tells_late_size: bool,
@@ -294,6 +298,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let controls = v.get("controls").map(|c| serde_json::from_value(c.clone())).transpose().map_err(|e| format!("controls: {e}"))?;
     let content_size = v.get("content_size").map(content_size);
     let min_size = v.get("min_size").map(size);
+    let first_size = v.get("first_size").map(size);
     let tells_late_size = v.get("tells_late_size").and_then(Value::as_bool).unwrap_or(false);
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let input = v.get("input").and_then(|i| {
@@ -356,7 +361,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
         });
     }
     let pixels = crate::image::named_in(&ops);
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, controls, content_size, min_size, tells_late_size, pixels })
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, controls, content_size, min_size, first_size, tells_late_size, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -406,8 +411,12 @@ pub fn encode_batch(b: &Batch) -> String {
             None => Value::Null,
         };
     }
-    if let Some(size) = b.min_size {
-        v["min_size"] = size.map_or(Value::Null, |(width, height)| json!({"width": width, "height": height}));
+    let size = |size: Option<(f32, f32)>| size.map_or(Value::Null, |(width, height)| json!({"width": width, "height": height}));
+    if let Some(s) = b.min_size {
+        v["min_size"] = size(s);
+    }
+    if let Some(s) = b.first_size {
+        v["first_size"] = size(s);
     }
     if b.tells_late_size {
         v["tells_late_size"] = json!(true);
@@ -583,6 +592,11 @@ pub enum Event {
     /// not 1, which is what an app takes it to be until told.
     #[serde(rename = "displayscale")]
     DisplayScale { scale: f64 },
+    /// The person resized the window by an edge or a corner, and has let go: its size now, in
+    /// points. Never for a size the app, the framework or the display server chose, nor for a
+    /// window that is maximized, tiled or full screen.
+    #[serde(rename = "windowresized")]
+    WindowResized { width: f32, height: f32 },
     /// The laid-out size of a node with the `follows_size` prop, in points: after its first layout,
     /// then when it changes. A move is no change, nor is hiding it.
     #[serde(rename = "size")]

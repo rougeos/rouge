@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A window opens at the size the person left it: `<Window initialSize onResizeEnd>`** (T565;
+  [app-structure.md](app-structure.md), "A window that opens at the size it kept").
+  - `onResizeEnd={size => …}` gives the size once, when the person lets go of the window's edge. Keep
+    it in the app's database, by window, and give it back as `initialSize`.
+  - It goes over `initialContentSize` and `kit.size`, and is held to the screen and the smallest size.
+  - The template does it: `useWindowSize.ts` and `appWindow.tsx`.
 - **New. A window can give its own smallest size: `<Window minSize={{ width, height }}>`** (T439;
   [app-structure.md](app-structure.md), "The smallest a window may be").
   - It goes over `kit.minSize`, which stays the place for a minimum that is always the same. With

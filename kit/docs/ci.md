@@ -663,6 +663,11 @@ part's own script (`min-prop`): the smallest size a window gives itself holds a 
 posted through the system, and a size asked. The drags are UNJUDGED where the session takes no
 posted input.
 
+A seventh, `kept-size` (T565; `packages/components/test/kept_size.py`), is the Linux part's own script:
+a window opens at the size the person left it, which the app is told once, as they let go of the
+corner. The drag is UNJUDGED where the session takes no posted input; the sizes a window opens at
+never are.
+
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer

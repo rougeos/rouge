@@ -453,8 +453,8 @@ An app states them in its declaration, beside its minimum size (T561;
 
 - **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
   that resumes the person's work keeps its window's last size in its database (D501), and that
-  size is the one to restore over this one; `size` is what a window opens at when nothing was
-  kept. Kit has no call yet for an app to open its window at a size it kept (T565).
+  size is the one to restore over this one (below); `size` is what a window opens at when nothing
+  was kept.
 - **A window that shows a document may open at the document's size** instead (below).
 - **Every way of starting reads them**: `kit-react start` and `dev`, the unit and the desktop entry
   the image ships, a start by the session's bus, and a window a kept app opens again. So they are
@@ -485,8 +485,37 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
 - **An open window keeps its size** when its document is replaced, also by a `<Window>` with another
   `key` rendered in the same commit: that is the same window. One that closed and is rendered again
   is a new window, with its own first size.
-- Which size a window opens at, the first that is given: `--size`, `initialContentSize`, `size` in
-  the declaration, the framework's default.
+- Which size a window opens at, the first that is given: `--size`, `initialSize` (below),
+  `initialContentSize`, `size` in the declaration, the framework's default.
+
+### A window that opens at the size it kept
+
+A window the person resized opens at that size the next time (T565, D501). The app keeps the size in
+its database, as it keeps the rest of its working state:
+
+```tsx
+const { size, keep } = useWindowSize();
+
+<Window initialSize={size} onResizeEnd={keep} onClose={onClose}>
+```
+
+The template does it whole: `useWindowSize.ts` is the controller, with its table, and
+`appWindow.tsx` the window.
+
+- **`onResizeEnd` gives the size once, when the person lets go of the window's edge.** Only their own
+  sizes are told: not the first one, nor one that the framework or the desktop chose, nor a
+  maximized, tiled or full-screen window's. So keep what it gives, always.
+- **`initialSize` is the whole window's, as `kit.size` is**, and goes over `initialContentSize`. Leave
+  it out while nothing was kept: a picture nobody resized takes its size from the picture again.
+- **Give it before the window is shown**: read the row before the first render, as the template does,
+  or say `isLoading` meanwhile. A later value does nothing, so passing the row as it changes is fine.
+- **The window stays within the screen and never goes under its smallest size.** A size kept on a
+  larger display is cut for this opening only: the app is not told of the cut one.
+- **Keep one for each window**, by the key the window is restored by, not one for the app: a new
+  document does not open at the size another was dragged to.
+- An app that runs without a window gives it on each `<Window>` it renders.
+- Where the window goes on the screen is the desktop's to say, never the app's.
+- To lay out by the size as it changes, follow an element with `useViewSize`.
 
 ### The smallest a window may be
 
