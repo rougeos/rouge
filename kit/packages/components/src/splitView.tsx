@@ -27,6 +27,7 @@ import { Activity, createRef, useLayoutEffect, useRef, useState, type FC, type R
 import { Column } from "./column.tsx";
 import { Draggable } from "./draggable.tsx";
 import { Row } from "./row.tsx";
+import { widthLimits } from "./split-widths.ts";
 import { WindowAloneContext } from "./window-context.ts";
 
 //
@@ -139,6 +140,10 @@ export const SplitView: FC<SplitViewProps> = props => {
   const { panes, testID, onResize, onCollapsedChange } = props;
   const name = useRef(`split-${++splitCount}`).current;
   const [held, setHeld] = useState<Held | undefined>(undefined);
+  // The window may have another size since the last render: the divider that takes the focus says its
+  // width and limits anew.
+  const [, setFocusCount] = useState(0);
+  const layout = useRef<HostNode>(null);
   const nodes = useRef(new Map<string, PaneNodes>()).current;
 
   // The pane that has the keyboard's focus in it, and the one whose divider has it (which is drawn
@@ -166,18 +171,13 @@ export const SplitView: FC<SplitViewProps> = props => {
     nodes.set(pane.id, known);
     return known;
   };
-  const drawnWidth = (pane: SplitViewPane) => {
-    const node = nodesOf(pane).frame.current;
-    return (node && native.rect(node)?.[2]) ?? pane.width ?? pane.minWidth;
-  };
   const shownWidth = (pane: SplitViewPane) =>
     held?.pane === pane.id ? held.width : pane.isCollapsed ? 0 : pane.width ?? 0;
-  // As drawn now, and between what it may go: the pane that takes the rest keeps its least width.
+  // As drawn, and between what it may go, in the room of the last frame. Before the first one, the
+  // preferred widths.
   const measured = (pane: SplitViewPane) => {
-    const width = drawnWidth(pane);
-    const rest = panes.find((p) => p.width === undefined);
-    const room = rest ? Math.max(0, drawnWidth(rest) - rest.minWidth) : 0;
-    return { width, min: pane.minWidth, max: Math.max(pane.minWidth, Math.min(pane.maxWidth ?? Infinity, width + room)) };
+    const room = layout.current && native.rect(layout.current)?.[2];
+    return widthLimits(panes, panes.indexOf(pane), room ?? Infinity);
   };
 
   const settle = (pane: SplitViewPane, width: number) => {
@@ -237,14 +237,14 @@ export const SplitView: FC<SplitViewProps> = props => {
     );
   };
   const divider = (pane: SplitViewPane) => {
-    const width = Math.round(shownWidth(pane));
+    const { width, min, max } = held?.pane === pane.id ? held : measured(pane);
     return (
       <Divider
         ref={nodesOf(pane).divider}
         role="separator"
         aria-label={t`${pane.label} Width`}
         cursor="col-resize"
-        range={{ v: width, min: pane.minWidth, max: pane.maxWidth ?? Math.max(width, pane.minWidth) }}
+        range={{ v: Math.round(width), min: Math.min(min, Math.round(width)), max: Number.isFinite(max) ? Math.round(max) : Math.round(width) }}
         onAdjust={(e: AdjustEvent) => onAdjust(pane, e)}
         keys={pane.isCollapsible ? HIDE_KEYS : undefined}
         onKeyDown={(e: KeyDownEvent) => {
@@ -252,7 +252,10 @@ export const SplitView: FC<SplitViewProps> = props => {
             onCollapsedChange?.(pane.id, true);
           }
         }}
-        onFocus={() => { focusedDivider.current = pane.id; }}
+        onFocus={() => {
+          focusedDivider.current = pane.id;
+          setFocusCount((n) => n + 1);
+        }}
         onBlur={() => { focusedDivider.current = undefined; }}
         testID={testID && `${testID}-divider-${pane.id}`}
       />
@@ -260,7 +263,7 @@ export const SplitView: FC<SplitViewProps> = props => {
   };
 
   return (
-    <Layout role="none" testID={testID}>
+    <Layout ref={layout} measure role="none" testID={testID}>
       {panes.map((pane, i) => {
         const before = panes[i - 1];
         const isHeld = held?.pane === pane.id;
@@ -269,7 +272,6 @@ export const SplitView: FC<SplitViewProps> = props => {
           <Frame
             key={pane.id}
             ref={nodesOf(pane).frame}
-            measure
             role="none"
             style={pane.width === undefined
               ? { w: 0, grow: 1, min_w: pane.minWidth }
