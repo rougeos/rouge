@@ -7,14 +7,15 @@
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
 import { OnMaterial } from "./material-context.ts";
-import { useWindowLayout, WindowCardContext, WindowChromePreviewContext } from "./window-context.ts";
+import { useWindowLayout, WindowAloneContext, WindowCardContext, WindowChromePreviewContext } from "./window-context.ts";
 
 //
 // Props.
 //
 
 export interface WindowContentProps {
-  /** No sidebar is beside it, so in the unified layout it is inset at the left as well. */
+  /** No sidebar is beside it, so in the unified layout it is inset at the left as well. In a
+   *  SplitView it is not needed: the split view knows which panes are hidden. */
   readonly isAlone?: boolean;
   readonly testID?: string;
   readonly children?: ReactNode;
@@ -59,7 +60,8 @@ const Content = tiwi.view`
 //
 
 export const WindowContent: FC<WindowContentProps> = props => {
-  const { isAlone = false, testID, children } = props;
+  const isFirst = useContext(WindowAloneContext);
+  const { isAlone = isFirst, testID, children } = props;
   const layout = useWindowLayout();
   const preview = useContext(WindowChromePreviewContext);
   const isUnified = layout === "unified";

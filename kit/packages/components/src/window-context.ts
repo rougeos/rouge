@@ -44,6 +44,9 @@ export const WindowChromeContext = createContext<WindowChrome>({});
 export const WindowLayoutContext = createContext<WindowLayout>("divided");
 export const WindowChromePreviewContext = createContext<WindowChromePreview | undefined>(undefined);
 export const WindowCardContext = createContext(false);
+/** No pane is shown before the content, so the unified layout's card is inset at its start too: a
+ *  split view says it (splitView.tsx), or the app (`WindowContent`'s `isAlone`). */
+export const WindowAloneContext = createContext(false);
 
 /** The layout of the window this is in (`divided` outside any). An app's sidebar draws its own
  *  background and edge only when divided. */

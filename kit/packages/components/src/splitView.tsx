@@ -23,10 +23,11 @@
 import { axis, native, stops, within, type AdjustEvent, type DragEvent, type HostNode } from "@rouge-kit/react";
 import { t, type Text } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import { createRef, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
+import { Activity, createRef, useRef, useState, type FC, type ReactNode, type RefObject } from "react";
 import { Column } from "./column.tsx";
 import { Draggable } from "./draggable.tsx";
 import { Row } from "./row.tsx";
+import { WindowAloneContext } from "./window-context.ts";
 
 //
 // Types.
@@ -186,8 +187,12 @@ export const SplitView: FC<SplitViewProps> = props => {
   };
   const onAdjust = (pane: SplitViewPane, e: AdjustEvent) => {
     const { width, min, max } = measured(pane);
-    const next = e.limit === "min" ? min : e.limit === "max" ? max : e.value ?? width + (e.step ?? 0);
-    settle(pane, Math.min(max, Math.max(min, next)));
+    const asked = e.limit === "min" ? min : e.limit === "max" ? max : e.value ?? width + (e.step ?? 0);
+    const next = Math.min(max, Math.max(min, asked));
+    // What moves nothing says nothing: in a narrow window the preferred width is another one.
+    if (next !== width) {
+      settle(pane, next);
+    }
   };
 
   // What the user drags to change a pane's width, and the divider it is dragged by.
@@ -242,7 +247,14 @@ export const SplitView: FC<SplitViewProps> = props => {
             testID={testID && `${testID}-${pane.id}`}
           >
             <Clip role="none">
-              <Content role="none" style={{ min_w: pane.minWidth, w: "full" }}>{pane.content}</Content>
+              {/* Hidden, it keeps its state (a list's place), and the keyboard does not reach it. */}
+              <Activity mode={isWhole || isHeld ? "visible" : "hidden"}>
+                <Content role="none" style={{ min_w: pane.minWidth, w: "full" }}>
+                  <WindowAloneContext.Provider value={panes.slice(0, i).every((p) => p.width !== undefined && shownWidth(p) === 0)}>
+                    {pane.content}
+                  </WindowAloneContext.Provider>
+                </Content>
+              </Activity>
             </Clip>
             {before && before.width !== undefined && (!before.isCollapsed || held?.pane === before.id) ? divider(before) : undefined}
           </Frame>
