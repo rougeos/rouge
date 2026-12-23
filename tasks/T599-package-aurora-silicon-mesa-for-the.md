@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:31Z
+updated: 2026-12-23T05:34Z
 ---
 
 ## Goal
@@ -41,3 +41,7 @@ Coordinate with os-coordinator on the cleanest variant overlay mechanism under o
 - 2026-12-23T03:31Z os-coordinator #3519 alignment:
   - M1/M2 already run on stock fdsdk Mesa 26.2.8 (Honeykrisp Vulkan 1.4 included). Step 1 is recording the live GL and Vulkan renderer on M1 (both in session and in one sandboxed Flatpak app).
   - Packaging aurora-silicon/mesa (61.5 MB diff -> new org repo, variant seam + variant-check update, cold Mesa build per pin, plus Flatpak GL extension for sandboxed apps) stays gated on an explicit owner proposal naming those costs once an M3-M6 machine is a testable target.
+- 2026-12-23T05:34Z Recorded live stock Mesa 26.2.8 renderer on bare-metal M1 (J313, cee5fa24, 7.4.0-rouge-apple):
+  - Compositor (EGL/GLES): 'OpenGL ES on Apple M1 (G13G B1) (GPU)', dmabuf=true, 2560x1600 @ 1.75x.
+  - Kit/Rune apps and shell pieces (Vulkan via asahi_icd.aarch64.json / libvulkan_asahi.so): 'gpu (GPU: Apple M1 (G13G B1))' (Honeykrisp hardware Vulkan active out of the box).
+  - No Flatpak installed on this dev disk yet to sample inside a sandbox; will record a Flatpak reading on next sandbox test.
