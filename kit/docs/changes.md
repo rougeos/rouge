@@ -139,7 +139,8 @@ Each entry says what changed, and one of:
   - Two standard commands: `ShowQuickLook` (Space), which the app handles in its list's scope, and
     `CloseQuickLook` (Escape), which the panel handles. Both go in the app's shortcut table.
   - A canvas entry gives its own pictures with `fake(useQuickLookPicture, …)`, as pixels and the size
-    of the file they stand for (`{ pixels, originalSize }`), and wraps the screen in `<Preview>` so that the panel lies over the screen and not over the canvas.
+    of the file they stand for (`{ pixels, originalSize }`), and wraps the screen in `<Preview>` so
+    that the panel lies over the screen and not over the canvas.
   - Its look is plain until its design round is done (T650). It draws pictures only, in a fixed
     place and size, inside its window. The file is decoded in the app's own process for now.
   - **Act: not on a person's own files yet.** A file that the person did not make is not to be
