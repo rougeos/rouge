@@ -21,22 +21,22 @@ Gains, the strongest first:
   system's material: nothing of ours blurs what is behind it.
 - Keys, type-ahead, Escape, a press held and released on an item: the system's own.
 
-Losses that one small patch of ours to the renderer would fix, about 30 lines and its tests.
-Estimated from reading the renderer; the patch is not written.
+Losses that small changes of ours would fix. The sizes are estimates from reading; nothing of it
+is written, and it goes in only if macOS takes the system's menus.
 
-- **The look**, about 10 lines. The menu follows the system's light or dark, not the app's.
-  Nobody meets this today: only our tests and the canvas can give an app a look of its own. The
-  renderer works out the window's look for the menu and does not use it on macOS. Nothing stays
-  lost after it.
-- **The width**, about 10 lines. A button's menu is as wide as its text or its button, not our
-  160 points. A select's is already as wide as its button. After it, a submenu is still as wide
-  as its text.
-- **The gap**, about 10 lines. The menu covers about 5 points of its button's bottom edge, where
-  ours leaves 2: AppKit puts the menu's content, not its edge, at the place it is given. After
-  it, the 5 points are still a number we measured, on macOS 15.8.3 alone, so the gap may be off
-  by a little on another version.
+- **The look**, about 15 lines in our backend, none in the renderer: the whole application is
+  given the look, not only its window (`NSApplication.appearance`, macOS 10.14). Today the menu
+  follows the system's light or dark, not the app's. Nobody meets this: only our tests and the
+  canvas can give an app a look of its own. Nothing should stay lost after it.
+- **The width**, about 10 lines in the renderer. A button's menu is as wide as its text or its
+  button, not our 160 points. A select's is already as wide as its button. After it, a submenu is
+  still as wide as its text.
+- **The gap**, about 10 lines in the renderer. The menu covers about 5 points of its button's
+  bottom edge, where ours leaves 2: AppKit puts the menu's content, not its edge, at the place it
+  is given. After it, the 5 points are still a number we measured, on macOS 15.8.3 alone, so the
+  gap may be off by a little on another version.
 
-Losses that stay after that patch: no icons, start alignment only, a group's label as a disabled
+Losses that stay after these: no icons, start alignment only, a group's label as a disabled
 item, no red for a destructive item, the system's own rows and text instead of our design, and
 the first two limits below.
 
@@ -152,12 +152,12 @@ fallback is the macOS test VM's screen, of our own app only.
 
 ## What was measured
 
-Hosted run 51289986829, 2026-12-23, macOS 15.8.3 on the workflow's runner, input posted through the
-system.
+Hosted runs 51289986829 and 51294537311, 2026-12-23, macOS 15.8.3 on the workflow's runner, input
+posted through the system. The second judged everything: 37 PASS, 0 FAIL, 0 UNJUDGED.
 
 - Work as asked: opening past the window's edge, Escape, the arrows and Enter, a typed letter, a
-  press, a press held and released on an item, and the select over its trigger with the chosen
-  item checked.
+  press, a press held and released on an item, a pick from a submenu, and the select over its
+  trigger with the chosen item checked.
 - The press outside is consumed on our window. On the desktop it closes the menu and Finder comes
   to the front, but the windows stay where they are. In both of our own paths macOS moves them
   aside as well (T621).
@@ -165,16 +165,16 @@ system.
 - Command-C with Copy in the open menu chooses Copy and closes the menu.
 - The menu is as wide as its text (71 points for five short items, ours 160), and covers about 5
   points of its trigger's bottom edge, where ours leaves 2.
-- Not measured: a pick from a submenu (it opens; the check took the wrong window for it), dark
-  menus on a dark system, VoiceOver, and a text field's own menu.
+- The dark pictures show a light menu on our dark app: `-AppleInterfaceStyle Dark` given to the
+  app's process does not change AppKit's menus.
+- Not measured: dark menus on a dark system, VoiceOver, and a text field's own menu.
 
 ## What a real version would want from the renderer
 
 None of these is in the trial.
 
 - A call that closes an open menu, for an app that takes its menu away: not sized.
-- The window's look, a minimum width and a gap under the button: about 30 lines together ("The
-  verdict so far").
+- A minimum width and a gap under the button: about 20 lines together ("The verdict so far").
 - An item's image from our icon, drawn as a template image: about 100 to 150 lines.
 - Section headers for a group's label (macOS 14 and later; a disabled item before): about 40 to
   60 lines.
