@@ -56,6 +56,16 @@ The same unit serves a launch through the bus and a restart after a crash. Nothi
 
 An app's element does nothing for this. The base's drop-in for every `app-*.service` of a user's manager (`os/files/presets/50-rouge-app-tmp.conf`, T657) gives it a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, names it in `TMPDIR` and removes it when the app stops. It is in memory: large work goes in the app's cache folder. A unit does not set `PrivateTmp=`: the framework then cannot read who calls the app, and refuses every launch.
 
+## Work that should finish before the session ends
+
+An app that copies, exports or uploads tells the login service so, for as long as the work runs (T859). Then the desktop can ask the person before a sign-out, a restart or a shutdown: finish first, or end now.
+
+- When the work begins: `Inhibit("shutdown", name, text, "block-weak")` on `org.freedesktop.login1`. The text says what is running, in the person's language: "Copying 214 photos".
+- When it ends: close the file descriptor that the call returned. If the app crashes, the line goes with it.
+- One line for all the work of an app, not one for each file. No line while nothing runs.
+
+It is a question and not a guarantee. When the person chooses to end, the app gets SIGTERM and at most 90 s, and a power cut asks nobody: the work must be safe to stop at any moment. An app on our framework does this through the framework once it offers it (T858) and does not call the login service itself. The rules of the desktop's side are in [specs/34-session.md](../../specs/34-session.md), section 5.
+
 ## The folders of an installed app
 
 A Flatpak's files are in `~/apps/<id>/` (T756; `FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`). An app of the image does not have these yet: only `data/`, which Files makes itself, and the temporary folder above.
