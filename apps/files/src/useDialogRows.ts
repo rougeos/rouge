@@ -18,10 +18,18 @@ export interface DialogRowsController extends QuickLookItemController {
   readonly links: Omit<DialogLinksController, "listing" | "show">;
 }
 
-// Mount once per live request. Its window decides when to show Quick Look.
+// True follows a single selection. Attach can instead inspect one selected
+// name. The window clears that target on dismissal or when the item is lost.
+export type DialogQuickLook = boolean | {
+  readonly request: FileChooser["dialog"];
+  readonly snapshot: NonNullable<DialogState["snapshot"]>;
+  readonly name: string;
+};
+
+// Mount once per live request.
 export const useDialogRows = controller(function useDialogRows(
   request: FileChooser["dialog"], state: DialogState, cache: FolderCache,
-  size: PictureRequest["size"], isShowing: boolean, read?: typeof readPicture,
+  size: PictureRequest["size"], quickLook: DialogQuickLook, read?: typeof readPicture,
 ): DialogRowsController {
   const following = useRef<object | undefined>(undefined);
   const current = useRef<typeof createFolder | undefined>(undefined);
@@ -39,11 +47,20 @@ export const useDialogRows = controller(function useDialogRows(
   useLayoutEffect(() => stopFollowing, [request, navigation.search]);
   const links = useDialogLinks(request, state, navigation, cache, linkedFolders);
   const { listing, show } = links;
-  // A pending filter can hide a still-selected file. Only the full listing
-  // advances the thumbnail revision, even when a filter rebuilds the rows.
-  const kind = previewMime(state.selected[0] ?? "") ?? "application/octet-stream";
+  // Only the picture reader sees one name. Requests can share a snapshot
+  // and a refresh can keep the exact row. A lost target must not fall back
+  // to a different file left selected by a filter.
+  const preview = typeof quickLook === "boolean" ? state : {
+    ...state,
+    selected: request.allowsSeveral && quickLook.request === request && request.get() === state
+      && quickLook.snapshot === state.snapshot && !state.isMatching && state.selected.includes(quickLook.name)
+      ? [quickLook.name] : [],
+  };
+  const kind = previewMime(preview.selected[0] ?? "") ?? "application/octet-stream";
+  // Resolve against the visible rows. Only the full listing advances
+  // the thumbnail revision, even when a filter rebuilds those rows.
   const { item, picture, onRowsInView } = useQuickLookItem(
-    cache, { size, snapshot: state.snapshot, read }, state, listing.byName, kind, isShowing,
+    cache, { size, snapshot: state.snapshot, read }, preview, listing.byName, kind, quickLook !== false,
   );
   const report = useCallback((keys: readonly string[]) => {
     show(keys);
