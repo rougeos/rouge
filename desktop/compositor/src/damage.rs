@@ -167,7 +167,7 @@ impl<E: Element> Element for Counted<E> {
     }
 }
 
-impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Counted<E> {
+impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Counted<E> {
     fn draw(
         &self,
         frame: &mut R::Frame<'_, '_>,
@@ -177,7 +177,7 @@ impl<R: Renderer, E: RenderElement<R>> RenderElement<R> for Counted<E> {
         opaque_regions: &[Rectangle<i32, Physical>],
         cache: Option<&UserDataMap>,
     ) -> Result<(), R::Error> {
-        self.inner.draw(frame, src, dst, damage, opaque_regions, cache)
+        R::draw_to_ends(&self.inner, frame, src, dst, damage, opaque_regions, cache)
     }
 
     fn underlying_storage(&self, renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
