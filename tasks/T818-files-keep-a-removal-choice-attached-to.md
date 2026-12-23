@@ -1,11 +1,11 @@
 ---
 id: T818
 title: Files — Keep a removal choice attached to the app that was confirmed
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:48Z
+updated: 2026-12-23T12:51Z
 parent: T771
 ---
 
@@ -45,3 +45,10 @@ Use generated records and a controlled recipient only. T770 and T807 own removal
 - 2026-12-23T12:48Z All 11 final generated checks passed with the opaque installation ID in 95 ms. Reinstallation in the same second and losing a previously recorded ID both stop either old choice. A different build still works when its installation ID is unchanged. The date is never sent.
   - An explicitly unrecorded installation only allows removing the program while keeping its data. Deleting the data was rejected before delivery and independently by the controlled recipient. Missing or contradictory evidence never starts a question. Exact service errors and installed behavior await stage B of T807.
 - 2026-12-23T12:48Z checked: Check keep, explicit removal of data, cancel, an unknown size, no saved data, built-in and already removed apps. Confirm that changing the selection or replacing the installation cannot reuse a previous choice.
+- 2026-12-23T12:51Z done
+
+## Result
+
+Recorded the agreed handoff in 782cdf873. Eleven generated cases passed, including a reinstall in the same second. A confirmed request checks the app ID, source, location and installation ID. An app with no installation record can only be removed while keeping its data.
+
+This was an isolated trial. T771 and T770 still need the live service in the second stage of T807.
