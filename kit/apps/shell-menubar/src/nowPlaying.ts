@@ -2,19 +2,12 @@
 // design is the Desktop prototype's (T313, T194; its nowPlaying.ts, nowPlayingGrowth.tsx,
 // nowPlayingExpanded.tsx and nowPlayingPanel.tsx), its values copied as the owner settled them;
 // what the real data changes is said where it is (README, "Now playing").
+import { mediaPositionAt, type MediaPosition } from "@rouge-kit/system";
 import { BAR_HEIGHT } from "./topBar.tsx";
 
 //
 // Types.
 //
-
-/** Where the track was at a moment, as the system gives it (T610): `seconds` at `at` (the app's
- *  own monotonic clock, `performance.now()`), moving at `rate` (0: not moving). */
-export interface NowPlayingPosition {
-  readonly seconds: number;
-  readonly at: number;
-  readonly rate: number;
-}
 
 /** The player shown, as the bar draws it: never another app's text unchecked (the system's values
  *  clean it), never empty. */
@@ -31,7 +24,7 @@ export interface NowPlaying {
   readonly canGoPrevious: boolean;
   /** The track's length in seconds; undefined for a stream, or not known. */
   readonly length: number | undefined;
-  readonly position: NowPlayingPosition | undefined;
+  readonly position: MediaPosition | undefined;
 }
 
 /** A box, in the surface's points. */
@@ -105,7 +98,7 @@ export const nowPlayingElapsed = (nowPlaying: NowPlaying, now: number) => {
   if (length === undefined || position === undefined) {
     return undefined;
   }
-  return Math.min(length, Math.max(0, position.seconds + (Math.max(0, now - position.at) / 1000) * position.rate));
+  return mediaPositionAt(position, length, now);
 };
 
 /** m:ss, and −m:ss for what is left (a minus sign: with figures of one width a hyphen stood apart

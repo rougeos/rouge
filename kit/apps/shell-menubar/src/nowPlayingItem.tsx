@@ -45,8 +45,6 @@ import {
 interface NowPlayingItemProps {
   /** What plays; undefined with nothing to show. */
   readonly nowPlaying: NowPlaying | undefined;
-  /** The surface's width, in points: the screen's. */
-  readonly width: number;
   /** A system change's pill holds the space under the bar. */
   readonly isPanelBlocked: boolean;
   /** The panel's lower row. */
@@ -62,10 +60,11 @@ interface NowPlayingItemProps {
 // Style.
 //
 
+// As wide as the bar's surface (the screen), read as the pointer comes: the panel's place.
 const Layer = tiwi.view`
   absolute
   top-0
-  start-0
+  inset-x-0
 `;
 
 // While the panel is out: the bar above it and the space between the bar and it, which keep it out.
@@ -73,10 +72,14 @@ const Gap = tiwi.view`
   absolute
 `;
 
-// The middle of the bar, where the item is centered. What it holds takes a new size, and its place
-// in the middle, on the cross-fade's own spring.
+// The middle of the bar, where the item is centered: drawn from the first frame, with no size to
+// read first. What it holds takes a new size, and its place in the middle, on the cross-fade's own
+// spring.
 const Middle = tiwi.view`
   absolute
+  top-0
+  inset-x-0
+  h-7
   flex
   flex-row
   items-center
@@ -149,7 +152,7 @@ const labelOf = (n: NowPlaying): Text =>
 //
 
 export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
-  const { nowPlaying, width, isPanelBlocked, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
+  const { nowPlaying, isPanelBlocked, footer, testID, onPanelWanted, onPrevious, onPlayPause, onNext } = props;
   const { isHovered, isOut, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(isPanelBlocked);
   const isShown = nowPlaying !== undefined;
   // The last thing shown, kept while the panel goes back after it has gone.
@@ -194,26 +197,34 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
     onPanelWanted(isWanted);
   }, [isWanted]);
 
-  // The item's size, read as the pointer comes over it while it is at rest: the panel grows from
-  // its box. Until it is read, a likely size.
+  // The item's size and the surface's width, read as the pointer comes over the item while it is
+  // at rest: the panel grows from the item's box to its place under the middle of the bar. Until
+  // they are read, a likely size, and no panel.
+  const layer = useRef<any>(null);
   const place = useRef<any>(null);
   const [size, setSize] = useState<readonly [number, number]>(NOW_PLAYING_ITEM_GUESS);
+  const [width, setWidth] = useState<number | undefined>(undefined);
   const onPlaceHover = (isOver: boolean) => {
-    if (isOver && !isHovered && place.current) {
-      const r = native.rect(place.current);
+    if (isOver && !isHovered) {
+      const r = place.current ? native.rect(place.current) : null;
       if (r && r[2] > 0) {
         setSize([r[2], r[3]]);
+      }
+      const l = layer.current ? native.rect(layer.current) : null;
+      if (l && l[2] > 0) {
+        setWidth(l[2]);
       }
     }
     onItemHover(isOver);
   };
+  const w = width ?? 0;
   const fromW = size[0] + 2 * NOW_PLAYING_START_PAD;
-  const from = { x: (width - fromW) / 2, y: 0, w: fromW, h: BAR_HEIGHT };
-  const to = nowPlayingPanelBox(width);
+  const from = { x: (w - fromW) / 2, y: 0, w: fromW, h: BAR_HEIGHT };
+  const to = nowPlayingPanelBox(w);
 
   // The item grows with the shape toward the panel's middle, staying inside it, and fades out at
   // the start of the way out, back in as the panel's content fades on the way back.
-  const p = isGrown && isExpanded ? 1 : 0;
+  const p = isGrown && isExpanded && width !== undefined ? 1 : 0;
   const scale = 1 + (to.w / from.w - 1) * p;
   const away = { off: [(to.x + to.w / 2 - (from.x + from.w / 2)) * p, (to.y + to.h / 2 - (from.y + from.h / 2)) * p], scale };
   const shown = isItemShown ? 1 : 0;
@@ -223,14 +234,14 @@ export const NowPlayingItem: FC<NowPlayingItemProps> = props => {
   );
 
   return (
-    <Layer role="none" testID={testID}>
-      {kept === undefined ? null : (
+    <Layer ref={layer} measure role="none" testID={testID}>
+      {kept === undefined || width === undefined ? null : (
         <NowPlayingExpanded from={from} to={to} isShown={isExpanded} testID={`${testID}-expanded`} onHoverChange={onPanelHover}>
           {panelOf}
         </NowPlayingExpanded>
       )}
-      {isExpanded ? <Gap role="none" takesPointer style={{ abs: [to.x, 0], w: to.w, h: to.y + 1 }} onHoverChange={onGapHover} /> : null}
-      <Middle role="none" style={{ abs: [(width - NOW_PLAYING_ITEM_MAX) / 2, 0], w: NOW_PLAYING_ITEM_MAX, h: BAR_HEIGHT }}>
+      {isExpanded && width !== undefined ? <Gap role="none" takesPointer style={{ abs: [to.x, 0], w: to.w, h: to.y + 1 }} onHoverChange={onGapHover} /> : null}
+      <Middle role="none">
         {drawn === undefined ? null : (
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} takesPointer testID={`${testID}-place`} onHoverChange={onPlaceHover}>
             <Away role="none" spring={isMoving ? NOW_PLAYING_SPRING : undefined} style={away}>

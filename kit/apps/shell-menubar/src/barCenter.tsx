@@ -105,7 +105,7 @@ export const BarCenter: FC = () => {
   const { change, isOverlayShown, isPanelBlocked, panelChange } = useBarCenter(nowPlaying !== undefined, isPanelWanted);
   const [stage, setStage] = useState<Stage>(isOverlayShown ? "out" : "gone");
   const [isContentShown, setContentShown] = useState(isOverlayShown);
-  const [width, setWidth] = useState<number | undefined>(undefined);
+  const [left, setLeft] = useState<number | undefined>(undefined);
   const layer = useRef<any>(null);
   const stageRef = useRef(stage);
   stageRef.current = stage;
@@ -115,23 +115,22 @@ export const BarCenter: FC = () => {
     played.current = nowPlaying;
   }
   const last = played.current;
-  const left = width === undefined ? undefined : Math.round((width - TO.w) / 2);
 
-  // The layer's width (the screen's), for the pill's whole point and the item's place: read once
-  // the layer is drawn, again as the pill comes out.
-  const measure = () => {
+  // The pill's whole point, from the layer's width (the screen's): read as the pill comes out,
+  // and again once the layer is drawn if it was not yet (a pill shown from the start).
+  const place = () => {
     const r = layer.current ? native.rect(layer.current) : null;
     if (r && r[2] > 0) {
-      setWidth(r[2]);
+      setLeft(Math.round((r[2] - TO.w) / 2));
       return true;
     }
     return false;
   };
 
   useEffect(() => {
-    if (!measure()) {
-      const again = setInterval(() => measure() && clearInterval(again), 50);
-      return () => clearInterval(again);
+    if (isOverlayShown && !place()) {
+      const again = setTimeout(place, 50);
+      return () => clearTimeout(again);
     }
     return undefined;
   }, [isOverlayShown]);
@@ -201,19 +200,16 @@ export const BarCenter: FC = () => {
           </Mover>
         </Column>
       ) : null}
-      {width === undefined ? null : (
-        <NowPlayingItem
-          nowPlaying={nowPlaying}
-          width={width}
-          isPanelBlocked={isPanelBlocked}
-          footer={footer}
-          testID="bar-now-playing"
-          onPanelWanted={setPanelWanted}
-          onPrevious={onPrevious}
-          onPlayPause={onPlayPause}
-          onNext={onNext}
-        />
-      )}
+      <NowPlayingItem
+        nowPlaying={nowPlaying}
+        isPanelBlocked={isPanelBlocked}
+        footer={footer}
+        testID="bar-now-playing"
+        onPanelWanted={setPanelWanted}
+        onPrevious={onPrevious}
+        onPlayPause={onPlayPause}
+        onNext={onNext}
+      />
     </Layer>
   );
 };

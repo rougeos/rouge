@@ -10,13 +10,13 @@
 //   press the player says it cannot do is not sent. Play is pause while it plays. What is shown is
 //   what the player then reports: a press that waits, is refused, is unavailable (a player that
 //   does not answer in 2 s) or is superseded (another player is shown by then) shows nothing.
-// - The track's length and position come with T610; until then they are not known, and the panel's
-//   lower row says the player's name.
+// - The track's length and position are the system's (T610); where either is not known (a stream,
+//   a player that does not say), the panel's lower row says the player's name.
 import { useEffect, useMemo, useRef } from "react";
 import { controller } from "@rouge-kit/react";
 import { player, useSystemValue, useSystemWrite, type MediaPlayer, type MediaPlayerAction } from "@rouge-kit/system";
 import { watchSystemKeys } from "./shellFeed.ts";
-import type { NowPlaying, NowPlayingPosition } from "./nowPlaying.ts";
+import type { NowPlaying } from "./nowPlaying.ts";
 
 //
 // Types.
@@ -30,15 +30,13 @@ export interface NowPlayingController {
   readonly onPrevious: () => void;
 }
 
-/** The player's value with the track's length and position, as T610 gives them. */
-type WithPosition = MediaPlayer & { readonly length?: number; readonly position?: NowPlayingPosition };
 
 //
 // Functions.
 //
 
 /** What the bar shows of the player, or undefined with nothing to show. */
-const nowPlayingOf = (p: WithPosition): NowPlaying | undefined => {
+const nowPlayingOf = (p: MediaPlayer): NowPlaying | undefined => {
   const title = p.title ?? p.name;
   if (title === undefined || (p.state !== "playing" && p.state !== "paused")) {
     return undefined;
@@ -64,7 +62,7 @@ const nowPlayingOf = (p: WithPosition): NowPlaying | undefined => {
 export const useNowPlaying = controller(function useNowPlaying(): NowPlayingController {
   const value = useSystemValue(player.current);
   const write = useSystemWrite(player.current);
-  const shown = value.kind === "value" && value.value.isPresent ? (value.value as WithPosition) : undefined;
+  const shown = value.kind === "value" && value.value.isPresent ? value.value : undefined;
   const nowPlaying = useMemo(() => (shown === undefined ? undefined : nowPlayingOf(shown)), [shown]);
   // What a key acts on: the player and the write, as of the last render.
   const latest = useRef({ shown, nowPlaying, set: write.set });

@@ -38,8 +38,8 @@ superseded, and nothing of a refusal's words. The pill and the panel show only w
   visible: the prototype has no form for it. With no player shown, the media keys do nothing.
 - No artwork: the bar makes no network request and decodes no file a player names, so the
   artwork's place holds a plain square. The tiny live level beside the title comes with the
-  spectrum (step 4). The position needs the track's length and position from the system (T610):
-  until a player gives both, the panel's lower row says the player's name.
+  spectrum (step 4). Where the system knows no length or no position (T610: a stream, a
+  player that does not say), the panel's lower row says the player's name.
 - A held volume key at the real tool's speed is not yet seen on real hardware. The checks hold one
   with the stand-in tool (30 to 60 ms a write, about a key's repeat: every step written and shown
   in order) and with half-second writes (the waiting steps replaced by the last, the words never
