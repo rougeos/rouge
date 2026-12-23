@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:24Z
+updated: 2026-12-23T15:40Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -85,3 +85,7 @@ The building starts the same way for both answers.
 - 2026-12-23T15:24Z The container trial found two things no unit test could.
   - The watch on the folder never started: it was ordered in a loop with the step it starts. Fixed, being tried again.
   - systemd gives no error when it cannot keep a new keyboard. The document says so, and that the list of answered questions is what tells.
+- 2026-12-23T15:30Z Waiting on the shared lock for short jobs: about 10 minutes for the first trial and 6 so far for the second, with four others in the queue. The trial itself takes under 2 minutes.
+- 2026-12-23T15:40Z The second container trial passes. Four answers given in a burst are seen, listed and applied in 326 ms by one run; a single change in 332 ms.
+  - Bad files (empty, a link, 200 MB) are moved aside and named. With no area, a new language, zone or name is refused.
+  - Pushed to base/computer-answers for its first run: the TEST image and the test CA1 only.

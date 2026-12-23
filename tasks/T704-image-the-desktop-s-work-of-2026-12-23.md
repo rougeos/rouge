@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:23Z
+updated: 2026-12-23T15:44Z
 ---
 
 ## Goal
@@ -135,3 +135,13 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - Files' first frame: 785 ms against 751 for main's, on a very loaded Mac. It is measured again.
   - The compositor's and the helper's digests stand, vendored again. The renderer's new one is being computed.
   - Not in this commit: kit-artwork (T677). It needs a socket, a unit and both outside reviews.
+- 2026-12-23T15:33Z The fetch that gives the renderer's new digest runs outside the locks now, at low priority, as the coordinator asked: it only downloads.
+  - N1 and G7 to G12 run again in the local VM with the pin's desktop laid over the image. The pin is committed once G8's corrected check has passed there. Nothing is pushed.
+- 2026-12-23T15:36Z Two slips of mine, found and put right.
+  - The first fetch of the renderer's crates passed with the old digest, and that pass proved nothing. The cargo-vendor source keeps vendored trees by digest, so with the old digest in the element it took the old tree and never looked at the new lock file. All three digests (renderer, kit/system, compositor) are now being computed for real, with an impossible digest set for the trial.
+  - My first VM run left its holder of a shared build slot behind: one of the three slots was kept for about 12 minutes with nothing running. It is ended and the slot went to the next agent.
+  - Cause: os/tools/mac-vm watches one file name per folder, so a second run within two seconds of the first keeps the first holder alive. A name of its own for each run would cure it; not changed here, for the coordinator to decide.
+- 2026-12-23T15:44Z The next pin is committed locally, on Kit's a870cf48; nothing is pushed.
+  - The renderer's crates have a new digest, 05419290, vendored fresh and compared. The digests of kit/system and the compositor were computed again for real and stand.
+  - In the local VM, with the pin's desktop laid over the image: N1, G7, G8, G9, G10 and G12 pass. G8's corrected check read Files' refusal of /usr, exit code 2. G11 fails as expected: that image is older than the picture helper.
+  - That run took no first-frame figure. Two trace lines had cut into each other in the journal, which ended the comparison, and G8 passed without it because the figure is only recorded. The reading passes over a cut line now, with unit tests; the group runs once more in the VM to see it measure.

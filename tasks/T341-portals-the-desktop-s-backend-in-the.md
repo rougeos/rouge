@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T15:12Z
+updated: 2026-12-23T15:36Z
 ---
 
 ## Goal
@@ -44,3 +44,5 @@ The service is the desktop's code. Ours: its element, the portals.conf that name
   - Nothing found lets a caller write, read something private or hold up an answer.
   - Seven small changes went to its author. The most important: if the part that tells apps of a change stops, the service must end and be started again, instead of going on silently.
   - Two serious-looking findings were checked and are wrong. One was measured on the lab machine: the service is really confined there.
+- 2026-12-23T15:36Z The program is pinned at f377f97fb, which the coordinator has accepted, in place of 68ed1e3ec.
+  - Written and committed on base/portal-service, not pushed yet: the element, the fonts, the settings folder at sign-in, the rule in service-check (accepted), test F15, and one line in the session test G3. The fonts' element builds; the portal's is being built for aarch64.
