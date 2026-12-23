@@ -179,6 +179,9 @@ if (result.kind !== "saved") say(result);
 - **`choicesUnreadable`:** the list of the person's choices has something that would make the system's tool lose the
   others. Nothing was written. `appsForKind` may still show a default, for it passes over a damaged line.
 - **`failed`:** nothing was written, or for the web only http. It can be saved again.
+- **`unavailable` with `timedOut`:** it is not known whether it was saved. Say so, and read the kind again.
+- **Opening a file and saving "always" are two calls.** Open the file first: the save never
+  holds it back. The app tries neither again by itself.
 - **There is no way back to "no choice" yet** (T575): offer another app, and no reset.
 - The system's own tool (`gio mime`) writes the list, on Linux only. It drops comments that someone wrote in it.
 

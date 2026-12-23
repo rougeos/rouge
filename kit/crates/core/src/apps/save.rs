@@ -238,7 +238,8 @@ mod tests {
         let w = world("save-together");
         let kinds = ["image/png", "text/plain", "text/x-python", "a/one", "a/two", "application/x-desktop"];
         w.app("flatpak", "org.all", &format!("{};", kinds.join(";")));
-        std::thread::scope(|s| kinds.map(|kind| s.spawn(|| assert_eq!(save_in(&w, kind, "org.all"), Saved::Saved, "{kind}"))).map(|t| t.join().unwrap()));
+        let one = |kind: &str| assert_eq!(save_in(&w, kind, "org.all"), Saved::Saved, "{kind}");
+        std::thread::scope(|s| kinds.map(|kind| s.spawn(move || one(kind))).map(|t| t.join().unwrap()));
         for kind in kinds {
             assert_eq!(default(&w, kind), Ok(("org.all".into(), DefaultFrom::Person)), "{kind}");
         }

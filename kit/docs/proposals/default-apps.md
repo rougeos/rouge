@@ -112,6 +112,10 @@ act, through this entry point or the portal (apps and OS coordinators).
 - A choice there is used once and changes nothing.
 - "Always open [kind] with…" is separate and explicit. It sets the person's default for that
   kind (apps coordinator).
+- **Opening and "always" are two requests** (kit coordinator, 2026-12-23). The file is opened first, since that is
+  what the person asked for. The choice is saved beside it and never holds the opening back. Each has its own
+  answer, and neither is tried again by itself. A save that ran out of time is said to be not known, and the next
+  look at the list shows what is true.
 - **No reset in the first build.** `gio mime` sets a default and has no call that removes one
   (OS coordinator, read on the image). So the first build offers "choose another app", and
   shows no "reset" label anywhere. A real way back to the system's choice is tracked apart
