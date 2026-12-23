@@ -5,7 +5,7 @@ status: in-progress
 owner: short hosted jobs agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:09Z
+updated: 2026-12-23T22:21Z
 ---
 
 ## Goal
@@ -64,3 +64,6 @@ One answer is shared instead: the first that needs the state of the runs asks on
 - 2026-12-23T19:24Z The coordinator takes 20d4f375b (what the OS coordinator has read, and the rule about the pin) into the joint tree D, whose run proves the download steps once more. ad70b1d95 (CI=true for hosted jobs) and its line in kit/docs/remote.md wait for the OS coordinator's word on their own; they save a hosted job that compiles 15 to 30 s.
 - 2026-12-23T19:38Z Tree D (run 51420238207) says nothing about the download: it moves the renderer's pin, no build of the new one was kept, and its builds skipped the step. The proof is run 51387660151: x86_64 4 s, macOS 15 s.
 - 2026-12-23T20:09Z The renderer's fetch over eight connections, the limits of the shards' logs and the compositor's protocols as a trigger are on main in a94530fdf. Left: one line of kit-job.yml, read by the base system's coordinator.
+- 2026-12-23T21:49Z No change here: ad70b1d95 and 75002ff22 (kit/t918-workflow) still wait for the OS coordinator, who has not read since about 18:50Z (#7483).
+- 2026-12-23T21:49Z Correction to the entry before: when the OS coordinator last read is not known to the minute; the message tool said "3h ago" at 21:17Z.
+- 2026-12-23T22:21Z The OS coordinator is asked again in one message, which replaces #7483: ad70b1d95.

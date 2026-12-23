@@ -1,11 +1,11 @@
 ---
 id: T1022
 title: Kit: weekly review of how the code and the work folders are organized, week of 2026-12-21
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:45Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -40,3 +40,9 @@ It changes little itself: it lists, ranks and does the small safe ones. Nothing 
 - 2026-12-23T20:45Z checked: A page in kit/docs lists what was found, ranked, each with what to do and what it costs
 - 2026-12-23T20:45Z checked: The small safe ones are done on one branch, with no change of behavior
 - 2026-12-23T20:45Z checked: What the work folders hold is measured, and what may go is listed for the coordinator, not deleted
+- 2026-12-23T21:45Z blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in c3fe8e0a1 and 26c285a2a. Its follow-ups are tasks of their own (T1037, T1076).

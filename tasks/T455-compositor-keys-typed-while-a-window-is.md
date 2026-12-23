@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:38Z
+updated: 2026-12-23T22:50Z
 blocked: the launcher (T143): it is built with it and not before
 ---
 
@@ -57,3 +57,21 @@ Design first. It touches who gets keystrokes, so it is read by both outside read
 - 2026-12-23T19:56Z First run (gh-51421604355): 281 unit tests pass, and the new step passes with both renderers. Two things to repair, both done: an import that nothing used, and one older check of the activation tokens.
   - That check typed a key into a window right after the bar's press. By this rule the key now reaches nobody, so the check ends the wait with Escape first. The second run is going.
 - 2026-12-23T20:38Z The first landing stands on the launcher's repairs now: kit/t455-hold 5d28431b8. The panel that comes back also waits for a held mouse button. Its steps run on both renderers.
+- 2026-12-23T21:16Z The first landing on the repaired launcher and on the fifth tree: kit/t455-hold 970a6bc46. Its step passes on both renderers (gh-51438518212), the neighbours before it (gh-51432703002).
+  - Nine of its rules were each taken out and the check failed. Two of them had no line of their own until now: a second window of the app behind, and a short prompt.
+  - It goes to the coordinator with the launcher's head, for both outside readers.
+- 2026-12-23T21:26Z Sent for reading: kit/t455-hold ec7c0b454, on the launcher's step 1 as it is in the fifth tree. Twelve steps pass on both renderers at that head (gh-51440292246). No push to it until the readers' points are here.
+- 2026-12-23T21:43Z The coordinator has read it whole; both outside readers have it. One guard more is written and kept back until their points are here: who had the keyboard before an app opens is asked once.
+  - Now waiting: for the two readings, and for the fifth tree's first full run, whose lines on the launcher I read.
+- 2026-12-23T21:47Z Read by both outside readers, repairs under way.
+  - One head comes with all of them, and T1059 with it: after a press on the desktop, closing the launcher gives the keyboard to nobody.
+- 2026-12-23T22:21Z The repairs after both readings are one head: a43618153 on kit/t455-hold.
+  - Who had the keyboard is one record now, noted once as the app is started. The rules that follow from it are at the head of src/opening.rs and on the page (docs/proposals/type-ahead.md, "The rules, as built").
+  - T1059 is in it: after a press on the desktop, the launcher and a prompt give the keyboard to nobody.
+  - Checked so far, both renderers: opening, opening_edges (new, 12 s), launcher, launcher_edges, activation and the steps of menus and popups. Each rule taken away makes its own check fail.
+  - Every step on both renderers runs now.
+- 2026-12-23T22:47Z The coordinator read a43618153 whole: no fault to report in it. What is left is where it meets the dialogs' rules (T664), which are on main now. That merge is under way, by hand, with checks of its own. The full run on a43618153 goes on meanwhile.
+- 2026-12-23T22:50Z The hold of the keyboard and the dialogs' rules (T664) are merged by hand, not pushed yet. Their steps run on a hosted runner.
+  - A modal dialog that opens over the window behind while an app opens does not take the keyboard. It has it in that window's place once it is given back.
+  - Giving the keyboard back ends no press, so an app slower than the 5 s still comes forward.
+  - Before the push it takes in T664's repair of where a press ends.

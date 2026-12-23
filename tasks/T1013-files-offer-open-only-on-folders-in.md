@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:29Z
+updated: 2026-12-23T22:49Z
 blocked: Waiting for joint Linux checks with T1001 and landing on main.
 parent: T118
 ---
@@ -38,3 +38,5 @@ The read-only Files window can select a file but cannot yet open it. Tell assist
 - 2026-12-23T20:23Z blocked: Waiting for joint Linux checks with T1001 and landing on main.
 - 2026-12-23T20:23Z Verified 163f2709e against the reviewed two-file patch and checked the signature. Sent it to Kit to include after T1001. The joint candidate c2c449a1d passed the controlled row probe with this change added locally.
 - 2026-12-23T20:29Z Checked the Files patch a58cbbcfe against 163f2709e and both resulting files in the joint Kit branch at abc5c8ab6. They match. Awaiting both Linux targets and the landing with T1001.
+- 2026-12-23T22:02Z Kit T1037 moves the shared test helpers. After it lands, use checks, driving and reading from kit/tests/lib on the next edit to apps/files/test/check.py. The present imports remain supported.
+- 2026-12-23T22:49Z On main, the Files keymap includes Back and Forward and takes their alternate shortcuts from Kit. The arm64 unit job passed the folder-only Open case, and the behaviour run exercised Home, Back, Forward and four byte-name rows. T1001 still needs a live screen reader check.
