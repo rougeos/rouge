@@ -35,6 +35,10 @@ Each entry says what changed, and one of:
   - One call for all the filters. The answer has `fits(name, filter)` and `isUnknown(name)`, by index.
   - To use it: build the native module again.
 
+- **Note. An app that declares `application/*` in `kit.opens` is no longer given every file** (T942;
+  [docs/proposals/opens.md](proposals/opens.md)). It gets the kinds that are applications, and files of no known
+  kind. To open any file, declare `application/octet-stream`. No app in this repository declares either.
+
 - **New. An app can open Settings at a page: `openSettings({ page: "apps.defaults", kind: "application/pdf" })`**
   of `@rouge-kit/apps` (T646, D234; [packages/apps/README.md](../packages/apps/README.md), "A page of Settings").
   - Only for a press by the person. It changes nothing, and answers only `delivered` or `unconfirmed`.

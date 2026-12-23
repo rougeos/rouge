@@ -19,7 +19,8 @@
 //! database's `subclasses`, and the two subclasses the database's specification makes implicit
 //! (every `text/` kind is a `text/plain`; every kind but the `inode/` ones is an
 //! `application/octet-stream`), followed to [`MAX_DEPTH`] steps, so that a loop in the file ends.
-//! `type/*` matches every kind under its type. Kinds are compared without case, after the
+//! `type/*` matches every kind under its type, but for that last step: every file is an octet stream in
+//! the end, and `application/*` is not every file ([`counts_for_type`]). Kinds are compared without case, after the
 //! database's `aliases`.
 //!
 //! The database is always the image's, `/usr/share/mime`, whatever the environment says, read once, before
@@ -289,7 +290,7 @@ impl MimeDb {
     /// (lowercased; `type/*` allowed) matches.
     pub fn is_declared(&self, kind: &str, declared: &[String]) -> bool {
         let declared: Vec<String> = declared.iter().map(|d| if d.ends_with("/*") { d.clone() } else { self.canonical(d) }).collect();
-        self.with_parents(kind.to_string()).iter().any(|k| declared.iter().any(|d| kind_matches(d, k)))
+        self.with_parents(kind.to_string()).iter().enumerate().any(|(step, k)| declared.iter().any(|d| kind_matches(d, step, k)))
     }
 }
 
@@ -301,10 +302,17 @@ fn text_lines(b: &[u8]) -> impl Iterator<Item = &str> {
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
 }
 
-/// Whether the declared `d` (lowercased) names `kind`: the same, or `type/*` of its type.
-fn kind_matches(d: &str, kind: &str) -> bool {
+/// Whether a `type/*` is asked about `kind`, which is `step` places up a file's [lineage](MimeDb::lineage), the
+/// file's own kind at 0: not about the octet stream that every file is in the end.
+pub fn counts_for_type(step: usize, kind: &str) -> bool {
+    step == 0 || kind != ANY_FILE
+}
+
+/// Whether the declared `d` (lowercased) names `kind`, `step` places up a file's lineage: the same, or `type/*`
+/// of its type.
+fn kind_matches(d: &str, step: usize, kind: &str) -> bool {
     match d.strip_suffix("/*") {
-        Some(t) => kind.split_once('/').is_some_and(|(kt, _)| kt == t),
+        Some(t) => counts_for_type(step, kind) && kind.split_once('/').is_some_and(|(kt, _)| kt == t),
         None => d == kind,
     }
 }
@@ -910,6 +918,13 @@ mod tests {
         assert!(!db.is_declared("image/png", &d(&["text/*", "image/jpeg"])));
         assert!(db.is_declared("text/x-csrc", &d(&["text/*"])));
         assert!(!db.is_declared("text/plain", &d(&["text/x-csrc"])));
+        // An application is not every file, though every file is an application/octet-stream in the end. A kind
+        // that the database puts under an application is one, and so is a file of no known kind.
+        assert!(db.is_declared("application/gzip", &d(&["application/*"])));
+        assert!(!db.is_declared("image/png", &d(&["application/*"])));
+        assert!(!db.is_declared("text/x-csrc", &d(&["application/*"])));
+        assert!(db.is_declared("text/x-python3", &d(&["application/*"])));
+        assert!(db.is_declared(ANY_FILE, &d(&["application/*"])));
         // A loop in the subclasses ends.
         assert!(!db.is_declared("application/x-loop-a", &d(&["image/png"])));
         assert!(db.is_declared("application/x-loop-a", &d(&["application/x-loop-b"])));

@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::globs::Glob;
-use crate::opens::{ANY_FILE, MimeDb};
+use crate::opens::{ANY_FILE, MimeDb, counts_for_type};
 
 /// One filter: a name passes by any of the two.
 pub struct Filter {
@@ -80,7 +80,7 @@ impl Kinds {
                 let mut bits: Bits = vec![0; kinds.stride];
                 for (step, kind) in db.lineage(index).iter().enumerate() {
                     kinds.add_to(&mut bits, kind);
-                    if step == 0 || kind != ANY_FILE {
+                    if counts_for_type(step, kind) {
                         types.add_to(&mut bits, kind.split('/').next().unwrap_or_default());
                     }
                 }

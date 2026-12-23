@@ -88,6 +88,10 @@ Subclasses (`text/x-python` is a `text/plain`) follow the database's `subclasses
 first build (the coordinator, 2026-12-22): an editor that declares `text/plain` takes a script.
 The chain is followed to a fixed depth, so that a loop in the file ends, with a test for one.
 
+Every file counts as an `application/octet-stream` in the end, and an app that declares that kind opens any file.
+`application/*` does not follow that last step (T942): it stands for the kinds that are applications, as `image/*`
+does for images, and for a file of no known kind.
+
 ## The place
 
 Files opens only what is in the person's Home, and an app that asks for another folder is told so
