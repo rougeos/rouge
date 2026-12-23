@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Fixed. Text with `select-text` shows what is selected** (T187; [caret.md](caret.md), "Text that is
+  not a field"). It was selected and copied before, but its highlight was white, so on a light surface
+  nothing was seen. It is now the selection color of the fields. Nothing to change in an app;
+  `selection:bg-*` on the text gives it another color.
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:

@@ -1,7 +1,8 @@
 // Text that is not a field and can be selected (`select-text`), beside a field with the same words at
 // the same size (test/label_selection.py, T187): one line; a paragraph that wraps; a sentence with a
-// bold run in it; one line in a row that is pressed; and one line that cannot be selected. Copied
-// text is pasted into the field at the bottom, whose text the check reads.
+// bold run in it; one line in a row that is pressed; one line with a highlight of its own color; and
+// one line that cannot be selected. Copied text is pasted into the field at the bottom, whose text the
+// check reads.
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -39,6 +40,10 @@ const Label = tiwi.text`
   select-text
 `;
 
+const OwnLabel = tiwi(Label)`
+  selection:bg-danger
+`;
+
 const Paragraph = tiwi.text`
   text-xs
   text-primary
@@ -71,6 +76,7 @@ const App: FC = () => {
       <Case testID="box-wrap"><Paragraph testID="wrap">Hold these words that run on to a second line and to a third one here</Paragraph></Case>
       <Case testID="box-runs"><Label testID="runs">Hold <Bold>these three</Bold> words here</Label></Case>
       <PressedCase testID="box-pressed" label={`pressed ${presses}`} onPress={() => setPresses(presses + 1)}><Label testID="pressed">{WORDS}</Label></PressedCase>
+      <Case testID="box-own"><OwnLabel testID="own">{WORDS}</OwnLabel></Case>
       <Case testID="box-plain"><PlainLabel testID="plain">{WORDS}</PlainLabel></Case>
       <Case testID="box-pasted"><TextInput testID="pasted" label="Pasted" value={pasted} onChange={setPasted} /></Case>
     </Layout>
