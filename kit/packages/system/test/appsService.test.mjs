@@ -63,6 +63,18 @@ test("List: an answer without what the page promises is no answer", () => {
   }
 });
 
+test("what breaks the service's contract is no answer; what only says more is one", () => {
+  const list = (app) => appsService.list.read({ apps: [{ ...APP, ...app }], sources: [] }).apps[0];
+  for (const disk of [1.5, -1, 2 ** 53, null]) assert.throws(() => list({ disk }), `${disk}`);
+  assert.throws(() => list({ name_missing: "not-given" }), "a value and a reason for none");
+  assert.deepEqual(list({ name: undefined }).name, { kind: "missing", reason: "not-known" });
+  const { read } = appsService.refresh;
+  for (const percent of [undefined, -1, 1.5, 101]) assert.throws(() => read({ step: "fetching", percent }), `${percent}`);
+  for (const percent of [0, 100]) assert.deepEqual(read({ step: "fetching", percent }), { step: "fetching", percent });
+  assert.deepEqual(read({ step: "waiting", changed: true }), { step: "waiting" });
+  assert.throws(() => read({ step: "done" }));
+});
+
 test("Look: the page's example, and a reason to refuse that is not known here", () => {
   const { read } = appsService.look;
   const answer = {

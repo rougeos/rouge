@@ -143,9 +143,10 @@ function textOf(v: unknown): string {
   return v;
 }
 
-function numberOf(v: unknown): number {
-  if (typeof v !== "number" || v < 0) throw new Error("not a size or a time");
-  return v;
+/** A whole number, 0 or more: a size, a time, a percentage. */
+function countOf(v: unknown): number {
+  if (!Number.isSafeInteger(v) || (v as number) < 0) throw new Error("not a whole number");
+  return v as number;
 }
 
 function truthOf(v: unknown): boolean {
@@ -158,7 +159,10 @@ function oneOf<T extends string>(v: unknown, known: readonly T[]): T | "not-know
   return known.find((k) => k === v) ?? "not-known";
 }
 
+/** The field or its reason. Both at once is no answer. Neither is `not-known`: a service older than
+ *  this file has no word for a field it never heard of. */
 function given<T, Reason extends string>(o: Fields, name: string, read: (v: unknown) => T, reasons: readonly Reason[]): Given<T, Reason> {
+  if (o[name] !== undefined && o[`${name}_missing`] !== undefined) throw new Error("a value, and a reason for none");
   return o[name] === undefined
     ? { kind: "missing", reason: oneOf(o[`${name}_missing`], reasons) }
     : { kind: "value", value: read(o[name]) };
@@ -168,7 +172,7 @@ function readInstalled(answer: unknown): InstalledApps {
   const o = fieldsOf(answer);
   return {
     apps: listOf(o.apps, readApp),
-    sharedDisk: given(o, "shared_disk", numberOf, ["not-measured"]),
+    sharedDisk: given(o, "shared_disk", countOf, ["not-measured"]),
     sources: listOf(o.sources, readSource),
   };
 }
@@ -183,7 +187,7 @@ function readApp(item: unknown): InstalledApp {
     version: given(o, "version", textOf, ["not-given"]),
     source: textOf(o.source),
     commit: textOf(o.commit),
-    disk: numberOf(o.disk),
+    disk: countOf(o.disk),
     place,
     isInImage: truthOf(o.in_image),
     isRunning: truthOf(o.running),
@@ -200,7 +204,7 @@ function readSource(item: unknown): AppSource {
     isOn: o.state === "on",
     catalogue: given(o, "catalogue", (v) => {
       const c = fieldsOf(v);
-      return { path: textOf(c.path), askedAt: numberOf(c.asked) };
+      return { path: textOf(c.path), askedAt: countOf(c.asked) };
     }, ["never-fetched"]),
   };
 }
@@ -213,8 +217,8 @@ function readOffered(answer: unknown): OfferedApp {
     name: given(o, "name", textOf, ["no-catalogue", "not-listed"]),
     developer: given(o, "developer", textOf, ["no-catalogue", "not-listed"]),
     commit: textOf(o.commit),
-    download: numberOf(o.download),
-    disk: numberOf(o.disk),
+    download: countOf(o.download),
+    disk: countOf(o.disk),
     brings: listOf(o.brings, readExtra),
     can: oneOf(o.can, ["yes", "AlreadyInstalled", "OtherSource", "Reserved", "NoRuntime"]),
   };
@@ -225,8 +229,8 @@ function readExtra(item: unknown): AppExtra {
   return {
     id: textOf(o.id),
     branch: textOf(o.branch),
-    download: numberOf(o.download),
-    disk: numberOf(o.disk),
+    download: countOf(o.download),
+    disk: countOf(o.disk),
     isPartial: o.partial === true,
   };
 }
@@ -235,7 +239,11 @@ function readRefresh(answer: unknown): CatalogueRefresh {
   const o = fieldsOf(answer);
   const step = oneOf(o.step, ["waiting", "asking", "fetching", "done"]);
   switch (step) {
-    case "fetching": return { step, percent: numberOf(o.percent) };
+    case "fetching": {
+      const percent = countOf(o.percent);
+      if (percent > 100) throw new Error("not a percentage");
+      return { step, percent };
+    }
     case "done": return { step, hasChanged: truthOf(o.changed) };
     default: return { step };
   }
