@@ -3475,7 +3475,7 @@ def t_play():
              "com.rougeos.Files is listed, its unit active and a new main process owning the name, the only one running "
              "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
              "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
-             "did not come), and the same two of five starts more with their median, beside five of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py). Recorded: the unit's journal, the installed files, the data folder")
+             "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -4930,25 +4930,30 @@ def t_play():
             if any(t.get("what") == "first-frame" for t in trace_c) or time.time() >= end:
                 break
             time.sleep(2)
-        # Then five starts, with their median, beside five of the Files main
-        # last published, on this machine (T704): one figure of a VM says
-        # little, and one machine's figures say nothing of another's.
+        # Then as many starts as fit in two minutes, beside as many of the
+        # Files main last published, on this machine (T704): one figure of a
+        # VM says little, and one machine's figures say nothing of another's.
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "first-frame-guest.py"), "/run/g7/first-frame-guest.py")
         disk_c = "/dev/disk/by-id/virtio-mainfiles" if main_disk else ""
-        _, o = v.run(f"python3 -I /run/g7/first-frame-guest.py {u} 5 {disk_c} 2>&1 | tail -1", timeout=400)
+        _, o = v.run(f"python3 -I /run/g7/first-frame-guest.py {u} 120 {disk_c} 2>&1 | tail -1", timeout=600)
         try:
             five = json.loads(o.strip().splitlines()[-1])
         except (ValueError, IndexError):
             five = {"failed": o[-1500:]}
-        five_c = [f"--- Files' first frame, five starts, ms from the launcher's start (recorded, not judged); main's: {main_was}"]
+        five_c = [f"--- Files' first frame, starts taking turns, ms from the launcher's start (recorded, not judged); main's: {main_was}"]
         for side in ("image", "main"):
             r = five.get(side)
             if r:
-                five_c.append(f"{side} ({r['commit']}): median {r.get('median')}, frames {r['first-frame']}, "
-                              f"first commits {r['first-commit']}, drawn on {sorted(set(r['on']))}, one start before them {r['uncounted']}"
-                              + (f", {r['made again']} made again (its figure not readable)" if r.get("made again") else ""))
+                five_c.append(f"{side} ({r['commit']}): {len(r['frames'])} starts, median {r.get('median')}, worst {r.get('worst')}, "
+                              f"drawn on {sorted(r['on'])}, one start before them {r['uncounted']}"
+                              + (f", {r['made again']} made again (its figure not readable)" if r.get("made again") else "")
+                              + f"\n  frames: {r['frames']}\n  medians of the traced steps, and of the processor time: {r['steps']}")
         if all((five.get(x) or {}).get("median") for x in ("image", "main")):
-            five_c.append(f"the image's median is {five['image']['median'] / five['main']['median']:.2f} times main's")
+            times_main = five["image"]["median"] / five["main"]["median"]
+            five_c.append(f"the image's median is {times_main:.2f} times main's"
+                          + (": FINDING, over the limit of 1.10" if times_main > 1.10 else ", within the limit of 1.10"))
+        else:
+            five_c.append("FINDING: no comparison with main's was made")
         five_c += [f"{k}: {five[k]}" for k in ("failed", "not put back", "seconds") if k in five]
         print("\n".join(five_c), flush=True)
         rc_cu, _ = rcrun(f"{mgr} systemctl --user unset-environment KIT_TRACE_LAUNCH", timeout=60, lines=3)

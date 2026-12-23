@@ -5,18 +5,22 @@ Files, the image's own beside the one main last published, on one machine.
 Runs as root inside the image, with a user's graphical session running and
 KIT_TRACE_LAUNCH=1 in the user's manager:
 
-    first-frame-guest.py USER N [MAIN.tar]      prints one line of JSON
+    first-frame-guest.py USER SECONDS [MAIN.tar]      prints one line of JSON
 
 MAIN.tar is a file or a disk (os/tests/published_desktop.py makes it). The two
 are started from the same kind of place, so that only what they hold differs:
 each side's files are in memory (a tmpfs) and mounted over the image's own for
 its starts, and each has a data folder of its own. Each side first starts once
 uncounted, which makes that folder and reads its files; then the sides take
-turns, so that a machine that slows down slows both. Whatever happens, the
+turns, so that a machine that slows down slows both: as many turns as start
+within SECONDS, five at least and forty at most. Whatever happens, the
 image's own files and the user's data folder are back at the end.
 
 The figures are the framework's own (launches.rs): milliseconds from the
-launcher's start to the first content applied and to the first frame shown.
+launcher's start to the first content applied and to the first frame shown,
+and the steps it traces between. With them, the processor time the unit had
+used half a second after that frame: a start that waits longer and one that
+works more are told apart by it.
 """
 import json
 import os
@@ -42,13 +46,13 @@ def sh(*cmd, check=True, timeout=60):
 
 
 # Two writers of the unit's stderr can cut into each other's lines, as each is
-# written in pieces: only a whole line of the two wanted is read, wherever it
-# stands, and a cut one is passed over (both are printed more than once).
-LINE = re.compile(r'\{"event":"trace-launch","what":"(first-commit|first-frame)","ms":([0-9.]+)[^{}]*\}')
+# written in pieces: only a whole line is read, wherever it stands, and a cut
+# one is passed over (the two that matter are printed more than once).
+LINE = re.compile(r'\{"event":"trace-launch","what":"([a-z-]+)","ms":([0-9.]+)[^{}]*\}')
 
 
 def times(log):
-    """The first figure of each of the two moments, from the unit's journal."""
+    """The first figure of each traced step, from the unit's journal."""
     got = {}
     for m in LINE.finditer(log):
         got.setdefault(m.group(1), float(m.group(2)))
@@ -108,10 +112,13 @@ class Files:
         on = re.findall(r"the window is drawn on: (\S+)", log)
         # The rest of its start is not left to the next one.
         time.sleep(0.5)
-        return got.get("first-commit"), got.get("first-frame"), on[-1] if on else "cpu, or not said"
+        used = self.ctl("show", "-p", "CPUUsageNSec", "--value", UNIT, check=False).strip()
+        if used.isdigit():
+            got["processor"] = round(int(used) / 1e6, 1)
+        return got, on[-1] if on else "cpu, or not said"
 
 
-def main(user, n, tar=None):
+def main(user, seconds, tar=None):
     t0 = time.time()
     f, res = Files(user), {}
     os.makedirs(WORK)
@@ -126,20 +133,27 @@ def main(user, n, tar=None):
             sh("tar", "-xf", tar, "-C", f"{WORK}/main")
         for s in sides:
             res[s] = {"commit": open(f"{WORK}/{s}/usr/lib/rouge/kit/source-commit").read().strip()[:12],
-                      "uncounted": f.start(s), "first-commit": [], "first-frame": [], "on": []}
-        for i in range(n):
+                      "uncounted": f.start(s)[0].get("first-frame"), "frames": [], "steps": {}, "on": []}
+        began, turn = time.time(), 0
+        while turn < 5 or (turn < 40 and time.time() - began < seconds):
             # Each side goes first every other turn.
-            for s in sides if i % 2 == 0 else sides[::-1]:
+            for s in sides if turn % 2 == 0 else sides[::-1]:
                 # A start whose figure could not be read is made again, once.
-                r = f.start(s)
-                if r[1] is None:
+                got, on = f.start(s)
+                if "first-frame" not in got:
                     res[s]["made again"] = res[s].get("made again", 0) + 1
-                    r = f.start(s)
-                for k, v in zip(("first-commit", "first-frame", "on"), r):
-                    res[s][k].append(v)
+                    got, on = f.start(s)
+                res[s]["frames"].append(got.get("first-frame"))
+                for step, ms in got.items():
+                    res[s]["steps"].setdefault(step, []).append(ms)
+                if on not in res[s]["on"]:
+                    res[s]["on"].append(on)
+            turn += 1
         for s in sides:
-            ms = [v for v in res[s]["first-frame"] if v is not None]
-            res[s]["median"] = statistics.median(ms) if len(ms) == n else None
+            r = res[s]
+            r["steps"] = {step: round(statistics.median(ms), 1) for step, ms in r["steps"].items()}
+            if None not in r["frames"]:
+                r["median"], r["worst"] = round(statistics.median(r["frames"]), 1), max(r["frames"])
     except Exception as e:  # noqa: BLE001
         res["failed"] = f"{type(e).__name__}: {e}"
     finally:
@@ -155,4 +169,4 @@ def main(user, n, tar=None):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]), *sys.argv[3:4])
+    main(sys.argv[1], float(sys.argv[2]), *sys.argv[3:4])

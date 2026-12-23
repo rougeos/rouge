@@ -102,12 +102,14 @@ class FirstFrameLines(unittest.TestCase):
         self.times = load("first_frame_guest", "first-frame-guest.py").times
 
     def test_the_first_of_each(self):
-        self.assertEqual(self.times(self.WHOLE), {"first-commit": 390.1, "first-frame": 495.5})
+        log = '{"event":"trace-launch","what":"claimed","ms":2.436}\n' + self.WHOLE
+        self.assertEqual(self.times(log), {"claimed": 2.436, "first-commit": 390.1, "first-frame": 495.5})
 
     def test_a_line_cut_by_another(self):
         cut = '{"event":"trace-launch","what":"{"event":"trace-launch","what":"claimed","ms":10.6}first-commit","ms":389.9,"hold":"held"}\n'
-        self.assertEqual(self.times(cut + self.WHOLE), {"first-commit": 390.1, "first-frame": 495.5})
-        self.assertEqual(self.times(cut), {})
+        # The line that cut in is whole; the one it cut is not.
+        self.assertEqual(self.times(cut + self.WHOLE), {"claimed": 10.6, "first-commit": 390.1, "first-frame": 495.5})
+        self.assertEqual(self.times(cut), {"claimed": 10.6})
 
 
 class MacVmSlots(unittest.TestCase):
