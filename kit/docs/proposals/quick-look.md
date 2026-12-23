@@ -14,14 +14,16 @@ removing it dismisses it. There is no `show()` to call in the wrong order.
 
 ```tsx
 export interface QuickLookItem {
-  /** Names this content. The same id is never read again; another id is another item. */
+  /** Names this content, not the file's name: a file replaced under the same name gets another
+   *  id. While the id stays the same, a render reads nothing again. */
   readonly id: string;
   readonly name: string;
   /** Its MIME type as the caller knows it: a hint. The decoder trusts only the bytes. */
   readonly kind: string;
   /** A small picture the caller already holds, shown until the file's own is ready. */
   readonly thumbnail: DecodedImage | undefined;
-  /** Opens the file, read only. Called at most once for an item; the framework closes the file. */
+  /** Opens the file, read only. Called at most once each time the item is shown; the framework
+   *  closes the file, also when it comes after the item or the panel has gone. */
   readonly open: () => Promise<FileHandle>;
 }
 
@@ -83,8 +85,9 @@ The interface holds for all three because the props are data and three handlers.
 
 | Rule | How |
 | --- | --- |
-| A late picture never replaces a newer item | The picture's state belongs to a part keyed by `item.id`. Another id removes that part, so a late result has nowhere to go. Across processes each message carries the item's number, and one for another item is dropped. |
+| A late picture never replaces a newer item | The picture's state belongs to a part keyed by `item.id`. Another id removes that part, so a late result has nowhere to go. From A to B and back to A, the second A is a new part with a request of its own, and the first A's result is dropped. Across processes each message carries the number of that showing, not the id. |
 | A late picture never reopens a dismissed panel | Only the caller's render shows the panel. A result can change a mounted panel and cannot mount one. After `onClose` it draws nothing until removed and rendered again, as `Window` does (`window.tsx:18-21`). |
+| A late open leaves no file open | The framework closes a file that arrives after its item or the panel has gone. |
 | A late press never acts on another item | An `onOpen` or `onStep` asked for an item that is no longer shown is dropped. |
 | The caller closes or crashes | In its own process, the panel is part of its window. Elsewhere, the panel lives as long as the connection, which the kernel closes when the caller ends, however it ends. |
 | Two callers at once | Each mounted `<QuickLook>` is its own showing and can name no other. A window has one; a second is not drawn, and a line says so. If the design allows one panel on the screen, the older caller gets `onClose`. |
