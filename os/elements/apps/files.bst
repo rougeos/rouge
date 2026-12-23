@@ -5,7 +5,8 @@
 # as the framework it runs on: os/files/product-absent names this element.
 # How an app of ours gets into the image, for the next one: os/docs/apps.md.
 #
-#   /usr/lib/rouge/apps/files/             package.json (its declaration) and dist/app.mjs
+#   /usr/lib/rouge/apps/files/             package.json (its declaration), dist/app.mjs and app-id,
+#                                          by which the launcher gives it its own folders (T756)
 #   /usr/share/applications/com.rougeos.Files.desktop
 #                                          its desktop entry, DBusActivatable=true, MimeType=inode/directory;
 #   /usr/share/dbus-1/services/com.rougeos.Files.service
@@ -89,6 +90,7 @@ config:
       const d = JSON.parse(require("fs").readFileSync("apps/files/package.json", "utf8")).kit || {};
       if (d.id !== "%{appid}" || d.hasWindow !== true || d.runsWithoutWindow !== true) {
         console.error("apps/files declares", d); process.exit(1); }
+      require("fs").writeFileSync("app-id", d.id + "\n");
       console.log("apps/files declares", JSON.stringify(d));'
   # The build, as the README says it.
   - |
@@ -179,6 +181,7 @@ config:
   install-commands:
   - install -Dm644 apps/files/package.json "%{install-root}%{appsdir}/files/package.json"
   - install -Dm644 apps/files/dist/app.mjs "%{install-root}%{appsdir}/files/dist/app.mjs"
+  - install -Dm644 app-id "%{install-root}%{appsdir}/files/app-id"
   # Root's and 0644, unchanged from what the command wrote.
   - install -Dm644 session-files/applications/%{appid}.desktop "%{install-root}%{datadir}/applications/%{appid}.desktop"
   - install -Dm644 session-files/dbus-1/services/%{appid}.service "%{install-root}%{datadir}/dbus-1/services/%{appid}.service"
