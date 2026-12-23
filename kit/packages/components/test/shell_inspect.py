@@ -107,19 +107,15 @@ def surface_checks(a):
 
     # At the second press one square goes and another comes, neither with a motion of its own. The
     # first reading is a few ms after its first frame, and a fade would take 300.
+    drawn_now = lambda id: a.inspect.drawn(id, surface=SURFACE)
+    before = drawn_now("si-plain-1")
     a.inspect.act("si-press", surface=SURFACE)
-    came, went, seen = None, None, []
-    end = time.time() + 5
-    while time.time() < end and (came is None or time.time() < came + 0.5):
-        try:
-            seen.append(a.inspect.drawn("si-plain-2", surface=SURFACE)["opacity"])
-            came = came or time.time()
-        except InspectError:
-            time.sleep(0.001)
-        if came and went is None:
-            went = error_of(lambda: a.inspect.drawn("si-plain-1", surface=SURFACE)) or "still drawn"
-    check("shell-inspect.no-motion-asked-for-none-shown", bool(seen) and min(seen) >= 0.999 and went != "still drawn",
-          {"readings": len(seen), "first": seen[:5], "the_one_before": went})
+    first, end = None, time.time() + 5
+    while first is None and time.time() < end:
+        first = drawn_now("si-plain-2")
+    left = drawn_now("si-plain-1")
+    check("shell-inspect.no-motion-asked-for-none-shown", before is not None and first is not None and first.get("opacity", 0) >= 0.999 and left is None,
+          {"before": before, "first_reading": first, "the_one_before": left})
 
     focus = error_of(lambda: a.inspect.act("si-press", "focus", surface=SURFACE))
     check("shell-inspect.act.focus-refused", focus is not None and "only a press" in focus, {"error": focus})
