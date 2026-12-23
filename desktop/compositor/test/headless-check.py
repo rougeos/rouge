@@ -15702,6 +15702,71 @@ def dialogs(renderer, target, work):
         expect(was == "on" and s == (None, None), f"one that a third program put over the dialog between, which is hidden, gets no window that gave it no handle: {was}, {s}")
         k.gone(g)
 
+    # -- An app brings a window of its own forward, with no press of the person's (T820).
+    with Desk("own") as k:
+        a, ia = k.app()
+        b, ib = k.app("120 90", "55aa33")
+        k.drag(k.mid(ib), (90, 540))
+        no_press = lambda p: p("token none").split()[-1]
+        now = lambda *whose: (k.keyboard(), k.order(), *(k.win(w)["attention"] for w in whose))
+        k.click(k.corner(ia))
+        a("d open second 200 120 66aa22")
+        s = [now()]
+        a(f"activate {no_press(a)}")
+        s.append(now(ia))
+        a(f"d activate second {no_press(a)}")
+        s.append(now("second"))
+        expect(s == [("second", [ib, ia, "second"]), (ia, [ib, "second", ia], False), ("second", [ib, ia, "second"], False)],
+               f"an app that has the keyboard brings one of its two windows forward, and the other: {s} (T820)")
+
+        k.key(RETURN)
+        press = a("token last").split()[-1]
+        a(f"activate {no_press(a)}")
+        s = now(ia)
+        b(f"activate {press}")
+        t = now(ib)
+        expect(s[0] == ia and t == (ib, ["second", ia, ib], False), f"and uses no press for it: the last one still brings another app's window forward: {s}, {t} (T820)")
+
+        a(f"d activate second {no_press(a)}")
+        s = now("second")
+        expect(s == (ib, ["second", ia, ib], True), f"with the keyboard in another app it brings none, and the window asks for attention: {s} (T820)")
+
+        k.click(k.corner(ia))
+        a("serial")
+        menu = a("popup 60 40 22aa22 grab last")
+        a(f"d activate second {no_press(a)}")
+        s = now("second")
+        a("popup-destroy")
+        time.sleep(0.1)
+        t = now("second")
+        expect(menu == "ok done 0" and s == t == (ia, ["second", ib, ia], True), f"nor while a menu of its own is open, and not as it closes either: {menu}, {s}, {t} (T820)")
+        k.button(k.corner(ia), "press")
+        a(f"d activate second {no_press(a)}")
+        s = now("second")
+        k.button(k.corner(ia), "release")
+        time.sleep(0.1)
+        t = now("second")
+        expect(s == t == (ia, ["second", ib, ia], True), f"nor while a button is held, or as it is let go: {s}, {t} (T820)")
+
+        # Another app's dialog holds the one, and the other has the keyboard.
+        f = k.files()
+        f(f"d import i {export(a)}")
+        k.click(k.mid("second"))
+        f("d open ask 200 120 aa5533 modal via=i")
+        s = now("ask"), k.held_by(ia)
+        a(f"activate {no_press(a)}")
+        t = now("ask"), a("kfocus")
+        expect(s == (("second", [ib, ia, "ask", "second"], True), "ask") and t == (("ask", [ib, "second", ia, "ask"], False), "kfocus none"),
+               f"one that another app's dialog holds comes forward with that dialog, which has the keyboard: {s}, {t} (T820)")
+        # That dialog's own app has another window, with the keyboard.
+        f("d open files 100 80 cccc33 later")
+        f(f"d activate files {ask(k.ctl, {'cmd': 'test_token'})['token']}")
+        f("d show files")
+        s = k.keyboard()
+        f(f"d activate ask {no_press(f)}")
+        t = now("ask")
+        expect(s == t[0] == "files" and t[2], f"a dialog of another app's window is not brought forward by its own app, which has the keyboard: {s}, {t} (T820)")
+
     # -- 9. A hold that begins with the dialog on the screen.
     with Desk("late") as k:
         a, ia = k.app()
@@ -17325,6 +17390,22 @@ def opening(renderer, target, work):
         goes_back("and no window comes", ib, LIFE + 0.5)
         d.close()
         probes.remove(d)
+        # Nor does the app that had the keyboard bring another of its windows forward (T820).
+        b("asked off")
+        b("d open more 120 80 aa22aa")
+        b("asked on")
+        more = next(w["id"] for w in windows() if w["title"] == "more")
+        click(on_b)
+        click(on_bar)
+        token(desk)
+        b(f"d activate more {b('token none').split()[-1]}")
+        marked = next(w["attention"] for w in windows() if w["id"] == more)
+        check(state() == ([], []) and marked, f"{renderer}: an app brings none of its own forward while another opens: {state()}, marked: {marked} (T820)")
+        goes_back("and no window comes after that", ib, LIFE + 0.5)
+        b(f"d activate more {b('token none').split()[-1]}")
+        check(state() == ([more], [more]), f"{renderer}: once it has the keyboard again it does: {state()} (T820)")
+        b("d close more")
+        click(on_b)
         # So does a second one of the app that had the keyboard.
         click(on_bar)
         token(desk)
