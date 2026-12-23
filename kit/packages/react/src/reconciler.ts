@@ -727,6 +727,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.reveal === "hover" || p.reveal === "rest") w.reveal = p.reveal;
   if (p["aria-haspopup"]) w.popup = p["aria-haspopup"] === true ? "menu" : String(p["aria-haspopup"]);
   if (p["aria-activedescendant"]) w.active_descendant = String(p["aria-activedescendant"]);
+  if (p.readerFocus) w.reader_focus = true;
   if (p.focusGroup) w.focus_group = true;
   if (p.focusFollows) w.focus_follows = true;
   if (p.defaultAction) w.default_action = true;

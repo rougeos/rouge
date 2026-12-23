@@ -54,10 +54,9 @@ Each entry says what changed, and one of:
     is asked for once more, at the right one.
 - **New. A screen reader follows the arrows in a menu** (T535). A `Menu`, a `MenuBar`, a `ContextMenu`
   and a `Select` tell it which row is highlighted, in every window. Nothing to change in an app.
-  - It follows the first menu only. In a submenu it goes on hearing the row the submenu opened from,
-    though it can find the submenu's rows and press them.
   - A list of your own whose rows take no focus does the same with `aria-activedescendant`, on the
     element that has the focus: the `testID` of the active row.
+  - A list that has no focus of its own, as a submenu has none, gives its active row `readerFocus`.
 
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own

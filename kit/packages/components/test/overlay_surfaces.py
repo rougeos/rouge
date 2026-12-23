@@ -45,8 +45,9 @@ What it reports, for each path:
 - `os.<path>.reader`: the menu as an assistive client has it over the accessibility bus, in a session
   of its own with the client there first: `items`, its rows in their order; `focus`, on the row Down
   moves to; `press`, a row pressed from the bus is picked; `gone`, the closed menu's rows answer
-  nothing; `submenu`, the rows of a submenu opened with the keys, one of them pressed from the bus;
-  `submenu-focus`, on the submenu's row and not on the first menu's (KNOWN).
+  nothing; `submenu-focus`, on a submenu's row as Right opens it and Down moves in it, and on the
+  first menu's row again once Left has closed it; `submenu`, the submenu's rows, one of them pressed
+  from the bus.
 
 Whether a popup's menu is open is read from the backend's trace (KIT_OVERLAY_TRACE: opened, then
 not closed or dismissed since), never from the inspect tree: read from the tree while a popup's items
@@ -69,7 +70,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # The verdicts' lines, from a module that needs no pictures: the macOS check imports this file,
 # and the macOS runner's python has no PIL (behaviour.py's pictures need it).
-from verdicts import check, failures, known_or_check  # noqa: E402
+from verdicts import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
 if sys.platform != "darwin":
     # Our compositor's helpers, which need pictures; the macOS check takes only the shared names.
@@ -85,7 +86,7 @@ WINDOW = "360x240"
 PART = os.environ.get("OS_PART") == "1"
 TRIES = int(os.environ.get("OS_TRIES", "5" if PART else "20"))
 PAINTER = os.environ.get("OS_PAINTER", "cpu" if PART else "gpu")
-ESC, ENTER, RIGHT, DOWN, KEY_C = 1, 28, 106, 108, 46
+ESC, ENTER, LEFT, RIGHT, DOWN, KEY_C = 1, 28, 105, 106, 108, 46
 MENU = "edge-menu"
 CONTEXT = "edge-context-menu"
 FOCUSED = 12  # AT-SPI's state of that name
@@ -832,11 +833,15 @@ def read(work, surfaces):
         context_open(a, ctl, w, surfaces, {}, (w["x"] + w["width"] - 30, w["y"] + w["height"] - 60))
         key(ctl, DOWN)
         settle(a)
-        key(ctl, RIGHT)
-        rows = rows_read(client, names)
-        at = {"submenu": rows_focused(client, rows), "first menu": rows_focused(client, rows_read(client, ["Transformations"]))}
-        known_or_check(f"os.{path}.reader.submenu-focus", at == {"submenu": names[:1], "first menu": []}, at,
-                       "T535: a submenu gets its keys through the first menu, whose row keeps the focus")
+        first = rows_read(client, ["Transformations"])
+        moves = []
+        for code, name in ((RIGHT, names[0]), (DOWN, names[1]), (LEFT, "Transformations"), (RIGHT, names[0])):
+            key(ctl, code)
+            if code == RIGHT:
+                rows = rows_read(client, names)
+            now = lambda: rows_focused(client, first + rows)
+            moves.append((name, bool(wait_for(lambda: now() == [name], 3)), now()))
+        check(f"os.{path}.reader.submenu-focus", bool(first) and all(ok for _, ok, _ in moves), {"moves": moves})
         lower = next((n for n in rows if n["name"] == "Make Lower Case"), None)
         answer = press_row(client, lower) if lower else None
         shut = bool(wait_for(lambda: not is_open(a, CONTEXT), 3))

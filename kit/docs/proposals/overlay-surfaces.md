@@ -449,13 +449,14 @@ this work a menu told no reader which row was highlighted, in an ordinary window
 now names that row as its active one (`aria-activedescendant`), and the reader is told that it has the
 focus.
 
-**A submenu's highlighted row is not told yet.** Its keys come through the first menu, whose list keeps
-the focus, however the submenu was opened. So with the arrows in a submenu, a reader goes on hearing
-the first menu's row. The submenu's rows can be found and pressed.
+**A submenu's highlighted row.** Its keys come through the first menu, whose list keeps the focus,
+however the submenu was opened. So while the keys act on the submenu, its row says itself that it has
+the reader's focus (`readerFocus`).
 
-- In a window it is one tree: the first list can name the submenu's row.
-- In a popup the submenu is a tree of its own on the bus. The renderer has to be told which popup's
-  focus the reader hears.
+- In a window that is all: one tree has one such element.
+- In a popup the submenu is a tree of its own on the bus, and its surface never has the keyboard. The
+  renderer tells the reader that the focus is in the popup with that row, not in the one whose surface
+  gets the keys.
 
 **macOS.** The adapter there is made from a window of the windowing library, and a popup's panel is
 the renderer's own, with a view of its own. So the adapter needs a second way to be made, from a

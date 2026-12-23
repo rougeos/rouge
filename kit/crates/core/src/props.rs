@@ -479,6 +479,9 @@ pub struct Props {
     /// The key of the element inside that is the active one while this one has the focus (a menu's
     /// highlighted row), for assistive technology: ARIA's `activedescendant`.
     pub active_descendant: Option<String>,
+    /// Assistive technology is told that this element has the focus, wherever the keyboard's is: a
+    /// submenu's highlighted row, whose keys come through the menu it opened from.
+    pub reader_focus: bool,
     /// Interaction states painted regardless of input (`press`, `focus`), for previews.
     pub force: Option<Vec<String>>,
     /// Drawn in the window's overlay layer, placed against an anchor (`crate::overlay`).
