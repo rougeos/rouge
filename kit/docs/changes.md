@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. The compositor draws the wallpaper itself, a gradient** (T810;
+  [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
+  and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
+  `kit/` that does so has it. Behind see-through material the gradient shows, as on the desktop.
+
 - **New. Pictures and PDF pages an app did not make: `readPicture` in `@rouge-kit/pictures`** (T681;
   [packages/pictures/README.md](../packages/pictures/README.md)). For Files' thumbnails, Quick Look and
   Preview.

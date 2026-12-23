@@ -96,8 +96,8 @@ pub fn gradient(w: usize, h: usize) -> Vec<u8> {
     let mut px = vec![0u8; w * h * 4];
     for (y, row) in px.chunks_exact_mut((w * 4).max(1)).enumerate() {
         let down = share(y, h);
-        for (p, a) in row.chunks_exact_mut(4).zip(&across) {
-            p.copy_from_slice(&ramp[a + down]);
+        for (p, a) in row.as_chunks_mut::<4>().0.iter_mut().zip(&across) {
+            *p = ramp[a + down];
         }
     }
     px
@@ -107,7 +107,7 @@ pub fn gradient(w: usize, h: usize) -> Vec<u8> {
 /// see it from far.
 pub fn mean(px: &[u8]) -> [u8; 3] {
     let mut seen = [[0u64; 256]; 3];
-    for p in px.chunks_exact(4) {
+    for p in px.as_chunks::<4>().0 {
         for (c, levels) in seen.iter_mut().enumerate() {
             levels[p[c] as usize] += 1;
         }
@@ -223,11 +223,10 @@ mod tests {
             for x in 0..w {
                 let t = (x as f64 + 0.5) / w as f64 + (y as f64 + 0.5) / h as f64;
                 let i = if t < 1.0 { 0 } else { 1 };
-                for c in 0..3 {
-                    let (a, b) = (GRADIENT[i][c] as f64, GRADIENT[i + 1][c] as f64);
+                for ((a, b), got) in GRADIENT[i].iter().zip(GRADIENT[i + 1]).zip(at(&px, w, x, y)) {
+                    let (a, b, got) = (*a as f64, b as f64, got as f64);
                     let want = a + (b - a) * (t - i as f64);
-                    let got = at(&px, w, x, y)[c] as f64;
-                    assert!((got - want).abs() < 0.53, "{x}, {y}, {c}: {got} for {want}");
+                    assert!((got - want).abs() < 0.53, "{x}, {y}: {got} for {want}");
                 }
             }
         }

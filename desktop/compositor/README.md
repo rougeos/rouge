@@ -374,8 +374,8 @@ shares no build with the renderer.
     Unicode space). Three keys:
 
     ```
-    # /usr/share/rouge/shell.d/background.shell
-    command = /usr/lib/rouge/apps/background/bin/background --shell
+    # /usr/share/rouge/shell.d/panel.shell
+    command = /usr/lib/rouge/apps/panel/bin/panel --shell
     order = 10
     ```
 
