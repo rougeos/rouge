@@ -1,6 +1,6 @@
 // Quick Look over a list that lies under it, on real files (test/quick_look.py, T102): twenty
-// pictures written to QL_DIR at the start, each opened after its own delay: the first after 1.5 s,
-// the others after 0.1 s. The readouts: the row selected, what the panel asked for, how many
+// pictures written to QL_DIR at the start, each opened after its own delay: the first and the last two
+// after QL_LATE ms (1.5 s), the others after 0.1 s. The readouts: the row selected, what the panel asked for, how many
 // files are open, how often Space ran the command, and how often a held Space came again. The keys
 // arrive as an app's do: Space at the list's scope, Escape at the panel. QL_FROM=table shows the
 // files in a table, QL_START names the row selected at the start.
@@ -20,6 +20,7 @@ import { List, QuickLook, Table, type QuickLookItem, type TableColumn } from "..
 const DIR = process.env.QL_DIR ?? "";
 const IS_TABLE = process.env.QL_FROM === "table";
 const START = process.env.QL_START ?? "f0";
+const LATE_MS = Number(process.env.QL_LATE ?? 1500);
 const COLORS = ["#c03030", "#3050c0"];
 const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
   "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
@@ -38,7 +39,7 @@ const ITEMS: readonly QuickLookItem[] = Array.from({ length: 20 }, (_, i) => {
     kind: "image/svg+xml",
     thumbnail: { bytes: square("#30a040") },
     open: async () => {
-      await new Promise(done => setTimeout(done, i === 0 ? 1500 : 100));
+      await new Promise(done => setTimeout(done, i === 0 || i >= 18 ? LATE_MS : 100));
       const file = await open(path, "r");
       const close = file.close.bind(file);
       const count = (by: number) => {

@@ -14,7 +14,10 @@ quickLook.test.mjs; here is what only a window shows:
   - from a list and from a table, on a row the app selected and on one pressed: Up and Down move the
     selection a row at a time with the panel open, and after it is dismissed; the picture drawn is
     each row's own;
-  - the picture drawn is the file's (its color, from the window's pixels).
+  - the picture drawn is the file's (its color, from the window's pixels);
+  - dismissed and shown again at once, on the same item, the thumbnail is drawn again, whether its
+    picture was still loading or on screen; stepping between two items with the same thumbnail
+    draws it for the second as well.
 
 Linux, in the headless session (tests/lib/session.sh).
   python3 quick_look.py"""
@@ -169,6 +172,41 @@ def arrows(a, work, what):
     steps("row-pressed", int(out(a, "selected")[1:]))
 
 
+def reopened(a, work):
+    """The thumbnail of an item shown again just after the panel that drew it has left. The files of
+    the first and the last two rows open late, so that what is drawn before is the thumbnail."""
+    shown = lambda id="ql": find(a.tree(), id) is not None
+
+    def thumbnail(name):
+        # Drawn before the file's own picture is there, not after it.
+        drawn = wait_for(lambda: near(picture_color(a, work), GREEN), 6)
+        check(f"quick-look.thumbnail-{name}", drawn and not shown("ql-size"), {"color": picture_color(a, work), "picture shown": shown("ql-size")})
+
+    def again():
+        runs = int(out(a, "runs"))
+        key("space")
+        key("space")
+        wait_for(lambda: int(out(a, "runs")) == runs + 2 and shown())
+
+    key("space")
+    wait_for(shown)
+    thumbnail("first-time")
+    again()
+    thumbnail("again-while-loading")
+    drawn = wait_for(lambda: shown("ql-size") and near(picture_color(a, work), RED), 30)
+    check("quick-look.picture-after-again", drawn, picture_color(a, work))
+    again()
+    thumbnail("again-after-the-picture")
+    drawn = wait_for(lambda: shown("ql-size") and near(picture_color(a, work), RED), 30)
+    check("quick-look.picture-after-again-twice", drawn, picture_color(a, work))
+    key("End")
+    wait_for(lambda: out(a, "selected") == "f19")
+    thumbnail("stepped-to")
+    key("Up")
+    wait_for(lambda: out(a, "selected") == "f18")
+    thumbnail("stepped-to-the-same")
+
+
 def launched(check_app, env):
     work = tempfile.mkdtemp(prefix="kit-quick-look-")
     a = App(bundle=os.path.join(HERE, "app", "dist", "quick_look.mjs"), size="760x560", env={"QL_DIR": work, **env})
@@ -187,6 +225,7 @@ def main():
     for what in ("table", "list"):
         launched(lambda a, work, what=what: arrows(a, work, what), {"QL_FROM": what, "QL_START": "f3"})
     launched(run, {})
+    launched(reopened, {"QL_LATE": "3000"})
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     sys.exit(len(failures))
 
