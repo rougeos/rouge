@@ -1,11 +1,11 @@
 ---
 id: T477
 title: Pre-consumer hardening follow-ups for rouge-apple-biometrics (N1, N8, N10, N12, A1/2/6/7/8/9/10/12, shutdown wake-up)
-status: queued
+status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-22T15:45Z
+updated: 2026-12-23T06:40Z
 ---
 
 ## Goal
@@ -32,3 +32,4 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
   - R-c: bound fixed-size scalar array heap amplification (compact storage or shared per-message element/byte budget for nested numeric arrays)
   - R-d: document Linux-only n6_a3 tests in README or make them portable to macOS
 - 2026-12-22T15:45Z Added D227 / T528 namespace rename from os-coordinator (#2268): rename io.rouge.Biometrics to com.rougeos.Biometrics (bus name, D-Bus interface, object path if applicable, D-Bus policy file, D-Bus activation file, systemd unit BusName, allowed-paths, README, and tests) as part of T477 before opening the service to any consumer. Service user names (rouge-apple-*) stay unchanged.
+- 2026-12-23T06:40Z started

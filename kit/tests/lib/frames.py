@@ -30,7 +30,7 @@ Used by tests/conformance/first_frame.py (every canvas entry) and the prototypes
 Linux, in the headless session (tests/lib/session.sh)."""
 import json, os, subprocess, threading, time
 
-from kitapp import SESSION, centre, find, line_call, pointer
+from kitapp import centre, find, line_call, pointer, send_input
 
 INPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "input.sh")
 
@@ -60,8 +60,7 @@ _pressing = []
 
 
 def _vinput(cmd):
-    with open(os.path.join(SESSION, "vinput"), "w") as f:
-        f.write(cmd + "\n")
+    send_input(cmd + "\n")
 
 
 def click(a, id=None, count=1):

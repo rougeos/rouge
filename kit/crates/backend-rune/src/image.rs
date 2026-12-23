@@ -172,8 +172,12 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
         });
         entry.listens = listens;
         entry.key = key.to_string();
-        if entry.spec.source != spec.source || entry.spec.fit != spec.fit {
-            // Another picture, or decoded otherwise: asked for again at the next layout.
+        let is_other = entry.spec.source != spec.source || entry.spec.fit != spec.fit;
+        // Before the request below, which reads it: a box that keeps its size is not laid out
+        // again, so nothing would ask for the new picture later.
+        entry.spec = spec.clone();
+        if is_other {
+            // Another picture, or decoded otherwise.
             entry.held = None;
             entry.picture = None;
             entry.state = State::Loading;
@@ -182,7 +186,6 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
                 request(entry);
             }
         }
-        entry.spec = spec.clone();
         publish(entry);
         let pic = entry.picture.as_ref().filter(|p| p.is_ready() && p.error().is_none());
         pic.map(|p| (p.pixels().clone(), p.intrinsic_size(), entry.laid))

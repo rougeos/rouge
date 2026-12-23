@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:31Z
+updated: 2026-12-23T06:38Z
 ---
 
 ## Goal
@@ -41,3 +41,6 @@ This task finds that out and says what the base offers the framework for decodin
   - Read in the source meanwhile: one loader process serves every picture of its kinds that a program opens, and stays 30 s after the last one. The library has no time limit on a decode.
   - Waiting on the image's download.
 - 2026-12-23T06:31Z The image's download stalled at 1.4 GB (its connection open, no data for two minutes); stopped and started again. The x86_64 binary for the coordinator's check is built.
+- 2026-12-23T06:33Z Coordinator: the apps coordinator relays (2026-12-23) that the owner put Quick Look before Preview. For this task: the answer serves Quick Look first, so it also gives the time from asking to pixels for one large picture and one PDF page, not only for many small thumbnails
+- 2026-12-23T06:33Z Taken from the coordinator: Quick Look is the first user of the answer. Added: the time from the request to pixels for one 24-megapixel JPEG, one HEIC and one PDF page, first and later calls apart, with the share that is starting the confined process; and a line on whether one interface serves one large picture and many thumbnails.
+- 2026-12-23T06:38Z The image is downloaded and is being installed. Read in the junction meanwhile: libheif is built without the HEVC decoder (libde265 off), so of the HEIF family only AVIF should decode; to be confirmed on the image.

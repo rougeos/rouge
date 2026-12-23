@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T05:53Z
+updated: 2026-12-23T06:44Z
 ---
 
 ## Goal
@@ -112,3 +112,10 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - A removal works only from /etc/xdg and only by naming the app, so it is no general answer.
   - Open: a kind the list does not name can still be taken; the hole app stays among GIO's registered apps.
   - My reading: the image ships a system mimeapps.list naming one entry of ours ('this cannot be opened') for every kind that must not open by a click, and the lint checks the list covers them. Waiting for the desktop coordinator's entry and list of kinds
+- 2026-12-23T06:34Z Coordinator: from the apps coordinator (its #3789, 2026-12-23): Settings will offer the common choices and a searchable list of default apps, Files can change a default too, and an app can open Settings at that page to invite the person to change one (T644, T645, kit T646).
+  - For the base nothing changes: a choice made in either place is the person's own saved choice, which wins over the image's list, as measured. The image's list still waits for the desktop's design commit with the 'cannot be opened' entry and its kinds
+- 2026-12-23T06:44Z started
+- 2026-12-23T06:44Z Coordinator: the desktop's design for the refused kinds is on main; the base's part started with an agent (branch base/refused-kinds): the refusing entry, the list derived from the image's own database, the lint that derives it again, and the four readings on the image.
+  - No filter of Flatpak packages at install for now: it would be another patch of ours to carry. What stays open without it is written in the design
+- 2026-12-23T06:44Z Delegated agent (branch base/refused-kinds, from base/desktop-pin3): started on the refusing entry, its program, the derived list of defaults and their lint.
+  - Asking the apps coordinator whether the list also names Files for folders.

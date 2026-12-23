@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T06:31Z
+updated: 2026-12-23T06:43Z
 ---
 
 ## Goal
@@ -127,3 +127,24 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
   - Stage 2, next: the elements that build the framework's extension and a first app into a repository, the source added to each account with checking on and no key, and an image test that installs, updates and refuses with TEST keys.
   - Not settled and asked only when a real publication is near: where the second private key lives, who makes the keys and the storage
 - 2026-12-23T06:31Z checked: Where it is served from (an OCI remote on our registry or an ostree repository), how it is signed and with which key, and how an installed machine trusts it: proposed to the owner, with the name
+- 2026-12-23T06:34Z started
+- 2026-12-23T06:34Z Coordinator: stage 2 started with an agent: the framework's extension and a test app built into a local repository, the source added to an account with checking on and no key of its own, the image's test with throwaway keys, and the publishing steps written and tried against a local folder only. No real key, no address, no publishing workflow
+- 2026-12-23T06:34Z Stage 2 agent: started, on the work branch base/app-delivery from main (897fa028c). The test app is the sample that kit's T244 template command makes, as the coordinator asks.
+- 2026-12-23T06:38Z Stage 2 agent: the design, before building it.
+  - Names. The extension: com.rougeos.Platform.Kit (proposed). As org.freedesktop.Platform.GL is a piece of that platform, this is a piece of ours, and com.rougeos.<Name> stays for apps, so no app can ever be called what the framework is called.
+  - Its branch is the commit the framework was built from, then the platform's: <12 hex>-26.08. That is the rule the desktop's coordinator gave (each framework release its own branch until an interface number exists), and the elements read it from the module's own source-commit, so moving the pin needs nothing by hand.
+  - Elements, in os/elements/delivery/, plain manual elements with no new plugin (the community repository plugin is LGPL and not needed):
+  - framework.bst: Node, libcares, the native module, its fonts and word lists, the bundled launcher, their licences, copied from the image's own artifacts and compared byte for byte; plus one small start script.
+  - test-app.bst: the app that kit's create command makes from the template, as com.rougeos.test.Sample, built from its declaration.
+  - repo.bst: both exported into one repository with the image's own Flatpak, not signed, fixed timestamps.
+  - What builds when. No image depends on them. They are one more target of the image job's build command and are kept in our elements' cache entry, so they are built again only when the framework's pin or their own files change. The cost in a run that changes neither is to be measured.
+  - The source in an account. The image will describe it in /usr/share/rouge/flatpak/sources/<name>.source (address and title, no key; the folder is empty for now). It is added by ostree's own command in one write, with both checks on.
+  - Not by flatpak remote-add: read in its source, it writes the address first and the checks second, and a crash between the two leaves the summary's check off.
+  - At every sign-in the script reads our source back and puts right: a check that is off, another address, a key file of the account's own. If it still cannot be read as checked, the source is removed.
+  - The test. New tests DL1 to DL3 in the integrity group memory, the shortest (10.8 min in run 51251845661), in one start of the TEST image, with the repository on a read-only disk and TEST keys made in the machine. The platform is a stand-in made from the machine's own libraries, under the stock platform's name; the real one is tried once by hand.
+  - Publishing. A script that signs a built repository into a folder; the test in the machine uses it, so it is run on every test. No workflow.
+  - No choice of the owner's is in this but the extension's name, which is easy to change until something is published.
+- 2026-12-23T06:43Z Stage 2 agent: the coordinator's three points taken in.
+  - The framework's element also writes framework.json (extension, branch, platform, directory, libraries, start, app_branch), so its names are written once and the packaging command reads them. My own writer of an app's files is a stand-in until that command exists.
+  - os/docs/app-delivery.md will say that branches named by commit are only good until T427 gives the framework an interface number, and that this comes before the first real publication.
+  - To be run in my VM and told to the packaging agent: a second start of the sandboxed app while its window is open, and an app whose only icon is an SVG.
