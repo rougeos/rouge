@@ -42,6 +42,18 @@ Each entry says what changed, and one of:
   - To use it: add `"@rouge-kit/apps": "*"` to the app's dependencies, run `npm install` at the
     root, and build the native module again.
 
+- **New. A table tells its app which rows are in view: `Table`'s `onRowsInView`** (T642;
+  `table.tsx`). For work an app does only for the rows a person sees, such as a file's thumbnail.
+  - `onRowsInView={(keys) => …}` gives the rows' keys in the order shown: every row at least
+    partly in view, and at most two more just outside it. `[]` when the table has no rows.
+  - It is called when those keys change: the table opens, scrolls, changes height, is sorted, is
+    given other rows or another folder's. Never twice in a row with the same keys, and not at all
+    while nothing changes.
+  - During a fast scroll it is called as often as every frame. Bound the work in the app: keep only
+    the last call's keys waiting, run a few at a time, and drop what left the view.
+  - `TemplateList` has `onVisibleRange={(first, last) => …}`, the indexes alone, for a list of an
+    app's own.
+
 - **Note. An open on a slow disk no longer holds the app's other launches** (T584, step 3;
   [proposals/opens.md](proposals/opens.md), "A running app"). An open whose paths are not read
   within 20 ms is answered later, when they are (within 10 s as before), and the app takes other

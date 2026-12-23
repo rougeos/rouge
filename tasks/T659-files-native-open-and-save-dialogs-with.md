@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:07Z
+updated: 2026-12-23T07:17Z
+blocked: Waiting for the matching native canvas module in the shared build queue. Both samples are prepared. Registration follows their own worktree’s draw.
 parent: T651
 ---
 
@@ -49,3 +50,14 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T07:06Z OS confirmed in message 4010 that the existing Files unit can start on demand. Ask for a dialog while the test process is suspended and measure the caller response. After a crash a new request must start Files without a browser window. Kit and OS still need to agree on routing under T340 and T341.
 - 2026-12-23T07:07Z The Mail return view now uses the same 44-point toolbar as the chooser. The editable sample draft and last confirmed attachment stay with the caller across another request or cancellation.
   - Brought in the same Kit Space and cursor changes as T650 and the centered Quick Look panel. The T666 answer places dialogs in the Files browser process. This sample makes no process calls.
+- 2026-12-23T07:08Z Kit reports that the portal in the image can wait indefinitely on a nonresponsive backend. Kit will compare handling a hang in an existing desktop service with a small separate forwarder. The owner will review the choice before implementation.
+  - The dialog itself stays in the Files process under D509. A responsive window stays open as long as the person needs it.
+- 2026-12-23T07:09Z Prepared the Save sample with a name field, full folder collision lookup and explicit destructive confirmation, defaulting to Cancel. The original draft and destination stay with the caller on cancellation.
+  - The new worktree remains queued for its first native module. No second build was started.
+- 2026-12-23T07:10Z The attachment chooser followed four timed selection changes in one offscreen session. Noon, dusk, dawn and noon all matched the title and selected filename. These preliminary draws used the T650 module. Save and the Replace File confirmation also drew in both themes.
+- 2026-12-23T07:11Z Reviewed the chooser and its return to the sample draft, then Save and Replace File in the preliminary draws. The draft is now fully visible. The confirmation names the file and default action is Cancel. These are samples. The review still needs the matching build and the owner’s design round.
+- 2026-12-23T07:12Z T658 and T659 share the same native inputs. T659 keeps its existing place in the queue and should reuse the T658 build. Applied the preview launcher changes from d3866e918 locally to avoid future waits for current modules.
+- 2026-12-23T07:13Z The Kit Quick Look check exposed clicks reaching underlying rows and loss of arrow navigation after a control press. Exercise both in the dialog, including clicks over an unselected file and confirming only the intended item. T102 is rerunning the proposed fix.
+- 2026-12-23T07:17Z In Save a Picture, opening an existing image copies its name into Save As. It still requires Save and an explicit Replace. Arrow navigation alone leaves the name untouched.
+  - The sample typecheck passed in the temporary copy. The first T659 draw has waited 21 minutes in the shared queue, currently behind T642 and T658.
+- 2026-12-23T07:17Z blocked: Waiting for the matching native canvas module in the shared build queue. Both samples are prepared. Registration follows their own worktree’s draw.
