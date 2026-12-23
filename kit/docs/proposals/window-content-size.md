@@ -118,7 +118,9 @@ Take a screen with 1440 × 820 points of room, and Preview's surroundings of 16 
 - Without the field, the cut stays right for a text document: a page 800 wide and 20,000 long
   should open 800 wide.
 
-Inside the window the app still fits its picture (`<Image fit="contain">`), in both cases.
+Inside the window the app still fits its picture, in both cases: `<Image fit="contain">` in a box
+no larger than the picture's own size in points. The box matters. `contain` alone enlarges a small
+picture to fill the window, and the space around it would be gone.
 
 ### The edge of the room
 
@@ -240,7 +242,7 @@ another size. All fail on main, where the prop does not exist.
 | Check | Judged |
 | --- | --- |
 | normal, 864 × 540 | the content is exactly that; the window is that and its surroundings |
-| very small, 320 × 200, minimum 500 × 320 | the window is the minimum; the picture is in the middle |
+| very small, 320 × 200, minimum 500 × 320 | the window is the minimum; the picture is in the middle at its own size, not enlarged |
 | too big, 6000 × 4000, 6000 × 500, 1200 × 8000 | the window is inside the room; with `isProportional` the content keeps the picture's shape down to the minimum |
 | with a sidebar; with no `WindowContent` | the content is what was asked |
 | in screen pixels, at scale 2 and 1.25 | the window's buffer holds the picture pixel for pixel |
