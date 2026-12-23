@@ -132,7 +132,7 @@ try {
 | --- | --- |
 | `opened` | `file` is open for reading, at its start. `facts` are its `dev`, `ino`, `size`, `mtimeNs` and `ctimeNs` as it was opened, each a `bigint`. |
 | `notRegular` | The entry is a link (even to a file), a folder, a pipe, a socket or a device. |
-| `missing` | No entry has the name. |
+| `missing` | No entry has the name, or the file was withdrawn before it was open, as a document shared through a portal can be. |
 | `invalidName` | As for the rename. |
 | `failed` | Any other reason, as the system's `code`: `EACCES` and so on. |
 

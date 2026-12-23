@@ -151,6 +151,8 @@ Each entry says what changed, and one of:
   - It gives no access: the app needs its own to both folders.
   - The native module must be built again.
   - A Rust app has the same operation as `kit_core::fs::move_without_replacing`.
+  - Also: `openRegularFile` answers `missing` for a document that is withdrawn while it is being
+    opened. It said `failed` with `ENOSYS`, which means that `/proc` is not there.
 
 - **New. Opening an item only if it is a regular file: `openRegularFile` in `@rouge-kit/fs`** (T690;
   [packages/fs/README.md](../packages/fs/README.md)). For an app that opens what a folder lists, to
