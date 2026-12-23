@@ -370,9 +370,16 @@ frames in it (pixman, 800 by 600, a build machine).
 
 ## 10. Open
 
-Both are the owner's, and go with the dialogs' design round (T659), when there is a real one to look at.
+These two are the owner's, and go with the dialogs' design round (T659), when there is a real one to look at.
 
 | | Lean |
 | --- | --- |
 | Whether a held window is dimmed. Apple's guidelines dim it **(R)** | not in the first version |
 | What the menu bar shows while a file dialog has the keyboard. As built it goes by the keyboard, so it names Files and not the app that asked | the app that asked |
+
+**A limit on the dialogs over one window** is left out for now (the kit coordinator, 2026-12-23). The three requests that
+section 9 shows above 1 ms need hundreds of dialogs over one window.
+
+- Another program's: only one outside a sandbox can put them there. If the importer is ever offered to apps in a sandbox,
+  a limit of 64 of them over one window comes with it.
+- The app's own, also of an app in a sandbox: they are not counted and not refused. This is the case that was measured.
