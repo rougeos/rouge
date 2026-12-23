@@ -257,9 +257,18 @@ export function openThumbnails() {
 - **A folder counts only by its place:** named `data` or `cache`, in a folder named by the app's id, there,
   no link, the person's own. The person's shared folders, another app's, and the cache that a sandboxed
   app has inside its data today are all `undefined`.
-- **In development both are `undefined`,** and on a Mac: `kit-react dev` runs under another id. A check
-  that wants them makes `<somewhere>/<id>/data` and `<somewhere>/<id>/cache` and names them in
-  `XDG_DATA_HOME` and `XDG_CACHE_HOME`, with the app's id in `KIT_APP_ID` when no launcher sets it.
+- **In development** the folders depend on how the app is started:
+
+  | Start | Its id | Its folders |
+  | --- | --- | --- |
+  | `kit-react dev`, on Linux | `<id>.Devel` | `~/.local/share/<id>.Devel/data` and `~/.cache/<id>.Devel/cache`, made by the launcher (T894); inside `XDG_DATA_HOME` and `XDG_CACHE_HOME` where these name the shared folders |
+  | `kit-react dev`, on a Mac | `<id>.Devel` | the same, but only inside a folder those two variables name: nothing goes in the home folder unasked, so without them both are `undefined` |
+  | `kit-react start` in a checkout | the installed app's | none, unless the environment gives them: it must not write in the installed app's |
+  | the canvas | no app's | none |
+
+- **A check that wants its own** makes `<somewhere>/<id>/data` and `<somewhere>/<id>/cache` and names them in
+  `XDG_DATA_HOME` and `XDG_CACHE_HOME`, with the app's id in `KIT_APP_ID` when no launcher sets it. With
+  `kit-react dev`, a new `HOME` is enough: the folders are made in it, and the installed app's are not touched.
 - **A helper of the app's** inherits what this reads: one in JavaScript calls it too. One in another
   language is given the folder as an argument, so that this stays the one reader of the rule.
 - **A finished file is written beside its destination** under another name and renamed there. A rename
