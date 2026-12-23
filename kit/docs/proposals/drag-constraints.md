@@ -1,7 +1,30 @@
 # How an app states where a dragged element may go: declared constraints
 
-A proposal for the owner (T135). Nothing in it is built. It decides nothing until the owner has
-chosen among the options at the end.
+A proposal for the owner (T135), kept as the record of the choice. The owner chose on 2026-12-23
+(D233), and the first constraints are built: **[drags.md](../drags.md) says what exists.** Below, the
+declaration is still written as the prop `follow`; what was built is a base element, `Draggable`, with
+`place`, `handle`, `grab`, `constraints`, `drives` and `onDrag`.
+
+**What building it corrected** (T135). Where the text below says otherwise, this holds:
+
+- **Percentages.** A slider's `step` and `stops` cannot be written in points, since the app does not
+  know the control's width before the first drag. A size or a place may be a share of the room, the
+  parent's size less the element's.
+- **`step`'s start.** "The area's start" is not known to a `step` written before `within`. It counts
+  from the parent's start edge and top, or from `from`.
+- **The window (case 1).** `minVisible: 40` alone lets the title bar go above the menu bar. It takes
+  two `within`, the menu bar's last.
+- **The column (case 4).** A separator inside the header cell it resizes is moved twice, by the drag
+  and by the cell that grows. A dragged element is placed in a parent that its drag does not move.
+- **`drives`.** Publishing the drawn place is wrong in the frame that shows the app's answer. The app
+  gives the value at rest (`at`), and the interface thread adds the distance ahead.
+- **`e.constraints`.** Data kept by the constraint's name cannot hold two `within` in one list. Left
+  out until something needs it.
+- **`measure: "pointer"` (case 3).** The pointer counts as inside the parent, or the collapsed pane
+  opens again once the pointer is far enough past the edge.
+- **The order's warning in dev mode** is not built: case 3 puts a stop after a limit on purpose.
+- **"For at most one trip"** (section 4): with an app several trips behind, the difference shows until
+  it has answered the latest input.
 
 **The question.** A dragged element can follow the pointer on the interface thread, in the frame
 of each pointer input, before the app has answered (`follow`, [drags.md](../drags.md)). The

@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:49Z
+updated: 2026-12-23T11:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T524
@@ -126,3 +126,4 @@ Lean: 3
 - 2026-12-23T09:48Z preview: canvas kit/t642-table-pictures: Table: pictures in rows, their edge (compare)
 - 2026-12-23T09:49Z asked: Small pictures can now stand in the place of a file's icon in a table's rows (Files' thumbnails will use this). What should a picture's edge look like? Open Preview shows the three side by side, in light and in dark. (a) No edge: a white or black picture can melt into the row behind it. (b) Rounded corners, 3 points: softer, but the same melting. (c) Rounded corners and a thin line around: every picture stands out from its row. A picture with a transparent background gets a line around its whole box too. (1: No edge, as today; 2: Rounded corners; 3: Rounded corners and a thin line (my pick))
 - 2026-12-23T09:49Z On main as 4715f1182, from run 51291503298: table pictures 26 checks and decoded pixels 18 checks pass on both architectures. Apps told, with the revision, for T524.
+- 2026-12-23T11:31Z The preview's branch has the canvas's zoom fix from main (T674): a1d84c4f0, types clean. No preview window was open; the next opening has it.

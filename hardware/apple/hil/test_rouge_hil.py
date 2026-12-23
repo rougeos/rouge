@@ -701,9 +701,24 @@ class TestMatrixProbes(unittest.TestCase):
                 if cmd == ["systemctl", "is-active", "rouge-audio-dsp"]
                 else (127, "", ""),
             )
-            # Active safety-only clamp without Phase 2 tuning profile -> partial
+            # Stock PipeWire example filter-chain (e.g. demonic.conf) must NOT false-positive
+            _write_file(root, "/usr/share/pipewire/filter-chain/demonic.conf", "filter-chain biquad example\n")
+            res_stock = rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env)
+            self.assertEqual(res_stock.state, "partial")
+            self.assertNotIn("demonic.conf", res_stock.evidence)
+            # Active safety-only Stage 1 JSON profile (no acoustic EQ/FIR tuning) -> partial
+            _write_file(
+                root,
+                "/usr/share/rouge/variants/apple/audio-dsp/j313.json",
+                '{"kernel_guard":{"crossover_control":"Speaker Protection Crossover"}}\n',
+            )
             self.assertEqual(rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env).state, "partial")
-            _write_file(root, "/usr/share/rouge/audio-dsp/profiles/j313.toml", "[tuning]\nfilters = ['biquad']\n")
+            # Phase 2 acoustic JSON profile with biquad/FIR tuning -> pass
+            _write_file(
+                root,
+                "/usr/share/rouge/variants/apple/audio-dsp/j313.json",
+                '{"tuning":{"biquad":[{"f0":120}]}}\n',
+            )
             self.assertEqual(rouge_hil.MATRIX_PROBES["speaker_dsp_tuning"](active_env).state, "pass")
 
         # 6) webcam_pipeline

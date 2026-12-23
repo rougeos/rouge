@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:33Z
+updated: 2026-12-23T11:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -140,3 +140,23 @@ Lean: 1
   - The kit coordinator is asked to widen the owner's question to both before it is answered.
   - Written as a known limit in open-file.md; step 1 does not wait for it.
 - 2026-12-23T09:33Z reworded: When you give an app a file, may the app also save changes to that file? You give an app a file in two ways: you pick it in an Open dialog, or you open it from Files with a double click or Open With. This is about apps in a sandbox, which see none of your files until you do that. - If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it. - If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this. A file opened from Files can already be changed by the app today. The app format we use always gives both rights there, but we can give reading only. What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick. My pick is the first, for both ways. You chose that file for that app, and the file history we plan would let you go back. An app that only shows files, such as Preview, would say so itself and then get reading only. (1: Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick); 2: Yes, read and save, with a "read only" checkbox in the Open dialog, as the GTK one has; 3: No, reading only, both ways: the app has to ask again to save)
+- 2026-12-23T10:09Z The checks of the fix round, second look, and main merged (branch at 49c6d908e).
+  - The check for a process without its own input and output let its fix be taken out unseen: the native module took the two numbers first. It now loads the module before it closes them, and looks at where the program's output goes.
+  - Six other checks had failed with the fixes taken out only because a failed check left its app for the next ones. Each now clears its own.
+  - One limit found in the merge and written in open-file.md: a program that an app with a private /tmp starts would inherit that app's namespaces (T657). No app of the image has a private /tmp today.
+  - One remote job queued on the merged head: 20261223-100913-59b4, twelfth in the line.
+- 2026-12-23T10:46Z Remote job 20261223-100913-59b4 on the merged head read: 16 of 17 package tests pass, and each of the five fixes in the native module, taken out alone, is held by its check.
+  - One check fails, the one made stricter today. A program started from a process that closed its own input and output has a pipe as its output, where /dev/null was expected. What holds that number is not known yet: an experiment is queued (20261223-104528-537e). The head is not sent until it is.
+  - Two weaknesses of the tests were found and fixed (91332f66b): a failed one left its image entry for the next, and signals 32 and 33, the C library's own, are ignored in anything started by timeout.
+  - The type check complains on the build machine about main's DecodedImage, read there under two paths. On the Mac the same head has no type error.
+- 2026-12-23T11:15Z The pipe is found, and it was a real fault in the code, not in the check.
+  - The first of the two forks was the ordinary one, which runs the handlers of every library in the new process. Node's event loop has one that makes a pipe there, with the first numbers that are free.
+  - In a process that had closed its own output, the started program had that pipe as its output, read by nobody: it would have ended by a signal as it printed. An app that keeps its input and output open was never concerned.
+  - Both forks are now the one that runs no handler. The same check now also holds the second reader's finding on the second fork, which had none.
+- 2026-12-23T11:15Z The proof of the fix (8988c0ef7) waits: the build machine refuses new runs, 14 GB free where a run needs 15. It is asked again every 3 minutes for an hour at most; the coordinator is told.
+- 2026-12-23T11:23Z The owner's choice of folders of its own for each app (T682, T756, T757) touches the entry point: an app opened from Files would inherit Files' data and cache folders.
+  - Flatpak also works out some permissions from those variables: the opened app would get Files' private folder where the person's was meant. So the base sets them for Files only once this is handled here.
+  - Written, not committed and not run: an opened app gets the session's own values, which the base gives beside the app's (HOST_XDG_DATA_HOME and the others). The person's list of defaults and entries are read from the session's folders too. The coordinator is asked whether it goes into this round.
+  - The proof of 8988c0ef7 still waits for room on the build machine.
+- 2026-12-23T11:30Z The change for an app's own folders is in this round, on the coordinator's word (#5181): 47c5fcae3, with a unit test and an end-to-end one. One remote job runs on that head: 20261223-112452-cc88.
+  - The OS coordinator read on the image what a private /tmp does to a program started from Files: a sandboxed app starts with no permission at all. No app of the image gets a private /tmp until opened apps are started through the user manager, which open-file.md names as the next step.

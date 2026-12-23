@@ -29,10 +29,14 @@ export function byteLabel(bytes: Buffer): string {
   return text + bytes.toString("utf8", start);
 }
 
+export function nameKey(bytes: Buffer) {
+  return isUtf8(bytes) ? bytes.toString() : "\0" + bytes.toString("hex");
+}
+
 export function byteNames(items: readonly { name: Buffer }[]) {
   const counts = new Map<string, number>();
   const rows = items.map(({ name: bytes }) => {
-    const name = isUtf8(bytes) ? bytes.toString() : "\0" + bytes.toString("hex");
+    const name = nameKey(bytes);
     const label = name.startsWith("\0") ? byteLabel(bytes) : name;
     counts.set(label, (counts.get(label) ?? 0) + 1);
     return { name, label };

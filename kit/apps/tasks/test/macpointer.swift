@@ -22,8 +22,9 @@
 //                                   in front; prints whether the system took it
 //   macpointer key CODE             a key by its virtual key code (no modifiers: a modifier posted
 //                                   to the HID state can stay down for the whole session)
-//   macpointer cmdkey CODE          the key with Command held, as a flag of the key's own events
-//                                   only (no Command key posted), as for Command-W
+//   macpointer cmdkey CODE          the key with Command held, as a flag of the key's own events,
+//                                   as for Command-W, then Command let go. Prints the modifiers a
+//                                   press made then would carry, before and after that (hex)
 import AppKit
 
 let a = Array(CommandLine.arguments.dropFirst())
@@ -32,6 +33,8 @@ func post(_ e: CGEvent?) { e?.post(tap: .cghidEventTap) }
 func mouse(_ type: CGEventType, _ p: CGPoint, clicks: Int64 = 1, button: CGMouseButton = .left) {
     let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: button)
     e?.setIntegerValueField(.mouseEventClickState, value: clicks)
+    // Else it has the modifiers the system takes for held, a posted key's among them.
+    e?.flags = []
     post(e)
 }
 func num(_ i: Int) -> Double { Double(a[i])! }
@@ -171,6 +174,13 @@ case "cmdkey":
         post(e)
         usleep(30_000)
     }
+    let held = { String(CGEvent(mouseEventSource: src, mouseType: .leftMouseDown, mouseCursorPosition: .zero, mouseButton: .left)?.flags.rawValue ?? 0, radix: 16) }
+    let before = held()
+    let release = CGEvent(keyboardEventSource: src, virtualKey: 55, keyDown: false)  // Command
+    release?.flags = []
+    post(release)
+    usleep(30_000)
+    print(before, held())
 default:
     print("usage: macpointer win PID | watch PID MS | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | activate PID | key CODE | cmdkey CODE")
     exit(2)

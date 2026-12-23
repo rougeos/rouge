@@ -1,11 +1,11 @@
 ---
 id: T681
 title: Pictures: one call to the picture helper for every app
-status: queued
+status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:42Z
+updated: 2026-12-23T11:30Z
 ---
 
 ## Goal
@@ -67,3 +67,51 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
   - Asked: whether a file that changed during the second decode too shows its result, as ruled, or the icon, as the apps side and the author agreed since.
 - 2026-12-23T08:42Z Ruled: a file that changed during both decodes shows the icon and the ordinary line for a file that cannot be shown, until a new id.
   - Words of its own for it are for the design round. T681 gets a check that a second decode from the same open file works.
+- 2026-12-23T10:09Z The call's shape is agreed as a draft between the kit coordinator and the author, so that Preview can start (T710)
+  - readPicture(request) answers a picture with its original size, page, pages and format, or one word for why there is none.
+  - Changed from the first draft: the file is an OpenFile and not a number; formats is one word in the request and the answer; isBackground is required; no bound on calls at once inside.
+  - failed also covers a sandbox that could not be made and an answer that does not check out; the call logs which.
+  - Once the signal has fired the answer is canceled, after the helper has ended.
+  - Open: whether a question for the facts alone is wanted (left out for now), and the package it lives in.
+  - No code yet. The written interface comes after T102's full run.
+- 2026-12-23T10:09Z Correction to the entry before: the shape is the author's answer to the kit coordinator's draft. The coordinator has not ruled on the changes yet.
+  - The apps side uses it provisionally (T710).
+  - Calls at once stay each app's own count: two for Preview; for Files two thumbnails beside the picture looked at, fewer on a machine with 4 processors.
+- 2026-12-23T10:09Z Ruled by the kit coordinator: calls at once are a budget by purpose, for each process. The caller keeps to it; the call holds no queue and counts nothing.
+  - One for the picture being looked at, which never waits.
+  - One ahead of it, only when nobody waits for the first.
+  - Two in the background, for rows. Two is ours until a measurement asks for more.
+- 2026-12-23T10:10Z Ruled by the kit coordinator: the interface is settled as the author wrote it, and Preview may build on it (T710)
+  - A question for the facts alone comes later, and only if Preview measures that the facts with the first picture come too late.
+  - The package is still to be proposed with the written interface. The coordinator leans to a package of its own, beside @rouge-kit/fs.
+- 2026-12-23T10:44Z Ruled by the kit coordinator: one place in each process for the picture being looked at, over all Quick Look panels
+  - It is held in the library, not by a panel. The newest showing comes first.
+  - An item no longer shown is canceled at once, and its place is free only when its helper has ended. So a quick run of arrow keys decodes the item it stops on, and at most the one already running.
+  - Thumbnails keep their own two places in the background. No read-ahead for now.
+  - Its check: two panels, twenty quick changes, never two helpers for the panels, and the last item is shown.
+  - This replaces the author's proposal to let two panels decode at the same moment.
+- 2026-12-23T10:44Z Corrected by the kit coordinator: the rule in the entry before is taken back
+  - One picture being looked at means one for each panel shown. Panels do not know of each other, and the library keeps no shared place for them.
+  - A panel ends its earlier read when its item changes or it closes. Files does no canceling of its own for the panel; it says which item each view shows.
+  - The check is for one panel: twenty quick changes, never two helpers that both go on, and the last item is shown.
+- 2026-12-23T11:15Z Asked by the Preview side for a later thumbnail cache (T758): the checked pixels themselves, to save them
+  - Proposed: a second function, readPixels, with the same request and the same answers, giving width, height and rgba in place of a DecodedImage.
+  - readPicture stays as settled. Not needed now; the kit coordinator says whether and when.
+- 2026-12-23T11:16Z The written interface is with the kit coordinator to read; no code
+  - It has the settled call, how the helper is started and its answer checked, canceling, the panel's step, the Flatpak step, the checks and what is measured.
+  - Found: an app cannot read its window's scale, and the call asks for display pixels. Proposed that useDisplayScale (T668) is built whatever the answer on T685 is.
+  - Asked: the package's name, where the checks with the real helper run, whether the panel shows a PDF's first page.
+  - In a Flatpak the call is a step of its own; until then it answers unsupported there.
+- 2026-12-23T11:24Z started
+- 2026-12-23T11:24Z Step 1 is written: readPicture in a package of its own, @rouge-kit/pictures, on kit/t681-pictures at 35738c8dd
+  - 36 checks pass on macOS against a stand-in for the helper: each broken answer is refused for its own reason, and a canceled call answers only once the program has gone. The same checks are in line on Linux.
+  - Added to the interface: noRoom, for an app that already holds too many decoded pictures. It is no fault of the file.
+  - A failure is logged without the file's name or path.
+  - Not checked: the real helper. Nothing uses the call yet.
+  - Ruled: useDisplayScale is built whatever the answer on T685 is, as a task of its own; the checks with the real helper are a script run by the base's image tests.
+- 2026-12-23T11:27Z A script for the checks with the real helper is written, for the base's image tests: packages/pictures/test/realHelper.mjs, at 086279893
+  - It runs the code that apps run, with Node alone. It has not met the real helper, nor run on Linux yet.
+  - The build machine takes no new job for now (13 GB free, a run needs 15); told to the coordinator. The first Linux job of the 36 checks is still in line.
+- 2026-12-23T11:30Z The 36 checks of readPicture pass on Linux too, three times of three (job 20261223-112441-e91d at 35738c8dd)
+  - The same at the new head 086279893, and a trial of the real-helper script with a correct stand-in, are in job 20261223-113020-a3c0.
+  - The OS side runs the script against the real helper in its next set on the x86_64 test machine.
