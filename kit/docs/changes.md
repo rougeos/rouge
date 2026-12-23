@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A table that is rendered again with nothing changed prepares no row again** (T734). Every
+  render of a `Table` went over all its rows, three times as a folder of Files opened. It now does so
+  only when `rows`, `rowKey`, `columns` or `isDisabled` is another object, or the selection or a
+  picture differs.
+  - Keep `rowKey`, `columns` and `isDisabled` outside the component, or in `useCallback` and
+    `useMemo`: written in the JSX they are new at each render.
+  - `selected` may be a new array each time: the same keys are the same selection. `picture` is read
+    at each render as before, so a picture that arrives shows though `columns` is the same.
+
 - **New. The picture of the song playing: `player.artwork` in `@rouge-kit/system`** (T677). Read with
   `useSystemValue(player.artwork)`, beside `player.current`: 128 by 128 pixels as `decodedImage` takes
   them, or `undefined`.
