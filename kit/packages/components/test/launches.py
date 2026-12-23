@@ -80,8 +80,10 @@ process of the session may make them. Checked:
   program could not begin (`terminal-cannot-begin`), and
   does not take the end of a run before it for its own. One whose launch the app sent back, however
   long that took, sends it to the next (`terminal-sent-again`). One with no launch of its own is a
-  success only when the manager says that the app has started (`terminal-windowless`). The container runs no user manager: a
-  stand-in answers for it here, and that the manager runs the two in turn is the image's to show.
+  success only when the manager says that the app has started (`terminal-windowless`). A file opened
+  in it from another app is `startFailed`, at once (`opened-from-another`). The container runs no user
+  manager: a stand-in answers for it here, and that the manager runs the two in turn is the image's
+  to show.
   A start that finds the name still held for a process that has ended, reaped or not, as the unit's
   next may for what answered for the last, waits until the bus has dropped it and is the app
   (`name-of-an-ended-process`). The unit's own start fails when it cannot own its name, and a start
@@ -3264,6 +3266,39 @@ def not_started(work):
             found[label] = terminal("--windowless", kit=KEPT, extra=unchecked)
         check("launches.not-started.terminal-windowless", s.owns and s.calls == 0 and [f[0] for f in found.values()] == [1, 0, 1] and manager.starts == 1
               and "did not say whether" in found["not-known"][1] and f"{ID} did not start" in found["failed"][1], {**found, "unit_starts": manager.starts, "calls": s.calls})
+        s.w.close()
+        wait_for(lambda: owner_pid() is None, 10, 0.02)
+
+        # A file opened in it from another app (`@rouge-kit/apps`), whether its unit's start fails or
+        # it comes and says that its code did not load: a start that failed, told at once.
+        share, path = os.path.join(d, "share"), os.path.join(d, "a.kit")
+        for name, text in (("mime/globs2", "50:x-kit/test:*.kit\n"),
+                           (f"applications/{ID}.desktop", f"[Desktop Entry]\nType=Application\nName=App\nDBusActivatable=true\nMimeType=x-kit/test;\n")):
+            os.makedirs(os.path.dirname(os.path.join(share, name)), exist_ok=True)
+            with open(os.path.join(share, name), "w") as f:
+                f.write(text)
+        open(path, "w").close()
+        apps = "file://" + os.path.join(KIT, "packages", "apps", "src", "index.ts")
+        code = f"""import {{ openFile }} from {json.dumps(apps)};
+            const began = Date.now();
+            const {{ kind }} = await openFile({json.dumps(path)});
+            console.log(JSON.stringify([kind, Date.now() - began]));
+            process.exit(0);"""
+
+        def opened():
+            p = subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=60,
+                               env=env(KIT_TEST_IMAGE_UNITS=units, KIT_TEST_IMAGE_SHARE=share, KIT_TEST_MIME_DIR=os.path.join(share, "mime"),
+                                       KIT_TEST_OWN_FOLDER=os.path.join(d, "temporary"), **unchecked))
+            return json.loads(p.stdout) if p.stdout else [p.stderr[-400:], 0]
+
+        manager.run, manager.starts, manager.on_start = None, 0, runs
+        by_unit, unit_starts = opened(), manager.starts
+        s = StandIn("com.rougeos.Launch.DidNotStart")
+        manager.run, manager.starts = None, 0
+        by_app = opened()
+        check("launches.not-started.opened-from-another", by_unit[0] == by_app[0] == "startFailed" and max(by_unit[1], by_app[1]) < 5000
+              and unit_starts == 1 and manager.starts == 0 and s.owns and s.calls == 1,
+              {"by_unit": by_unit, "unit_starts": unit_starts, "by_app": by_app, "calls": s.calls})
         s.w.close()
         wait_for(lambda: owner_pid() is None, 10, 0.02)
 

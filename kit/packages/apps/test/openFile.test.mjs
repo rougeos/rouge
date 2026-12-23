@@ -1,0 +1,610 @@
+// Opening files in real processes: programs started by their entry's Exec line, and apps of ours on
+// a session bus of the test's own. Linux, with the native module built with the checks' hooks
+// (KIT_ADDON, or the workspace's build). Without one the checks are skipped with the reason; where
+// CI is set they fail instead, so that a green run there means they ran.
+//
+// The user manager is a stand-in (standIn.py), for no container has a real one: what is asked of it
+// is checked here, and what the real one makes of it on the image. Not reached here: a process in a
+// sandbox (crates/core/src/apps.rs has that answer).
+import { after, afterEach, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { loadHost } from "@rouge-kit/react/platform";
+import { appsForFile, openFile, openFileWith } from "../src/index.ts";
+
+const root = mkdtempSync(join(tmpdir(), "kit-apps-test-"));
+const at = (...parts) => join(root, ...parts);
+const put = (path, text, mode) => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, text);
+  if (mode) chmodSync(path, mode);
+  return path;
+};
+const KIND = "x-kit/test";
+const receiver = fileURLToPath(new URL("receiver.mjs", import.meta.url));
+const children = [];
+let bus;
+
+// The image's folder, the person's and the installed apps' are the test's own, and so is the bus.
+put(at("image/mime/globs2"), `50:${KIND}:*.kit\n50:x-kit/other:*.other\n`);
+put(at("image/applications/mimeapps.list"), "");
+Object.assign(process.env, {
+  HOME: at("home"),
+  XDG_DATA_HOME: at("data"),
+  XDG_CONFIG_HOME: at("config"),
+  XDG_DATA_DIRS: at("installed"),
+  KIT_TEST_IMAGE_SHARE: at("image"),
+  KIT_TEST_MIME_DIR: at("image/mime"),
+  // In place of /tmp, where all of this is; and no user manager, unless a test says there is one.
+  KIT_TEST_OWN_FOLDER: at("temporary"),
+  KIT_TEST_USER_MANAGER: "0",
+  KIT_PROBE: "ours",
+  SESSION_PROBE: "the session's",
+});
+mkdirSync(at("home"));
+
+async function missing() {
+  if (process.platform !== "linux") return "desktop entries are Linux's";
+  try {
+    if (!loadHost().openFile) return "the native module is older than the operation";
+  } catch (error) {
+    return `no native module: ${error.message}`;
+  }
+  const { fileKind } = await appsForFile(put(at("files/probe.kit"), ""));
+  return fileKind === KIND ? undefined : "the native module was built without the checks' hooks";
+}
+const reason = await missing();
+const skip = process.env.CI && process.platform === "linux" ? false : (reason ?? false);
+/** Of every test: the longest takes about 15 s, and one that waits for ever fails here. */
+const options = { skip, timeout: 60_000 };
+/** Runs Node with `code`, a module, in a process of its own that has to end by itself. */
+const inItsOwnProcess = (code, { before = [], output = "inherit" } = {}) => {
+  const [command, ...args] = [...before, process.execPath, "--input-type=module", "-e", code];
+  execFileSync(command, args, { stdio: ["ignore", output, "inherit"], timeout: 30_000, killSignal: "SIGKILL" });
+};
+/** The processes that write where this file does: Node's runner gives each file an output of its own,
+ *  and waits until nobody has it. None without the runner, where it can be a person's terminal. */
+const leftBehind = () => {
+  if (!process.env.NODE_TEST_CONTEXT) return [];
+  const output = (pid) => {
+    try {
+      return [1, 2].map((n) => readlinkSync(`/proc/${pid}/fd/${n}`)).filter((to) => /^(socket|pipe):/.test(to));
+    } catch {
+      return [];
+    }
+  };
+  const ours = output("self");
+  const others = readdirSync("/proc").filter((pid) => /^\d+$/.test(pid) && ![process.pid, process.ppid, bus, ...children].includes(Number(pid)));
+  return others.filter((pid) => output(pid).some((to) => ours.includes(to)));
+};
+
+before(() => {
+  if (skip) return;
+  const [address, pid] = execFileSync("dbus-daemon", ["--session", "--fork", "--print-address=1", "--print-pid=1", `--address=unix:path=${at("bus")}`], { encoding: "utf8" }).trim().split("\n");
+  process.env.DBUS_SESSION_BUS_ADDRESS = address;
+  bus = Number(pid);
+});
+after(async () => {
+  const end = (pid) => {
+    try {
+      if (pid) process.kill(pid, "SIGKILL");
+    } catch {}
+  };
+  [...children, bus].forEach(end);
+  if (skip) return rmSync(root, { recursive: true, force: true });
+  try {
+    await until(() => !leftBehind().length, "end of the programs");
+  } finally {
+    leftBehind().forEach((pid) => end(Number(pid)));
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// The apps of a test are its own, also when it fails.
+afterEach(() => {
+  rmSync(at("installed/applications"), { recursive: true, force: true });
+  rmSync(at("data/applications"), { recursive: true, force: true });
+  rmSync(at("image/applications", "org.example.Image.desktop"), { force: true });
+});
+
+const file = (name) => {
+  const path = Buffer.concat([Buffer.from(at("files") + "/"), Buffer.from(name)]);
+  writeFileSync(path, "");
+  return path;
+};
+const entry = (id, lines, kinds = KIND) => put(at("installed/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=${id}\nMimeType=${kinds};\n${lines}\n`);
+/** The bus's own file for `id`: how it starts the app. */
+const service = (id, command) => {
+  put(at("data/dbus-1/services", `${id}.service`), `[D-BUS Service]\nName=${id}\nExec=/bin/sh -c "${command}"\n`);
+  execFileSync("dbus-send", ["--session", "--print-reply", "--dest=org.freedesktop.DBus", "/", "org.freedesktop.DBus.ReloadConfig"]);
+};
+/** A stand-in on the bus (standIn.py). A program that the user manager's starts has its variables. */
+const standIn = async (...args) => {
+  const child = spawn("python3", [fileURLToPath(new URL("standIn.py", import.meta.url)), ...args], {
+    env: { ...process.env, KIT_PROBE: "the manager's", SESSION_PROBE: "the manager's" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  children.push(child.pid);
+  assert.equal(String((await once(child.stdout, "data"))[0]).trim(), "ready");
+  return child;
+};
+const forget = (...ids) => ids.forEach((id) => rmSync(at("installed/applications", `${id}.desktop`)));
+/** A program that writes its report beside itself, then `more`. */
+const program = (name, more = "") =>
+  put(
+    at("bin", name),
+    `#!/bin/sh
+output=$(readlink /proc/$$/fd/1)
+{ printf '%s\\n' "$@"; echo "kit=\${KIT_PROBE-none} session=\${SESSION_PROBE-none} in=$(pwd)"
+  grep SigIgn /proc/self/status; ls /proc/$$/fd | tr '\\n' ' '; readlink /proc/$$/fd/0; echo "output=$output"; } >"$0.part"
+mv "$0.part" "$0.report"
+${more}
+`,
+    0o755,
+  );
+const until = async (is, what, within = 10_000) => {
+  const end = Date.now() + within;
+  while (!is()) {
+    assert.ok(Date.now() < end, `no ${what} within ${within} ms`);
+    await sleep(20);
+  }
+};
+const report = async (name) => {
+  await until(() => existsSync(at("bin", `${name}.report`)), `report of ${name}`);
+  return readFileSync(at("bin", `${name}.report`), "latin1").split("\n");
+};
+/** An app of ours that runs, serving `id` for `kinds`. */
+const running = async (id, kinds = KIND) => {
+  const child = spawn(process.execPath, [receiver, id], { env: { ...process.env, KIT_OPENS: kinds }, stdio: ["ignore", "pipe", "inherit"] });
+  children.push(child.pid);
+  const said = await new Promise((resolve) => {
+    child.stdout.once("data", (line) => resolve(String(line).trim()));
+    child.once("exit", () => resolve("ended"));
+  });
+  assert.equal(said, "first", `${id} is on the bus`);
+  return child;
+};
+
+test("the native module has the operation, and its checks' hooks", options, () => assert.equal(reason, undefined));
+
+test("a program gets the file's exact name, the session's variables and nothing of ours", options, async () => {
+  entry("org.example.Exec", `Exec=${program("exec")} --one "two words" %f`);
+  const name = Buffer.concat([Buffer.from("a "), Buffer.from([0xff, 0xfe]), Buffer.from("$(x)'.kit")]);
+  assert.deepEqual(await openFile(file(name)), { kind: "delivered", app: { id: "org.example.Exec", name: "org.example.Exec" } });
+  const [one, two, path, surroundings, ignored, open] = await report("exec");
+  assert.deepEqual([one, two, path], ["--one", "two words", `${at("files")}/a \xff\xfe$(x)'.kit`]);
+  assert.equal(surroundings, `kit=none session=the session's in=${at("home")}`);
+  // No signal ignored: Node ignores SIGPIPE, which a program would inherit. Not counted: the two
+  // that are the C library's own (32 and 33), which a test run by `timeout` begins with ignored.
+  assert.equal(BigInt(`0x${ignored.replace(/SigIgn:\s*/, "")}`) & ~(3n << 31n), 0n, ignored);
+  // Its three standard ones (Node marks the last two as closed when a program begins), and the
+  // shell's own: its hold on its script (10 or 255, by the shell) and on the output it set aside.
+  assert.match(open, /^0 1 (10 )?2 (255 )?\/dev\/null$/);
+});
+
+test("a program gets the session's folders where this app has its own, and the person's apps and choices are found there", options, async () => {
+  const said = `echo "$XDG_DATA_HOME $XDG_CACHE_HOME $XDG_CONFIG_HOME \${HOST_XDG_DATA_HOME-none} \${HOST_XDG_CACHE_HOME-none}" >"$0.part"; mv "$0.part" "$0.folders"`;
+  const app = (id, name) => put(at("data/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=${id}\nExec=${program(name, said)} %f\nMimeType=${KIND};\n`);
+  app("org.example.Chosen", "chosen");
+  app("org.example.Other", "other");
+  put(at("config/mimeapps.list"), `[Default Applications]\n${KIND}=org.example.Chosen.desktop;\n`);
+  const own = {
+    XDG_DATA_HOME: at("own/data"),
+    XDG_CACHE_HOME: at("own/cache"),
+    XDG_CONFIG_HOME: at("own/config"),
+    HOST_XDG_DATA_HOME: at("data"),
+    HOST_XDG_CACHE_HOME: at("cache"),
+    HOST_XDG_CONFIG_HOME: at("config"),
+  };
+  const before = Object.fromEntries(Object.keys(own).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, own);
+  try {
+    assert.deepEqual(await openFile(file("folders.kit")), { kind: "delivered", app: { id: "org.example.Chosen", name: "org.example.Chosen" } });
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(at("config/mimeapps.list"));
+  }
+  await until(() => existsSync(at("bin/chosen.folders")), "report of its folders");
+  assert.equal(readFileSync(at("bin/chosen.folders"), "utf8"), `${at("data")} ${at("cache")} ${at("config")} none none\n`);
+});
+
+test("a started program goes on when the app that started it ends", options, async () => {
+  entry("org.example.Exec", `Exec=${program("outlives", 'sleep 1; echo >"$0.done"')} %f`);
+  const code = `import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    process.exit((await openFile(${JSON.stringify(file("b.kit").toString())})).kind === "delivered" ? 0 : 1);`;
+  inItsOwnProcess(code);
+  assert.ok(!existsSync(at("bin/outlives.done")));
+  await until(() => existsSync(at("bin/outlives.done")), "end of the program");
+});
+
+test("a program starts whole from a process that has closed its own input and output", options, async () => {
+  entry("org.example.Exec", `Exec=${program("closed")} %f`);
+  // The native module is loaded first: its own files would take the two numbers.
+  const code = `import { closeSync } from "node:fs";
+    import { appsForFile, openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    const path = ${JSON.stringify(file("closed.kit").toString())};
+    await appsForFile(path);
+    closeSync(0);
+    closeSync(1);
+    process.exit((await openFile(path)).kind === "delivered" ? 0 : 1);`;
+  inItsOwnProcess(code, { output: "ignore" });
+  // Its output is nobody's: not the link it was held by, nor the pipe that Node's event loop makes
+  // in a process that is forked with its handlers. Both would take the number of ours.
+  const [, , , open, output] = await report("closed");
+  assert.match(open, /^0 1 (10 )?2 (255 )?\/dev\/null$/);
+  assert.equal(output, "output=/dev/null");
+});
+
+test("a bus that does not answer keeps a program from starting, and no bus at all does not", options, async () => {
+  const id = "org.example.Exec";
+  entry(id, `Exec=${program("scoped")} %f`);
+  const path = file("scoped.kit");
+  const { DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR } = process.env;
+  const silent = createServer(() => {}).listen(at("silent"));
+  await once(silent, "listening");
+  try {
+    // Started by this process, it would end with it on the image.
+    for (const socket of ["nobody", "silent"]) {
+      process.env.DBUS_SESSION_BUS_ADDRESS = `unix:path=${at(socket)}`;
+      assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } }, socket);
+    }
+    assert.ok(!existsSync(at("bin/scoped.report")));
+    delete process.env.DBUS_SESSION_BUS_ADDRESS;
+    process.env.XDG_RUNTIME_DIR = at("home");
+    assert.equal((await openFile(path)).kind, "delivered");
+    await report("scoped");
+  } finally {
+    process.env.DBUS_SESSION_BUS_ADDRESS = DBUS_SESSION_BUS_ADDRESS;
+    delete process.env.XDG_RUNTIME_DIR;
+    if (XDG_RUNTIME_DIR !== undefined) process.env.XDG_RUNTIME_DIR = XDG_RUNTIME_DIR;
+    silent.close();
+  }
+});
+
+test("with a user manager, a program is a service of the manager's and has nothing of this app", options, async () => {
+  const id = "org.example.my-app";
+  entry(id, `Path=${at("bin")}\nExec=${program("service", 'echo $PPID >"$0.part"; mv "$0.part" "$0.parent"')} --one "two words" %f`);
+  const manager = await standIn("manager", at("asked.json"));
+  try {
+    const path = file("$HOME ${HOME} %h \\x20'.kit").toString();
+    assert.deepEqual(await openFile(path), { kind: "delivered", app: { id, name: id } });
+    const { unit, mode, properties } = JSON.parse(readFileSync(at("asked.json"), "utf8"));
+    assert.match(unit, /^app-org\.example\.my\\x2dapp@\d+\.service$/);
+    assert.equal(mode, "fail");
+    assert.deepEqual(properties, {
+      Type: "exec",
+      ExitType: "cgroup",
+      ExecStartEx: [[at("bin/service"), [at("bin/service"), "--one", "two words", path], ["no-env-expand"]]],
+      WorkingDirectory: at("bin"),
+      Slice: "app.slice",
+      Restart: "no",
+      CollectMode: "inactive-or-failed",
+    });
+    const [, , , surroundings] = await report("service");
+    assert.equal(surroundings, `kit=the manager's session=the manager's in=${at("bin")}`);
+    await until(() => existsSync(at("bin/service.parent")), "report of its parent");
+    assert.equal(Number(readFileSync(at("bin/service.parent"), "utf8")), manager.pid);
+    // The bus carries text alone: nothing is asked of the manager.
+    rmSync(at("asked.json"));
+    const notText = file(Buffer.from([0xff, ...Buffer.from(".kit")]));
+    assert.deepEqual(await openFile(notText), { kind: "nameNotCarried", app: { id, name: id } });
+    entry(id, `Exec=${at("bin/service")} %u`);
+    assert.deepEqual(await openFile(notText), { kind: "nameNotCarried", app: { id, name: id } }, "its address is text, it is not");
+    assert.ok(!existsSync(at("asked.json")));
+    entry(id, `Exec=${put(at("bin/bad"), "no program", 0o755)} %f`);
+    assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } });
+  } finally {
+    manager.kill("SIGKILL");
+  }
+});
+
+test("a program opened by an app with a private /tmp is in none of that app's namespaces", options, async (t) => {
+  const own = ["--user", "--map-current-user", "--mount"];
+  if (spawnSync("unshare", [...own, "true"]).status !== 0) return t.skip("this machine lets no process make a namespace");
+  const id = "org.example.Exec";
+  const spaces = `{ readlink /proc/self/ns/mnt /proc/self/ns/user; ls /tmp/the-callers || echo none; } >"$0.part" 2>/dev/null; mv "$0.part" "$0.spaces"`;
+  entry(id, `Exec=${program("apart", spaces)} %f`);
+  const code = `import { readlinkSync } from "node:fs";
+    import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    const { kind } = await openFile(${JSON.stringify(file("apart.kit").toString())});
+    console.log([kind, readlinkSync("/proc/self/ns/mnt"), readlinkSync("/proc/self/ns/user")].join());
+    process.exit(0);`;
+  // As the user manager makes one: a user namespace with this user alone, and an empty /tmp, here
+  // with the test's own folder put back in it.
+  const inside = `exec 3<"$1"; mount -t tmpfs none /tmp && mkdir -p "$1" && mount --bind /proc/self/fd/3 "$1" && touch /tmp/the-callers && shift && exec "$@"`;
+  const manager = await standIn("manager", at("asked.json"));
+  try {
+    const said = execFileSync("unshare", [...own, "sh", "-c", inside, "sh", root, process.execPath, "--input-type=module", "-e", code], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: 30_000, killSignal: "SIGKILL" });
+    const [kind, mnt, user] = said.trim().split(",");
+    assert.equal(kind, "delivered");
+    await until(() => existsSync(at("bin/apart.spaces")), "report of its namespaces");
+    const started = readFileSync(at("bin/apart.spaces"), "utf8").trim().split("\n");
+    const managers = ["mnt", "user"].map((name) => readlinkSync(`/proc/${manager.pid}/ns/${name}`));
+    assert.deepEqual(started, [...managers, "none"]);
+    assert.ok(mnt !== managers[0] && user !== managers[1], "the caller has its own");
+  } finally {
+    manager.kill("SIGKILL");
+  }
+});
+
+test("a user manager that does not answer may have started the program: it is not started again", options, async () => {
+  const id = "org.example.Exec";
+  entry(id, `Exec=${program("silent")} %f`);
+  const manager = await standIn("manager", at("silent.json"), "silent", "silent");
+  try {
+    const stop = new AbortController();
+    const asked = openFile(file("silent.kit"), { signal: stop.signal });
+    await until(() => existsSync(at("silent.json")), "request to the manager");
+    stop.abort();
+    assert.deepEqual(await asked, { kind: "noAnswer", app: { id, name: id } });
+    assert.deepEqual(await openFile(file("silent.kit")), { kind: "noAnswer", app: { id, name: id } });
+    assert.ok(!existsSync(at("bin/silent.report")));
+  } finally {
+    manager.kill("SIGKILL");
+  }
+});
+
+test("a start is said to have failed only when the manager's answer proves it", options, async () => {
+  const id = "org.example.Exec";
+  const app = { id, name: id };
+  entry(id, `Exec=${program("unsure")} %f`);
+  const answers = [
+    ["job:canceled", "noAnswer"],
+    ["job:timeout", "noAnswer"],
+    ["error:org.freedesktop.DBus.Error.NoMemory", "noAnswer"],
+    ["job:dependency", "startFailed"],
+    ["error:org.freedesktop.systemd1.UnitExists", "startFailed"],
+    ["job", "noAnswer"],
+  ];
+  const manager = await standIn("manager", at("unsure.json"), ...answers.map(([answer]) => answer));
+  try {
+    for (const [answer, kind] of answers) assert.deepEqual(await openFile(file("unsure.kit")), { kind, app }, answer);
+    assert.ok(!existsSync(at("bin/unsure.report")));
+  } finally {
+    manager.kill("SIGKILL");
+  }
+});
+
+test("a user manager that is not there for a moment is waited for, and this app never takes its place", options, async () => {
+  const id = "org.example.Exec";
+  const app = { id, name: id };
+  entry(id, `Exec=${program("waited", 'echo $PPID >"$0.part"; mv "$0.part" "$0.parent"')} %f`);
+  const path = file("waited.kit");
+  process.env.KIT_TEST_USER_MANAGER = "1";
+  let manager;
+  try {
+    const stop = new AbortController();
+    const givenUp = openFile(path, { signal: stop.signal });
+    await sleep(300);
+    stop.abort();
+    assert.deepEqual(await givenUp, { kind: "canceled" });
+    assert.deepEqual(await openFile(path), { kind: "startFailed", app });
+    assert.ok(!existsSync(at("bin/waited.report")));
+    const asked = openFile(path);
+    await sleep(500);
+    // The first answer is the bus's own, for a manager that ends just before it is asked.
+    manager = await standIn("manager", at("waited.json"), "error:org.freedesktop.DBus.Error.ServiceUnknown");
+    assert.deepEqual(await asked, { kind: "delivered", app });
+    await until(() => existsSync(at("bin/waited.parent")), "report of its parent");
+    assert.equal(Number(readFileSync(at("bin/waited.parent"), "utf8")), manager.pid);
+  } finally {
+    process.env.KIT_TEST_USER_MANAGER = "0";
+    manager?.kill("SIGKILL");
+  }
+});
+
+test("a file in a temporary folder is given to no app, started or on the bus", options, async () => {
+  const refused = { kind: "refused", reason: "temporaryFolder" };
+  const path = put(at("temporary/a.kit"), "");
+  symlinkSync(path, at("files/leads-there.kit"));
+  entry("org.example.Exec", `Exec=${program("temporary")} %f`);
+  entry("org.example.OnBus", "DBusActivatable=true");
+  service("org.example.OnBus", `echo >${at("temporary.started")}; exit 1`);
+  for (const one of [path, at("files/leads-there.kit")]) {
+    for (const id of ["org.example.Exec", "org.example.OnBus"]) assert.deepEqual(await openFileWith(one, id), refused);
+    assert.deepEqual(await openFile(one), refused);
+    assert.deepEqual(await appsForFile(one), refused);
+  }
+  assert.ok(!existsSync(at("bin/temporary.report")) && !existsSync(at("temporary.started")));
+});
+
+test("many files at one moment are each looked at, however few may be read at once", options, async () => {
+  entry("org.example.Many", `Exec=${program("many")} %f`);
+  const paths = Array.from({ length: 64 }, (_, i) => file(`many ${i}.kit`));
+  const kinds = (await Promise.all(paths.map((path) => appsForFile(path)))).map((r) => r.kind);
+  assert.deepEqual(kinds, paths.map(() => "apps"));
+  forget("org.example.Many");
+});
+
+test("sixteen files opened at one moment all go to their app, on two processors", options, async () => {
+  entry("org.example.Exec", `Exec=${put(at("bin/sixteen"), '#!/bin/sh\necho "$1" >>"$0.files"\n', 0o755)} %f`);
+  const paths = Array.from({ length: 16 }, (_, i) => file(`sixteen ${i}.kit`).toString());
+  const code = `import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    const kinds = (await Promise.all(${JSON.stringify(paths)}.map((path) => openFile(path)))).map((r) => r.kind);
+    if (kinds.some((kind) => kind !== "delivered")) throw new Error(kinds.join());`;
+  inItsOwnProcess(code, { before: ["taskset", "-c", "0,1"] });
+  const given = () => (existsSync(at("bin/sixteen.files")) ? readFileSync(at("bin/sixteen.files"), "utf8").trim().split("\n") : []);
+  await until(() => given().length === 16, "sixteen files");
+  assert.deepEqual(given().sort(), [...paths].sort());
+});
+
+test("no app, several, a choice that is gone, and no file", options, async () => {
+  const path = file("c.kit");
+  assert.deepEqual(await openFile(path), { kind: "noApp", fileKind: KIND, reason: "noDefault" });
+  entry("org.example.A", `Exec=${program("a")} %f`);
+  entry("org.example.B", `Exec=${program("b")} %f`);
+  const [a, b] = ["org.example.A", "org.example.B"].map((id) => ({ id, name: id }));
+  assert.deepEqual(await openFile(path), { kind: "needsChoice", fileKind: KIND, apps: [a, b], reason: "noDefault" });
+  assert.deepEqual(await openFileWith(path, b.id), { kind: "delivered", app: b });
+  assert.deepEqual(await appsForFile(path), { kind: "apps", fileKind: KIND, apps: [a, b], defaultId: undefined, defaultFrom: undefined, reason: "noDefault" });
+  put(at("config/mimeapps.list"), `[Default Applications]\n${KIND}=org.example.A.desktop\n`);
+  assert.deepEqual(await appsForFile(path), { kind: "apps", fileKind: KIND, apps: [a, b], defaultId: a.id, defaultFrom: "person", reason: undefined });
+  assert.deepEqual(await openFile(path), { kind: "delivered", app: a });
+  forget(a.id);
+  assert.deepEqual(await openFile(path), { kind: "needsChoice", fileKind: KIND, apps: [b], reason: "savedAppUnavailable" });
+  assert.deepEqual(await openFileWith(path, a.id), { kind: "appMissing" });
+  // Its entry is there, its program is not, and its line takes no file.
+  entry(a.id, `Exec=${at("bin/gone")}`);
+  assert.deepEqual(await openFileWith(path, a.id), { kind: "appMissing" });
+  forget(a.id);
+  assert.equal((await appsForFile(path)).reason, "savedAppUnavailable");
+  rmSync(at("config/mimeapps.list"));
+  assert.equal((await appsForFile(path)).defaultFrom, "onlyApp");
+  mkdirSync(at("config/mimeapps.list"));
+  assert.deepEqual(await openFile(path), { kind: "needsChoice", fileKind: KIND, apps: [b], reason: "choicesUnreadable" });
+  assert.deepEqual(await openFileWith(path, b.id), { kind: "delivered", app: b });
+  forget(b.id);
+  assert.deepEqual(await openFile(path), { kind: "noApp", fileKind: KIND, reason: "choicesUnreadable" });
+  rmSync(at("config/mimeapps.list"), { recursive: true });
+  assert.deepEqual(await openFile(at("files/none.kit")), { kind: "fileMissing" });
+  chmodSync(path, 0);
+  if (process.getuid() !== 0) assert.deepEqual(await openFile(path), { kind: "fileUnreadable", code: "EACCES" });
+});
+
+test("a program that cannot begin", options, async () => {
+  entry("org.example.Bad", `Exec=${put(at("bin/bad"), "no program", 0o755)} %f`);
+  assert.equal((await openFile(file("d.kit"))).kind, "startFailed");
+});
+
+test("an app of ours that runs takes a file, and its refusals are told apart", options, async () => {
+  const id = "org.example.Ours";
+  entry(id, "DBusActivatable=true");
+  const app = { id, name: id };
+  const ours = await running(id);
+  assert.deepEqual(await openFile(file("é %41 b.kit")), { kind: "delivered", app });
+  assert.deepEqual(await openFile(file(Buffer.from([0xff, ...Buffer.from(".kit")]))), { kind: "nameNotCarried", app });
+  // What its entry says and what the app takes can differ: the app decides.
+  entry(id, "DBusActivatable=true", `x-kit/other;${KIND}`);
+  assert.deepEqual(await openFile(file("e.other")), { kind: "kindNotOpened", app, fileKind: "x-kit/other" });
+  await sleep(1100);
+  const many = await Promise.all(Array.from({ length: 16 }, () => openFile(at("files/é %41 b.kit"))));
+  const kinds = new Set(many.map((r) => r.kind));
+  assert.deepEqual([...kinds].sort(), ["delivered", "refused"]);
+  assert.deepEqual(many.find((r) => r.kind === "refused"), { kind: "refused", reason: "byApp", app });
+  ours.kill("SIGKILL");
+});
+
+test("an app of ours that does not run is started by the bus, or cannot be", options, async () => {
+  const id = "org.example.Started";
+  entry(id, "DBusActivatable=true");
+  const path = file("f.kit");
+  assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } });
+  service(id, `echo $$ >${at("started.pid")}; exec env KIT_OPENS=${KIND} ${process.execPath} ${receiver} ${id} --from-bus`);
+  assert.deepEqual(await openFile(path), { kind: "delivered", app: { id, name: id } });
+  children.push(Number(readFileSync(at("started.pid"), "utf8")));
+});
+
+test("an app is not started for a request that was given up", options, async () => {
+  const id = "org.example.GivenUp";
+  entry(id, "DBusActivatable=true");
+  service(id, `echo >${at("given-up.started")}; exit 1`);
+  const path = file("given-up.kit");
+  const stop = new AbortController();
+  const asked = openFile(path, { signal: stop.signal });
+  stop.abort();
+  assert.deepEqual(await asked, { kind: "canceled" });
+  await sleep(1000);
+  assert.ok(!existsSync(at("given-up.started")));
+  // The same app, asked for and not given up, is.
+  assert.equal((await openFile(path)).kind, "startFailed");
+  assert.ok(existsSync(at("given-up.started")));
+});
+
+test("an app that was ending is not started again for a request given up meanwhile", options, async () => {
+  const id = "org.example.Ending";
+  entry(id, "DBusActivatable=true");
+  service(id, `echo >${at("ending.started")}; exit 1`);
+  const path = file("ending.kit");
+  await standIn("ending", id, "600");
+  const stop = new AbortController();
+  const asked = openFile(path, { signal: stop.signal });
+  await sleep(300);
+  stop.abort();
+  assert.deepEqual(await asked, { kind: "noAnswer", app: { id, name: id } });
+  await sleep(1500);
+  assert.ok(!existsSync(at("ending.started")));
+  // Not given up, the file goes to the app's next process: here one that cannot start.
+  await standIn("ending", id, "0");
+  assert.equal((await openFile(path)).kind, "startFailed");
+  assert.ok(existsSync(at("ending.started")));
+});
+
+test("an app of the system's with no unit of the system's is not used, running or not", options, async () => {
+  const id = "org.example.Image";
+  const own = put(at("image/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=${id}\nDBusActivatable=true\nMimeType=${KIND};\n`);
+  service(id, `echo >${at("image.started")}`);
+  const path = file("image.kit");
+  const failed = { kind: "startFailed", app: { id, name: id } };
+  assert.deepEqual(await openFile(path), failed);
+  assert.ok(!existsSync(at("image.started")));
+  const other = await running(id);
+  assert.deepEqual(await openFile(path), failed);
+  other.kill("SIGKILL");
+  rmSync(own);
+});
+
+test("an app whose own files never answer leaves four threads waiting, however often it is asked", options, async () => {
+  const id = "org.example.Stuck";
+  entry(id, "DBusActivatable=true");
+  const app = await running(id);
+  const path = file("stuck.kit");
+  const waiting = () =>
+    readdirSync("/proc/self/task").filter((task) => {
+      try {
+        return readFileSync(`/proc/self/task/${task}/comm`, "utf8").trim() === "kit-caller-root";
+      } catch {
+        return false;
+      }
+    }).length;
+  process.env.KIT_TEST_FOREIGN_COMM = readFileSync(`/proc/${app.pid}/comm`, "utf8").trim();
+  process.env.KIT_TEST_SLOW_ROOT_MS = "5000";
+  try {
+    for (let i = 0; i < 7; i++) assert.equal((await openFile(path)).kind, "startFailed");
+    assert.equal(waiting(), 4);
+  } finally {
+    delete process.env.KIT_TEST_FOREIGN_COMM;
+    delete process.env.KIT_TEST_SLOW_ROOT_MS;
+  }
+  await until(() => waiting() === 0, "end of the reads");
+  assert.equal((await openFile(path)).kind, "delivered");
+  // Reads that do answer wait their turn: several files at one moment all go to the app.
+  process.env.KIT_TEST_FOREIGN_COMM = readFileSync(`/proc/${app.pid}/comm`, "utf8").trim();
+  process.env.KIT_TEST_SLOW_ROOT_MS = "30";
+  try {
+    const kinds = (await Promise.all(Array.from({ length: 8 }, () => openFile(path)))).map((r) => r.kind);
+    assert.deepEqual(kinds, Array(8).fill("delivered"));
+  } finally {
+    delete process.env.KIT_TEST_FOREIGN_COMM;
+    delete process.env.KIT_TEST_SLOW_ROOT_MS;
+  }
+  app.kill("SIGKILL");
+});
+
+test("an app that never answers is asked once, and can be given up", options, async () => {
+  const id = "org.example.Hung";
+  const app = { id, name: id };
+  entry(id, "DBusActivatable=true");
+  const hung = await running(id);
+  hung.kill("SIGSTOP");
+  const path = file("g.kit");
+  const began = Date.now();
+  const stop = new AbortController();
+  const both = [openFile(path), openFile(path, { signal: stop.signal })];
+  await sleep(1000);
+  stop.abort();
+  assert.deepEqual(await both[1], { kind: "noAnswer", app });
+  assert.ok(Date.now() - began < 2000, "at once");
+  assert.deepEqual(await both[0], { kind: "noAnswer", app });
+  assert.ok(Date.now() - began < 16_000, `${Date.now() - began} ms`);
+  hung.kill("SIGKILL");
+});

@@ -211,8 +211,8 @@ unjudged.
 **Tried by the base system on the lab machine, with a stand-in app (T701, 2026-12-23):** an exported
 entry with `%F` gives the portal's path, and the open copy can read it. **It can also write through it:**
 Flatpak always asks for both. Whoever opens the file can give the right to read alone, by asking the
-portal for the document itself before it starts the entry. Which apps get which is the owner's to say
-(T625).
+portal for the document itself before it starts the entry. An app that says it only shows files gets that,
+and every other app gets both (D239; [open-file.md](open-file.md)).
 
 ## A program of the image with a private `/tmp`
 
