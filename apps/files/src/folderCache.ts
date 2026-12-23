@@ -14,6 +14,13 @@ export interface FolderSnapshot {
   readonly error?: string;
 }
 
+// T641. Files takes an existing entry's key and a new name typed as text.
+// Only the operation supplied by Kit can determine whether that name is free.
+type RenameWithoutReplacing = (directory: FileHandle, from: string | Uint8Array, to: string) => Promise<
+  | { kind: "renamed" } | { kind: "exists" } | { kind: "missing" } | { kind: "unsupported" }
+  | { kind: "invalidName"; name: "from" | "to" } | { kind: "failed"; code: string }
+>;
+
 // Budgets cover all hints and idle windows. A visible folder always gets a full listing.
 const MAX_FOLDERS = 16;
 const MAX_ENTRIES = 20_000;
@@ -45,15 +52,17 @@ function isTextName(name: string): boolean {
 // Home-relative keys enter the cache. Never traverse a link for a navigation hint.
 export class FolderCache {
   private readonly home: string;
+  private readonly renameWithoutReplacing?: RenameWithoutReplacing;
   private readonly folders = new Map<string, Folder>();
   private reads = 0;
   private closed = false;
 
-  constructor(home: string) {
+  constructor(home: string, renameWithoutReplacing?: RenameWithoutReplacing) {
     if (!isAbsolute(home)) {
       throw new TypeError("Expected an absolute Home path");
     }
     this.home = resolve(home);
+    this.renameWithoutReplacing = renameWithoutReplacing;
   }
 
   // A reader already displaying this folder may keep the last complete listing
@@ -91,9 +100,37 @@ export class FolderCache {
     return this.request(folder);
   }
 
-  // Work only from a current listing. The open directory pins the destination
-  // through mkdir, which refuses any existing entry in the same operation.
-  async createFolder(path: string, name: string): Promise<void> {
+  createFolder(path: string, name: string): Promise<void> {
+    return this.editEntries(path, name, handle => mkdir(`/proc/self/fd/${handle.fd}/${name}`));
+  }
+
+  async rename(path: string, key: string, name: string): Promise<void> {
+    const renameWithoutReplacing = this.renameWithoutReplacing;
+    if (!renameWithoutReplacing) {
+      throw Object.assign(new Error(), { code: "ENOTSUP" });
+    }
+    return this.editEntries(path, name, async handle => {
+      // The key comes from a listed row. A display label can also be a
+      // different file's literal name, so never decode or pass a label.
+      const from = key.startsWith("\0") ? nameBytes(key) : key;
+      const result = await renameWithoutReplacing(handle, from, name);
+      switch (result.kind) {
+        case "renamed": return;
+        case "exists": throw Object.assign(new Error(), { code: "EEXIST" });
+        case "missing": throw Object.assign(new Error(), { code: "ENOENT" });
+        case "unsupported": throw Object.assign(new Error(), { code: "ENOTSUP" });
+        case "invalidName": throw Object.assign(new TypeError(), { code: "EINVAL" });
+        case "failed": throw Object.assign(new Error(), { code: result.code });
+        default: throw Object.assign(new Error(), { code: "EIO" });
+      }
+    }, key);
+  }
+
+  // Pin the directory observed by the current listing for one exclusive
+  // operation. Never check the destination here or retry with plain rename.
+  private async editEntries(
+    path: string, name: string, change: (directory: FileHandle) => Promise<void>, source?: string,
+  ): Promise<void> {
     if (!isTextName(name)) {
       throw Object.assign(new TypeError(), { code: "EINVAL" });
     }
@@ -105,17 +142,32 @@ export class FolderCache {
     if (!folder || !identity || folder.isStale) {
       throw Object.assign(new Error(), { code: "ESTALE" });
     }
+    if (source !== undefined && !folder.snapshot?.entries.some(entry => entry.name === source)) {
+      throw Object.assign(new Error(), { code: "ENOENT" });
+    }
     const handle = await this.openDirectory(path);
     try {
       const { dev, ino } = await handle.stat({ bigint: true });
       if (identity !== `${dev}:${ino}` || identity !== folder.identity || this.folders.get(path) !== folder) {
         throw Object.assign(new Error(), { code: "ESTALE" });
       }
-      await mkdir(`/proc/self/fd/${handle.fd}/${name}`);
+      await change(handle);
     } finally {
       await handle.close();
     }
 
+    // A rename can move an entire cached subtree. Recheck both sides, even
+    // if an unwatched path at the new location held a missing-folder error.
+    if (source !== undefined) {
+      const prefix = path ? path + "/" : "";
+      const previous = prefix + source;
+      const next = prefix + name;
+      this.folders.forEach((item, key) => {
+        if (key === previous || key.startsWith(previous + "/") || key === next || key.startsWith(next + "/")) {
+          void this.invalidate(item);
+        }
+      });
+    }
     // Supersede an in-flight read even when watches are unavailable.
     const current = this.folders.get(path);
     if (current) {

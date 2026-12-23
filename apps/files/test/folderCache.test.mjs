@@ -8,11 +8,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { FolderCache } from "../src/folderCache.ts";
 
-async function fixture(t) {
+async function fixture(t, renameWithoutReplacing) {
   const build = process.env.FILES_TEST_ROOT ?? fileURLToPath(new URL("../../../build/", import.meta.url));
   await mkdir(build, { recursive: true });
   const root = await mkdtemp(join(build, "files-test-"));
-  const cache = new FolderCache(root);
+  const cache = new FolderCache(root, renameWithoutReplacing);
   t.after(async () => {
     cache.close();
     await rm(root, { recursive: true, force: true });
@@ -499,4 +499,126 @@ test("a missing parent, a replacement and an intermediate link cannot receive a 
   assert.deepEqual(await fs.readdir(join(root, path)), []);
   assert.deepEqual(await fs.readdir(join(root, "moved/current")), []);
   assert.equal(cache.get(path), before);
+});
+
+test("rename is unavailable without a no-replace operation", async t => {
+  const { root, cache } = await fixture(t);
+  await writeFile(join(root, "source"), "keep");
+  await cache.preload("");
+  const before = cache.get("");
+  await assert.rejects(cache.rename("", "source", "target"), { code: "ENOTSUP" });
+  assert.equal(cache.get(""), before);
+  assert.deepEqual(await fs.readdir(root), ["source"]);
+});
+
+test("rename only sends a listed source and a literal target under the same parent", linux, async t => {
+  const { root, cache } = await fixture(t, () => assert.fail("unexpected rename"));
+  const path = "parent";
+  await mkdir(join(root, path));
+  await writeFile(join(root, path, "old"), "");
+  await assert.rejects(cache.rename(path, "old", "new"), { code: "ESTALE" });
+  t.mock.method(native, "watch", () => { throw new Error("no watch"); });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await cache.preload(path);
+  const before = cache.get(path);
+  for (const name of ["", ".", "..", "nested/new", "\0ff", "bad\0name", "\ud800"]) {
+    await assert.rejects(cache.rename(path, "old", name), { code: "EINVAL" });
+  }
+  for (const source of ["unlisted", "../old", "\0ff", "old\0name"]) {
+    await assert.rejects(cache.rename(path, source, "new"), { code: "ENOENT" });
+  }
+  await rename(join(root, path), join(root, "moved"));
+  await symlink("moved", join(root, path));
+  await assert.rejects(cache.rename(path, "old", "new"), { code: /^(ELOOP|ENOTDIR)$/ });
+  await fs.unlink(join(root, path));
+  await mkdir(join(root, path));
+  await writeFile(join(root, path, "old"), "another item");
+  await assert.rejects(cache.rename(path, "old", "new"), { code: "ESTALE" });
+  assert.equal(cache.get(path), before);
+});
+
+test("rename forwards exact source bytes and reports each Kit refusal without retrying", linux, async t => {
+  let outcome;
+  let calls = 0;
+  let directory;
+  const target = ".📚 notes ";
+  const { root, cache } = await fixture(t, async (handle, from, to) => {
+    calls++;
+    directory = handle;
+    assert.equal((await handle.stat()).ino, (await fs.stat(join(root, "items"))).ino);
+    assert.deepEqual(from, Buffer.from([0xff]));
+    assert.equal(to, target);
+    return outcome;
+  });
+  const path = "items";
+  await mkdir(join(root, path));
+  const raw = Buffer.concat([Buffer.from(join(root, path) + "/"), Buffer.from([0xff])]);
+  await writeFile(raw, "original");
+  await writeFile(join(root, path, "\\xFF"), "literal");
+  await writeFile(join(root, path, target), "existing");
+  await cache.preload(path);
+  const before = cache.get(path);
+  const results = [
+    [{ kind: "exists" }, "EEXIST"],
+    [{ kind: "missing" }, "ENOENT"],
+    [{ kind: "unsupported" }, "ENOTSUP"],
+    [{ kind: "invalidName", name: "to" }, "EINVAL"],
+    [{ kind: "failed", code: "EROFS" }, "EROFS"],
+  ];
+  for (const [result, code] of results) {
+    outcome = result;
+    await assert.rejects(cache.rename(path, "\0ff", target), { code });
+    assert.equal(directory.fd, -1);
+    assert.equal(cache.get(path), before);
+  }
+  assert.equal(calls, results.length);
+  assert.equal(await fs.readFile(raw, "utf8"), "original");
+  assert.equal(await fs.readFile(join(root, path, "\\xFF"), "utf8"), "literal");
+  assert.equal(await fs.readFile(join(root, path, target), "utf8"), "existing");
+});
+
+test("a Kit success publishes the refreshed listing before returning, without a watch", linux, async t => {
+  // Supply both sides of the Kit contract. No ordinary rename stands in for
+  // the native no-replace operation, whose atomicity needs the actual module.
+  let hasRenamed = false;
+  const { root, cache } = await fixture(t, async (directory, from, to) => {
+    assert.equal(from, "old");
+    assert.equal(to, "new");
+    assert.equal((await directory.stat()).ino, (await fs.stat(root)).ino);
+    assert.equal(cache.get("").entries[0].name, "old");
+    hasRenamed = true;
+    return { kind: "renamed" };
+  });
+  // Expose one of two generated subtrees at a time, switching from
+  // old/nested to new/nested only when the simulated operation succeeds.
+  for (const name of ["old", "new"]) {
+    await mkdir(join(root, name, "nested"), { recursive: true });
+    await writeFile(join(root, name, "nested", name + ".txt"), "");
+  }
+  t.mock.method(native, "watch", () => { throw new Error("no watch"); });
+  interceptReads(t, items => {
+    const visible = hasRenamed ? "new" : "old";
+    if (items[0].isDirectory()) {
+      return items.filter(item => item.name === visible);
+    }
+    if (items[0].name !== visible + ".txt") {
+      throw Object.assign(new Error(), { code: "ENOENT" });
+    }
+    return items;
+  });
+  const seen = [];
+  cache.subscribe("", () => seen.push(cache.get("").entries[0].name));
+  await cache.preload("");
+  await Promise.all([cache.preload("old/nested"), cache.preload("new/nested")]);
+  assert.equal(cache.get("old/nested").entries[0].name, "old.txt");
+  assert.equal(cache.get("new/nested").error, "ENOENT");
+  await cache.rename("", "old", "new");
+  assert.deepEqual(seen, ["old", "new"]);
+  assert.deepEqual(cache.get("").entries, [{ name: "new", kind: "directory" }]);
+  await eventually(() => cache.get("old/nested")?.error === "ENOENT");
+  await eventually(() => cache.get("new/nested")?.entries[0]?.name === "new.txt");
 });
