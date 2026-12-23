@@ -875,6 +875,16 @@ What a client can and cannot do today:
 - Every client that can open the Wayland socket gets every global. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
+- **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
+  soft limit on open descriptors to its hard limit, 32,768 at most; what it starts gets the
+  limit it had itself. A process has at most 128 connections through the Wayland socket, and one
+  more is closed at once. No connection is taken once only 256 descriptors are left (a quarter of
+  a limit under 1,024): those are for what runs already and for the shell's pieces. Whoever
+  connects then waits in the socket's queue, which is looked at again each second.
+  A pool of shared memory and a plane of a buffer from the graphics card are descriptors of the
+  compositor's while a client keeps them. No number of them is refused in ordinary use; when only
+  the 256 are left, the process whose buffers hold the most is disconnected and told why, if they
+  hold 1,024 or more (or a sixteenth of the limit). The log names it.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
@@ -1417,6 +1427,18 @@ menu bar's space is held through the restarts (a window maximized in the gap goe
 nothing moves when the bar is back) and released when the process is left stopped; a shell
 process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
+
+Then the connections (task T609, step `connections`), with limits of 200 and 256 on the compositor's
+descriptors: the compositor raises its own limit and its shell piece has the first one; of 188
+connections of one process 128 are held and 60 closed, and another process's window opens beside
+them; with 300 connections asked by three processes the compositor stops at 192 descriptors, a window
+keeps its frames, a shell piece that ended is started again, and a client that connected meanwhile
+has its window once there is room; and the same with no descriptor to be had at all. And what
+clients' buffers hold (step `buffers_held`), with a limit of 4,096: a client that keeps 1,500 pools
+is let be; one that goes on past the ceiling, with pools or with buffers whose pool it destroyed, is
+disconnected and told so, while the other windows stay and a new one opens; and one that is quiet just
+under the ceiling is disconnected when a connection finds no room. Buffers from the graphics card are
+not offered headless, so their count is not checked.
 
 Then the session's `READY=1` (task T351, step `session_ready`), with `NOTIFY_SOCKET` a socket of
 the check's and `systemctl` a stand-in on `PATH` that writes down what it is asked: a shell process

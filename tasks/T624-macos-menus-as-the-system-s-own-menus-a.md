@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:45Z
+updated: 2026-12-23T09:03Z
 ---
 
 ## Goal
@@ -87,3 +87,14 @@ A trial, behind a switch: on macOS, a menu, a context menu and a select's list a
   - The socket's limit reproduced on Linux, where it is 107: with the renderer's path at 107 bytes the app answers; at 109 it is refused at once with its length. Before the fix the same refusal was tried again for 10 s (read in the source, not run).
   - Still unmeasured: everything about the system's menus on macOS.
 - 2026-12-23T08:45Z The build machine's run on addd1abe1 passes: 116 checks in the four Linux parts, and 44 with the Mac's own menus switched on. The coordinator started the macOS run.
+- 2026-12-23T08:58Z Hosted run 51289986829 on addd1abe1, the macOS job read: 36 PASS, 1 FAIL, 1 KNOWN (T621), 0 UNJUDGED. The hosted machine does take posted input inside the system's open menu, so the test VM is not needed for that. The socket's path was the cause of the first run's timeouts.
+  - Measured with the system's menus, all PASS: opens past the window's edge; Escape; keys; typing a letter; a press; press, drag and release; the press outside is consumed; a press on the desktop is consumed too and does not reveal it; the select opens over its button, the chosen item checked; Command-W closes the window with the menu open. The app's timer and frames go on (19.1 a second closed, 19.5 open). Command-C with Copy in the open menu picks Copy.
+  - FAIL os.system.submenu is the check's: with the pointer on the first item, the system had already opened the submenu, and the check took the front window for the menu. The submenu opens; a pick from it is not proven yet.
+  - Pictures, 18, looked at. Light: whole and as expected. The system's menus stay light in the app's dark look, because the check forces the look inside our app and the system stays light; so the dark pictures of that path are not what a person in dark mode sees. The context pictures of the system's path and of the popups' path show no submenu.
+  - On the popups' path that is T535's fault, seen live: the trace has the pointer's submenu replaced on Right, and the new one 'no-anchor', never opened.
+  - Also seen, not from this branch: a square blue focus ring around our own context menu after a key. Its list takes the focus and does not turn the renderer's default ring off.
+- 2026-12-23T09:02Z The three losses of the system's menus (look, width, 5 points over the button), read in Apple's public pages and the renderer's source: AppKit can do all three (an appearance on the menu, a minimum width, the place it is given), but the menu object is the renderer's and nothing of ours reaches it.
+  - The coordinator's ruling (#4641): no renderer patch before the owner has said whether the Mac takes the system's menus. The note says what one small patch would fix; the one macOS job goes now, for the submenu and the pictures.
+- 2026-12-23T09:03Z 98df0b32b, not pushed yet: the note begins with the verdict so far (the two T621 faults gone first; what one patch of about 30 lines would fix; what stays lost). The check takes every picture even when one submenu is missing.
+  - Corrected: a light menu on a dark app is met by nobody today. Only our tests and the canvas can give an app a look of its own; an app and the system's menu both follow the system.
+  - Waiting for behaviour-2 of run 51289986829, then the one macOS job.

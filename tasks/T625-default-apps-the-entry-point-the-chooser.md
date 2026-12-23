@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:43Z
+updated: 2026-12-23T08:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -129,3 +129,5 @@ Lean: 1
 - 2026-12-23T08:43Z The fix round of the second outside review is written and pushed, not yet compiled
   - All 13 fixes are in, with checks for those that can have one; the two known limits are in open-file.md.
   - Its one job (form, tests, module, package, and real desktop entries through the stricter reader) waits on the build machine.
+- 2026-12-23T08:59Z Found while reading what landed for T657: a program started from Files would have inherited Files' own temporary folder, which is removed when Files stops
+  - TMPDIR is now kept back, like the other folders a unit gives its app. It goes with the fixes of the job that is waiting.
