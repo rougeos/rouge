@@ -10,14 +10,15 @@
 //   fd-plain    no fade: hard edges.
 //   fd-x        horizontal, 300 pt wide, 1500 pt of content.
 //   fd-sidebar  a sidebar outside a window, 420 pt tall.
+//   fd-win-list a unified window as fd-win below, its sidebar a List that is one (isInSidebar).
 //   fd-win      a unified window, 260 by 300, with a sidebar beside the content panel
 //               (fd-win-panel fills the panel); fd-win-level the same window, its sidebar with
 //               7 points above its first row, as the Tasks app's (T150, T539).
 // fd-tall and fd-plain are also the cost measurement's (tests/bench/scroll_fade.py).
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { Sidebar, WindowContent, WindowFrame, type SidebarSection } from "../../src/index.ts";
+import { List, Sidebar, WindowContent, WindowFrame, type SidebarSection } from "../../src/index.ts";
 
 //
 // Constants.
@@ -28,13 +29,15 @@ const SECTIONS: SidebarSection[] = Array.from({ length: 6 }, (_, s) => ({
   items: Array.from({ length: 8 }, (_, i) => ({ id: `r${s}-${i}`, label: `Row ${s + 1}.${i + 1}` })),
 }));
 
+const ITEMS = Array.from({ length: 48 }, (_, i) => ({ id: `r${i}`, title: `Row ${i + 1}` }));
+
 //
 // Props.
 //
 
 interface WinProps {
-  readonly topInset?: number;
   readonly testID: string;
+  readonly children: ReactNode;
 }
 
 //
@@ -179,13 +182,11 @@ const SidebarBox = tiwi.view`
 //
 
 const Win: FC<WinProps> = props => {
-  const { topInset, testID } = props;
+  const { testID, children } = props;
   return (
     <WindowFrame title="Window" layout="unified" width={260} height={300} testID={testID}>
       <WinBody role="none">
-        <SidebarPane role="none">
-          <Sidebar label="Window" sections={SECTIONS} topInset={topInset} testID={`${testID}-sidebar`} />
-        </SidebarPane>
+        <SidebarPane role="none">{children}</SidebarPane>
         <WindowContent><Panel role="group" testID={`${testID}-panel`} /></WindowContent>
       </WinBody>
     </WindowFrame>
@@ -212,12 +213,15 @@ const App: FC = () => {
       </Stack>
       <Stack>
         <Sideways testID="fd-x" horizontal><WideContent /></Sideways>
-        <SidebarBox>
-          <Sidebar label="Fade" sections={SECTIONS} defaultSelected="r0-2" testID="fd-sidebar" />
-        </SidebarBox>
         <Line>
-          <Win testID="fd-win" />
-          <Win topInset={7} testID="fd-win-level" />
+          <SidebarBox>
+            <Sidebar label="Fade" sections={SECTIONS} defaultSelected="r0-2" testID="fd-sidebar" />
+          </SidebarBox>
+          <Win testID="fd-win-list"><List label="Window" items={ITEMS} isInSidebar testID="fd-win-list-sidebar" /></Win>
+        </Line>
+        <Line>
+          <Win testID="fd-win"><Sidebar label="Window" sections={SECTIONS} testID="fd-win-sidebar" /></Win>
+          <Win testID="fd-win-level"><Sidebar label="Window" sections={SECTIONS} topInset={7} testID="fd-win-level-sidebar" /></Win>
         </Line>
       </Stack>
     </Page>

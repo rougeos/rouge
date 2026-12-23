@@ -634,7 +634,8 @@ otherwise the content inset; otherwise 0. An end that a frame's rounded corner c
 rounded too (a thumb cut by a frame's corner is a fault):
 that end is written where the frame is known, at the corner's clearance (below, "Corners of a
 frame"). The written insets that cleared corners not the element's own kept their places (the
-sidebar's, 4.5, since T539 at its bottom only and outside the unified layout; the canvas stage's bottom, 10.5); the table's, under its header, is now at its
+sidebar's, 4.5, since T539 at its bottom only and outside the unified layout,
+`packages/components/src/sidebar-ends.ts`; the canvas stage's bottom, 10.5); the table's, under its header, is now at its
 bottom only; the one under a bar laid over a list now starts on the bar's edge (44). Held by
 `scroll_bar::tests` in the backend, the `scroll-bar.*` conformance checks (`scroll-bar.corner.*`
 among them) and `fade.edges.*`. One written inset is a look, not a clearance: a sidebar in
@@ -685,7 +686,7 @@ AppKit's could be measured (every window has 16), so the gap is a choice fitted 
 **Corners of a frame.** Corners drawn by a frame that clips the element are not its own, and the
 bar does not find them: set the inset for those, at the same clearance, at the ends the frame's
 corners meet (the canvas's stage sets `scroll-bar-inset-b-[10.5px]` for the window's 16 point
-corner, the sidebar `scroll-bar-inset-y-[4.5px]` for its 10 point list, the table
+corner, a sidebar 4.5 at its bottom for its 10 point list, outside the unified layout, the table
 `scroll-bar-inset-b-[4.5px]` when framed or in the window's card, the materials entry
 `scroll-bar-inset-y-[6.5px]` for its 12 point window). The backend cannot find them for itself:
 it sets the bar's track when it builds the element, before layout, and whether a clipping

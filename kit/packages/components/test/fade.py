@@ -25,6 +25,8 @@ fade"), read from drawn frames of test/app/fade.tsx: scrollers of solid black co
   whole in the list's middle and nearly gone in the 3 points at each end, over a row's height
   of offsets. `.level`: with a `topInset` of 7 (the Tasks app's), the first row is 7 points
   further down, and the list's top and the thumb's ends stay where they were.
+  `.in-list`, `.in-list-drawn`: a List that is a sidebar (`isInSidebar`, T691) ends as the
+  Sidebar does; its first row keeps the List's own 3 points.
 - `fade.reveal`: in a sidebar, the keyboard moving the selection down and back up
   leaves the selected row clear of the full fade at both ends (the ends of the list excepted).
 Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
@@ -239,8 +241,19 @@ def edges(a, scale):
         ys = [y for y in range(h) if any(abs(lum(on[y][x]) - lum(off[y][x])) > 12 for x in xs)]
         return (ys[0] / scale, (ys[-1] + 1) / scale) if ys else (None, None)
 
+    def drawn(fid, lt, lb, tag, name):
+        ends_, mid = [0.0, 0.0], 0.0
+        for y in range(300, 328, 4):
+            scroll_to(a, f"{fid}-sidebar-list", y)
+            w, h, px = shot(a, fid, f"{fid}.{tag}.middle")
+            xs, clear = range(int(20 * scale), int(100 * scale)), int(125 * scale)  # the labels, and a column past them
+            ink = lambda y0, y1: max(abs(lum(px[yy][x]) - lum(px[yy][clear])) for yy in range(int(y0 * scale), int(y1 * scale)) for x in xs)
+            ends_ = [max(ends_[0], ink(lt, lt + 3)), max(ends_[1], ink(lb - 3, lb))]
+            mid = max(mid, ink(lt + 100, lt + 160))
+        check(name, mid > 100 and max(ends_) <= 0.2 * mid, {"text's contrast at the top, at the bottom": [round(e, 1) for e in ends_], "in the middle": round(mid, 1)})
+
     tol = 0.25
-    bar_inset, top_inset = 2.0, 0.0  # sidebar.tsx, BAR_INSET and TOP_INSET (T298)
+    bar_inset, top_inset = 2.0, 0.0  # sidebar-ends.ts, BAR_INSET, and sidebar.tsx, TOP_INSET (T298)
     for dark in (False, True):
         tag = "dark" if dark else "light"
         a.inspect.call("appearance", dark=dark)
@@ -274,16 +287,7 @@ def edges(a, scale):
         check(f"fade.edges.{tag}.first-row", abs(row - (top + top_inset + rh)) <= 0.01, {"first row": row, "want": top + top_inset + rh})
         # The rows fade: the text's strongest contrast over a row's height of offsets, in the
         # list's middle and in the 3 points at each end (the full fade is 12% of 262: 31).
-        ends_, mid = [0.0, 0.0], 0.0
-        for y in range(300, 328, 4):
-            scroll_to(a, "fd-win-sidebar-list", y)
-            w, h, px = shot(a, "fd-win", f"fd-win.{tag}.middle")
-            xs, clear = range(int(20 * scale), int(100 * scale)), int(125 * scale)  # the labels, and a column past them
-            ink = lambda y0, y1: max(abs(lum(px[yy][x]) - lum(px[yy][clear])) for yy in range(int(y0 * scale), int(y1 * scale)) for x in xs)
-            lt, lb = ly0 - wy0, ly1 - wy0
-            ends_ = [max(ends_[0], ink(lt, lt + 3)), max(ends_[1], ink(lb - 3, lb))]
-            mid = max(mid, ink(lt + 100, lt + 160))
-        check(f"fade.edges.{tag}.drawn", mid > 100 and max(ends_) <= 0.2 * mid, {"text's contrast at the top, at the bottom": [round(e, 1) for e in ends_], "in the middle": round(mid, 1)})
+        drawn("fd-win", ly0 - wy0, ly1 - wy0, tag, f"fade.edges.{tag}.drawn")
         # A first row level with another list's: only the rows move.
         vy0, _, _ = box(t, "fd-win-level")
         vl0, vl1, _ = box(t, "fd-win-level-sidebar-list")
@@ -294,6 +298,22 @@ def edges(a, scale):
         ok = ok and u0 is not None and u1 is not None and abs(u0 - (top + bar_inset)) <= tol and abs(u1 - (bottom - bar_inset)) <= tol
         check(f"fade.edges.{tag}.level", ok, {"first row": at, "want": row + level, "list top, bottom": [round(vl0 - vy0, 2), round(vl1 - vy0, 2)],
                                               "thumb top at the top, bottom at the end": [u0, u1]})
+        # `in-list`: a List that is a sidebar (isInSidebar, T691) ends as the Sidebar does: the last row on the
+        # panel's bottom line, the bar inside the panel's lines, the rows fading. Its first row
+        # keeps the List's own 3 points.
+        x0, _, _ = box(t, "fd-win-list")
+        el0, el1, _ = box(t, "fd-win-list-sidebar-list")
+        v0, _ = thumb("fd-win-list", 150, 300, 0, f"fd-win-list.{tag}.top")
+        opts = lambda: sorted((n_["bounds"][1] - x0, n_["bounds"][1] + n_["bounds"][3] - x0) for n_ in walk(a.tree()) if n_.get("role") == "option" and str(n_.get("id") or "").startswith("fd-win-list-sidebar-"))
+        scroll_to(a, "fd-win-list-sidebar-list", 0)
+        lead = opts()[0][0]
+        _, v1 = thumb("fd-win-list", 150, 0, 100000, f"fd-win-list.{tag}.end")
+        last = opts()[-1][1]
+        ok = abs(el0 - x0 - top) <= tol and abs(el1 - x0 - (wy1 - wy0)) <= tol and abs(lead - (top + 3)) <= tol and abs(last - bottom) <= tol
+        ok = ok and v0 is not None and v1 is not None and abs(v0 - (top + bar_inset)) <= tol and abs(v1 - (bottom - bar_inset)) <= tol
+        check(f"fade.edges.{tag}.in-list", ok, {"list top, bottom": [round(el0 - x0, 2), round(el1 - x0, 2)], "first row's top": round(lead, 2), "last row's bottom at the end": round(last, 2),
+                                                "panel": [top, bottom], "thumb top at the top, bottom at the end": [v0, v1]})
+        drawn("fd-win-list", el0 - x0, el1 - x0, tag, f"fade.edges.{tag}.in-list-drawn")
     a.inspect.call("appearance", dark=None)
     a.inspect.idle(5)
 

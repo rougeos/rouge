@@ -110,8 +110,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   right-to-left). Spacing values or `[24px]`. `scroll-fade-none` turns it off. The same
   properties may be set inline (`style={{ fade: true, fade_s: 24 }}`: `fade`, `fade_s`, `fade_e`,
   `fade_share`, `fade_min_s`, `fade_min_e`, `fade_reveal_s`, `fade_reveal_e`, `fade_inset_s`,
-  `fade_inset_e`); the Sidebar takes a `scrollFade` prop (off by default). The fade follows the
-  scroll axis; a scroller that scrolls both ways fades all four edges. Not built: the reference's
+  `fade_inset_e`). Every Sidebar has the fade, with nothing to ask for (T539), and so has a List
+  that is a sidebar (`isInSidebar`, T691). The fade follows the scroll axis; a scroller that scrolls both ways fades all four edges. Not built: the reference's
   second variant for opaque backgrounds, which paints the fade as the background's color over
   the content so that things pinned inside the scroller are not faded; it is the alternative if
   the mask proves expensive.
