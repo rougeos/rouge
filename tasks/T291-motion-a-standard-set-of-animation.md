@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T04:24Z
+updated: 2026-12-23T04:39Z
 preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
 ---
 
@@ -172,3 +172,14 @@ Lean: 1
   - found: 'transition' beside a spring class wins over it in both resolvers, whatever the order ('transition motion-move' moves on 0.15 s; the notch's title pill writes 'transition spring-smooth' and so moves on 0.15 s, not 0.5). Noted in the doc; not fixed.
   - compare entries: the notification column, a Motion switch 'The standard motion' in 'Desktop: notifications and controls on black (compare)' (edge Move 0.4/0.3, content Appear 0.25/0.2; default unchanged); and three in Foundations/Motion: appearing and leaving (the core's 150/120 ms curves vs Appear), a drag's return (0.5 s bounce 0.35 vs Follow 0.3), changes of size (spring-settle vs Resize).
   - pictured off-screen, light and dark; type check clean. Commit c7e8406a2 [skip ci]; remote probe 20261223-042418-9a10 samples the new entries' motion.
+- 2026-12-23T04:27Z Part 1's remote run (20261223-041346-1fc3, at 1a657deab): build, unit, pictures and the motion-set part.
+  - Everything of this change passed: the style resolver's test for the standard (the nine classes are their tokens' springs, bounce 0; the switch's tokens unchanged), the canvas's 'the standard set is the library's tokens', and every motion-set behaviour check (116 s), with 1068 PASS and no FAIL or UNJUDGED in the picture checks.
+  - The run failed on one unit test outside this change: the Files app's 'Linux byte names retain selection and open their own directory after restore' (EEXIST on a folder whose byte name the remote slot's mount transcodes; the test's own comment names that case). The branch changes nothing under apps/files.
+  - The remote suite compares no picture with main's, so 'the pictures did not move' is for a hosted run to say.
+  - After the coordinator's notes (#3590), 40e857edd: the canvas's Today set has the notification column at 0.45 s (it said 0.22 s); docs/motion.md names the transition-over-spring fault as T614, with the way a developer would naturally write it; the lock screen and the window animation are 'listed by the coordinator as settled; not changed here'. Type check clean; the canvas's motion-set test 8 of 8; the entry pictured. Pushed with [skip ci].
+- 2026-12-23T04:37Z The first motion probe (20261223-042418-9a10) told nothing: its script piped the canvas's JSON, which is cut at 64 KB when the command exits, and a knob left from one probe hid the popover for the next. Corrected (the JSON to a file, each probe sets its starting knobs) and started again at 40e857edd: 20261223-043724-0f74. It samples the size entry's card and pill, today and the standard, both ways, and the popover's exit; a popover's entrance and the drag cannot be driven by a knob, so they are not probed.
+- 2026-12-23T04:39Z The motion probe, at 40e857edd (remote 20261223-043842-cd55, after two tries that measured nothing because of faults in my script): the new compare entries move as intended.
+  - Changes of size, the card: today (spring-settle) grows to 281 for 280, at rest by 726 ms; the standard (Resize) never passes 280, at rest by 640 ms; 90% of the way at 177 and 191 ms. Shrinking: at rest by 733 and 629 ms.
+  - The pill: today passes its width (216.25 for 215.53), at rest by 715 ms; the standard does not, at rest by 610 ms.
+  - Appearing and leaving, the popover's exit: today (the core's 120 ms ease-in) gone by 161 ms; the standard (Appear's 0.2 s way out) by 276 ms; both start after the entry's 34 ms delay.
+  - Not probed (no knob drives them): the popover's entrance, the drag's return, the notification column's new Motion option.

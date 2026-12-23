@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:56Z
+updated: 2026-12-23T04:36Z
 ---
 
 ## Goal
@@ -48,3 +48,7 @@ The fix belongs in the tool or in the one sending function the scripts share, no
   - send_input's own check, on a FIFO of its own: PASS sent, PASS no-reader (fails in 0.0 s, ENXIO, with its FAIL session.input line), PASS goes-on; the script ran to its end and exited 1.
   - Ten rounds of switch, back-to-back, held-typing, held-drag, held-scroll and held-stream at 2 CPUs: started.
 - 2026-12-23T03:56Z checked: The tool never sees its pipe end while it runs (it holds a writing end itself, or the like), and a send that fails says so as a FAIL line and does not end the script
+- 2026-12-23T04:36Z Ten rounds at 2 CPUs (switch, back-to-back, held-typing, held-drag, held-scroll, held-stream; head 67430cba8), about 225 s a round.
+  - 470 checks: 468 PASS, 0 UNJUDGED, 0 failed sends, 0 broken pipes, 0 stopped scripts.
+  - 2 FAIL, both back-to-back, each one second click of 15 lost in a burst sent in one write: pointer-burst in round 3, pointer-control (the bar already enabled) in round 6.
+  - A burst in one write reads the same through either tool, so this looks like the input hold's, not the pipe's. To show it, a run of back-to-back alone at 2 CPUs, main's tool and the branch's taking turns, ten rounds each: started.

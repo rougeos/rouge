@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:05Z
+updated: 2026-12-23T04:31Z
 ---
 
 ## Goal
@@ -424,3 +424,8 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T04:05Z The coordinator, 2026-12-23: compositor run 51241245785 on the merged head c4c1ec81 read: parts 1 to 4 with 642, 538, 766 and 735 passes, the touchpad 30, no failure, no panic, no failed stage; the new line (a window's popup that would reach over the bar slides below it) passes on both painters.
   - The kit run's macOS job, as the agent read it: the menu's own lines pass; os.mac.window is not judged, the guard having refused a press that would land on the window's buttons. That is the line said not to hold the landing; its fix (the pressed control moved clear of the buttons) opens the next step's branch.
   - The kit run's Linux jobs are still going; the landing waits for them.
+- 2026-12-23T04:31Z Kit run 51241241935 on c4c1ec81 read by the coordinator, every job and its lines: Linux green on both architectures, 0 FAIL, no failed stage.
+  - The popup lines pass on Linux under our compositor (os.surface.bound, opens 5 of 5, reactivated); behaviour-2 on x86_64 prints its 34 expected unjudged lines.
+  - macOS: the in-window lines pass (opens 20 of 20, escape, keys, hover, press); the popup half is NOT judged there: os.mac.window prints unjudged, 'no point of behind clear of the window's buttons', a fault of the check. So on macOS the menus in a surface of their own are still shown by no hosted run.
+  - Not landed yet: main changed the compositor since the branch's base (T588), three files in common. It merges cleanly, but no run has seen the merged compositor; the agent merges main and a desktop run on the merged head comes first.
+- 2026-12-23T04:31Z Merged origin/main (223c6852b, T588's compositor changes) with no conflict and pushed head 47356ccd0 with [skip ci], per the coordinator (#3602). The coordinator starts the desktop run on it; kit/t535-built-in waits for the landed commit.

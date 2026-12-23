@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:19Z
+updated: 2026-12-23T04:39Z
 ---
 
 ## Goal
@@ -164,3 +164,9 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - Busy before decoding, an open's bounds before its judging; each read holds a place in the count from its beginning, so it never passes four; a judging that panics is answered Failed.
   - One remote job runs both: the new checks on 1c979754b, then all of the launches part on 1506b6c6d at 2 and 4 processors.
 - 2026-12-23T04:19Z Waiting: the review job (20261223-041608-a460) is queued behind other kit jobs on the remote build machine.
+- 2026-12-23T04:37Z Step 3's review fixed, head 3342dd729 (pushed).
+  - Remote job 20261223-041608-a460: on 1c979754b (checks alone) every new check failed; on 1506b6c6d the launches part was 106 PASS, 0 FAIL, 3 UNJUDGED at 2 processors (94 s) and at 4 (93 s); kit-core 98/98.
+  - Reported to the kit coordinator, item by item; waiting for its ruling and the hosted run.
+- 2026-12-23T04:39Z From the OS coordinator, 2026-12-23 (its T591; base run on the image at the pin of aaa818af, x86_64, a real session): a sandboxed app that calls Files' Activate is refused with the launch error, with Files running and with Files not running; no window appears; Files' journal names the caller by its scope; the session's own Activate then opens one window.
+  - Not covered there: the portal's sub-sandboxes and aarch64 (a first reading is started).
+  - Step 3, the review's five items fixed at 3342dd72 with checks that failed on the code as it was (the agent's remote job: launches 106 pass, 0 fail, 3 unjudged at 2 and at 4 CPUs). The full hosted run is started; a fresh reviewer reads the fixed code whole, not told what was fixed.

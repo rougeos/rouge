@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T04:25Z
+updated: 2026-12-23T04:26Z
 ---
 
 ## Goal
@@ -43,3 +43,9 @@ Two steps:
   - Step 2's design note read by the coordinator and accepted as the direction: names from our installed declarations and from other apps' desktop entries, read by the system helper as one map; an id the image names keeps the image's name.
   - The coordinator's rulings: with no entry the whole id is shown, never its last part alone; our apps' names in other languages come from the apps' catalogs, to agree with the apps coordinator; a sandboxed app's real id waits for the compositor's security-context work.
   - Conditions for the build: the reader parses files any process of the person can write, so both outside readers read it before it merges and its parser is tested against hostile entries with stated bounds.
+- 2026-12-23T04:26Z The coordinator accepted the note as the direction, with rulings (2026-12-23), now in its sections 8 and 9 (commit 8aebe9d4, held locally so as not to cancel the hosted run on the branch).
+  - No entry: the whole id.
+  - Localized names: through the declaration and the intl catalogs (D217); kit.name until then.
+  - A sandboxed app's id waits for the compositor's security-context work (T609); when known, the bar takes it over the window's claim.
+  - Icons later, same family.
+  - Build conditions: both outside readers, a property test over hostile entries with bounds as numbers, the inotify crate and licence named first, the first scan measured with 500 entries.

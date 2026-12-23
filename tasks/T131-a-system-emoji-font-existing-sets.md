@@ -5,9 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T04:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T04:39Z
 preview: page Emoji sets compared
 ---
 
@@ -54,6 +52,10 @@ Not checked yet: an actual render of the chosen font by our own renderer (read f
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T04:34Z option 2: Noto 3D: I want to see it rendered in our apps and its size in the image first
+
 ## Done when
 
 - [ ] A private review page comparing the open sets beside Apple's, with licence, coverage, format and rendering at text sizes
@@ -97,3 +99,22 @@ Lean: 1
   - Not established: a real render by our renderer (and whether it treats the 19 emoji of 18.0 as emoji: its Unicode data is at 17.0); sbix in Qt and the web view; the page in Safari.
   - The reviewer's own ranking: Noto Color Emoji, Twemoji, Fluent Color, Noto 3D, OpenMoji.
 - 2026-12-23T04:23Z asked: The emoji font: which set do we start from? Press Open Preview for the comparison: nine open sets beside Apple's (drawn by your own Mac's font), 130 emoji, at 64 px and at text sizes, light and dark. What the review found: (a) Only Noto Color Emoji has all 3,963 emoji of the current list, and it follows each Unicode release within days. It comes as a 5 MB vector font that our renderer, GTK, Qt and the web view all draw. License: OFL 1.1. (b) Noto 3D is the open set closest to Apple's look, and just as complete. It exists only as bitmap fonts of 36 to 229 MB. (c) Twemoji is the most legible at text sizes. It trails Unicode by two to eight months, lives in one person's repository, and has no font: we would build it. License: CC BY 4.0 (visible credit). (d) Fluent (Microsoft's artwork) is close to Apple's in spirit and is MIT, as our repository. It stopped in 2023 and has no country flags, no families or couples, no mixed skin tones: about one emoji in five is missing. (e) OpenMoji is share-alike and its own font draws a quarter of its sequences wrongly in the web view. (f) Drawing our own is 1,923 drawings before skin tones, and up to 160 more each year. My lean is Noto Color Emoji now, as the system's emoji font, so that nothing a person types is missing; a set of our own, or a redraw of the faces and hands on top of it, is a later decision once the system is in use. What I give up: Noto's look is flat and familiar from Android, not the depth of Apple's. Any set but Fluent is data under another license than our MIT, which is your call each time; so is adding a font file. Not checked yet: an actual render of the chosen font by our own renderer (read from its sources only). I have that done before anything lands. (1: Noto Color Emoji now (the coordinator's lean); our own set is a later decision; 2: Noto 3D: I want to see it rendered in our apps and its size in the image first; 3: Start our own set now, with Noto filling what is not drawn yet; 4: Something else: I say which set, or what else I need to see)
+- 2026-12-23T04:34Z answered: option 2 (Noto 3D: I want to see it rendered in our apps and its size in the image first)
+- 2026-12-23T04:36Z started
+- 2026-12-23T04:36Z The owner answered, 2026-12-23T04:34Z: option 2, "Noto 3D: I want to see it rendered in our apps and its size in the image first". Nothing is chosen yet.
+  - Stage 2 given to the review's agent: which builds of Noto 3D exist and what each adds to the image (measured, compressed as a layer is); a canvas entry drawn by our own renderer with Noto 3D and Noto Color Emoji side by side (text sizes, a text field, a conversation, skin tones, flags, the 19 emoji of 18.0), light and dark, at scale 1 and 2, on the Mac and on Linux; and what it costs at run time (first frame, first draw of 130 emoji, memory).
+  - The font files stay untracked for this stage: in the agent's own build folder, fetched by a script that pins each by its hash. Adding a font file to the repository stays the owner's call.
+- 2026-12-23T04:39Z Stage 2, the files: Noto 3D release v2026-09-24 (font version 3.054), every build is sbix PNG only (no CBDT, no vector table)
+  - Noto-3D-128 (147.9 MB): four strikes, 48, 64, 96 and 128 px images (ppem 41, 55, 82, 109), 3,994 images each
+  - Noto-3D-192 (229.0 MB): 48, 72, 128 and 192 px (ppem 41, 61, 109, 164)
+  - Noto-3D-watch (35.6 MB): 40 and 64 px (ppem 34, 55)
+  - each also comes as -noflags (141.0, 218.3, 33.9 MB) and -flagsonly (7.2, 11.0, 1.8 MB)
+  - one 64 px strike alone is 23.6 MB of PNG, one 48 px strike 15.3 MB, one 128 px strike 65.7 MB
+  - for comparison, Noto Color Emoji 2.057: one CBDT strike of 136x128 px images, 10.6 MB; the COLRv1 build 5.0 MB
+  - all builds, 3D and 2D, name their family 'Noto Color Emoji' (name ID 1), so the two cannot be told apart by family name
+- 2026-12-23T04:39Z Licence and sources of Noto 3D, as shipped
+  - 3D/fonts/LICENSE is the SIL Open Font License 1.1 text with no copyright line; the copyright is in the font: 'Copyright 2022 Google Inc.'; name ID 7 says 'Noto is a trademark of Google Inc.'
+  - no Reserved Font Name is declared in the licence text
+  - OFL clause 3: a Modified Version may not use a Reserved Font Name; clause 4: the holders' names may not promote a Modified Version; clause 5: modified or not, it stays under the OFL; clause 2: each copy carries the copyright notice and the licence
+  - the artwork is published as rendered PNGs, not as 3D models: 3D/png at 32, 72, 128 and 512 px, 4,007 files each (512 px: 886 MB in all); they sit under the root LICENSE, which is also the OFL text (the README says image resources are Apache 2.0 and links to that same file)
+  - so a strike of any size up to 512 px can be built from the published 512 px renders

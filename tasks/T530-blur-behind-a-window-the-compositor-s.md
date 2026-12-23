@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:09Z
+updated: 2026-12-23T04:28Z
 ---
 
 ## Goal
@@ -357,3 +357,13 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - windowFrame.tsx's unified variant held two utilities on one line; now one a line, as the file's other variants.
   - tasks.title-bar-window-reported compares the whole window report, which now carries material (null on the session's compositor). It belongs in the report: the Tasks check expects material null, and backend.md's description of the report names it. No other check compares a whole window report.
   - b90cb0d3f, pushed with [skip ci]. Job 20261223-040945-6770: npm test for the workspace, the Tasks check, and the material part.
+- 2026-12-23T04:27Z App half job 20261223-040945-6770 on b90cb0d3f: the Tasks check 118 passed, 0 failed (title-bar-window-reported among them); the material part 29 of 29.
+  - npm test failed on one Files test, 'Linux byte names retain selection...'. It fails on main as well, on the remote machine (job 20261223-041404-1d25 at 6318c8ab): the slot's folder is a Mac-backed virtiofs mount, where the two undecodable names collapse into one (EEXIST at mkdir). Not the branch's: it touches nothing under apps/.
+- 2026-12-23T04:27Z The app half's run 51240118790 on 97895dea failed on two faults of the branch, read by the coordinator: the window frame's unified variant held two utilities on one line (the component-structure test), and the Tasks check compares the whole window report, which gained a material field.
+  - Fixed at b90cb0d3: one utility a line; the field kept in the report and the check's expected report and the backend's docs updated; no other check compares a whole report.
+  - On the build machine: the Tasks check 118 passed, the material part 29 of 29.
+  - One Files test fails there, on main as well: the slot's shared mount does not keep file names that are not valid UTF-8. Not the branch's; noted in the remote machine's docs.
+  - The full hosted run started again on b90cb0d3 (Linux on both architectures and macOS).
+- 2026-12-23T04:28Z The coordinator started the app half's full hosted run (ci all) on b90cb0d3f; nothing is pushed while it runs.
+  - The changes.md entry is in its final wording, as lists, dated 2026-12-23: a local commit, 9b99e0ad1, not pushed.
+  - It adds that the window is told when the compositor turns its blur off, and that the inspect report's window gains material.
