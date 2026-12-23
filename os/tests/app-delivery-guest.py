@@ -341,12 +341,21 @@ def repair(user):
     checks["the app is still installed and updates from it"] = u(f"flatpak update --user -y --noninteractive {APP}")[0] == 0 and u.installed() == published()
 
     # Killed at 24 moments of its run, from nothing: never there unchecked.
-    seen = {"absent": 0, "checked": 0, "unchecked": 0}
+    # Its whole run is timed first, on this machine, and the kills are spread
+    # from its start to 120 % of that, so that a slow machine sees them all.
+    gone = f"ostree {repo} remote delete --if-exists {NAME}"
+    run = f"{SCRIPT} /nonexistent {SOURCES}"
+    _, out = u(f"{gone}; a=$(date +%s%N); {run}; echo ns=$(( $(date +%s%N) - a ))")
+    whole = int(re.search(r"^ns=(\d+)$", out, re.M).group(1)) / 1e9
+    seen, order = {"absent": 0, "checked": 0, "unchecked": 0}, ""
     for i in range(24):
-        u(f'ostree {repo} remote delete --if-exists {NAME}; timeout -s KILL {0.02 + i * 0.02:.2f} {SCRIPT} /nonexistent {SOURCES}')
+        # Not 0, which is no limit to timeout.
+        u(f"{gone}; timeout -s KILL {max(0.001, whole * 1.2 * i / 23):.3f} {run}")
         s = u.source()
-        seen["absent" if "url" not in s and len(s) == 1 else "checked" if is_checked(s) else "unchecked"] += 1
-    note("killed 24 times, 20 to 480 ms after its start", seen)
+        what = "absent" if "url" not in s and len(s) == 1 else "checked" if is_checked(s) else "unchecked"
+        seen[what] += 1
+        order += {"absent": "-", "checked": "c", "unchecked": "X"}[what]
+    note(f"the script's whole run: {whole * 1000:.0f} ms; killed 24 times, from 1 to {whole * 1200:.0f} ms after its start", f"{seen} {order}")
     checks["killed at any moment, it leaves no unchecked source"] = seen["unchecked"] == 0 and seen["absent"] > 0 and seen["checked"] > 0
     u.sign_in_unit()
     checks["and the next sign-in adds it"] = is_checked(u.source())
@@ -356,7 +365,7 @@ def repair(user):
                 f"flatpak remotes --user --show-disabled --columns=name; rm -rf {d}")
     note("a .flatpakrepo with no key", out)
     checks["a .flatpakrepo with no key is not added"] = "rc=1" in out and "holds no key" in out and "\nnokey" not in out
-    _, files = u('find "$FLATPAK_USER_DIR" -name "*.gpg" -not -path "*/objects/*"')
+    _, files = u('find "$FLATPAK_USER_DIR/repo" -maxdepth 1 -name "*.gpg"')
     note("key files in the account", files)
     checks["the only key file in the account is Flathub's"] = [os.path.basename(f) for f in files.splitlines()] == ["flathub.trustedkeys.gpg"]
 

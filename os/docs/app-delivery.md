@@ -101,7 +101,7 @@ DL1 to DL3, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/
 | --- | --- |
 | DL1 | sign-in adds the source, checked and with no key; the TEST app, the framework and the platform install from it; the app's window opens in the session |
 | DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, and a single signature |
-| DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments never leaves it unchecked; the account holds no key but Flathub's |
+| DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments, spread over its own measured run, never leaves it unchecked; the account holds no key but Flathub's |
 
 The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs.
 
