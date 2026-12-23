@@ -1,0 +1,777 @@
+Subject: [PATCH] popup: assistive clients read native popups on macOS
+
+On Linux a popup has an accessibility adapter of its own. On macOS it had none: an adapter could only
+be made for a window, and a popup's panel has a plain view. VoiceOver found an empty panel, called it
+a system dialog, and went on saying the element with the focus in the window below.
+
+- The adapter can be made for a popup's view as well. The view's class answers for its children, its
+  focus and what is at a point through the adapter, as a window's view does, and leaves the rest to
+  AppKit.
+- The panel is never the key window, so AppKit asks the window's view for the focus. While clients
+  follow a popup opened from that window, itself or through other popups, that view answers with the
+  popup's element. Which popup that is stays the host's rule, the same on every platform.
+- A popup that shows one menu says that it opened, before its first element with the focus, and that
+  it closed. The outermost popup then gives the focus back to its window.
+- The panel's role is unknown and it has no subrole, so nothing is said of it. It stays an element:
+  tried without, VoiceOver did not follow the focus into it.
+
+With no client nothing is built: the adapter is as lazy as a window's.
+
+Not covered: Windows, where popups still have no adapter.
+
+To check: with VoiceOver on, open a menu in a popup from a button and move with the arrows. It says
+the menu with the number of its items, each item, that the menu closes, and the button again. Open a
+submenu with the right arrow: its items are said too.
+
+---
+ .../2026-12-23-macos-popup-accessibility.md        |   1 +
+ crates/rune-a11y/src/macos/adapter.rs              |  46 +++-
+ crates/rune-a11y/src/macos/event.rs                |   7 +
+ crates/rune-host/src/a11y_host/adapter.rs          |  20 ++
+ crates/rune-host/src/a11y_host/macos.rs            |  88 +++++--
+ crates/rune-host/src/a11y_host/macos/popup.rs      | 262 +++++++++++++++++++++
+ crates/rune-host/src/a11y_host/mod.rs              |  12 +
+ crates/rune-shell/src/popup/host/access.rs         |  22 +-
+ crates/rune-shell/src/popup/host/backend.rs        |   5 +
+ crates/rune-shell/src/popup/macos/backend.rs       |   4 +
+ crates/rune-shell/src/popup/macos/panel.rs         |   6 +
+ 11 files changed, 445 insertions(+), 28 deletions(-)
+
+diff --git a/changelog/unreleased/2026-12-23-macos-popup-accessibility.md b/changelog/unreleased/2026-12-23-macos-popup-accessibility.md
+new file mode 100644
+index 000000000..4f9585505
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-macos-popup-accessibility.md
+@@ -0,0 +1 @@
++- **Assistive clients read native popups on macOS (`rune-a11y`, `rune-host`, `rune-shell`).** The view of a popup's panel answers for its elements, and the window it opened from answers with the popup's focus, since the panel is never the key window. A popup that shows one menu tells when it opened and closed, and its panel is no longer announced as a system dialog.
+diff --git a/crates/rune-a11y/src/macos/adapter.rs b/crates/rune-a11y/src/macos/adapter.rs
+index 29c7e9a86..b89b362fe 100644
+--- a/crates/rune-a11y/src/macos/adapter.rs
++++ b/crates/rune-a11y/src/macos/adapter.rs
+@@ -5,7 +5,7 @@
+ use std::cell::Cell;
+ use std::ffi::c_void;
+ use std::fmt::{Debug, Formatter};
+-use std::ptr::null_mut;
++use std::ptr::{self, null_mut};
+ use std::rc::Rc;
+ use std::sync::atomic::{AtomicU64, Ordering};
+ use std::sync::{Arc, OnceLock};
+@@ -13,7 +13,9 @@ use std::time::Duration;
+ 
+ use rune_core::time::{Instant, now};
+ 
+-use rune_objc::app_kit::NSView;
++use rune_objc::app_kit::{
++    NSAccessibilityFocusedUIElementChangedNotification, NSAccessibilityPostNotification, NSView,
++};
+ use rune_objc::foundation::{NSArray, NSObject, NSPoint, NSThread};
+ use rune_objc::{Retained, Weak};
+ 
+@@ -25,7 +27,9 @@ use crate::{
+ 
+ use super::context::{ActionHandlerNoMut, ActionHandlerWrapper, Context};
+ use super::retained_array;
+-use super::event::{EventGenerator, MacEventSpec, QueuedEvents, focus_event};
++use super::event::{
++    EventGenerator, MacEventSpec, MacNotificationKind, QueuedEvent, QueuedEvents, focus_event,
++};
+ use super::node::view_point_from_ns_point;
+ use super::roles::can_be_focused;
+ 
+@@ -284,6 +288,42 @@ impl Adapter {
+         events.raise();
+     }
+ 
++    /// Tells clients that the focus is on `element`, which can be another adapter's: a popup that
++    /// closes gives the focus back to its window.
++    pub fn raise_focus_on(element: &NSObject) {
++        let _guard = InternalNotificationGuard::enter();
++        // SAFETY: called on the main thread with a live element and an immutable AppKit static.
++        unsafe {
++            NSAccessibilityPostNotification(
++                ptr::from_ref(element).cast(),
++                NSAccessibilityFocusedUIElementChangedNotification,
++            );
++        }
++    }
++
++    /// The notification that the menu this view shows opened, or closed. `None` before the tree is
++    /// there, and when the view shows anything but one menu.
++    pub fn menu_event(&self, opened: bool) -> Option<QueuedEvents> {
++        let State::Active(context) = &self.state else { return None };
++        let menu = {
++            let tree = context.read_tree();
++            let mut node = tree.root();
++            while node.role() != Role::Menu {
++                let mut children = node.filtered_children(filter);
++                let only = children.next()?;
++                if children.next().is_some() {
++                    return None;
++                }
++                node = only;
++            }
++            node.id()
++        };
++        let notification =
++            if opened { MacNotificationKind::MenuOpened } else { MacNotificationKind::MenuClosed };
++        let event = QueuedEvent::Generic { node_id: menu, notification };
++        Some(QueuedEvents::new(Rc::clone(context), vec![event]))
++    }
++
+     /// Returns whether the host view is currently marked as holding keyboard focus.
+     #[inline]
+     pub fn is_view_focused(&self) -> bool {
+diff --git a/crates/rune-a11y/src/macos/event.rs b/crates/rune-a11y/src/macos/event.rs
+index 1c0f6dacd..0c2bb00c4 100644
+--- a/crates/rune-a11y/src/macos/event.rs
++++ b/crates/rune-a11y/src/macos/event.rs
+@@ -26,6 +26,7 @@ use crate::{
+ };
+ 
+ use super::context::Context;
++use super::ns_string;
+ use super::roles::{NodeWrapper, Value};
+ use super::text_change::{
+     TextSelectionChange, build_text_selection_user_info, derive_text_selection_change,
+@@ -41,6 +42,8 @@ pub enum MacNotificationKind {
+     SelectedRowsChanged = 3,
+     RowExpanded = 4,
+     RowCollapsed = 5,
++    MenuOpened = 6,
++    MenuClosed = 7,
+ }
+ 
+ impl MacNotificationKind {
+@@ -57,6 +60,10 @@ impl MacNotificationKind {
+                 Self::SelectedRowsChanged => NSAccessibilitySelectedRowsChangedNotification,
+                 Self::RowExpanded => NSAccessibilityRowExpandedNotification,
+                 Self::RowCollapsed => NSAccessibilityRowCollapsedNotification,
++                // `kAXMenuOpenedNotification` and `kAXMenuClosedNotification`, which AppKit has no
++                // statics for.
++                Self::MenuOpened => ns_string!("AXMenuOpened"),
++                Self::MenuClosed => ns_string!("AXMenuClosed"),
+             }
+         }
+     }
+diff --git a/crates/rune-host/src/a11y_host/adapter.rs b/crates/rune-host/src/a11y_host/adapter.rs
+index bedd32b98..27fca724f 100644
+--- a/crates/rune-host/src/a11y_host/adapter.rs
++++ b/crates/rune-host/src/a11y_host/adapter.rs
+@@ -77,6 +77,24 @@ impl Adapter {
+         return Self::surface(link);
+     }
+ 
++    /// An adapter for the view of a popup's panel, waking its host with `wake`.
++    #[cfg(target_os = "macos")]
++    #[doc(hidden)] pub fn for_popup(
++        view: &rune_objc::Retained<rune_objc::app_kit::NSView>,
++        wake: crate::Waker,
++    ) -> Option<Self> {
++        if env_a11y_disabled() { return None; }
++        let link = AccessibilityLink::with_wake(wake);
++        macos::Adapter::for_popup(view, Activation(link.shared.clone()), Actions(link.shared.clone()))
++            .map(|inner| Adapter {
++                worker: A11yWorkerHandle::new(),
++                link,
++                throttle: throttle::State::default(),
++                last_sync_dur: std::time::Duration::ZERO,
++                inner,
++            })
++    }
++
+     /// An adapter for a surface with no winit window (a Linux layer surface), on platforms where
+     /// the tree needs no window handle.
+     #[allow(unused_variables, dead_code)]
+@@ -420,6 +438,8 @@ impl Adapter {
+ impl Adapter {
+     #[cfg(not(any(target_os = "ios", target_os = "android")))]
+     #[inline(always)] #[doc(hidden)] pub fn new(_window: &winit::window::Window, _wake: crate::Waker) -> Option<Self> { None }
++    #[cfg(target_os = "macos")]
++    #[inline(always)] #[doc(hidden)] pub fn for_popup(_view: &rune_objc::Retained<rune_objc::app_kit::NSView>, _wake: crate::Waker) -> Option<Self> { None }
+     #[inline(always)] #[doc(hidden)] pub fn windowless(_wake: crate::Waker) -> Option<Self> { None }
+     #[inline(always)] #[doc(hidden)] pub fn windowless_gated(_wake: crate::Waker, _env_disabled: bool) -> Option<Self> { None }
+     #[inline(always)] #[doc(hidden)] pub fn focus(&mut self, _focused: bool) { match *self {} }
+diff --git a/crates/rune-host/src/a11y_host/macos.rs b/crates/rune-host/src/a11y_host/macos.rs
+index cdec6e230..042fd52e5 100644
+--- a/crates/rune-host/src/a11y_host/macos.rs
++++ b/crates/rune-host/src/a11y_host/macos.rs
+@@ -8,6 +8,9 @@
+ #[cfg(all(feature = "accessibility", target_os = "macos"))]
+ #[doc(hidden)] pub mod app;
+ 
++#[cfg(all(feature = "accessibility", target_os = "macos"))]
++#[doc(hidden)] pub mod popup;
++
+ #[cfg(all(feature = "accessibility", target_os = "macos"))]
+ #[doc(hidden)] pub fn install_app_accessibility() {
+     app::install();
+@@ -49,7 +52,7 @@ mod native {
+     use winit::platform::macos::{MacosA11yQuery, MacosA11yViewHandler, WindowExtMacOS};
+ 
+     use crate::a11y::{Actions, Activation, Shared};
+-    use super::{app, state};
++    use super::{app, popup, state};
+ 
+     #[doc(hidden)] pub struct MacActivation {
+         inner: Activation,
+@@ -74,14 +77,18 @@ mod native {
+ 
+     impl RuneViewA11yHandler {
+         fn begin_query(&self) -> Option<rune_a11y::macos::QueryContext> {
+-            let Ok(mut state) = self.state.try_borrow_mut() else {
+-                return None;
+-            };
+-            let state = &mut *state;
+-            state.adapter.begin_ax_query(&mut state.activation)
++            begin_query(&self.state)
+         }
+     }
+ 
++    fn begin_query(state: &RefCell<AdapterState>) -> Option<rune_a11y::macos::QueryContext> {
++        let Ok(mut state) = state.try_borrow_mut() else {
++            return None;
++        };
++        let state = &mut *state;
++        state.adapter.begin_ax_query(&mut state.activation)
++    }
++
+     impl MacosA11yViewHandler for RuneViewA11yHandler {
+         fn accessibility_children(&self, _view: &NSView) -> MacosA11yQuery<Retained<NSArray>> {
+             let Some(query) = self.begin_query() else {
+@@ -92,8 +99,15 @@ mod native {
+ 
+         fn accessibility_focused_ui_element(
+             &self,
+-            _view: &NSView,
++            view: &NSView,
+         ) -> MacosA11yQuery<Retained<NSObject>> {
++            // A popup opened from this window has no key window of its own to be asked through.
++            let in_popup = popup::followed_from(view)
++                .and_then(|state| begin_query(&state))
++                .and_then(|query| query.focus());
++            if in_popup.is_some() {
++                return MacosA11yQuery::Handled(in_popup);
++            }
+             let Some(query) = self.begin_query() else {
+                 return MacosA11yQuery::FallbackToSuper;
+             };
+@@ -114,10 +128,17 @@ mod native {
+         }
+     }
+ 
++    /// Where the adapter's view is, which is where its handler is kept.
++    enum Place {
++        /// A window's view, with the token of the handler set on it.
++        Window(u64),
++        Popup(popup::Popup),
++    }
++
+     #[doc(hidden)] pub struct Adapter {
+         #[doc(hidden)] pub state: Rc<RefCell<AdapterState>>,
+         #[doc(hidden)] pub view: Weak<NSView>,
+-        handler_token: u64,
++        place: Place,
+         #[doc(hidden)] pub shared: Arc<Shared>,
+         #[doc(hidden)] pub direct_view_active: Arc<AtomicBool>,
+         workspace_options_dirty: Arc<AtomicBool>,
+@@ -291,9 +312,32 @@ mod native {
+             activation: Activation,
+             actions: Actions,
+         ) -> Option<Self> {
+-            let ns_view = window.ns_view()?;
++            let view = window.ns_view()?;
++            Self::on_view(&view, activation, actions, |handler| {
++                window.set_a11y_view_handler(Some(handler)).map(Place::Window)
++            })
++        }
++
++        /// An adapter for the view of a popup's panel, whose class has the methods of
++        /// [`popup::add_view_methods`].
++        #[doc(hidden)] pub fn for_popup(
++            view: &Retained<NSView>,
++            activation: Activation,
++            actions: Actions,
++        ) -> Option<Self> {
++            Self::on_view(view, activation, actions, |handler| {
++                Some(Place::Popup(popup::Popup::new(view, handler)))
++            })
++        }
++
++        fn on_view(
++            ns_view: &Retained<NSView>,
++            activation: Activation,
++            actions: Actions,
++            place: impl FnOnce(Rc<dyn MacosA11yViewHandler>) -> Option<Place>,
++        ) -> Option<Self> {
+             let view_ptr = ns_view.as_ptr();
+-            let view = Weak::from_retained(&ns_view);
++            let view = Weak::from_retained(ns_view);
+             app::install();
+             let shared = activation.0.clone();
+             let (registration, direct_view_active) = app::register_window(&shared);
+@@ -306,8 +350,8 @@ mod native {
+                 inner: activation,
+                 direct_view_active: Arc::clone(&direct_view_active),
+             };
+-            // SAFETY: `view_ptr` is a valid `NSView` that outlives the adapter (the window owns it,
+-            // and hosts drop the adapter before the window).
++            // SAFETY: `view_ptr` is a valid `NSView` that outlives the adapter (the window or the
++            // popup's panel owns it, and hosts drop the adapter before either).
+             let core_adapter =
+                 unsafe { rune_a11y::macos::Adapter::new(view_ptr.cast(), false, actions) };
+             let state = Rc::new(RefCell::new(AdapterState {
+@@ -316,11 +360,11 @@ mod native {
+             }));
+             let handler: Rc<dyn MacosA11yViewHandler> =
+                 Rc::new(RuneViewA11yHandler { state: Rc::clone(&state) });
+-            let handler_token = window.set_a11y_view_handler(Some(handler))?;
++            let place = place(handler)?;
+             Some(Adapter {
+                 state,
+                 view,
+-                handler_token,
++                place,
+                 shared,
+                 direct_view_active,
+                 workspace_options_dirty,
+@@ -335,8 +379,13 @@ mod native {
+ 
+     impl Drop for Adapter {
+         fn drop(&mut self) {
+-            if let Some(view) = self.view.load() {
+-                winit::platform::macos::clear_a11y_view_handler(&view, self.handler_token);
++            match &mut self.place {
++                Place::Window(token) => {
++                    if let Some(view) = self.view.load() {
++                        winit::platform::macos::clear_a11y_view_handler(&view, *token);
++                    }
++                }
++                Place::Popup(popup) => popup.close(&self.view, &self.state),
+             }
+             let dropped = self
+                 .state
+@@ -416,6 +465,9 @@ mod native {
+             if let Ok(mut s) = self.state.try_borrow_mut() {
+                 s.adapter.set_view_focused(focused);
+             }
++            if let Place::Popup(popup) = &mut self.place {
++                popup.focus(focused, &self.view, &self.state);
++            }
+         }
+ 
+         pub(crate) fn clear_pending_events(&self) {
+@@ -435,6 +487,10 @@ mod native {
+                     .try_borrow_mut()
+                     .ok()
+                     .and_then(|mut s| s.adapter.promote_shared_tree(shared));
++                // That the menu opened comes before its first element with the focus.
++                if let Place::Popup(popup) = &mut self.place {
++                    popup.tell_menu(&self.state);
++                }
+                 if let Some(events) = events {
+                     rune_a11y::macos::Adapter::raise_events(events);
+                 }
+diff --git a/crates/rune-host/src/a11y_host/macos/popup.rs b/crates/rune-host/src/a11y_host/macos/popup.rs
+new file mode 100644
+index 000000000..2e7ed0b91
+--- /dev/null
++++ b/crates/rune-host/src/a11y_host/macos/popup.rs
+@@ -0,0 +1,262 @@
++//! A popup for assistive clients: what its view and its panel answer, and whose focus they follow.
++//!
++//! The panel is never the key window, so AppKit never asks it which element has the focus. It asks
++//! the view of the key window, and that one answers with the popup's element.
++
++#![allow(unsafe_code)]
++
++use std::cell::RefCell;
++use std::panic::{AssertUnwindSafe, catch_unwind};
++use std::ptr;
++use std::rc::{self, Rc};
++
++use rune_a11y::macos::Adapter as CoreAdapter;
++use rune_core::fx::FxHashMap;
++use rune_objc::app_kit::{NSAccessibilityUnknownRole, NSView, NSWindow};
++use rune_objc::foundation::{NSArray, NSObject, NSPoint};
++use rune_objc::{
++    AnyObject, ClassBuilder, Imp, Retained, Sel, Weak, class, msg_send, msg_send_super, sel,
++};
++use winit::platform::macos::{MacosA11yQuery, MacosA11yViewHandler};
++
++use super::native::AdapterState;
++
++thread_local! {
++    /// Who answers for the view of each popup, by the view's address.
++    static HANDLERS: RefCell<FxHashMap<usize, Rc<dyn MacosA11yViewHandler>>> =
++        RefCell::new(FxHashMap::default());
++    /// The popup whose focus clients follow.
++    static FOLLOWED: RefCell<Option<Followed>> = const { RefCell::new(None) };
++}
++
++struct Followed {
++    key: usize,
++    view: Weak<NSView>,
++    state: rc::Weak<RefCell<AdapterState>>,
++}
++
++fn key_of(view: &NSView) -> usize {
++    ptr::from_ref(view).addr()
++}
++
++/// A popup's side of its adapter.
++#[doc(hidden)] pub struct Popup {
++    key: usize,
++    /// Whether clients follow its focus now, and whether they ever did.
++    focused: bool,
++    was_followed: bool,
++    /// Whether clients were told that its menu opened.
++    is_menu_told: bool,
++}
++
++impl Popup {
++    /// Lets `handler` answer for `view`, until [`Self::close`].
++    #[doc(hidden)] pub fn new(view: &NSView, handler: Rc<dyn MacosA11yViewHandler>) -> Self {
++        let key = key_of(view);
++        let before = HANDLERS.with(|all| all.borrow_mut().insert(key, handler));
++        drop(before);
++        Self { key, focused: false, was_followed: false, is_menu_told: false }
++    }
++
++    /// Clients follow this popup's focus from now on, or no longer.
++    #[doc(hidden)] pub fn focus(
++        &mut self,
++        focused: bool,
++        view: &Weak<NSView>,
++        state: &Rc<RefCell<AdapterState>>,
++    ) {
++        self.focused = focused;
++        if !focused {
++            self.unfollow();
++            return;
++        }
++        self.was_followed = true;
++        let now = view.load().map(|view| Followed {
++            key: self.key,
++            view: Weak::from_retained(&view),
++            state: Rc::downgrade(state),
++        });
++        FOLLOWED.with(|followed| *followed.borrow_mut() = now);
++        self.tell_menu(state);
++    }
++
++    fn unfollow(&self) {
++        FOLLOWED.with(|followed| {
++            let mut followed = followed.borrow_mut();
++            if followed.as_ref().is_some_and(|f| f.key == self.key) {
++                *followed = None;
++            }
++        });
++    }
++
++    /// Says once that the menu opened: when the popup has the focus and its tree is there.
++    #[doc(hidden)] pub fn tell_menu(&mut self, state: &RefCell<AdapterState>) {
++        if !self.focused || self.is_menu_told {
++            return;
++        }
++        let opened = state.try_borrow().ok().and_then(|s| s.adapter.menu_event(true));
++        if let Some(opened) = opened {
++            self.is_menu_told = true;
++            CoreAdapter::raise_events(opened);
++        }
++    }
++
++    /// The popup goes, its panel still there: says that the menu closed, and gives the focus back
++    /// to the window the popup opened from. A popup opened from a popup leaves that to the first.
++    #[doc(hidden)] pub fn close(&mut self, view: &Weak<NSView>, state: &RefCell<AdapterState>) {
++        let is_heard = state.try_borrow().is_ok_and(|s| s.adapter.is_active());
++        if self.is_menu_told {
++            let closed = state.try_borrow().ok().and_then(|s| s.adapter.menu_event(false));
++            if let Some(closed) = closed {
++                CoreAdapter::raise_events(closed);
++            }
++        }
++        self.unfollow();
++        let handler = HANDLERS.with(|all| all.borrow_mut().remove(&self.key));
++        drop(handler);
++        if !self.was_followed || !is_heard {
++            return;
++        }
++        let window = view.load().and_then(|view| view.window()).and_then(|panel| parent_of(&panel));
++        if let Some(window) = window
++            && !is_popup(&window)
++            && let Some(element) = focus_in(&window)
++        {
++            CoreAdapter::raise_focus_on(&element);
++        }
++    }
++}
++
++/// The popup whose focus clients follow, when it was opened from the window of `view`, itself or
++/// through other popups.
++#[doc(hidden)] pub fn followed_from(view: &NSView) -> Option<Rc<RefCell<AdapterState>>> {
++    let (popup, state) = FOLLOWED.with(|followed| {
++        let followed = followed.try_borrow().ok()?;
++        let followed = followed.as_ref()?;
++        Some((followed.view.load()?, followed.state.upgrade()?))
++    })?;
++    let asked = view.window()?;
++    let mut above = parent_of(&popup.window()?)?;
++    while !ptr::eq(above.as_ptr(), asked.as_ptr()) {
++        above = parent_of(&above)?;
++    }
++    Some(state)
++}
++
++fn parent_of(window: &NSWindow) -> Option<Retained<NSWindow>> {
++    // SAFETY: `window` is live on the main thread; `parentWindow` returns a `+0` window or nil.
++    unsafe { Retained::retain_raw(msg_send![window, parentWindow]) }
++}
++
++fn is_popup(window: &NSWindow) -> bool {
++    window
++        .content_view()
++        .is_some_and(|view| HANDLERS.with(|all| all.borrow().contains_key(&key_of(&view))))
++}
++
++/// The element with the focus, as the view that gets the keys of `window` says.
++fn focus_in(window: &NSWindow) -> Option<Retained<NSObject>> {
++    let responder = window.first_responder()?;
++    if !responder.is_kind_of_class(class!(NSView)) {
++        return None;
++    }
++    // SAFETY: `responder` is a live `NSView`; the getter returns a `+0` object or nil.
++    unsafe { Retained::retain_raw(msg_send![&*responder, accessibilityFocusedUIElement]) }
++}
++
++/// What the handler of `view` answers. `None` where there is none, or it leaves it to AppKit.
++fn answer<T>(
++    view: &NSView,
++    ask: impl FnOnce(&dyn MacosA11yViewHandler) -> MacosA11yQuery<Retained<T>>,
++) -> Option<*mut T> {
++    let handler = HANDLERS.with(|all| {
++        let all = all.try_borrow().ok()?;
++        all.get(&key_of(view)).map(Rc::clone)
++    })?;
++    match catch_unwind(AssertUnwindSafe(|| ask(&*handler))) {
++        Ok(MacosA11yQuery::Handled(found)) => {
++            Some(found.map_or_else(ptr::null_mut, Retained::autorelease))
++        }
++        Ok(MacosA11yQuery::FallbackToSuper) | Err(_) => None,
++    }
++}
++
++unsafe extern "C-unwind" fn view_children(this: *mut AnyObject, _cmd: Sel) -> *mut NSArray {
++    // SAFETY: AppKit sends this to a live popup view.
++    let view = unsafe { &*this.cast::<NSView>() };
++    answer(view, |handler| handler.accessibility_children(view)).unwrap_or_else(|| {
++        // SAFETY: `NSView` implements the getter.
++        unsafe { msg_send_super![view, class!(NSView), accessibilityChildren] }
++    })
++}
++
++unsafe extern "C-unwind" fn view_focus(this: *mut AnyObject, _cmd: Sel) -> *mut NSObject {
++    // SAFETY: AppKit sends this to a live popup view.
++    let view = unsafe { &*this.cast::<NSView>() };
++    answer(view, |handler| handler.accessibility_focused_ui_element(view)).unwrap_or_else(|| {
++        // SAFETY: `NSView` implements the getter.
++        unsafe { msg_send_super![view, class!(NSView), accessibilityFocusedUIElement] }
++    })
++}
++
++unsafe extern "C-unwind" fn view_hit_test(
++    this: *mut AnyObject,
++    _cmd: Sel,
++    point: NSPoint,
++) -> *mut NSObject {
++    // SAFETY: AppKit sends this to a live popup view.
++    let view = unsafe { &*this.cast::<NSView>() };
++    answer(view, |handler| handler.accessibility_hit_test(view, point)).unwrap_or_else(|| {
++        // SAFETY: `NSView` implements the method.
++        unsafe { msg_send_super![view, class!(NSView), accessibilityHitTest: point] }
++    })
++}
++
++unsafe extern "C-unwind" fn panel_role(_this: *mut AnyObject, _cmd: Sel) -> *const AnyObject {
++    // SAFETY: an immutable AppKit static.
++    unsafe { NSAccessibilityUnknownRole }
++}
++
++unsafe extern "C-unwind" fn panel_subrole(_this: *mut AnyObject, _cmd: Sel) -> *const AnyObject {
++    crate::ns_string!("")
++}
++
++/// The methods by which clients reach the tree of a popup's view.
++#[doc(hidden)] pub fn add_view_methods(builder: &mut ClassBuilder) {
++    // SAFETY: each function has the ABI and the type encoding of its `NSView` selector.
++    unsafe {
++        let children = std::mem::transmute::<
++            unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> *mut NSArray,
++            Imp,
++        >(view_children);
++        let focus = std::mem::transmute::<
++            unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> *mut NSObject,
++            Imp,
++        >(view_focus);
++        let hit_test = std::mem::transmute::<
++            unsafe extern "C-unwind" fn(*mut AnyObject, Sel, NSPoint) -> *mut NSObject,
++            Imp,
++        >(view_hit_test);
++        builder.add_method(sel!(accessibilityChildren), children, c"@@:");
++        builder.add_method(sel!(accessibilityFocusedUIElement), focus, c"@@:");
++        builder.add_method(sel!(accessibilityHitTest:), hit_test, c"@@:{CGPoint=dd}");
++    }
++}
++
++/// Keeps a popup's panel quiet. As AppKit describes it, clients announce a system dialog before the
++/// menu in it. It stays an element: without one they do not follow the focus into it.
++#[doc(hidden)] pub fn add_panel_methods(builder: &mut ClassBuilder) {
++    // SAFETY: each function has the ABI and the type encoding of its `NSWindow` selector.
++    unsafe {
++        let role = std::mem::transmute::<
++            unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> *const AnyObject,
++            Imp,
++        >(panel_role);
++        let subrole = std::mem::transmute::<
++            unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> *const AnyObject,
++            Imp,
++        >(panel_subrole);
++        builder.add_method(sel!(accessibilityRole), role, c"@@:");
++        builder.add_method(sel!(accessibilitySubrole), subrole, c"@@:");
++    }
++}
+diff --git a/crates/rune-host/src/a11y_host/mod.rs b/crates/rune-host/src/a11y_host/mod.rs
+index b0f8d66f8..862c1f1a8 100644
+--- a/crates/rune-host/src/a11y_host/mod.rs
++++ b/crates/rune-host/src/a11y_host/mod.rs
+@@ -36,6 +36,18 @@
+ #[inline(always)]
+ #[doc(hidden)] pub const fn install_macos_app_accessibility() {}
+ 
++/// What the classes of a popup's view and panel answer to assistive clients on macOS.
++#[cfg(all(feature = "accessibility", target_os = "macos"))]
++#[doc(hidden)] pub use macos::popup::{add_panel_methods, add_view_methods};
++
++#[cfg(all(not(feature = "accessibility"), target_os = "macos"))]
++#[inline(always)]
++#[doc(hidden)] pub fn add_panel_methods(_builder: &mut rune_objc::ClassBuilder) {}
++
++#[cfg(all(not(feature = "accessibility"), target_os = "macos"))]
++#[inline(always)]
++#[doc(hidden)] pub fn add_view_methods(_builder: &mut rune_objc::ClassBuilder) {}
++
+ /// Whether macOS reports an active assistive client (VoiceOver, Switch Control, or app-level AX).
+ #[cfg(all(feature = "accessibility", target_os = "macos"))]
+ #[doc(hidden)] pub fn macos_assistive_client_active() -> bool {
+diff --git a/crates/rune-shell/src/popup/host/access.rs b/crates/rune-shell/src/popup/host/access.rs
+index 5143b8eb9..abf6ad96c 100644
+--- a/crates/rune-shell/src/popup/host/access.rs
++++ b/crates/rune-shell/src/popup/host/access.rs
+@@ -5,7 +5,6 @@ use std::sync::Arc;
+ 
+ use super::super::types::{PopupId, PopupParent};
+ use super::PopupHost;
+-use crate::Waker;
+ use crate::a11y_host::Adapter;
+ use crate::runtime::RuntimeCore;
+ use crate::time::Instant;
+@@ -23,14 +22,17 @@ use crate::time::Instant;
+ }
+ 
+ impl PopupAccess {
+-    /// Takes in what assistive clients asked of the popup. Returns whether something was queued on
+-    /// `rt`, which needs a frame.
+-    fn hear(&mut self, rt: &mut RuntimeCore, wake: Option<&Waker>) -> bool {
++    /// Lets assistive clients find the popup through what `adapter` makes, once it is on screen.
++    fn offer(&mut self, adapter: impl FnOnce() -> Option<Adapter>) {
+         if matches!(self, Self::Waiting) {
+-            let Some(wake) = wake else { return false };
+-            *self = Adapter::windowless(Arc::clone(wake))
++            *self = adapter()
+                 .map_or(Self::Closed, |a| Self::Offered { adapter: Box::new(a), focused: false });
+         }
++    }
++
++    /// Takes in what assistive clients asked of the popup. Returns whether something was queued on
++    /// `rt`, which needs a frame.
++    fn hear(&mut self, rt: &mut RuntimeCore) -> bool {
+         let Self::Offered { adapter, .. } = self else { return false };
+         adapter.receive_core(rt, "popup")
+     }
+@@ -81,9 +83,11 @@ impl PopupHost {
+             if !entry.state.is_mapped() {
+                 continue;
+             }
+-            if let Some(content) = entry.content.as_deref_mut()
+-                && entry.access.hear(content.core_mut(), wake)
+-            {
++            let Some(content) = entry.content.as_deref_mut() else { continue };
++            if let Some(wake) = wake {
++                entry.access.offer(|| self.backend.as_ref().access_adapter(*id, Arc::clone(wake)));
++            }
++            if entry.access.hear(content.core_mut()) {
+                 content.mark_deferred_dirty();
+             }
+         }
+diff --git a/crates/rune-shell/src/popup/host/backend.rs b/crates/rune-shell/src/popup/host/backend.rs
+index 88f8abf37..0fd4e32ba 100644
+--- a/crates/rune-shell/src/popup/host/backend.rs
++++ b/crates/rune-shell/src/popup/host/backend.rs
+@@ -299,6 +299,11 @@ const _: () = assert!(std::mem::size_of::<BackendEvent>() <= 56);
+     fn wayland_surface(&self, _id: PopupId) -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
+         None
+     }
++    /// What assistive clients reach popup `id` through, which wakes the host with `wake`. `None`
++    /// where there is no such way.
++    fn access_adapter(&self, _id: PopupId, wake: crate::Waker) -> Option<crate::a11y_host::Adapter> {
++        crate::a11y_host::Adapter::windowless(wake)
++    }
+     fn destroy(&mut self, id: PopupId);
+     fn drain_events(&mut self) -> Vec<BackendEvent>;
+     fn shutdown(&mut self);
+diff --git a/crates/rune-shell/src/popup/macos/backend.rs b/crates/rune-shell/src/popup/macos/backend.rs
+index 59c39c411..b581950bd 100644
+--- a/crates/rune-shell/src/popup/macos/backend.rs
++++ b/crates/rune-shell/src/popup/macos/backend.rs
+@@ -542,6 +542,10 @@ impl PopupBackend for MacPopupBackend {
+         self.entries.get(&id).map_or(0.0, |e| e.shadow_insets)
+     }
+ 
++    fn access_adapter(&self, id: PopupId, wake: crate::Waker) -> Option<crate::a11y_host::Adapter> {
++        crate::a11y_host::Adapter::for_popup(self.entries.get(&id)?.panel.retained_view(), wake)
++    }
++
+     fn destroy(&mut self, id: PopupId) {
+         self.run_close_lifecycle(id);
+     }
+diff --git a/crates/rune-shell/src/popup/macos/panel.rs b/crates/rune-shell/src/popup/macos/panel.rs
+index 97b1e3918..d584b77d2 100644
+--- a/crates/rune-shell/src/popup/macos/panel.rs
++++ b/crates/rune-shell/src/popup/macos/panel.rs
+@@ -88,6 +88,7 @@ const AUTORESIZE_WIDTH_HEIGHT: NSAutoresizingMaskOptions = NSAutoresizingMaskOpt
+                     CONSTRAIN_FRAME_ENC,
+                 );
+             }
++            crate::a11y_host::add_panel_methods(builder);
+         })
+     }
+ 
+@@ -112,6 +113,7 @@ const AUTORESIZE_WIDTH_HEIGHT: NSAutoresizingMaskOptions = NSAutoresizingMaskOpt
+                 builder.add_method(sel!(acceptsFirstMouse:), first_mouse_imp, BOOL_RET_OBJ);
+                 builder.add_method(sel!(mouseDownCanMoveWindow), no_imp, BOOL_RET);
+             }
++            crate::a11y_host::add_view_methods(builder);
+         })
+     }
+ }
+@@ -250,6 +252,10 @@ impl NativePopupPanel {
+         &self.view
+     }
+ 
++    #[doc(hidden)] pub const fn retained_view(&self) -> &Retained<NSView> {
++        &self.view
++    }
++
+     #[allow(unsafe_code)]
+     #[doc(hidden)] pub fn retained_ns_window(&self) -> Retained<NSWindow> {
+         // SAFETY: `NSPanel` is an Objective-C subclass of `NSWindow`; `cast` preserves `+1` count.
