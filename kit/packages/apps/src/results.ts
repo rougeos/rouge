@@ -38,7 +38,7 @@ export type OpenResult =
   /** The running app took the file, or the app was started with it. It may still decline it. */
   | { readonly kind: "delivered"; readonly app: InstalledApp }
   /** Given up before anything was handed over: nothing was, or will be. */
-  | { readonly kind: "cancelled" }
+  | { readonly kind: "canceled" }
   /** Several apps could, and none is the default; or the default is gone, and `apps` may hold
    *  only one. */
   | { readonly kind: "needsChoice"; readonly fileKind: string; readonly apps: readonly InstalledApp[]; readonly reason: ChoiceReason }
@@ -99,7 +99,7 @@ export function resultOf(answer: AppsAnswer): OpenResult | AppsResult {
       return answer.reason === "sandboxed" ? { kind, reason: "sandboxed" } : { kind, reason: answer.reason === "notInHome" ? "notInHome" : "byApp", app };
     case "fileUnreadable":
       return { kind, code: answer.isTimedOut ? "ETIMEDOUT" : answer.errno ? getSystemErrorName(-answer.errno) : undefined };
-    case "cancelled":
+    case "canceled":
     case "fileMissing":
     case "appMissing":
       return { kind };

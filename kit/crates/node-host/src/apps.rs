@@ -77,7 +77,7 @@ impl From<Outcome> for AppsAnswer {
     fn from(outcome: Outcome) -> AppsAnswer {
         match outcome {
             Outcome::Delivered(app) => of_app("delivered", app),
-            Outcome::Cancelled => answer("cancelled"),
+            Outcome::Canceled => answer("canceled"),
             Outcome::NeedsChoice { kind, apps, reason: why } => AppsAnswer {
                 file_kind: Some(kind),
                 apps: Some(apps.into_iter().map(FoundApp::from).collect()),

@@ -24,7 +24,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
   const open = async (path: string) => {
     setIsOpening(true);
     const result = await openFile(path);
-    setFailure(result.kind === "delivered" || result.kind === "cancelled" ? undefined : result);
+    setFailure(result.kind === "delivered" || result.kind === "canceled" ? undefined : result);
     setIsOpening(false);
   };
   return { isOpening, failure, open };
@@ -45,7 +45,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 - **Show that it waits.** The answer comes when the app has taken the file, usually well within a
   second, but it can take about 35 seconds: 10 for a disk that does not answer, 10 for the app to
   start and 12 for its answer. Do not send the same open twice meanwhile.
-- **`options.signal`** gives the request up, and the promise settles at once: `cancelled` if nothing
+- **`options.signal`** gives the request up, and the promise settles at once: `canceled` if nothing
   was handed over, which then never is, else `noAnswer`.
 - **A promise rejects only for a mistake in the code**: a path that is not absolute, or a native
   module older than the package.
@@ -57,7 +57,7 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 | `kind` | With | |
 | --- | --- | --- |
 | `delivered` | `app` | The running app took the file, or was started with it. Never say "opened": the app may still decline it. |
-| `cancelled` | | Given up through the `signal` before anything was handed over. |
+| `canceled` | | Given up through the `signal` before anything was handed over. |
 | `needsChoice` | `fileKind`, `apps`, `reason` | `noDefault`: several apps could, and nobody chose. `savedAppUnavailable`: the app the person chose is gone, or no longer opens this kind. `choicesUnreadable`: the list of their choices cannot be read, so none can be saved; a file can still be opened once. In both, `apps` may hold only one. |
 | `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
 | `fileMissing` | | Nothing has this path. |

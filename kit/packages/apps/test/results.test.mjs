@@ -24,7 +24,7 @@ test("each answer has its own fields and no other", async () => {
   const fileKind = "image/png";
   for (const [native, result] of [
     [{ kind: "delivered", app }, { kind: "delivered", app }],
-    [{ kind: "cancelled" }, { kind: "cancelled" }],
+    [{ kind: "canceled" }, { kind: "canceled" }],
     [{ kind: "needsChoice", fileKind, apps: [app], reason: "noDefault" }, { kind: "needsChoice", fileKind, apps: [app], reason: "noDefault" }],
     [{ kind: "noApp", fileKind, reason: "savedAppUnavailable" }, { kind: "noApp", fileKind, reason: "savedAppUnavailable" }],
     [{ kind: "fileMissing" }, { kind: "fileMissing" }],
@@ -68,12 +68,12 @@ test("a path goes as its bytes, and one no file can have is a mistake in the cod
 test("a request is given up at once, before and after its file went", async () => {
   answer = { kind: "delivered", app: viewer };
   calls.length = 0;
-  assert.deepEqual(await openFile("/a", { signal: AbortSignal.abort() }), { kind: "cancelled" });
+  assert.deepEqual(await openFile("/a", { signal: AbortSignal.abort() }), { kind: "canceled" });
   assert.deepEqual(calls, []);
   const never = new Promise(() => {});
   const { openFile: native } = globalThis.__kitHost;
   globalThis.__kitHost.openFile = () => never;
-  for (const [app, result] of [[null, { kind: "cancelled" }], [viewer, { kind: "noAnswer", app: viewer }]]) {
+  for (const [app, result] of [[null, { kind: "canceled" }], [viewer, { kind: "noAnswer", app: viewer }]]) {
     givenUp = app;
     const stop = new AbortController();
     const asked = openFile("/a", { signal: stop.signal });

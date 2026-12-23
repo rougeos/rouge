@@ -304,11 +304,11 @@ test("a program opened by an app with a private /tmp is in none of that app's na
 test("a user manager that does not answer may have started the program: it is not started again", { skip }, async () => {
   const id = "org.example.Exec";
   entry(id, `Exec=${program("silent")} %f`);
-  const manager = await standIn("manager", at("asked.json"), "silent");
+  const manager = await standIn("manager", at("silent.json"), "silent");
   try {
     const stop = new AbortController();
     const asked = openFile(file("silent.kit"), { signal: stop.signal });
-    await until(() => existsSync(at("asked.json")), "request to the manager");
+    await until(() => existsSync(at("silent.json")), "request to the manager");
     stop.abort();
     assert.deepEqual(await asked, { kind: "noAnswer", app: { id, name: id } });
     assert.deepEqual(await openFile(file("silent.kit")), { kind: "noAnswer", app: { id, name: id } });
@@ -388,7 +388,7 @@ test("an app is not started for a request that was given up", { skip }, async ()
   const stop = new AbortController();
   const asked = openFile(path, { signal: stop.signal });
   stop.abort();
-  assert.deepEqual(await asked, { kind: "cancelled" });
+  assert.deepEqual(await asked, { kind: "canceled" });
   await sleep(1000);
   assert.ok(!existsSync(at("given-up.started")));
   // The same app, asked for and not given up, is.

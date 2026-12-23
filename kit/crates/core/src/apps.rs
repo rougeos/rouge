@@ -105,7 +105,7 @@ pub enum Outcome {
     /// The running app took it, or the app was started with it. It may still decline it.
     Delivered(App),
     /// The caller gave up before anything was handed over: nothing was, or will be.
-    Cancelled,
+    Canceled,
     /// More than one app could, and none is the default; or the default is gone.
     NeedsChoice { kind: String, apps: Vec<App>, reason: Reason },
     /// No installed app declares the kind.
@@ -608,7 +608,7 @@ pub fn open(path: &Path, with: Option<&str>, places: &Places, stuck: &Stuck, del
     };
     match reply {
         Reply::Taken => Outcome::Delivered(app),
-        Reply::NotHanded => Outcome::Cancelled,
+        Reply::NotHanded => Outcome::Canceled,
         Reply::NoAnswer => Outcome::NoAnswer(app),
         Reply::NotStarted => Outcome::StartFailed(app),
         Reply::Refused(name) => refused(&name, app, kind),
@@ -1217,7 +1217,7 @@ mod tests {
         assert_eq!(request.give_up(), GivenUp::InTime);
         assert!(handing.is_given_up());
         let png = w.0.join("files/a.png");
-        assert_eq!(open(&png, None, &w.places(), &Stuck::default(), &sent, &request), Outcome::Cancelled);
+        assert_eq!(open(&png, None, &w.places(), &Stuck::default(), &sent, &request), Outcome::Canceled);
         assert!(sent.sent.borrow().is_empty());
         let request = Request::default();
         assert_eq!(open(&png, None, &w.places(), &Stuck::default(), &sent, &request), Outcome::Delivered(app("org.a")));
@@ -1238,5 +1238,12 @@ mod tests {
         handing.did_not_arrive();
         assert!(handing.is_given_up() && !handing.may_go());
         assert_eq!((handing.variable("LANG"), handing.variable("HOME")), (Some("C".as_ref()), None));
+        // Given up once it is known not to have arrived: in time.
+        let request = Request::default();
+        let handing = Handing { request: &request, app: app("org.a"), env: &[] };
+        assert!(handing.may_go());
+        handing.did_not_arrive();
+        assert_eq!(request.give_up(), GivenUp::InTime);
+        assert!(!handing.may_go());
     }
 }

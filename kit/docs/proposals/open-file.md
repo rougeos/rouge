@@ -74,7 +74,7 @@ export type AppsResult =
 | `kind` | With | What happened |
 | --- | --- | --- |
 | `delivered` | `app` | The running app took the file, or the app was started with it. Never "opened": the app may still decline it. |
-| `cancelled` | | The caller gave the request up before anything was handed over; from step 2, also the person who dismissed the chooser. |
+| `canceled` | | The caller gave the request up before anything was handed over; from step 2, also the person who dismissed the chooser. |
 | `needsChoice` | `fileKind`, `apps`, `reason` | No default, several apps. `reason` is `noDefault`; `savedAppUnavailable`, the app the person chose is gone or no longer opens this kind; or `choicesUnreadable`, the list of their choices cannot be read. In the last two `apps` may hold only one. |
 | `noApp` | `fileKind`, `reason` | No installed app declares this kind. |
 | `fileMissing` | | Nothing has this path. |
@@ -97,10 +97,10 @@ export type AppsResult =
   in any app that takes it.
 - **`needsChoice` is this step's stand-in for the chooser.** Files can show `apps` and call
   `openFileWith`. From step 2, `openFile` shows the chooser itself and gives `delivered` or
-  `cancelled` in its place; `needsChoice` then leaves the type, with an entry in `changes.md`.
+  `canceled` in its place; `needsChoice` then leaves the type, with an entry in `changes.md`.
 - **A call can take about 35 seconds**: 10 for a disk that wakes slowly, 10 for the app's unit to
   start and 12 for the app's answer. The caller shows that it waits, and does not send the same open
-  twice. Its `signal` gives the request up: `cancelled` when nothing was handed over, which then never
+  twice. Its `signal` gives the request up: `canceled` when nothing was handed over, which then never
   is, and `noAnswer` when the file was already on its way.
 - **A sandboxed caller gets `refused`** until the way through the portal is ruled on. Nothing is read
   or started for it: what it could read is its sandbox's, not the system's.
@@ -174,7 +174,7 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
 - Whose choice the default is, and an open once in a chosen app while the choices cannot be read.
 - A name that is not text gives `nameNotCarried`; without a user manager it reaches an `Exec` app byte
   for byte.
-- Every result in the table but `cancelled`, each by a case that causes it.
+- Every result in the table but `canceled`, each by a case that causes it.
 - An app started by its `Exec` line goes on after the caller ends.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).
 

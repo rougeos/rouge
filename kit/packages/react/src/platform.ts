@@ -27,7 +27,7 @@ export const runtimeName = isBun ? "bun" : "node";
  *  each `kind` its own shape: only the fields that kind has are set). */
 export interface AppsAnswer {
   readonly kind:
-    | "apps" | "delivered" | "cancelled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
+    | "apps" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
     | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
   readonly fileKind?: string;
   readonly app?: { readonly id: string; readonly name: string };

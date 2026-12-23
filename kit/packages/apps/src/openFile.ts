@@ -4,7 +4,7 @@ import { resultOf, type OpenResult } from "./results.ts";
 
 export interface OpenOptions {
   /** Gives the request up, for a caller that stops waiting. The promise settles at once:
-   *  `cancelled` if nothing was handed over, which then never is, else `noAnswer`, the app having
+   *  `canceled` if nothing was handed over, which then never is, else `noAnswer`, the app having
    *  or not having the file. */
   readonly signal?: AbortSignal;
 }
@@ -42,7 +42,7 @@ async function open(path: FilePath, appId: string | undefined, options: OpenOpti
   }
   const signal = options?.signal;
   if (signal?.aborted) {
-    return { kind: "cancelled" };
+    return { kind: "canceled" };
   }
   const request = new host.OpenRequest();
   const asked = host.openFile(bytes, appId, request).then((answer) => resultOf(answer) as OpenResult);
@@ -52,7 +52,7 @@ async function open(path: FilePath, appId: string | undefined, options: OpenOpti
   return new Promise((resolve, reject) => {
     const giveUp = () => {
       const app = request.giveUp();
-      resolve(app ? { kind: "noAnswer", app } : { kind: "cancelled" });
+      resolve(app ? { kind: "noAnswer", app } : { kind: "canceled" });
     };
     signal.addEventListener("abort", giveUp, { once: true });
     asked.then(resolve, reject).finally(() => signal.removeEventListener("abort", giveUp));
