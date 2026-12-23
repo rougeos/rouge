@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { loadHost } from "@rouge-kit/react/platform";
 import { serveFileRequests } from "../src/index.ts";
 import { picked } from "./picked.mjs";
@@ -112,6 +114,8 @@ afterEach(async () => {
 const never = () => new Promise(() => {});
 const ended = (signal) => signal.aborted || new Promise((resolve) => signal.addEventListener("abort", () => resolve(true)));
 const canceled = async () => ({ kind: "canceled" });
+/** This thread does nothing. The bus and the looks at a disk have their own. */
+const standStill = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 let folders = 0;
 /** A folder of a test's own, with these files. */
@@ -198,6 +202,18 @@ test("the person's choice is sent with its folder, open", options, async () => {
     const { dev, ino } = statSync(join(path, name));
     return { of: 0, name, there: 1, device: dev, inode: ino };
   }));
+});
+
+test("a filter that is not one of the request's is left out, and the choice stands", options, async () => {
+  await owns(true);
+  const path = folder("a");
+  const said = [];
+  for (const filter of [0, 1, -1, 0.5, NaN, 2 ** 32, "0", null]) {
+    stop?.();
+    serve(async (request, { pinChoice }) => ({ kind: "chosen", choice: (await pinChoice(await picked(path, ["a"]))).choice, filter }));
+    said.push(chosen(await choose(`${said.length}`, "open", "'filters': <[('A', [(uint32 0, '*')])]>")).filter);
+  }
+  assert.deepEqual(said, [0, ...Array(7).fill(undefined)]);
 });
 
 test("a file that took another's place is said, and never sent unseen", options, async () => {
@@ -296,13 +312,80 @@ test("a choice stands until another is begun, and goes with no other request", o
     turn.releaseChoice();
     return choice;
   })).error, `${ERROR}Failed`);
-  let released;
-  assert.equal((await open("4", async ({ pinChoice, releaseChoice }) => {
-    const looking = pinChoice(await picked(path, ["a"]));
-    releaseChoice();
-    return (released = await looking).choice;
-  })).error, `${ERROR}Failed`);
-  assert.deepEqual(released, { kind: "superseded" });
+  // Let go as it is looked at, and as its result is on its way here.
+  for (const [id, meanwhile] of [["4", 0], ["5", 1000]]) {
+    let released;
+    assert.equal((await open(id, async ({ pinChoice, releaseChoice }) => {
+      const looking = pinChoice(await picked(path, ["a"]));
+      standStill(meanwhile);
+      releaseChoice();
+      return (released = await looking).choice;
+    })).error, `${ERROR}Failed`);
+    assert.deepEqual(released, { kind: "superseded" });
+  }
+});
+
+test("a request that ended before the app's code came to it never reaches it", options, async () => {
+  await owns(true);
+  const { come } = serve(canceled);
+  const said = [choose("1"), ask("Close", "('1',)"), choose("2")];
+  standStill(1000);
+  const [closed, , last] = await Promise.all(said);
+  assert.deepEqual([closed.error, last.body], [`${ERROR}Failed`, ["canceled", []]]);
+  assert.deepEqual(come.map(({ request }) => request.id), ["2"]);
+});
+
+test("a request that is refused gives its app's name to no other", options, async () => {
+  await owns(true);
+  const asked = choose("1");
+  assert.equal((await choose("1", "open", "'app': <'org.example.Editor'>")).error, `${ERROR}Failed`);
+  // Long enough for a name to be found.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const { next } = serve(canceled);
+  assert.equal((await next()).request.app.name, undefined);
+  assert.deepEqual((await asked).body, ["canceled", []]);
+});
+
+test("a dialog that answers late has no say in the next request with its id", options, async () => {
+  await owns(true);
+  const path = folder("a");
+  const settle = [];
+  const { next } = serve(() => new Promise((resolve) => settle.push(resolve)));
+  const first = choose("1");
+  const { turn: late } = await next();
+  await ask("Close", "('1',)");
+  await first;
+  await ended(late.signal);
+  const second = choose("1");
+  const { turn } = await next();
+  const { choice } = await turn.pinChoice(await picked(path, ["a"]));
+  assert.deepEqual(await late.pinChoice(await picked(path, ["a"])), { kind: "superseded" });
+  late.releaseChoice();
+  settle[0]({ kind: "canceled" });
+  await new Promise(setImmediate);
+  settle[1]({ kind: "chosen", choice });
+  assert.deepEqual(chosen(await second).items.map(({ name }) => name), ["a"]);
+});
+
+test("nothing is kept of a closed dialog that never answers", options, async () => {
+  await owns(true);
+  const { next } = serve(never);
+  const closed = async () => {
+    const answer = choose("1");
+    const { turn } = await next();
+    await ask("Close", "('1',)");
+    await answer;
+    await ended(turn.signal);
+    return new WeakRef(turn.signal);
+  };
+  const signal = await closed();
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc");
+  for (let left = 50; left > 0 && signal.deref(); left--) {
+    await new Promise(setImmediate);
+    collect();
+  }
+  assert.equal(signal.deref(), undefined);
 });
 
 test("a close, and a service that goes, end a request at once", options, async () => {
@@ -331,11 +414,12 @@ test("a dialog that fails, or that picks too many, sends nothing", options, asyn
   serve(async ({ id }, { pinChoice }) => {
     if (id === "1") throw new Error("as the test asks");
     if (id === "2") return undefined;
+    if (id === "5") return { kind: "chosen" };
     for (const names of [[], ["a", "b"]]) results.push(await pinChoice(await picked(path, names)).catch((error) => error.name));
     results.push(await pinChoice({ ...(await picked(path, ["a"])), items: [{ name: "a/b", identity: { kind: "invalidName" } }] }).catch((error) => error.name));
     return { kind: "canceled" };
   });
-  assert.deepEqual((await Promise.all([choose("1"), choose("2")])).map(({ error }) => error), [`${ERROR}Failed`, `${ERROR}Failed`]);
+  assert.deepEqual((await Promise.all(["1", "2", "5"].map((id) => choose(id)))).map(({ error }) => error), Array(3).fill(`${ERROR}Failed`));
   assert.deepEqual((await choose("3")).body, ["canceled", []]);
   assert.deepEqual((await choose("4", "saveSeveral", "'names': <[b'a', b'b', b'c']>")).body, ["canceled", []]);
   assert.deepEqual(results, ["RangeError", "RangeError", "TypeError", ...Array(3).fill("RangeError")]);
@@ -364,31 +448,38 @@ test("what the app does not show, or is not a request, never reaches its code", 
   assert.equal((await next()).request.allowsSeveral, false);
 });
 
-test("the app says which requests it has", options, async () => {
+test("the app says which requests it has, also when its code cannot", options, async () => {
   await owns(true);
-  let isBroken = false;
-  serve(never, {
-    active: () => {
-      if (isBroken) {
-        isBroken = false;
-        throw new Error("as the test asks");
-      }
-      return [{ id: "1", isWaitingForPerson: true }, { id: "2", isWaitingForPerson: false }];
-    },
-  });
-  assert.deepEqual((await ask("Alive", "()")).body, [[["1", true], ["2", false]]]);
-  isBroken = true;
-  let isAnswered = false;
-  void ask("Alive", "()").then(() => (isAnswered = true));
-  // No answer, as from an app that hangs. The next question goes the same way behind it, so an answer to the first
-  // would be here before this one.
-  assert.equal((await ask("Alive", "()")).body[0].length, 2);
-  assert.equal(isAnswered, false);
+  const path = folder("a");
+  let active;
+  const { next } = serve(never, { active: () => active() });
+  const said = async () => (await ask("Alive", "()")).body[0];
+  const say = (...are) => (active = () => are.map((isWaitingForPerson, at) => ({ id: `${at + 1}`, isWaitingForPerson })));
+  void choose("1");
+  void choose("2");
+  await next();
+  const { request, turn } = await next();
+  assert.equal(request.id, "2");
+  say(true, false);
+  assert.deepEqual(await said(), [["1", 1], ["2", 0]]);
+  for (const broken of [() => { throw new Error("as the test asks"); }, () => undefined, () => [{ id: 1 }]]) {
+    active = broken;
+    assert.deepEqual(await said(), [["1", 1], ["2", 0]]);
+  }
+  // Both dialogs are over: the person had the first, and confirmed something in the second.
+  await turn.pinChoice(await picked(path, ["a"]));
+  say(false, false);
+  assert.deepEqual(await said(), [["1", 2], ["2", 2]]);
+  say(false, true);
+  assert.deepEqual(await said(), [["1", 2], ["2", 1]]);
+  // One that it has lost.
+  say(true);
+  assert.deepEqual(await said(), [["1", 1]]);
 });
 
 test("one part of the app serves at a time", options, async () => {
   await owns(true);
-  const { next } = serve(never);
+  const { next } = serve(never, { active: () => [{ id: "1", isWaitingForPerson: true }] });
   assert.throws(() => serveFileRequests({ serves: [], choose: never, active: () => [] }), /already/);
   const first = choose("1");
   const { turn } = await next();
@@ -397,7 +488,8 @@ test("one part of the app serves at a time", options, async () => {
   const later = serve(canceled);
   assert.equal((await later.next()).request.id, "2");
   assert.deepEqual((await second).body, ["canceled", []]);
-  // The first still hears of the end of its own.
+  // The first is still asked about its own, and hears of its end.
+  assert.deepEqual((await ask("Alive", "()")).body, [[["1", 1]]]);
   await ask("Close", "('1',)");
   assert.equal((await first).error, `${ERROR}Failed`);
   assert.equal(await ended(turn.signal), true);

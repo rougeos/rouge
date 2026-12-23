@@ -18,38 +18,46 @@ export function serveFileRequests(server: FileRequestServer): () => void {
     const { id } = asked;
     const ended = new AbortController();
     turns.set(id, ended);
+    // An id can come again once its request has ended.
+    const isOn = () => turns.get(id) === ended;
     const choices = new WeakMap<PinnedChoice, number>();
     const request = readRequest(asked);
-    let answer: FileAnswer | undefined;
+    let settled: Settled = ["failed"];
     try {
-      answer = await server.choose(request, {
+      const answer = await server.choose(request, {
         signal: ended.signal,
-        // Of a request that has ended, nothing is held any more, and this says so.
-        pinChoice: picked => pin(host, request, picked, choices),
-        releaseChoice: () => host.releaseChoice(id),
+        pinChoice: async picked => (isOn() ? pin(host, request, picked, choices) : { kind: "superseded" }),
+        releaseChoice: () => {
+          if (isOn()) host.releaseChoice(id);
+        },
       });
+      settled = settledWith(answer, request, choices);
     } catch (error) {
       log(`[apps] a file dialog failed: ${String((error as Error)?.stack ?? error)}`);
     }
+    if (!isOn()) return;
     turns.delete(id);
-    const attempt = answer?.kind === "chosen" ? choices.get(answer.choice) ?? 0 : undefined;
-    const outcome = answer?.kind === "chosen" || answer?.kind === "canceled" ? answer.kind : "failed";
-    // Of one that ended before, this goes nowhere.
-    const said = host.settleFileRequest(id, outcome, attempt, answer?.kind === "chosen" ? answer.filter : undefined);
+    const said = host.settleFileRequest(id, ...settled);
     if (said) log(`[apps] a file dialog's answer: ${said}`);
   };
 
-  const number = host.serveFileRequests([...server.serves], json => {
+  const number: number | null = host.serveFileRequests([...server.serves], json => {
     const event = JSON.parse(json) as NativeEvent;
     switch (event.event) {
-      case "request":
-        void choose(event.request);
+      case "request": {
+        // One that ended before this thread came to it is not there to take.
+        const asked = host.takeFileRequest(number!, event.id);
+        if (asked !== null) void choose(JSON.parse(asked) as NativeFileRequest);
         break;
-      case "ended":
-        turns.get(event.id)?.abort();
+      }
+      case "ended": {
+        const ended = turns.get(event.id);
+        turns.delete(event.id);
+        ended?.abort();
         break;
+      }
       case "alive":
-        list(host, server, event.question);
+        list(host, server, number!, event.question);
         break;
     }
   });
@@ -60,24 +68,40 @@ export function serveFileRequests(server: FileRequestServer): () => void {
 }
 
 type FileRequestHost = Required<Pick<
-  NativeHost, "serveFileRequests" | "stopFileRequests" | "listFileRequests" | "settleFileRequest" | "releaseChoice" | "pinChoice"
+  NativeHost,
+  | "serveFileRequests" | "stopFileRequests" | "takeFileRequest" | "listFileRequests" | "settleFileRequest" | "releaseChoice"
+  | "pinChoice"
 >>;
 
 function fileRequestHost(): FileRequestHost {
   const host = loadHost();
-  if (!host.serveFileRequests) {
+  if (!host.takeFileRequest) {
     throw new Error("serveFileRequests: the native module is older than @rouge-kit/apps; build it again");
   }
   return host as FileRequestHost;
 }
 
-/** Says which requests the app has. An app that cannot say is taken for one that hangs. */
-function list(host: FileRequestHost, server: FileRequestServer, question: number) {
+type Settled = [outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number];
+
+/** An answer as the native module takes it. What it cannot take is found here, where it is the dialog's failure. */
+function settledWith(answer: FileAnswer, request: FileRequest, choices: WeakMap<PinnedChoice, number>): Settled {
+  if (answer.kind === "canceled") return ["canceled"];
+  if (answer.kind !== "chosen") throw new TypeError("choose: the answer is neither a choice nor canceled");
+  const { choice, filter } = answer;
+  const filters = request.kind === "saveSeveral" ? [] : request.filters;
+  const isKnown = typeof filter === "number" && filters[filter] !== undefined;
+  if (filter !== undefined && !isKnown) log("[apps] a file dialog's answer: the filter in use is not one of the request's: it was left out");
+  return ["chosen", choices.get(choice) ?? 0, isKnown ? filter : undefined];
+}
+
+/** Says which requests the app has. Where its code cannot, the native module says what it knows of them. */
+function list(host: FileRequestHost, server: FileRequestServer, number: number, question: number) {
   try {
     const active = server.active();
-    host.listFileRequests(question, active.map(({ id }) => id), active.map(({ isWaitingForPerson }) => isWaitingForPerson));
+    host.listFileRequests(number, question, active.map(({ id }) => id), active.map(({ isWaitingForPerson }) => isWaitingForPerson));
   } catch (error) {
     log(`[apps] the file dialogs could not be listed: ${String((error as Error)?.stack ?? error)}`);
+    host.listFileRequests(number, question);
   }
 }
 
@@ -140,7 +164,7 @@ function shown(identity: EntryIdentity): NativeShown {
 }
 
 type NativeEvent =
-  | { readonly event: "request"; readonly request: NativeFileRequest }
+  | { readonly event: "request"; readonly id: string }
   | { readonly event: "ended"; readonly id: string }
   | { readonly event: "alive"; readonly question: number };
 

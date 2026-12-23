@@ -10,7 +10,7 @@ export interface FileRequestServer {
   /** Called once for each request. It settles with what the person did. A rejection is a failure. */
   readonly choose: (request: FileRequest, turn: RequestTurn) => Promise<FileAnswer>;
   /** The requests that the app has: those it works on and those whose dialog the person has. One that is not in it
-   *  for 15 seconds is ended by the desktop. */
+   *  for 15 seconds is ended by the desktop. If it throws, they stand as it last said. */
   readonly active: () => readonly ActiveRequest[];
 }
 

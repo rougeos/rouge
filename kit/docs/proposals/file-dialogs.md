@@ -63,6 +63,10 @@ started it.
     to the process that then holds Files' name.
   - `Alive` is answered by the app's own code, not by the framework's bus thread, which goes on answering
     when the app hangs.
+  - `Alive` gives each request with a number: 0, its dialog is not on the screen yet; 1, the person has it; 2, it
+    is over, and the choice is being handed over. Files' code says only whether the person has it. The framework
+    makes a 2 of "no" once the code has said "yes", or has called `pinChoice`. It can turn back to 1.
+  - A message holds 512 KB of arguments at most. A `Choose` past that is answered `Failed`.
 - **The id is the service's own**, never used twice, and not the portal's path for the
   request. The asking app chooses the end of that path and can use it again (tried), so a late answer to
   one request could be taken for the next.
@@ -209,18 +213,25 @@ export interface PinnedChoice {
 - **`active` is Files' own list,** and `Alive` is answered with it, on the app's JavaScript thread. A request is in
   it from the call to `choose`, before any async work. The framework does not fill it in from the open
   promises: a dialog that Files lost would then be listed for ever.
+  - It adds the requests that `choose` was not called for yet, which Files' code cannot know of.
+  - If `active` throws, the framework answers with what the code said last. One mistake there would otherwise end
+    every dialog, and all that come after.
+  - When Files' code serves anew while an older part of it still has dialogs, both are asked.
 - **Requests that come before Files has registered** wait for it, as launches do. A request opens no ordinary
   window and is no launch, so `onLaunch` hears nothing. The framework notes each as it comes off the bus, so a
-  `Close` right behind it is not lost, and it has no answer for `Alive` until Files has registered.
+  `Close` right behind it is not lost, and it has no answer for `Alive` until Files has registered. `choose` is
+  not called for one that ended before Files' code came to it.
 - **When Files is quitting,** a request it was not given yet is answered `Ending`, and the next Files gets it. One
-  that `choose` was called for is `Failed`: a person who quits Files does not want it back.
+  that `choose` was called for is `Failed`: a person who quits Files does not want it back. An `Alive` is answered
+  `Ending` too, after them.
 - **A request that Files cannot draw yet** is left out of `serves`. The framework answers it `NotSupported`, and
   the asking app gets response 2. Files never answers it in part or as another kind. A rejection of `choose` is
   `Failed`, whatever its reason.
 - **At first Files serves** `openFiles`, `openSeveralFiles`, `save` and `filters`.
   - Folders wait for the owner: what an app may do with one is open.
   - `saveSeveral` waits for the portal's front end, which can lose which answer belongs to which name, and for a
-    dialog that shows the folder and every new name before the person confirms.
+    dialog that shows the folder and every new name before the person confirms. Nothing checks yet that its answer
+    has no name twice, in capitals or not: that comes with it.
 - **An Open that allows several** may be answered with one item. So one that `serves` has no
   `openSeveralFiles` for, or no `openSeveralFolders`, is not refused: Files is given it with `allowsSeveral`
   false.
@@ -230,8 +241,8 @@ export interface PinnedChoice {
 - **`FilePath`** is that of `@rouge-kit/apps`: text, or bytes for a name that is not text. The service passes
   `folder`, `file` and `names` byte for byte. A save's suggested name is always text, by the portal's own type.
 - **`filter`** is an index in the request's own list, both ways, from 0. In an answer it is left out when the
-  request had no filter or the dialog used none. The framework also leaves out one that is past the list's end:
-  the person's choice stands, and the log says so.
+  request had no filter or the dialog used none. The framework also leaves out one that is not in the list: the
+  person's choice stands, and the log says so.
 - **The items** are one for a save, and for `saveSeveral` one for each name, in the same order. Files may
   have changed a name, when the folder has a file called that already.
 
@@ -251,9 +262,16 @@ export interface PinnedChoice {
 - **A changed item is never part of a choice.** `pinChoice` answers while `choose` still waits, with what changed
   and with no choice, so that one nobody looked at cannot slip through. Files then does what the owner says of
   T929: it asks the person again, or takes the identity as it is now and calls once more. The types fit both.
-- **`pinChoice` waits while the look gets on:** until no item was done for 5 seconds, and for 30 in all, its wait
-  for a turn included. Past either it answers `noAnswer`: the dialog stays, and says that the folder does not
-  answer. There is one look at a time for one disk. Cancel works meanwhile: `releaseChoice` ends the wait at once.
+- **`pinChoice` waits while the look gets on:** until no step was made for 5 seconds, and for 30 in all, its wait
+  for a turn included. A step is the folder, opened and compared, and then each item; the service counts the same.
+  Past either it answers `noAnswer`: the dialog stays, and says that the folder does not answer. Cancel works
+  meanwhile: `releaseChoice` ends the wait at once.
+- **There is one look at a time for one disk,** and four in all, so that a disk that does not answer holds up no
+  dialog on another.
+  - A link on the way to the folder is read from the disk that has it, in that disk's turn. So a network folder that
+    hangs behind a link in Home does not hold up Home.
+  - A disk is a mount here. Four mounts of one server that hangs take all four places, and every dialog's choice
+    then answers `noAnswer` until it is back. This is accepted (the kit coordinator, 2026-12-23).
 - **A request holds one choice at most** (the apps and the kit coordinator, 2026-12-23). A second attempt
   replaces the first, and the first one's folder is closed at once, though the dialog stays open. A slow
   `pinChoice` that a later one has overtaken answers `superseded`. `choose` fails if it settles with a choice
@@ -262,6 +280,10 @@ export interface PinnedChoice {
   no item. There the choice goes on, as elsewhere in Files; stopping would refuse every file on a USB stick.
   Whether a name is there needs no proof, so `identifyEntries` says `missing` on every disk (the same): a new name
   can be saved there, and one that is gone, or that something took, is `changed`.
+- **What nothing proved when it was shown, and is proved now, is `changed`** (the same): another disk was put there,
+  or the first look had failed. The person chooses again.
+- **The proof is of the item that is open,** not of what has its name: another program can give a name to a second
+  file, back to the first, and to the second again while it is looked at.
 - **A link is never handed over,** also if the dialog lets one be chosen: any program that can write in the folder
   could have put it there, to a file it may not read. A folder reached through a link is opened as what it
   leads to, and what is chosen is in that one.

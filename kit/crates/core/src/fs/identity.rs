@@ -110,6 +110,13 @@ pub fn identify_open(file: BorrowedFd<'_>) -> Result<Identity, IdentityError> {
     sys::Volume::of(file.as_raw_fd()).map(|v| v.opened)
 }
 
+/// Identifies the item that is open as `item`, reached from the open `directory`. Unlike [`identify_open`] it does
+/// for a descriptor that only leads there (`O_PATH`), of which the volume cannot be asked.
+#[cfg(target_os = "linux")]
+pub fn identify_pinned(directory: BorrowedFd<'_>, item: BorrowedFd<'_>) -> Result<Identity, IdentityError> {
+    sys::Volume::of(directory.as_raw_fd())?.identify_pinned(item.as_raw_fd())
+}
+
 /// The same reason again, for the next entry.
 fn again(e: &IdentityError) -> IdentityError {
     match e {
@@ -200,7 +207,15 @@ mod sys {
         }
 
         pub fn identify(&self, name: &CStr) -> Result<Identity, IdentityError> {
-            let (handle, mount) = handle(self.fd, name, 0).map_err(classify)?;
+            self.own(handle(self.fd, name, 0))
+        }
+
+        pub fn identify_pinned(&self, item: libc::c_int) -> Result<Identity, IdentityError> {
+            self.own(handle(item, c"", libc::AT_EMPTY_PATH))
+        }
+
+        fn own(&self, found: io::Result<(Handle, libc::c_int)>) -> Result<Identity, IdentityError> {
+            let (handle, mount) = found.map_err(classify)?;
             // One call says both, so the UUID of this volume never goes with a handle of another.
             // The open directory holds its mount, whose number is not given again meanwhile.
             if mount != self.mount {
@@ -457,6 +472,23 @@ mod tests {
             assert_ne!(known(&s, b"a"), a);
             assert_eq!(identify_open(s.dir().as_fd()).unwrap(), identify_entries(s.dir().as_fd(), [""; 0]).directory.unwrap());
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_descriptor_that_only_leads_to_an_item_identifies_it() {
+        use std::os::unix::fs::OpenOptionsExt;
+        let pinned = |path: &Path| File::options().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(path).unwrap();
+        for v in volumes() {
+            let s = Scratch::within(&v, "pinned");
+            s.write(b"a", "one");
+            let (a, file) = (known(&s, b"a"), pinned(&s.path(b"a")));
+            s.write(b"b", "two");
+            fs::rename(s.path(b"b"), s.path(b"a")).unwrap();
+            assert_eq!(identify_pinned(s.dir().as_fd(), file.as_fd()).unwrap(), a, "its name is another's");
+        }
+        let shm = identify_pinned(File::open("/dev").unwrap().as_fd(), pinned(Path::new("/dev/shm")).as_fd());
+        assert!(matches!(shm, Err(IdentityError::Unavailable(Unavailable::OtherMount))), "{shm:?}");
     }
 
     #[test]

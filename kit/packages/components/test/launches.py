@@ -1511,7 +1511,8 @@ def from_bus(work):
         judging.stop()
 
         # A request for a dialog is no launch: a start whose first launch was refused goes on with it at once,
-        # without a window. Stopped before its code serves requests, it gives this one back.
+        # without a window. Stopped before its code serves requests, it gives this one back,
+        # and says the same to the question.
         service = subprocess.Popen(["python3", os.path.join(KIT, "packages", "apps", "test", "standIn.py"), "service"],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         try:
@@ -1532,7 +1533,7 @@ def from_bus(work):
             service.kill()
         errors = [a.get("error", "").removeprefix("com.rougeos.FileDialogs1.Error.") for a in answers]
         check("launches.from-bus.dialog", code != 0 and before == [] and bool(went_on) and is_same and not has_window and files.launches() == []
-              and errors == ["Failed", "Ending"] and files.lines(files.starts) == ["start"],
+              and errors == ["Ending", "Ending"] and files.lines(files.starts) == ["start"],
               {"refused": said[-160:], "before": before, "went_on": bool(went_on), "window": has_window, "answers": answers,
                "starts": files.lines(files.starts), "stderr": files.lines(files.err)[-5:]})
 

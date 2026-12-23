@@ -54,6 +54,8 @@ mod open;
 mod trash;
 
 pub use copy::{Copied, CopyControl, CopyError, CopyPhase, Side, Sizes, copy_without_replacing};
+#[cfg(target_os = "linux")]
+pub use identity::identify_pinned;
 pub use identity::{Identities, Identity, IdentityError, Unavailable, identify_entries, identify_open};
 pub use moving::{MoveError, move_without_replacing};
 pub use open::{OpenError, open_regular_file};

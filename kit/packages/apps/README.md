@@ -205,8 +205,10 @@ const stop = serveFileRequests({
 - **Many files on a slow disk can take up to 30 seconds.** Show that the dialog is at work, and keep Cancel
   working: call `releaseChoice`, and `pinChoice` answers `superseded`.
 - **On a USB stick or a network folder nothing may prove which file is which.** The choice then goes on: only a file
-  that is gone, or one that took a free name, is `changed` there.
+  that is gone, or one that took a free name, is `changed` there. A row that `identifyEntries` could not prove on
+  another disk is `changed` if it can be proved now: ask again, and let the person look.
 - **`active` says which requests you have,** when the desktop asks. One that is not in it for 15 seconds is ended.
+  If it throws, the log says so, and your requests stand as you last said.
   `isWaitingForPerson` is true from the dialog's first picture until it closes, `pinChoice` included. The person has
   no time limit. What you do before and after has one: about 10 seconds from the close to the answer.
 - **When Files quits,** a request that `choose` was called for has failed. One that it was not called for goes to the

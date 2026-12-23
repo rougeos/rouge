@@ -12,6 +12,7 @@
 //!
 //! No text of a request is ever logged: it comes from an app that may be in a sandbox.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
@@ -25,8 +26,9 @@ pub const MAX_BODY_BYTES: usize = 512 * 1024;
 pub const MAX_ITEMS: usize = 1000;
 /// Requests at one moment. The service sends half as many; the rest is for one that ended and left its own.
 const MAX_REQUESTS: usize = 32;
-/// Questions about the requests that no one has answered. The service has one at a time.
-const MAX_QUESTIONS: usize = 4;
+/// Questions about the requests that no one has answered. The service has one, and a last one for each request
+/// whose time is up.
+const MAX_QUESTIONS: usize = 32;
 const MAX_ID: usize = 255;
 const MAX_NAME: usize = 255;
 const MAX_PATH: usize = 4095;
@@ -235,17 +237,21 @@ impl Serves {
         Ok(serves)
     }
 
-    /// Whether the app can show `request`, which loses its wish for several items where only one can be
-    /// chosen: an answer with one is right for it.
-    fn fit(self, request: &mut FileRequest) -> bool {
-        let (one, several) = if request.picks_folders { (self.open_folders, self.open_several_folders) } else { (self.open_files, self.open_several_files) };
+    /// Whether the app can show `request`.
+    fn fit(self, request: &FileRequest) -> bool {
         let is_served = match request.kind {
-            Kind::Open => one || several,
+            Kind::Open if request.picks_folders => self.open_folders || self.open_several_folders,
+            Kind::Open => self.open_files || self.open_several_files,
             Kind::Save => self.save,
             Kind::SaveSeveral => self.save_several,
         };
-        request.allows_several &= several;
         is_served && (self.filters || request.filters.is_empty())
+    }
+
+    /// Whether several items can be chosen. Where only one can, an answer with one is right for a request for
+    /// several.
+    fn several(self, request: &FileRequest) -> bool {
+        request.allows_several && if request.picks_folders { self.open_several_folders } else { self.open_several_files }
     }
 }
 
@@ -297,8 +303,19 @@ pub enum Settled {
     Failed,
 }
 
-/// The requests of the app's code and whether the person has each one's dialog, or none when nobody can say.
-pub type Listed = Vec<(String, bool)>;
+/// Where a request's dialog stands. The numbers are those of the bus message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dialog {
+    /// Not on the screen yet.
+    ToCome = 0,
+    /// The person has it.
+    Open = 1,
+    /// It is over, and what the person chose is being handed over.
+    Over = 2,
+}
+
+/// The requests that the app has.
+pub type Listed = Vec<(String, Dialog)>;
 type Reply<T> = Box<dyn FnOnce(T) + Send>;
 /// Gives an event to the app's code, as JSON, without waiting for it.
 pub type Tell = Arc<dyn Fn(String) + Send + Sync>;
@@ -306,12 +323,15 @@ pub type Tell = Arc<dyn Fn(String) + Send + Sync>;
 #[derive(Serialize)]
 #[serde(tag = "event", rename_all = "camelCase")]
 enum Event<'a> {
-    Request { request: &'a FileRequest },
+    /// There is one, to be taken ([`FileRequests::take`]): it may have ended by the time this is heard.
+    Request { id: &'a str },
+    /// Of a request that was taken.
     Ended { id: &'a str },
     /// To be answered with the requests that the app's code has ([`FileRequests::list`]).
     Alive { question: u32 },
 }
 
+/// Code of the app's that serves requests, or did and still has some.
 struct Server {
     number: u32,
     serves: Serves,
@@ -326,8 +346,13 @@ struct Asked {
     request: FileRequest,
     /// The asking app's name was looked for: the app's code can have the request.
     is_named: bool,
-    /// The code of the app's that has it, and hears of its end.
-    given_to: Option<Tell>,
+    offered_to: Option<Arc<Server>>,
+    /// That code has begun with it, and hears of its end.
+    is_taken: bool,
+    /// As that code last said.
+    dialog: Dialog,
+    /// The person confirmed something in it.
+    is_confirmed: bool,
     reply: Reply<Answer>,
     /// Of the last choice that was begun or let go.
     attempt: u32,
@@ -336,17 +361,19 @@ struct Asked {
 
 struct Question {
     number: u32,
-    is_asked: bool,
-    reply: Reply<Option<Listed>>,
+    /// The servers that have not answered it. None: it was not asked yet.
+    waits_for: Option<Vec<u32>>,
+    said: Vec<(String, bool)>,
+    reply: Reply<Result<Listed, Answer>>,
 }
 
 #[derive(Default)]
 struct Book {
-    server: Option<Server>,
+    server: Option<Arc<Server>>,
     is_quitting: bool,
     asked: Vec<Asked>,
     questions: Vec<Question>,
-    /// The last number given to a server or a question.
+    /// The last number given to a server, a question or an attempt.
     last: u32,
 }
 
@@ -355,7 +382,7 @@ struct Book {
 #[derive(Default)]
 struct Afterwards {
     replies: Vec<(Reply<Answer>, Answer)>,
-    lists: Vec<(Reply<Option<Listed>>, Option<Listed>)>,
+    lists: Vec<(Reply<Result<Listed, Answer>>, Result<Listed, Answer>)>,
     closed: Vec<Choice>,
 }
 
@@ -399,19 +426,21 @@ impl FileRequests {
     }
 
     /// Notes a request as it comes off the bus, so that a close right behind it finds it. The app's code has
-    /// it once [`Self::named`] was called too.
-    pub fn begin(&self, request: FileRequest, reply: Reply<Answer>) {
+    /// it once [`Self::named`] was called too. False when it was refused, and answered so.
+    pub fn begin(&self, request: FileRequest, reply: Reply<Answer>) -> bool {
         self.with(|book, after| {
             let refusal = if book.is_quitting {
                 Answer::Ending
             } else if book.asked.len() >= MAX_REQUESTS || book.asked.iter().any(|a| a.request.id == request.id) {
                 Answer::Failed
             } else {
-                book.asked.push(Asked { request, is_named: false, given_to: None, reply, attempt: 0, held: None });
-                return;
+                let new = Asked { request, is_named: false, offered_to: None, is_taken: false, dialog: Dialog::ToCome, is_confirmed: false, reply, attempt: 0, held: None };
+                book.asked.push(new);
+                return true;
             };
             after.replies.push((reply, refusal));
-        });
+            false
+        })
     }
 
     /// The name of the app that asks was looked for.
@@ -434,28 +463,30 @@ impl FileRequests {
     pub fn service_gone(&self) {
         self.with(|book, after| {
             book.end(after, |_| true, |_| Answer::Failed);
-            after.lists.extend(book.questions.drain(..).map(|question| (question.reply, None)));
+            after.lists.extend(book.questions.drain(..).map(|question| (question.reply, Err(Answer::Failed))));
         });
     }
 
-    /// The app ends. One whose request its code has is not to be shown again: the person quit the app.
+    /// The app ends. A request that its code has begun with is not to be shown again: the person quit the app.
     pub fn quit(&self) {
         self.with(|book, after| {
             book.is_quitting = true;
-            book.end(after, |_| true, |asked| if asked.given_to.is_some() { Answer::Failed } else { Answer::Ending });
-            after.lists.extend(book.questions.drain(..).map(|question| (question.reply, None)));
+            book.end(after, |_| true, |asked| if asked.is_taken { Answer::Failed } else { Answer::Ending });
+            after.lists.extend(book.questions.drain(..).map(|question| (question.reply, Err(Answer::Ending))));
         });
     }
 
-    /// Asks the app's code which requests it has, once it serves them. No list: nobody can say.
-    pub fn ask(&self, reply: Reply<Option<Listed>>) {
+    /// Asks which requests the app has: all of its code that serves them or still has some, and there is no
+    /// answer before there is such code.
+    pub fn ask(&self, reply: Reply<Result<Listed, Answer>>) {
         self.with(|book, after| {
-            if book.is_quitting || book.questions.len() >= MAX_QUESTIONS {
-                after.lists.push((reply, None));
+            let refusal = if book.is_quitting { Some(Answer::Ending) } else { (book.questions.len() >= MAX_QUESTIONS).then_some(Answer::Failed) };
+            if let Some(refusal) = refusal {
+                after.lists.push((reply, Err(refusal)));
                 return;
             }
             let number = book.number();
-            book.questions.push(Question { number, is_asked: false, reply });
+            book.questions.push(Question { number, waits_for: None, said: Vec::new(), reply });
             book.give(after);
         });
     }
@@ -468,26 +499,49 @@ impl FileRequests {
                 return None;
             }
             let number = book.number();
-            book.server = Some(Server { number, serves, tell });
+            book.server = Some(Arc::new(Server { number, serves, tell }));
             book.give(after);
             Some(number)
         })
     }
 
-    /// It does not any more. New requests wait for the next that does; those it has go on.
+    /// It does not any more. What it has not begun with waits for the next that does, and the rest goes on.
     pub fn stop(&self, number: u32) {
         self.with(|book, _| {
-            if book.server.as_ref().is_some_and(|server| server.number == number) {
-                book.server = None;
+            if book.server.take_if(|server| server.number == number).is_some() {
+                book.asked.iter_mut().filter(|asked| !asked.is_taken).for_each(|asked| asked.offered_to = None);
             }
         });
     }
 
-    /// The app's code answers the question `number`.
-    pub fn list(&self, number: u32, list: Listed) {
+    /// The code `server` begins with the request `id`, which is given as JSON. None when it ended meanwhile, or
+    /// is not that code's any more.
+    pub fn take(&self, server: u32, id: &str) -> Option<String> {
+        let mut book = self.book();
+        let asked = book.find(id).filter(|asked| !asked.is_taken)?;
+        let serves = asked.offered_to.as_ref().filter(|to| to.number == server)?.serves;
+        asked.is_taken = true;
+        asked.request.allows_several = serves.several(&asked.request);
+        Some(serde_json::to_string(&asked.request).expect("a request has no key that is not text"))
+    }
+
+    /// The code `server` answers the question `number`: the requests it has, and whether the person has each
+    /// one's dialog. None: it could not say, and its requests stand as it last said.
+    pub fn list(&self, number: u32, server: u32, said: Option<Vec<(String, bool)>>) {
         self.with(|book, after| {
-            if let Some(at) = book.questions.iter().position(|question| question.number == number) {
-                after.lists.push((book.questions.remove(at).reply, Some(list)));
+            let Some(at) = book.questions.iter().position(|question| question.number == number) else { return };
+            let question = &mut book.questions[at];
+            let Some(waits_for) = &mut question.waits_for else { return };
+            let Some(own) = waits_for.iter().position(|number| *number == server) else { return };
+            waits_for.swap_remove(own);
+            let is_answered = waits_for.is_empty();
+            question.said.extend(said.unwrap_or_else(|| {
+                let own = book.asked.iter().filter(|asked| asked.is_taken && asked.offered_to.as_ref().is_some_and(|to| to.number == server));
+                own.map(|asked| (asked.request.id.clone(), asked.dialog == Dialog::Open)).collect()
+            }));
+            if is_answered {
+                let Question { said, reply, .. } = book.questions.remove(at);
+                after.lists.push((reply, Ok(book.listed(said))));
             }
         });
     }
@@ -496,7 +550,7 @@ impl FileRequests {
     /// failed. Of one that ended before, nothing is said.
     pub fn settle(&self, id: &str, settled: Settled) -> Result<(), &'static str> {
         self.with(|book, after| {
-            let Some(at) = book.asked.iter().position(|asked| asked.request.id == id && asked.given_to.is_some()) else { return Ok(()) };
+            let Some(at) = book.asked.iter().position(|asked| asked.request.id == id && asked.is_taken) else { return Ok(()) };
             let mut asked = book.asked.remove(at);
             let (answer, said) = match settled {
                 Settled::Canceled => (Answer::Canceled, Ok(())),
@@ -520,11 +574,15 @@ impl FileRequests {
     /// None when the request has ended.
     pub fn attempt(&self, id: &str) -> Option<u32> {
         self.with(|book, after| {
-            let asked = book.find(id).filter(|asked| asked.given_to.is_some())?;
-            asked.attempt = asked.attempt.wrapping_add(1);
-            after.closed.extend(asked.held.take());
-            Some(asked.attempt)
+            let attempt = book.let_go(id, after)?;
+            book.find(id)?.is_confirmed = true;
+            Some(attempt)
         })
+    }
+
+    /// Lets go of what is held for a request, and of the attempt under way.
+    pub fn release(&self, id: &str) {
+        self.with(|book, after| _ = book.let_go(id, after));
     }
 
     /// Holds the choice that `attempt` came to. False when it is not wanted any more: the request ended, or
@@ -558,39 +616,123 @@ impl Book {
         self.asked.iter_mut().find(|asked| asked.request.id == id)
     }
 
+    /// The number of a new attempt, with nothing held. No two requests share one: an id can come again, and a
+    /// late look for the first is not the second's.
+    fn let_go(&mut self, id: &str, after: &mut Afterwards) -> Option<u32> {
+        let attempt = self.number();
+        let asked = self.find(id).filter(|asked| asked.is_taken)?;
+        asked.attempt = attempt;
+        after.closed.extend(asked.held.take());
+        Some(attempt)
+    }
+
+    /// Every request there is, but one that its code has begun with and does not name any more; and what else
+    /// the code `said` it has, which ended here.
+    fn listed(&mut self, mut said: Vec<(String, bool)>) -> Listed {
+        let mut listed = Listed::new();
+        for asked in &mut self.asked {
+            let mut is_open = None;
+            said.retain(|(id, is)| {
+                let is_own = *id == asked.request.id;
+                if is_own {
+                    is_open = Some(is_open.unwrap_or(false) || *is);
+                }
+                !is_own
+            });
+            asked.dialog = match (is_open, asked.dialog) {
+                (Some(true), _) => Dialog::Open,
+                (Some(false), Dialog::Open) => Dialog::Over,
+                (Some(false), Dialog::ToCome) if asked.is_confirmed => Dialog::Over,
+                (_, dialog) => dialog,
+            };
+            if is_open.is_some() || !asked.is_taken {
+                listed.push((asked.request.id.clone(), asked.dialog));
+            }
+        }
+        listed.extend(said.into_iter().map(|(id, is_open)| (id, if is_open { Dialog::Open } else { Dialog::Over })));
+        listed
+    }
+
     /// Ends the requests that `is_ended` picks, each with its answer. The app's code is told of those it has.
     fn end(&mut self, after: &mut Afterwards, is_ended: impl Fn(&Asked) -> bool, answer: impl Fn(&Asked) -> Answer) {
         let (ended, rest) = std::mem::take(&mut self.asked).into_iter().partition(is_ended);
         self.asked = rest;
         for asked in ended {
-            if let Some(tell) = &asked.given_to {
-                say(tell, &Event::Ended { id: &asked.request.id });
+            if let Some(server) = asked.offered_to.as_ref().filter(|_| asked.is_taken) {
+                say(&server.tell, &Event::Ended { id: &asked.request.id });
             }
             let answer = answer(&asked);
             after.end(asked, answer);
         }
     }
 
-    /// Gives the app's code what waits for it, when it serves requests: those it can show, then the questions,
-    /// so that it has every request it is asked about.
+    /// Offers the app's code what waits for it, when it serves requests: those it can show, then the questions,
+    /// so that it has every request it is asked about. Code that serves no more is asked too while it has some.
     fn give(&mut self, after: &mut Afterwards) {
-        let Some(server) = &self.server else { return };
-        let mut at = 0;
-        while let Some(asked) = self.asked.get_mut(at) {
-            if asked.is_named && asked.given_to.is_none() {
-                if !server.serves.fit(&mut asked.request) {
-                    after.end(self.asked.remove(at), Answer::NotSupported);
-                    continue;
+        if let Some(server) = &self.server {
+            let mut at = 0;
+            while let Some(asked) = self.asked.get_mut(at) {
+                if asked.is_named && asked.offered_to.is_none() {
+                    if !server.serves.fit(&asked.request) {
+                        after.end(self.asked.remove(at), Answer::NotSupported);
+                        continue;
+                    }
+                    asked.offered_to = Some(Arc::clone(server));
+                    say(&server.tell, &Event::Request { id: &asked.request.id });
                 }
-                asked.given_to = Some(Arc::clone(&server.tell));
-                say(&server.tell, &Event::Request { request: &asked.request });
+                at += 1;
             }
-            at += 1;
         }
-        for question in self.questions.iter_mut().filter(|question| !question.is_asked) {
-            question.is_asked = true;
-            say(&server.tell, &Event::Alive { question: question.number });
+        let mut servers: Vec<&Arc<Server>> = self.server.iter().chain(self.asked.iter().filter_map(|asked| asked.offered_to.as_ref())).collect();
+        servers.sort_unstable_by_key(|server| server.number);
+        servers.dedup_by_key(|server| server.number);
+        if servers.is_empty() {
+            return;
         }
+        for question in self.questions.iter_mut().filter(|question| question.waits_for.is_none()) {
+            question.waits_for = Some(servers.iter().map(|server| server.number).collect());
+            servers.iter().for_each(|server| say(&server.tell, &Event::Alive { question: question.number }));
+        }
+    }
+}
+
+/// Jobs that are each done on a thread of their own, one at a time for each key: however fast they come, a key
+/// has one thread, and only the newest job waits for it.
+pub struct Newest<J>(Mutex<HashMap<String, Option<J>>>);
+
+impl<J> Default for Newest<J> {
+    fn default() -> Newest<J> {
+        Newest(Mutex::default())
+    }
+}
+
+impl<J: Send + 'static> Newest<J> {
+    fn waiting(&self) -> MutexGuard<'_, HashMap<String, Option<J>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Has `job` done by `run` once the one before it is. Gives back a job that is not going to be: the one that
+    /// waited, or `job` itself where no thread can be had.
+    pub fn give(&'static self, key: String, job: J, run: impl Fn(&str, J) + Send + 'static) -> Option<J> {
+        let mut waiting = self.waiting();
+        if let Some(next) = waiting.get_mut(&key) {
+            return next.replace(job);
+        }
+        waiting.insert(key.clone(), Some(job));
+        let own = key.clone();
+        let thread = std::thread::Builder::new().name("kit-pin-wait".into()).spawn(move || {
+            loop {
+                let mut waiting = self.waiting();
+                let Some(job) = waiting.get_mut(&own).and_then(Option::take) else {
+                    waiting.remove(&own);
+                    return;
+                };
+                drop(waiting);
+                run(&own, job);
+            }
+        });
+        // It waits for the map, which is held here.
+        if thread.is_ok() { None } else { waiting.remove(&key).flatten() }
     }
 }
 
@@ -677,6 +819,8 @@ mod tests {
     /// The requests of a test, with what the app's code and the callers were told.
     struct Scene {
         requests: FileRequests,
+        /// The last code that served.
+        server: std::cell::Cell<u32>,
         events: Receiver<String>,
         tell: std::sync::mpsc::Sender<String>,
     }
@@ -684,13 +828,19 @@ mod tests {
     impl Scene {
         fn new() -> Scene {
             let (tell, events) = channel();
-            Scene { requests: FileRequests::default(), events, tell }
+            Scene { requests: FileRequests::default(), server: Default::default(), events, tell }
         }
 
         fn serve(&self, words: &[&str]) -> Option<u32> {
             let words: Vec<String> = words.iter().map(ToString::to_string).collect();
             let tell = self.tell.clone();
-            self.requests.serve(Serves::from_words(&words).expect("known words"), Arc::new(move |event| tell.send(event).expect("a scene")))
+            let number = self.requests.serve(Serves::from_words(&words).expect("known words"), Arc::new(move |event| tell.send(event).expect("a scene")))?;
+            self.server.set(number);
+            Some(number)
+        }
+
+        fn take(&self, id: &str) -> Option<serde_json::Value> {
+            self.requests.take(self.server.get(), id).map(|json| serde_json::from_str(&json).expect("JSON"))
         }
 
         fn begin(&self, id: &str, kind: &str, with: &[(&str, Field)]) -> Receiver<Answer> {
@@ -699,24 +849,44 @@ mod tests {
             rx
         }
 
-        /// One that the app's code has, once there is some.
-        fn given(&self, id: &str) -> Receiver<Answer> {
+        /// One that the app's code can take.
+        fn offered(&self, id: &str) -> Receiver<Answer> {
             let answer = self.begin(id, "open", &[("filters", filters(2, 1, "*"))]);
             self.requests.named(id, None);
             answer
         }
 
-        fn ask(&self) -> Receiver<Option<Listed>> {
+        /// One that the app's code has begun with.
+        fn given(&self, id: &str) -> Receiver<Answer> {
+            let answer = self.offered(id);
+            self.take(id).expect("a request");
+            answer
+        }
+
+        fn ask(&self) -> Receiver<Result<Listed, Answer>> {
             let (tx, rx) = channel();
             self.requests.ask(Box::new(move |list| _ = tx.send(list)));
             rx
+        }
+
+        /// The code `server` answers the oldest question.
+        fn say(&self, server: u32, said: Option<&[(&str, bool)]>) {
+            let number = self.requests.book().questions[0].number;
+            self.requests.list(number, server, said.map(|said| said.iter().map(|(id, is_open)| (id.to_string(), *is_open)).collect()));
+        }
+
+        /// What the service hears when the last code to serve says this.
+        fn listed(&self, said: Option<&[(&str, bool)]>) -> Vec<(String, Dialog)> {
+            let list = self.ask();
+            self.say(self.server.get(), said);
+            list.try_recv().expect("an answer").expect("a list")
         }
 
         /// The events since the last look: what each is, and of which request or question.
         fn heard(&self) -> Vec<String> {
             let read = |event: String| {
                 let event: serde_json::Value = serde_json::from_str(&event).expect("JSON");
-                let of = event.get("id").or_else(|| event.pointer("/request/id")).and_then(|id| id.as_str()).unwrap_or("");
+                let of = event.get("id").and_then(|id| id.as_str()).unwrap_or("");
                 format!("{} {of}", event["event"].as_str().expect("its name")).trim_end().to_string()
             };
             self.events.try_iter().map(read).collect()
@@ -749,8 +919,7 @@ mod tests {
         scene.serve(&ALL);
         let _answer = scene.begin("1", "open", &[("app", text("org.example.App")), ("folder", Field::Bytes(b"/\xff".to_vec()))]);
         scene.requests.named("1", Some("Example".into()));
-        let event: serde_json::Value = serde_json::from_str(&scene.events.recv().expect("an event")).expect("JSON");
-        let request = &event["request"];
+        let request = scene.take("1").expect("a request");
         assert_eq!((&request["kind"], &request["appId"], &request["appName"], &request["folder"]), (&"open".into(), &"org.example.App".into(), &"Example".into(), &serde_json::json!([47, 255])));
         assert_eq!((&request["isModal"], &request["picksFolders"], &request["title"]), (&true.into(), &false.into(), &serde_json::Value::Null));
     }
@@ -784,9 +953,46 @@ mod tests {
             scene.serve(words);
             let _answer = scene.begin("1", "open", &[("several", Field::Flag(true))]);
             scene.requests.named("1", None);
-            let event = scene.events.recv().expect("an event");
-            assert!(event.contains(&format!("\"allowsSeveral\":{is_several}")), "{words:?}: {event}");
+            assert_eq!(scene.take("1").expect("a request")["allowsSeveral"], is_several, "{words:?}");
         }
+    }
+
+    #[test]
+    fn a_request_is_taken_once_by_the_code_it_was_offered_to_while_it_stands() {
+        let scene = Scene::new();
+        scene.serve(&ALL);
+        let closed = scene.offered("1");
+        scene.requests.close("1");
+        assert!(matches!(closed.try_recv(), Ok(Answer::Failed)));
+        // The code comes to it only now. It never had it, so it does not hear of its end.
+        assert!(scene.take("1").is_none() && scene.heard() == ["request 1"]);
+        let _answers = [scene.offered("2"), scene.begin("3", "open", &[])];
+        let server = scene.server.get();
+        assert!(scene.requests.take(server + 1, "2").is_none() && scene.take("3").is_none());
+        assert!(scene.requests.attempt("2").is_none() && scene.requests.settle("2", Settled::Canceled).is_ok());
+        assert!(scene.take("2").is_some() && scene.take("2").is_none());
+    }
+
+    #[test]
+    fn a_late_look_is_not_for_the_next_request_with_its_id() {
+        let scene = Scene::new();
+        scene.serve(&ALL);
+        let _first = scene.given("1");
+        let late = scene.requests.attempt("1").expect("an attempt");
+        scene.requests.close("1");
+        let _second = scene.given("1");
+        let own = scene.requests.attempt("1").expect("an attempt");
+        assert!(!scene.requests.is_wanted("1", late) && !scene.requests.hold("1", late, choice()) && scene.requests.is_wanted("1", own));
+    }
+
+    #[test]
+    fn a_choice_let_go_is_wanted_no_more() {
+        let scene = Scene::new();
+        scene.serve(&ALL);
+        let _answer = scene.given("1");
+        let attempt = scene.requests.attempt("1").expect("an attempt");
+        scene.requests.release("1");
+        assert!(!scene.requests.is_wanted("1", attempt) && !scene.requests.hold("1", attempt, choice()));
     }
 
     #[test]
@@ -881,32 +1087,92 @@ mod tests {
         assert!(!scene.requests.hold("1", 1, choice) && is_closed(&folder));
     }
 
+    fn list(of: &[(&str, Dialog)]) -> Vec<(String, Dialog)> {
+        of.iter().map(|(id, dialog)| (id.to_string(), *dialog)).collect()
+    }
+
     #[test]
-    fn the_code_says_which_requests_it_has() {
+    fn the_app_says_which_requests_it_has_and_where_their_dialogs_stand() {
+        use Dialog::{Open, Over, ToCome};
         let scene = Scene::new();
-        let number = scene.serve(&ALL).expect("served");
-        let list = scene.ask();
+        scene.serve(&ALL);
+        let _answers = [scene.given("1"), scene.given("2"), scene.offered("3"), scene.begin("4", "open", &[])];
+        // Those that the code has not begun with are there all the same.
+        let of = |one, two| list(&[("1", one), ("2", two), ("3", ToCome), ("4", ToCome)]);
+        assert_eq!(scene.listed(Some(&[("1", false), ("2", false)])), of(ToCome, ToCome));
+        // The person confirmed something in the second before a question came while they had it.
+        scene.requests.attempt("2").expect("an attempt");
+        assert_eq!(scene.listed(Some(&[("1", true), ("2", false)])), of(Open, Over));
+        assert_eq!(scene.listed(Some(&[("1", false), ("2", true)])), of(Over, Open));
+        assert_eq!(scene.listed(Some(&[("2", false), ("1", true)])), of(Open, Over));
+        // One that its code lost, and one that ended here.
+        assert_eq!(scene.listed(Some(&[("1", true), ("9", false)])), list(&[("1", Open), ("3", ToCome), ("4", ToCome), ("9", Over)]));
+    }
+
+    #[test]
+    fn code_that_cannot_say_has_its_requests_as_it_last_said() {
+        use Dialog::{Open, Over, ToCome};
+        let scene = Scene::new();
+        scene.serve(&ALL);
+        assert!(scene.listed(None).is_empty());
+        let _answers = [scene.given("1"), scene.given("2"), scene.given("3")];
+        assert_eq!(scene.listed(None), list(&[("1", ToCome), ("2", ToCome), ("3", ToCome)]));
+        scene.listed(Some(&[("1", true), ("2", true), ("3", false)]));
+        scene.listed(Some(&[("1", true), ("2", false), ("3", false)]));
+        for _ in 0..2 {
+            assert_eq!(scene.listed(None), list(&[("1", Open), ("2", Over), ("3", ToCome)]));
+        }
+    }
+
+    #[test]
+    fn all_code_that_has_a_request_is_asked() {
+        use Dialog::{Open, ToCome};
+        let scene = Scene::new();
+        let first = scene.serve(&ALL).expect("served");
+        let _answers = [scene.given("1"), scene.offered("2")];
+        scene.requests.stop(first);
+        scene.heard();
+        // Nobody serves, and the first still has one. What it did not begin with waits.
+        assert_eq!(scene.listed(Some(&[("1", true)])), list(&[("1", Open), ("2", ToCome)]));
         assert_eq!(scene.heard(), ["alive"]);
-        // Another question's number answers nothing.
-        scene.requests.list(number, vec![]);
-        assert!(list.try_recv().is_err());
-        scene.requests.list(number + 1, vec![("1".into(), true)]);
-        scene.requests.list(number + 1, vec![]);
-        assert_eq!(list.try_recv(), Ok(Some(vec![("1".into(), true)])));
+        let second = scene.serve(&ALL).expect("served");
+        assert!(scene.requests.take(first, "2").is_none() && scene.take("2").is_some());
+        let asked = scene.ask();
+        assert_eq!(scene.heard(), ["request 2", "alive", "alive"]);
+        scene.say(second, Some(&[("2", true)]));
+        // Twice, or another's number, answers for nobody else.
+        scene.say(second, Some(&[]));
+        scene.say(second + 100, Some(&[]));
+        assert!(asked.try_recv().is_err());
+        scene.say(first, None);
+        assert_eq!(asked.try_recv().expect("an answer").expect("a list"), list(&[("1", Open), ("2", Open)]));
+        // Once it has none, it is not asked.
+        scene.requests.close("1");
+        scene.heard();
+        let _asked = scene.ask();
+        assert_eq!(scene.heard(), ["alive"]);
+    }
+
+    #[test]
+    fn no_more_than_so_many_questions_wait() {
+        let scene = Scene::new();
         let waiting: Vec<_> = (0..=MAX_QUESTIONS).map(|_| scene.ask()).collect();
-        assert_eq!(waiting.iter().filter(|list| list.try_recv() == Ok(None)).count(), 1);
+        assert_eq!(waiting.iter().filter(|list| matches!(list.try_recv(), Ok(Err(Answer::Failed)))).count(), 1);
     }
 
     #[test]
     fn an_app_that_quits_gives_back_what_its_code_never_had() {
         let scene = Scene::new();
         scene.serve(&ALL);
-        let (shown, unnamed, list) = (scene.given("1"), scene.begin("2", "open", &[]), scene.ask());
+        let (shown, offered, unnamed, list) = (scene.given("1"), scene.offered("2"), scene.begin("3", "open", &[]), scene.ask());
         scene.requests.quit();
-        assert!(matches!(shown.try_recv(), Ok(Answer::Failed)) && matches!(unnamed.try_recv(), Ok(Answer::Ending)));
-        assert_eq!(list.try_recv(), Ok(None));
-        let late = scene.begin("3", "open", &[]);
-        assert!(matches!(late.try_recv(), Ok(Answer::Ending)) && scene.ask().try_recv() == Ok(None));
+        assert!(matches!(shown.try_recv(), Ok(Answer::Failed)));
+        assert!(matches!(offered.try_recv(), Ok(Answer::Ending)) && matches!(unnamed.try_recv(), Ok(Answer::Ending)));
+        // The next app is asked instead, so that no request is taken for lost.
+        assert!(matches!(list.try_recv(), Ok(Err(Answer::Ending))));
+        assert!(scene.take("2").is_none());
+        let late = scene.begin("4", "open", &[]);
+        assert!(matches!(late.try_recv(), Ok(Answer::Ending)) && matches!(scene.ask().try_recv(), Ok(Err(Answer::Ending))));
     }
 
     #[test]
@@ -915,7 +1181,7 @@ mod tests {
         scene.serve(&ALL);
         let (shown, unnamed, list) = (scene.given("1"), scene.begin("2", "open", &[]), scene.ask());
         scene.requests.service_gone();
-        assert!(matches!(shown.try_recv(), Ok(Answer::Failed)) && matches!(unnamed.try_recv(), Ok(Answer::Failed)) && list.try_recv() == Ok(None));
+        assert!(matches!(shown.try_recv(), Ok(Answer::Failed)) && matches!(unnamed.try_recv(), Ok(Answer::Failed)) && matches!(list.try_recv(), Ok(Err(Answer::Failed))));
         assert_eq!(scene.heard(), ["request 1", "alive", "ended 1"]);
         let next = scene.given("1");
         assert!(next.try_recv().is_err() && scene.heard() == ["request 1"]);
@@ -926,7 +1192,10 @@ mod tests {
         let scene = Scene::new();
         let first: Vec<_> = (0..MAX_REQUESTS).map(|n| scene.begin(&n.to_string(), "open", &[])).collect();
         assert!(matches!(scene.begin("more", "open", &[]).try_recv(), Ok(Answer::Failed)));
+        let refused = |id: &str| !scene.requests.begin(read(id.into(), "open", Vec::new()).expect("a request"), Box::new(|_| ()));
+        assert!(refused("more"));
         scene.requests.close("0");
+        assert!(refused("1"));
         assert!(matches!(scene.begin("1", "open", &[]).try_recv(), Ok(Answer::Failed)));
         assert!(first[1].try_recv().is_err() && scene.begin("more", "open", &[]).try_recv().is_err());
     }
@@ -939,14 +1208,15 @@ mod tests {
         scene.requests.stop(number + 1);
         assert!(scene.serve(&ALL).is_none());
         scene.requests.stop(number);
-        let _waits = scene.given("2");
+        let _waits = scene.offered("2");
         assert_eq!(scene.heard(), ["request 1"]);
         scene.requests.settle("1", Settled::Canceled).expect("a right answer");
         assert!(matches!(shown.try_recv(), Ok(Answer::Canceled)));
         // The first code still hears of the end of what it has, also once there is another.
-        let (kept, last) = (scene.given("3"), scene.serve(&ALL));
+        let (kept, last) = (scene.offered("3"), scene.serve(&ALL));
         assert!(last.is_some() && kept.try_recv().is_err());
         assert_eq!(scene.heard(), ["request 2", "request 3"]);
+        assert!(scene.take("2").is_some() && scene.take("3").is_some());
         let (tell, others) = channel();
         scene.requests.stop(last.expect("served"));
         scene.requests.close("2");
@@ -954,5 +1224,42 @@ mod tests {
         scene.requests.close("3");
         assert_eq!(scene.heard(), ["ended 2", "ended 3"]);
         assert!(others.try_recv().is_err());
+    }
+
+    #[test]
+    fn of_the_jobs_with_one_key_only_the_newest_waits_for_the_one_under_way() {
+        use std::sync::LazyLock;
+        static JOBS: LazyLock<Newest<(u32, Receiver<()>)>> = LazyLock::new(Newest::default);
+        let (tell, done) = channel();
+        let give = |key: &str, job: u32| {
+            let (end, until) = channel();
+            let tell = tell.clone();
+            let left = JOBS.give(key.into(), (job, until), move |_, (job, until)| {
+                tell.send((job, "begun")).expect("a test");
+                _ = until.recv();
+                tell.send((job, "done")).expect("a test");
+            });
+            (end, left.map(|(job, _)| job))
+        };
+        let (first, none) = give("a", 1);
+        assert_eq!((none, done.recv()), (None, Ok((1, "begun"))));
+        let (_second, none) = give("a", 2);
+        let (third, overtaken) = give("a", 3);
+        assert_eq!((none, overtaken), (None, Some(2)));
+        // Another key's does not wait.
+        let (other, _) = give("b", 4);
+        assert_eq!(done.recv(), Ok((4, "begun")));
+        drop((first, other));
+        let mut rest: Vec<_> = (0..3).map(|_| done.recv().expect("it goes on")).collect();
+        rest.retain(|(job, _)| *job != 4);
+        assert_eq!(rest, [(1, "done"), (3, "begun")]);
+        drop(third);
+        assert_eq!(done.recv(), Ok((3, "done")));
+        // Its thread has gone, and the next has one again.
+        while !JOBS.waiting().is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        drop(give("a", 5).0);
+        assert_eq!((done.recv(), done.recv()), (Ok((5, "begun")), Ok((5, "done"))));
     }
 }

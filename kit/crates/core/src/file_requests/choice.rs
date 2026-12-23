@@ -6,14 +6,15 @@
 //! was put in another's place is never handed over unseen.
 //!
 //! - Where nothing proves which item it is (a USB stick, a network folder), the choice goes on: "cannot tell"
-//!   is not "changed".
+//!   is not "changed". But one that nothing proved when it was shown, and that is proved now, is another one: a
+//!   disk does not learn it.
 //! - A link is never an item. Any program that can write in the folder could have put it there, to a file that
 //!   it may not read itself.
 //!
 //! A disk may never answer. [`Looks`] has one look at a time for each, waits while it gets on, and gives it up
 //! once it stands still.
 
-use std::ffi::{CStr, CString, OsStr};
+use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
@@ -26,14 +27,17 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::{Choice, Item, There};
-use crate::fs::{Identities, IdentityError, identify_entries};
+use crate::fs::{IdentityError, identify_entries, identify_pinned};
 
-/// A look that has done no item for so long stands still. The service has the same two bounds.
+/// A look that has made no step for so long stands still: a step is the folder, or one item. The service counts
+/// the same steps, with the same two bounds.
 const STILL_AFTER: Duration = Duration::from_secs(5);
 /// For one look, the wait for its turn included.
 const WITHIN: Duration = Duration::from_secs(30);
 /// Looks at one moment, each at a disk of its own. One that stands still keeps its place until the disk answers.
 const MAX_LOOKS: usize = 4;
+/// The links in one path, as the kernel has it.
+const MAX_LINKS: usize = 40;
 /// How often one who waits sees whether to go on.
 const MOMENT: Duration = Duration::from_millis(50);
 
@@ -72,14 +76,18 @@ pub enum Looked {
     FolderUnavailable,
 }
 
-/// Looks at `picked`. It blocks for as long as the disk does. `goes_on` is asked before each item, and None is a
-/// look that did not go on.
+/// Looks at `picked`. It blocks for as long as the disk does. `goes_on` is asked before the folder, before each
+/// item and after the last, and None is a look that did not go on.
 pub fn look(picked: &Picked, goes_on: impl Fn() -> bool) -> Option<Looked> {
     look_with(picked, goes_on, || ())
 }
 
-/// `meanwhile` runs between the two looks at each name: where the checks put something else in its place.
+/// `meanwhile` runs after an item was opened, and before its name is looked at again: where the checks put something
+/// else in its place.
 fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn()) -> Option<Looked> {
+    if !goes_on() {
+        return None;
+    }
     // For reading: the volume's own number is not given to a descriptor that only leads to the folder. A link
     // to a folder leads into it.
     let options = libc::O_DIRECTORY | libc::O_CLOEXEC;
@@ -98,6 +106,9 @@ fn look_with(picked: &Picked, goes_on: impl Fn() -> bool, meanwhile: impl Fn()) 
             Err(Unfit::Changed) => changed.push(at),
             Err(Unfit::NotAllowed) => not_allowed.push(at),
         }
+    }
+    if !goes_on() {
+        return None;
     }
     if !not_allowed.is_empty() {
         return Some(Looked::NotAllowed(not_allowed));
@@ -133,12 +144,12 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, picked: &Picked, meanwhile
         return Err(Unfit::NotAllowed);
     }
     meanwhile();
-    let Identities { directory, mut entries } = identify_entries(folder.as_fd(), (!name.is_empty()).then(|| OsStr::from_bytes(name)));
-    if !is_same(shown, &entries.pop().unwrap_or(directory)) {
+    // Of what is open, and not of what has its name: another item can have that for just this moment.
+    if !is_same(shown, &identify_pinned(folder.as_fd(), found.as_fd())) {
         return Err(Unfit::Changed);
     }
-    // The identity is the name's, and the numbers are those of what was opened before it. Its number is given to
-    // no other item while it is open, so the same number again says that it is one item.
+    meanwhile();
+    // Its number is given to no other item while it is open, so what has the name now is the same one.
     if !pin(folder, &path, libc::O_NOFOLLOW).and_then(|again| again.metadata()).is_ok_and(|again| (again.dev(), again.ino()) == (facts.dev(), facts.ino())) {
         return Err(Unfit::Changed);
     }
@@ -150,7 +161,7 @@ fn look_at(folder: &File, name: &[u8], shown: &Shown, picked: &Picked, meanwhile
 fn is_same(shown: &Shown, now: &Result<crate::fs::Identity, IdentityError>) -> bool {
     match (shown, now) {
         (Shown::Identified(shown), Ok(now)) => now.as_bytes() == shown,
-        (Shown::Unproven, now) => !matches!(now, Err(IdentityError::Missing)),
+        (Shown::Unproven, now) => matches!(now, Err(IdentityError::Unavailable(_))),
         _ => false,
     }
 }
@@ -212,7 +223,7 @@ impl UnderWay {
 
 struct Look {
     mount: PathBuf,
-    /// When it began, or last went on to an item.
+    /// When it began, or last made a step.
     moved: Mutex<Instant>,
     /// Nobody waits for it any more.
     is_left: AtomicBool,
@@ -231,7 +242,7 @@ pub struct Turn {
 }
 
 impl Turn {
-    /// The look goes on to its next item, unless nobody waits for it.
+    /// The look goes on to its next step, unless nobody waits for it.
     pub fn goes_on(&self) -> bool {
         *self.look.moved.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
         !self.look.is_left.load(Ordering::Relaxed)
@@ -248,26 +259,35 @@ impl Drop for Turn {
 impl Looks {
     /// `look` at the folder `at`, waited for as long as it gets on and `is_wanted`. None: the disk did not answer,
     /// an earlier look at it still waits, or it is not wanted any more.
+    ///
+    /// The turn is that of the disk the folder is on. Each link on the way there is read in the turn of its own.
     pub fn run<T: Send + 'static>(&self, at: &Path, is_wanted: impl Fn() -> bool, look: impl FnOnce(&Turn) -> T + Send + 'static) -> Option<T> {
         let until = Instant::now() + self.within;
-        let mounts = std::fs::read("/proc/self/mountinfo").unwrap_or_default();
-        let turn = self.turn(mount_of(at, &mounts), until, &is_wanted)?;
-        let own = Arc::clone(&turn.look);
-        let (tell, looked) = channel();
-        let run = move || {
-            let found = look(&turn);
-            drop(turn);
-            _ = tell.send(found);
-        };
-        std::thread::Builder::new().name("kit-pin".into()).spawn(run).ok()?;
+        let mut way = Way::to(at, Mounts::read(&std::fs::read("/proc/self/mountinfo").unwrap_or_default()));
+        let mut look = look;
         loop {
-            match looked.recv_timeout(MOMENT.min(self.still_after)) {
-                Ok(found) => return Some(found),
-                Err(RecvTimeoutError::Timeout) if is_wanted() && !self.is_still(&own) && Instant::now() < until => {}
-                Err(_) => {
-                    own.is_left.store(true, Ordering::Relaxed);
-                    return None;
+            let turn = self.turn(way.mount().into(), until, &is_wanted)?;
+            let own = Arc::clone(&turn.look);
+            let (tell, looked) = channel();
+            let run = move || {
+                let found = if way.follow(&turn.look.mount) { Ok(look(&turn)) } else { Err((way, look)) };
+                drop(turn);
+                _ = tell.send(found);
+            };
+            std::thread::Builder::new().name("kit-pin".into()).spawn(run).ok()?;
+            let found = loop {
+                match looked.recv_timeout(MOMENT.min(self.still_after)) {
+                    Ok(found) => break found,
+                    Err(RecvTimeoutError::Timeout) if is_wanted() && !self.is_still(&own) && Instant::now() < until => {}
+                    Err(_) => {
+                        own.is_left.store(true, Ordering::Relaxed);
+                        return None;
+                    }
                 }
+            };
+            match found {
+                Ok(found) => return Some(found),
+                Err(next) => (way, look) = next,
             }
         }
     }
@@ -276,13 +296,16 @@ impl Looks {
     fn turn(&self, mount: PathBuf, until: Instant, is_wanted: &impl Fn() -> bool) -> Option<Turn> {
         let mut looks = self.under_way.looks();
         loop {
+            if !is_wanted() || Instant::now() >= until {
+                return None;
+            }
             let before = looks.iter().find(|look| look.mount == mount);
             if before.is_none() && looks.len() < MAX_LOOKS {
                 break;
             }
             // For its own disk, or for any place.
             let is_stuck = before.map_or_else(|| looks.iter().all(|look| self.is_still(look)), |look| self.is_still(look));
-            if is_stuck || !is_wanted() || Instant::now() >= until {
+            if is_stuck {
                 return None;
             }
             looks = self.under_way.ended.wait_timeout(looks, MOMENT).unwrap_or_else(PoisonError::into_inner).0;
@@ -297,11 +320,71 @@ impl Looks {
     }
 }
 
-/// Where the mount that `path` is on begins, from the kernel's list of them (proc_pid_mountinfo(5)), so that no
-/// disk is asked. A link in the path is not followed: the look then takes another mount's turn.
-fn mount_of(path: &Path, mounts: &[u8]) -> PathBuf {
-    let points = mounts.split(|&b| b == b'\n').filter_map(|line| line.split(|&b| b == b' ').nth(4)).map(unescaped);
-    points.filter(|point| path.starts_with(point)).max_by_key(|point| point.as_os_str().len()).unwrap_or_else(|| "/".into())
+/// Where each mount begins, from the kernel's list of them (proc_pid_mountinfo(5)): no disk is asked. The paths have
+/// no link in them.
+struct Mounts(Vec<PathBuf>);
+
+impl Mounts {
+    fn read(list: &[u8]) -> Mounts {
+        Mounts(list.split(|&b| b == b'\n').filter_map(|line| line.split(|&b| b == b' ').nth(4)).map(unescaped).collect())
+    }
+
+    /// The one that `path` is on, as it is written.
+    fn of(&self, path: &Path) -> &Path {
+        self.0.iter().filter(|point| path.starts_with(point)).max_by_key(|point| point.as_os_str().len()).map_or(Path::new("/"), PathBuf::as_path)
+    }
+}
+
+/// The way to a folder, whose path may lead through links to another disk than the one it begins on. A link is
+/// read from the disk that has it, and nothing is asked of the disk that it leads to.
+///
+/// Several mounts of one disk are several disks here: four that do not answer take every place there is.
+struct Way {
+    mounts: Mounts,
+    /// So far, without a link.
+    known: PathBuf,
+    /// The names after it, the next one last.
+    rest: Vec<OsString>,
+    links: usize,
+}
+
+impl Way {
+    fn to(path: &Path, mounts: Mounts) -> Way {
+        let mut way = Way { mounts, known: PathBuf::new(), rest: Vec::new(), links: 0 };
+        way.enter(path);
+        way
+    }
+
+    fn enter(&mut self, path: &Path) {
+        self.known = self.mounts.of(path).into();
+        let names: Vec<_> = path.strip_prefix(&self.known).unwrap_or(path).components().map(|name| name.as_os_str().to_owned()).collect();
+        self.rest.extend(names.into_iter().rev());
+    }
+
+    fn mount(&self) -> &Path {
+        self.mounts.of(&self.known)
+    }
+
+    /// Goes on over the mount `on`, the one it is at. True: it ends there. False: it leads to another, which is
+    /// where it is now.
+    fn follow(&mut self, on: &Path) -> bool {
+        while let Some(name) = self.rest.pop() {
+            let next = if name == ".." { self.known.parent().unwrap_or(&self.known).into() } else { self.known.join(name) };
+            // What is mounted at a name is no link, and to ask would be to ask its disk.
+            let is_asked = self.mounts.of(&next) == on && self.links < MAX_LINKS;
+            match is_asked.then(|| std::fs::read_link(&next).ok()).flatten() {
+                Some(target) => {
+                    self.links += 1;
+                    self.enter(&self.known.join(target));
+                }
+                None => self.known = next,
+            }
+            if self.mount() != on {
+                return false;
+            }
+        }
+        true
+    }
 }
 
 /// A blank, a tab, a line break and a backslash are written as `\` and three octal digits.
@@ -312,18 +395,27 @@ fn unescaped(mut text: &[u8]) -> PathBuf {
         path.push(code.unwrap_or(first));
         text = if code.is_some() { &rest[3..] } else { rest };
     }
-    PathBuf::from(std::ffi::OsString::from_vec(path))
+    PathBuf::from(OsString::from_vec(path))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fs::Identities;
     use std::fs;
     use std::sync::mpsc::channel;
 
     /// A look to its end.
     fn look(picked: &Picked) -> Looked {
         super::look(picked, || true).expect("it goes on")
+    }
+
+    fn known(now: Result<crate::fs::Identity, IdentityError>) -> Shown {
+        match now {
+            Ok(identity) => Shown::Identified(identity.as_bytes().to_vec()),
+            Err(IdentityError::Missing) => Shown::Missing,
+            Err(_) => Shown::Unproven,
+        }
     }
 
     /// A folder of a test's own, in memory where there is such a place: that proves which item is which.
@@ -349,21 +441,16 @@ mod tests {
         }
 
         /// What a dialog that shows these names now would know.
-        fn shown(&self, names: &[&str]) -> Picked {
+        fn shown<N: AsRef<OsStr>>(&self, names: &[N]) -> Picked {
             let folder = File::open(&self.0).expect("the folder");
-            let known = |now: Result<crate::fs::Identity, IdentityError>| match now {
-                Ok(identity) => Shown::Identified(identity.as_bytes().to_vec()),
-                Err(IdentityError::Missing) => Shown::Missing,
-                Err(_) => Shown::Unproven,
-            };
-            let Identities { directory, entries } = identify_entries(folder.as_fd(), names.iter().map(OsStr::new));
-            let items = names.iter().map(|name| name.as_bytes().to_vec()).zip(entries.into_iter().map(known)).collect();
+            let Identities { directory, entries } = identify_entries(folder.as_fd(), names);
+            let items = names.iter().map(|name| name.as_ref().as_bytes().to_vec()).zip(entries.into_iter().map(known)).collect();
             Picked { folder: self.0.clone(), folder_shown: known(directory), items, are_folders: false, may_be_new: false }
         }
 
         /// Whether this disk proves which item is which. On one that does not, what depends on it is not checked.
         fn proves(&self) -> bool {
-            matches!(self.shown(&[]).folder_shown, Shown::Identified(_))
+            matches!(self.shown(&[""; 0]).folder_shown, Shown::Identified(_))
         }
     }
 
@@ -408,9 +495,7 @@ mod tests {
         let scratch = Scratch::new("bytes");
         let name = b"a\xff b";
         fs::write(scratch.0.join(OsStr::from_bytes(name)), "").expect("a file");
-        let mut picked = scratch.shown(&[]);
-        picked.items = vec![(name.to_vec(), Shown::Unproven)];
-        assert_eq!(same(look(&picked)).items[0].name, name);
+        assert_eq!(same(look(&scratch.shown(&[OsStr::from_bytes(name)]))).items[0].name, name);
     }
 
     #[test]
@@ -446,19 +531,33 @@ mod tests {
         assert_eq!(changed(look(&picked)), [0]);
     }
 
+    /// Also where nothing proves which file it is: its number says it, the first one being open.
     #[test]
-    fn a_file_put_there_during_the_look_is_said() {
-        let scratch = Scratch::new("race");
-        let path = scratch.write("a");
-        let mut picked = scratch.shown(&["a"]);
-        // Also where nothing proves which file it is: its number says it, the first one being open.
-        for shown in [picked.items[0].1.clone(), Shown::Unproven] {
-            picked.items[0].1 = shown;
+    fn on_any_disk_a_file_put_there_during_the_look_is_said() {
+        for scratch in anywhere("race") {
+            let path = scratch.write("a");
             let replace = || fs::rename(scratch.write("other"), &path).expect("replaced");
-            assert_eq!(changed(look_with(&picked, || true, replace).expect("it goes on")), [0]);
-            picked = scratch.shown(&["a"]);
+            assert_eq!(changed(look_with(&scratch.shown(&["a"]), || true, replace).expect("it goes on")), [0]);
+            assert_eq!(same(look(&scratch.shown(&["a"]))).items.len(), 1);
         }
-        assert_eq!(same(look(&picked)).items.len(), 1);
+    }
+
+    #[test]
+    fn a_file_that_gives_its_name_back_for_a_moment_is_not_the_one_that_was_shown() {
+        let scratch = Scratch::new("swap");
+        let (path, aside, between) = (scratch.write("a"), scratch.0.join("aside"), scratch.0.join("between"));
+        let picked = scratch.shown(&["a"]);
+        // Another has the name as the look begins and as it ends, and not in between.
+        fs::rename(&path, &aside).expect("moved");
+        scratch.write("a");
+        let swap = || {
+            for (from, to) in [(&path, &between), (&aside, &path), (&between, &aside)] {
+                fs::rename(from, to).expect("moved");
+            }
+        };
+        if scratch.proves() {
+            assert_eq!(changed(look_with(&picked, || true, swap).expect("it goes on")), [0]);
+        }
     }
 
     #[test]
@@ -505,22 +604,32 @@ mod tests {
 
     #[test]
     fn where_nothing_proves_an_item_the_choice_goes_on() {
+        // The kernel's own files prove nothing.
+        let picked = Picked { folder: "/proc/self".into(), folder_shown: Shown::Unproven, items: vec![(b"status".to_vec(), Shown::Unproven)], are_folders: false, may_be_new: false };
+        assert_eq!(same(look(&picked)).items[0].there, There::Unnumbered);
+        // What is proved now was not there when nothing could be: another disk, or another item.
         let scratch = Scratch::new("unproven");
         scratch.write("a");
-        let mut picked = scratch.shown(&["a"]);
-        (picked.folder_shown, picked.items[0].1) = (Shown::Unproven, Shown::Unproven);
-        assert_eq!(same(look(&picked)).items.len(), 1);
+        let shown = scratch.shown(&["a"]);
+        if scratch.proves() {
+            assert_eq!(changed(look(&Picked { items: vec![(b"a".to_vec(), Shown::Unproven)], ..shown.clone() })), [0]);
+            assert!(matches!(look(&Picked { folder_shown: Shown::Unproven, ..shown }), Looked::FolderUnavailable));
+        }
     }
 
-    /// Also where nothing proves an item: in a container's temporary folder, and on the sticks a runner mounts
-    /// (tests/ci/fs-volumes.sh).
-    #[test]
-    fn on_any_disk_a_new_name_is_free_until_something_has_it() {
+    /// One folder on each disk at hand, whether or not it proves an item: in memory, in the temporary folder (a
+    /// container's does not), and on the sticks a runner mounts (tests/ci/fs-volumes.sh).
+    fn anywhere(tag: &str) -> Vec<Scratch> {
         let sticks = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
         let sticks = std::env::split_paths(&sticks).filter(|p| !p.as_os_str().is_empty());
-        for place in std::iter::once(std::env::temp_dir()).chain(sticks) {
-            println!("a new name in {}", place.display());
-            let scratch = Scratch::within(place, "any-disk");
+        let others = std::iter::once(std::env::temp_dir()).chain(sticks).map(|place| Scratch::within(place, &format!("{tag}-any")));
+        std::iter::once(Scratch::new(tag)).chain(others).collect()
+    }
+
+    #[test]
+    fn on_any_disk_a_new_name_is_free_until_something_has_it() {
+        for scratch in anywhere("free") {
+            println!("a new name in {}", scratch.0.display());
             scratch.write("gone");
             let mut picked = scratch.shown(&["new", "gone"]);
             picked.may_be_new = true;
@@ -537,18 +646,69 @@ mod tests {
     fn a_mount_is_found_from_the_kernels_list() {
         let list = b"1 0 8:1 / / rw - ext4 a rw\n2 1 0:5 / /run/media/a\\040b rw - vfat b rw\n3 1 0:6 / /home rw - btrfs c rw\n4 3 0:7 / /home/a\\134b rw - nfs d rw\n";
         for (path, mount) in [("/etc", "/"), ("/home", "/home"), ("/homes", "/"), ("/home/x/y", "/home"), ("/run/media/a b/c", "/run/media/a b"), ("/home/a\\b/c", "/home/a\\b")] {
-            assert_eq!(mount_of(Path::new(path), list), Path::new(mount), "{path}");
+            assert_eq!(Mounts::read(list).of(Path::new(path)), Path::new(mount), "{path}");
         }
-        assert_eq!(mount_of(Path::new("/a"), b""), Path::new("/"));
+        assert_eq!(Mounts::read(b"").of(Path::new("/a")), Path::new("/"));
     }
 
     #[test]
-    fn a_look_ends_before_the_next_item_when_nobody_waits() {
+    fn a_way_goes_through_links_from_disk_to_disk() {
+        let scratch = Scratch::new("way");
+        let at = |path: &str| scratch.0.join(path);
+        fs::create_dir_all(at("disk/user")).expect("folders");
+        // What it leads to is not there: it is never asked.
+        for (link, to) in [("disk/user/share", at("share/deep")), ("disk/near", "../share/b".into()), ("home", "disk/user".into()), ("disk/loop", "loop".into())] {
+            std::os::unix::fs::symlink(to, at(link)).expect("a link");
+        }
+        let way = |path: &str| {
+            let mut way = Way::to(&at(path), Mounts(vec!["/".into(), at("disk"), at("share")]));
+            let mut turns = vec![way.mount().to_path_buf()];
+            while !way.follow(turns.last().expect("one")) {
+                turns.push(way.mount().into());
+            }
+            (turns, way.known)
+        };
+        let root = PathBuf::from("/");
+        assert_eq!(way("disk/user/a"), (vec![at("disk")], at("disk/user/a")));
+        assert_eq!(way("disk/user/share/a"), (vec![at("disk"), at("share")], at("share/deep/a")));
+        assert_eq!(way("home/share"), (vec![root.clone(), at("disk"), at("share")], at("share/deep")));
+        assert_eq!(way("disk/near"), (vec![at("disk"), root.clone(), at("share")], at("share/b")));
+        assert_eq!(way("disk/user/../../x"), (vec![at("disk"), root], at("x")));
+        assert_eq!(way("disk/loop/a"), (vec![at("disk")], at("disk/loop/a")));
+    }
+
+    #[test]
+    fn a_disk_behind_a_link_does_not_hold_up_the_one_that_has_the_link() {
+        let scratch = Scratch::new("behind");
+        let link = scratch.0.join("link");
+        std::os::unix::fs::symlink(OTHER, &link).expect("a link");
+        let looks = looks(STEP * 5, STEP * 100);
+        let (answer, disk) = channel::<()>();
+        assert!(looks.run(&link, || true, move |_| disk.recv()).is_none());
+        assert_eq!(looks.run(&scratch.0, || true, |_| 1), Some(1));
+        assert!(looks.run(Path::new(OTHER), || true, |_| ()).is_none());
+        drop(answer);
+    }
+
+    #[test]
+    fn a_look_says_each_of_its_steps_and_ends_at_the_one_that_nobody_waits_for() {
         let scratch = Scratch::new("left");
         scratch.write("a");
         scratch.write("b");
-        let left = std::cell::Cell::new(1);
-        assert!(super::look(&scratch.shown(&["a", "b"]), || left.replace(0) > 0).is_none() && left.get() == 0);
+        let shown = scratch.shown(&["a", "b"]);
+        let steps = std::cell::Cell::new(0);
+        let until = |last: u32| {
+            steps.set(0);
+            let looked = super::look(&shown, || steps.replace(steps.get() + 1) + 1 < last);
+            (looked.is_some(), steps.get())
+        };
+        // The folder, each item, and the end of the last.
+        assert_eq!(until(9), (true, 4));
+        for last in 1..=4 {
+            assert_eq!(until(last), (false, last));
+        }
+        // It is not wanted before the folder is opened.
+        assert!(super::look(&Picked { folder: "/not/there".into(), ..shown.clone() }, || false).is_none());
     }
 
     const STEP: Duration = Duration::from_millis(100);
@@ -620,6 +780,8 @@ mod tests {
         // Nor is its turn.
         assert!(looks.run(Path::new("/"), is_wanted, |_| ()).is_none());
         assert!(began.elapsed() < STEP * 40);
+        // And it takes no place, where one is free.
+        assert!(looks.turn("/free".into(), Instant::now() + STEP * 100, &|| false).is_none());
         drop(answer);
     }
 

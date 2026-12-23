@@ -92,7 +92,10 @@ impl Dialogs {
         let app = request.app_id.clone();
         let Some(reply) = ctx.defer() else { return Err(MethodError::failed("the call's reply was taken already")) };
         let shared = Arc::clone(&self.shared);
-        requests().begin(request, Box::new(move |answer| send(&shared, reply, answered(answer))));
+        if !requests().begin(request, Box::new(move |answer| send(&shared, reply, answered(answer)))) {
+            // Refused, and answered so: another request may have the id.
+            return Ok(EncodedBody::empty());
+        }
         let Some(app) = app else {
             requests().named(&id, None);
             return Ok(EncodedBody::empty());
@@ -117,7 +120,7 @@ impl Interface for Dialogs {
         out.push_str(
             "    <method name=\"Choose\"><arg name=\"id\" type=\"s\" direction=\"in\"/><arg name=\"kind\" type=\"s\" direction=\"in\"/><arg name=\"request\" type=\"a{sv}\" direction=\"in\"/><arg name=\"outcome\" type=\"s\" direction=\"out\"/><arg name=\"answer\" type=\"a{sv}\" direction=\"out\"/></method>\n\
              \x20   <method name=\"Close\"><arg name=\"id\" type=\"s\" direction=\"in\"/></method>\n\
-             \x20   <method name=\"Alive\"><arg name=\"requests\" type=\"a(sb)\" direction=\"out\"/></method>\n",
+             \x20   <method name=\"Alive\"><arg name=\"requests\" type=\"a(su)\" direction=\"out\"/></method>\n",
         );
     }
 
@@ -160,11 +163,9 @@ fn send(shared: &Shared, reply: Reply, answer: Result<EncodedBody, MethodError>)
     send_reply(shared, reply, answer);
 }
 
-fn listed(list: Option<Listed>) -> Result<EncodedBody, MethodError> {
-    match list {
-        Some(list) => Ok(EncodedBody::encode(&(list,))?),
-        None => Err(refusal("Failed", "the app is quitting, or is asked too often")),
-    }
+fn listed(list: Result<Listed, Answer>) -> Result<EncodedBody, MethodError> {
+    let list: Vec<(String, u32)> = list.map_err(|refused| error(&refused))?.into_iter().map(|(id, dialog)| (id, dialog as u32)).collect();
+    Ok(EncodedBody::encode(&(list,))?)
 }
 
 fn answered(answer: Answer) -> Result<EncodedBody, MethodError> {
@@ -178,8 +179,8 @@ fn answered(answer: Answer) -> Result<EncodedBody, MethodError> {
 fn error(answer: &Answer) -> MethodError {
     match answer {
         Answer::NotSupported => refusal("NotSupported", "this app does not show such a dialog"),
-        Answer::Ending => refusal("Ending", "the app is quitting and has not begun with the request"),
-        _ => refusal("Failed", "the request ended without an answer"),
+        Answer::Ending => refusal("Ending", "the app is quitting, and has not begun with this"),
+        _ => refusal("Failed", "there is no answer"),
     }
 }
 

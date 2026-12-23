@@ -127,7 +127,10 @@ export interface NativeHost {
    *  event is JSON. The number is to stop with; null when this process serves them already. */
   serveFileRequests?(serves: readonly string[], onEvent: (event: string) => void): number | null;
   stopFileRequests?(number: number): void;
-  listFileRequests?(question: number, ids: readonly string[], areWaiting: readonly boolean[]): void;
+  /** Answers the event `request`: the request as JSON, or null when it ended meanwhile. */
+  takeFileRequest?(number: number, id: string): string | null;
+  /** Answers the event `alive`. Without the lists: the app's code could not say. */
+  listFileRequests?(number: number, question: number, ids?: readonly string[], areWaiting?: readonly boolean[]): void;
   /** A text says what was wrong with the answer. */
   settleFileRequest?(id: string, outcome: "chosen" | "canceled" | "failed", attempt?: number, filter?: number): string | null;
   releaseChoice?(id: string): void;
