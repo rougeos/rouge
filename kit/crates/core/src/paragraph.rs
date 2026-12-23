@@ -416,7 +416,7 @@ mod tests {
         }
         fn build(&self, id: NodeId) -> Paragraph {
             let resolve = |n: NodeId| {
-                let st = self.0.nodes[&n].props.tw.clone().unwrap_or_default();
+                let st = self.0.nodes[&n].props.tw.as_deref().cloned().unwrap_or_default();
                 (st, None)
             };
             let look = Inherited::default().with(&self.0.nodes[&id].props.tw.clone().unwrap_or_default());
