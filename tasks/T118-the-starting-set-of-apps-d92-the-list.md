@@ -5,7 +5,9 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-23T09:59Z
+updated: 2026-12-23T10:02Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -32,24 +34,17 @@ Existing tasks: T117 (Files requirements), T102 (Quick Look), T103 (Preview).
 
 ## Choice
 
-Which app should follow Files?
+After Files, Quick Look and Preview, which outcome should guide the next group of apps?
 
-The first read-only Files window passed its clean Linux checks. Work on instant reopening and desktop folder requests will continue.
+I recommend starting with Notes. It gives us a real text editor where each edit should appear in the next render and survive an app update. Then Settings and Onboarding can share live system settings. Task Manager and the store can follow as the OS interfaces become available.
 
-I recommend Notes to exercise durable editing, schema upgrades and separate signed delivery. Preview would extend Files directly. Settings can start with live battery data once its layout is approved.
+We can instead focus on the experience from first sign-in, or on finding and installing apps. Work on Files, Quick Look and Preview continues in parallel.
 
-You can give a different order in the reply.
-
-1. Notes
-2. Preview
-3. Settings
-4. Onboarding
+1. Notes first, then Settings and Onboarding
+2. First sign-in first, with Settings and Onboarding
+3. App installation and management first, with the store and Task Manager
 
 Lean: 1
-
-## Answer
-
-- 2026-12-23T06:16Z option 2: Preview
 
 ## Done when
 
@@ -119,3 +114,7 @@ Lean: 1
 - 2026-12-23T09:59Z The owner, 2026-12-23 UTC
   - “We have a full OS to build. There's going to be no stopping for months.”
   - Keep an independent assignment ready when a review or a dependency holds one change. The next Files work is the real Quick Look reader in T706 and independent dialog requests in T707.
+- 2026-12-23T10:00Z The owner, 2026-12-23 UTC
+  - “I can help if you have questions about the overarching goal, but don't depend on me for details. You can pile up decisions in my inbox, and advance other things in the meantime.”
+  - Resolve routine implementation details within Apps. Bring major product and architecture choices to the owner in Tasks. Advance independent work across the queue.
+- 2026-12-23T10:02Z asked: After Files, Quick Look and Preview, which outcome should guide the next group of apps? I recommend starting with Notes. It gives us a real text editor where each edit should appear in the next render and survive an app update. Then Settings and Onboarding can share live system settings. Task Manager and the store can follow as the OS interfaces become available. We can instead focus on the experience from first sign-in, or on finding and installing apps. Work on Files, Quick Look and Preview continues in parallel. (1: Notes first, then Settings and Onboarding; 2: First sign-in first, with Settings and Onboarding; 3: App installation and management first, with the store and Task Manager)
