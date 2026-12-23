@@ -132,7 +132,7 @@ const AnswersCase: FC<AnswersCaseProps> = props => {
       <OpenWithAnswers
         answers={answers}
         fileName="Lease.pdf"
-        fileType="PDF document"
+        fileType="PDF Document"
         appName="Preview"
         isOnce={isOnce}
         testID={testID}
@@ -147,7 +147,7 @@ const AnswersCase: FC<AnswersCaseProps> = props => {
 // Entries.
 //
 
-export const InFiles = entry("Open With: to try", () => <OpenWithPlay />, { group: GROUP, size: [1028, 700], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
+export const InFiles = entry("Open With: to try", () => <OpenWithPlay />, { group: GROUP, size: [1028, 740], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
 export const Forms = entry("Open With: a list or radio buttons (compare)", () => (
   <Cases>

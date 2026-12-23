@@ -63,7 +63,7 @@ interface AppChoiceListProps {
   readonly suggested: readonly LauncherApp[];
   readonly others: readonly LauncherApp[];
   readonly defaultId: string | undefined;
-  /** Beside the default's name: whose choice it is. */
+  /** Beside the default's name: whose choice it is. Empty: nobody's. */
   readonly defaultNote: string;
   readonly chosen: string | undefined;
   /** The height there is for it, in points: less than its usual height in a low window. */
@@ -232,6 +232,7 @@ export const AppChoiceList: FC<AppChoiceListProps> = props => {
       role="listbox"
       aria-label={t`Apps`}
       focusable
+      autoFocus
       keys={KEYS}
       style={{ h: heightFor(rows, Math.min(MOST, Math.max(room, LEAST))) }}
       testID={testID}
