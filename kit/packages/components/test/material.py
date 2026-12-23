@@ -273,8 +273,17 @@ def run_jump(scale, work):
             m = a.inspect.call("window").get("material") or {}
             return m if m.get("drawn") and m.get("opaque") else None
         m = wait_for(told_opaque, 10, 0.1) or (a.inspect.call("window").get("material") or {})
-        time.sleep(0.3)
-        rest = shot()
+        # At rest as the screen shows it: the app's report comes before the compositor draws the
+        # frame it committed, so the panel is waited for in the compositor's frames (at most 10,
+        # or 3 s), never a pause: until it is not the content's colour.
+        f0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
+
+        def at_rest():
+            rows = shot()
+            if not close(px(rows, 140, 230), px(rows, 340, 230)):
+                return rows
+            return None if ask(ctl, {"cmd": "frames"})["frames"]["drawn"] - f0 < 10 else rows
+        rest = wait_for(at_rest, 3, 0.01) or shot()
         panel, content = px(rest, 140, 230), px(rest, 340, 230)
         check(f"{tag}.declared", bool(m.get("opaque")) and panel != content, {"material": m, "panel": panel, "content": content})
         f0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
