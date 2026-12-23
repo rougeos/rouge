@@ -668,7 +668,7 @@ sys.stdin.read()
 
 def connections(renderer, target, work):
     """T609: how many connections and descriptors there may be (clients.rs),
-    with limits of 200 (soft) and 256 (hard) on the compositor's descriptors:
+    with limits of 150 (soft) and 256 (hard) on the compositor's descriptors:
     a process has its share of connections and no more; with no descriptor to
     be had, or only the reserve left, the session goes on, a shell piece
     starts again, and who connects meanwhile is taken when there is room."""
@@ -680,7 +680,9 @@ def connections(renderer, target, work):
     listener.listen(4)
     probe = os.path.join(target, "examples", "probe-client")
     name = "wayland-connections"
-    SOFT, HARD, SHARE, CEILING = 200, 256, 128, 192
+    # The soft limit under the ceiling: a shell piece started again at the
+    # ceiling has its connection at a number past its own limit.
+    SOFT, HARD, SHARE, CEILING = 150, 256, 128, 192
     comp, ctl, cenv, log = start(renderer, target, rt, name, None, ("--shell", f"{probe} --connect {sock}"),
                                  lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (SOFT, HARD)))
     probes, holders, mine = [], [], []
@@ -868,6 +870,13 @@ f = os.memfd_create("pool")
 os.ftruncate(f, 4096)
 anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [f]))]
 made, nid, late = 0, 5, b""
+if way == "shown":
+    raw = b"wl_compositor\\0\\0\\0"
+    s.sendall(msg(2, 0, struct.pack("<II", names["wl_compositor"], 14) + raw + struct.pack("<II", 4, 5)))
+    nid = 6
+if way == "one":
+    s.sendmsg([msg(4, 0, struct.pack("<II", 5, 4096))], anc)
+    nid = 6
 try:
     while made < many:
         if way == "planes":
@@ -875,6 +884,15 @@ try:
                 params, nid = nid, nid + 1
                 s.sendall(msg(4, 1, struct.pack("<I", params)))
             s.sendmsg([msg(params, 1, struct.pack("<IIIII", made % 4, 0, 256, 0, 0))], anc)
+        elif way == "one":
+            s.sendall(msg(5, 0, struct.pack("<IIIIII", nid, 0, 16, 16, 64, 0)))
+            nid += 1
+        elif way == "shown":
+            # A surface shows it, and the client has neither it nor its pool.
+            pool, buffer, surface, nid = nid, nid + 1, nid + 2, nid + 3
+            s.sendmsg([msg(4, 0, struct.pack("<II", pool, 4096))], anc)
+            s.sendall(msg(pool, 0, struct.pack("<IIIIII", buffer, 0, 16, 16, 64, 0)) + msg(5, 0, struct.pack("<I", surface))
+                      + msg(surface, 1, struct.pack("<III", buffer, 0, 0)) + msg(surface, 6) + msg(buffer, 0) + msg(pool, 1))
         else:
             pool, nid = nid, nid + 1
             s.sendmsg([msg(4, 0, struct.pack("<II", pool, 4096))], anc)
@@ -950,7 +968,12 @@ def buffers_held(renderer, target, work):
         made, told = keep("pools", 1500)
         check((made, told) == (1500, "-") and held() >= base + 1490,
               f"{renderer}: a client with {made} pools is let be: told {told!r}, {held() - base} descriptors held (T609)")
-        for i, (way, n) in enumerate([("pools", 6000), ("buffers", 6000), ("planes", 6000)]):
+        # Many buffers of one pool are one descriptor: never the one that
+        # holds the most (seen at the end).
+        made, told = keep("one", 2500)
+        check((made, told) == (2500, "-") and held() <= base + 1510,
+              f"{renderer}: a client with {made} buffers of one pool: told {told!r}, {held() - base} descriptors held in all (T609)")
+        for i, (way, n) in enumerate([("pools", 6000), ("buffers", 6000), ("shown", 6000), ("planes", 6000)]):
             made, told = keep(way, n)
             if told == "not offered":
                 print(f"    NOTE {renderer}: buffers from the graphics card are not offered here: not checked", flush=True)
@@ -984,20 +1007,20 @@ def buffers_held(renderer, target, work):
         check(bool(wait_for(lambda: 120 in widths(), 5)), f"{renderer}: and the next client has its window: {widths()} (T609)")
         # An app counts as one, whatever number of processes it has: three
         # here, none of which holds a lot.
-        app = Sandbox(rt, "app", os.path.join(rt, name), app="org.example.Keeper")
+        app = Sandbox(rt, "app", os.path.join(rt, name), engine="org.example.Sandbox", app="org.example.Keeper")
         try:
             each = [keep("pools", 850, app.path) for _ in range(3)]
             back = wait_for(lambda: 0 <= held() < base + 1600, 5)
             text = open(os.path.join(rt, name + ".log"), errors="replace").read()
-            check(all(m <= 850 for m, _ in each) and 'app "org.example.Keeper": its buffers hold' in text and bool(back),
+            check(all(m <= 850 for m, _ in each) and 'app "org.example.Keeper" of "org.example.Sandbox": its buffers hold' in text and bool(back),
                   f"{renderer}: an app in a sandbox with three processes of up to 850 pools is disconnected as one: {each}; {held()} descriptors after (T609)")
         finally:
             app.close()
-        r = keepers[0].poll() is None and select.select([keepers[0].stdout], [], [], 0)[0] == []
+        r = [k.pid for k in keepers[:2]]
         text = open(os.path.join(rt, name + ".log"), errors="replace").read()
         gone = re.findall(r"process (\d+): its buffers hold up to (\d+)", text)
-        check(r and str(keepers[0].pid) not in [p for p, _ in gone] and all(1024 <= int(n) <= CEILING + 8 for _, n in gone) and len(gone) >= 3,
-              f"{renderer}: the log names each, and not the client with 1,500: {gone} (T609)")
+        check(not {str(p) for p in r} & {p for p, _ in gone} and all(1024 <= int(n) <= CEILING + 8 for _, n in gone) and len(gone) >= 4,
+              f"{renderer}: the log names each, and neither the client with 1,500 pools nor the one with 2,500 buffers of one: {gone} (T609)")
     finally:
         for p in keepers:
             p.stdin.close()
@@ -1088,25 +1111,34 @@ class Wire:
 class Sandbox:
     """A stand-in for a sandbox: a socket of its own that the compositor is
     told of, and that is gone from it once `close` is called. Who told the
-    compositor is gone as soon as it has."""
+    compositor is gone as soon as it has. `gives`: what the compositor gets
+    to know of its end by; Flatpak gives a pipe's writing end."""
 
-    def __init__(self, rt, name, path, **said):
+    def __init__(self, rt, name, path, gives="write", keep=False, **said):
         self.path = os.path.join(rt, name)
         listen = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         listen.bind(self.path)
         listen.listen(1024)
-        theirs, self.end = os.pipe()
+        if gives == "socket":
+            theirs, self.end = (s.detach() for s in socket.socketpair())
+        else:
+            read, write = os.pipe()
+            theirs, self.end = (write, read) if gives == "write" else (read, write)
         w = Wire(path)
         w.send(w.context(listen.fileno(), theirs, **said), 4)
         self.taken = w.sync()
         w.close()
-        listen.close()
+        # (keep: who made the socket still has it.)
+        self.listen = listen if keep else listen.close()
         os.close(theirs)
 
     def close(self):
         if self.end is not None:
             os.close(self.end)
             self.end = None
+        if self.listen:
+            self.listen.close()
+            self.listen = None
 
 
 # Who is offered what (globals.rs), written down a second time: a global that
@@ -1155,6 +1187,9 @@ def sandboxed(renderer, target, work):
         w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"] and w["width"] == width), None), 5)
         return (w["app_id"], w["sandbox"]) if w else None
 
+    def count(words):
+        return sum(words in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
+
     try:
         sh = ShellProbe(listener)
         person = Probe(target, cenv)
@@ -1188,21 +1223,45 @@ def sandboxed(renderer, target, work):
             check(ok == (g == "wl_shm"), f"{renderer}: an app that binds {g} by its number is {'let' if ok else 'refused'}: {w.error} (T609)")
 
         # The sandbox closes its end: nobody new, and who is there stays.
-        first.close()
-
-        def refused():
+        # Whatever it gave to know that by, and waiting for it costs nothing.
+        def refused(b):
             try:
-                Wire(first.path).close()
+                Wire(b.path).close()
                 return False
             except OSError:
                 return True
-        gone = wait_for(refused, 5)
+        ends = {gives: box(f"end-{gives}", gives=gives) for gives in ("write", "read", "socket")}
+        before = [refused(b) for b in ends.values()]
+        a = cpu_sample(comp.pid)
+        time.sleep(0.3)
+        busy = cpu_sample(comp.pid)[2] - a[2]
+        for b in (first, *ends.values()):
+            b.close()
+        gone = {gives: bool(wait_for(lambda: refused(b), 5)) for gives, b in {"first": first, **ends}.items()}
         r = app("frame 1000")
-        check(bool(gone) and r == "done 1", f"{renderer}: once the sandbox closes its end nobody new is taken ({bool(gone)}), and the app goes on ({r}) (T609)")
+        check(before == [False] * 3 and all(gone.values()) and r == "done 1",
+              f"{renderer}: once the sandbox closes its end nobody new is taken: {gone} (before: {before}), and the app goes on ({r}) (T609)")
+        check(busy <= 0.05, f"{renderer}: waiting for their ends takes no time: {busy:.2f} s of 0.3 (T609)")
+
+        # Who made the socket has it still, and does as it likes with it.
+        kept = box("kept", keep=True)
+        for i in range(3):
+            kept.listen.setblocking(True)
+            inside(kept)(f"toplevel {130 + i} 60 553355")
+        r = [bool(told(130 + i)) for i in range(3)]
+        check(r == [True] * 3, f"{renderer}: a sandbox's socket that is made to block again: three apps come through it, and the session goes on: {r} (T609)")
+        kept.listen.shutdown(socket.SHUT_RDWR)
+        said = wait_for(lambda: count("not listened to any more"), 5)
+        a = cpu_sample(comp.pid)
+        time.sleep(0.3)
+        busy = cpu_sample(comp.pid)[2] - a[2]
+        check(said == 1 and busy <= 0.05 and person("frame 1000") == "done 1",
+              f"{renderer}: one that is shut down is let go: the log says so ({said}), and it takes no time ({busy:.2f} s of 0.3) (T609)")
 
         # Said in no form that is one: an app all the same, with no id.
         for i, (what, said) in enumerate((("nothing", {}), ("an id of 300 letters", {"app": "a" * 300}), ("control characters", {"app": "a\nINFO b\x1b[0m"}),
-                                          ("an empty one", {"app": "", "engine": ""}))):
+                                          ("an empty one", {"app": "", "engine": ""}), ("a space", {"app": "org.example.App ", "instance": "1 2"}),
+                                          ("a letter that looks like another", {"app": "org.example.\u0410pp"}), ("text turned around", {"engine": "\u202egro"}))):
             b = box(f"bad{i}", **said)
             pr = inside(b)
             pr(f"toplevel {110 + i} 60 33aa55")
@@ -1220,10 +1279,14 @@ def sandboxed(renderer, target, work):
             for s in socks:
                 poll.register(s, select.POLLIN)
             return len(poll.poll(0))
-        two = [box(f"two{i}", engine="org.example.Sandbox", app="org.example.Two") for i in range(2)]
+        two = [box(f"two{i}", engine="org.example.Sandbox", app="org.example.Two", instance=str(i)) for i in range(2)]
+        for i in (0, 1):
+            inside(two[i])(f"toplevel {140 + i} 60 555533")
+        r = [told(140 + i) for i in (0, 1)]
+        check([x and x[1]["instance"] for x in r] == ["0", "1"], f"{renderer}: two instances of an app are each known as itself: {r} (T609)")
         mine = []
         try:
-            for i in range(512 + 30):
+            for i in range(510 + 30):
                 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 s.settimeout(5)
                 s.connect(two[i % 2].path)
@@ -1256,6 +1319,13 @@ def sandboxed(renderer, target, work):
         check(r == [False, False, True, True, False] and bool(again),
               f"{renderer}: one app's sandboxes past 256 are not listened to: {r}; one more once one has closed: {bool(again)} (T609)")
 
+        # Those with no id have as many together: nine are here.
+        for b in many:
+            b.close()
+        nameless = [box(f"nameless{i}", engine=f"org.example.Sandbox{i}") for i in range(256 - 9 + 1)]
+        r = [let_go(b) for b in (nameless[0], nameless[-2], nameless[-1], box("named", app="org.example.Named"))]
+        check(r == [False, False, True, False], f"{renderer}: sandboxes with no app id are listened to up to 256 together: {r} (T609)")
+
         # What the protocol calls an error.
         tcp = socket.socket()
         tcp.bind(("127.0.0.1", 0))
@@ -1264,6 +1334,9 @@ def sandboxed(renderer, target, work):
         ear = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         ear.bind(os.path.join(rt, "ear"))
         ear.listen(1)
+        packets = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        packets.bind(os.path.join(rt, "packets"))
+        packets.listen(1)
         end, hold = os.pipe()
 
         def twice(w):
@@ -1276,6 +1349,7 @@ def sandboxed(renderer, target, work):
         for what, code, do in (
             ("a socket that does not listen", 1, lambda w: w.context(plain.fileno(), end)),
             ("one that listens to the network", 1, lambda w: w.context(tcp.fileno(), end)),
+            ("one that listens for packets", 1, lambda w: w.context(packets.fileno(), end)),
             ("an app id given twice", 2, twice),
             ("a context committed twice", 1, after),
         ):
@@ -1283,16 +1357,24 @@ def sandboxed(renderer, target, work):
             do(w)
             ok = w.sync()
             check(not ok and w.error is not None and w.error[0] == code, f"{renderer}: {what} is an error: {w.error} (want {code}) (T609)")
-        # Its end is no pipe: not listened to, and nothing else happens.
-        w = wire(path)
-        f = os.open("/dev/null", os.O_RDONLY)
-        w.send(w.context(ear.fileno(), f, app="a"), 4)
-        ok = w.sync()
-        for fd in (f, end, hold):
+        # An end that would never tell: not listened to, the log says so, and
+        # nothing else happens.
+        os.mkfifo(os.path.join(rt, "fifo"))
+        never = {"a file": os.open("/dev/null", os.O_RDONLY), "an event counter": os.eventfd(0), "the socket itself": os.dup(ear.fileno()),
+                 "a pipe opened both ways": os.open(os.path.join(rt, "fifo"), os.O_RDWR)}
+        said = {}
+        for what, f in never.items():
+            n = count("its end is neither")
+            w = wire(path)
+            w.send(w.context(ear.fileno(), f, app="a"), 4)
+            said[what] = w.sync() and count("its end is neither") - n
+            os.close(f)
+        for fd in (end, hold):
             os.close(fd)
-        for s in (tcp, plain, ear):
+        for s in (tcp, plain, ear, packets):
             s.close()
-        check(ok and person("frame 1000") == "done 1", f"{renderer}: an end that cannot be watched: said in the log, and the session goes on ({ok}) (T609)")
+        r = person("frame 1000")
+        check(all(n == 1 for n in said.values()) and r == "done 1", f"{renderer}: an end that would never tell is refused, and the log says so: {said}; {r} (T609)")
     finally:
         for w in wires:
             w.close()
@@ -12530,11 +12612,11 @@ STEP_SECONDS = {
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
-    # T609: not yet measured on a runner; 4.8 s, 3.8 s and 0.8 s on
-    # the remote build machine and an arm64 one.
+    # T609: not yet measured on a runner; 6 s, 9 s and 4 s on an
+    # arm64 build machine.
     "connections": (7, 7),
-    "buffers_held": (5, 5),
-    "sandboxed": (2, 2),
+    "buffers_held": (8, 8),
+    "sandboxed": (3, 3),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the

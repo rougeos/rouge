@@ -1792,6 +1792,8 @@ pub struct ClientState {
     /// The process or the app it is of, for a connection taken from a
     /// socket (clients.rs).
     pub peer: Option<Arc<crate::clients::Peer>>,
+    /// The app it is, for one from a sandbox's socket (sandbox.rs).
+    pub app: Option<Arc<crate::sandbox::App>>,
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,
@@ -2214,7 +2216,9 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
 }
 
 impl BufferHandler for Comp {
-    fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
+    fn buffer_destroyed(&mut self, buffer: &WlBuffer) {
+        crate::clients::buffer_destroyed(buffer);
+    }
 }
 
 impl ShmHandler for Comp {

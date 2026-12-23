@@ -74,6 +74,15 @@ impl Contexts {
         Contexts { listening: HashMap::new(), last: 0 }
     }
 
+    /// What its contexts are counted under. All those with no id are one, as
+    /// nothing says that they are not.
+    fn key(app: &App) -> Key {
+        match Key::of_app(app) {
+            Key::Context(_) => Key::Context(0),
+            key => key,
+        }
+    }
+
     fn may_add(&self, app: &Key) -> bool {
         self.listening.values().sum::<usize>() < MAX_CONTEXTS && self.listening.get(app).is_none_or(|n| *n < MAX_PER_APP)
     }
@@ -140,8 +149,11 @@ impl Dispatch2<WpSecurityContextV1, Comp> for ContextData {
             ctx::Request::SetAppId { app_id } => (&mut draft.said.id, app_id),
             ctx::Request::SetInstanceId { instance_id } => (&mut draft.said.instance, instance_id),
             ctx::Request::Commit => {
-                let draft = data.take().unwrap();
-                state.listen_for(draft);
+                let draft = data.take();
+                drop(data);
+                if let Some(draft) = draft {
+                    state.listen_for(draft);
+                }
                 return;
             }
             _ => return,
@@ -155,9 +167,11 @@ impl Dispatch2<WpSecurityContextV1, Comp> for ContextData {
 }
 
 impl App {
-    /// As it is kept: what is no name or id is dropped.
+    /// As it is kept: what is no name or id is dropped. One is letters,
+    /// digits and signs of ASCII, with no space: nothing else can be told
+    /// apart by who reads it in a log.
     fn checked(self) -> Self {
-        let id = |s: Option<String>| s.filter(|s| !s.is_empty() && s.len() <= MAX_ID && !s.chars().any(char::is_control));
+        let id = |s: Option<String>| s.filter(|s| (1..=MAX_ID).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_graphic()));
         App { engine: id(self.engine), id: id(self.id), instance: id(self.instance), ..self }
     }
 }
@@ -166,21 +180,27 @@ impl Comp {
     fn listen_for(&mut self, draft: Draft) {
         self.contexts.last += 1;
         let app = Arc::new(App { context: self.contexts.last, ..draft.said.checked() });
-        let key = Key::of_app(&app);
+        let key = Contexts::key(&app);
         if !self.contexts.may_add(&key) {
             tracing::warn!("not listened to for {app:?}: it has {MAX_PER_APP} sandboxes, or there are {MAX_CONTEXTS} in all");
             return;
         }
+        if !tells_its_end(&draft.close) {
+            tracing::warn!("not listened to for {app:?}: its end is neither a pipe's nor a connected socket");
+            return;
+        }
         let socket = UnixListener::from(draft.listen);
-        let listener = match socket.set_nonblocking(true).and_then(|()| clients::listen(&self.handle, socket, Some(app.clone()))) {
+        let listener = match clients::listen(&self.handle, socket, Some(app.clone())) {
             Ok(t) => t,
             Err(e) => {
                 tracing::warn!("not listened to for {app:?}: {e}");
                 return;
             }
         };
-        // Nothing is read from it: only its hanging up is waited for, which
-        // is told whatever is asked for.
+        // Nothing is read from it or written to it: only the other end's
+        // closing is waited for, which is told whatever is asked for. (Of a
+        // pipe's reading end it is a hang-up, of its writing end, which is
+        // what Flatpak gives, an error.)
         let counted = key.clone();
         let closed = self.handle.insert_source(Generic::new(draft.close, Interest::EMPTY, Mode::Level), move |_, _, state| {
             state.handle.remove(listener);
@@ -200,16 +220,36 @@ impl Comp {
     }
 }
 
-/// Whether it is a Unix socket that listens.
+/// What the kernel says of a socket; None: it is no socket.
+fn ask(fd: &OwnedFd, option: libc::c_int) -> Option<libc::c_int> {
+    let mut value: libc::c_int = 0;
+    let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY: reads one int into a value of its size.
+    let r = unsafe { libc::getsockopt(fd.as_raw_fd(), libc::SOL_SOCKET, option, (&raw mut value).cast(), &mut len) };
+    (r == 0).then_some(value)
+}
+
+fn is_unix_stream(fd: &OwnedFd) -> bool {
+    ask(fd, libc::SO_DOMAIN) == Some(libc::AF_UNIX) && ask(fd, libc::SO_TYPE) == Some(libc::SOCK_STREAM)
+}
+
 fn is_listening(fd: &OwnedFd) -> bool {
-    let ask = |option| {
-        let mut value: libc::c_int = 0;
-        let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
-        // SAFETY: reads one int into a value of its size.
-        let r = unsafe { libc::getsockopt(fd.as_raw_fd(), libc::SOL_SOCKET, option, (&raw mut value).cast(), &mut len) };
-        (r == 0).then_some(value)
+    is_unix_stream(fd) && ask(fd, libc::SO_ACCEPTCONN) == Some(1)
+}
+
+/// Whether it is told here when its other end closes: one end of a pipe, or
+/// a connected Unix stream socket.
+fn tells_its_end(fd: &OwnedFd) -> bool {
+    // SAFETY: fstat writes one stat; F_GETFL returns an int; getpeername is
+    // given no room, so it writes nothing but the length.
+    let (is_pipe, flags, is_connected) = unsafe {
+        let mut stat: libc::stat = std::mem::zeroed();
+        let is_pipe = libc::fstat(fd.as_raw_fd(), &mut stat) == 0 && stat.st_mode & libc::S_IFMT == libc::S_IFIFO;
+        let (mut none, mut len): (libc::sockaddr, libc::socklen_t) = (std::mem::zeroed(), 0);
+        (is_pipe, libc::fcntl(fd.as_raw_fd(), libc::F_GETFL), libc::getpeername(fd.as_raw_fd(), &mut none, &mut len) == 0)
     };
-    ask(libc::SO_ACCEPTCONN) == Some(1) && ask(libc::SO_DOMAIN) == Some(libc::AF_UNIX)
+    // (A pipe opened for both is its own other end.)
+    if is_pipe { flags >= 0 && flags & libc::O_ACCMODE != libc::O_RDWR } else { is_unix_stream(fd) && is_connected }
 }
 
 #[cfg(test)]
@@ -221,7 +261,7 @@ mod tests {
         let app = |id: &str| App { id: Some(id.into()), ..App::default() }.checked().id;
         assert_eq!(app("org.example.App").as_deref(), Some("org.example.App"));
         assert_eq!(app(&"a".repeat(255)).map(|s| s.len()), Some(255));
-        for none in ["", "a\nb", "a\u{1b}[0m", &"a".repeat(256)] {
+        for none in ["", " ", "a b", "a\nb", "a\u{1b}[0m", "\u{430}", "a\u{200b}", "a\u{202e}", &"a".repeat(256)] {
             assert_eq!(app(none), None, "{none:?}");
         }
     }
@@ -232,5 +272,18 @@ mod tests {
         assert!(!is_listening(&a.into()));
         assert!(!is_listening(&std::net::TcpListener::bind("127.0.0.1:0").unwrap().into()));
         assert!(!is_listening(&std::fs::File::open("/dev/null").unwrap().into()));
+    }
+
+    #[test]
+    fn an_end_is_a_pipes_or_a_connected_sockets() {
+        use std::os::{linux::net::SocketAddrExt, unix::net};
+        let (r, w) = std::io::pipe().unwrap();
+        assert!(tells_its_end(&r.into()) && tells_its_end(&w.into()));
+        let (a, _b) = net::UnixStream::pair().unwrap();
+        assert!(tells_its_end(&a.into()));
+        let name = net::SocketAddr::from_abstract_name(format!("ends-{}", std::process::id())).unwrap();
+        assert!(!tells_its_end(&net::UnixListener::bind_addr(&name).unwrap().into()));
+        assert!(!tells_its_end(&net::UnixDatagram::pair().unwrap().0.into()));
+        assert!(!tells_its_end(&std::fs::File::open("/dev/null").unwrap().into()));
     }
 }
