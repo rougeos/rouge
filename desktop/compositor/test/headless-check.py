@@ -14411,9 +14411,8 @@ STEP_SECONDS = {
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
     "nobody_there": (17, 17),
-    # T868: 6.5 s pixman, 6.6 s gles on a hosted run, before the lifetime of a
-    # stop and a bar that does not read had their checks.
-    "kept_awake": (15, 15),
+    # T868: 12.3 s with each renderer on a hosted arm64 runner.
+    "kept_awake": (13, 13),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).

@@ -959,7 +959,7 @@ mod tests {
             // Not whole yet: nothing said, nothing wrong.
             assert_eq!(heard(stop, n), (0, Ok(())), "{n}");
             // What came before the bad line is done, unless it came with it; what comes after is not.
-            let before = if n == CHUNK { 0 } else { 1 };
+            let before = usize::from(line.len() % n == 0);
             assert_eq!(heard(&[&line[..], b"x\n", &line[..]].concat(), n), (before, Err("a line that is not known")), "{n}");
             assert_eq!(heard(b"\n", n), (0, Err("a line that is not known")), "{n}");
             assert_eq!(heard(b"\xff\n", n), (0, Err("a line that is not known")), "{n}");
