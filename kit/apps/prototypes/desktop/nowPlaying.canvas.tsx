@@ -312,7 +312,6 @@ const Compare: FC = () => {
           <SegmentedControl label="Panel's bounce" options={SPRING_BOUNCES} value={k.bounce} size="small" testID="np-grow-bounce" onChange={v => setKnobs({ bounce: v })} />
           <SegmentedControl label="Cross-fade overlap" options={OVERLAPS} value={k.overlap} size="small" testID="np-grow-overlap" onChange={v => setKnobs({ overlap: v })} />
         </Controls>
-        <Section>To look at (T338): press Next, and watch the old title in the bar as it fades. It fades where it stands; before, it first jumped 7 to 18 points to the side.</Section>
         <Screen role="none" style={{ w: screenW, h: SCREEN_H }}>
           <ScreenMask corner="r16" w={screenW} h={SCREEN_H}>
             <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: screenW })} testID="np-desktop" />
