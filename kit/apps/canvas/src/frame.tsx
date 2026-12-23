@@ -1,6 +1,7 @@
 // The stage's frame: one entry, in a frame of the chosen size, on the chosen background, at the
 // chosen scale, with its fake data (entryHost.tsx).
-import type { FC } from "react";
+import type { FC, RefObject } from "react";
+import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Backdrop } from "./backdrop.tsx";
 import { Checker } from "./checker.tsx";
@@ -27,6 +28,10 @@ interface FrameProps {
   readonly testID?: string;
   /** A size for a free entry (the stage's, when it is zoomed). */
   readonly size?: readonly [number, number] | null;
+  /** In a stage that scrolls: the box of an entry sized to its content, for its size at 100% to
+   *  be read, and that size, which makes the box take the room of the magnified entry. */
+  readonly fitBox?: RefObject<HostNode | null>;
+  readonly fitSize?: readonly [number, number] | null;
   readonly onError?: (e: Error | null) => void;
   readonly onReady?: (isReady: boolean) => void;
 }
@@ -78,7 +83,7 @@ const FullSheet = tiwi(Sheet)`
 //
 
 export const Frame: FC<FrameProps> = props => {
-  const { item, settings, version, testID = "canvas-frame", size: sizeOverride, onError, onReady } = props;
+  const { item, settings, version, testID = "canvas-frame", size: sizeOverride, fitBox, fitSize, onError, onReady } = props;
   const size = frameSize(item, settings) ?? sizeOverride ?? null;
   const bg = frameBackground(item, settings);
   const surface = bg === "sunken" ? "sunken" : "window";
@@ -100,10 +105,14 @@ export const Frame: FC<FrameProps> = props => {
   );
   if (fit) {
     // `content`: the frame takes the entry's size (plus the padding), so nothing is clipped.
+    // Scaled: the sheet is magnified about its center, which its layout does not see. The box
+    // around it keeps the entry's own size (it is what is measured) and its margins make up the
+    // rest of the magnified size, half on each side (negative below 100%).
     const s = settings.scale;
+    const [mx, my] = fitSize ? [(fitSize[0] * (s - 1)) / 2, (fitSize[1] * (s - 1)) / 2] : [0, 0];
     return (
-      <Fitted testID={testID} style={s === 1 ? undefined : { scale: s }}>
-        <Sheet $surface={surface} style={{ pt: pad, pr: pad, pb: pad, pl: pad }}>
+      <Fitted key={item.id} ref={fitBox} measure={!!fitBox} style={s === 1 ? undefined : { mt: my, mr: mx, mb: my, ml: mx }}>
+        <Sheet testID={testID} $surface={surface} style={{ pt: pad, pr: pad, pb: pad, pl: pad, ...(s === 1 ? {} : { scale: s }) }}>
           <EntryHost key={item.id} item={item} version={version} onError={onError} onReady={onReady} />
         </Sheet>
       </Fitted>
