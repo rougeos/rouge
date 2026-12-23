@@ -158,9 +158,14 @@ again after a change made elsewhere. How far this page goes is the owner's (T572
     for each app of ours that declares such a kind.
 - **A sandboxed app** opens a local file only by a descriptor it already holds (the portal's
   `OpenFile`), never by a path (OS coordinator, from upstream's behaviour).
-- **No app can make itself the default.** No portal call sets one, and the person's
-  `mimeapps.list` is not visible in a sandbox: keep it so. Only two writers of ours write it:
-  Settings, and the chooser's "always" (OS coordinator).
+- **No app can make itself the default, through our entry point.** No portal call sets one, and
+  the person's `mimeapps.list` is not visible in a sandbox: keep it so. Only two writers of ours
+  write it: Settings, and the chooser's "always" (OS coordinator). The wider claim, that no app
+  can make itself the default for anything that reads GIO, was tried on the image and does not
+  hold: see "Read on the image, 2026-12-23". So the entry point counts only the kinds an entry
+  declares, never asks GIO which apps are registered for a kind or which is the default, and a
+  check holds it: an entry that reaches a kind only through `sub-class-of` or an alias is not
+  offered and does not open.
 - **The portal's own confirmation** stays: the first few times an app opens a kind in another app,
   it asks even when a default exists (OS coordinator).
 - **An address of a scheme of ours** (a settings page, an agent's action, a store page) is
@@ -199,7 +204,7 @@ Two others were weighed and set aside:
   - the image's defaults list and its two lint lines, when two apps declare one kind;
   - the lint refusing the three kinds above, for the image's entries;
   - trying, on the image, what `OpenURI` does with no backend, and the rule that a Flatpak
-    exports only files named after its id. Both are the OS coordinator's reading, not tried;
+    exports only files named after its id: done, see "Read on the image, 2026-12-23";
   - what GIO answers for a kind with a second capable app installed, once T564 gives the image
     its cache;
   - later, a tool of the image's for the way back, if that is the route chosen.
@@ -211,6 +216,51 @@ Two others were weighed and set aside:
   - the chooser, and the portal's chooser backend;
   - the writer of the person's choice: the platform's tool, started with checked arguments;
   - `kit.opens` refusing the three kinds that only run.
+
+## Read on the image, 2026-12-23
+
+The three readings this design marked untried were made by the OS coordinator, in a person's
+session on the aarch64 test image (glib 2.88.3, Flatpak 1.18.6, xdg-desktop-portal 1.22.1). Read
+from behaviour, not from the libraries' source. Two contradict what this design assumed.
+
+- **An installed Flatpak can make itself GIO's default for programs and desktop entries without
+  declaring either kind.** Flatpak exports the app's own MIME package (the file named after its
+  id); it strips magic and lowers glob weights, and keeps `sub-class-of`. A test app whose
+  package named `application/x-executable`, `application/x-desktop` and `text/x-python` as
+  subclasses of its own kind, and whose entry declared only its own kind, became GIO's default
+  and only registered app for all three. Removed, all three went back to having no default.
+  - What it reaches: whatever reads GIO's default or its registered list (`gio open`, `xdg-open`,
+    another toolkit's own "open with").
+  - What it does not reach: our entry point, by the rule above.
+  - The image's lint cannot see it: it reads the image's entries only. Its claim is "the image
+    ships no handler for these kinds", nothing wider.
+  - Remedies, none chosen: an explicit default for each of those kinds in the image's own
+    defaults list, naming a small entry of ours that opens nothing and says why (being read on
+    the image: whether an explicit default for the exact kind wins over a handler reached through
+    a parent kind); or a change of ours to what Flatpak exports, which is a patch to carry and
+    wants a reason.
+- **When the chosen app is removed, GIO falls back to another capable app without a word.** The
+  saved line stays in `mimeapps.list`, and the app is the default again if it returns. So "the
+  chooser comes first when the default is gone" holds only for openings through our entry point.
+- **Two capable apps and no saved choice:** GIO always names one, the first entry of the cache's
+  line, in file-name order (stable in three readings of three). Before the entries' cache exists
+  in the account's folder, GIO names none. A saved choice writes both `[Default Applications]`
+  and `[Added Associations]`.
+- **Kinds:** a program is `application/x-executable`, a library `application/x-sharedlib`. An
+  entry that declares `application/x-executable` becomes the default for shell and Python
+  scripts, its subclasses; one that declares `text/plain` becomes the default for
+  `application/x-desktop`; `application/octet-stream` catches none of the three.
+- **A sandboxed app's `OpenURI` and `OpenFile`, with no backend:** every call fails with "No such
+  interface org.freedesktop.portal.OpenURI". Nothing opens and no signal comes. So today a
+  sandboxed app can open nothing in another app, a link included: the portal's chooser backend
+  is not a refinement of this design but the piece that makes links work in any Flatpak, and it
+  moves up in the plan accordingly. It is a new thing any sandboxed app can reach: it goes to the
+  OS coordinator and to both outside readers before it is built.
+- **What Flatpak exports:** a defaults list or a cache in an app's export folder is dropped at
+  install; a desktop entry or a MIME package not prefixed with the app's id makes the install
+  fail; a second entry prefixed with the id is exported; the app's own MIME package is exported,
+  rewritten as above. So an app cannot ship a defaults list or an entry under another name, as
+  this design assumed; its own MIME package is the one hole.
 
 ## Steps, when it is built
 
