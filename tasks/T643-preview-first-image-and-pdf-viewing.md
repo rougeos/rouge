@@ -5,8 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:45Z
-waiting: the owner
+updated: 2026-12-23T23:56Z
 parent: T103
 preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
 ---
@@ -45,6 +44,10 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - Your first choice matches [Apple’s default for images](https://support.apple.com/guide/preview/if-images-or-pdfs-arent-the-correct-size-prvw15556/mac). [Preview’s image settings](https://support.apple.com/guide/preview/change-preview-settings-prvw5518ecc0/mac) specify one image pixel per screen point.
   - Compare 100% at 2× now opens with that choice. The 864 × 540 picture occupies 864 × 540 points on either display. I checked both appearances in the simulation. The test Mac has a 1× display.
   - The two remaining window questions are in T685. No need to repeat the spacing or scale choice there.
+- 2026-12-23T23:52Z owner: Ok. We're good here then!
+- 2026-12-23T23:53Z agent, state: Design approved. I’ll take the image and PDF windows into verification and keep the separate window choices in T685.
+- 2026-12-23T23:53Z owner: Just one thing: let's animate the zoom in/out. And make sure we properly support 2 finger zoom and 2 finger pans in the zoomed image. These should be kit primitives.
+- 2026-12-23T23:54Z agent, state: I’ll keep the approved layout and add a motion pass for zoom, two-finger pinch and two-finger pan. The gestures and animation will live in Kit so other apps can use them too.
 
 ## Done when
 
@@ -117,3 +120,8 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T14:03Z Reviewed both appearances, the point-first scale comparison, the small picture at minimum size and the PDF controls. All six entries resolve in Open Preview. The shared title adjustment is with Kit under T667.
   - The owner’s preferred scale agrees with the documented default. The separate viewer and clean-install checks remain outstanding.
 - 2026-12-23T19:45Z T997 found a comparisonGap used by the spacing sample. Keep the example separate, use the settled T667 title gap in the product, and preserve the 500 × 320 minimum in its manifest on T910 integration.
+- 2026-12-23T23:53Z Owner, 2026-12-23, on iteration 5
+  - Ok. We're good here then!
+- 2026-12-23T23:54Z Owner, 2026-12-23, after approving the layout
+  - Just one thing: let's animate the zoom in/out. And make sure we properly support 2 finger zoom and 2 finger pans in the zoomed image. These should be kit primitives.
+- 2026-12-23T23:56Z Kit T1118 covers a shared control for animated commands and two-finger zoom and pan. Apps T1120 will use it in this design round. T910 is reviewing the first window separately.

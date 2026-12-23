@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:43Z
+updated: 2026-12-23T23:56Z
 blocked: The controlled trial passed. Review against the settled T643 design and current Kit before joining the viewer. Installed opening depends on T844. No document registration here.
 parent: T643
 ---
@@ -111,3 +111,4 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 - 2026-12-23T19:43Z T912 picture facts are on main. The remaining end-to-end check uses an actual granted document. T920 and T844 cover declaration and grants. The T643 manifest must keep the 500 × 320 minimum.
 - 2026-12-23T19:43Z checked: Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
 - 2026-12-23T19:43Z blocked: The controlled trial passed. Review against the settled T643 design and current Kit before joining the viewer. Installed opening depends on T844. No document registration here.
+- 2026-12-23T23:56Z started: Reviewing the signed window trial against current Kit and T849 after layout approval. Keeping zoom interaction work with T1120 and T1118.
