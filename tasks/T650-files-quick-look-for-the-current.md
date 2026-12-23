@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:18Z
+updated: 2026-12-23T16:11Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -230,3 +230,5 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - The first visible samples included the picture. On a second showing 60 ms into the exit, both panel titles and pictures briefly overlapped. This happened with the seventh design and its own renderer, and separately with the generated T102 pixels and the newer renderer.
   - Recommended Kit cancel the old exit when the same panel returns. Offscreen samples cannot establish the first presented frame or native timing. The registered design and motion are untouched.
 - 2026-12-23T15:18Z Kit confirmed the cause in the exit drawing and will address it in the shared component. It added immediate reopen to the planned real window checks after the owner confirms the motion.
+- 2026-12-23T16:11Z Read Kit T102’s three lab runs on a scale 1 display. The panel appeared in 13–15 ms at the median. A 24 MP photo took 91 ms and a progressive photo about 240 ms.
+  - On arrow steps near the bottom of the window, 21 of 60 pictures took over 100 ms. Checking where Files adds time before the request. The trial used the Kit harness, so the installed Files check stays open.

@@ -5,8 +5,7 @@ status: in-progress
 owner: t891-files-app-data
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:56Z
-blocked: Awaiting T756 image provisioning, Kit review and real development and installed launches on both Linux targets before shipping.
+updated: 2026-12-23T16:11Z
 parent: T117
 ---
 
@@ -46,3 +45,6 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
   - The current main entry passes neither a restore key nor the identity query. This fixture does not establish automatic visible restoration. It runs preparation and data code only, with no native host or service.
 - 2026-12-23T15:55Z blocked: Awaiting T756 image provisioning, Kit review and real development and installed launches on both Linux targets before shipping.
 - 2026-12-23T15:56Z Replayed the actual Files data modules and Kit development folder preparation in eight fresh processes. The generated installed and trial databases stayed unchanged. A matching selection reappeared only with an explicit key and injected identity evidence. The Mac trial does not establish automatic window restoration or a Linux native launch.
+- 2026-12-23T16:09Z unblocked: Resuming only the headless Linux development trial using Kit T894. Shipping remains on hold for OS T756 on all image launches.
+- 2026-12-23T16:11Z T894 a72e067d6 is already present in Kit joint head 1fb2b3752. Prepared an isolated branch with T903, the T891 storage change and the two new provisioned test opens.
+  - Kit can run the actual Files dev entry in its headless Linux session. Preparing two process starts with generated data, an independent session bus and installed and trial sentinels. No change to the shipping hold.

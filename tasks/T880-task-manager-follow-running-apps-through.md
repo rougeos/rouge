@@ -5,7 +5,7 @@ status: in-progress
 owner: t880-running-apps
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:01Z
+updated: 2026-12-23T16:10Z
 blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
 parent: T506
 ---
@@ -47,3 +47,16 @@ Reuse the T506 trial. Keep generated data with the sample. Use no process contro
 - 2026-12-23T16:00Z Independent scratch trial with joint Kit 1fb2b3752 and local T869 b08516a0a. Rechecking the direct names dependency alone, then generated pictures for the running IDs through the public hook.
   - The shared CI hold, registered Task Manager design and owner review remain unchanged.
 - 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+- 2026-12-23T16:02Z The two-file direct names patch applied to the Task Manager sources in joint-j2. It passed the generated running-app replay and the targeted typecheck with T506’s components and fakes. The same public names map worked on T869 after changing the helper fixture from a names object to the apps array.
+  - No new dependency for names. Icons require the additional public components hook. Preparing the independent picture check with a controlled reader.
+- 2026-12-23T16:03Z The public useAppIcons trial used the T506 column callback, desktop ID key and sort function with generated snapshots only. Two running apps with the same label kept distinct picture objects across 20 CPU order changes and 20 fresh name maps. Only the two initial reads started.
+  - Missing and failed pictures kept the generic icon. An installed but idle app was never requested. Replies after exit, replacement and names-service loss did not repopulate a row. The app, native renderer, actual files and decoder were not run.
+- 2026-12-23T16:07Z The public AppNames fixture replays unchanged on both Kit revisions. The combined trial passed three strict type checks and six generated replays.
+  - Preparing the reviewed two-file names patch on kit/t880-files-names from 1fb2b3752. T506 calls useRunningApps() without arguments and all five fakes take no labels. The icon experiment stays separate.
+- 2026-12-23T16:08Z Signed c48ff6bee on local kit/t880-files-names from 1fb2b3752. Only the controller and its public-source replay changed. Verified the SSH signature and a clean worktree.
+  - Strict type checks passed for the branch and with T506’s planned components and fakes. The branch replay passed with generated session units and a controlled names source.
+  - No push or changes to the existing CI hold. This names change needs the next joint check. The icon experiment remains separate and T853 still covers the installed account.
+- 2026-12-23T16:10Z Verified signed c48ff6bee and its two-file diff. Sent the controller and test to Kit for the next joint run. The current run at 1fb2b3752 covers the earlier controller only.
+- 2026-12-23T16:10Z Replaying the isolated icon trial against Kit’s published 293ddedbb and checking the prerequisites for a generated real decode in the hosted environment. The names branch and current Linux wait stay unchanged.
+- 2026-12-23T16:10Z Kit packages at 293ddedbb match the earlier trial tree exactly. The isolated T506 type check and both generated replays passed unchanged.
+  - The normal hosted Kit box is Fedora and lacks the base picture helper. The public path requires that program at its fixed location outside Flatpak. Preparing a generated no-window probe for an environment that supplies it.
