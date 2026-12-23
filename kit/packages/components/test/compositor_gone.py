@@ -1,0 +1,127 @@
+"""An app of ours whose compositor goes away under it ends cleanly (T623): a status of its own, a
+line in its log that says why, no signal and no core.
+
+Our compositor, headless; in it the components' app window (test/app/appWindow.tsx), opened with
+`--title-bar hidden` (the window's shape told on the window's own connection, shape.rs: our
+objects on the renderer's display) and with the compositor's title bar (none of our objects).
+Once its first frame is drawn, the compositor is ended, by SIGTERM and by SIGKILL, ROUNDS times
+each, on each painter (gpu, cpu). Each round counts how the app ended: its exit status, or the
+signal that ended it, or still running after END_BOUND_S.
+
+    python3 packages/components/test/compositor_gone.py     # after building test/app/appWindow.tsx
+
+COMPOSITOR_GONE_ROUNDS sets the rounds (20); COMPOSITOR_GONE_VARIANTS the windows
+(shaped,plain); COMPOSITOR_GONE_PAINTERS the painters (gpu,cpu). The compositor's binary as for
+the painter's check (painter.py): KIT_COMPOSITOR, or target/compositor/rouge-compositor; without
+one an UNJUDGED line, except on arm64 in the workflow, where a missing one is a FAIL.
+
+Each case prints PASS or FAIL with its counts; the exit status is the number of failures."""
+import collections, os, shutil, signal, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from behaviour import check, failures  # noqa: E402
+from kitapp import App  # noqa: E402
+from painter import COMPOSITOR, wait_for  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
+ROUNDS = int(os.environ.get("COMPOSITOR_GONE_ROUNDS", "20"))
+VARIANTS = os.environ.get("COMPOSITOR_GONE_VARIANTS", "shaped,plain").split(",")
+PAINTERS = os.environ.get("COMPOSITOR_GONE_PAINTERS", "gpu,cpu").split(",")
+SIGNALS = {"term": signal.SIGTERM, "kill": signal.SIGKILL}
+# How long an app has to end once its compositor is gone.
+END_BOUND_S = 5.0
+# What the app says as it ends for that (window.rs).
+SAID = "the compositor went away"
+
+
+def start_compositor(rt, name):
+    env = dict(os.environ, XDG_RUNTIME_DIR=rt)
+    for k in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET"):
+        env.pop(k, None)
+    log = open(os.path.join(rt, "compositor.log"), "w")
+    comp = subprocess.Popen(
+        [COMPOSITOR, "--headless", "--size", "1000x700", "--scale", "1", "--renderer", "pixman", "--socket", name,
+         "--control", "--no-shell-folders"],
+        cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    if not wait_for(lambda: os.path.exists(os.path.join(rt, name + ".control")), 15):
+        comp.kill()
+        comp.wait()
+        raise RuntimeError("the compositor did not start: " + open(os.path.join(rt, "compositor.log"), errors="replace").read()[-2000:])
+    return comp, log
+
+
+def one_round(n, variant, painter, sig):
+    """How the app ended: ("status", N), ("signal", NAME) or ("running", None); with its log's
+    last lines and the seconds it took."""
+    rt = tempfile.mkdtemp(prefix="kit-gone-", dir="/tmp")
+    os.chmod(rt, 0o700)
+    name = "gone-0"
+    comp, log = start_compositor(rt, name)
+    a = None
+    try:
+        args = ("--title-bar", "hidden") if variant == "shaped" else ()
+        a = App(bundle=BUNDLE, size="640x400", n=900 + n % 50, painter=painter, cwd=KIT, args=args,
+                env=dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=name))
+        a.wait_first_frame(30)
+        time.sleep(0.2)
+        t = time.monotonic()
+        comp.send_signal(sig)
+        comp.wait(10)
+        try:
+            code = a.p.wait(END_BOUND_S)
+            took = time.monotonic() - t
+            how = ("signal", signal.Signals(-code).name) if code < 0 else ("status", code)
+        except subprocess.TimeoutExpired:
+            took, how = END_BOUND_S, ("running", None)
+            a.p.kill()
+            a.p.wait()
+        a.err.close()
+        tail = [l.strip() for l in open(a.err_path, errors="replace").read().splitlines() if l.strip()][-3:]
+        return how, tail, took
+    finally:
+        if comp.poll() is None:
+            comp.kill()
+            comp.wait()
+        log.close()
+        if a is not None and a.p.poll() is None:
+            a.p.kill()
+            a.p.wait()
+        shutil.rmtree(rt, ignore_errors=True)
+
+
+def main():
+    if not os.access(COMPOSITOR, os.X_OK):
+        where = os.path.relpath(COMPOSITOR, KIT)
+        if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("compositor-gone", False, f"no compositor at {where}, and this run requires one")
+            return 1
+        print(f"UNJUDGED compositor-gone: SKIPPED, no compositor at {where} (KIT_COMPOSITOR; the kit workflow builds it with every run of kit's jobs, T437)")
+        return 0
+    n = 0
+    for painter in PAINTERS:
+        for variant in VARIANTS:
+            for sname, sig in SIGNALS.items():
+                counts, worst, said, slowest = collections.Counter(), None, 0, 0.0
+                for _ in range(ROUNDS):
+                    n += 1
+                    how, tail, took = one_round(n, variant, painter, sig)
+                    label = f"{how[0]} {how[1]}" if how[1] is not None else how[0]
+                    counts[label] += 1
+                    slowest = max(slowest, took)
+                    if how[0] != "status":
+                        worst = worst or {"how": label, "log": tail}
+                    elif any(SAID in l for l in tail):
+                        said += 1
+                clean = sum(c for k, c in counts.items() if k.startswith("status"))
+                check(f"compositor-gone.{painter}.{variant}.{sname}",
+                      clean == ROUNDS and said == ROUNDS,
+                      {"rounds": ROUNDS, "ended": dict(counts), "said why": said, "slowest s": round(slowest, 2),
+                       **({"first fault": worst} if worst else {})})
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
