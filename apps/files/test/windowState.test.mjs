@@ -138,6 +138,41 @@ test("restore resolves names only against their saved folder without erasing una
   assert.deepEqual(restored.get(a), left);
 });
 
+test("saved names keep exact text and byte keys and reject an unpaired surrogate before conversion", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const key = windows.create();
+  const selected = ["\ud83d\udcc1", "bad�", "\\xFF", "\0ff", ".profile", "a\\b", "e\u0301", "é"];
+  const state = { ...left, path: selected.join("/"), selected };
+  windows.save(key, state);
+  assert.deepEqual(windows.get(key), state);
+
+  for (const invalid of ["bad\ud800", "bad\udfff", ".", "..", "\0FF", "\0ff00", "\0ff2f", "bad\0", "\x0061"]) {
+    assert.throws(() => windows.create(invalid));
+    assert.throws(() => windows.save(key, { ...state, path: "work/" + invalid }));
+    assert.throws(() => windows.save(key, { ...state, selected: [invalid] }));
+  }
+  assert.deepEqual(windows.keys(), [key]);
+  assert.deepEqual(windows.get(key), state);
+
+  // Existing JSON can preserve an invalid half. Refuse restore without
+  // rewriting it or treating a real replacement character as suspect.
+  const bad = windows.create();
+  const row = () => db.raw.get("SELECT path, selected FROM open_windows WHERE window_key = ?", [bad]);
+  for (const [path, selection] of [["", '["bad\\ud800"]'], ['/"\\u0000ff/bad\\udfff"', "[]"]]) {
+    db.run("UPDATE open_windows SET path = ?, selected = ? WHERE window_key = ?", [path, selection, bad], ["open_windows"]);
+    const saved = row();
+    assert.equal(saved.path, path);
+    assert.equal(saved.selected, selection);
+    assert.throws(() => windows.open(bad), /Invalid Files window state/);
+    assert.deepEqual(row(), saved);
+    const restored = windows.open(key);
+    assert.deepEqual(restored.get(), state);
+    restored.finish("ended");
+  }
+});
+
 test("an interrupted migration rolls back and a newer version is left intact", async t => {
   const db = await LiveDb.open(join(dir, "versions.db"));
   t.after(() => db.raw.close());

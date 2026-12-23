@@ -322,6 +322,7 @@ const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
 let loadingSent = false;
 const isLoadingNow = () => [...thread.windows].some((c) => c.isOpen && c.isLoading);
 let saidSecond = false;
+let saidFragmentRef = false;
 /** The window closed since the last collection at rest (release.ts): one is asked once its tree
  *  is released. */
 let releaseDue = false;
@@ -355,23 +356,27 @@ function endCloseHold(told: boolean) {
 /**
  * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). After
  * an early close (above), this one is that window, and is told it was closed, after its mount,
- * as at any close. The close stays the thread's until a claim has really told it: one removed in
- * the same commit (strict mode's second mount) leaves it to the next.
+ * as at any close. The close stays the thread's until a claim has really told it: one removed
+ * before it did leaves it to the next.
+ *
+ * `wasClosed`: this `<Window>` was told of its close, and React runs its effects again (strict
+ * mode's second mount). It stays closed: its new claim asks for no window and tells nothing (T731).
  */
-export function claimWindow(closed: () => void, isShown = true, isLoading = false): WindowClaim | undefined {
+export function claimWindow(closed: () => void, isShown = true, isLoading = false, wasClosed = false): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
     return undefined;
   }
-  const isClosed = thread.closedUnclaimed;
+  const isToTell = thread.closedUnclaimed && !wasClosed;
+  const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
   const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosed, closed };
   thread.windows.add(claim);
-  // A claim that opens nothing (told of an early close, or not shown) holds no collection due.
+  // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
   traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed, isShown });
-  if (isClosed) {
+  if (isToTell) {
     holdLaunches();
     thread.closeHold = "told";
     thread.teller = claim;
@@ -469,7 +474,8 @@ function hasNoWindow() {
 /** No window, and no host node left: the window's tree is released. React forgets a removed
  *  subtree's nodes in the passive effects after the commit that removed it, so this holds by the
  *  collection's time, not at that commit's end. With no window but nodes still there (a closed
- *  `<Window>` not yet removed), the collection is due again at the commit that removes them. */
+ *  `<Window>` not yet removed, or passive effects that a busy machine has not run yet), the
+ *  collection is due again when the last of them is forgotten (T731). */
 function isAtRest() {
   if (!hasNoWindow()) return false;
   if (nodes.size === 0) return true;
@@ -556,6 +562,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;
   if (p.takesPointer) w.takes_pointer = true;
+  if (p.isFloatingPanel) w.floating_panel = true;
   if (p.ignoresAutoFocus) w.ignores_autofocus = true;
   if (p.windowControls) w.window_controls = p.windowControls;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
@@ -703,6 +710,8 @@ export interface KeyPress {
   cmd: boolean;
   alt: boolean;
   ctrl: boolean;
+  /** The key was held down and came again by itself. */
+  repeat: boolean;
 }
 const keyListeners = new Set<(e: KeyPress) => void>();
 
@@ -710,6 +719,12 @@ const keyListeners = new Set<(e: KeyPress) => void>();
 export function addKeyListener(fn: (e: KeyPress) => void): () => void {
   keyListeners.add(fn);
   return () => keyListeners.delete(fn);
+}
+
+/** Hands a key that an element took on to the window, as if the element had not taken it: for a
+ *  key it wants only at times (a list's Space, which is type-select's while a name is typed). */
+export function passKey(e: KeyPress) {
+  for (const l of [...keyListeners]) l(e);
 }
 
 // Events where only the latest value counts, merged while the app is behind (T119; docs/
@@ -825,8 +840,8 @@ function handle(m: any, traced = false) {
     currentPriority = DiscreteEventPriority;
     const at = wall();
     try {
-      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl };
-      for (const l of [...keyListeners]) l(e);
+      const e: KeyPress = { key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat };
+      passKey(e);
       if (timingInputs()) tracer().event = { t: "key", at, handlerEnd: wall() };
     } catch (e) {
       log("[react] key handler error", (e as Error)?.stack ?? e);
@@ -905,7 +920,7 @@ function handle(m: any, traced = false) {
         break;
       }
       case "zoom": p.onZoom?.({ scale: m.scale, x: m.x, y: m.y, phase: m.phase, wheel: !!m.wheel }); break;
-      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, target: node }); break;
+      case "keydown": p.onKeyDown?.({ key: m.key, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, ctrl: !!m.ctrl, repeat: !!m.repeat, target: node }); break;
     }
   } catch (e) {
     log("[react] handler error", (e as Error)?.stack ?? e);
@@ -1026,9 +1041,13 @@ function syncHandles() {
 function forget(n: Instance) {
   if (n instanceof HostNode) nodes.delete(n.id);
   stats.nodes = nodes.size;
+  // The collection at rest found nodes left at its time (isAtRest): no commit may follow this.
+  if (nodes.size === 0) armRelease();
 }
 
-const hostConfig: any = {
+/** What React's reconciler asks of a renderer. A function it calls and this does not have ends the
+ *  app at that commit (T733): test/host-config.test.mjs holds this to the installed version's list. */
+export const hostConfig: any = {
   rendererPackageName: "@rouge-kit/react",
   rendererVersion: "0.0.0",
   extraDevToolsConfig: null,
@@ -1166,6 +1185,43 @@ const hostConfig: any = {
   suspendInstance: () => {},
   waitForCommitToBeReady: () => null,
   getSuspendedCommitReason: () => null,
+
+  // View transitions. React asks the first of these at every commit of a transition and of a
+  // Suspense boundary's data. The others are for a `<ViewTransition>`: here it draws its children
+  // and animates nothing (motion is the elements' classes, docs/motion.md), so the commit's steps
+  // run at once, but the one that measures for the animation; the passive effects come after, as
+  // at any commit. Its onEnter, onUpdate and the like are not called.
+  suspendOnActiveViewTransition: () => {},
+  startViewTransition(_state: unknown, _root: unknown, _types: unknown, mutate: () => void, layout: () => void, _measure: () => void, finish: () => void) {
+    mutate();
+    layout();
+    finish();
+    return null;
+  },
+  stopViewTransition: () => {},
+  addViewTransitionFinishedListener: () => {},
+  createViewTransitionInstance: (name: string) => ({ name }),
+  applyViewTransitionName: () => {},
+  restoreViewTransitionName: () => {},
+  cancelViewTransitionName: () => {},
+  cancelRootViewTransitionName: () => {},
+  restoreRootViewTransitionName: () => {},
+  measureInstance: () => null,
+  measureClonedInstance: () => null,
+  wasInstanceInViewport: () => true,
+  hasInstanceChanged: () => false,
+  hasInstanceAffectedParent: () => false,
+
+  // A ref on a `<Fragment>` has nothing to name here: it stays null, said once.
+  createFragmentInstance() {
+    if (!saidFragmentRef) log("[react] a ref on a <Fragment> is not supported and stays null: put it on an element");
+    saidFragmentRef = true;
+    return null;
+  },
+  updateFragmentInstanceFiber: () => {},
+  commitNewChildToFragmentInstance: () => {},
+  deleteChildFromFragmentInstance: () => {},
+
   NotPendingTransition: null,
   HostTransitionContext: createContext(null),
   resetFormInstance: () => {},

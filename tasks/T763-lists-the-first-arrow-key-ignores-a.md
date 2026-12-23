@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:38Z
+updated: 2026-12-23T12:35Z
 ---
 
 ## Goal
@@ -41,3 +41,15 @@ The list's cursor should start on the selected row. That also gives such a list 
   - Not checked: macOS, and Tasks' and Files' own windows. No run yet.
 - 2026-12-23T11:38Z checked: Seen in a running app before the change: selection set by the app, one Down, the wrong row
 - 2026-12-23T11:38Z checked: Down and Up go to the neighbor of the selected row in List, TemplateList, Table and Sidebar; with several rows selected, from the last one touched; a selection the app changes later moves the cursor too
+- 2026-12-23T11:48Z T697 is on main, so main (4a7b87a60) is merged into the branch: head 0d88c9035, pushed. Only the two docs clashed, both entries kept.
+  - On the merged tree: the type check is clean and the components' Node tests pass 71 of 71. The running-app checks have not run since the merge.
+  - Ready for the coordinator's run.
+- 2026-12-23T12:29Z In the coordinator's joint trains 1223p and 1223r, where it met T102's own repair of the arrows in selectable.ts.
+  - The joined file is read: nothing of this task is lost, and T102's cache of the given keys works with it.
+  - The joined hook, run in React in plain Node: 12 of 12.
+  - The trains' runs are the coordinator's to read; this task's lines are given-selection.*, 11 of them.
+- 2026-12-23T12:32Z T102's agent found a fault in this task's code on the joined tree, for an app that gives selections back late: a quick Down then Up told the app only of the Down, so it ended on the wrong row.
+  - Seen as a test that fails on the join (ac1406b53). Fixed locally: the app hears of a move unless it is both what the app shows and what it was told last.
+  - The components' Node tests pass 105 of 105 with it, and the type check is clean. Not run in a running app, not pushed.
+  - It needs T102's version of the file, so it goes on after the train. Where it lands is asked of the coordinator.
+- 2026-12-23T12:35Z The coordinator agreed: the train is not held, and the late answer's fix goes on a new branch, kit/t763-late-answer, from main once the train's tree is there. The smaller case stays as it is. Waiting for that landing.

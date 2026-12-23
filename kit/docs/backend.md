@@ -279,6 +279,9 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
   exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+- `enter_delay(seconds)` for an entrance that waits (the core's `Plan::enter_delay`), and again on
+  the scroll bar's wrapper of a scrolling element: the wrapper takes the element's transition from
+  it, but not its delay.
 - `roll-up` and `roll-down` are `Transition::roll(Edge::Bottom)` and `roll(Edge::Top)` with our
   own fade windows (`paint.rs`: the removal's `opacity_window` (0.0, 0.7), the insertion's
   (0.3, 1.0), in place of the renderer's (0.30, 1.0) and (0.45, 1.0), which had the leaving digit

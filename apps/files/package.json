@@ -39,6 +39,7 @@
     "@rouge-kit/icons": "*",
     "@rouge-kit/intl": "*",
     "@rouge-kit/live-query": "*",
+    "@rouge-kit/pictures": "*",
     "@rouge-kit/react": "*",
     "@rouge-kit/style": "*",
     "@rouge-kit/system": "*"

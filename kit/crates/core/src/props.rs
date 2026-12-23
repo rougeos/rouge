@@ -181,7 +181,10 @@ pub struct Drag {
 
 /// What an `icon` element draws: path data on a square grid of `v` units (SVG path syntax). The
 /// outline `o` is stroked with round caps and joins at the element's stroke width; the filled
-/// form `f`, when there is one, is filled (non-zero winding) and drawn instead when `filled`.
+/// form `f`, when there is one, is filled (non-zero winding) and drawn instead when `filled`, and
+/// always when the outline is empty: such a drawing is only filled. `faint` is filled under
+/// either, in the same color at a fraction of its strength: the parts that are not lit (a
+/// signal's missing bars).
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Glyph {
     /// The grid's size, in units (24 for most sets).
@@ -192,7 +195,18 @@ pub struct Glyph {
     /// The filled twin: fill only.
     #[serde(default)]
     pub f: Option<String>,
+    /// The parts drawn faint: fill only.
+    #[serde(default)]
+    pub faint: Option<String>,
 }
+
+impl Glyph {
+    /// Whether the filled form is what is drawn, when the element's `filled` is `is_asked`.
+    pub fn is_drawn_filled(&self, is_asked: bool) -> bool {
+        self.f.is_some() && (is_asked || self.o.is_empty())
+    }
+}
+
 fn grid24() -> u32 {
     24
 }
@@ -429,6 +443,9 @@ pub struct Props {
     /// element's box takes presses and hovering; elsewhere they go through to what is under the
     /// surface. Elsewhere it does nothing (T555).
     pub takes_pointer: bool,
+    /// A panel beside the work (Quick Look): a press on it stops at it and leaves the keyboard
+    /// focus where it is, also a press on a control in it that takes no focus.
+    pub floating_panel: bool,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
     /// The window's corners are this round, in points, where the platform rounds and shades the

@@ -1,12 +1,11 @@
 ---
 id: T709
 title: Files — Keep Quick Look on the current version of the selected item
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:37Z
-blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+updated: 2026-12-23T13:13Z
 parent: T650
 ---
 
@@ -20,7 +19,7 @@ Reuse the shared reader in T706. Keep the design in T650 and the panel in Kit T1
 
 - [x] Build a nonvisual source for the browser and dialogs. Keep filenames with the same display text distinct.
 - [x] Exercise selection changes, file changes during a read, closing and reopening, scrolling and cancellation. Show that no superseded item or thumbnail can return.
-- [ ] Review the code with the shared reader and Kit panel. Land the checked Files change when its dependencies are available.
+- [x] Review the code with the shared reader and Kit panel. Land the checked Files change when its dependencies are available.
 
 ## Log
 
@@ -43,3 +42,14 @@ Reuse the shared reader in T706. Keep the design in T650 and the panel in Kit T1
 - 2026-12-23T11:17Z Verified kit/joint-train-1223k workflow 51318282845 on 7dd7e526d includes T102 b68b1d7c6 and T709/T720/T730/T732/T735 at 24736d866. The Files tree matches. Both Linux architectures were requested. Check at 11:59 UTC if no result.
 - 2026-12-23T11:18Z blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
 - 2026-12-23T11:37Z Confirmed the 92 Files cases passed on arm64 at 7dd7e526d. The last arm64 behaviour shard was still running at 11:36 UTC. Waiting for x86_64 and Kit T102.
+- 2026-12-23T11:59Z At 11:59 UTC both builds had passed on 7dd7e526d. Six x86_64 jobs remained in progress. Requested the T102 handoff from Kit.
+- 2026-12-23T12:06Z Checked 51318282845 at 7dd7e526d. All 19 executed jobs passed, including all 92 Files cases on each Linux architecture. Seven jobs were skipped. Waiting on T102 to land first.
+- 2026-12-23T12:15Z blocked: Workflow 51318282845 at 7dd7e526d passed 92 Files cases on each Linux architecture. Waiting only for Kit T102 on main before landing the reviewed Files work.
+- 2026-12-23T13:12Z checked: Review the code with the shared reader and Kit panel. Land the checked Files change when its dependencies are available.
+- 2026-12-23T13:13Z done
+
+## Result
+
+Landed the selection and file-version checks in 3a82ed5f3. A later selection or folder supersedes an unfinished request. The hosted Files runs covered exact names and cancellation on both Linux architectures.
+
+The panel design and installed experience remain in T650.
