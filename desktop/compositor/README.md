@@ -1518,8 +1518,23 @@ are the background's and those inside its own; the active window's shadow reache
 no further on all four sides; an inactive window's is the inactive piece, reaching 12; a maximized
 window gets nothing (its corners are its own). Then the frame time with six framed windows,
 drawn in full (`bench`, test input only), against a p95 bound per renderer
-(`FRAME_P95_BOUND_MS`); on a loaded machine (less than one free core, or the compositor waiting
-for a core more than a tenth of the time) it prints UNJUDGED, which is not a pass.
+(`FRAME_P95_BOUND_MS`).
+
+When a frame time is judged (T586; `judge_frames`, the same for every scene that has the bound):
+
+- **Inside the bound it is a PASS, whatever the load.** Load can only add time to a frame.
+- **Over the bound it is a FAIL, unless the load can be the reason.** Then it is UNJUDGED, which is
+  not a pass. That takes both: a loaded machine (less than one free core, or the compositor's main
+  thread waiting for a core more than a tenth of the time), and other programs that ran for at
+  least as long as what must come off the slowest frames for the p95 to be inside.
+- **The line shows what it was judged on:** the p95, the bound, the free cores, the wait, how long
+  other programs ran, and, over the bound, what must come off.
+- **The wait alone does not mean load.** With OpenGL ES in software the compositor draws on every
+  core, and its main thread waits mostly behind its own drawing threads. The scene with one window
+  fullscreen waits the most (2 to 20% of the time on hosted runners, the others 1 to 3%); why is
+  not known.
+- **What it can get wrong:** a machine more than five times slower than usual, for a reason that is
+  not processor time, is a FAIL.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
@@ -1537,7 +1552,7 @@ killed changes nothing on screen; at scale 2 the pieces are where expected; with
 frame is the fallback (a plain bar, gray buttons, no title), visibly paler when another window
 has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
 for client side; and the frame time with six
-server-framed windows, with the same bounds and the same UNJUDGED rule as above.
+server-framed windows, with the same bounds and judged the same way.
 Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
 field): set without a commit changes nothing, and at the commit the radius, drag region and
 controls are current; the buttons at the place asked; the corners cut and the shadow around; a
@@ -1549,7 +1564,7 @@ a server-framed window ignoring its
 shape; the shape destroyed, unshaped at the next commit; a region and a place outside the window
 clipped and clamped; 10,000 sets before one commit costing one recompute; a radius of 33, a
 region of 65 rectangles and a second shape object each a protocol error; and the frame time with
-six shaped windows, with the same bounds and UNJUDGED rule.
+six shaped windows, with the same bounds and judged the same way.
 
 Then the material (task T530, `materials`), on three compositors (scale 1, 2 and 1.5) over a
 background of one colour, so that each picture is known in advance: light, dark and off, each the
