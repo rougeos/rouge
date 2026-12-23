@@ -171,6 +171,15 @@ ceil() {
   rm -rf "$d"
 }
 ceil None ''
+# One of every kind of permission, for what an app would get before it is
+# installed (F13), with an environment variable and a persistent folder,
+# which are none.
+ceil Every '[Context]\nshared=network;ipc;\nsockets=x11;wayland;pulseaudio;fallback-x11;cups;\ndevices=all;\nfeatures=devel;per-app-dev-shm;\nfilesystems=home:ro;~/user:create;xdg-run/pipewire-0;!~/none;\npersistent=.every;\n\n[Session Bus Policy]\norg.rouge.Test.CeilWild.*=own\norg.freedesktop.Notifications=talk\norg.freedesktop.portal.Nothing=none\n\n[System Bus Policy]\norg.freedesktop.UPower=talk\n\n[Environment]\nEVERY=1\n\n[Policy Test]\nkey=one;two;\n\n[USB Devices]\nenumerable-devices=vnd:1234+dev:5678;\n'
+# The examples of os/tests/flatpak-would-get (F13): all it asks for is
+# given, part of it, and none of it.
+ceil GetsAll '[Context]\nshared=network;\nsockets=wayland;pulseaudio;\ndevices=dri;\n'
+ceil GetsPart '[Context]\nshared=network;\nsockets=wayland;\ndevices=all;\n'
+ceil GetsNone '[Context]\nsockets=session-bus;\nfilesystems=host;\n\n[Session Bus Policy]\norg.freedesktop.Flatpak=talk\n'
 ceil Cond '[Context]\ndevices=if:all:has-wayland;if:dri:has-input-device;\n'
 # An app whose id falls under the portals' names (it must not own it).
 d="$dir/ceil-portalid"

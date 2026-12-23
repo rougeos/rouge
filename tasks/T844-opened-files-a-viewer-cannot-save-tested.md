@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:01Z
+updated: 2026-12-23T15:14Z
 ---
 
 ## Goal
@@ -21,9 +21,10 @@ Waits for Kit's opener (T625) or the file dialog in the portal service (T340), w
 
 - [ ] On the image, from Files: a test viewer opens the file and cannot save it, a test editor can, and neither reads the file beside it
 - [ ] The same from an Open dialog
-- [ ] The check of installed entries knows the declaration
+- [x] The check of installed entries knows the declaration
 
 ## Log
 
 - 2026-12-23T14:01Z Coordinator: the spelling is settled with Kit: X-Rouge-OpensReadOnly=true in the installed entry. The check of the image's entries knows it and refuses a misspelt one (c756f1efa on branch base/virtual-keyboard, which goes with the next image change). A misspelt line would leave a viewer able to write, with nobody told.
   - The two tests on the image wait for the opener and the file dialog.
+- 2026-12-23T15:14Z checked: The check of installed entries knows the declaration

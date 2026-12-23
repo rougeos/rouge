@@ -5,7 +5,9 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T14:22Z
+updated: 2026-12-23T15:03Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -18,35 +20,30 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
 
 ## Choice
 
-May we play the first sound through the MacBook's own speakers?
+May we try the first sound through the MacBook's own speakers again?
 
-This is the first time our speaker protection drives the real speakers. The program passed all its tests on virtual sound cards, two outside reviewers read it, and their findings are fixed. The next step can only be done on the laptop.
+Your first yes was used up without a sound. The program checks the laptop before it plays anything, and it refused: one value we expected of the speakers' volume control was wrong. Our test's pretend sound card had the same wrong value, so no test had shown it.
 
-What you would hear, about 65 seconds of sound in all, at the level of a quiet room:
-- a soft tone for 3 seconds;
-- a steady test sound for one minute;
-- a few short bursts, where we stop or kill the program on purpose: the sound must end at once.
+What changed since:
+- the value is right, and every other value the program expects was compared with the driver's code, line by line;
+- the program has a silent check now, which is the same code as a real start. It ran on the laptop and found no difference;
+- the pretend sound card behaves like the real driver, and the whole test passed again on the lab PC. The sound never went over the limit, and it ended at once each time we stopped, froze or killed the program.
 
-How loud it can get: the program cannot go above -30 dB, about 0.1% of the speakers' full power, and the kernel has a limit of its own behind it.
+One sentence of my first question was wrong. I wrote that the kernel has a limit of its own behind ours. It does not limit the loudness once our program may play. What the kernel does is mute the speakers when the program ends, freezes, or the laptop goes to sleep. The limit of -30 dB, about 0.1% of the speakers' full power, is our program's alone.
 
-If something goes wrong: the test stops at the first error. If the program crashes, the kernel mutes the speakers at once; if it freezes, within a tenth of a second.
+What you would hear is the same as before, about 65 seconds in all, at the level of a quiet room:
+- a soft tone for 3 seconds, alone. We wait for your word on how it sounded;
+- a steady sound for one minute;
+- a few short bursts that we cut on purpose;
+- then the headphones in and out.
 
-The risk, plainly: at this level, damage to the speakers is very unlikely. A click or a pop when the sound starts or stops is possible. What nobody has seen yet is how the real sound hardware behaves with our program; that is what this test is for.
+The risk: damage at this level is very unlikely. A click when the sound starts or stops is possible. It stops at the first error, and a second try is a new question.
 
-What stays on the laptop: nothing. It runs from memory, and the internal disk is not touched.
-
-It helps if you are next to it: only a person can hear a crackle or a sudden jump. With you there we would also plug headphones in and out, half a minute more.
-
-I recommend yes, with you next to it.
+Nothing stays on the laptop.
 
 1. Yes, with me next to it: I say in the thread when I am ready (Recommended)
 2. Yes, run it without me, and leave the headphones for later
 3. Not yet
-
-## Answer
-
-- 2026-12-23T14:16Z option 1: Yes, with me next to it: I say in the thread when I am ready (Recommended)
-- 2026-12-23T14:17Z option 1: Yes, with me next to it: I say in the thread when I am ready (Recommended); I'm ready. Go.
 
 ## Thread
 
@@ -223,3 +220,19 @@ I recommend yes, with you next to it.
   - Cause: the program expected the volume control as it is while the speakers are locked. In protected mode the driver opens its range and holds the amplifiers at a fixed level. The fake sound card of our tests had the same wrong value, and I had read and approved it.
   - Next: the value corrected, the fake card made to behave like the driver, every other assumption checked against the driver's source, and a silent run on the laptop that prints all differences at once.
   - Then a new question to the owner. It corrects one sentence of the first: the limit of -30 dB is our program's alone. The kernel caps the amplifiers' gain and cuts the sound when the program dies or stalls.
+- 2026-12-23T14:45Z Completed all 5 pre-G3 items from os-coordinator (#6388) at unpushed commit 7d191beb86f91a262397040edbcd706eadfab83b on mac/t600-audio-dsp-v2 (0 lines changed in limiter.rs or engine.rs):
+  - Updated compiled speaker volume range to the driver's open lease-mode range, added startup floor check and post-first-grant operating-gain check (revokes and exits on mismatch), and added silent --check mode accumulating all startup diffs without ever granting a lease.
+  - Upgraded fake card and G1 harness to model the driver's locked-to-open transition, floor/operating-gain states, and EPERM write refusal, plus pre-soak contract checks (37/37 tests PASS on arm64 debug/release and x86_64 release; clippy 0 warnings).
+  - Ran silent --check live on the M1 as uid 853 (zero lease granted, zero sound played, full cleanup): check ok (profile=j313, 0 differences), 45 ms runtime, 5.9 MiB peak memory.
+  - Handed unpushed commit, driver audit table (build/t600/driver-table.md), live silent check result, and fresh x86_64 lab staging to os-coordinator for short G1 rerun and updated G3 question.
+- 2026-12-23T14:46Z OS coordinator: the corrected program and the table of every assumption against the driver are read. The values are right and the silent run on the laptop found no difference.
+  - One change is asked before the owner's question: the silent check is a copy of the real start, so the two could drift apart. They become one piece of code.
+  - Then the lab test once, and a new question for the owner's morning.
+- 2026-12-23T15:00Z Unified open() and --check into a single open_and_check() + teardown_handles() path in os/services/audio-dsp/src/pcm_linux.rs at unpushed commit 20e1ac25e9d1511f1dc19a5b0a26f4c26d5af603 (parent 7d191beb86f9, net -216 lines, 0 lines changed in limiter.rs or engine.rs; typed inspect_gain_control TLV result):
+  - Verified 37/37 tests PASS (arm64 debug+release, x86_64 release), clippy 0 warnings.
+  - Live silent --check on the M1 as uid 853 (zero lease grant, zero sound, full cleanup): check ok (profile=j313, 0 differences), 46 ms runtime, 3.9 MiB peak memory.
+  - Handed unpushed commit and refreshed x86_64 lab staging to os-coordinator for short G1 rerun and morning G3 question.
+- 2026-12-23T15:03Z asked: May we try the first sound through the MacBook's own speakers again? Your first yes was used up without a sound. The program checks the laptop before it plays anything, and it refused: one value we expected of the speakers' volume control was wrong. Our test's pretend sound card had the same wrong value, so no test had shown it. What changed since: - the value is right, and every other value the program expects was compared with the driver's code, line by line; - the program has a silent check now, which is the same code as a real start. It ran on the laptop and found no difference; - the pretend sound card behaves like the real driver, and the whole test passed again on the lab PC. The sound never went over the limit, and it ended at once each time we stopped, froze or killed the program. One sentence of my first question was wrong. I wrote that the kernel has a limit of its own behind ours. It does not limit the loudness once our program may play. What the kernel does is mute the speakers when the program ends, freezes, or the laptop goes to sleep. The limit of -30 dB, about 0.1% of the speakers' full power, is our program's alone. What you would hear is the same as before, about 65 seconds in all, at the level of a quiet room: - a soft tone for 3 seconds, alone. We wait for your word on how it sounded; - a steady sound for one minute; - a few short bursts that we cut on purpose; - then the headphones in and out. The risk: damage at this level is very unlikely. A click when the sound starts or stops is possible. It stops at the first error, and a second try is a new question. Nothing stays on the laptop. (1: Yes, with me next to it: I say in the thread when I am ready (Recommended); 2: Yes, run it without me, and leave the headphones for later; 3: Not yet)
+- 2026-12-23T15:03Z OS coordinator: the final program is read (one piece of code for the real start and the silent check, 216 lines fewer), and the short test on the lab PC passed: 9 of 9, and the four new checks for a sound card in a wrong state.
+  - 60 s of steady sound with no gap, 200 freezes at random moments with no old sound played after, nothing above the limit.
+  - A new question is in the owner's inbox. Nothing is granted on the laptop before the answer.
