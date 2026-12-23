@@ -9800,23 +9800,41 @@ def popup_keyboard(renderer, target, work):
                   f"{renderer}: ({sub}) then Escape in the menu: the keyboard on the window at once ({kf2}, grabs {g2}), "
                   f"the next letter there: {k2} (T583)")
 
-        # 5. A press outside, on another app's window, while the submenu is
-        # open: the whole chain dismissed and the keyboard on its window in
-        # that same turn (before the release that brings the other forward).
-        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]  # noqa: E731
+        # 5. A press outside the menus, on another app's window or on
+        # nothing, while the submenu is open (D63, the classic rule): it
+        # dismisses the whole chain and is consumed: delivered to no client,
+        # its release neither; the keyboard on the menus' window at the
+        # press, which stays the active one; the other app gets no button
+        # and no keyboard. The app then destroys its menus, as on
+        # popup_done; the first click on its window after that is its
+        # window's, and the window keeps the keyboard.
+        inside = lambda w, x, y, m=0: w["x"] - m <= x < w["x"] + w["width"] + m and w["y"] - m <= y < w["y"] + w["height"] + m  # noqa: E731
         wa, wb = next(w for w in mapped() if w["id"] == wa["id"]), next(w for w in mapped() if w["id"] == wb["id"])
         on_b = next(((x, y) for y in range(wb["y"] + 5, wb["y"] + wb["height"], 10) for x in range(wb["x"] + 5, wb["x"] + wb["width"], 10)
-                     if not inside(wa, x, y)), None)
-        r, ev = opened("hover")
-        d0 = int(a("popup-done").split()[1])
-        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press"})
-        g, kf, d1 = grabs(), a("kfocus"), int(a("popup-done").split()[1])
-        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release"})
-        a("popup-destroy")
-        check(on_b is not None and r == ("ok done 0", "ok done 0") and g == free and kf == "kfocus main" and d1 - d0 == 2,
-              f"{renderer}: a press on another app's window with a submenu open: at the press, the grabs {g}, A's keyboard {kf}, "
-              f"popups dismissed {d1 - d0} of 2 (T583)")
-        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+                     if not inside(wa, x, y, 24)), None)
+        on_nothing = next(((x, y) for y in range(30, SIZE[1] - 30, 10) for x in range(30, SIZE[0] - 30, 10)
+                           if not any(inside(w, x, y, 24) for w in mapped())), None)
+        for where, at_ in (("another app's window", on_b), ("nothing", on_nothing)):
+            r, ev = opened("hover")
+            b("kevents")
+            d0, pb0 = int(a("popup-done").split()[1]), b("pointer").split()
+            ask(ctl, {"cmd": "test_button", "x": at_[0], "y": at_[1], "state": "press"})
+            g, kf, d1 = grabs(), a("kfocus"), int(a("popup-done").split()[1])
+            ask(ctl, {"cmd": "test_button", "x": at_[0], "y": at_[1], "state": "release"})
+            pb1, kb, f = b("pointer").split(), b("kevents"), focused()
+            a("popup-destroy")
+            got = int(pb1[3]) - int(pb0[3]) if len(pb0) > 3 and len(pb1) > 3 else None
+            check(at_ is not None and r == ("ok done 0", "ok done 0") and g == free and kf == "kfocus main" and d1 - d0 == 2
+                  and got == 0 and kb == "kevents -" and f == [wa["id"]],
+                  f"{renderer}: a press on {where} {at_} with a submenu open: at the press, the grabs {g}, A's keyboard {kf}, "
+                  f"popups dismissed {d1 - d0} of 2; after its release, the other app's button events {got}, its keyboard {kb}, "
+                  f"focused {f} (A is {wa['id']}) (T583)")
+            o0 = a("order")
+            ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+            kfa, f2, o = a("kfocus"), focused(), a("order")
+            check(kfa == "kfocus main" and f2 == [wa["id"]] and "kleave" not in o.split(),
+                  f"{renderer}: then the first click on A's window: A's keyboard {kfa}, focused {f2}, A told since the menus went "
+                  f"{o0}, at the click {o} (T583)")
 
         # 6. The app gone with its menu open (no destroy request: the
         # connection closed): no input needed for the keyboard to leave its
