@@ -223,6 +223,10 @@ pub fn pong(seq: u64) {
 }
 
 /// A JavaScript thread connected (a new worker): it answers from now on.
+///
+/// Nothing is drawn for it. Where the one before had ended, what the window holds is that one's: the
+/// busy layer stays over it until the new one's first batch, which draws the window. Its buttons are
+/// as they were told (window.rs, `connected`).
 pub fn connected() {
     GONE.store(false, Ordering::Release);
     ANSWERED.store(SENT.load(Ordering::Acquire), Ordering::Release);
@@ -518,10 +522,21 @@ fn set_shown() -> bool {
     is_new
 }
 
+/// After a change of what [`shown`] says: the view is run again, and a frame drawn even when that
+/// changes nothing in it (present.rs). What a frame tells the compositor is read as it is handed over
+/// (shape.rs): one built before the change and drawn between it and the next may have told the other
+/// word, and no later frame would come to mend it.
 fn redraw() {
     if let Some(h) = crate::HANDLE.get() {
-        h.update_if(|_, _| true);
+        h.update_if(|_, tx| {
+            draw_anyway(tx);
+            true
+        });
     }
+}
+
+fn draw_anyway(tx: &mut rune::Tx) {
+    tx.after_presented(|_: &mut crate::view::Host, _, _: &mut rune::Tx| {});
 }
 
 /// A turn of the interface thread's loop, the view not run again.
@@ -658,8 +673,8 @@ pub fn rows_unanswered(asked_at: f64) {
 }
 
 /// A batch from the app was applied: it is answering again. Returns whether the window was
-/// drawn busy (it must be drawn again).
-pub fn answered() -> bool {
+/// drawn busy (it must be drawn again; a frame is asked for, as [`redraw`] does).
+pub fn answered(tx: &mut rune::Tx) -> bool {
     // One step for the watchdog, as [`pong`]'s.
     let mut l = LOG.lock().unwrap();
     // Events still waiting are timed from now: the app is running.
@@ -667,8 +682,44 @@ pub fn answered() -> bool {
     let was = SHOWN.swap(false, Ordering::AcqRel);
     if was {
         l.end();
+        draw_anyway(tx);
     }
     was
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_BLINK, [`shown`] turns true and false again
+/// around the first frame built after a stall, once: from just before that frame is handed over until
+/// it is drawn. A trace line says that it has.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Blink {
+    Built,
+    Ready,
+    Drawn,
+}
+
+pub(crate) fn blink(_at: Blink) {
+    #[cfg(feature = "test-hooks")]
+    {
+        // 0: no stall has ended; 1: that frame is built; 2: busy; 3: over.
+        static STEP: AtomicU64 = AtomicU64::new(0);
+        let from = match _at {
+            Blink::Built if std::env::var_os("KIT_TEST_BLINK").is_some() && !LOG.lock().unwrap().stalls.is_empty() => 0,
+            Blink::Built => return,
+            Blink::Ready => 1,
+            Blink::Drawn => 2,
+        };
+        if STEP.compare_exchange(from, from + 1, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            return;
+        }
+        match _at {
+            Blink::Built => {}
+            Blink::Ready => show(),
+            Blink::Drawn => {
+                pong(ANSWERED.load(Ordering::Acquire));
+                eprintln!(r#"{{"event":"trace-busy","what":"blinked"}}"#);
+            }
+        }
+    }
 }
 
 /// Whether the window is drawn busy.

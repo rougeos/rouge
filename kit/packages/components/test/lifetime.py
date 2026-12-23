@@ -49,11 +49,13 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
     before the first commit after the app says that it may (the app's own requests).
   - `while-busy`: in that frame, said for the first time in the batch that ends a stall, while the
     window is still drawn busy: drawn disabled once the app answers.
-  - `late-answer`: the app answers just as its wait was read as too long (KIT_TEST_LATE_ANSWER): the
-    window is not drawn busy after it, and its close is refused still.
+  - `blink`: the window is busy, and at once not again, just as its first frame after a stall is
+    handed over (KIT_TEST_BLINK): drawn disabled all the same.
   - `reopened`: a window whose shape could not be told (KIT_TEST_SHAPE_FAILS): the next one's is.
   - `older`: a compositor from before the request (KIT_TEST_SHAPE_VERSION) is told nothing, and
     nothing is kept as told.
+  `ours.busy.late-answer`: the app answers just as its wait was read as too long
+  (KIT_TEST_LATE_ANSWER): the window is not drawn busy after it, and its close is refused still.
 - **work** (T858): the app has work under way (`setUnfinishedWork`).
   - `quit`: its Quit asks it (`onQuitRequest`, once a Quit) and it goes on, then its own `quit()`
     ends it, with `closing` `quit` and 0; with no work left, Quit ends it at once. `quit.windowless`:
@@ -1248,7 +1250,7 @@ def stays_on_ours(ours, mapped, ctl, work):
 
 
 def told_on_ours(ours, mapped, ctl, work):
-    """T858: the cases of `ours.told`, above."""
+    """T858: the cases of `ours.told` and `ours.busy`, above."""
     shown = lambda: next(iter(mapped()), None)
     drawn_off = lambda: ((shown() or {}).get("shape") or {}).get("disabled")
     both = ["close", "minimize"]
@@ -1267,12 +1269,12 @@ def told_on_ours(ours, mapped, ctl, work):
     def case(name, kit, env, judge):
         s = None
         try:
-            s = Started(work, "ours-told-" + name, kit, env={**ours, "KIT_TRACE_WINDOW": "1", "LIFETIME_STAYS": "1", **env}, size=None)
+            s = Started(work, "ours-" + name.replace(".", "-"), kit, env={**ours, "KIT_TRACE_WINDOW": "1", "LIFETIME_STAYS": "1", **env}, size=None)
             seen = judge(s)
             ok = all(v for v in seen.values() if isinstance(v, bool)) and s.alive()
-            check(f"lifetime.ours.told.{name}", ok, seen if ok else {**seen, "alive": s.alive(), "window": shown(), "trace": traced(s.a.err_path)[-6:]})
+            check(f"lifetime.ours.{name}", ok, seen if ok else {**seen, "alive": s.alive(), "window": shown(), "trace": traced(s.a.err_path)[-6:]})
         except Exception as e:  # noqa: BLE001
-            check(f"lifetime.ours.told.{name}", False, repr(e))
+            check(f"lifetime.ours.{name}", False, repr(e))
         finally:
             if os.path.exists(go):
                 os.remove(go)
@@ -1328,6 +1330,15 @@ def told_on_ours(ours, mapped, ctl, work):
         return {"off": off, "refused": refused, "read_late": read, "answered": answered, "is_live": busy.get("shown") is False and busy.get("busy") is False,
                 "refused_again": again, "stayed": shown() is not None, "off_still": drawn_off() == both}
 
+    def blink(s):
+        off = bool(wait_for(lambda: drawn_off() == both, 10, 0.02))
+        line_call(s.sock, {"cmd": "hold", "until": go}, 10)
+        press(8 + 7, -14)
+        live = bool(wait_for(lambda: drawn_off() == [], 10, 0.02))
+        open(go, "w").close()
+        blinked = bool(wait_for(lambda: lines(s, "blinked") == 1, 10, 0.02))
+        return {"off": off, "live": live, "blinked": blinked, "off_again": bool(wait_for(lambda: drawn_off() == both, 5, 0.02))}
+
     def reopened(s):
         failed = bool(wait_for(lambda: lines(s, "shape-fails") == 1, 10, 0.02))
         untold = drawn_off() == []
@@ -1341,11 +1352,12 @@ def told_on_ours(ours, mapped, ctl, work):
         press(8 + 7, -14)
         return {"refused": bool(wait_for(lambda: refusals(s) == 1, 5, 0.02)), "untold": told.get("disabled") == [], "drawn_live": drawn_off() == [], "told": told}
 
-    case("order", KEPT, {"WAYLAND_DEBUG": "client"}, order)
-    case("while-busy", KEPT, {"LIFETIME_STAYS": "0", "LIFETIME_ROWS": "3", "KIT_BUSY_MS": "500"}, while_busy)
-    case("late-answer", {**KEPT, **DECLARED}, {"LIFETIME_CONTROLS": "1", "KIT_BUSY_MS": "500", "KIT_TEST_LATE_ANSWER": "1"}, late_answer)
-    case("reopened", KEPT, {"KIT_TEST_SHAPE_FAILS": "1"}, reopened)
-    case("older", KEPT, {"KIT_TEST_SHAPE_VERSION": "2"}, older)
+    case("told.order", KEPT, {"WAYLAND_DEBUG": "client"}, order)
+    case("told.while-busy", KEPT, {"LIFETIME_STAYS": "0", "LIFETIME_ROWS": "3", "KIT_BUSY_MS": "500"}, while_busy)
+    case("told.blink", KEPT, {"KIT_BUSY_MS": "500", "KIT_TEST_BLINK": "1"}, blink)
+    case("busy.late-answer", {**KEPT, **DECLARED}, {"LIFETIME_CONTROLS": "1", "KIT_BUSY_MS": "500", "KIT_TEST_LATE_ANSWER": "1"}, late_answer)
+    case("told.reopened", KEPT, {"KIT_TEST_SHAPE_FAILS": "1"}, reopened)
+    case("told.older", KEPT, {"KIT_TEST_SHAPE_VERSION": "2"}, older)
 
 
 def closes_on_ours(ours, mapped, ctl, work):

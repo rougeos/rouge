@@ -330,6 +330,7 @@ thread_local! {
 /// with the frame's rectangles known): what changed in the shape, told to the compositor, so that
 /// the frame's own commit carries it.
 pub(crate) fn frame_ready() {
+    crate::busy::blink(crate::busy::Blink::Ready);
     #[cfg(target_os = "linux")]
     if is_told() && wl::declare(current) {
         TOLD.with(|t| t.set(true));
@@ -353,6 +354,7 @@ pub(crate) fn frame_drawn() {
             });
         }
     }
+    crate::busy::blink(crate::busy::Blink::Drawn);
 }
 
 /// The window is about to be destroyed (the renderer's hook, on the window's thread, its Wayland
