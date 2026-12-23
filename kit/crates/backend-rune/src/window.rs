@@ -191,6 +191,7 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     // A window just opened has all its buttons, and one drawn busy gets them back.
     #[cfg(target_os = "macos")]
     macos::set_buttons(controls());
+    crate::content_size::after_build(h);
     if !frameless() {
         return;
     }
