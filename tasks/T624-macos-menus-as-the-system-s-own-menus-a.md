@@ -1,0 +1,49 @@
+---
+id: T624
+title: macOS: menus as the system's own menus (a trial)
+status: in-progress
+owner: t535-overlay-surfaces
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T05:49Z
+---
+
+## Goal
+
+The owner, 2026-12-22, on the two faults of our own popup menus on macOS (T621): "If macOS support is so annoying, could we use native menus on mac? They're close enough that they should be compatible no?"
+
+Read by the coordinator: they are compatible. A menu of ours is plain data (a label, an icon, a shortcut, disabled, checked, destructive, a submenu, separators, group labels), and the renderer already has a native popup menu on macOS with the same parts, placed over an item as a pop-up button does.
+
+A trial, behind a switch: on macOS, a menu, a context menu and a select's list are shown as the system's own menu. Linux keeps our drawn menus, which are the product's; the canvas on the Mac keeps them too, since that is where the owner judges their design.
+
+## Done when
+
+- [ ] A table: each field of a menu entry and each kind of menu (menu, context menu, menu bar menu, select), what it becomes natively, and what has no native form (our icons as images, a group's label, anything with a custom row)
+- [ ] Behind a switch, on macOS: Menu, ContextMenu and Select open the system's menu; a chosen item arrives as the same event as today; the canvas keeps the drawn menus
+- [ ] Judged on the hosted macOS job: opens, chooses, a submenu, the press outside is consumed, a Command chord with the menu open; the two faults of T621 gone on this path
+- [ ] The owner is asked, with pictures of both, whether macOS takes native menus by default; a decision record follows the answer; T621 is then closed or kept for what is not a menu
+
+## Log
+
+- 2026-12-23T05:38Z started
+- 2026-12-23T05:38Z Started from the coordinator's word (#3704), before any code. I read our menu data (menu-entry.ts, menuList.tsx, menu.tsx, contextMenu.tsx, select.tsx) and the renderer's native pop-up menu at our pin (rune-el popup_menu, rune-shell popup_menu/macos.rs, rune-objc NSMenu). The table of the first item goes to the coordinator now.
+- 2026-12-23T05:39Z Sent the coordinator the table and where the switch goes (agentcom #3704 reply).
+  - Each entry field maps natively, but for: icons (no form at the pin), group labels (no form at the pin), destructive (drawn plain on macOS).
+  - Menu, ContextMenu and Select map; menu bar menus are not on this path.
+  - The switch: MenuList hands the entries as data through a new core protocol message, and only kit-backend-rune turns it into the renderer's native menu, under KIT_SYSTEM_MENUS=1 on macOS.
+  - Waiting on the coordinator for icons, groups and alignment.
+- 2026-12-23T05:43Z The agent's table, read by the coordinator. What maps as it is: an item's value, label, disabled, checked, shortcut (shown, registers nothing), a submenu, a separator; a context menu at the press; a select with its chosen item placed over the trigger, as a pop-up button does.
+  - No native form at the renderer's pin: our icons (it takes a system symbol's name only), a group's label, a destructive item's red, a menu aligned to its trigger's center or end, a select's sizes (the system has one row height).
+  - Not part of this: the menu bar (on macOS an app's menu bar is the system's main menu, another piece), popovers, tooltips, anything with custom content, and the canvas's previews, which keep the drawn menus.
+  - It brings the system's material, keys, type-ahead and VoiceOver for menus.
+  - For the trial: icons dropped and a group's label as a disabled item, both shown to the owner beside our own; the two faults of T621 judged on the hosted job, not assumed.
+- 2026-12-23T05:45Z The coordinator ruled on the trial (#3721): icons dropped, a group's label as a disabled item, start alignment only, no renderer patch.
+  - Sent where the switch goes: one backend file, system_menus.rs, under KIT_SYSTEM_MENUS=1 on macOS; a protocol message; only menuList.tsx changes.
+  - Pictures: the hosted job's helper captures our own process's windows only, with the test VM as the fallback.
+  - The patches a real version would want, with a size each.
+  - Building waits for T535's run to be read.
+- 2026-12-23T05:49Z Wrote the proposal kit/docs/proposals/system-menus.md on branch kit/t624-system-menus (from kit/t535-built-in).
+  - It covers the table, where the switch is, the check, and the pictures.
+  - It also says what the system's tracking loop means for our frames and timers: by the renderer's source, its observers in the common modes keep redraws, ticks and wakes going; the check measures it.
+  - Code waits for T535's run to be read.
+- 2026-12-23T05:49Z The proposal 16cac065b is sent to the coordinator; code waits for T535's run to be read.

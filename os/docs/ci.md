@@ -99,9 +99,10 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 
 | Job, or step | Measured |
 | --- | --- |
-| `integrity graphics (x86_64)` | 16.3 min (base run 51002066856) |
+| `integrity graphics (x86_64)` | 16.3 min (base run 51002066856); 22.0 min with G8's opens, G9 and G10 (base run 51231885539) |
 | G7's console switch (T443): a switch to the text console and back, read by ours' control socket, its picture, the scanout and its journal | 13 s, of which 5 s are the switch's own waits (base run 51002066856); 41 s when ours does not come back, its reads timing out (base run 50995311478) |
 | G8, recorded from G7's machine (T519, T557): Files' files before the session, its unit at sign-in, `gio mime` and `gio open /usr` (refused, no window), two Activate calls and the opener's start, its stop with the session, and in the next session `gio open` of a folder in its Home with the window's saved row | not measured yet; by its waits, about a minute when Files answers (10 s of them for the refused open), and at most about 4.5 minutes when it does not (60 s for its name at sign-in, 30 s for its window, 15 s for its stop, 60 s for its name in the next session and 30 s for the open's window) |
+| G10, recorded from G7's machine in G8's second session (T591): the tests' Flatpak app made and installed, its sandboxed Activate to Files refused with Files running and with Files stopped (the bus starting it), 75 s for what that start does, then the session's own Activate | 100 s, of which 8 s make the repository, install the app and write the grant, and 75 s wait after the second refusal (base run 51231885539); at most about 3 minutes more when Files does not answer (10 s of readings for each state, 15 s for its stop, 30 s for the last window) |
 | G9, recorded from G7's machine (T571): kit-system as installed, then its power and sound families as the user | not measured yet; by its waits, a few seconds when it answers, and at most about 20 s when it does not (5 s for its lines and 3 s for its end, per family) |
 
 ## By hand, with a lab image
@@ -120,7 +121,7 @@ The job `plan` computes the version of the run's commit, `1.<its committer date 
 
 Who uses it:
 
-- The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it. The images the tests seal for themselves are unversioned, except the update tests' part MS (made-up versions for R1).
+- The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it. The images the tests seal for themselves are unversioned, except the update tests' part MS (made-up versions for R1); part B also makes four copies of its images with made-up version labels for B7 (task T265, stage B), after sealing (`make-variant.py --label`: only the config and manifest differ).
 - The jobs `lab tag` and `dev tag` pass it to `os/tools/lab-tag`, which tags `rouge-lab:<version>` and `rouge-dev:<version>` on a run of `main` with every job passed, before it moves `lab` and `latest`; and to `os/tools/dev-publish release`, for the Release's title (`rouge-dev YYYY-MM-DD.N`) and notes. On a branch, `lab-tag check` prints `version_tag=would write ...`, and a `[dev]` run rehearses the version tag in the runner's registry and checks that it holds the index.
 
 A version names a build: a tag already written is never moved, so a second run of the same commit leaves the first one's version tag where it is.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T05:15Z
+updated: 2026-12-23T05:48Z
 preview: page Emoji sets compared
 ---
 
@@ -137,3 +137,13 @@ Lean: 1
   - cause, from the renderer's source: a grapheme goes to the emoji font when it holds U+FE0F, a keycap, a skin tone, a flag or a tag, or when its first character is Emoji_Presentation in its Unicode 17.0 data; the 18.0 characters are not in that data
   - remote job 20261223-051044-a542 started for the Linux pictures and measurements (both painters)
 - 2026-12-23T05:15Z Waiting on the remote machine: run 20261223-051044-a542 is fifth in the line for its two slots (05:15Z); the Mac work goes on meanwhile
+- 2026-12-23T05:34Z Mac measurements done (off-screen pictures, scale 2, three runs a figure, each font alone, footprint from the system's own count since the Mac has no Pss)
+  - entry times in ms (no emoji / 130 first / 130 again / 1,000 others): none 41/37/36/40; system emoji font 48/127/124/378; 3D 128 split 44/150/149/554; 3D watch 44/148/145/539; Color bitmap 46/134/129/357; Color vector 48/129/133/339
+  - first frame of the conversation page: none 43, system 154, 3D 176, watch 173, Color bitmap 174, Color vector 184 ms
+  - footprint after the font is registered from bytes rises by about 2.2 times the file (58 MB split +127 MB; watch +80 MB; Color bitmap +25 MB); after the 1,000: 3D split 407 MB, watch 338, Color bitmap 317, Color vector 301, system font 288, none 184
+  - the second pass of the 130 is not faster than the first in any font: the picture time is dominated by something other than the glyph images
+  - finding: Noto Color Emoji's own bitmap for the smiling face with hearts has a dark patch on one cheek and no blush on the other (read from the font's PNG); its vector build has both blushes; our renderer draws each as the font has it
+  - remote job restarted as 20261223-051643-ed34, still fourth in the line at 05:34Z
+- 2026-12-23T05:48Z Remote job: the first try failed after 52 s on a fault of mine in its script (fixed); started again as 20261223-054844-574a
+  - read from it: the container's /usr/share/fonts is not writable, so the builds given through fontconfig from the job's own folder are read onto the heap, not mapped; its own Noto Color Emoji (vector) is mapped and is measured as a baseline
+  - own-build arithmetic, 256-color palette PNGs of the 3D strikes (a quick quantizer; it shifts colors, a better one was not tried): 48 px 8.3 MB (54% of 15.3), 64 px 10.2 MB (43% of 23.6), 96 px 14.2 MB (33% of 42.7), 128 px 18.6 MB (28% of 65.7); a lossless re-encode gains nothing (105%)

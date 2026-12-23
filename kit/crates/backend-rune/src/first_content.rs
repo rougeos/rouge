@@ -107,6 +107,18 @@ pub(crate) fn applied(has_content: bool, loading: Option<bool>) {
     release(window);
 }
 
+/// The open window's hold, for the trace lines: "held" (no content yet), "loading" (content, its
+/// loading wait running), "released", or "none" (no window, or a shell piece's).
+pub(crate) fn hold() -> &'static str {
+    let s = state();
+    match (s.window, s.released, s.waiting) {
+        (0, _, _) => "none",
+        (_, true, _) => "released",
+        (_, false, true) => "loading",
+        (_, false, false) => "held",
+    }
+}
+
 /// The window numbered `window` shows: its next frame is drawn and presented.
 fn release(window: u64) {
     {
@@ -116,6 +128,7 @@ fn release(window: u64) {
         }
         s.released = true;
     }
+    crate::launches::trace_first("release");
     if let Some(h) = crate::HANDLE.get() {
         h.app.release_first_present();
     }

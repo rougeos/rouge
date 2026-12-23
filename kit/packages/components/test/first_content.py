@@ -12,7 +12,8 @@ painters, for an app that runs without a window and for one that does not:
   after the first render on the remote machine, so a read of 50 ms was over before it on main.
 - `first-content.bound.*`: the same with rows that take 2 s: the window is shown at the bound,
   150 ms from its first commit (between 100 and 400 ms here), with its loading state, long before
-  the rows. FAIL on main, where it is shown at its first commit.
+  the rows. FAIL on main, where it is shown at its first commit. Its line also gives
+  `release_to_first_frame_ms` (KIT_TRACE_LAUNCH's `release` to `first-frame`): measured, not judged.
 - `first-content.unasked.*`: an app that does not say: shown before its rows, with its loading
   state, as before (its time from the first render to the first frame is printed, not judged).
 - `first-content.stays.*`: once shown, a later `isLoading` does not hide the window.
@@ -127,6 +128,18 @@ class Run:
             pass
         return None
 
+    def traced(self):
+        """The `trace-launch` lines of a window's first content (KIT_TRACE_LAUNCH), by name."""
+        seen = {}
+        try:
+            for line in open(self.a.err_path, errors="replace"):
+                m = re.search(r'\{"event":"trace-launch","what":"(first-commit|release|first-frame)"[^{}]*\}', line)
+                if m:
+                    seen.setdefault(m.group(1), json.loads(m.group(0)))
+        except OSError:
+            pass
+        return seen
+
     def first_render_at(self):
         renders = [e for e in self.lines(self.out) if e.get("event") == "render"]
         return renders[0]["at"] if renders else None
@@ -162,7 +175,7 @@ def main():
             finally:
                 r.stop()
 
-            r = started(work, f"bound-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_SAYS": "1", "FIRST_CONTENT_READ_MS": str(SLOW_READ_MS)})
+            r = started(work, f"bound-{kind}-{painter}", kit, painter, {"FIRST_CONTENT_SAYS": "1", "FIRST_CONTENT_READ_MS": str(SLOW_READ_MS), "KIT_TRACE_LAUNCH": "1"})
             try:
                 k = [f for f in r.keys() if f["held"] != "none"]
                 ff, at = r.first_frame(), r.first_render_at()
@@ -170,7 +183,10 @@ def main():
                 gap = round((k[1]["t"] - k[0]["t"]) * 1000) if len(k) >= 2 else None
                 check(f"first-content.bound.{name}", bool(k) and k[0]["held"] == "loading" and held_ms is not None
                       and BOUND_FROM_MS <= held_ms <= BOUND_TO_MS and len(k) >= 2 and k[1]["held"] == "content" and gap >= SLOW_READ_MS - BOUND_TO_MS - 300,
-                      {"frames": k[:4], "first_render_to_first_frame_ms": held_ms, "loading_to_content_ms": gap})
+                      {"frames": k[:4], "first_render_to_first_frame_ms": held_ms, "loading_to_content_ms": gap,
+                       # Measured, not judged: what showing a held window costs after its release.
+                       "release_to_first_frame_ms": (lambda t: round(t["first-frame"]["ms"] - t["release"]["ms"], 1)
+                                                     if "release" in t and "first-frame" in t else None)(r.traced())})
             finally:
                 r.stop()
 

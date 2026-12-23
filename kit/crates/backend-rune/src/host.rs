@@ -116,6 +116,8 @@ impl Host {
         if b.animate {
             tx.animated();
         }
+        // A cold start's first content, and the frame that shows it (KIT_TRACE_LAUNCH).
+        crate::launches::first_content(tx, !self.tree.nodes.is_empty());
         // The window's first present waits for content (first_content.rs, T590).
         crate::first_content::applied(!self.tree.nodes.is_empty(), b.loading);
         if b.notify {

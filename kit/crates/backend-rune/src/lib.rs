@@ -596,11 +596,14 @@ impl Backend for RuneBackend {
                 if open {
                     first_content::window_made();
                 }
-                h.app.update_if(move |host, _| {
+                h.app.update_if(move |host, tx| {
                     if open {
                         // A launch's activation token is for this window; dropped until the
                         // compositor can be handed it (launches.rs, T511).
                         let _ = launches::take_token();
+                        // Its first content: what is applied already, else the next batch's.
+                        launches::window_opened();
+                        launches::first_content(tx, !host.tree.nodes.is_empty());
                         app.open();
                         // Held until it has content: what was applied before, if anything.
                         first_content::applied(!host.tree.nodes.is_empty(), None);

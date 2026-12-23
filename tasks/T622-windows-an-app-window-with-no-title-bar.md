@@ -1,0 +1,56 @@
+---
+id: T622
+title: Windows: an app window with no title bar blends into the window behind at its top edge (light)
+status: in-progress
+owner: window edge agent
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T05:59Z
+waiting: the owner
+preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
+---
+
+## Goal
+
+The owner, 2026-12-22, on the laptop's trial, as relayed by the Mac coordinator: "On the window with a title bar, the shadow does its job and it properly stands out from the window behind it. With the other window, that's not the case, and the two windows almost blend with one another at the top."
+
+Read in the source by the Mac coordinator and confirmed by the kit coordinator: in light mode the window's shadow has no outline (it is transparent in light, 90% black in dark) and falls 18 pt downward, so above a window's top edge it is very faint. A window with the compositor's title bar gets a hairline from the bar; an app window that draws its own header gets none, since its frame's edge is turned off on the assumption that something else draws it. Two light grays then meet with nothing between them.
+
+A visual change: designed with the owner first.
+
+## Thread
+
+- 2026-12-23T05:59Z agent, iteration 1: Iteration 1: the window edge, today beside three candidates
+  - Look at the front window's top edge where it crosses the back window's sidebar (the same gray as its header): Today, then A, B and C, in light; flip the canvas to dark too.
+  - A: an outline of 1 pt at 10% in the light shadow, as dark mode already has in black at 90%. B: the frame's own hairline turned on for app windows. C: a second, tight shadow all round, 3 pt at 20%. Each slider is live.
+  - My pick is A: it reads at scale 1 and 2 without looking like a drawn border, and it is one value in the window shadow token, so the compositor draws it around every window, whoever draws its bar. C would reach every window the same way; B would reach only our own apps' windows, not another maker's.
+  - Windows with the compositor's title bar would get A or C as well, outside their bar's hairline (a soft line outside a crisp one, not a doubled line). Dark is unchanged by A and C; B adds a light rim inside in dark.
+  - your turn: which one (A, B or C)? If A or C, is the opacity right (and A's width, 1 pt or 0.5 pt)? Should a window without focus get the same, or a little less?
+
+## Done when
+
+- [ ] A compare entry: two overlapping app windows with no title bar, light and dark, today beside two or three candidates (an outline in the light shadow, as dark mode and macOS have; the frame's own hairline for app windows; a lighter upward shadow), on the wallpaper and on a window behind
+- [ ] The owner has chosen in the thread
+- [ ] Built where it belongs (every window, whoever draws its bar), checked on our compositor with a picture of the top edge at scale 1, 1.75 and 2, landed; the Mac coordinator told for a look on the laptop
+
+## Log
+
+- 2026-12-23T05:37Z started
+- 2026-12-23T05:45Z Compare entry written on kit/t622-window-edge (not pushed yet)
+  - "Window edge: an app window over another (compare)", Prototypes/Windows, in kit/apps/prototypes/windows/ (windowEdge.canvas.tsx, edgeScene.tsx, edgeWindow.tsx)
+  - three app windows with their own header (Files and Messages as isAppWindow) on the wallpaper, light and dark lines; Today, A (outline in the light shadow), B (the frame's hairline), C (a tight shadow all round), with sliders for A and C
+  - nothing outside the entry changed; type check and the structure, style and spelling checks pass
+  - the branch's native module is building for the off-screen pictures
+- 2026-12-23T05:58Z Stage 1 entry pushed: kit/t622-window-edge at fa1856ca2 ([skip ci], signed)
+  - entry "Window edge: an app window over another (compare)", Prototypes/Windows; the four options two by two, light and dark following the canvas's appearance (the snapshot's 1940 by 1100 holds no more)
+  - starting values: A an outline of 1 pt at 10% (reads at scale 1 and 2 without looking drawn; 14% and up reads as a border); C 3 pt at 20% (12% barely shows)
+  - off-screen pictures at scale 1 and 2 read at the top edge, light: today the front header (229) meets the darkened ground behind (211 to 213) with nothing between; A a line at 189 to 190 outside; B a line at 168 to 169 inside (a full pixel at scale 1 too); C a soft ramp to 193 to 196
+  - dark: today, A and C identical (the black outline at 2); B adds a light rim at 68 inside
+  - reported to the kit coordinator; waiting for the preview to be set before posting the iteration
+- 2026-12-23T05:58Z preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
+- 2026-12-23T05:58Z The coordinator looked at the entry's pictures (the whole entry in light at scale 2, and the four top edges zoomed, light and dark): the scene shows the fault as the owner described it (Today: the front window's top edge is lost over the back window's sidebar), and A, B and C each separate it. The preview is set: branch kit/t622-window-edge, entry "Window edge: an app window over another (compare)".
+  - The agent's pick is A at 1 pt and 10%: one value in the window shadow's light outline, drawn by the compositor for every window.
+  - Not verified: the sliders live, Linux, the laptop's scale.
+- 2026-12-23T05:59Z Iteration 1 posted to the thread after the kit coordinator looked at the pictures and set the preview
+  - asked: A, B or C; the opacity and A's width; the same or a little less for a window without focus
+  - waiting on the thread (up to 90 minutes this pass)

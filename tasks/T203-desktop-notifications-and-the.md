@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T05:11Z
+updated: 2026-12-23T05:47Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -113,6 +113,13 @@ Lean: 1
 - 2026-12-23T05:11Z agent: Two small corrections to the sixth iteration, in the same entries:
   - The Wi-Fi and Low Power tiles now use the bar's own Wi-Fi fan and battery, so the tiles and the bar show one family.
   - The bar's ends now sit exactly where the validated menu bar puts them, 16 pt from the screen's edges; they had been 2 pt further in. The time now lines up with the column's right edge, and the clock's highlight when open reaches 8 pt around it, as every menu title's does.
+- 2026-12-23T05:47Z agent: The motion, measured frame by frame (remote machine, software rendering; each value is from two openings and two closings):
+  - Current motion, opening: the edge is 98% of its way at about 285 ms. The column's content is 98% zoomed and faded in by about 300 ms.
+  - Current motion, closing: the edge is 98% back at about 310 ms. The content is gone by about 310 ms.
+  - Standard motion, opening: the edge is 98% of its way at about 420 ms, and the content by about 315 ms.
+  - Standard motion, closing: the edge is 98% back at about 350 ms. The content is gone by about 300 ms.
+  - Both motions end softly. The edge's last steps are under a tenth of a point, with no visible stop.
+  - The fade's first frame came about 97 ms after the edge's first frame, not the 40 ms set. Starting the fade costs a frame or two on top of the delay here; on a real screen it may be shorter.
 
 ## Done when
 
@@ -326,3 +333,8 @@ Lean: 1
   - The clock's open highlight past the tiles: measured from the tree. The time's ink ended at 1446.1 against the tiles' 1448, because the prototype's black bar (T133) moves its ends in to clear the screen's corner, 17.9 pt in place of 16.
   - In this entry the ends are now 16 pt, as the menu bar settled them (asterisk at 16, time ending at 1448.1, 12 pt after the battery). The highlight reaches 8 pt around the time, as every menu title's does: that is why it passes the tiles' edge.
   - T133's corner clearance is left as it is for the other entries with the black bar (now playing, the bar's center).
+- 2026-12-23T05:47Z Motion measured on the remote machine (run 20261223-051644-84cb, at d1387114; two openings and two closings each; frame times from the inspect record, software rendering):
+  - Current (edge 0.25 s spring): edge 98% at 280-290 ms opening and 307-312 ms closing, sub-point steps until about 540 ms; zoom 98% at 299-325 ms; fade 98% at 274-278 ms opening, 307-312 ms closing.
+  - Standard (Move 0.4/0.3, Appear 0.25): edge 98% at 419-423 ms opening and 348-351 ms closing, sub-point steps until 812-828 and 628-637 ms; zoom 98% at 315-316 ms opening and 254-274 ms closing; fade 98% at 266-269 ms opening, 285-307 ms closing.
+  - The edge's last steps are 0.016 to 0.08 pt in both: it eases into rest.
+  - The fade's first frame is 95 to 98 ms after the edge's first frame, against a revealDelay of 40 ms: the timer, the commit and the first frame add about 55 ms here.
