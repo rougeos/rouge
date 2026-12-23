@@ -533,7 +533,9 @@ shares no build with the renderer.
   the painter's nine-slice picture for the active or inactive state, placed as far outside the
   window as the painter says: each is asked with room for the design's largest reach,
   `SHADOW_REACH_MAX` (59 points, the active window's token: `0 18px 41px`; T329, T155), in the
-  protocol's 512 pixels a side (a radius up to 68 points at scale 2). Without a shadow piece (none
+  protocol's 512 pixels a side (a radius up to 68 points at scale 2). Its corners are drawn pixel
+  for pixel at any scale, and only its edges are stretched, along the window, read inside their
+  ends, so that the pieces meet with no step (T795). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
   16 points deep: a window is never left without one. The corners (T377, T563) are the same on
   both renderers:

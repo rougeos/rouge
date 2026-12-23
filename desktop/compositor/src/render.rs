@@ -1632,7 +1632,7 @@ where
         let origin = loc - geo.loc + frame.map(|f| f.offset).unwrap_or_default();
         let bbox = Rectangle::new(origin + wbox.loc, wbox.size);
         let reach = frame
-            .map(|f| f.shadow.iter().chain(&f.bar).fold(bbox, |b, (_, _, at)| b.merge(*at)))
+            .map(|f| f.bar.iter().map(|(_, _, at)| *at).chain(f.shadow.as_ref().map(|s| s.bounds())).fold(bbox, |b, at| b.merge(at)))
             .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
             .unwrap_or(bbox);
         if !out_geo.overlaps(reach) {
@@ -1759,16 +1759,18 @@ fn window_framed<R>(
         }
         Some(m)
     };
+    let piece = |r: &mut R, out: &mut Vec<OutElem<R>>, buf: &MemoryRenderBuffer, src: Rectangle<f64, Logical>, size: Size<i32, Logical>, geo: Rectangle<i32, Physical>| {
+        if geo.is_empty() {
+            return;
+        }
+        match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, None, Some(src), Some(size), Kind::Unspecified) {
+            Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
+            Err(e) => tracing::warn!("frame: {e:?}"),
+        }
+    };
     let memory = |r: &mut R, out: &mut Vec<OutElem<R>>, slices: &[crate::frames::Slice]| {
         for (buf, src, at) in slices {
-            let geo = placed(*at);
-            if geo.is_empty() {
-                continue;
-            }
-            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), buf, None, Some(*src), Some(at.size), Kind::Unspecified) {
-                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
-                Err(e) => tracing::warn!("frame: {e:?}"),
-            }
+            piece(r, out, buf, *src, at.size, placed(*at));
         }
     };
     // The window's fill (whatever the blur does, and fullscreen too: the
@@ -1781,7 +1783,11 @@ fn window_framed<R>(
             out.len() - 1
         });
         let before = out.len();
-        memory(r, out, &f.shadow);
+        if let Some(shadow) = &f.shadow {
+            for (buf, src, geo) in shadow.placed(placed(shadow.around())) {
+                piece(r, out, buf, src, geo.size.to_f64().to_logical(scale).to_i32_round(), geo);
+            }
+        }
         let n = out.len() - before;
         if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
             m.skip = n;
