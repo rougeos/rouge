@@ -170,6 +170,16 @@ const PICTURE_LOOKS = [
   { look: "rounded", caption: "Rounded: a 3 pt Corner" },
   { look: "outlined", caption: "Outlined: the Corner and a Hairline" },
 ] as const;
+// As Files draws its rows: 26 pt tall, filled icons, the folders in the accent.
+const iconSizeColumns = (pictures: ReadonlyMap<string, DecodedImage>, iconSize: 16 | 18 | 20): TableColumn<Sample>[] => {
+  const [name, ...others] = sampleColumns(pictures, "outlined");
+  return [{ ...name!, isIconFilled: true, iconTone: (f) => (f.id === "folder" ? "accent" : "secondary"), iconSize }, ...others];
+};
+const ICON_SIZES = [
+  { iconSize: 16, caption: "16 pt, as Today" },
+  { iconSize: 18, caption: "18 pt" },
+  { iconSize: 20, caption: "20 pt" },
+] as const;
 const PICTURE_SIZES = [
   { size: "small", caption: "Small: Rows of 20 pt" },
   { size: "regular", caption: "Regular: 24 pt" },
@@ -204,6 +214,12 @@ interface IconTableProps {
   readonly isIconFilled: boolean;
   readonly hasTones: boolean;
   readonly look: "fill" | "accent" | "tint";
+  readonly isFocused: boolean;
+  readonly testID: string;
+}
+
+interface IconSizeTableProps {
+  readonly iconSize: 16 | 18 | 20;
   readonly isFocused: boolean;
   readonly testID: string;
 }
@@ -484,21 +500,34 @@ const IconTable: FC<IconTableProps> = props => {
 };
 
 
-/** The samples' pictures, by row: what an app keeps of those its decoder has handed over. */
-function usePictures(): ReadonlyMap<string, DecodedImage> {
+/** The samples' pictures, by row: what an app keeps of those its decoder has handed over. `times`:
+ *  how many times the samples' size they are painted, for a larger box. */
+function usePictures(times = 1): ReadonlyMap<string, DecodedImage> {
   return useMemo(() => {
     const pictures = new Map<string, DecodedImage>();
     for (const { id, pixels } of SAMPLES) {
       if (!pixels) continue;
-      const { width, height, paint, isCut } = pixels;
+      const { paint, isCut } = pixels;
+      const width = pixels.width * times, height = pixels.height * times;
       const rgba = new Uint8Array(width * (isCut ? height - 1 : height) * 4);
       for (let i = 0; i < rgba.length / 4; i++) rgba.set(paint(((i % width) + 0.5) / width, (Math.floor(i / width) + 0.5) / height).map(Math.round), i * 4);
       const made = decodedImage({ width, height, rgba });
       if (made.kind === "decoded") pictures.set(id, made.image);
     }
     return pictures;
-  }, []);
+  }, [times]);
 }
+
+/** The samples as Files draws its rows, with icons and pictures of a size. */
+const IconSizeTable: FC<IconSizeTableProps> = props => {
+  const { iconSize, isFocused, testID } = props;
+  const pictures = usePictures(2);
+  const columns = useMemo(() => iconSizeColumns(pictures, iconSize), [pictures, iconSize]);
+  return (
+    <Table label="Files" rows={SAMPLES} rowKey={(f) => f.id} columns={columns} defaultSelected={["tall", "square"]} rowHeight={26} look="accent"
+      isFramed forceState={isFocused ? ["focus"] : undefined} testID={testID} />
+  );
+};
 
 /** The samples in a table, those with a picture showing it in their icon's place. */
 const PictureTable: FC<PictureTableProps> = props => {
@@ -697,13 +726,31 @@ export const TablePictures = entry("Table: pictures in rows", () => (
 export const TablePictureLooks = entry("Table: pictures in rows, their edge (compare)", () => (
   <Preview>
     <Stack3>
-      <PictureNote>The edge of a picture in a row, to choose: none (the default until then), a small corner, or the corner with a hairline. The corner and the hairline follow the picture's own shape, not the 16 pt box. To look at: the white page on a light surface and the night sky on a dark one, whose edges nothing else draws; the transparent badge, whose hairline is around its square; the strip, 2 pt tall. Under each, the same on a selection in the accent.</PictureNote>
+      <PictureNote>The edge of a picture in a row, to choose: none (the default until then), a small corner, or the corner with a hairline. The corner follows the picture's own shape; the hairline is around its 16 pt box. To look at: the white page on a light surface and the night sky on a dark one, whose edges nothing else draws; the transparent badge; the strip, 2 pt tall. Under each, the same on a selection in the accent.</PictureNote>
       {([undefined, "accent"] as const).map((look) => (
         <Row4 key={look ?? "gray"}>
           {PICTURE_LOOKS.map((c) => (
             <Labeled key={c.look}>
               <Caption>{look ? `${c.caption}, on the Accent` : c.caption}</Caption>
               <PictureBox><PictureTable pictureLook={c.look} look={look} testID={`tpl-${c.look}${look ? "-accent" : ""}`} /></PictureBox>
+            </Labeled>
+          ))}
+        </Row4>
+      ))}
+    </Stack3>
+  </Preview>
+), { group: "Components/List and Table", size: "content", padding: 24 });
+
+export const TableIconSizes = entry("Table: icon and picture size (compare)", () => (
+  <Preview>
+    <Stack3>
+      <PictureNote>Rows of 26 pt, as in Files, with the pictures outlined. To choose: how large the icons and the pictures are in them. Above, the table has the focus and its selection is in the accent; below, something else has the focus and the selection is gray.</PictureNote>
+      {([true, false] as const).map((isFocused) => (
+        <Row4 key={String(isFocused)}>
+          {ICON_SIZES.map((c) => (
+            <Labeled key={c.iconSize}>
+              <Caption>{`${c.caption}, ${isFocused ? "with the Focus" : "without It"}`}</Caption>
+              <PictureBox><IconSizeTable iconSize={c.iconSize} isFocused={isFocused} testID={`tis-${c.iconSize}${isFocused ? "" : "-rest"}`} /></PictureBox>
             </Labeled>
           ))}
         </Row4>
