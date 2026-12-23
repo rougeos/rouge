@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
+  says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a
+  caller by its user, its control group and its name. A sandboxed app's launch is still refused.
+
 - **Note. A window's chrome now does show the blur of what is behind it, on our compositor**
   (T530). Since `translucent:` landed, the framework's own window background lay under the frame,
   so the tint was over that background and the chrome was one flat color. The background is now
