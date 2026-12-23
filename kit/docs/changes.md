@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A web view that takes another's place is told its size** (T688; [web-view.md](web-view.md)).
+  Two `WebView`s that take turns in one place under one `testID`, as tabs do, left the second blank,
+  or at the size it last had, until the window was resized. It is now drawn at the box's size. An app
+  that gave each its own `testID` to get around it may go back to one.
+
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
   limit on its starts: three a minute with `kit.runsWithoutWindow`, five in 10 s for the others. The

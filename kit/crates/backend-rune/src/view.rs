@@ -201,7 +201,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 })
                 .child(list)
         }
-        Kind::Surface => crate::surface::element(p.source.as_deref().unwrap_or("")),
+        Kind::Surface => crate::surface::element(id, &n.key, p.source.as_deref().unwrap_or(""), st.bws.unwrap_or([st.bw.unwrap_or(0.0); 4])),
         Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
