@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T13:02Z
+updated: 2026-12-23T15:01Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -162,3 +162,10 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - 2026-12-23T13:02Z The Wi-Fi icon of the shared set (T676, on main) replaces this prototype's own at the next merge of main, with the iteration after the owner's answer.
   - Then the networks list also shows each network's strength, with the set's weaker-signal versions.
   - Not taken now: it touches the renderer's icon code, so the native module has to match, and it would change the pictures of the round.
+- 2026-12-23T14:51Z On it again after the stop of 14:37Z. The owner has not written since iteration 5.
+  - Iteration 6 is being prepared apart from the preview: the storage headline and bar from T802, what the last sleep used, the shared Wi-Fi icon with each network's strength. It is posted after the owner's answer.
+- 2026-12-23T15:01Z Iteration 6 is ready and held: it is posted after the owner answers iteration 5. The preview still shows iteration 5.
+  - Storage: '212 GB available to you', the account's own bar (T802's card), no File History in it.
+  - Battery: a Last Sleep row under the history, absent with no battery or no record. Wi-Fi: the shared icon with each network's strength (T676).
+  - Two faults found in the stills and fixed: the mark on a found setting stopped short of its panel's right edge (iteration 5 has it too), and 'sleep' would have put Last Sleep before Sleep After.
+  - Checked: types, 26 entries drawn in light and dark, search over 1,279 words, and the test list unchanged (ten rooms 79 steps). Not checked: a live window, typing and zoom by hand.
