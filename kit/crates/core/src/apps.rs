@@ -292,7 +292,8 @@ pub enum Reply {
 /// apps are reached at the same time.
 pub trait Deliver: Sync {
     /// `Open` with `uris` on the app's name, or `Activate` with none, the app started if it does not
-    /// run. `is_image`: the image's entry names it. The files' names are text.
+    /// run. `is_image`: the image's entry names it. An address carries a name that is not text by its
+    /// escapes.
     fn on_bus(&self, id: &str, is_image: bool, uris: &[String], handing: &Handing) -> Reply;
     /// The program started, as no part of this process.
     fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply;
@@ -612,11 +613,12 @@ impl Installed {
         Some(Command { program: self.program.clone()?, args, is_name_text: paths.iter().all(|p| p.to_str().is_some()), dir, env: places.env.clone() })
     }
 
-    /// Whether the way to it carries the name of the file at `path`: the session bus, which the user
-    /// manager is asked on too, carries text alone. Asked of the name itself: made into an address, it
-    /// would look like text.
+    /// Whether the way to it carries the name of the file at `path`. An app reached on the bus is given
+    /// addresses, whose escapes stand for any bytes (T663). The user manager is given a command line as
+    /// text: one that is not text cannot go there. Asked of the name itself: made into an address for
+    /// such a line, it would look like text.
     fn can_be_given(&self, path: &Path, places: &Places) -> bool {
-        path.to_str().is_some() || !(self.entry.is_reached_on_bus() || places.has_manager)
+        path.to_str().is_some() || self.entry.is_reached_on_bus() || !places.has_manager
     }
 }
 
@@ -1180,7 +1182,7 @@ fn refused(name: &str, app: App, kind: String) -> Outcome {
     let is = |r: Refusal| r.name() == name;
     if is(Refusal::OpensNothing) || is(Refusal::KindNotOpened { path: String::new(), kind: None, opens: Vec::new() }) {
         Outcome::KindNotOpened { app, kind }
-    } else if is(Refusal::NotText) || is(Refusal::TooLong) || is(Refusal::BadPath) {
+    } else if is(Refusal::TooLong) || is(Refusal::BadPath) {
         Outcome::NameNotCarried(app)
     } else if is(Refusal::Unreadable { path: String::new() }) {
         Outcome::FileUnreadable(Unreadable::ByApp)
@@ -1612,10 +1614,10 @@ mod tests {
             let outcome = open_one(Path::new(&file), Some("org.a"), &w.places(), &sent, &Request::new(1));
             (outcome, sent.lines())
         };
-        // On the bus nothing is sent, and no app is started for it.
+        // On the bus its address goes, every byte of the name escaped.
         w.entry("flatpak", "org.a", "Type=Application\nName=org.a\nDBusActivatable=true\nMimeType=image/png;\n");
-        assert_eq!(open(), (Outcome::NameNotCarried(app("org.a")), vec![]));
-        // Its address is text, and the delivery is told that the name is not.
+        assert_eq!(open(), (Outcome::Delivered(app("org.a")), vec![format!("bus org.a false {}", entries::file_uri(file.as_encoded_bytes()))]));
+        // On a command line its address is text, and the delivery is told that the name is not.
         w.entry("flatpak", "org.a", "Type=Application\nName=org.a\nExec=view %u\nMimeType=image/png;\n");
         assert_eq!(open().1, [format!("start org.a {} (not text)", entries::file_uri(file.as_encoded_bytes()))]);
     }
@@ -1839,7 +1841,7 @@ mod tests {
         impl Deliver for Bytes {
             fn on_bus(&self, _: &str, _: bool, uris: &[String], _: &Handing) -> Reply {
                 *self.0.lock().unwrap() = uris[0].as_bytes().to_vec();
-                Reply::Refused(Refusal::NotText.name().into())
+                Reply::Taken
             }
             fn start(&self, _: &str, command: &Command, _: &Handing) -> Reply {
                 *self.0.lock().unwrap() = command.args[1].clone();
@@ -1852,8 +1854,8 @@ mod tests {
         assert_eq!(*sent.0.lock().unwrap(), file.as_os_str().as_bytes());
         w.entry("flatpak", "org.a", "Type=Application\nName=org.a\nDBusActivatable=true\nMimeType=image/png;\n");
         sent.0.lock().unwrap().clear();
-        assert_eq!(go(), Outcome::NameNotCarried(app("org.a")));
-        assert!(sent.0.lock().unwrap().is_empty(), "nothing is sent on the bus, which carries text alone");
+        assert_eq!(go(), Outcome::Delivered(app("org.a")));
+        assert_eq!(*sent.0.lock().unwrap(), entries::file_uri(file.as_os_str().as_bytes()).into_bytes(), "the bus carries its address");
     }
 
     #[test]
@@ -1871,7 +1873,7 @@ mod tests {
             (Reply::NotText, Outcome::NameNotCarried(a())),
             (refusal(Refusal::OpensNothing), Outcome::KindNotOpened { app: a(), kind: kind() }),
             (refusal(Refusal::KindNotOpened { path: "/x".into(), kind: None, opens: vec![] }), Outcome::KindNotOpened { app: a(), kind: kind() }),
-            (refusal(Refusal::NotText), Outcome::NameNotCarried(a())),
+            (refusal(Refusal::BadPath), Outcome::NameNotCarried(a())),
             (refusal(Refusal::Unreadable { path: "/x".into() }), Outcome::FileUnreadable(Unreadable::ByApp)),
             (refusal(Refusal::Stalled { path: None }), Outcome::FileUnreadable(Unreadable::TimedOut)),
             (refusal(Refusal::NotInHome), Outcome::Refused(RefusedBy::NotInHome(a()))),
@@ -2124,15 +2126,16 @@ mod tests {
         let places = Places { has_manager: true, ..w.places() };
         let (a, b) = (paths[0].display(), paths[2].display());
         let uri = |path: &Path| entries::file_uri(path.as_os_str().as_encoded_bytes());
-        for (exec, lines) in [
-            ("", vec![format!("bus org.a false {} {}", uri(&paths[0]), uri(&paths[2]))]),
-            ("view %F", vec![format!("start org.a {a} {b}")]),
-            ("view %f", vec![format!("start org.a {a}"), format!("start org.a {b}")]),
+        let all = paths.iter().map(|p| uri(p)).collect::<Vec<_>>().join(" ");
+        for (exec, second, lines) in [
+            ("", "to org.a", vec![format!("bus org.a false {all}")]),
+            ("view %F", "name: org.a", vec![format!("start org.a {a} {b}")]),
+            ("view %f", "name: org.a", vec![format!("start org.a {a}"), format!("start org.a {b}")]),
         ] {
             by(&w, "org.a", exec, "image/png;");
             let text = Text(Sent::new(Reply::Taken));
             let answers: Vec<_> = open(&paths, None, &places, &Disks::default(), &text, &Request::new(3)).iter().map(short).collect();
-            assert_eq!((answers, text.0.lines()), (["to org.a", "name: org.a", "to org.a"].map(String::from).to_vec(), lines), "{exec}");
+            assert_eq!((answers, text.0.lines()), (["to org.a", second, "to org.a"].map(String::from).to_vec(), lines), "{exec}");
         }
         // It would start nothing, so it takes no start from the files that can go.
         by(&w, "org.a", "view %f", "image/png;");
@@ -2389,15 +2392,16 @@ mod tests {
     fn a_file_that_goes_to_no_app_brings_none_forward() {
         use std::os::unix::ffi::OsStrExt;
         let w = World::new("press-not-text");
-        by(&w, "org.bus", "", "image/png;");
+        // The user manager is given no name that is not text.
+        by(&w, "org.first", "view %f", "image/png;");
         by(&w, "org.line", "view %f", "text/plain;");
         let paths = [w.0.join("files").join(OsStr::from_bytes(b"\xff.png")), w.0.join("files/b.txt"), w.0.join("files/a.png")];
         paths.iter().for_each(|p| fs::write(p, "").unwrap());
         let noted = Pressed(Mutex::default());
-        open(&paths, None, &w.places(), &Disks::default(), &noted, &pressed(3, Some("abc")));
+        open(&paths, None, &Places { has_manager: true, ..w.places() }, &Disks::default(), &noted, &pressed(3, Some("abc")));
         let mut lines = noted.0.into_inner().unwrap();
         lines.sort();
-        assert_eq!(lines, ["org.bus [a.png] ", "org.line [b.txt] abc"]);
+        assert_eq!(lines, ["org.first [a.png] ", "org.line [b.txt] abc"]);
     }
 
     #[test]
