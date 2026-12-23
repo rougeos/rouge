@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:53Z
+updated: 2026-12-23T10:11Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -78,3 +78,19 @@ Lean: 1
   - The compositor's new step passes on both renderers; the framework's tests and the launches part pass.
   - Failed on the new check's own set-up (a press before the bar was drawn, an old build of its test app). Fixed. The whole headless check has not run yet.
   - Correction on the toolkits: an ordinary second start of Chromium does hand its token in; only --app does not. The second-start figures are measured again, because the app may have had the keyboard already.
+- 2026-12-23T08:58Z OS coordinator: rouge-dev-app now passes XDG_ACTIVATION_TOKEN on by its name (on main at a2f819832). With a token the app has it and it is on no command line; without one it is absent
+- 2026-12-23T09:57Z The third job passed (a05f6f9f9), read line by line.
+  - The whole headless check: 1,432 PASS on pixman, 1,389 on gles, 0 failed. The activation step alone: 0 failed on both. 169 unit tests, 10 of 10 mutants caught.
+  - The framework's side: the part launch-token, five of five; launches, types, client and core tests pass.
+  - Chromium's second start uses its token as a new window and as a new tab; only --app does not. So the rule by app id is not built, and docs/activation.md says why, with the four lines.
+- 2026-12-23T09:57Z Main is merged into kit/t511-activation (three small joins in the framework, none in the compositor); the head is 1132abdcc, and only the note differs from 036e964ab, which the job in the line checks: units with mutants, the activation step, the framework's parts, then the whole headless check.
+  - The prompt for both outside readers is ready, names masked, 136,450 bytes: the design, activation.rs whole, every other source line as a diff, the functions around it whole, the library's side, the check. The coordinator starts them.
+- 2026-12-23T09:58Z Both outside readers are at work on landing 1; their findings come back through the coordinator in one round.
+  - The landing waits for them, for the job on the merged head and for the owner's answer on offering the protocol to every app.
+  - T609's listener lands first; its one conflict with this branch, in test/headless-check.py, is joined here.
+- 2026-12-23T10:07Z Both outside readers have read landing 1. Nine points to fix and one sentence of the doc to correct; none changes the rule.
+  - The ones that matter to a person: a launch that arrives while the app is still starting now brings its window forward, and one app cannot keep others from asking for attention.
+  - The checks move from the build machine to the hosted runs. The landing still waits for the owner's answer.
+- 2026-12-23T10:11Z Both outside readers have answered on landing 1, and the coordinator checked each point and ruled on it: nine to fix in code, one in the note, three to check. The job on the old head is stopped.
+  - Main is merged again (T609's listener is in it; its one conflict in the check is joined).
+  - Next: the checks first, seen to fail, then the fixes; built on a Linux machine under the shared lock.

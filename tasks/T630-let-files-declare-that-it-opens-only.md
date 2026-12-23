@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:50Z
+updated: 2026-12-23T10:09Z
 parent: T594
 ---
 
@@ -74,3 +74,8 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
   - Checks: the kind of a refused path is never read (counted); a Home that is missing while its account's folder is there; the launcher's variables; another window stays in front; every line of the app's log; all six cases on the command line; the app's whole history after two refused calls.
   - A Home behind two links was taken, then withdrawn by the coordinator: on our system no link leads to Home. opens.md says so.
   - Next: one job, with the rule taken out as well, once T693's measurement has ended.
+- 2026-12-23T09:10Z Its check waits for T693's, which goes first (the coordinator's order); one job of mine in line at a time.
+- 2026-12-23T09:40Z main merged in (with T590, T656, T689): b89de8a9f, pushed.
+  - kit-react package (T656) refuses a field it does not know, so opensWithin is now in DECLARED_FIELDS. Without it Files could not have been packaged; main's own test of that list would have failed.
+  - Its check, once T693's has ended, runs all of the cli's tests.
+- 2026-12-23T10:09Z main merged in again (T661's private /tmp, T642, T687, T530): d698c97a8. Its check is in line: 20261223-100918-a1e8

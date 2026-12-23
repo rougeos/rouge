@@ -1,11 +1,11 @@
 ---
 id: T687
 title: Kit — Keep long filenames clear of the next button in a wrapping text row
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:54Z
+updated: 2026-12-23T09:48Z
 parent: T644
 ---
 
@@ -53,3 +53,9 @@ T644 needs a supported way to show a long unbroken name within the available wid
   - Both 'Done when' items are ticked for the kit's entry, which has the row's shape at 448 pt.
   - Not verified: macOS with the change (no build there), Files' own page at 680 x 360, and the full workflow run, which is the coordinator's to start.
 - 2026-12-23T08:54Z In the coordinator's joint tree (kit/joint-train-1223b at 49e70324d), whose full run on all three platforms started at 08:57Z. The coordinator reads it. I wait on that run and push nothing to the branch until then.
+- 2026-12-23T09:48Z done
+
+## Result
+
+On main as eaf213bb2, from run 51291503298 (its tree, both architectures, 0 failures in these checks).
+A text that wraps breaks a word longer than its line, between whole characters. Short, spaced and unbroken names, accents and joined emoji are checked, and a screen reader gets the whole string.

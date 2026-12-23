@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T08:43Z
+updated: 2026-12-23T10:20Z
 parent: T115
 ---
 
@@ -385,3 +385,20 @@ Lean: 1
   - The handles stay in the header cells. An element that stands for the width made moving them out unnecessary, so the header's elements and look are untouched.
   - Two new checks: the columns at the pointer with an app 40 ms late (header and rows together, no frame behind or going back), and Escape giving the width back.
   - It runs after step 2's job, one job at a time.
+- 2026-12-23T09:08Z Run 20261223-084044-6fba (step 2 with main merged, 7dfeac129, Linux arm64): every materials.*, corners and desktop check passed on all processors and pinned at 2 and at 4, twice each, but my second-press check, which failed everywhere, on main's old code too.
+  - That failure is the check's own. Moves that reach the window in one frame are merged, and it counted 39 inputs back into the drag before. It now reads the two presses themselves.
+  - Withdrawn: the fault I reported in the old code (a second press sending the window back). No frame went back in either version. A window holds a press until the app has answered what came before it (T444), so the case does not come up. I had read follow.rs without that.
+  - Two parts of the job said nothing: the pictures were not drawn, and one Files test (undecodable file names) failed on the machine's shared folder; it is given a folder of the container's own now.
+  - While merging main I made one commit with conflict markers in changes.md. It was never pushed; I dropped it and merged again.
+  - Next run: 20261223-090812-532a, both steps in one job (step 2 at ee12664b1, step 3 at b10b00f6e), pictures against the code before T135.
+- 2026-12-23T10:16Z Run 20261223-090812-532a (both steps, Linux arm64) passed: step 2 at ee12664b1, step 3 at b10b00f6e, exit 0.
+  - Step 2: kit-core's tests, 559 Node tests (the Files test on undecodable names too, given a folder of the container's own), every drag, slider, corners and desktop check, those pinned at 2 and at 4 processors twice each. The second-press check passes on step 2 and on the old code.
+  - Step 3: the table's column checks on all processors and pinned at 2 and at 4, twice each. Its 98 pictures equal step 2's.
+  - Not proof yet: step 3's late-app check passed on the old table as well. Its events paused 30 ms each, so the app always caught up. It sends them without the pause now.
+  - Not explained yet: 8 pictures of the Materials entries differ from the code before T135. The slider's, the table's and the window frame's are the same.
+  - main has changed the table and the backend since (T642, T530, T590). It is merged: step 2 at 830f9c447, step 3 at 9413ca927.
+  - Next run: 20261223-101638-02c4, everything again, with the pictures against that same main.
+- 2026-12-23T10:20Z The 8 Materials pictures that differed, looked at side by side in two hosted runs without step 2 (4d147b692, and 7aa89bf9e with main's sidebar fade).
+  - 6 are main's change of the sidebars (9b02bc863, T539): the same boxes and pixel counts.
+  - The other 2 are the desktop entry: T539's sidebar, and an area that ends where the "Dragging" switch did, which step 2 removes on purpose. Step 2's own picture is still to be looked at.
+  - The coordinator started the full hosted run 51307388495 on kit/t135-adopt at 9413ca927; no push there meanwhile.

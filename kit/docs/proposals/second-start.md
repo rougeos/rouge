@@ -1,7 +1,8 @@
 # A second start of an installed app that is open
 
-Status: a design for T661, accepted by the framework's coordinator on 2026-12-23. The private `/tmp`
-change is built and accepted. The rule for sandboxes is not: "The code" below says how it will be.
+Status: a design for T661, accepted by the framework's coordinator on 2026-12-23. Both parts are
+written. The private `/tmp` change has landed. The rule for sandboxes passes its checks with a stand-in
+for the sandbox; checks 11 to 16, on the image, are still to be run.
 
 An installed app is a Flatpak. Each start of it is a sandbox of its own. Today, clicking the icon
 of one that is open does nothing: the second start finds the app's name taken, cannot tell who
@@ -245,7 +246,7 @@ judged, so both outside readers read it.
 
 ## The code
 
-One page, written before the code. Everything outside a sandbox stays as it is.
+One page. Everything outside a sandbox stays as it is.
 
 **One fact, read once in `claim`:** where we run. Our own root holds `/.flatpak-info`, or it does not,
 or it could not be read. Only the first turns the new rule on. In the other two, today's rules hold,

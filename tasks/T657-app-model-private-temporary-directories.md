@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:12Z
+updated: 2026-12-23T08:59Z
 parent: T636
 ---
 
@@ -19,9 +19,9 @@ Please check what existing apps see, whether a system API for creating a tempora
 
 ## Done when
 
-- [ ] Check the current image with two different apps and their helpers. Cover a Flatpak, an image app and the temporary directory selected by ordinary system and runtime APIs.
-- [ ] Propose how to give each app private temporary storage, what happens to a literal /tmp path, and when it is cleared. Bring policy choices to the owner.
-- [ ] Share what Files and Kit should use with both coordinators and record the result in the app model.
+- [x] Check the current image with two different apps and their helpers. Cover a Flatpak, an image app and the temporary directory selected by ordinary system and runtime APIs.
+- [x] Propose how to give each app private temporary storage, what happens to a literal /tmp path, and when it is cleared. Bring policy choices to the owner.
+- [x] Share what Files and Kit should use with both coordinators and record the result in the app model.
 
 ## Log
 
@@ -40,3 +40,18 @@ Please check what existing apps see, whether a system API for creating a tempora
   - Tried by hand under a unit prefix of its own in the build machine's user manager (systemd 259; the image has 261): an escaped name, two instances, a transient unit, a restart and a crash all behave; the folder is emptied at a restart and gone after a stop.
   - On the Demo and Tasks folders in /var/tmp: PrivateTmp is set nowhere in the repository, for them or for any app, now or in the history of kit, the desktop and the play set. G8 now records PrivateTmp for every running app unit, so the image itself will answer.
 - 2026-12-23T07:12Z Pushed to base/person-folders: base run 51273430730, with G8's new check.
+- 2026-12-23T08:03Z Base run 51275291637 read: G8 failed on the new check alone, by a fault of the check. It expected Tasks among the running apps, and G7 closes Tasks before.
+  - What it measured is right for each app that ran (Files, the demo, a transient one with an escaped name, one started from it): a folder of its own, 0700, the user's, named in TMPDIR, gone after a stop. PrivateTmp is no for all four. It took 3 s.
+  - Fixed in a commit that is not pushed yet: the coordinator is told first.
+- 2026-12-23T08:05Z Pushed as 778c8ed7f for the full run, with the check corrected and the text on temporary files in spec 03 (section 4.6).
+  - PrivateTmp on the lab PC's Demo and Tasks was the coordinator's own trial there. Only the drop-in stays.
+- 2026-12-23T08:07Z OS coordinator: read on the lab PC: an app started with PrivateTmp=yes has the uid_map line '1000 1000 1'. T661's change makes such an app answer a second launch, so PrivateTmp can be tried on image apps after both have landed; TMPDIR stays the first step
+- 2026-12-23T08:54Z The full run is green: base run 51282533741 on 778c8ed7f. G8 passes with the corrected check, and the check takes 3 s. Ready for the coordinator to land.
+  - Not checked: G8 on aarch64, which Actions does not run.
+- 2026-12-23T08:58Z OS coordinator: landed on main at a2f819832, after the green full run 51282533741 on 778c8ed7f. The apps and desktop coordinators are told
+- 2026-12-23T08:59Z checked: Check the current image with two different apps and their helpers. Cover a Flatpak, an image app and the temporary directory selected by ordinary system and runtime APIs.
+- 2026-12-23T08:59Z checked: Propose how to give each app private temporary storage, what happens to a literal /tmp path, and when it is cleared. Bring policy choices to the owner.
+- 2026-12-23T08:59Z checked: Share what Files and Kit should use with both coordinators and record the result in the app model.
+- 2026-12-23T08:59Z OS coordinator: what is done and what is left.
+  - Done and on main: a folder of its own for each app of the image, named in TMPDIR. Sandboxed apps already had a private /tmp.
+  - Left: a literal /tmp in an app of the image is still the system's. It becomes private with PrivateTmp, which is tried once the desktop's change from T661 is in an image

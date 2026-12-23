@@ -573,10 +573,8 @@ with the module above: its menus in the window, then in child panels of their ow
 (`KIT_OVERLAY_SURFACES=1`), input posted through the system (`apps/tasks/test/macpointer.swift`,
 compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci` with the
 runner's own Node, installs nothing else, and builds the app's bundle. It presses no point of
-the window's own buttons, which lie over the content's top left. The press on the desktop beside
-the window comes last, each path's in an app of its own: macOS can take it as the press that
-reveals the desktop, and the window does not always come back. UNJUDGED (exit 2) is a warning
-with its reason, as for the flick; what one part could not judge does not stop the others. Its time, with the window's path alone (run 51227565212):
+the window's own buttons, which lie over the content's top left. UNJUDGED (exit 2) is a warning
+with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS

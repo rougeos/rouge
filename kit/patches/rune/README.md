@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-22m   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-23c   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -351,6 +351,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup is painted on the CPU where the host has no live GPU (`popup-cpu-frames.patch`, `e28fbfcf`, in the pin from `03710ffd`): a popup opens under the CPU painter, which the checks run on; with a GPU nothing changes | none on `main` yet: behaviour `overlay-surfaces` on the CPU painter (`os.surface.bound`) lands with the popup path | T535 |
 | A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it. If `open()` gives another id than the one it predicted, the popup opens without the laid-out runtime; the caller sets its content as after `open()`. | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`, tag `pin-2026-12-23b`): `CallContext::defer` and `Reply::send`, a reply dropped unsent answered `Failed` | behaviour `launches`, part `serving`: `launches.serving.slow-open-activate`, `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`, `.deferred-panic`, `.deferred-early`; `launches.from-bus.slow-first-open-then-activate`. Without the patch kit does not build (`bus.rs`) | T584 |
+| A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`, tag `pin-2026-12-23c`): `App::hold_first_present(bound)` and `AppHandle::release_first_present`, a held window's frames skipped and its motion run once released | behaviour `first-content` (`first-content.*`), macOS `os.mac.first-content.first-shown-holds-content`; its motion after the release: parts `main`, `fade`, `table-columns`, `lists`, `prototypes`. Without the patch kit does not build (`first_content.rs`) | T590 |
 
 ## Worth offering upstream
 
@@ -397,6 +398,7 @@ This is the renderer's part of the running list of patches that their own projec
 | The script fallback asks for sans-serif (`32f51fd9`) | yes | without a family in the query, fontconfig's preferences are ignored: on a system with DejaVu Sans and GNU FreeFont, Hebrew falls back to DejaVu Sans and Thai to FreeSerif where `fc-match sans-serif` names Noto |
 | One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`) | yes | any service whose answer waits on slow work needs it; opt-in, nothing changes for a handler that does not defer |
+| A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`) | yes, once Windows has it | an option, off by default: any app that would rather open a moment later than open blank needs it |
 
 ## The patches
 
@@ -1860,12 +1862,11 @@ This is the renderer's part of the running list of patches that their own projec
   `invoke_method`), and one export in `lib.rs`.
 - **In the pin** since 2026-12-23: `c1ac1d45` (tag `pin-2026-12-23b`), on `b6b84cf9` (a).
 
-### Window: a window's first present held until the app releases it (proposed, T590)
+### Window: a window's first present held until the app releases it (T590)
 
-`proposed/first-present-hold.patch`, on `c1ac1d45`: on the fork's work branch `first-present-hold`,
-commits `f5cda955` and, for the motion after the release, `0a1cf38f` (tag `first-present-hold-2`),
-which is the pin; the file holds both and stays under `proposed/` until they are on the fork's
-main line. `App::hold_first_present(bound)`
+`first-present-hold.patch` (this folder; the fork's commits `f5cda955` and, for the motion after the
+release, `0a1cf38f`, tag `pin-2026-12-23c`), written on `c1ac1d45` (`pin-2026-12-23b`).
+`App::hold_first_present(bound)`
 makes each native window present nothing until `AppHandle::release_first_present`, or until the
 bound when one is given. Each held frame is skipped at the two frame gates (GPU
 `window/host/draw/frame.rs`, CPU `window/cpu_first/frame_host.rs`) with a new reason,
@@ -1888,6 +1889,7 @@ window there is for the next one made.
   that left it stopped passed them, and failed the parts `main`, `fade`, `table-columns`, `lists`
   and `prototypes` and the conformance suite on the CPU painter. Run some of those too after any
   change here.
+- In the pin since 2026-12-23: `0a1cf38f` (tag `pin-2026-12-23c`), on `c1ac1d45` (b).
 
 ## Open
 

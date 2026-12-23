@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:41Z
+updated: 2026-12-23T09:59Z
 blocked: The owner's trial on the laptop: the feel of the resistance, with the values hold 32, pass speed 250, gap 1 to change while trying.
 ---
 
@@ -62,7 +62,7 @@ Lean: 1
 
 - [x] A written study: what macOS does, measured or cited, and what two or three other systems do; what we take and what we leave.
 - [x] A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
-- [ ] Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
+- [x] Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
 - [ ] The owner has tried it on the laptop; their words recorded here. Checked by the coordinator and on main.
 
 ## Log
@@ -160,3 +160,23 @@ Lean: 1
 - 2026-12-23T08:41Z The coordinator settled one case: a window that a fast drag leaves exactly on a line goes on freely (it is where the person put it); a pointer that arrives slowly, stops there and goes on is held.
   - The rule already did this; it is now said beside it and pinned by a unit test (c540f4770).
   - The break run is queued again on that head (20261223-084142-4796), at the end of the build machine's line.
+- 2026-12-23T08:58Z The unit tests are shown to fail (run 20261223-084142-4796, head c540f4770): the rule broken in 33 places, one at a time.
+  - Every break is seen by at least one test, and each of the 34 tests failed for at least one break.
+  - 7 of the 33 were seen by no test on main (among them: a resize ignoring speed and Alt, a resize without the gap, a still pointer letting go); each has a test now.
+  - The check's old careful-start line passes with the 20 ms floor taken out, the new one fails, as it should.
+  - Clippy clean, 167 unit tests pass, window_align passes. The rest of the headless check was not run on this head: the rule's code is main's.
+  - Waiting for the coordinator's hosted run and landing.
+- 2026-12-23T08:58Z Every test of the alignment rule is now seen to catch something, 2026-12-23.
+  - The rule was broken on purpose in 33 places, one at a time: all 33 are caught. Seven of them no test on main would have caught; each has a test now.
+  - The rule itself is unchanged. The desktop's full check of this branch has started (run 51292273551).
+- 2026-12-23T08:59Z The commands for the owner's trial are in the compositor's README, under "A dragged window resists where it lines up" (665108625, README only).
+  - They are being run as written against a headless compositor on the build machine (20261223-085853-ec32, queued).
+  - The coordinator's hosted run on the tests is 51292273551.
+- 2026-12-23T09:08Z The run of the README's trial commands moved into T683's remote job (20261223-090754-f5d1), so that one job waits in the line and not two. The earlier one (20261223-085853-ec32) was stopped before it started; the commands are still not run as written.
+- 2026-12-23T09:11Z The tests of every rule of the hold are on main (1ed94c20), 2026-12-23. Run 51292273551 read: all four parts pass, no failure.
+  - Left: the owner tunes the values on the laptop. The commands for it are being tried as written before they go in the README.
+- 2026-12-23T09:11Z checked: Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
+- 2026-12-23T09:11Z The last tests and wordings (c540f4770) are on main as 1ed94c20, by the coordinator.
+  - The README's trial commands are ready as a small commit of their own on the new main, not pushed: they go to the coordinator once remote job 20261223-090754-f5d1 has run them as written.
+- 2026-12-23T09:59Z The README's trial commands were run as written on the build machine (job 20261223-090754-f5d1), with bash and with sh: every one was accepted and the values read back as the README says, the defaults at the end.
+  - They are e5dd6efb3 on kit/t451-readme-trial, from main, the README only. Left: the owner's trial on the laptop.
