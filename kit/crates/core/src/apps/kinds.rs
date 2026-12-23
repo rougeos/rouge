@@ -190,9 +190,12 @@ mod tests {
         assert!(all(&w)[1].found.apps.is_empty());
         // The app that the person chose for it is gone: it stays, to be repaired.
         w.saved("application/x-desktop", "org.gone");
-        let rows = all(&w);
-        let row = rows.iter().find(|row| row.found.kind == "application/x-desktop").unwrap();
-        assert_eq!((rows.len(), &row.found.apps, &row.found.default), (opened.len() + 1, &vec![], &Err(Reason::SavedAppUnavailable)));
+        for what in ["its program", "its entry"] {
+            let rows = all(&w);
+            let row = rows.iter().find(|row| row.found.kind == "application/x-desktop").expect(what);
+            assert_eq!((rows.len(), &row.found.apps, &row.found.default), (opened.len() + 1, &vec![], &Err(Reason::SavedAppUnavailable)), "{what}");
+            _ = std::fs::remove_file(w.0.join("flatpak/applications/org.gone.desktop"));
+        }
     }
 
     #[test]
