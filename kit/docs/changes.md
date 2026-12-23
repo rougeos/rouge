@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. Another picture in the same place is drawn** (T672). An `Image` whose `source` changed
+  while its box kept its size went on showing the old picture; one replaced by a new `Image` with
+  the same `testID` and the same box stayed empty. Both now draw the new picture, from a file and
+  from bytes.
+  - An app that gave each picture a `testID` of its own to get around it may go back to one.
+  - An `Image` that mounts with a picture another one already shows now loads too (`onLoad`).
+
 - **Note. `enter-scale` and `exit-scale` are the standard's 4% now** (T291; [motion.md](motion.md)):
   they start from 96% of the element's size and end there, where they drew 90%. No control uses
   them. The point they turn about is `transformOrigin` in the element's `style`, the center unless
