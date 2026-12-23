@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A closed menu fades for 0.2 s, and a popover appears and leaves with the standard motion**
+  (T760; [overlays.md](overlays.md), "Leaving"). Menus, context menus and a select's list still open
+  at once. Nothing to change in an app that uses the library's controls.
+  - A closed menu is only a picture: it is out of the tree at once, and the next press and the next
+    key go where they went before.
+  - A test that takes a picture right after a close waits for the window to be idle first.
+  - An overlay of your own can have an exit too (`exit-scale`, `exit-fade`). It is drawn under what
+    opens after it, and goes at once when a menu opens in the same change.
+
 - **New. A piece of the shell that starts a program lets it come forward: `launchEnvironment()`**
   (T511; [app-structure.md](app-structure.md), "Launches"). Ask first thing in the press's handler
   and pass what it gives on in the program's environment:
