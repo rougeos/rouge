@@ -2042,9 +2042,10 @@ size.
 ### Input: a due input timer draws its frame in a window at rest (T872)
 
 - **What**: `proposed/input-timers-at-rest.patch`, written on `432b3e09`; the fork's commit
-  `978875d4`, on its work branch `in-pin-e` and not in the pin yet. When a timer comes due in a window at rest, the renderer polls the app and draws a frame only if that
-  changed something (`resting_wake`, `app_wake`). Both now also ask for the frame when an input
-  timer that only a frame fires is due: `input_timer_due`, one function over six deadlines.
+  `978875d4`, on its work branch `in-pin-e` and not in the pin yet. When a timer comes due in a
+  window at rest, the renderer polls the app and draws a frame only if that changed something
+  (`resting_wake`, `app_wake`). Both now also ask for the frame when an input timer that only a
+  frame fires is due: `input_timer_due`, one function over six deadlines.
 - **Why**: a press held still (`El::on_long_press`) was never called while nothing else on screen
   moved. Its deadline woke the loop, the poll changed nothing, and no frame came to fire it.
 - **Used by**: `onLongPress`, on Linux and macOS.
