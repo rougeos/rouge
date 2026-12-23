@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:57Z
+updated: 2026-12-23T13:27Z
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
 
@@ -182,3 +182,31 @@ A visual change: designed with the owner first.
   - Part 3 failed in the popup keyboard check on the OpenGL renderer: the event loop library logged a warning about a source that no longer exists. The coordinator saw the same line in three other runs today and started the part again.
   - The picture job is first in line on the build machine: the front app window selected and not, and one with our title bar, light and dark, at scale 1, 1.5, 1.75 and 2.
   - Dark lands with light's outside line for now, by the coordinator's word; T812 brings dark's own.
+- 2026-12-23T13:02Z First pictures of real app windows on our compositor, with the desktop's painter, at scale 1, 1.5, 1.75 and 2. Drawn by the software renderer.
+  - Light, app window over another: one row at 191 outside the edge, then a white row at 255, against 246 around it and 254 inside. At 1.75 the outside line is two rows, 212 and 199.
+  - Dark: the inside line reads 71 over 25. The outside line is light's, as agreed until T812.
+  - At scale 1 the corners are round with both lines. Above it the software renderer leaves an app window's corners square, which is T563 and not this change. The round inside line now shows inside that square corner.
+  - Real machines draw with OpenGL, which rounds them, so the pictures are being taken again with it.
+- 2026-12-23T13:08Z Results of the two runs on e1e61a4f8.
+  - Desktop run: green on the second attempt of its part 3.
+  - Framework run: build, macOS, conformance and three of the four behavior parts pass. The fourth, which has the new checks of the edge on our compositor, is still running.
+  - Its pictures job failed on 50 text checks, all in this task's own four hidden stills of the compare entry, where the front window covers the rows being measured. The shadow, corner and token checks in the same job pass.
+  - The stills are gone at 1ad4ee5b5, and the entry now says what was settled. No code of the edge itself changed, so the pictures job has to run once more before landing.
+- 2026-12-23T13:16Z The OpenGL pictures show a fault at the corners; the edge is not ready to land.
+  - Straight edges are right at scale 1, 1.5, 1.75 and 2, light and dark.
+  - At each corner, in light, a gray wedge of about 1 pt lies between the outside line and the white inside line.
+  - Cause: the compositor asks the shadow piece with room for the radius only; the continuous corner runs 1.25 times the radius and is squashed. The clear outline hid it until now. The canvas is not affected.
+  - Being fixed in the compositor (frames.rs), with a check.
+- 2026-12-23T13:18Z The corner is fixed at 3d17afcc9 (signed, pushed, [skip ci]); not compiled or checked yet.
+  - The shadow piece, and the shadow the compositor makes itself, have room for the whole curve of the corner (23 pt at radius 18, 18 before).
+  - A model of the piece gives exactly the pixels the pictures showed before the fix, and the line on the edge after it.
+  - Two checks added: a unit test in the compositor, and one with the real painter in the painter part.
+  - One effect to look at: the wider box also casts a stronger soft shadow, nearer to the design. Measured with the new pictures.
+  - A job is waiting on the build machine: the checks, the pictures again, and the reopened window (material.kept) 72 times.
+  - material.kept.scale-1.reopened failed once in run 51335503462: the reopened window had declared no shape. Whether it is of this change is not known yet.
+- 2026-12-23T13:27Z The corners are right (job 20261223-131818-0cc4 on 3d17afcc9): at scale 1 and 2 the outside line meets the inside line all round, in the OpenGL pictures and in the new checks.
+  - The same job showed a second fault, at fractional scales only. The selected window's outside line was blurred: at 1.75 over three rows and half a pixel off the window, at 1.5 one row at half strength.
+  - Cause: the shadow's picture was placed in whole points, so 144 pixels were drawn into 143.
+  - Fixed at 015b883a7 (signed, pushed, [skip ci]), not compiled yet: the picture is placed by the pixel from the window's edge.
+  - The soft shadow of the selected window is stronger with the wider piece. By a model of the token, under the window: about half of the design before, about 70% now.
+  - material.kept failed once in 72 runs there, with two processors: it is intermittent. The next job (20261223-132715-3cf9) runs it 120 times on this change and 120 times on the base.

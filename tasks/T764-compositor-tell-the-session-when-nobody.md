@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:57Z
+updated: 2026-12-23T13:19Z
 waiting: the owner
 ---
 
@@ -100,3 +100,10 @@ Lean: 1
   - The condition on the missing cap is written beside the rule in src/globals.rs (03c142b27, a comment only), not pushed until the runs have ended.
 - 2026-12-23T12:46Z The build machine has room again: job 20261223-124607-6061 is started on 264c26b05, the same commit as the hosted runs, with the whole check and the four breaks.
 - 2026-12-23T12:57Z Hosted desktop run 51335583236 on 264c26b05: every part green, no FAIL, 187 unit tests pass. nobody_there gave 0 failed with pixman and with OpenGL ES (16.9 s each, as its table says), the two new lines included, and the lines where a person's program and an app bind the shell's globals by number are there with both. Still to come: the kit run and the build machine's job with the four breaks.
+- 2026-12-23T13:17Z Kit run 51335577549 at 13:07 UTC: seven of the eight arm64 test jobs green, behaviour-2 going, x86_64 after it. The build machine's job with the four breaks is still in line.
+- 2026-12-23T13:19Z Build machine job 20261223-124607-6061 on 264c26b05, read whole: lint and 187 unit tests pass, the step `nobody_there`, the sandboxed clients and seven neighboring steps pass on both renderers. The four breaks each fail, on the lines meant for them:
+  - a surface not seen keeps awake too: 5 lines (covered, hidden, seen again, never shown);
+  - a keep-awake that starts is taken for the person: 4 lines, the first being "a film that starts with nobody there tells nobody that someone is back";
+  - the timer left where it was at an input: 1 line, 3 wake-ups while someone types;
+  - offered to everyone: 4 lines, a person's program and an app, both by what is offered and by binding the number.
+  - Kit run 51335577549: all arm64 jobs green; x86_64 is building.

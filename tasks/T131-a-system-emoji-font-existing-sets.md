@@ -5,8 +5,8 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T13:01Z
-preview: canvas kit/t131-emoji-render: Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
+updated: 2026-12-23T13:22Z
+preview: canvas kit/t131-emoji-render: Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
 ---
 
 ## Goal
@@ -62,6 +62,8 @@ Lean: 1
 
 - 2026-12-23T11:46Z agent: The three are side by side in the preview's first entry: 13, 14 and 16 pt text on a 2x screen, from the 48 px, the 64 px and an exact-size image, at actual size and four times larger (view it at 100%).
   - What I see: 48 and 64 look alike; the exact-size line has slightly darker eyes and mouths, plain when enlarged and small at actual size.
+- 2026-12-23T13:03Z agent: The preview's first entry has a new line at each size, "48 px, sharper shrinking": a trial, our renderer does not do it yet.
+  - It looks like the exact-size line, from the 48 px images you chose. Nothing to answer.
 
 ## Done when
 
@@ -221,3 +223,15 @@ Lean: 1
   - Edge strength against the exact-size line, at 13, 14 and 16 pt: today's shrinking 86 to 90%, Catmull-Rom 93 to 95%, Lanczos 99 to 101%.
   - Looked at six times larger, 14 emoji at 13 pt: no halo outside the shapes. Lanczos leaves a faint dark rim inside white strokes (the check mark, the keycap's digit); the exact-size line has the same one.
   - My choice would be Lanczos. Not done yet: the change in the renderer itself and its cost per emoji. It waits for the coordinator's word.
+- 2026-12-23T13:03Z preview: canvas kit/t131-emoji-render: Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
+- 2026-12-23T13:03Z Two additions to the preview, looked at off-screen in light and dark.
+  - First entry: a fourth line at each size, the 48 px images with the sharper shrinking (Lanczos), labeled as a trial. All 36 pictures are drawn pixel for pixel.
+  - New second entry: emoji at the text's opacity against fully opaque. Primary text is 90%, where the difference is slight; secondary text is 58%, where emoji look washed out in light and dim in dark.
+  - A correction: at 13 pt the exact-size line sat one pixel lower than the renderer places the others. It is now level.
+  - Next: the change in the renderer. The Mac's build goes to T310 first; the patch is written meanwhile.
+- 2026-12-23T13:22Z Noto 3D draws too large, as the owner saw in T616; tried a fix in the font itself, on a local trial copy.
+  - The images stay; the font's own numbers change: every emoji at 84%, exactly one em wide, raised by 0.11 em, line heights kept.
+  - At 16 pt a standard face is 15.5 x 14.5 pt, against 15 x 15 for the Mac's font and 18.5 x 17.5 before. A line of 14 emoji is 274 pt against 275.5, and 325 before.
+  - Chromium and Pango with Cairo draw it at the smaller size too. Not tested: Qt, GTK 4's own renderer, our web view.
+  - 48 and 96 px still fit: at 2x they now cover text up to 24 and 49 pt.
+  - The sharper shrinking is written for the renderer. Tested alone on all 3,994 images of 48 px, it is within 1 level of 255 of the reference. One native build is running to try it in place and time it.

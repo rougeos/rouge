@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T12:52Z
+updated: 2026-12-23T13:24Z
 ---
 
 ## Goal
@@ -20,8 +20,8 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
 
 ## Done when
 
-- [ ] The corner of a framed window on the cpu painter at 1.25, 1.5 and 1.75 follows the same curve as at 1 and 2, within one device pixel, with and without a material behind it; a picture check for each
-- [ ] The frame's cost on the cpu painter is measured before and after
+- [x] The corner of a framed window on the cpu painter at 1.25, 1.5 and 1.75 follows the same curve as at 1 and 2, within one device pixel, with and without a material behind it; a picture check for each
+- [x] The frame's cost on the cpu painter is measured before and after
 
 ## Log
 
@@ -72,3 +72,8 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
   - The six bounds on frame time: with the machine quiet, server_frames, shapes, stuck and desktop_corners pass on the new build (313 checks, 0 failed). Six windows on the cpu painter, 7,000 frames each: the usual frame 1.09 ms before and 1.15 after; the slow ones as many on both builds.
   - The saving on pixels inside the curve is in (6fef0ad65). A whole frame at 2 then read 0.15 ms more where the window was square and 0.06 with a material, on a busier machine.
   - main is merged into the branch (one conflict, in the check, where main had changed a comment); it is being built and checked before it is committed.
+- 2026-12-23T13:24Z main is merged into the branch (1e44f507e, signed). On the merged tree: 180 unit tests, clippy clean, 16 steps on both painters: 922 checks pass, 6 failed.
+  - One without a clock, scale_after on the cpu painter: a window still at its old size after a change of scale. It gives the same words on the unchanged build (3 runs of 10) and on main alone (1 of 10), and on all three when starved of processor time. The check's client has 50 ms to hear its new size, as in scale_ways.
+  - Five time bounds with other programs busy on the machine. The one on binds passed twice since. The four on frame time failed again; six server-framed windows are being measured on the unchanged build, main alone and the merged one in turn, before the head is sent.
+- 2026-12-23T13:24Z checked: The corner of a framed window on the cpu painter at 1.25, 1.5 and 1.75 follows the same curve as at 1 and 2, within one device pixel, with and without a material behind it; a picture check for each
+- 2026-12-23T13:24Z checked: The frame's cost on the cpu painter is measured before and after

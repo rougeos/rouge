@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:49Z
+updated: 2026-12-23T13:28Z
 parent: T612
 ---
 
@@ -25,9 +25,9 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
 
 ## Done when
 
-- [ ] rouge_material_v1 version 2: one request, set_fill, a color with its opacity; no event is added, and a version 1 client is unchanged
-- [ ] The fill is drawn whether the blur is or not: turned off, failed, past its limits, on the processor's painter, for a client that is stopped or dead. Never a hole
-- [ ] The tones in light and dark against the note's numbers
+- [x] rouge_material_v1 version 2: one request, set_fill, a color with its opacity; no event is added, and a version 1 client is unchanged
+- [x] The fill is drawn whether the blur is or not: turned off, failed, past its limits, on the processor's painter, for a client that is stopped or dead. Never a hole
+- [x] The tones in light and dark against the note's numbers
 - [ ] The average is taken once, when the wallpaper changes, one per display; a window that moves costs nothing
 - [ ] Both outside readers have read it, and what they found is settled, before it merges
 - [ ] Green in the desktop workflow, read by the coordinator
@@ -49,3 +49,18 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
   - No cross-fade: the wallpaper itself changes in one frame (T810), and the tint changes in that same frame.
   - A new step of the headless check, fills: tones against the design's numbers, the blur off, failing and past its caps, fullscreen, a stopped client, a killed one, a popup, a layer surface.
   - The desktop workflow is started by hand on it; the build machine has 12 jobs waiting.
+- 2026-12-23T13:05Z Run 51336249358 read: only the new step `fills` failed, and the fill was right in each case.
+  - The check was wrong three times: only 8 of the 34 windows were in sight, the probe's own socket filled up at 20,000 colors, and at 1.5 on pixman a client's own picture is thought to fade in its outermost pixels (the next run says whether that is so).
+  - Found by reading the code again, not by the run: with 8 or more round parts one over the other, a fill could be drawn twice over its inside, and past the next bound over the parts' whole box.
+  - Repaired in ee4c16781: each pixel of the parts is drawn once and no other is. A unit test says so over 400 sets of parts, and the step checks one in a picture.
+  - Run 51339357238 is started on it. T810's branch is merged into this one when its own run is green (the coordinator, #6003).
+- 2026-12-23T13:16Z Green on every part: run 51339357238 on ee4c16781 (arm64; both painters; scale 1, 2 and 1.5).
+  - The pixman question is settled: a client's own picture fades in its outermost pixels at 1.5 (170, 209, 249 against 205, 228, 251); the fill's 912 there are all the whole color.
+  - 34 windows with 32 blurs admitted: the two left out have their fill. Eleven round parts one over the other: 38,435 pixels judged, none filled twice.
+  - A new color over sixteen round parts and the compositor's next answer: 0.4 to 0.7 ms.
+  - Not in it: x86_64, which this workflow does not have, a real display, and the wallpaper's real color (T810).
+  - The readers' prompt is written, 165,543 bytes, and given to the coordinator.
+- 2026-12-23T13:17Z checked: rouge_material_v1 version 2: one request, set_fill, a color with its opacity; no event is added, and a version 1 client is unchanged
+- 2026-12-23T13:17Z checked: The fill is drawn whether the blur is or not: turned off, failed, past its limits, on the processor's painter, for a client that is stopped or dead. Never a hole
+- 2026-12-23T13:17Z checked: The tones in light and dark against the note's numbers
+- 2026-12-23T13:28Z Both outside readers have read it; both ask for repairs in the drawing before it lands. The rulings are with the agent. No second reading: the coordinator reads the repairs.

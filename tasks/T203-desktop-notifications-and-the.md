@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T13:01Z
+updated: 2026-12-23T13:30Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -410,3 +410,19 @@ Lean: 1
   - At the next merge of main, the branch drops its copy of the Wi-Fi fan in barGlyphs.ts and takes the set's, in the bar and on the Wi-Fi tile.
   - The battery glyph is not part of that change, so its copy stays for now.
   - Planned as one merge with T291's adoption (the exit at 0.2 s), when that is on main.
+- 2026-12-23T13:01Z Correction to the entry above: the Wi-Fi icon's commit is dd8f9593d, not dd8f95933.
+- 2026-12-23T13:11Z The column with the entrance's own delay, measured frame by frame on the remote machine (86c44296c, run passed), two openings and two closings.
+  - The content's first frame: 36 and 38 ms after the edge's, for 40 asked. With the timer it was 91 and 115.
+  - Press to the edge's first moved frame: 115 and 110 ms opening, 141 and 124 closing. Before: 104 and 111, 133 and 135. So mounting the content with the edge did not visibly delay it; two samples each.
+  - 98% of the way, opening: edge 442 and 440 ms, content 278 and 280. Closing: edge 377 and 364, content 338 and 326.
+  - Before, closing: zoom 268 and 271, fade 298 and 303. Part of the rest is this run, which was a frame or so slower throughout (the edge was 418 and 429, 358 and 364).
+  - The edge's last steps are 0.016 to 0.031 pt: no visible stop.
+  - Not checked on the column: the panel staying under the desktop as it leaves, and reopening partway. Both presses of the test came too late: the content had already faded out.
+  - For the first, the renderer's own test says a leaving first child stays under later siblings. For the second, T744's author measured it, with no jump.
+  - The script is corrected; both are read in the next run, after T291's adoption is merged.
+- 2026-12-23T13:28Z T291's adoption is on main (acb17735). Merging main: the 0.2 s exit, the Wi-Fi icon from the set, then the two missing checks.
+- 2026-12-23T13:30Z main is merged with T291's adoption, and the edits are made; not pushed yet.
+  - The column's panel names no motion of its own any more: 0.25 s in and 0.2 s out are what the framework plays by default.
+  - Wi-Fi comes from the icon set, in the bar and on the tile; the copy is gone. The battery's stays (batteryGlyph.ts).
+  - Type-check clean.
+  - Waiting for the native module of main's newest Rust, landed at 13:25Z, which the workflow has not kept yet. No compile on the Mac. The branch is pushed once it is there, so that the owner's preview opens without a build.
