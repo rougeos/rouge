@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:37Z
+updated: 2026-12-23T19:38Z
 parent: T645
 ---
 
@@ -24,3 +24,5 @@ Prepare the smallest reusable nonvisual logic in the Settings app with controlle
 ## Log
 
 - 2026-12-23T19:37Z started
+- 2026-12-23T19:38Z Kit supplies onLaunch and readSettingsLink. Its public appsForFile and appsForFiles require real paths. No public list or lookup by kind for Settings, including link handlers. Reported the gap to Apps for Kit. Controlled checks will use the public AppsResult shape.
+- 2026-12-23T19:38Z Routed the missing lookup by kind to Kit T999. Use a controlled lookup for now, with no dummy file or preference write.
