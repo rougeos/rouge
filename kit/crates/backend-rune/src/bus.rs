@@ -2448,15 +2448,7 @@ impl Interface for Application {
                 // activate, which reads nothing.
                 launch::check_uri_bounds(&uris).map_err(refuse)?;
                 if let Some(link) = self.judge.check_link(&uris) {
-                    let link = link.map_err(refuse)?;
-                    if !matches!(&link, Launch::Link { uri } if is_settings_link(uri)) {
-                        // A link to no page that Settings has: the app is not given it, nor its
-                        // token, and does not come forward. The log says so. The caller is
-                        // answered as for any link, since which pages there are is not its to know.
-                        refuse(Refusal::BadLink);
-                        return Ok(EncodedBody::empty());
-                    }
-                    link
+                    link.map_err(refuse)?
                 } else if is_judging {
                     return busy(args.remaining());
                 } else if uris.is_empty() {
@@ -2485,6 +2477,13 @@ impl Interface for Application {
         // The platform data last, and only for a call that passed the rest.
         launch::check_platform_data(args.remaining()).map_err(refuse)?;
         let platform_data = VarDict::decode(args)?;
+        if matches!(&launch, Launch::Link { uri } if !is_settings_link(uri)) {
+            // A link to no page that Settings has: the app is not given it, nor its token, and does
+            // not come forward. The log says so. The caller is answered as for any link, since
+            // which pages there are is not its to know: so all of the call is read before this.
+            refuse(Refusal::BadLink);
+            return Ok(EncodedBody::empty());
+        }
         // The stop is checked again, and the launch given, under the gate `release` sets it under:
         // a call read as `closing` begins is answered `Ending`, not taken. Only the clean
         // `closing` is kept in step this way: a process killed or crashing after a launch was

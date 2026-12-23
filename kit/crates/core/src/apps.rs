@@ -1138,7 +1138,8 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
     let deadline = Instant::now() + LOOK_WITHIN;
     let look = {
         let (id, mut places) = (id.to_string(), places.clone());
-        // Settings is the image's or none, so nothing in a person's folder can keep it from being found.
+        // Settings is the image's or none: an entry in a person's folder is never taken for it, and nothing
+        // there can keep it from being found.
         places.folders.retain(|f| f.is_image || link.is_none());
         move || Apps::entries(&[], Some(&id), &places)
     };
@@ -1147,7 +1148,7 @@ fn reach(id: &str, link: Option<&str>, places: &Places, disks: &Disks, deliver: 
     let within = deadline.saturating_duration_since(Instant::now()).max(APPS_WITHIN);
     let Some(app) = Apps::find(entries, &Arc::new(places.clone()), &disks.programs, within).into_iter().next() else { return Outcome::AppMissing };
     let entry = &app.entry;
-    if link.is_some() && !(entry.is_image && entry.is_reached_on_bus() && entry.kinds.iter().any(|k| k == SETTINGS_LINKS)) {
+    if link.is_some() && !(entry.is_reached_on_bus() && entry.kinds.iter().any(|k| k == SETTINGS_LINKS)) {
         return Outcome::AppMissing;
     }
     let uris: Vec<String> = link.map(str::to_string).into_iter().collect();
