@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:50Z
+updated: 2026-12-23T17:14Z
 ---
 
 ## Goal
@@ -50,3 +50,4 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
 - 2026-12-23T16:50Z Third hosted job (gh-51383636235, a trial, the renderer's change built in): all eight `long-press` checks passed, three times of three. The held press came 0.507 to 0.511 s after the press.
   - The renderer's change is on the fork's work branch `in-pin-e` (978875d4), not in the pin yet.
   - The branch is at 081be6562. It waits for the coordinator's joint run with the new pin; until the pin moves, `.held`, `.held-only` and `.panel` fail on it.
+- 2026-12-23T17:14Z Main's batch of 2026-12-23 is merged (9ab882239, not compiled yet). It goes into the coordinator's joint tree with the renderer's next version, whose run is the one to land on.

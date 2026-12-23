@@ -1,12 +1,11 @@
 ---
 id: T903
 title: Files — Check saved selections through the Linux app entry point
-status: in-progress
+status: done
 owner: t903-files-proof
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:37Z
-blocked: Native trials passed on both Linux architectures. Waiting on both results in the joint 51380399829 at 2b074cd70 by 17:28 UTC.
+updated: 2026-12-23T17:23Z
 parent: T785
 ---
 
@@ -20,7 +19,7 @@ Keep ordinary launches fresh. A trusted desktop key still belongs to T423 and T4
 
 - [x] Exercise the actual startup path on generated Linux folders. Save a selection, then reopen it with a supplied test key. Keep a matching item selected and clear the selection on replacement or missing evidence.
 - [x] Measure the extra work for 1, 100 and 12,000 selected names, including the native query. Keep selection responsive. Exercise late results during navigation and quit.
-- [ ] Review the entry point and performance evidence before enabling the change. Check both Linux architectures and record which part still requires desktop support.
+- [x] Review the entry point and performance evidence before enabling the change. Check both Linux architectures and record which part still requires desktop support.
 
 ## Log
 
@@ -49,3 +48,15 @@ Keep ordinary launches fresh. A trusted desktop key still belongs to T423 and T4
 - 2026-12-23T16:37Z Read gh-51382017841 on x86_64 at 22da54855. Supplied-key restoration, replacement and deletion passed with native identity reads and SQLite. The 56 launch and state checks had no skips.
   - For 1, 100 and 12,000 selected names, median synchronous updates took 0.08, 0.13 and 1.91 ms. With proof committed, totals were 0.58, 0.96 and 31.46 ms. Navigating took 0.21 ms and quitting 2.12 ms with 12,000 pending. These use the trial data folder. Desktop key delivery is still separate.
 - 2026-12-23T16:37Z blocked: Native trials passed on both Linux architectures. Waiting on both results in the joint 51380399829 at 2b074cd70 by 17:28 UTC.
+- 2026-12-23T16:54Z blocked: On main in fa847cdbf. Verified the Apps sources match 2b074cd70 in run 51380399829. The arm64 app suites passed. Waiting for the x86_64 result by 17:28 UTC before closing this check.
+- 2026-12-23T17:23Z unblocked: Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main.
+  - The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
+  - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
+- 2026-12-23T17:23Z checked: Review the entry point and performance evidence before enabling the change. Check both Linux architectures and record which part still requires desktop support.
+- 2026-12-23T17:23Z done
+
+## Result
+
+At fa847cdbf Files saves and rechecks native item identities on Linux. The 12,000-selection trials took 37.55 ms on arm64 and 31.46 ms on x86_64 through proof commit.
+
+Reopening still requires a supplied window key. The desktop work is in T423 and T426.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:51Z
+updated: 2026-12-23T17:01Z
 ---
 
 ## Goal
@@ -68,3 +68,5 @@ The base's rule (D408): whoever shows a player shows the app behind it, found fr
 - 2026-12-23T16:51Z All 13 breaks on purpose are caught now, each by the check named for it.
   - The last one: a helper that starts among three players at full speed has its first value in under 0.1 s. Without the part that empties the queues at the start it had none in 5 s, five times of five (hosted job gh-51384231490, arm64).
   - Waiting for the outside reader's answer on 951676ff4. One commit is ready behind it, not compiled: the bound on what is opened of a player.
+- 2026-12-23T17:01Z The second reading's findings are repaired, each with a check, and main's batch is merged in: the start, the order in which players start, lists the bus does not give, writes while nothing is known, a song that does not wait for its app, and a limit on the artwork's own read.
+  - Three checks that could pass without proving their point are mended. It is compiled and checked on a hosted runner now.
