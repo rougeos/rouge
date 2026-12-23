@@ -24,15 +24,19 @@ The standard model, with nothing of our own beside it:
   the person's encrypted home and follows the account (OS coordinator, read on the image). GIO,
   `xdg-open` and the portal all read it. No `rouge-mimeapps.list` is written: the desktop's name
   would make it win over the plain file, and one file is enough (OS coordinator).
-- **The image's own defaults:** none today, and none are needed while no two apps of the image
-  declare the same kind. When that day comes, `/usr/share/applications/mimeapps.list`, with a
-  `[Default Applications]` section only, is shipped by an element of the base system. Its
-  content is the apps coordinator's proposal. The lint check of T564 then checks that each
-  default it names exists in the image and declares that kind (OS coordinator).
+- **The image's own defaults:** `/usr/share/applications/mimeapps.list`, with a
+  `[Default Applications]` section only, shipped by an element of the base system. None today.
+  It holds two sorts of line:
+  - the kinds no app opens by a click, each naming our refusing entry: derived by a rule, see
+    "What no app opens by a click" below;
+  - a kind that an app of ours keeps when other apps declare it too. Its content is the apps
+    coordinator's proposal. The lint check of T564 then checks that each default it names exists
+    in the image and declares that kind (OS coordinator).
 
 The effective default for a kind is, in order:
 1. the person's choice;
-2. the image's;
+2. the image's, where it names an app. Where it names the refusing entry there is no default, the
+   next line is skipped, and the chooser asks;
 3. the only app that declares the kind;
 4. otherwise none, and the chooser asks.
 
@@ -171,6 +175,137 @@ again after a change made elsewhere. How far this page goes is the owner's (T572
 - **An address of a scheme of ours** (a settings page, an agent's action, a store page) is
   untrusted text to the app that receives it. It acts only with the person.
 
+## What no app opens by a click
+
+GIO's readers (`gio open`, the portal's frontend) must not hand a program to whichever app registers
+itself for it. An explicit line in the image's list wins every time over such an app (read on the
+image, below). This section gives the base system the entry those lines name, and the rule that
+derives the lines. In this section "by reading" means read in the source of the image's versions,
+not tried on it.
+
+### The refusing entry
+
+`/usr/share/applications/rouge-not-opened.desktop`:
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Not Opened
+Comment=Stands for the kinds of file that no app opens by a click
+Exec=/usr/libexec/rouge/not-opened %F
+NoDisplay=true
+Terminal=false
+StartupNotify=false
+```
+
+- **Its file name has no dot, on purpose.** The folder of a person's installed apps comes before
+  the image's, so an entry there with the same name would take its place. Flatpak installs only
+  entries named after the app's id, and an id has at least two dots: no app can ship this name. A
+  name such as `com.rougeos.NotOpened.desktop` could be taken by an app of that id.
+- **`NoDisplay=true`, never `Hidden=true`.** The first keeps it out of every list of apps and still
+  lets it be a default; the second means "deleted", and GIO would pass over it.
+- **No `MimeType=`.** The image's stand-in had none and was used every time. With one, the entry
+  would be offered as an app for those kinds, and T564's lint rightly refuses three of them.
+- **No `DBusActivatable=`.** That needs a bus name, so a name with dots.
+- **It is never a choice.** Our chooser and Settings do not list it, and the writer of the person's
+  choice refuses it, because it declares no kind.
+
+**What running it does.** `/usr/libexec/rouge/not-opened` never opens, reads or looks at what it is
+given, never starts another app, and ends with status 0.
+- Its first form is a shell script of one line, which writes "a file was not opened: no app opens
+  this kind by a click" to its error output. The line does not name the file. Nothing is seen.
+- Once the desktop has the chooser's window (step 3), the program asks the desktop to show our
+  explanation: the first file's name, how many others, and one button that dismisses it. It offers
+  no app, since the caller may be a program and not the person. The text must not say "this is a
+  program": a text file can end here too (below).
+- The program must be in every image that has the list. GIO passes over an entry whose program is
+  missing, and would then fall back to the app that registered itself.
+
+**Our own entry point never starts it.** For a kind the list gives to it, the entry point asks with
+the chooser when an installed entry declares the kind, and otherwise answers "no app for this
+kind". So one installed app that declares programs is never used without a question.
+
+### The rule that derives the list
+
+From the image's own MIME database as composed (`types`, `subclasses` and `aliases` under
+`/usr/share/mime`), never from a list written by hand:
+
+1. **Programs.** Start from `application/x-executable`, `application/x-sharedlib` and
+   `application/x-desktop`, the three that `kit.opens` and the lint refuse. Add every kind that is a
+   subclass of one already in, again until nothing is added, but never a text kind: one under
+   `text/`, or with `text/plain` among its own parents. Nothing is reached through a text kind.
+2. **What is not a file to read.** Every `inode/` kind but `inode/directory` and its subclasses: a
+   device, a pipe, a socket.
+3. **A file nobody can name**, `application/octet-stream`. Our entry point tells a file by its name
+   only, so a program with no extension is this kind to it.
+
+Aliases are resolved first, and the list holds canonical names only.
+
+Run over shared-mime-info 2.5.1, the image's version by freedesktop-sdk's pin (its 351 aliases match
+the count read on the image), the rule gives 20 kinds:
+- `application/`: `x-executable`, `x-sharedlib`, `x-desktop`, `x-theme`, `vnd.appimage`,
+  `x-iso9660-appimage`, `x-msdownload`, `vnd.microsoft.portable-executable`, `x-dosexec`,
+  `x-lx-executable`, `x-ms-ne-executable`, `x-chip8-program`, `x-pico8-rom`, `x-tic80-item`,
+  `octet-stream`;
+- `inode/`: `blockdevice`, `chardevice`, `fifo`, `socket`, `symlink`.
+
+**What the lint checks**, over each finished image, deriving the set again:
+- the kinds the list gives to the refusing entry are exactly the set: one missing is a hole, one
+  more is a kind refused with no rule for it;
+- the entry has the lines above, and its program exists and can be run;
+- no other list in the image comes before this one (`/etc/xdg/mimeapps.list`, or any
+  `*-mimeapps.list`);
+- `gio mime` names the refusing entry for each kind of the set.
+
+### Why text kinds are not on it, and what that costs
+
+An explicit line also beats an app that honestly declares the kind (read on the image). The
+portal's frontend skips the chooser when there is a single candidate, and then starts the default
+(by reading). So with `text/x-python` on the list and one code editor installed, a script clicked in
+a sandboxed app would be refused although an app opens it. The same holds for every ordinary kind,
+which is why the list cannot simply name the whole database.
+
+The database puts 37 text kinds below programs: scripts, but also JSON, notebooks and glTF models,
+through JavaScript. Leaving them off has an effect of its own. For a kind that no app declares, GIO
+climbs to its parents, and some of these meet `application/x-executable` before `text/plain`: 13 at
+least, shell and Python scripts among them, and 36 at most, JSON with them. Which depends on the
+order in which the database keeps a kind's parents (computed, not tried). So with only an editor that
+declares `text/plain`, a Python script clicked in a sandboxed app gets the refusal. An app that
+declares the kind itself, or the person's own choice, comes first. When we ship a text editor, the
+list can name it for these 37, which the same rule computes.
+
+### What stays uncovered
+
+A kind the list does not name can still be taken, in GIO's readers only, by an installed app that
+made it a subclass of its own kind, as long as no app declares it and the person has not chosen. The
+app then gets that one file, inside its sandbox. It covers:
+- the 37 text kinds;
+- every ordinary kind: documents, pictures, archives, packages, keys;
+- **links** (`x-scheme-handler/…`), by reading. This is the one that matters most: with no browser
+  installed, such an app would get web addresses, which can hold sign-in codes.
+
+A list cannot close these. The place that can is the install: Flatpak already strips `magic` from
+an app's MIME package and lowers its globs, and could drop there each `sub-class-of` and `alias`
+line about a kind the image already knows. That is a patch to carry, or a step of ours after an
+install: the base system's to weigh, not chosen here.
+
+### A line proposed beside them: folders
+
+`inode/directory=com.rougeos.Files.desktop`, in the images that carry Files. Many apps declare
+folders. Once one is installed, GIO would name it before Files, since the person's folder of entries
+is read first (by reading), and our entry point would ask, there being two. The apps coordinator's
+word is needed.
+
+### To be read on the image
+
+- With the list in place and one entry that declares `text/plain`: what GIO answers for
+  `application/json`, `text/x-python3` and `application/x-perl`.
+- An app whose package has an `alias` line, in place of `sub-class-of`, for a program and for a kind
+  that another app declares. By reading, the list holds, since its own names go through the same
+  aliases; the other app's kind may not.
+- The same package giving `x-scheme-handler/https` a parent of its own.
+- An installed app that declares `inode/directory`, with and without the line above.
+
 ## How the person's choice is written
 
 The OS coordinator's rule is that the file is written through the platform's own writer, never by
@@ -201,7 +336,10 @@ Two others were weighed and set aside:
 - **Base system (area `os`):**
   - the MIME cache (T564);
   - the portal frontend's configuration naming our chooser, once the design is accepted;
-  - the image's defaults list and its two lint lines, when two apps declare one kind;
+  - the refusing entry, its program and the image's defaults list, with the lint that derives the
+    list again ("What no app opens by a click"), and the four readings asked for there;
+  - whether to drop, at install, the lines by which an app's MIME package takes kinds that are not
+    its own;
   - the lint refusing the three kinds above, for the image's entries;
   - trying, on the image, what `OpenURI` does with no backend, and the rule that a Flatpak
     exports only files named after its id: done, see "Read on the image, 2026-12-23";
@@ -234,11 +372,13 @@ from behaviour, not from the libraries' source. Two contradict what this design 
   - What it does not reach: our entry point, by the rule above.
   - The image's lint cannot see it: it reads the image's entries only. Its claim is "the image
     ships no handler for these kinds", nothing wider.
-  - Remedies, none chosen: an explicit default for each of those kinds in the image's own
-    defaults list, naming a small entry of ours that opens nothing and says why (being read on
-    the image: whether an explicit default for the exact kind wins over a handler reached through
-    a parent kind); or a change of ours to what Flatpak exports, which is a patch to carry and
-    wants a reason.
+  - The remedy: an explicit default for the kinds that must not open, in the image's own defaults
+    list, naming an entry of ours that opens nothing ("What no app opens by a click"). Read on the
+    image the same day: such a line wins every time, from `/usr/share/applications` and from
+    `/etc/xdg` alike, over this app and over one that declares the kind itself, whatever the order
+    of installation. The person's saved choice wins over the line. `[Removed Associations]` works
+    only from `/etc/xdg`, and only by naming the app.
+  - What the list cannot cover is said there, with the change to what Flatpak exports that would.
 - **When the chosen app is removed, GIO falls back to another capable app without a word.** The
   saved line stays in `mimeapps.list`, and the app is the default again if it returns. So "the
   chooser comes first when the default is gone" holds only for openings through our entry point.
