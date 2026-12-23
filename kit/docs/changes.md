@@ -128,6 +128,13 @@ Each entry says what changed, and one of:
   just what that line needs, with no key pressed. It holds for a one-line field in a form that
   scrolls too. Someone who has scrolled away from the caret stays where they are. **Note.**
 
+- **New. Press and hold on any element, a part of a template list's row included** (T872;
+  [lists.md](lists.md), "Press and hold on a part of a row"). `onLongPress` beside `onPress` is called
+  once the pointer has been held still for half a second, and `onPress` is then not called.
+  - A key or assistive technology never calls it: give the same action a shortcut, a button or a
+    menu item too.
+  - The library's own controls do not have it.
+
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
   - `enter-scale-94` and `exit-scale-106`: any whole number from 50 to 110, in percent, with the
