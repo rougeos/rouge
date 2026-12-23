@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. Korean is drawn in a font made to stand beside Inter** (T251, D232). It comes after Inter
+  and before the system's fonts, so Latin letters and digits in a Korean line are still Inter's. Its
+  file is opened with the first Korean text an app draws, and not before.
+  - Nothing to change in an app: name no font for it. A Korean line's width changes a little, so a
+    picture or a width measured with Korean text in it is to be made again.
+
 - **Note. Starting an installed app again reaches the one that is open** (T661;
   [proposals/second-start.md](proposals/second-start.md)). A click on its icon arrives as an activate, a
   file opened with it as an open, as for an app of the image. Before, the second start found the name
