@@ -1,15 +1,19 @@
-# Apple Silicon Touch ID D-Bus service (io.rouge.Biometrics, T463).
+# Apple Silicon Touch ID Varlink service (com.rougeos.Biometrics, T477).
 #
-# The installed binary is built strictly offline with --no-default-features
-# (never --features mock, never --all-features) and zero external crate
-# dependencies. During build, both the --no-default-features suite and the
-# --features mock integration suite (including dbus_e2e, using a separate
-# target directory) run in debug and --release modes. Cargo's [profile.release]
+# Built strictly offline with --no-default-features (never --features mock,
+# never --all-features) against os/peer and vendored crates (libc, serde,
+# serde_json). During build, both the --no-default-features suite and the
+# --features mock integration suite (varlink_e2e, using a separate target
+# directory) run in debug and --release modes. Cargo's [profile.release]
 # strips the binary (strip = true), so BuildStream's debug-split step is
 # disabled (strip-binaries: ''); the install guard verifies the installed ELF
-# is stripped of .symtab/.debug_* and contains no mock flags or mock strings.
-# Activated on demand by D-Bus (io.rouge.Biometrics.service); no
-# multi-user.target.wants symlink is installed.
+# is stripped of .symtab/.debug_* and contains no mock flags or legacy D-Bus
+# interface strings.
+#
+# Socket-activated via rouge-apple-biometrics.socket (linked into
+# sockets.target.wants); no multi-user.target.wants symlink is installed.
+# Update git_repo.ref and cargo-vendor.ref via:
+#   os/tools/bst source track variants/apple/biometrics.bst
 kind: manual
 
 sources:
@@ -17,6 +21,9 @@ sources:
   url: github:rougeos/rouge.git
   track: main
   ref: 16e136c2615783ba491c5c37182b9e57d2a9e2c1
+- kind: cargo-vendor
+  manifest: hardware/apple/biometrics/Cargo.toml
+  ref: 0000000000000000000000000000000000000000000000000000000000000000
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-rust.bst
@@ -36,6 +43,7 @@ environment-nocache:
 
 variables:
   strip-binaries: ''
+  unitdir: '%{indep-libdir}/systemd/system'
   licensedir: '%{datadir}/licenses/rouge-biometrics-apple'
 
 config:
@@ -47,7 +55,28 @@ config:
   - cargo build --release --frozen --offline --no-default-features --manifest-path hardware/apple/biometrics/Cargo.toml --bin rouge-biometrics-apple --jobs "${MAXJOBS}"
   install-commands:
   - install -Dm755 hardware/apple/biometrics/target/release/rouge-biometrics-apple "%{install-root}%{libexecdir}/rouge/variants/apple/biometrics"
+  # Enable socket activation; the service starts on its first connection.
+  - install -d "%{install-root}%{unitdir}/sockets.target.wants"
+  - ln -s ../rouge-apple-biometrics.socket "%{install-root}%{unitdir}/sockets.target.wants/rouge-apple-biometrics.socket"
+  # License texts: ours and every vendored crate's (os/docs/service.md).
   - install -Dm644 hardware/apple/biometrics/LICENSE "%{install-root}%{licensedir}/LICENSE"
+  - |
+    set -eu
+    for d in .cargo-home/vendor/*/; do
+      c=$(basename "$d")
+      texts=0
+      for f in "$d"*; do
+        [ -f "$f" ] || continue
+        b=$(basename "$f")
+        case "$(printf '%s' "$b" | tr '[:upper:]' '[:lower:]')" in
+          license*|licence*|copying*) texts=$((texts + 1)) ;;
+          notice*) ;;
+          *) continue ;;
+        esac
+        install -Dm644 "$f" "%{install-root}%{licensedir}/crates/$c/$b"
+      done
+      [ "$texts" -gt 0 ] || { echo "no licence text in the crate $c (a NOTICE alone is not one)" >&2; exit 1; }
+    done
   - |
     set -eu
     bin="%{install-root}%{libexecdir}/rouge/variants/apple/biometrics"
@@ -74,7 +103,8 @@ config:
       '--mock-external' \
       '--self-test' \
       'ROUGE_BIOMETRICS_SELFTEST' \
-      '726f75676562696f6d65747269637331'
+      'MockBiometricsBackend' \
+      'io.rouge.Biometrics'
     do
       rc=0
       grep -aFq -- "$forbidden" "$bin" || rc=$?
