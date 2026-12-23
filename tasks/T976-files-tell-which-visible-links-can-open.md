@@ -1,11 +1,11 @@
 ---
 id: T976
 title: Files — Tell which visible links can open a folder inside Home
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:28Z
+updated: 2026-12-23T22:44Z
 parent: T943
 ---
 
@@ -70,3 +70,8 @@ Agree with Apps which layer can resolve a small set of displayed links asynchron
 - 2026-12-23T20:48Z checked: Agree on the smallest interface and its owner with Apps. Cover visible links first, cancellation on leaving, unavailable or changed results, and checking the actual destination again when entering.
 - 2026-12-23T20:48Z checked: Record the supported scope and evidence for T943 and T935. Keep the first folder listing independent of link resolution. A link itself must never become the answer to a file request.
 - 2026-12-23T22:28Z My part is done and in the joint tree (408b0e57a). Nothing is being worked on here: it waits for that tree to land on main, and the coordinator then marks it done.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in bb26e73c7; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

@@ -1,11 +1,11 @@
 ---
 id: T1058
 title: VoiceOver's press in a select's list chooses the row it just said
-status: in-progress
+status: done
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:27Z
+updated: 2026-12-23T22:44Z
 parent: T535
 ---
 
@@ -80,3 +80,8 @@ It is older than the menus in panels. A list that is the Mac's own is not touche
   - In the sidebar it says image and not the row's name.
   - In the list a group, said as scroll area, stands between the list and its rows, so a person has to go in twice.
   - Read in the renderer and not tried: a change of selection is told on macOS only for roles that count as items, and a table's row is not one of them.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in b8832447c, heard with VoiceOver on macOS; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

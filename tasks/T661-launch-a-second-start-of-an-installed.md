@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:22Z
+updated: 2026-12-23T22:44Z
 blocked: the next desktop pin in the image: then the second start is tried on the test PC
 ---
 
@@ -153,3 +153,4 @@ It blocks the first real installed app (T245, T656). A program of the image with
 - 2026-12-23T22:22Z The step that was silent for 137 s does not hang by itself: 111 rounds on arm64 (gh-51446585235), each second start ended after 12 s as it should.
   - The cause is still not known. The check now says, 15 s before its limit, where each of its threads is and what every process waits for (c72725f38, the check only).
   - Two arm64 jobs run the whole part again and again, about 25 to 30 rounds together: gh-51452232200 and gh-51452250395.
+- 2026-12-23T22:44Z A log line written at once is on main in 320739718. Left: a second start on an image, and the cause of the one check that stood still.

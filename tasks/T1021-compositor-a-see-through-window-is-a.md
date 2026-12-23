@@ -1,11 +1,11 @@
 ---
 id: T1021
 title: Compositor: a see-through window is a little darker in its round corners
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -33,3 +33,8 @@ First the cause, in one paragraph: perhaps the window's own shadow shows through
   - Handed over: kit/t1021-shadow-under-window, 0ea82ae09.
   - Not run: the whole headless check, x86_64, a real graphics card. The painter's own shadow is T490's.
 - 2026-12-23T21:59Z The fifth tree's desktop run 51443101524 (arm64): this task's 6 lines pass, none unjudged.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in c101fa71a; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

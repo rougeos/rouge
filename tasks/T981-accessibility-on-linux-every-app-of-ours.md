@@ -1,11 +1,11 @@
 ---
 id: T981
 title: Accessibility: on Linux every app of ours is an application named node
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:10Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -50,3 +50,8 @@ The name is given inside the renderer, so this is a patch for our fork, handed o
 - 2026-12-23T22:10Z Read in the fifth tree's run (51443097444, kit/joint-e1 at 0658efee2): on Linux arm64 both apps' application object has the name the app declares, and the stored trees match (114 and 312 objects).
   - What macOS gives as the application's name: "node", for both test apps, while their windows have their own names (description.window-name). Those apps are started with Node and have no application bundle; that this is where the name comes from is my reading, not something the check shows.
 - 2026-12-23T22:10Z checked: What macOS gives as the application's name is read and written down
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 3bc3dea71: every app of ours has its own name for assistive programs on Linux; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

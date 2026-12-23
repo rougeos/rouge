@@ -1,11 +1,11 @@
 ---
 id: T427
 title: The framework's interface toward an installed app: numbered, checked at start, and tested against an older bundle
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T22:29Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ So until this is done, every framework release is its own branch and every app i
 - [x] The interface between a bundle and the shared part is written down as one list (the protocol's operations and events, the native functions, the launcher's arguments and environment, the fonts' names), with what counts as a compatible change.
 - [x] Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
 - [x] A check in the workflow starts a bundle built the way the first interface was published against today's module and runs a small behavior suite; it fails when a change breaks the older bundle without raising the number. (No tag marks a framework version yet. A bundle built at the first tagged version joins it when there is one.)
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -81,3 +81,9 @@ So until this is done, every framework release is its own branch and every app i
 - 2026-12-23T22:29Z reworded item 3 of 'Done when'; it was: A check in the workflow starts a bundle built at an earlier tagged commit against today's module and runs a small behaviour suite; it fails when a change breaks the older bundle without raising the number.
 - 2026-12-23T22:29Z checked: A check in the workflow starts a bundle built the way the first interface was published against today's module and runs a small behavior suite; it fails when a change breaks the older bundle without raising the number. (No tag marks a framework version yet. A bundle built at the first tagged version joins it when there is one.)
 - 2026-12-23T22:29Z The third item's words are put right by the coordinator: it asked for a bundle from an earlier tagged commit, and no such tag exists yet. The check that runs is an app built the way the first interface was published: 17 of 17 in the fifth tree's run on arm64.
+- 2026-12-23T22:44Z checked: Checked by the coordinator and on main.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in f5320968b: a bundle and the shared part carry the interface's number, and an app built for the first interface runs against today's module in every run; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS). The OS side's publish step follows.

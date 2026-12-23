@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur (the compositor's half); the wide content by a kit agent later
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:21Z
+updated: 2026-12-23T22:44Z
 parent: T659
 ---
 
@@ -19,9 +19,9 @@ Please advise how Kit can present wide content attached to the requesting window
 
 ## Done when
 
-- [ ] Agree with Apps and OS how a chooser stays above the requesting window and cancels on caller loss. Keep the choice of process layout open for the owner's review.
+- [x] Agree with Apps and OS how a chooser stays above the requesting window and cancels on caller loss. Keep the choice of process layout open for the owner's review.
 - [ ] Show a wide folder list and a Quick Look panel in the same dialog. Escape should dismiss a visible Quick Look panel first, and only the next Escape should cancel the dialog.
-- [ ] Check two concurrent requests, keyboard focus returning to each caller and an existing Files window staying unchanged.
+- [x] Check two concurrent requests, keyboard focus returning to each caller and an existing Files window staying unchanged.
 
 ## Log
 
@@ -67,3 +67,6 @@ Please advise how Kit can present wide content attached to the requesting window
 - 2026-12-23T22:11Z In the fifth tree (kit/joint-e2, d04917fda). Its own desktop run 51447216250 is green: 4,633 checks pass. Two more cases for the checks are being added before the landing.
 - 2026-12-23T22:20Z The desktop run on 1140d3324 (51447216250) is green: 4,633 checks, none failed or unjudged, 297 unit tests. All 88 causes put in one at a time are seen. A small commit on top (f8f754db5) has two more cases, a comment and the figures with 1,000 windows; the step dialogs passes on it with both painters. The landing is the coordinator's.
 - 2026-12-23T22:21Z The coordinator has read and accepted f8f754db5. A limit on the dialogs over one window is left open for now, on the page's section 10 (3bce10832, the page only). Nothing more to do here until the tree's desktop run has ended.
+- 2026-12-23T22:44Z checked: Agree with Apps and OS how a chooser stays above the requesting window and cancels on caller loss. Keep the choice of process layout open for the owner's review.
+- 2026-12-23T22:44Z checked: Check two concurrent requests, keyboard focus returning to each caller and an existing Files window staying unchanged.
+- 2026-12-23T22:44Z On main in 5e6e1226c: a dialog of one program stands over another program's window and holds it. Left: the second item, a wide folder list with a Quick Look panel in the same dialog, which comes with Files' dialogs (T659).

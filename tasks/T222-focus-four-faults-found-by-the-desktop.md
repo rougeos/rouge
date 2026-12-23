@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:35Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ Left here:
 
 - [x] A field given the focus on mount takes it when it is mounted after the window's first frame, and at start in a session with no pointer; held by a behaviour check
 - [ ] Decided and held: whether a press on a button that is not a text field takes the keyboard from a focused field (macOS keeps it in the field)
-- [ ] The password field's name is settled in T984: a password field has its accessible name without a group around it
+- [x] The password field's name is settled in T984: a password field has its accessible name without a group around it
 - [ ] The Messages prototype's thread does not lay out again a few frames after another element takes the focus (or the cause named in the core)
 
 ## Log
@@ -39,3 +39,4 @@ Left here:
   - (4) When the launcher's field takes the focus over the desktop prototype, the Messages window's thread lays out again a few frames later (reproduced 4 of 4 times by the first-frame check); the live launcher entry shows only the Files window for that reason.
   - The command system (T094) and every dialog depend on focus being right, so this goes with brick 4.
 - 2026-12-23T19:35Z reworded item 3 of 'Done when'; it was: A secure text field has its accessible name in the tree without a group around it
+- 2026-12-23T22:44Z checked: The password field's name is settled in T984: a password field has its accessible name without a group around it

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T21:11Z
+updated: 2026-12-23T22:44Z
 parent: T165
 ---
 
@@ -77,3 +77,4 @@ Three later stages of the plan (4, 5 and 7) and the base system's part (T172) bu
   - The data file is the same bytes on both architectures, in debug and release builds, and in any order of the languages.
   - The OS coordinator is asked for the file's path in the image, its languages and who writes the element.
   - ICU4X's percent sign with Arabic and Persian digits is on the list of what could be reported (os/docs/upstream.md); nothing is reported.
+- 2026-12-23T22:44Z Step 1 is on main in 3fd9f4b67 and b7b7187ca: messages and plurals. Step 2, formats, is ready on its branch and goes in with the next tree.

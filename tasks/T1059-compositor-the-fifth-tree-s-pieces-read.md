@@ -1,11 +1,11 @@
 ---
 id: T1059
 title: Compositor: the fifth tree's pieces, read as one
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:42Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -27,3 +27,8 @@ They are read once more as one thing: do two of them do the same work twice, or 
   - Done more than once: T1048's clearing runs for each window and at each change of focus, 0.07 to 2.05 ms a window.
   - The rest fits together: T1021 with T1048, T980 with T983, T956 with T983, T796 with all.
 - 2026-12-23T21:42Z checked: The findings are with the coordinator: what is done twice, what undoes what, or that nothing does
+- 2026-12-23T22:44Z done
+
+## Result
+
+Its findings are repaired, in the tree that landed today or in T455.

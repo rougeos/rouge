@@ -1,11 +1,11 @@
 ---
 id: T984
 title: Accessibility: a password field has its own name
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:10Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -43,3 +43,8 @@ A blind person who signs in has to hear what the field is for. Seen on 2026-12-1
   - Linux arm64: a password field with the name "Password for Ada", eight dots for eight letters, its states (enabled, focusable and editable among them), and no letter anywhere.
   - macOS: a secure text field (AXSecureTextField) with the same name, enabled, eight dots for eight letters, and no letter anywhere.
 - 2026-12-23T22:10Z checked: Read from outside the app, on Linux and macOS: the name, role and state of a password field, and what is said of its content (never the letters)
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 3bc3dea71: a password field has its accessible name without a group around it; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

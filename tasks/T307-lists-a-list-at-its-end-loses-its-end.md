@@ -1,11 +1,11 @@
 ---
 id: T307
 title: Lists: a list at its end loses its end when width and height change in one step
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T22:42Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -19,7 +19,7 @@ A list that is at its end stays at its end through any change of its size, in on
 ## Done when
 
 - [x] A check that resizes both ways in one step, seen failing first
-- [ ] Landed on main on a run the coordinator has read
+- [x] Landed on main on a run the coordinator has read
 
 ## Log
 
@@ -52,3 +52,9 @@ A list that is at its end stays at its end through any change of its size, in on
 - 2026-12-23T21:28Z checked: A check that resizes both ways in one step, seen failing first
 - 2026-12-23T22:16Z Judged in the fifth tree's run 51443097444: every line of the part list-ends passes (26 s).
 - 2026-12-23T22:42Z The fifth tree's run (51443097444 on 0658efee2, with the renderer's new pin): list-ends passes 40 of 40 on arm64 and on x86_64. It is a Linux check, so macOS does not judge it.
+- 2026-12-23T22:44Z checked: Landed on main on a run the coordinator has read
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 1cdb7ed05: a list at its end stays there when its width and height change in one step; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

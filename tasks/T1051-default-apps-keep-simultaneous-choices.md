@@ -1,11 +1,11 @@
 ---
 id: T1051
 title: Default apps — Keep simultaneous choices from Settings and Files
-status: in-progress
+status: done
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:45Z
+updated: 2026-12-23T22:44Z
 parent: T625
 ---
 
@@ -46,3 +46,8 @@ Try choosing one viewer for images in Files while choosing an editor for text in
 - 2026-12-23T21:45Z checked: If one choice can erase the other, protect the shared update across our callers, including a slow write after the caller timed out. Keep the wait bounded, preserve the existing refusal rules and test both Linux targets.
 - 2026-12-23T21:45Z Ready to land: ff68bb620 on kit/t625-save-choice, merged with the joint tree. It passes on x86_64 (gh-51442973337): the core, the types, and the package three times (160 tests, 1 skipped as before).
   - Not tried: the image itself. There, two saves in a row are worth one look, since the lock goes only when the command and all that it started have ended.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 9ebf4be07: two programs that save a default app at once both keep theirs; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

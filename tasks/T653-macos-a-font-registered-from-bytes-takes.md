@@ -1,12 +1,11 @@
 ---
 id: T653
 title: macOS: a font registered from bytes takes twice its size in memory
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:21Z
-blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -44,3 +43,8 @@ It matters for an app of ours that ships a font of its own on macOS. On our desk
 - 2026-12-23T20:09Z checked: The second copy is named, with a measurement A font registered from bytes on macOS costs about its own size once, or the reason it cannot is written down
 - 2026-12-23T21:45Z blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.
 - 2026-12-23T22:21Z The fault has a check now (T1080, by the agent of the hosted jobs): on macOS 27.0.1 a font of 23.3 MB counts 1.00 times its size with the repair and 2.00 times without it (run 51451543452). It lands after the repair. Until now nothing guarded it.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 0b9084fa3: a shipped font is in memory once, 46.5 to 23.6 MB on macOS 27. A check on macOS 27 is written and comes with T1080.

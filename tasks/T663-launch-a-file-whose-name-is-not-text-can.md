@@ -1,11 +1,11 @@
 ---
 id: T663
 title: Launch: a file whose name is not text can be opened in an app of ours
-status: in-progress
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:05Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -45,3 +45,8 @@ Found by the study of opening a file from an app (T625, kit/docs/proposals/open-
 - 2026-12-23T20:54Z checked: onLaunch gives the exact bytes when a name is not text, typed so that an app cannot take them for text by mistake; a check opens such a file in an app of ours; changes.md says it
 - 2026-12-23T21:02Z The merged head b54c1edc3 is checked on arm64: the core, the command line, the apps package, Files' own tests and the launches parts for opening files and odd names, no failure. Ready to land.
 - 2026-12-23T21:05Z Read whole by the coordinator and merged into the fifth tree at b54c1edc3, with T1019.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in e4faa8c72; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

@@ -1,12 +1,11 @@
 ---
 id: T1001
 title: Table — Offer Open only on eligible rows and respect an active edit
-status: in-progress
+status: done
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:45Z
-blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.
+updated: 2026-12-23T22:44Z
 parent: T947
 ---
 
@@ -41,3 +40,8 @@ Check the shared control and give Files a supported way to expose Open only wher
 - 2026-12-23T20:05Z checked: Exercise an accessible Open during an edit and on a selectable row without an action. Keep the draft and selection intact when the action is unavailable.
 - 2026-12-23T20:05Z checked: Provide a shared supported pattern for rows with different actions. Confirm eligible folders still open once and let Apps know how T634, T644 and T943 should use it.
 - 2026-12-23T21:45Z blocked: Finished and reported; the branch is in the joint tree (kit/joint-e0, 0658efee2). Waits for that tree to land on main, which is the coordinator's.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 9f29687a7; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

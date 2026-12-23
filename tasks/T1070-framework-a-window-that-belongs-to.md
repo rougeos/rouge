@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:34Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -41,3 +41,8 @@ A store app cannot open or save any file until these dialogs are there (tried on
   - A fault of ours, found by the example: in a window with a Cancel button one Escape closed the Quick Look panel and canceled the dialog, as the button took the key before the app's shortcuts. The panel now hears Escape itself, before what is under it and after a menu or a dialog over it (5ce9291b5; overlay.rs, quickLook.tsx).
   - The press refused on the GPU painter: it took up to 1.25 s without a parent and 0.15 s with one, so it is not the parent's doing; the check now waits until the window has drawn.
   - Two jobs run at 5ce9291b5: the whole check with quick-look and dialogs (gh-51454448190), and one line taken away at a time (gh-51454462703).
+- 2026-12-23T22:44Z The whole part was run cold at 5ce9291b5 (job gh-51454448190): 21 of 23 checks pass, on both painters, with the portal's question to a stuck app now among them.
+  - The two that fail are the example's. In one the window did right and the check compared the wrong word. In the other a second dialog did not take Return.
+  - Read from the compositor's source, not proven yet: it takes two plain keys within a second for typing, Escape among them and in whichever window, so a dialog asked for at once after two Escapes opens without the keyboard. The check now waits that second and tells who has the keyboard; the next job runs it without the wait too.
+  - Escape has a check of its own in the part quick-look: the panel, then Cancel; a menu and a dialog over the panel before it. A panel dismissed twice before it is drawn again now says so once, with a plain test seen to fail without it.
+  - The branch is merged with kit/t820-ground locally, one conflict in the patches' README. It is pushed when the job with the breaks (gh-51454462703) is read.

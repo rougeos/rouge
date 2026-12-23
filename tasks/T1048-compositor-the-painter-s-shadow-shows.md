@@ -1,11 +1,11 @@
 ---
 id: T1048
 title: Compositor: the painter's shadow shows through a see-through window
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -41,3 +41,8 @@ The repair is the compositor's: it clears the piece where the window covers the 
   - It is paid when a window's shadow picture changes (active, inactive, a new scale), not in every frame.
   - Left as it is: T1061 measures a large see-through window's first frame, and if the clearing shows there it is taken then (only the corners computed, the cut kept once a picture).
 - 2026-12-23T21:59Z The fifth tree's desktop run 51443101524 (arm64): this task's 6 lines pass, none unjudged.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 4065bfe90; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

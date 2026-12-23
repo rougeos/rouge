@@ -1,11 +1,11 @@
 ---
 id: T1045
 title: Every app's first frame one refresh sooner
-status: in-progress
+status: done
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:33Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -43,3 +43,8 @@ First it is measured on our own path: Node, the first commit, the wait for the f
 - 2026-12-23T21:32Z checked: The first frame of a real app is measured both ways on both architectures, with our compositor
 - 2026-12-23T21:32Z checked: The reason for the refresh in between is known, or the page says that it is not there on our path
 - 2026-12-23T21:33Z checked: If there is something to win: a repair, with a check that fails without it
+- 2026-12-23T22:44Z done
+
+## Result
+
+The page is on main in 5f84601ff: our apps' first frame loses no refresh, so there is nothing to bring forward.

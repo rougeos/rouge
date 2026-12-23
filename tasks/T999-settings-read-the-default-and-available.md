@@ -1,11 +1,11 @@
 ---
 id: T999
 title: Settings — Read the default and available apps by file or link type
-status: in-progress
+status: done
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:50Z
+updated: 2026-12-23T22:44Z
 parent: T645
 ---
 
@@ -44,3 +44,8 @@ Identify or provide the public read interface for the kinds Settings can list an
   - A kind and a file of it are compared field by field, in Rust and through the native module: nobody chose, the image's choice, the person's, a missing app, unreadable choices.
   - That reading writes no preference is so because the code has no write; no check of its own tries it.
   - Not seen on the image: whether it has the translated names of kinds.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 38f841403; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

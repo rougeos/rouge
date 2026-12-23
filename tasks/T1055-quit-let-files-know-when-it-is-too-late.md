@@ -1,11 +1,11 @@
 ---
 id: T1055
 title: Quit — Let Files know when it is too late to start the first transfer
-status: in-progress
+status: done
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
+updated: 2026-12-23T22:44Z
 parent: T858
 ---
 
@@ -46,3 +46,8 @@ Please provide a public way to order a first work announcement against an explic
   - The exit 1 of npm test was the job, not the change: three Files tests need the native module, which was not built yet, and they fail the same on the base. With it built (gh-51446631087, x86_64): npm test 1,437 pass, kit-core 438, the backend 46, no failure.
   - Force quit and the close of a kept app window behave as before: their lines of the lifetime check pass on both architectures.
   - Not run: macOS (its module has no hooks, so the order cannot be forced there; read in the code: a Mac quit goes through the same function), the half under our compositor, clippy.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 4cacf5784: an app asks before its first work under way whether it may start; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:21Z
+updated: 2026-12-23T22:45Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ It lands after the tree that carries T653's repair. The kit coordinator asked fo
   - Ready: kit/t1080-font-memory, on top of kit/t1034-macos-27. It lands after T653's repair: on main as it is it would be red, as it should.
 - 2026-12-23T22:21Z checked: On macOS 27 the check is green with the repaired reading of a font and red with the one before, with the same module otherwise
 - 2026-12-23T22:21Z Read by the coordinator at 4c739d58a: accepted. It lands with T1034 after the fifth tree, once the workflow file is read by the OS side.
+- 2026-12-23T22:45Z main is merged in (T653's repair and T991's check are on it): the Control-Tab check runs on macOS 27 too. A run of both macOS jobs on the merged state is next, once main's own run has made the renderer for the new pin.

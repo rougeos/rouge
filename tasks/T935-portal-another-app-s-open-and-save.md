@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:21Z
+updated: 2026-12-23T22:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -35,10 +35,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] A design page in desktop/portal/docs, read by Apps, by the coordinator, then by both outside readers
-- [ ] The backend's half, with a stand-in for Files: open one, open several, open a folder, save, save several; canceled, closed, and a Files that stalls or ends
+- [x] A design page in desktop/portal/docs, read by Apps, by the coordinator, then by both outside readers
+- [x] The backend's half, with a stand-in for Files: open one, open several, open a folder, save, save several; canceled, closed, and a Files that stalls or ends
 - [ ] With the real Files: a GTK app, a Qt app, Firefox and a sandboxed app open and save a file, on the image
-- [ ] Both outside readers on the code before it merges
+- [x] Both outside readers on the code before it merges
 
 ## Log
 
@@ -189,3 +189,7 @@ Lean: 1
   - So Files cannot help gedit: the Save never reaches it.
   - Not covered: our image (T1071), its patched Flatpak and ceiling, x86_64, a logout or shutdown with the app open, and other ways to quit it.
   - The page says it too: a5aba1086 on kit/t935-entry, Markdown only.
+- 2026-12-23T22:44Z checked: A design page in desktop/portal/docs, read by Apps, by the coordinator, then by both outside readers
+- 2026-12-23T22:44Z checked: The backend's half, with a stand-in for Files: open one, open several, open a folder, save, save several; canceled, closed, and a Files that stalls or ends
+- 2026-12-23T22:44Z checked: Both outside readers on the code before it merges
+- 2026-12-23T22:44Z The service, the framework's half and the page are on main. Files does not serve the dialogs yet (T659), and the image does not offer them (T341). Read by both outside readers, page and code.
