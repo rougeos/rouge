@@ -1163,6 +1163,7 @@ jobs:
       name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
       # The tests of @rouge-kit/fs with the native module above and the workspace os.mac installed.
       # The names that are not UTF-8 are skipped: the Mac's file systems take none.
+      if: ${{ !cancelled() }}
       run: |
         t=$(date +%s); code=0
         tests=("$PWD"/kit/packages/fs/test/*.test.mjs)
