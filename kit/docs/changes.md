@@ -31,15 +31,21 @@ Each entry says what changed, and one of:
 
 - **New. `translucent:` and `isWindowMaterial`: the window's chrome over a blur of what is
   behind it, on our compositor** (T530). An element marked `isWindowMaterial` is the window's
-  material: on our compositor the backend asks for a blur of what is behind the window behind it,
-  and when the compositor draws it the window is `translucent`, which the `translucent:` variant
-  reads (at the rank of `dark:` and `inactive:`). Paint the opaque form by default and the tint
-  only there: the app window's frame is now `bg-chrome translucent:bg-material`, marked by
-  `WindowFrame` itself. Never `backdrop-material` on such an element (the compositor blurs). An
-  app that paints its own root or sidebar with `bg-chrome` can add `translucent:bg-material` and
-  mark that element, where nothing opaque of the window's lies under it: the blur is behind the
-  whole window, so a sidebar drawn over an opaque frame shows the frame, not the blur. Elsewhere
-  (macOS, other compositors, the canvas) nothing changes.
+  material. On our compositor the backend asks for a blur of what is behind the window, behind
+  that element; while the compositor draws it, the window is `translucent`, which the
+  `translucent:` variant reads (at the rank of `dark:` and `inactive:`).
+  - Paint the opaque form by default and the tint only under `translucent:`. The app window's
+    frame does it already: in the unified layout it is `bg-chrome translucent:bg-material`, marked
+    by `WindowFrame` itself. Nothing to change in an app that uses it.
+  - Never `backdrop-material` on such an element: the compositor blurs.
+  - An app that paints its own root or sidebar with `bg-chrome` can add `translucent:bg-material`
+    and mark that element, where nothing opaque of the window's lies under it. The blur is behind
+    the whole window, so a sidebar over an opaque frame shows the frame, not the blur.
+  - The compositor can turn its blur off for a while (its blurs failing): the window is told,
+    and `translucent:` styles stop applying until it is back.
+  - The inspect interface's `window` report gains `material` (what was told and the compositor's
+    answer; null where nothing is asked). A check that compares the whole report must expect it.
+  - Elsewhere (macOS, other compositors, the canvas) nothing changes.
 
 - **New. A launch whose caller cannot be read in time is refused `com.rougeos.Launch.Stalled`**
   (T584, step 1; [proposals/opens.md](proposals/opens.md), the limits). An app's launches are
