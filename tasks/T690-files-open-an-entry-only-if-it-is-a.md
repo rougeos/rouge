@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:00Z
+updated: 2026-12-23T10:06Z
 ---
 
 ## Goal
@@ -74,3 +74,5 @@ One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so
   - The timing test of the standard folders (T660) passes alone and fails beside the rest of the suite; the kit coordinator has the figures.
   - Job 20261223-092153-a783 runs everything again.
 - 2026-12-23T10:00Z The preview work (T706) asked for a Linux module of 2f74fed4a: there is none before job 20261223-092153-a783 has run (place 7 of 13 in the line). It will be told the result.
+- 2026-12-23T10:06Z main is merged into the branch at the kit coordinator's word, for the joint run: the new head is dd484193a. Two conflicts, both sides kept in each (the macOS job's two steps, two types beside each other).
+  - The type-check and the plain Node tests of the framework package pass; the operation's code is the same as at 2f74fed4a, whose job 20261223-092153-a783 still waits in the line.
