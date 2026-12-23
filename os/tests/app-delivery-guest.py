@@ -182,6 +182,7 @@ def ordinary():
     platform, arch = json.load(open(f"{WORK}/framework.json"))["platform"], sh("flatpak --default-arch", check=True)[1]
     d = f"{WORK}/ordinary"
     os.makedirs(f"{d}/files")
+    os.makedirs(f"{d}/export")  # build-export asks for it: the build is finished
     with open(f"{d}/metadata", "w") as f:
         f.write(f"[Application]\nname={ORDINARY}\nruntime=org.freedesktop.Platform/{arch}/{platform}\n"
                 f"sdk=org.freedesktop.Sdk/{arch}/{platform}\ncommand=sh\n")
