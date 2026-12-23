@@ -7,7 +7,7 @@ Do not edit manually.
 
 | Board | SoC | Target Pin | Support Progress | Pass / Applicable | Partial | Fail | Untested |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`cee5fa24`) | `[#############-------]` 65.5% | 38 / 58 | 9 | 4 | 7 |
+| `j313` — MacBook Air 13" (M1) | M1 | `7.4.0-rouge-apple` (`253cc2fe`) | `[#############-------]` 65.5% | 38 / 58 | 9 | 4 | 7 |
 | `j813` — MacBook Air 13" (M5) | M5 | _unpinned_ | `[--------------------]` 0.0% | 0 / 69 | 0 | 0 | 69 |
 
 ## Category Breakdown
@@ -159,7 +159,7 @@ Do not edit manually.
 | Feature | State | Task | Evidence |
 | --- | --- | --- | --- |
 | `ane` | FAIL | T605 | no Apple Neural Engine accel/platform device found |
-| `auto-brightness` | PARTIAL | T601 | kbd_backlight + iio (aop-sensors-als) present, rouge-auto-brightness/rouge-kbd-light inactive |
+| `auto-brightness` | PARTIAL | T601 | kbd_backlight + iio (aop-sensors-als) present, session auto-brightness inactive |
 | `boot-kbd-internal` | UNTESTED | — | Pending manual bootloader keyboard check. |
 | `deep-sleep` | PARTIAL | T597 | mem_sleep=s2idle [deep], suspend_success=0 — advertised in mem_sleep, no verified wake cycle on this boot |
 | `display-p3` | PARTIAL | T598 | card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline |
@@ -171,7 +171,7 @@ Do not edit manually.
 | `rouge-only-install` | UNTESTED | T474 | Pending manual standalone Rouge-only install and firmware update check. |
 | `s2idle` | PARTIAL | T597 | mem_sleep=s2idle [deep], suspend_success=0 — advertised in mem_sleep, no verified wake cycle on this boot |
 | `sensors-aop` | PARTIAL | T601 | iio device present (aop-sensors-als) but channels unreadable/ENODATA — calibration missing |
-| `speaker-dsp-tuning` | PARTIAL | T600 | card=1 [AppleJ313      ]: macaudio - MacBook Air J313, pipewire=demonic.conf present, rouge-audio-dsp inactive |
+| `speaker-dsp-tuning` | PARTIAL | T600 | card=1 [AppleJ313]: macaudio - MacBook Air J313, rouge-audio-dsp inactive and Phase 2 acoustic tuning profile absent |
 | `speakers` | PARTIAL | T600 | card=1 [AppleJ313      ]: macaudio - MacBook Air J313, rouge-audio-dsp inactive |
 | `stub-272` | UNTESTED | T605 | Pending manual bootloader stub check. |
 | `touchid-lid-disable` | UNTESTED | T463 | Pending manual lid-close Touch ID check. |

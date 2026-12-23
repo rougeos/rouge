@@ -71,9 +71,29 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 - Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
 - Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
 
+## Restoring a selection
+
+**Open in T739 (Q516).** Files saves the folder, selected names and sort order under the window’s key. If the folder is unavailable, Files keeps the saved state. If a name is missing, no row is highlighted for that name.
+
+With an explicit restore key in T737, a different item at the exact same path inherited the selection. Even a folder replacing a file was highlighted. Restoring the highlight did not open the item or change it.
+
+The proposal is to highlight only an item Files recognizes at that location. Some editors save by replacing a file, so this could clear the highlight on a normal save. The other options are to check the name and kind or keep matching the name alone. The desktop handoff of window keys remains open in T423 and T426.
+
 ## Renaming without overwriting
 
 [Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.
+
+## Trash and restore under review
+
+**Open in T723 (Q515).** Should a sandboxed app with general access to Home still see an item after a person moves it to Trash? The proposal is to keep discarded items and their original locations private from those apps. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
+
+In T724 the stock image at `c972fac7a` refused the move. With a trial mount option, the standard `.Trash-<uid>` directory on the Home volume worked. A rename took under 0.1 ms for a 300 MB file and for a folder of 2,000 items. The proposed Home listing would show that directory as Trash, keeping the entry visible to the person (D90).
+
+The trial sandbox rule concealed the contents from the test app only when the directory existed before the app started. Writes into the app’s view of that directory went to temporary storage and could be lost. Unsandboxed programs retained access. The portal could not move a file opened through a document grant alone. These limits remain to be addressed.
+
+T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
+
+The storage layout, permanent deletion, automatic cleanup and other volumes remain open.
 
 ## Next interactions under review
 

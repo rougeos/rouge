@@ -105,6 +105,18 @@ The store's catalogue entry and icons, written when an app is published, are T66
 
 Small and next, together on one branch: a Flatpak app that gets no scope of its own does not start (T686, a gap in how our services recognize a sandboxed app), and no entry in the apps menu that starts nothing (T694).
 
+Before more of the account's sign-out work (T617), because it can tell a person that no space is left while there is room: a folder that could not be made smaller once keeps the file system's "full" mark after the size came back. The fix is on its own branch, `base/full-mark`, and lands first.
+
+In work, one branch, `base/desktop-pin4` (T704): the desktop's work of 2026-12-23, its own packaging command in the place of our stand-in, no folder at all for the apps we make ourselves (T701: such an app is given each file by the person's act of opening it), and a temporary folder of its own for the image's own apps where that does not break a program they start (T657).
+
+With the desktop pin that holds its T609: a sandboxed app is known to the compositor as what it is, by the protocol Flatpak already speaks, and the image test fails if the compositor does not offer it (T699).
+
+Decided by the owner on 2026-12-23 (T682), design first: each app's folder holds `data`, `cache` and `tmp`, named to the app by the usual variables, and history and backups leave `cache` and `tmp` out (T756; the desktop's half is T757). It comes after the full mark and the desktop's pin. It is here and not later because the Files app keeps its thumbnails in memory until then, and because every app installed before it makes the move of existing data larger.
+
+Answered, and waiting for the owner on T723: the trash. Nothing can be moved to a trash on our image today; the account service can offer one inside a person's Home that is fast, and closed to sandboxed apps if the owner wants it so (T724).
+
+From the owner's answers on the review of Omarchy (T607, 2026-12-23), none in the critical path: networks that want a sign-in page first, the base's half (T751); a hardware check anyone can run and crashes that explain themselves (T752); what the last sleep used and a charge limit, beside the battery's history (T379); keys that sign from inside the security chip, for dev environments, with the place for secrets (T402, Q180).
+
 Waiting on the owner: which media player names a sandboxed app may take (T680).
 
 Going back's second stage is on `main` since 2026-12-23 (T265, D185): versions are put in order by number where a rule needs it, so no update moves a machine to an older version under the name it follows, a version stays set aside until a later one runs, and status says what the next restart changes. Left of T265: Settings' warning (the apps' work on `rouge-update status --json`), the report (Q129) and the error signature (Q172 b).

@@ -1,11 +1,11 @@
 ---
 id: T563
 title: Compositor: window corners at a fractional scale on the cpu painter
-status: queued
-owner: coordinator
+status: in-progress
+owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:55Z
+updated: 2026-12-23T10:45Z
 ---
 
 ## Goal
@@ -33,3 +33,13 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
   - Likely cause, from reading the code, not confirmed: the mask path refuses a buffer shown through a viewport (mask_refusal in desktop/compositor/src/frames.rs), the limit T377 states.
   - The compositor says its reason once in its log (cannot round its corners on this renderer): to be read from the next run that keeps that log.
   - Who meets it: a virtual machine at scale 2, which is how people will first try the system (kit coordinator).
+- 2026-12-23T10:33Z assigned: t530-blur
+- 2026-12-23T10:33Z Given to the agent that did the blur, scale 2 first: a virtual machine without a graphics card shows our own apps with square corners.
+- 2026-12-23T10:33Z started
+- 2026-12-23T10:42Z Started on kit/t563-cpu-corners, from main 498922b59. Before any change: the unchanged compositor is being built in the arm64 Linux machine, to get its own word for the square corners of a real app's window at scale 2, and today's corner and frame cost at 1, 1.25, 1.5, 1.75 and 2.
+- 2026-12-23T10:43Z The cause is confirmed, from the unchanged compositor's own log (main 498922b59, cpu painter, a real app's window from the components' app, not the test client).
+  - At scale 2 and at 1.5: 'cannot round its corners on this renderer (its buffer is cropped or scaled by a viewport): they stay square', radius asked 18, radius drawn 0. At scale 1: 18 drawn, no such line.
+  - So at fractional scales too our own apps have square corners there; the soft resampled corner is what a client with a plain buffer gets.
+- 2026-12-23T10:45Z Design sent to the coordinator before code: the exact cut on the cpu painter too, as the gpu painter and the material have it (render.rs, RoundDraw for pixman), in place of the mask path.
+  - Each corner's square is drawn at the output's pixels, multiplied by the design curve's coverage, and put in place: any buffer, any scale.
+  - Not in frames.rs and the painter alone: also render.rs and one line of backend.rs; none of clients.rs, state.rs, globals.rs, activation.rs.

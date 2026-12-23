@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:58Z
+updated: 2026-12-23T10:18Z
 parent: T658
 ---
 
@@ -52,3 +52,5 @@ Projects has no standard entry in the current design. Files recognizes it separa
 - 2026-12-23T08:58Z checked: Supply Files with the current account’s Documents and Downloads locations. Handle missing configuration, redirected folders including a nested one, and entries that resolve to Home or lie outside it.
 - 2026-12-23T08:58Z The base system's half is on main (c972fac7a, T493), 2026-12-23: a new account now has Documents, Downloads and Projects.
   - What is left here: Files read on a new account in that image, and the test that counted too many wakeups at rest, whose cause is being measured.
+- 2026-12-23T10:18Z Correction: the run of ef500617 on the build machine was on aarch64, not x86_64 as written above. That machine is arm64 only. So what that run did not show is x86_64.
+  - The at-rest test on main can fail when the tests' output is written into the temporary folder: the test's fault, not the source's. Its replacement is e47d1cbd3; the measurements are in T689's log.
