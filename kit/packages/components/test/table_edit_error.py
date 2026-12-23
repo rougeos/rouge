@@ -128,14 +128,28 @@ def main():
         places = {d["field"][0] for d in seen if d["field"]}
         off = [d for d in seen if not is_under(d)]
         check("table-edit-error.follows-its-row", len(places) >= 5 and not off, {"pictures": len(seen), "places": sorted(places), "off": off[:5]})
-        a.inspect.call("scroll", id="t-list", y=3000)
-        time.sleep(0.4)
-        d = drawn(a, "away")
-        check("table-edit-error.hides-with-its-row", d["runs"] == [], d)
+        # Just past the list's start, where the row is still laid out, and far from it. Row 5 is 128 to
+        # 152 pt from the start.
+        gone = {}
+        for where, y in (("above", 156), ("far", 3000)):
+            a.inspect.call("scroll", id="t-list", y=y)
+            time.sleep(0.4)
+            gone[where] = drawn(a, f"away-{where}")["runs"]
+        check("table-edit-error.hides-with-its-row", gone == {"above": [], "far": []}, gone)
         a.inspect.call("scroll", id="t-list", y=0)
         time.sleep(0.4)
         d = drawn(a)
         check("table-edit-error.is-back-with-its-row", is_under(d) and value(a) == "taken.txt", {**d, "value": value(a)})
+        key("Escape")
+        wait_for(lambda: value(a) is None)
+        a.inspect.call("scroll", id="t-list", y=60)
+        time.sleep(0.4)
+        refuse(a, "r9")
+        before = drawn(a, "last")
+        a.inspect.call("scroll", id="t-list", y=0)
+        time.sleep(0.4)
+        d = drawn(a, "away-below")
+        check("table-edit-error.hides-below-the-end", is_above(before) and d["runs"] == [], {"before": before, "after": d})
         key("Escape")
         wait_for(lambda: value(a) is None)
 
