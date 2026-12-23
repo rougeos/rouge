@@ -7,8 +7,8 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
 macOS, where the connected monitors don't flash when plugging in a new one."
 
 Claims are marked **(R)** read in our source or in the compositor library's at our pin, **(D)** read
-in public documentation in December 2026, **(K)** known from use and not read or measured, **(E)** a
-judgement or an estimate.
+in public documentation in December 2026, **(M)** measured in the trial of section 5, **(K)** known
+from use and not read or measured, **(E)** a judgement or an estimate.
 
 ## 1. In short
 
@@ -132,10 +132,30 @@ different screens.
 What we do about each (E, to be tried before anything is built on it):
 
 1. A thread of its own lights the new screen with a black picture. Only when it is lit does the
-   compositor take it up. The mode is then the same, and the one waiting call left should last a
-   refresh of the new screen at most. Off is done the same way.
+   compositor take it up. The mode is then the same. One waiting call is left, and it lasts one
+   refresh of the new screen (M, below). Off is done the same way.
 2. Every running screen's scene is handed over, and only while none of them has a flip in flight.
    That costs a running screen one refresh at most, and only on a card short of bandwidth.
+
+**Tried on a virtual card** (M, 2026-12-23; the program is on the branch `kit/t985-virtual-card`, not
+for landing). The kernel's virtual card on a hosted runner, two connectors, 1024x768 at 60 Hz. The
+first screen draws at every refresh while the second comes and goes, five times each way.
+
+| | Switching on: our thread is held | Switching off | Refreshes the first screen missed |
+| --- | --- | --- | --- |
+| all on one thread, as the library is used today | 1.2 to 1.3 ms | 0.1 to 0.2 ms | 0 of 5 |
+| lit by a thread, then taken up | **17.9 to 18 ms** (the thread: 0.6 to 0.8 ms) | under 0.1 ms | 0 of 5 |
+
+- **The way with a thread works** with the library as it is: it takes a lit screen up and draws on it.
+- **It leaves a hold of one refresh,** because the library's last call waits for the new screen's next
+  one. At 60 Hz beside 60 Hz none was missed in five tries, but one can be, if the call begins late in
+  a refresh. A first screen at 120 Hz would miss one or two (E). So that call must not wait either: a
+  small change to the library, carried as a patch, or found another way. That is part of step 3.
+- **It says nothing of a real monitor.** The virtual card has no cable and lights at once, so the first
+  row looks harmless here. How long a real one holds the thread is still the question, for the test
+  machine. The same program can ask it there.
+- **Not tried:** the black picture (the virtual card has no limit of bandwidth), the kernel's notices,
+  a call that hangs, and whether the mode is really not set a second time.
 
 **If the call never comes back** (a driver that hangs):
 
@@ -228,7 +248,7 @@ Each lands alone. Steps 1 to 3 give a person nothing to choose.
 | --- | --- | --- |
 | 1 | The state of a screen in one struct, `self.output` gone, every function told which screen. One screen, as today. | All of today's checks, unchanged. The same frames and times in `bench_frames`. |
 | 2 | Two or more headless screens that come and go, by a test command: sections 3, 5 and the first half of 6. | A window that animates on the first screen misses no refresh while others come, go and draw slowly. The pointer crosses. No window is lost in a random run of events. |
-| 3 | The real ones: the kernel's notices, the thread that lights a screen, monitors' names. | First, how long the call waits. A call made to hang: the first screen goes on, the new one is given up. Then the kernel's virtual card, whose screens can be plugged and unplugged by a file (D, [6]), but which has no real wait and no limit of bandwidth (E). Then the test machine. |
+| 3 | The real ones: the kernel's notices, the thread that lights a screen, monitors' names. | First, how long the call waits with a real monitor, and the library's last call made not to wait. A call made to hang: the first screen goes on, the new one is given up. Then the kernel's virtual card, whose screens can be plugged and unplugged by a file (D, [6]) and which a hosted runner has (M). Then the test machine. |
 | 4 | Windows over two scales: section 4. | Pictures of both screens at 1 and 2, and at 1.25 and 2. The count of scales told during a slow drag. A screenshot's size. |
 | 5 | The return, the lid. After the answers of section 10. | Goes and comes back twice, on another connector, with windows moved meanwhile. |
 | 6 | The person's part: arrangement and main screen in Settings, a scale kept for each monitor, the bar on every screen. | With the Settings and shell tasks. |
