@@ -1,11 +1,11 @@
 ---
 id: T692
 title: Files — Who should handle Open and Save requests if Files stalls?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:55Z
+updated: 2026-12-23T13:56Z
 parent: T659
 ---
 
@@ -35,7 +35,7 @@ Lean: 1
 
 ## Done when
 
-- [ ] Record the choice for the connection to Files. Confirm ownership with Kit and OS.
+- [x] Record the choice for the connection to Files. Confirm ownership with Kit and OS.
 - [x] Carry the failure and recovery checks into T659, including a cancelled request arriving before the window appears.
 
 ## Log
@@ -48,3 +48,11 @@ Lean: 1
 - 2026-12-23T13:52Z answered: option 1 (Use the shared desktop portal service)
 - 2026-12-23T13:53Z Owner, 2026-12-23 at 13:52 UTC, chose option 1, “Use the shared desktop portal service”. Files keeps drawing Open and Save. The shared service handles an unresponsive Files process.
 - 2026-12-23T13:55Z Kit confirmed the shared backend, routing and parent window. OS confirmed activation, image wiring and image checks for a frozen Files window and a stopped service. Apps owns cancellation and making sure a pending copy can continue. T625 separately settled file access in D239.
+- 2026-12-23T13:56Z checked: Record the choice for the connection to Files. Confirm ownership with Kit and OS.
+- 2026-12-23T13:56Z done
+
+## Result
+
+Recorded the owner’s choice in D521 on main at 753db269d. Kit and OS confirmed the shared service, parent window and image work. Files owns the chooser and its cancellation.
+
+T659 carries the checks for a stalled dialog, a late confirmation and a crash. D239 separately covers read-only viewers.

@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:37Z
+updated: 2026-12-23T13:56Z
+blocked: Verified the corrected calculation from bf60189f5 in 51347768497 on 496e61942. Both Linux architectures requested. Check by 14:48 UTC.
 parent: T802
 ---
 
@@ -52,3 +53,12 @@ Keep programs, shared runtimes, account data and cache savings distinct. A missi
   - An account program and its image copy can coexist. Show their locations and which copy starts. The T813 calculation accepts reconciled input. The service fields and live conversion will follow the T803 proposal.
 - 2026-12-23T13:36Z blocked: Held edd4e9393 after the OS clarification. It adds installed estimates to allocated data. The example 10 GB plus 64 GB cannot be presented as a single amount of disk usage. Commissioned the T831 correction and new tests. The current shared run covers only the earlier calculation.
 - 2026-12-23T13:37Z unblocked: Correcting the independent calculation with the T803 clarification and T831 generated cases on a new, isolated branch. The earlier hosted results cover only the old arithmetic.
+- 2026-12-23T13:38Z Reproduced the old mixed result at edd4e9393. A generated estimate of 40 and allocated app data of 55 produced 95 in the summary. The app holding 30 appeared as 70. Both assertions failed before the correction in build/worktrees/apps-t813-coverage/build/mixed-before.log.
+- 2026-12-23T13:41Z The corrected generated 40 and 55 case now keeps them separate, with 30 allocated to the active app. All 13 focused checks passed in the first local run. The T802 example reports 64 GB of app data, 10 GB of estimated account programs and 12 GB of shared runtimes separately.
+  - With 30 active, 25 retained and 15 unmatched, the account bar uses 70. With a partial program list still identifying the active copy, retained is unknown and 40 is unmatched. A separately supplied whole total survives invalid detail.
+- 2026-12-23T13:43Z Signed local bf60189f5 on kit/t813-storage-coverage from edd4e9393. Two additional failures caught and corrected during review. Duplicate starting references cannot make a conflicting image start look unique. An extra row total cannot supply a missing cache reading.
+  - Strict TypeScript, whitespace and all 14 scoped generated checks passed on arm64 macOS. Node warned about the existing package module type. No UI, service, access policy or package change. No push. Only the earlier calculation has hosted evidence. T802 may rank allocated rows separately from installation estimates.
+- 2026-12-23T13:43Z blocked: Awaiting Apps review and verification of the corrected calculation on both Linux targets. The T803 service boundary remains separate.
+- 2026-12-23T13:44Z blocked: Reviewed bf60189f5 and requested both Linux targets in the next shared check. The 14 generated cases passed locally. Account usage now excludes installation estimates and counts private data once. The older hosted results cannot qualify this revision.
+- 2026-12-23T13:51Z blocked: Verified the corrected calculation from bf60189f5 in 51347768497 on 496e61942. Both Linux architectures requested. Check by 14:48 UTC.
+- 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
