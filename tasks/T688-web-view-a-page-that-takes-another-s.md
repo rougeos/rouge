@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:50Z
+updated: 2026-12-23T09:53Z
 ---
 
 ## Goal
@@ -29,3 +29,8 @@ Found by the agent of T642 while fixing the same fault in pictures (T672).
 - 2026-12-23T09:49Z Started on kit/t688-web-view-size, cut from main at bea912c79. First the check that shows the fault, then the change.
 - 2026-12-23T09:50Z started
 - 2026-12-23T09:50Z Started on kit/t688-web-view-size, cut from main at bea912c79. First the check that shows the fault, then the change.
+- 2026-12-23T09:53Z The check and the fix are written and pushed (d80a2fc17), nothing has run yet. A job runs the check with the fix, then with main's code: 20261223-095255-2a18.
+  - Who meets it: each WebView has a surface of its own, so with WebView it takes two views under one test id in one place. A bare surface element meets it whenever its source changes. A new element with no test id has a name of its own and is told, as today.
+  - The renderer forgets a name as soon as no element has it, so a page shown after a frame with none in its place is told too. The box kept here is forgotten by the same rule.
+  - The check needs a producer with no web engine: one of the checks' own paints a color at the size it is told. It is in the checks' build of the native module only (test-hooks), and the check runs on the GPU painter, the only one that draws surfaces.
+  - The size is handed on after the layout, not from inside the view's build: an engine is not called there, and a box that the same change resizes is told once, as it ends up.

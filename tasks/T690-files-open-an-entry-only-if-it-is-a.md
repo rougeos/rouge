@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:22Z
+updated: 2026-12-23T10:00Z
 ---
 
 ## Goal
@@ -73,3 +73,4 @@ One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so
   - All the other checks of the package passed ten times of ten.
   - The timing test of the standard folders (T660) passes alone and fails beside the rest of the suite; the kit coordinator has the figures.
   - Job 20261223-092153-a783 runs everything again.
+- 2026-12-23T10:00Z The preview work (T706) asked for a Linux module of 2f74fed4a: there is none before job 20261223-092153-a783 has run (place 7 of 13 in the line). It will be told the result.

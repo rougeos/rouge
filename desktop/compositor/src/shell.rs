@@ -274,6 +274,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     };
     cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
+    crate::clients::limit_in_child(&mut cmd);
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
         cmd.pre_exec(move || {

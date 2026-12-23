@@ -21,7 +21,6 @@ use smithay::wayland::shell::wlr_layer::{Anchor, ExclusiveZone};
 
 use smithay::{
     backend::{allocator::dmabuf::Dmabuf, renderer::element::memory::MemoryRenderBuffer},
-    delegate_dispatch2,
     desktop::{
         LayerSurface, PopupKind, PopupManager, Space, Window, WindowSurfaceType, find_popup_root_surface,
         get_popup_toplevel_coords, layer_map_for_output,
@@ -41,13 +40,14 @@ use smithay::{
             shell::server::xdg_toplevel,
         },
         wayland_server::{
-            Client, DisplayHandle, Resource,
+            Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
             backend::{ClientData, ClientId, DisconnectReason},
             protocol::{wl_buffer::WlBuffer, wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
         },
     },
     utils::{Clock, Logical, Monotonic, Point, Rectangle, Serial, Size},
     wayland::{
+        Dispatch2, GlobalDispatch2,
         buffer::BufferHandler,
         compositor::{
             CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface, with_states,
@@ -173,6 +173,8 @@ pub struct Comp {
     pub dh: DisplayHandle,
     pub handle: LoopHandle<'static, Comp>,
     pub loop_signal: LoopSignal,
+    /// Who has connections, and how many there may be (clients.rs).
+    pub peers: crate::clients::Peers,
 
     pub space: Space<Window>,
     pub popups: PopupManager,
@@ -441,6 +443,8 @@ impl Comp {
             dh,
             handle,
             loop_signal,
+            // Room for nobody until main says the limit.
+            peers: crate::clients::Peers::new(0),
             space,
             popups: PopupManager::default(),
             output,
@@ -1815,6 +1819,9 @@ pub struct ClientState {
     /// connection the compositor made and handed to a process it started
     /// (shell.rs).
     pub shell: Option<usize>,
+    /// The process it came from, for a connection taken from the socket
+    /// (clients.rs).
+    pub peer: Option<Arc<crate::clients::Peer>>,
     /// Set when the client is disconnected, before its objects are
     /// destroyed: a layer surface destroyed then went with its process.
     pub gone: Arc<AtomicBool>,
@@ -2726,7 +2733,32 @@ impl WaylandDndGrabHandler for Comp {
 impl OutputHandler for Comp {}
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
-delegate_dispatch2!(Comp);
+// As Smithay's `delegate_dispatch2!` writes them, with `after_request`.
+impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp {
+    fn request(
+        state: &mut Self, client: &Client, resource: &I, request: I::Request, data: &U, dh: &DisplayHandle,
+        init: &mut DataInit<'_, Self>,
+    ) {
+        data.request(state, client, resource, request, dh, init);
+        if crate::clients::leaves_descriptors(I::interface().name) {
+            crate::clients::after_request(state);
+        }
+    }
+
+    fn destroyed(state: &mut Self, client: ClientId, resource: &I, data: &U) {
+        data.destroyed(state, client, resource);
+    }
+}
+
+impl<I: Resource, U: GlobalDispatch2<I, Comp>> GlobalDispatch<I, U> for Comp {
+    fn bind(state: &mut Self, dh: &DisplayHandle, client: &Client, resource: New<I>, data: &U, init: &mut DataInit<'_, Self>) {
+        data.bind(state, dh, client, resource, init);
+    }
+
+    fn can_view(client: Client, data: &U) -> bool {
+        data.can_view(&client)
+    }
+}
 
 #[cfg(test)]
 mod tests {

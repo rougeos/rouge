@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:47Z
+updated: 2026-12-23T09:58Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -104,3 +104,9 @@ Lean: 1
   - the compositor takes connections with its own source; its limit on descriptors is raised, a few are kept for the desktop's own pieces, and a process has 128 connections at most;
   - when descriptors run short, the process whose buffers hold the most is disconnected and told why.
   - Two new steps of the headless check, connections and buffers_held: both renderers, five runs at 2 processors and five at 4 on the arm64 build machine, all pass. Buffers from the graphics card are not offered headless, so their count is read and not run.
+- 2026-12-23T09:58Z The listener's job passed at 686c9bb11: the two new steps at 2 and at 4 processors, three runs each, and the 14 steps that connect clients or start pieces, both renderers. Unit tests 162 of 162.
+  - Written since, on kit/t609-security-context at f7e723f1f:
+  - a client that comes through a sandbox's socket is known as that app for the whole connection, whatever its window claims (src/sandbox.rs);
+  - one list says who is offered each global (src/globals.rs). Nothing offered today is taken from anyone until the owner has answered; only the security context's own global is kept from apps, as the protocol demands;
+  - a new step of the check, sandboxed, with a stand-in for the sandbox.
+  - Not checked yet: Flatpak itself, in the image. Both outside readers read it before it merges.
