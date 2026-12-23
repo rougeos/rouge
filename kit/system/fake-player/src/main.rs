@@ -25,9 +25,8 @@
 //! the same way (any lie but a number is 1).
 //! `{"position":N}` moves it there and says nothing, as a player's clock does; `{"seek":N}` moves it
 //! and says `Seeked`; `{"seeks":N}` seeks N times, a thousand a second, to 1 s and a millisecond
-//! more each time (`fake-player: seeked` after). `{"positionAnswer":"hold"}` answers no read of its
-//! position until `"answer"`, and `"fail"` refuses one. A new title, Next and Previous are a new
-//! track (its `mpris:trackid`), at 0.
+//! more each time (`fake-player: seeked` after). `{"hasPosition":false}` leaves its position out of
+//! its answers. A new title, Next and Previous are a new track (its `mpris:trackid`), at 0.
 //!
 //! `SetPosition` moves it there and says `Seeked`, as the interface has it: nothing for a track that
 //! is not the one it is at, nor past the end. It is called whatever `{"canSeek":false}` says.
@@ -35,14 +34,16 @@
 //!
 //! `{"artUrl":"file:///…"}` is its picture's address, any text (`null` for none), the track staying
 //! the same. `{"track":N}` after a title makes its track the Nth, as when a song is played again.
-//! `{"atRead":{"title":"B",…,"announceAfter":MS}}` changes its song (title, track and address) as
-//! its metadata is next read, and answers that read with the new one; it says so on the bus MS
-//! later, or never with no `announceAfter`; with `"isOnce":true` that one answer alone has it. `{"signalTrack":false}` leaves its track's id out of
+//! `{"atRead":{"title":"B",…,"afterReads":N,"announceAfter":MS}}` changes its song (title, track and
+//! address) as its metadata is next read, or after N reads more, and answers that read with the new
+//! one; it says so on the bus MS later, or never with no `announceAfter`; with `"isOnce":true` that
+//! one answer alone has it. `{"signalTrack":false}` leaves its track's id out of
 //! what it says on the bus, and only there; `{"newAtEachRead":true}` makes it another song at each
 //! read of its metadata, and says nothing of it.
 //! `{"speakAtEachRead":true}` says its state on the bus during each read of it, before the answer;
 //! `{"sayReads":true}` prints `fake-player: read` as each begins, held or not. `{"leave":true}`
 //! gives its name back and takes it again at once, on the same connection.
+//! `"isSilent":true` in a change: nothing is said of it on the bus.
 //! After `ready` it says `fake-player: is :1.42 PID`, its unique name and its process.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -75,8 +76,9 @@ struct State {
     /// As its JSON said; `None`: a stream.
     length: Option<serde_json::Value>,
     art_url: Option<String>,
-    /// The change to make as its metadata is next read.
-    at_read: Option<serde_json::Value>,
+    /// The change to make as its metadata is read, and the reads there are before that one.
+    at_read: Option<(serde_json::Value, u64)>,
+    has_position: bool,
     is_track_unsaid: bool,
     is_seek_unsaid: bool,
     is_new_at_each_read: bool,
@@ -176,14 +178,8 @@ impl State {
     }
 }
 
-/// The state, the way to the loop (`None` says a call changed the state), the hold on reads, and
-/// how a read of its position is answered.
-struct Player(
-    Arc<Mutex<State>>,
-    tokio::sync::mpsc::UnboundedSender<Option<String>>,
-    tokio::sync::watch::Receiver<bool>,
-    tokio::sync::watch::Receiver<String>,
-);
+/// The state, the way to the loop (`None` says a call changed the state), and the hold on reads.
+struct Player(Arc<Mutex<State>>, tokio::sync::mpsc::UnboundedSender<Option<String>>, tokio::sync::watch::Receiver<bool>);
 
 impl Player {
     fn call(&self, method: &str, change: impl FnOnce(&mut State)) -> zbus::fdo::Result<()> {
@@ -243,21 +239,10 @@ impl Player {
         Ok(())
     }
     #[zbus(property)]
-    async fn position(&self) -> zbus::fdo::Result<i64> {
-        let mut answer = self.3.clone();
-        loop {
-            let how = answer.borrow_and_update().clone();
-            match how.as_str() {
-                "hold" => {
-                    if answer.changed().await.is_err() {
-                        break;
-                    }
-                }
-                "fail" => return Err(zbus::fdo::Error::NotSupported("no position here".into())),
-                _ => break,
-            }
-        }
-        Ok(self.0.lock().unwrap().position_now())
+    fn position(&self) -> zbus::fdo::Result<i64> {
+        let s = self.0.lock().unwrap();
+        // One that fails is left out of an answer of them all.
+        if s.has_position { Ok(s.position_now()) } else { Err(zbus::fdo::Error::NotSupported("no position here".into())) }
     }
     #[zbus(property)]
     fn rate(&self) -> f64 {
@@ -292,7 +277,9 @@ impl Player {
             s.new_track();
             s.title = Some(format!("read {}", s.track));
         }
-        if let Some(change) = s.at_read.take() {
+        if let Some((_, before)) = s.at_read.as_mut().filter(|(_, before)| *before > 0) {
+            *before -= 1;
+        } else if let Some((change, _)) = s.at_read.take() {
             if change["isOnce"] == true {
                 let mut other = s.clone();
                 other.set_song(&change);
@@ -375,7 +362,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return only_errors(&name, &std::env::args().nth(3).unwrap_or_default());
     }
     let (hold_tx, hold_rx) = tokio::sync::watch::channel(std::env::args().nth(2).as_deref() == Some("--hold"));
-    let (answer_tx, answer_rx) = tokio::sync::watch::channel("answer".to_string());
     let state = Arc::new(Mutex::new(State {
         identity: name.clone(),
         status: "Stopped".into(),
@@ -389,6 +375,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         length: None,
         art_url: None,
         at_read: None,
+        has_position: true,
         is_track_unsaid: false,
         is_seek_unsaid: false,
         is_new_at_each_read: false,
@@ -416,7 +403,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let conn = zbus::connection::Builder::session()?
             .name(format!("{ROOT}.{name}"))?
             .serve_at(PATH, Root(state.clone()))?
-            .serve_at(PATH, Player(state.clone(), called_tx, hold_rx, answer_rx))?
+            .serve_at(PATH, Player(state.clone(), called_tx, hold_rx))?
             .build()
             .await?;
         say("fake-player: ready");
@@ -516,7 +503,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 s.set_song(&change);
                 if let Some(v) = change.get("atRead") {
-                    s.at_read = Some(v.clone());
+                    s.at_read = Some((v.clone(), v["afterReads"].as_u64().unwrap_or(0)));
                 }
                 if let Some(v) = change.get("signalTrack").and_then(|v| v.as_bool()) {
                     s.is_track_unsaid = !v;
@@ -534,8 +521,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.position = us;
                     s.since = Instant::now();
                 }
-                if let Some(v) = change.get("positionAnswer").and_then(|v| v.as_str()) {
-                    let _ = answer_tx.send(v.to_string());
+                if let Some(v) = change.get("hasPosition").and_then(|v| v.as_bool()) {
+                    s.has_position = v;
                 }
                 if let Some(v) = change.get("artist") {
                     s.artist = v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect());
@@ -560,6 +547,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
                 (s.player_props(), identity)
             };
+            if change["isSilent"] == true {
+                say("fake-player: set");
+                continue;
+            }
             emit(props, PLAYER).await?;
             if let Some(identity) = identity {
                 emit(HashMap::from([("Identity", Value::from(identity))]), ROOT).await?;

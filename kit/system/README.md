@@ -104,16 +104,18 @@ nothing says which output is the default.
 ### `player`
 
 Two sources. `player.artwork` is the song's picture (below). `player.current` is the media player
-shown, among the players that announce themselves
-on the session bus by the media player interface (MPRIS, names under `org.mpris.MediaPlayer2.`).
-The helper subscribes to three things the bus filters for it, the namespace's names changing owner,
-the players' `PropertiesChanged` and their `Seeked`, so that the bus's other traffic never wakes it; it lists the
-players once at the start and reads each whole (`GetAll` of the player interface, and who the player
-is, of the bus), in
-a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody. What
-such a read leaves out is not there, a song included; what a change leaves out is as it was.
+shown, among the players that announce themselves on the session bus by the media player interface
+(MPRIS, names under `org.mpris.MediaPlayer2.`). The helper subscribes to three things the bus filters
+for it, the namespace's names changing owner, the players' `PropertiesChanged` and their `Seeked`, so
+that the bus's other traffic never wakes it. It lists the players at the start, and reads each
+whole: `GetAll` of the player interface, and who the player is, asked of the bus.
 
-- **Which player.** The last to start playing; when it goes, the one that started before it. With
+What is known of a player is its last answer, and nothing else: what the answer leaves out is not
+there, a song included. A signal is never taken for the state. It has its player read again, so that
+nothing has to be put together from what a player said and what it answered.
+
+- **Which player.** The last to start playing, by the order in which they said so and not in which they
+  answered; when it goes, the one that started before it. With
   none seen to start since the helper started, the first playing one, then the first paused one,
   then the first, in the order of their names. So two apps' helpers can show different players
   until one starts playing; the bar's is the one that matters.
@@ -138,38 +140,42 @@ such a read leaves out is not there, a song included; what a change leaves out i
   is as the line is written, and how fast it moves from there, its `Rate` while it plays and 0
   otherwise; `null` where the player gives none or does not answer. The app advances it itself:
   the package stamps when the line came on the app's own clock, so no clock crosses a process.
-  A player does not signal its position as it moves, and the helper never asks on a timer: it
-  reads `Position` with the player whole, again at a change of track (its id, title, artists or
-  length), of state or of rate, and takes a `Seeked` signal's position with no read. One read at a
-  time a player, bounded at 2 seconds (below); a seek during one drops its answer, the seek being
-  as new. A new track's line waits for its position
-  100 ms at most, so that it never shows the last track's; a player that is slower to say shows
-  the new track with no position until it does. A storm of seeks costs a wakeup each and no read,
-  and the app ten lines a second.
+  A player does not signal its position as it moves, and the helper never asks on a timer: the
+  position comes with every answer, so a new track never has the last one's.
 - **What is not believed.** A length or position that is negative, not a number (text, a
   boolean, an infinity), or past a week is `null`; so is a position more than 5 s past the
-  length, and one up to 5 s past is the length. A seek's position is held to the same. A rate
+  length, and one up to 5 s past is the length. A rate
   outside 0.1 to 10 (0, backwards, absurd, not a number) is taken as 1. What the app's advancing
   cannot know: a player that plays but does not move (buffering) says nothing, and is ahead in
   the app until its next change or seek. Nothing guesses at that.
-- **The reads** (`helper/src/reads.rs`). A change during a read has the player read once more after
-  it. For one that says something during every read, that is four in a row and then one each half
-  second, until it lets one go by.
+- **The reads** (`helper/src/reads.rs`). Each is a task of its own, over in 2 seconds, one at a time a
+  player. One table says when: ten in a row with 100 ms between two, then one each half second. A
+  change during a read has the player read once more after it.
+  - So a player that never answers, or speaks without end, slows its own state and no other's. The
+    last thing it says is shown within half a second. Another player's change, with 31 that each
+    speak a thousand times a second, is shown within a second.
   - The first line waits until each player there at the start has answered once, or its 2 seconds
-    have ended. A read that follows holds up nobody.
+    have ended. A player that comes later hides nothing until then.
+  - A player that did not answer is not known, whatever it answered before. It is read again when it
+    says anything.
   - A read is of a player by its number: one that leaves and comes back on its connection is another
-    player, read afresh, and the answer of a read begun before is not taken for it.
+    player, and the answer of a read begun before is not taken for it.
+  - What waits is bounded: a mark a connection, 16 signals of each kind, 64 reads under way. A full
+    queue holds back the bus, and loses nothing.
 - **Another app's text.** `title` and `artist` are cut to 256 characters. Control
   characters (C0, C1, the line and paragraph separators) become a space, the bidirectional
   controls go, the ends are trimmed, and nothing left is `null`.
 - **Ten lines a second at most.** A player can change its title as often as it likes; the helper
-  wakes for each, the app does not. A change that comes 100 ms or more after the last line goes
+  wakes for each, the app does not. A line that comes 100 ms or more after the last line goes
   at once; one that comes sooner waits for the 100 ms to end, a later one replacing it. So a press
   of play after a quiet moment shows with no delay, and no change waits longer than 100 ms.
-- **The cap.** At most 32 players are kept; past that a newcomer is not read (said once on
-  standard error). While a player is there that the helper has not read (past the cap, or one
-  that did not answer, read again at its next change) and none of those read is playing, the
-  value is `unknown`.
+- **What is not known.** While a player is there that the helper could not read, the one to show may be
+  that one: the value is `unknown`, unless one that it has read is playing.
+- **The cap.** At most 32 players are kept, the first to come. What a person sees with more:
+  - while one of the 32 plays, that one, as ever. One past them is not shown, even if it was the last to
+    start;
+  - while none of the 32 plays, no player at all: the value is `unknown`;
+  - when one of the 32 goes, the bus's list is read again, and one that was past them has its place.
 - **The writes.** `{"action":"play"|"pause"|"next"|"previous","player":N}`, a call of the player
   interface's method, to the player shown and only if `N` is still its number: a write pressed on
   another player is `superseded` and calls nobody, and so are the waiting ones when the player
@@ -186,10 +192,8 @@ such a read leaves out is not there, a song included; what a change leaves out i
     over, as the interface says.
   - Past the end is the end: the interface has a player do nothing there.
   - Of the places waiting, the last one goes.
-  - The position shown is read back: the player's `Seeked`, or its `Position` asked for once where it
-    says nothing. "Done" means that the player took the call, not that it moved.
-  - A player that leaves its track's id out of its changes, and only gives it when read, has no
-    `canSeek` after the first of them.
+  - The position shown is read back: the player is read again once it has taken the call, whether it says
+    `Seeked` or not. "Done" means that it took the call, not that it moved.
 - **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
   `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus, or one that takes the
   connection and never answers (3 seconds), is `noService`; one that lets nobody follow it is
@@ -215,10 +219,9 @@ bus and what it read of its song, and only while the source is watched (`helper/
   number, since it can be a megabyte of text; one longer than any that is followed is no address.
 - **A picture is that of the song it was asked for.** The program reads the player again, later than
   the helper did. If the player then says another song or address, there is no picture and nothing is
-  kept: the player's own word of the change is the next request. With none in a second (a player whose
-  signals leave something out that its answers have, or that changes with no signal) the helper reads
-  it whole and asks once more, by what it said then. A second time is final for that song. A signal
-  that says the same as the player's last one takes nothing from what was read since.
+  kept: the player's own word of the change is the next request. With none in a second (a player that
+  changes with no signal) the helper reads it again and asks once more, by what it said then. A second
+  time is final for that song.
 - **What that does not cover:** a player that keeps one file and writes the next song's picture into
   it. The program reads the player once more when the picture is decoded, and gives none if it has
   gone on by then. A picture written long before the player says its song is still taken for the
