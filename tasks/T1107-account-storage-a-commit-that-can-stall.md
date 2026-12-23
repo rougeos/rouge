@@ -5,7 +5,7 @@ status: in-progress
 owner: t617 agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:31Z
+updated: 2026-12-23T23:40Z
 parent: T617
 ---
 
@@ -30,3 +30,6 @@ On main since 2026-12-16. Seen in a raced trial, 2 of 81 commits; it is the like
 - 2026-12-23T23:31Z The cause, read in the kernel's source (fs/btrfs: transaction_kthread, btrfs_commit_transaction_async): START_SYNC sets a flag and wakes btrfs's own thread. While that thread is still writing the commit before, the wake does nothing, and it then sleeps up to 30 s without looking at the flag again
   - START_SYNC returns the transaction's id only once the commit has begun, so waiting on that id cannot help: the first call is what waits
   - Being tried in the raced trial: asking again from another thread, and a commit in the caller's own context
+- 2026-12-23T23:40Z The raced trial, on a scratch disk. The loss needs no luck: a commit asked for right after another one had begun took 30.6 s, 3 of 3 times, with main's form
+  - Asked again from another thread after 0.2 s, 0.4 s and so on: 32 of 32 were not heard at first, the longest took 1.0 s. In the random race 427 commits, 19 not heard at first, the longest 0.6 s
+  - The other candidate commits in the caller's own context, by writing the file system's label again as it is: 87 commits, none lost, the longest 0.85 s. It may write at rest too; being measured

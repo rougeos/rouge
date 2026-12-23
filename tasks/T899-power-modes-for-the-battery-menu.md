@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:33Z
+updated: 2026-12-23T23:43Z
 parent: T197
 ---
 
@@ -41,3 +41,8 @@ The battery menu's power modes: a service of the image that sets the processor's
 - 2026-12-23T23:33Z main is merged into the branch (T896, the desktop's pin and the two services are in it). Three files had lines added by both sides; both are kept, and this test is G15.
   - Checked before the push: every element is in a list, every test has its group, and only the TEST image's stack holds the element, not the product's.
   - The full run, all jobs, is 51464263824 at 9aeacc387.
+- 2026-12-23T23:43Z Both outside readings are done and judged against the sources. The promise on who may change the mode holds. To repair before the merge:
+  - a daemon that hangs can hold a sign-in for longer than the 5 s we say
+  - a daemon that keeps hanging is started again for ever
+  - one setting we do not offer can still be changed by the person in front
+  - a check in the test passes for the wrong reason, and two comments are wrong

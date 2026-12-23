@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T23:26Z
+updated: 2026-12-23T23:39Z
 ---
 
 ## Goal
@@ -56,3 +56,9 @@ AGENTS.md: bit-for-bit identical images are a goal, measured on every build.
   - On the slowest processor the same job is worked out at 100 to 110 minutes; its limit is 200.
   - The trial is over. The other jobs are not started: the coordinator reads this first.
 - 2026-12-23T23:26Z The coordinator accepts the form. Steps 2 and 3 begin: the other jobs, the lint, repro.yml off pushes, the docs. Main is merged into base/repro-split.
+- 2026-12-23T23:39Z The whole check is written and runs once from the branch, by hand: run 51465304482, against main's run 51365989487.
+  - Five jobs: kernel; Node; bootc with the framework's module and tools; freedesktop-sdk's elements that its public cache does not serve; our other elements with the three images.
+  - An element is built only when its key has no verdict yet. The verdicts are one small file that each run hands to the next, 90 days a verdict.
+  - An image's layers are paired by their place before a file in them is named. The planted element now holds an image with one layer that changes.
+  - own-elements check, in base.yml's lint, refuses an element in no group; proven on three planted ones.
+  - Read from the old check on main (51354768752, cut again: one build ended after 291 minutes, the other was cut at 330 in the middle of Node). Fast processor and slowest, in minutes: kernel 46 and 87, bootc 18 and 31, Node 81 and not finished, freedesktop-sdk's 184 elements 89 and 146 for 173 of them.

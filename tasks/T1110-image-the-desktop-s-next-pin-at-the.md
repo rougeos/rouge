@@ -5,7 +5,7 @@ status: in-progress
 owner: t245-app-delivery
 area: os
 created: 2026-12-23
-updated: 2026-12-23T23:33Z
+updated: 2026-12-23T23:45Z
 ---
 
 ## Goal
@@ -49,3 +49,7 @@ Files' first frame is judged again. It was 1.26 times main's in T704's run, from
   - T1032: small enough to stay here, a step at the end of G8. The compositor is killed four times and Files must come back with the session each time, then a launch; then one kill with a copy of the unit that lacks the two lines, which must read differently. Its logic was tried over a stand-in for the manager; no machine has run it yet.
   - T796's half is taken as it is on its branch.
   - The own steps of the five script elements pass at b93445ce6, and the harness tests. The three vendored digests are being worked out.
+- 2026-12-23T23:45Z Ready at b93445ce6, committed on the branch in five parts, not pushed. It waits for the sixth tree's commit.
+  - The three vendored digests were worked out with an empty ref, then fetched with the right ones. The system helper's is as before; the other two are new.
+  - The three licence steps pass: 81 vendored and 58 compiled crates (system helper), 288 and 118 (native module), 143 (compositor). Kit's new package for texts brings no crate into the module.
+  - Added at the coordinator's word: the framework's extension carries the picture helper (T1017). DL1 starts it from inside the TEST app.
