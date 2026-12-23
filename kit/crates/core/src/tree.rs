@@ -452,7 +452,7 @@ impl Tree {
     /// The roots, in order: the nodes at the top that are drawn on their own, each in its surface
     /// or its window ([`Kind::is_root`]). None in an app whose window has no node.
     pub fn roots(&self) -> impl Iterator<Item = (NodeId, &Node)> {
-        self.root.iter().filter_map(move |id| Some((*id, self.nodes.get(id)?))).filter(|(_, n)| n.kind.is_root())
+        self.root.iter().filter_map(move |id| Some((*id, &**self.nodes.get(id)?))).filter(|(_, n)| n.kind.is_root())
     }
 
     /// What is drawn for `root`, in order: its own node, and with it what is at the top in no
