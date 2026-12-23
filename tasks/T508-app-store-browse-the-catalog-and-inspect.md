@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T12:59Z
+updated: 2026-12-23T13:01Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -98,3 +98,8 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - Shared the direct generated inputs with Kit. The next Kit revision addresses the conflicting fields, sizes and percentages. Checking it separately.
 - 2026-12-23T12:59Z Retested with 59e034a0d in the detached checkout. The reader now rejects conflicting flags, fractional and unsafe sizes, and invalid percentages.
   - Adopting Kit’s fallback for older services and ignoring fields unrelated to a refresh step. Access and Look permissions still have only local generated samples.
+- 2026-12-23T13:01Z The adapted checks now import only the shared Kit reader for supported operations. With the compatibility choices Kit confirmed, 33 of 34 passed at 59e034a0d.
+  - The remaining check reproduced the empty-name issue. Kit reported a fix on ec81df9d1. Repeating the identical suite there.
+- 2026-12-23T13:01Z All 34 adapted checks and TypeScript passed on Kit ec81df9d1. The test now uses the shared List, Look and Refresh readers. Empty optional text and entirely omitted values read as not-known.
+  - The unchanged reader accepts a short commit identifier and treats explicit partial false as a full component. The fixture keeps Access and Look permission details pending T782.
+  - The isolated patch passes whitespace and applicability checks against 056fbbf8c. Delivery remains pending T817. No preview changes or live calls.

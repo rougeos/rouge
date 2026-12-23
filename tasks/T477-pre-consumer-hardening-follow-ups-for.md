@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T12:49Z
+updated: 2026-12-23T13:02Z
 ---
 
 ## Goal
@@ -96,3 +96,6 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
   - Dispatched to T477 engineer (serialized behind T600 on build/locks/heavy).
 - 2026-12-23T12:49Z Closed all 11 final outside-reading + os-coordinator findings (#5753, #5768) plus cleanups/removals on mac/t477-biometrics-varlink (commit 6e9f37b2e, SSH-signed, local only; 9 files, +2005/-2091, net -86 lines).
   - Verified in rouge-base: 15/15 --no-default-features (debug & release), 27/27 --features mock (debug & release, incl. 12 varlink_e2e), clippy 0 warnings, 454K stripped release binary with zero forbidden strings, systemd-run seccomp test 12/12 PASS (~@ipc negative control blocked pipe2), live no-sensor stay-alive systemd-run proof PASS (2 calls -> NoSensor, SIGTERM -> exit 0, 3.0 ms), udevadm verify PASS, service-check users PASS.
+- 2026-12-23T13:02Z Coordinator: 6e9f37b2e is read whole and approved: the eleven points of both outside readings are done.
+  - I ran its tests on Linux from a clean build folder: 27 of 27 pass (15 unit, 12 over the real socket).
+  - Next: the Mac coordinator merges main into the branch, pushes it, and I merge on a green run. Nothing calls the service yet: what a finger may unlock is the owner's decision.

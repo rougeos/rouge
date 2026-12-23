@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:48Z
+updated: 2026-12-23T13:00Z
 ---
 
 ## Goal
@@ -89,3 +89,11 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - Later, and nothing to change before Kit sends a commit: the desktop's parts become one program and the background's program goes away (D236), so one shell unit in the image instead of several
 - 2026-12-23T12:47Z Coordinator: OOMPolicy=continue for the compositor's unit goes with the next pin: tried on the lab PC, with systemd's default a memory kill of one part ends the whole unit, and so the session (asked from T809)
 - 2026-12-23T12:48Z OOMPolicy=continue for the session's compositor unit, with a check in G3 that the running unit reads it, as the OS coordinator asked. Written and committed aside (local branch desktop-pin4-next), not pushed and not tested yet: it goes in with the commit that takes Kit's next pin (T766).
+- 2026-12-23T13:00Z Run 51329220570 read (memory and graphics groups): graphics passes whole; DL1 to DL4 fail, by the test's own disk space.
+  - The account made for the test had 1 GB, Flatpak keeps 500 MB of it free, and my addition to the stand-in platform (the whole MIME database) was too much: the TEST app's install was refused. The account has 2 GB now, and the platform takes only the three files the framework reads.
+  - A: where Files' first frame waits, timed now, in a start as shipped (592 ms, two others 590 and 628; first commit 100 to 105):
+  - about 250 ms from the first commit to the end of the graphics drivers' search for a card;
+  - about 170 ms more until the window is drawn by the software one;
+  - about 65 ms more until the frame is on screen.
+  - So all of it is the driver, as read. Kit's fix (T766) lets the CPU painter draw the first frame.
+  - The start with no driver offered never ran: Files' unit allows three starts a minute and this was the fourth. Taken out, since Kit has measured the same with its patch (125 ms before, 68 after, on its build machine).

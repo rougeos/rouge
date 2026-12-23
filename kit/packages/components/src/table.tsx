@@ -265,7 +265,8 @@ export interface TableProps<T> {
   /** Rows that cannot be selected. */
   readonly isDisabled?: (row: T) => boolean;
   readonly selectionMode?: SelectionMode;
-  /** The selected rows' keys (controlled). */
+  /** The selected rows' keys (controlled). The arrows go on from the row last clicked or moved to
+   *  while it is selected, else from the last one here. */
   readonly selected?: readonly string[];
   readonly defaultSelected?: readonly string[];
   /** The column and direction the rows are sorted by; the header shows it. The app sorts. */
