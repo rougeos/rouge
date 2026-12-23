@@ -9,9 +9,9 @@ step() { echo; echo "== $* ($(date +%T))"; }
 
 prepare() {
   step "install"
-  dnf -q -y install --setopt=install_weak_deps=False flatpak dbus-daemon dbus-tools fuse3 sway grim python3-gobject-base \
+  dnf -q -y install --setopt=install_weak_deps=False flatpak dbus-daemon dbus-tools fuse3 sway wtype grim python3-gobject-base \
     "https://kojipkgs.fedoraproject.org/packages/xdg-desktop-portal/1.22.1/1.fc44/$arch/xdg-desktop-portal-1.22.1-1.fc44.$arch.rpm" >/dev/null 2>&1 || echo "dnf: exit $?"
-  rpm -q flatpak xdg-desktop-portal sway grim; ls /usr/share/xdg-desktop-portal /usr/share/xdg-desktop-portal/portals
+  rpm -q flatpak xdg-desktop-portal sway wtype grim; ls /usr/share/xdg-desktop-portal /usr/share/xdg-desktop-portal/portals
   # The front end's folder holds our two files alone, and the driver changes them.
   rm -rf /usr/share/xdg-desktop-portal; install -d -o ci /usr/share/xdg-desktop-portal /usr/share/xdg-desktop-portal/portals
   printf '[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.rouge\nExec=%s/rouge-portal\n' $W > /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge.service

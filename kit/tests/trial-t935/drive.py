@@ -97,7 +97,6 @@ def heard_since(place):
     return {"asked of the portal": [f"{interface.split('.')[-1]}.{member}" for interface, member in calls], "errors it was told": sorted(set(errors))}
 
 
-CODES = dict(zip("qwertyuiop", range(16, 26))) | dict(zip("asdfghjkl", range(30, 39))) | dict(zip("zxcvbnm", range(44, 51))) | {" ": 57, "enter": 28, "escape": 1, "ctrl": 29, "shift": 42}
 fifo = work / "input"
 fifo.unlink(missing_ok=True)
 os.mkfifo(fifo)
@@ -113,24 +112,24 @@ def hand(*lines):
 
 
 def press(*keys):
-    """All of them down, then up: a shortcut, or one key."""
-    hand(*(f"key {CODES[key]} down" for key in keys), *(f"key {CODES[key]} up" for key in reversed(keys)))
+    """A shortcut, or one key. Each run is a new keyboard to the app: without a pause its first key is lost (seen)."""
+    held = [part for key in keys[:-1] for part in ("-M", key)]
+    subprocess.run(["wtype", "-s", "1000", *held, *(["-k", keys[-1]]), *(part for key in keys[:-1] for part in ("-m", key))])
 
 
 def words(text):
-    for letter in text:
-        press(letter)
+    subprocess.run(["wtype", "-s", "1000", text])
 
 
 def click(x, y):
     hand(f"move {x} {y}", "click")
 
 
-# The keyboard and the pointer are there before the first app.
-hand("key 42 down", "key 42 up", "move 600 790")
-# Where gedit's own buttons are, should its keys do nothing.
+# The pointer is there before the first app.
+hand("move 600 790")
+# Where gedit's own buttons are: it does not hear these shortcuts (seen).
 BUTTONS = {("org.gnome.gedit", "1-open"): (169, 47), ("org.gnome.gedit", "2-save"): (1116, 47)}
-NEW = {"org.gnome.TextEditor": "t", "org.gnome.gedit": "n", "org.kde.kwrite": "n"}
+NEW = {"org.gnome.TextEditor": "t", "org.kde.kwrite": "n"}
 
 
 for app in apps:
@@ -143,18 +142,15 @@ for app in apps:
     run("grim", str(out / f"{mode}-{app}-0-start.png"))
     for what, keys in (("1-open", ("ctrl", "o")), ("2-save", ("ctrl", "s"))):
         if what == "2-save":
-            press("ctrl", NEW[app])
+            click(262, 47) if app == "org.gnome.gedit" else press("ctrl", NEW[app])
             wait(2)
             words("some words")
             wait(1)
         before, place, lines = windows(), os.path.getsize(work / "bus"), os.path.getsize(work / f"{app}.log")
         titles = lambda: [one[:2] for one in windows()]
-        press(*keys)
-        how = "its keys"
-        if not wait(8, lambda: titles() != [one[:2] for one in before]) and (app, what) in BUTTONS and not heard_since(place)["asked of the portal"]:
-            click(*BUTTONS[app, what])
-            how = "its keys, then its button"
-        wait(8)
+        how = "its button" if (app, what) in BUTTONS else "its keys"
+        click(*BUTTONS[app, what]) if (app, what) in BUTTONS else press(*keys)
+        wait(10)
         after = windows()
         run("grim", str(out / f"{mode}-{app}-{what}.png"))
         print(f"{what}, by {how}: windows before {before}\n        after {after}{'' if [one[:2] for one in after] != [one[:2] for one in before] else '   (NOTHING NEW)'}")
@@ -166,7 +162,7 @@ for app in apps:
         if what == "2-save" and len(after) > len(before):
             # A dialog of the toolkit's own, inside the sandbox: the person saves in it.
             words("kept")
-            press("enter")
+            press("Return")
             wait(4)
             run("grim", str(out / f"{mode}-{app}-3-saved.png"))
             print("        saved as \"kept\" in its own dialog; its windows then:", windows())
@@ -179,12 +175,33 @@ for app in apps:
             wait(3)
             print("        after the app has ended, in the home folder:", find(), " and in a new start of the app:",
                   run("flatpak", "run", "--user", "--command=sh", app, "-c", "find ~ -name 'kept*' 2>/dev/null").strip() or "(nothing)")
-        press("escape")
+        press("Escape")
         wait(1.5)
     print("its whole log:", Path(work / f"{app}.log").read_text()[:2500] or "(nothing)")
     subprocess.run(["flatpak", "kill", app], capture_output=True)
     wait(10, lambda: not windows())
     process.kill()
+NATIVE = """
+import gi, sys
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+window = Gtk.Window(title="A GTK 3 app"); window.set_default_size(500, 300); window.show_all()
+action = getattr(Gtk.FileChooserAction, sys.argv[1])
+dialog = Gtk.FileChooserNative.new(sys.argv[1].title(), window, action, None, None)
+dialog.connect("response", lambda _, answer: print("the app hears:", Gtk.ResponseType(answer).value_nick, dialog.get_filename(), flush=True))
+GLib.timeout_add(1500, lambda: dialog.show() and False)
+GLib.timeout_add(9000, Gtk.main_quit)
+Gtk.main()
+"""
+for action in ("OPEN", "SAVE") if "org.gnome.gedit" in apps else ():
+    print(f"\n---- {mode}, GTK 3's own way to ask (GtkFileChooserNative), in gedit's sandbox: {action}")
+    place = os.path.getsize(work / "bus")
+    process = subprocess.Popen(["flatpak", "run", "--user", "--command=python3", "org.gnome.gedit", "-c", NATIVE, action], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    wait(7)
+    print("windows:", windows())
+    run("grim", str(out / f"{mode}-gtk3-native-{action.lower()}.png"))
+    wait(20, lambda: process.poll() is not None)
+    print("it says:", process.communicate()[0].strip(), "\n       ", heard_since(place))
 print("\nin Documents:", {path.name: path.read_text()[:60] for path in sorted(documents.iterdir())})
 (documents / "Saved.txt").unlink(missing_ok=True)
 monitor.kill()
