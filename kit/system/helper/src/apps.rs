@@ -3,7 +3,8 @@
 //! What the app is told, one line each time it changes:
 //! - a value: `names`, each id to its name, for every app found (none is a value too). The first
 //!   holds the image's alone, the others' come in the next, a moment later;
-//! - before the image is read, nothing: the source is unknown.
+//! - before the image is read, nothing: the source is unknown. Where its folder of entries has not
+//!   answered in 5 s, the first value goes with the declarations' names alone.
 //!
 //! What is read (docs/proposals/app-names.md):
 //! - our apps' declarations, `/usr/lib/rouge/apps/*/package.json`: `kit.id` and `kit.name`;
