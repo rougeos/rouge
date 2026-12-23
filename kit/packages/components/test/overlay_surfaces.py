@@ -387,13 +387,14 @@ def run(work, surfaces, offsets):
     try:
         w = window(ctl)
         result["window"] = w
+        bound = lines(a, "surfaces of their own")
+        if PART and not bound:
+            # Built without the backend's overlay-surfaces feature: no popup path, and no trace of
+            # the first frame on either path (popups.rs), which every timing here waits for. The
+            # checks' build has it (tests/ci/suite.sh).
+            print(f"UNJUDGED os.{path}: SKIPPED, the backend is built without its overlay-surfaces feature", flush=True)
+            return result
         if surfaces:
-            bound = lines(a, "surfaces of their own")
-            if PART and not bound:
-                # Built without the backend's feature, which needs the renderer's proposed popup
-                # patches (kit/patches/rune/proposed/): nothing of this path to judge.
-                print("UNJUDGED os.surface: SKIPPED, the backend is built without its overlay-surfaces feature", flush=True)
-                return result
             check(f"os.{path}.bound", bool(lines(a, "overlays in surfaces of their own: on")), bound[:1])
         # The press to the first frame, TRIES times; Escape closes it each time.
         times, builds, parts, escapes = [], [], [], 0

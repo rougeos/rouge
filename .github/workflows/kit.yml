@@ -836,14 +836,19 @@ jobs:
           echo "FAIL os.mac: its app does not build (exit $code; npm ci ${n}s, the bundle ${b}s)" | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$code"
         fi
+        # Ten minutes at most: macOS has no timeout(1), so perl's alarm ends it (exit 142).
         out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" OS_MAC_KEEP="$KIT_CI_LOGS/overlay-mac" \
-          timeout 600 python3 kit/packages/components/test/overlay_surfaces_mac.py 2>>"$KIT_CI_LOGS/overlay-mac.log") || code=$?
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 600 python3 kit/packages/components/test/overlay_surfaces_mac.py 2>>"$KIT_CI_LOGS/overlay-mac.log") || code=$?
         s=$(( $(date +%s) - t ))
         printf '%s\n' "$out" | tee "$KIT_CI_LOGS/overlay-mac.txt"
         # (bash -e and pipefail: a grep that matches nothing is not an error here.)
         { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac UNJUDGED::${l:0:900}"; done
         if [ "$code" = 2 ]; then code=0; fi
-        if [ -z "$out" ]; then [ "$code" != 0 ] || code=1; out="FAIL os.mac: the check printed nothing (overlay-mac.log)"; fi
+        if [ -z "$out" ]; then
+          [ "$code" != 0 ] || code=1
+          out="FAIL os.mac: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/overlay-mac.log" | tr '\n' ' ' | cut -c1-600)"
+          echo "$out"
+        fi
         { echo; echo "os.mac: ${s}s in all (npm ci ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: Keep the renderer build for later runs
