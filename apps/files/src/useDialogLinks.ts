@@ -6,10 +6,13 @@ import type { FolderCache } from "./folderCache.ts";
 import { folderRows } from "./folderRows.ts";
 import type { NavigationController } from "./useNavigation.ts";
 
-type Request = Pick<ReturnType<typeof dialogRequest>, "allowsSeveral" | "get" | "subscribe" | "update" | "confirm">;
+type Request = Pick<ReturnType<typeof dialogRequest>,
+  "allowsSeveral" | "openChoice" | "get" | "subscribe" | "update" | "confirm">;
 
 export interface DialogLinksController {
   readonly listing: ReturnType<typeof folderRows>;
+  // Eligibility lets Open start its checks. Navigation and Save are independent.
+  readonly openChoice: ReturnType<Request["openChoice"]>;
   readonly isDisabled: (key: string) => boolean;
   readonly isOpenable: (key: string) => boolean;
   readonly show: (keys: readonly string[]) => void;
@@ -31,6 +34,10 @@ export const useDialogLinks = controller(function useDialogLinks(
   const { path, snapshot, visible, selected } = shown;
   const { search, go } = navigation;
   const rows = useMemo(() => folderRows(visible, shown.direction, search), [visible, shown.direction, search]);
+  const openChoice = useMemo(() => {
+    if (search && selected.some(key => !rows.byName.has(key))) return;
+    return request.openChoice(shown);
+  }, [request, shown, rows, search]);
   // Table reports in child layout, before our layout effects. The same
   // keys can stay in view across visits. Only the lookup is visit-specific.
   const [keys, show] = useState<readonly string[]>([]);
@@ -173,5 +180,5 @@ export const useDialogLinks = controller(function useDialogLinks(
   const selectAll = () => select(rows.rows
     .filter(row => request.allowsSeveral ? row.kind === "file" : !isDisabled(row.name))
     .map(row => row.name));
-  return { listing: rows, isDisabled, isOpenable, show, select, selectAll, focusName, open, confirm };
+  return { listing: rows, openChoice, isDisabled, isOpenable, show, select, selectAll, focusName, open, confirm };
 });
