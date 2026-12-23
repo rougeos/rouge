@@ -292,7 +292,9 @@ useLayoutEffect(() => {
   a header with room of its own above its words.
 - **Always a move:** a row already in view goes to the top too. `{ visible: key }` is the place that
   leaves it.
-- **Near the end** the list goes as far as it scrolls. A key that no item has moves nothing.
+- **The list's own padding** above its first row is scrolled past, as for any other row.
+  `native.show(list, "start")` is the place that shows it.
+- **Near an end** the list goes as far as it scrolls. A key that no item has moves nothing.
 
 Checked frame by frame by `list-top.*` in the behaviour suite.
 
