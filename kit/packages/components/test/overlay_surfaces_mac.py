@@ -13,7 +13,9 @@ the menu open). Its own measure: from the view that asks for a menu to its first
 
 macOS only, with a display and a session that takes posted input (the macOS test VM, or the
 workflow's macOS runner). Other sessions may share the screen: before a press on the window or
-the desktop, the window under the point is checked, and the check stops UNJUDGED otherwise.
+the desktop, the window under the point is checked, and the check stops UNJUDGED otherwise,
+saying what was on screen. A press on the window is never made on its own three buttons, which
+lie over the content's top left in a window without its title bar.
 
     KIT_ADDON=… python3 packages/components/test/overlay_surfaces_mac.py   # after building the bundle
 
@@ -90,6 +92,10 @@ class MacApp:
         x, y, w, h = (float(v) for v in r.stdout.split())
         return {"x": x, "y": y, "width": w, "height": h}
 
+    def controls(self):
+        """The window's own buttons, against its content (the inspect interface's `window`)."""
+        return self.call("window").get("controls") or []
+
     def top(self, x, y):
         r = self.run("top", x, y)
         return r.stdout.strip() if r.returncode == 0 else ""
@@ -150,8 +156,20 @@ def press_window(a, w, x, y):
 
 
 def on_screen(a, w, id):
+    """A point of the element `id` on screen: its center, unless the window's own buttons lie
+    there. Without its title bar the window keeps macOS's three buttons over the content's top
+    left, and a press meant for the app's first button there minimized the window (hosted run
+    51232652458: the window off screen with its frame unchanged, the app frontmost). Then the
+    nearest point of the element, at its middle height, 4 points clear of every button."""
     b = find(a.tree(), id)["bounds"]
-    return w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2
+    lights = a.controls()
+    y = b[1] + b[3] / 2
+    clear = lambda x: all(not (l[0] - 4 <= x <= l[0] + l[2] + 4 and l[1] - 4 <= y <= l[1] + l[3] + 4) for l in lights)
+    xs = sorted((b[0] + 3 + i for i in range(int(b[2]) - 5)), key=lambda x: abs(x - (b[0] + b[2] / 2)))
+    x = next((x for x in xs if clear(x)), None)
+    if x is None:
+        raise Unjudged(f"no point of {id} clear of the window's buttons: {json.dumps({'bounds': b, 'controls': lights})}")
+    return w["x"] + x, w["y"] + y
 
 
 def open_menu(a, w, at):
@@ -265,7 +283,8 @@ def run(work, pointer, surfaces, offsets):
         a.run("click", *behind)
         wait_for(lambda: not is_open(a), 3)
         a.settle()
-        check(f"os.{path}.outside", not is_open(a) and readout(a, "out-presses") == before, {"open": is_open(a), "presses": [before, readout(a, "out-presses")]})
+        check(f"os.{path}.outside", not is_open(a) and readout(a, "out-presses") == before,
+              {"open": is_open(a), "presses": [before, readout(a, "out-presses")], "at": behind, "window": w, "controls": a.controls()})
         close_menu(a)
 
         # The desktop beside the window: nothing on screen there.
