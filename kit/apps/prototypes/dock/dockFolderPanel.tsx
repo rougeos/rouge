@@ -1,11 +1,12 @@
 // A pinned folder open above the dock (T774, T780): its newest items, as a grid of pictures or as a
 // list, both the same height and with the same header, so that only the way the items are shown is
-// compared. A download under way is first. A press on an item opens it; the folder itself opens in
+// compared. A name that does not fit is cut in its middle, so that the kind of file stays (T861), and
+// the pointer resting on it shows it whole. A download under way is first. A press on an item opens it; the folder itself opens in
 // Files from the header. It appears at once, as every popover does (D70).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Tr, plural, t } from "@rouge-kit/intl";
-import { Button, Column, Popover, Pressable, Row } from "@rouge-kit/components";
+import { Button, Column, CutTextTooltip, Popover, Pressable, Row } from "@rouge-kit/components";
 import type { PinnedFolder } from "./dock-apps.ts";
 import type { FolderLayout } from "./dock-choices.ts";
 import { FileThumb } from "./fileThumb.tsx";
@@ -100,6 +101,7 @@ const GridName = tiwi.text`
   text-xs
   text-primary
   line-clamp-2
+  truncate-middle
 `;
 
 const List = tiwi(Column)`
@@ -121,7 +123,7 @@ const ListItem = tiwi(Pressable)`
 const ListName = tiwi.text`
   grow
   min-w-0
-  truncate
+  truncate-middle
   text-[13px]
   leading-[18px]
   text-primary
@@ -163,27 +165,29 @@ export const DockFolderPanel: FC<DockFolderPanelProps> = props => {
           <Track role="none"><Done role="none" style={{ w: `${download.share * 100}%` }} /></Track>
         </Download>
       ) : null}
-      {layout === "grid" ? (
-        <Grid style={{ w: 400 }}>
-          {folder.items.map(item => (
-            <GridItem key={item.id} label={item.name} testID={`${testID}-${item.id}`} onPress={onClose}>
-              <FileThumb item={item} size={48} />
-              <GridName>{item.name}</GridName>
-            </GridItem>
-          ))}
-        </Grid>
-      ) : (
-        <List>
-          {folder.items.map(item => (
-            <ListItem key={item.id} label={item.name} testID={`${testID}-${item.id}`} onPress={onClose}>
-              <FileThumb item={item} size={18} />
-              <ListName>{item.name}</ListName>
-              <Detail $column="when">{item.when}</Detail>
-              <Detail $column="size">{item.size}</Detail>
-            </ListItem>
-          ))}
-        </List>
-      )}
+      <CutTextTooltip isEnabled testID={`${testID}-names`}>
+        {layout === "grid" ? (
+          <Grid style={{ w: 400 }}>
+            {folder.items.map(item => (
+              <GridItem key={item.id} label={item.name} testID={`${testID}-${item.id}`} onPress={onClose}>
+                <FileThumb item={item} size={48} />
+                <GridName>{item.name}</GridName>
+              </GridItem>
+            ))}
+          </Grid>
+        ) : (
+          <List>
+            {folder.items.map(item => (
+              <ListItem key={item.id} label={item.name} testID={`${testID}-${item.id}`} onPress={onClose}>
+                <FileThumb item={item} size={18} />
+                <ListName>{item.name}</ListName>
+                <Detail $column="when">{item.when}</Detail>
+                <Detail $column="size">{item.size}</Detail>
+              </ListItem>
+            ))}
+          </List>
+        )}
+      </CutTextTooltip>
     </Popover>
   );
 };

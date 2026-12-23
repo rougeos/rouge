@@ -8,11 +8,10 @@
 //   the person), or that it quit by a fault.
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { loaderCircle } from "@rouge-kit/icons";
-import { Icon } from "@rouge-kit/components";
 import type { DockApp } from "./dock-apps.ts";
 import type { RunningMark } from "./dock-choices.ts";
 import type { AppState } from "./useDockDesktop.ts";
+import { DockAppVeil } from "./dockAppVeil.tsx";
 import { DockPicture } from "./dockPicture.tsx";
 
 //
@@ -40,21 +39,6 @@ interface DockAppMarksProps {
 //
 // Style.
 //
-
-// The drawn icons' own corner, a little under a quarter of the tile.
-const Veil = tiwi.view`
-  absolute
-  flex
-  items-center
-  justify-center
-  corner-continuous
-  bg-black/65
-  text-white
-`;
-
-const Spinner = tiwi.view`
-  animate-spin
-`;
 
 const MarkPlace = tiwi.view`
   absolute
@@ -124,11 +108,7 @@ export const DockAppMarks: FC<DockAppMarksProps> = props => {
 
   return (
     <>
-      {isVeiled ? (
-        <Veil role="none" style={{ abs: [0, 0], w: tile, h: tile, radius: tile * 0.235 }}>
-          <Spinner role="none"><Icon icon={loaderCircle} size={Math.round(tile * 0.46)} stroke={2.25} /></Spinner>
-        </Veil>
-      ) : null}
+      {isVeiled ? <DockAppVeil tile={tile} /> : null}
       {isMarked ? (
         <MarkPlace role="none" style={{ abs: [0, tile], w: tile, h: foot }}>
           <Mark role="none" $long={isInFront && mark === "longer" ? "yes" : "no"} $pulsing={state === "starting" ? "yes" : "no"} />

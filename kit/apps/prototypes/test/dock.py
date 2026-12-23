@@ -49,6 +49,13 @@ def recorded(a, do, watched, settle=0.9):
     return out
 
 
+def frames_in(a, seconds):
+    """How many frames are drawn in so long, with nothing asking for one."""
+    a.inspect.call("lists", record=True)
+    time.sleep(seconds)
+    return len((a.inspect.call("lists", record=False) or {}).get("drawn") or [])
+
+
 def away(a):
     """The pointer over the switches' row, far from the dock."""
     o = window_rect(a.p.pid)
@@ -115,6 +122,14 @@ def main():
         shot(a, "07-photos-late")
         check("dock.late", "taking long" in str(node(a, "dock-photos").get("label")), node(a, "dock-photos").get("label"))
 
+        away(a)
+        time.sleep(4)
+        turning = frames_in(a, 1)
+        time.sleep(4)
+        still = frames_in(a, 2)
+        check("dock.spinner-stops", turning > 2 and still <= 1, {"frames in 1 s as it turns": turning, "in 2 s after": still})
+        shot(a, "07b-photos-still")
+
         x, y = centre(a, "dock-photos")
         pointer("move", int(x), int(y))
         pointer("rclick")
@@ -126,7 +141,19 @@ def main():
 
         click(a, "dock-folder-downloads")
         check("dock.folder", wait_for(lambda: "dock-panel-downloads" in ids(a)), node(a, "dock-panel-downloads").get("bounds"))
+        away(a)
+        time.sleep(0.4)
         shot(a, "09-downloads")
+        x, y = centre(a, "dock-panel-downloads-d3")
+        pointer("move", int(x), int(y) + 32)
+        time.sleep(1.5)
+        shot(a, "09-downloads-name-whole")
+        away(a)
+        a.inspect.call("appearance", dark=True)
+        time.sleep(0.8)
+        shot(a, "09-downloads-dark")
+        a.inspect.call("appearance", dark=False)
+        time.sleep(0.4)
         key("Escape")
         check("dock.folder-closed", wait_for(lambda: "dock-panel-downloads" not in ids(a)), "closed")
 

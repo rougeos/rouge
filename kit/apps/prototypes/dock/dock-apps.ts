@@ -16,6 +16,8 @@ export type AppId =
 export interface DockApp {
   readonly id: AppId;
   readonly name: Text;
+  /** What its window shows, which is the window's name: a folder, a conversation, a month. */
+  readonly windowTitle: Text;
   readonly icon: string;
   /** Photos never opens its window: how a start that hangs looks. */
   readonly neverOpens?: boolean;
@@ -67,17 +69,17 @@ const icon = (name: string) => join(ICONS, `com.rougeos.${name}.svg`);
 export const FOLDER_PICTURES: Record<PinnedFolder["role"], string> = { downloads: join(ICONS, "folder-downloads.svg"), folder: join(ICONS, "folder.svg") };
 
 export const APPS: Record<AppId, DockApp> = {
-  files: { id: "files", name: t`Files`, icon: icon("Files") },
-  browser: { id: "browser", name: t`Browser`, icon: icon("Browser") },
-  mail: { id: "mail", name: t`Mail`, icon: icon("Mail") },
-  messages: { id: "messages", name: t`Messages`, icon: icon("Messages") },
-  calendar: { id: "calendar", name: t`Calendar`, icon: icon("Calendar") },
-  notes: { id: "notes", name: t`Notes`, icon: icon("Notes") },
-  photos: { id: "photos", name: t`Photos`, icon: icon("Photos"), neverOpens: true },
-  music: { id: "music", name: t`Music`, icon: icon("Music") },
-  terminal: { id: "terminal", name: t`Terminal`, icon: icon("Terminal") },
-  settings: { id: "settings", name: t`Settings`, icon: icon("Settings") },
-  agents: { id: "agents", name: t`Agents`, icon: icon("Agents") },
+  files: { id: "files", name: t`Files`, windowTitle: t`Documents`, icon: icon("Files") },
+  browser: { id: "browser", name: t`Browser`, windowTitle: t`New Tab`, icon: icon("Browser") },
+  mail: { id: "mail", name: t`Mail`, windowTitle: t`Inbox`, icon: icon("Mail") },
+  messages: { id: "messages", name: t`Messages`, windowTitle: t`Jonah Becker`, icon: icon("Messages") },
+  calendar: { id: "calendar", name: t`Calendar`, windowTitle: t`December 2026`, icon: icon("Calendar") },
+  notes: { id: "notes", name: t`Notes`, windowTitle: t`Reading List`, icon: icon("Notes") },
+  photos: { id: "photos", name: t`Photos`, windowTitle: t`Library`, icon: icon("Photos"), neverOpens: true },
+  music: { id: "music", name: t`Music`, windowTitle: t`Albums`, icon: icon("Music") },
+  terminal: { id: "terminal", name: t`Terminal`, windowTitle: t`Home`, icon: icon("Terminal") },
+  settings: { id: "settings", name: t`Settings`, windowTitle: t`General`, icon: icon("Settings") },
+  agents: { id: "agents", name: t`Agents`, windowTitle: t`All Agents`, icon: icon("Agents") },
 };
 
 /** The apps the person keeps in the dock, in their order. */

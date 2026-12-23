@@ -58,8 +58,8 @@ const FIRST: Desktop = {
   kept: KEPT,
   states: { files: "running", messages: "running", mail: "running", agents: "running" },
   windows: [
-    { id: "files-1", app: "files", title: APPS.files.name, at: [56, 40], size: [820, 480], isMinimized: false, isZoomed: false },
-    { id: "messages-1", app: "messages", title: APPS.messages.name, at: [600, 220], size: [760, 500], isMinimized: false, isZoomed: false },
+    { id: "files-1", app: "files", title: APPS.files.windowTitle, at: [56, 40], size: [820, 480], isMinimized: false, isZoomed: false },
+    { id: "messages-1", app: "messages", title: APPS.messages.windowTitle, at: [600, 220], size: [760, 500], isMinimized: false, isZoomed: false },
   ],
   front: "messages-1",
   waiting: { mail: 3 },
@@ -159,7 +159,7 @@ function withoutWindows(d: Desktop, isGone: (w: DockWindow) => boolean): Desktop
 function withWindow(d: Desktop, app: AppId, id: string): Desktop {
   const step = 28 * d.windows.filter(w => w.app === app).length;
   const size: readonly [number, number] = app === "files" ? [820, 480] : app === "messages" ? [760, 500] : EXAMPLE;
-  const window: DockWindow = { id, app, title: APPS[app].name, at: [300 + step, 120 + step], size, isMinimized: false, isZoomed: false };
+  const window: DockWindow = { id, app, title: APPS[app].windowTitle, at: [300 + step, 120 + step], size, isMinimized: false, isZoomed: false };
   return { ...d, windows: [...d.windows, window], front: id };
 }
 
