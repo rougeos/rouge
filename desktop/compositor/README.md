@@ -937,7 +937,22 @@ What a client can and cannot do today:
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
   client must have the keyboard or the pointer at that moment. The popup's root must be shown,
   and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
-  holding the grab is allowed). A refused grab dismisses the popup.
+  holding the grab is allowed). A refused grab dismisses the popup. When a grabbing popup goes
+  (its app closed it, Escape in a menu, or the app went), the keyboard goes in the same turn to
+  what is under it, the menu below it or its window, and once no grabbing popup is left the
+  pointer's grab ends too. A key and a click right after a menu closes then reach the window.
+  Smithay's popup grabs, at the pin in `Cargo.toml`, look only at their next key or pointer event,
+  so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
+  submenu keeps the keyboard's grab whatever serial it grabs with, and the window is told no
+  leave or enter as it opens (the order of the grabs in the `grab` handler; docs/upstream.md).
+  A press outside a menu chain, on another app's window, on a shell piece (the bar) or on
+  nothing, dismisses the whole chain and is consumed, as in the classic interface (D63): no client
+  gets it or its release, nothing is activated or raised, and the keyboard is on the menus' own
+  window, which stays the active one. The next press there is a first press like any other. A
+  press on the menus' own app goes through the grab to it, and the app decides. A wheel turn
+  outside the menus' app while a menu is open reaches no client (the grab gives the pointer's
+  focus to no surface outside its client) and leaves the menu open; that is kept as it is. Touch
+  has no path in the compositor yet, so none of this applies to it (T583; `popup_keyboard`).
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client sees another's windows only through
   what the data device carries (the clipboard and drag and drop, which any client can read once
@@ -1167,6 +1182,11 @@ pictures it decoded, and the check ends with the steps sorted by time and the st
 from. A traceback that Python prints without raising (from a finalizer or a thread) is printed
 whole and fails the step it came in, so a real one cannot pass unseen beside every check passing
 (T578); a test client's pipes are closed before it ends, so the clean-up prints none.
+
+What the compositor works around in its libraries (Smithay's popup grabs, so far) is listed in
+[docs/upstream.md](docs/upstream.md), each row with the checks that say whether the workaround
+still holds: read it again at each move of a pin. Reporting any of it upstream is the owner's
+call each time.
 
 `checked` is the release profile with overflow checks on, so that arithmetic that would wrap in
 the product panics in the check instead.
