@@ -69,7 +69,8 @@ Each entry says what changed, and one of:
   its picture: give the size to `initialContentSize`.
   - It is told once, before the picture, with the upright size, the format and the pages. It is not told
     when nothing is known of the file, nor once the request's `signal` has fired.
-  - Keep what it says, and start no decoding or request from inside it.
+  - Its size is a hint for the window. Where the picture's own size differs, the picture's is right.
+  - Start no decoding or request from inside it.
   - Leave it out for thumbnails: it costs a second, short run of the picture helper.
 
 - **New. A window that opens at its document's size: `<Window initialContentSize>`** (T668;

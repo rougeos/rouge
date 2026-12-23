@@ -75,7 +75,8 @@ export function readPicture(request: PictureRequest): Promise<PictureResult>;
 **The facts before the picture** (T912): Preview's window takes its size from the picture, and waits at
 most 150 ms for it. The helper writes nothing before its picture is finished, a promise its callers
 lean on, and a progressive photo of 48 megapixels takes 325 ms. So `onFacts` starts a second helper
-beside the first, with `--facts`. It answers in 4 to 8 ms and costs the picture 1 to 3 ms. An early line
+beside the first, with `--facts`. It answers in 4 to 8 ms and costs the picture 1 to 3 ms, started
+directly; through a Flatpak's portal a start takes 20 to 37 ms more. An early line
 from the one helper was considered, and would have gained nothing that a window can use.
 
 **Later, only if asked:** `readPixels`, the same request with the checked bytes in place of a

@@ -42,7 +42,9 @@ export interface PictureRequest {
   /** Told once, as soon as the file has said what it is, before its picture is decoded: for a
    *  window that takes its size from it. It is told before the call settles for every picture,
    *  also one that is there at once, so an app needs only this one path. Not told when the facts
-   *  are not known, nor once `signal` has fired. Start no decoding and no request from inside it. */
+   *  are not known, nor once `signal` has fired. Start no decoding and no request from inside it.
+   *  It can be a second read of the file, so its size is a hint for the window: where the
+   *  picture's own differs, the picture's is right. */
   readonly onFacts?: (facts: PictureFacts) => void;
 }
 

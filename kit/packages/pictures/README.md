@@ -46,7 +46,10 @@ It is called from a controller, so that a canvas entry and a test put pictures o
     12 and 48 megapixels, whose pictures take 41 to 325 ms, and 1 to 3 ms more for the picture
     (measured on the lab's machine, idle, the files in memory). Leave it out where nothing waits for
     the size.
-  - Two reads of the file: if it changes between them, the answer's own size is the picture's.
+  - Those times are the helper's own, started directly. They are not those of an app installed as a
+    Flatpak: there the call has no decoder yet, and a start through the portal adds 20 to 37 ms.
+  - Its size is a hint for the window. It can be a second read of the file, so where the picture's own
+    size differs, the picture's is right. A window that is already shown keeps its size.
 - **How many at once** is the caller's to keep, for each process: one for each picture being looked
   at, started at once, and two thumbnails with `isBackground`.
 
