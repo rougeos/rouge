@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. Tab enters a RadioGroup and a SegmentedControl at the chosen option** (T915), as our docs
+  said. It entered at the first one, chosen or not. Nothing to change in an app.
+  - Where none is chosen, or the chosen one is disabled, it enters at the first that is not.
+  - A check that counts its way with Tab and then an arrow key now starts from the chosen option.
+
 - **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).
   No app has one today. Name a purpose instead: `motion-resize` for a change of size, `motion-state`
   for a color, `enter-scale exit-scale` for something that appears and leaves.
