@@ -394,8 +394,8 @@ fn run_loop(w: WindowSpec) {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
         drags::frame_encoded(f);
+        present::frame_ended(f);
         if f.outcome() == rune::FrameOutcome::Drawn {
-            present::frame_drawn(f.seq());
             #[cfg(feature = "overlay-surfaces")]
             popups::frame_drawn(f);
         }
