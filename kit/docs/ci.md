@@ -764,6 +764,9 @@ one module is judged on both systems. What a check needs of Swift is compiled th
   27.0.1, while Apple's newest was 27.2: a fault that came after 27.0.1 does not show there.
 - **A new check** in the macOS job gets a name in the file (`- &mac-<name>`) and a line in this job
   (`- *mac-<name>`). `ci.mac-module` is red when one is missing.
+- **A check of this job alone**: `os.mac.font-memory` (T1080; `packages/components/test/font_memory_mac.py`).
+  A font registered from its file takes its own size in memory, and not twice that, which a copy
+  costs on macOS 27 only (T653). About 25 s.
 - **What the first run said** (51434409332): 113 checks passed there, and 116 on macOS 15. One was
   red, `os.mac.quit-asks`: macOS 27 sends an app no request to quit until it counts it as launched,
   0.35 to 0.75 s after our first frame, and the check asked sooner. The check waits for that now.
