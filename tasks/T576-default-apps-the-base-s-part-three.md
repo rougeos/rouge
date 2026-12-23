@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T07:11Z
+updated: 2026-12-23T07:36Z
 ---
 
 ## Goal
@@ -133,3 +133,7 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - 2. Alias lines: the list holds for programs. An alias for pdf alone leaves pdf to the app that declares it. One package with aliases for a program and for pdf makes pdf the refusing entry's, over an app that declares pdf: the design lacks this case.
   - 3. https given a parent, or an alias: with no browser the app is the default and is handed the whole address. An app that declares https comes first.
   - 4. Folders: with the line Files stays the default beside an installed handler, the person's choice wins, and without the line the installed app is the default. No Files, no line.
+- 2026-12-23T07:36Z Delegated agent: run 51270015438 (d90f740c, aarch64 and lint named) is green, read job by job. In every image on both architectures the list has the design's 20 kinds and gio names the refusing entry for each; rouge-test also gives folders to Files, the product images do not. The integrity, updates and accounts jobs did not run, so F10 is not seen yet.
+  - The trial the desktop coordinator asked for, in the same container: a MIME package that names text/plain first for the 37 text kinds sends all 37 to an installed text entry, keeps programs refused, and refuses all 37 with no text entry. Its name must sort before freedesktop.org.xml.
+  - Asked the OS coordinator whether to build it on this branch.
+- 2026-12-23T07:36Z Coordinator: the text-first MIME package is built on this branch, before the full run (the desktop coordinator agrees). The lint names the sorting rule; the 37 kinds are written where the default-apps design can read them

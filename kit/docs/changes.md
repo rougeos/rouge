@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The person's Documents and Downloads: `folders.standard` in `@rouge-kit/system`** (T660,
+  D407). Read with `useSystemValue(folders.standard)` in a controller of the app's: each folder's
+  path from Home (`$HOME/user`) exactly as on disk, or `undefined` for none.
+  - A path is given only for a directory that exists strictly inside Home, links followed to the
+    real folder. A folder is never guessed by its name: an account whose settings name none has
+    none.
+  - The path is a string, or a `Uint8Array` where a name on it is not UTF-8.
+  - It is `unknown` until read, and follows changes while watched
+    ([packages/system/README.md](../packages/system/README.md), "`folders.standard`").
+
 - **New. A rename that never replaces another item: `@rouge-kit/fs`** (T641, D505;
   [packages/fs/README.md](../packages/fs/README.md)).
   `renameWithoutReplacing(directory, from, to)` renames an entry of an open directory only if the
@@ -43,6 +53,21 @@ Each entry says what changed, and one of:
   - To use it: add `"@rouge-kit/fs": "*"` to the app's dependencies, run `npm install` at the root,
     and build the native module again (an older one makes the call reject, and says so).
   - A Rust app has the same operation as `kit_core::fs::rename_without_replacing`.
+
+- **Note. Autocorrect also corrects the common slips: "teh" becomes "the"** (T343; the owner's
+  choice; `crates/autocorrect/README.md`). On Linux, in a field that corrects (a `TextArea` as it
+  is, or `spelling="correct"`).
+  - A misspelling common in print, which the rule used to leave alone, is corrected when two
+    letters are swapped or one is doubled or left single by mistake: "teh", "untill", "adress".
+  - Any other word people use stays as typed, one letter from a common word or not: "wifi", "perf".
+  - Nothing to change in an app. A field whose text is not prose still says so: `spelling="off"`.
+
+- **Note. Another picture in the same place is drawn** (T672). An `Image` whose `source` changed
+  while its box kept its size went on showing the old picture; one replaced by a new `Image` with
+  the same `testID` and the same box stayed empty. Both now draw the new picture, from a file and
+  from bytes.
+  - An app that gave each picture a `testID` of its own to get around it may go back to one.
+  - An `Image` that mounts with a picture another one already shows now loads too (`onLoad`).
 
 - **Note. `enter-scale` and `exit-scale` are the standard's 4% now** (T291; [motion.md](motion.md)):
   they start from 96% of the element's size and end there, where they drew 90%. No control uses

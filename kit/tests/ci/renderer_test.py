@@ -56,6 +56,10 @@ class Find(unittest.TestCase):
     def test_another_branch(self):
         self.assertEqual(find(artifact(3, "kit/other", "2026-12-23T07:00:00Z")), "")
 
+    def test_on_main_only_mains(self):
+        self.assertEqual(find(artifact(1, "main", "2026-12-23T07:00:00Z"), artifact(3, "kit/other", "2026-12-23T08:00:00Z"), branch="main"), "1")
+        self.assertEqual(find(artifact(3, "kit/other", "2026-12-23T08:00:00Z"), branch="main"), "")
+
     def test_expired(self):
         self.assertEqual(find(artifact(1, "main", "2026-12-23T07:00:00Z", expired=True)), "")
 

@@ -111,6 +111,25 @@ stage; the note is [kit/docs/proposals/autocorrect-data.md](../kit/docs/proposal
 So by the terms of point 4 the permissive list ships and the list under CC BY-SA does not; there
 was no figure to bring back to the owner. It costs one attribution line in the credits.
 
+## The common slips (2026-12-23)
+
+The rule leaves alone every word the list knows, which keeps names, brands and slang. It also kept
+the misspellings frequent in print: "teh" stayed "teh". The owner was shown three forms of the rule
+in the canvas, on task T343: the rule as measured; that rule with the common slips; and that rule
+with any common typo. The coordinator recommended the second, and the owner chose it: "Correcting
+wifi into wife is never acceptable. So I wouldn't do common typos. Common slips sure. Ideally we
+would have an AI model so that we can understand context and correct with the sentence and not at
+the word level."
+
+- A known word outside the 20,000 most frequent is now corrected too, but only by swapping two
+  neighbouring letters, or by dropping or doubling one of a pair, and only into one of the 1,000
+  most frequent words: "teh", "untill", "adress". Every other known word stays as typed.
+- What it costs, measured in English for each 10,000 words of correct text: 0.42 wrong changes in
+  news against 0.41, and 1.55 on the web against 1.47. The form not chosen had 0.87 and 2.36, and
+  is the one that turned "wifi" into "wife".
+- Correcting by the sentence, with a model, is an idea of the owner's for later. Nothing is decided
+  or built for it.
+
 ## Links
 
 - The study: [kit/docs/proposals/autocorrect.md](../kit/docs/proposals/autocorrect.md).

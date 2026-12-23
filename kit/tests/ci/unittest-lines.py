@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs a file of Python unit tests and prints one line per test in the suites' form (PASS or
-FAIL, then a name), so the CI summary (summary.py) counts them; a failure's traceback follows
+FAIL, then a name; UNJUDGED with its reason for one that is skipped), so the CI summary (summary.py) counts them; a failure's traceback follows
 the lines. Exits 1 when a test failed.
 
     kit/tests/ci/unittest-lines.py PREFIX FILE      e.g. tools.task ../tools/task_test.py
@@ -18,6 +18,10 @@ class Lines(unittest.TestResult):
     def addSuccess(self, test):
         super().addSuccess(test)
         print(f"PASS {prefix}.{test._testMethodName}", flush=True)
+
+    def addSkip(self, test, reason):
+        super().addSkip(test, reason)
+        print(f"UNJUDGED {prefix}.{test._testMethodName}: {reason}", flush=True)
 
     def _failed(self, test, err):
         last = self._exc_info_to_string(err, test).strip().splitlines()[-1]
