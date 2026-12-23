@@ -42,7 +42,7 @@ export async function renderPicture(element: ReactNode, spec: PictureSpec): Prom
   // Asked from an effect, React is still committing: the tree is rendered once it has finished
   // (a microtask later), in the order the pictures were asked.
   await Promise.resolve();
-  const batch = batchOf(element);
+  const batch = batchOf(element, { scale: spec.scale });
   try {
     const p = await host.renderPicture(JSON.stringify({ appearance: "light", ...spec }), batch);
     return { width: p.width, height: p.height, pixels: new Uint8Array(p.pixels.buffer, p.pixels.byteOffset, p.pixels.byteLength) };

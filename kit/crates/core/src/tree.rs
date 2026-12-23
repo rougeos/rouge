@@ -268,11 +268,11 @@ impl Tree {
                 self.bump(id);
                 Ok(true)
             }
-            Op::Records { id, start, delete, records } => {
+            Op::Records { id, start, delete, records, drawings } => {
                 if self.nodes.get(&id).is_none_or(|n| n.kind != Kind::TList) {
                     return Err(format!("records: not a template list {id}"));
                 }
-                self.lists.entry(id).or_default().splice(start, delete, records);
+                self.lists.entry(id).or_default().splice(start, delete, records, &drawings);
                 self.bump(id);
                 if let Some(n) = self.nodes.get(&id).filter(|n| n.props.follow_end) {
                     self.effects.push(Effect::Follow(n.key.clone(), id));

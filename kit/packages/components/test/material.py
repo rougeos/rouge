@@ -70,7 +70,7 @@ after an app's report waits for them in the compositor's frames (`frames`, then 
 frames at most, and never for a fixed pause: on-again-shown and the jump case's rest do.
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, shutil, sys, tempfile, threading, time
+import json, os, re, shutil, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -395,10 +395,40 @@ def run_jump(scale, work):
         stop(comp, log, log_path, f"compositor-material-jump-{scale}.log")
 
 
+def glide_judge(panel, content, bare, fill):
+    """A judge of one picture of `run_glide` ({x: pixel}, 8 points apart): None, or what is wrong.
+    In order: what is beside the panel, the panel over its whole width, what is beside it. `bare`:
+    the display with no window; `fill`: the panel's background as told (#rrggbbaa).
+
+    The panel's color is its fill over the blur, or over the bare display where the blur, told a
+    frame late while it moves, is not yet. Between two pixels, its smooth edge meets the smooth
+    edge of what is beside it, and the two let a part of what is behind through (at most 1 / 4a,
+    for a fill of opacity a): one sample a side may be that, computed, and nothing else."""
+    a, tone = int(fill[7:9], 16) / 255, [int(fill[k:k + 2], 16) for k in (1, 3, 5)]
+    over = lambda top, share, under: [t * share + u * (1 - share) for t, u in zip(top, under)]
+    blur = [(p - t * a) / (1 - a) for p, t in zip(panel, tone)]
+    panels = (panel, over(tone, a, bare))
+    edges = [e for f in (k / 100 for k in range(101)) for b in (blur, bare)
+             for e in (over(tone, a * f, over(content, 1 - f, b)), over(content, 1 - f, over(tone, a * f, b)))]
+
+    def kind(c):
+        if close(c, content):
+            return "c"
+        return "p" if any(close(c, p) for p in panels) else "e" if any(close(c, e) for e in edges) else "x"
+
+    def judge(s):
+        kinds = "".join(kind(c) for c in s.values())
+        found = re.fullmatch(r"c+e?(p+)e?c+", kinds)
+        if found and 23 <= len(found[1]) <= 25:
+            return None
+        return {"kinds": kinds, "pixels": {x: c for x, c in s.items() if not close(c, content) and not close(c, panel)}}
+    return judge
+
+
 def run_glide(scale, work):
     """A panel of material pushed 200 points on a curve: it paints its own background on the way
-    and the compositor paints it at rest. No frame shows a hole where it is: every point sampled is
-    the panel, what is beside it, or a mix of the two at its edge."""
+    and the compositor paints it at rest. Every picture shows the whole panel, painted once
+    (`glide_judge`), and some of them show it on its way."""
     name = f"kit-material-glide-{scale}"
     comp, log, log_path, rt, ctl = start(scale, work, name)
     tag = f"material.glide.scale-{scale}"
@@ -424,7 +454,8 @@ def run_glide(scale, work):
         panel, content = rest[140], rest[340]
         check(f"{tag}.rest", bool(m.get("fill")) and m.get("rects") == [[40, 195, 200, 120, 0]] and panel != content,
               {"material": m, "panel": panel, "content": content})
-        low, high = [min(p, c) - 4 for p, c in zip(panel, content)], [max(p, c) + 4 for p, c in zip(panel, content)]
+        bare = tuple(png_rows(ask(ctl, {"cmd": "picture", "rect": [2, 2, 1, 1]})["png"])[0][:3])
+        judge = glide_judge(panel, content, bare, m.get("fill") or "#ffffffcc")
         # Pressed beside the sampling: the press may be answered only once the window has moved.
         fills, stopped, t0, pressed = [], threading.Event(), time.time(), []
 
@@ -438,28 +469,26 @@ def run_glide(scale, work):
                 if not fills or fills[-1][1] != f:
                     fills.append([round(time.time() - t0, 3), f])
         watcher, presser = threading.Thread(target=watch), threading.Thread(target=press)
-        bad, moving, ways, n = [], set(), [], 0
+        bad, moving, n = [], set(), 0
         watcher.start()
         presser.start()
         try:
             while time.time() < t0 + (pressed[0] if pressed else 5) + 1.5:
                 at, s = round(time.time() - t0, 3), shot()
                 n += 1
-                bad += [{"at": x, "pixel": c} for x, c in s.items() if not all(lo <= v <= hi for v, lo, hi in zip(c, low, high))]
+                if wrong := judge(s):
+                    bad.append({"s": at, **wrong})
                 first = next((x for x, c in s.items() if close(c, panel)), None)
                 if first is not None and 48 < first < 236:
                     moving.add(first)
-                way = [[x, c] for k, (x, c) in enumerate(s.items()) if k == 0 or not close(c, list(s.values())[k - 1])]
-                if len(ways) < 40 and (not ways or ways[-1][1] != way):
-                    ways.append([at, way])
         finally:
             stopped.set()
             watcher.join()
             presser.join()
         m = wait_for(lambda: (lambda m: m if m.get("fill") and m.get("rects") == [[240, 195, 200, 120, 0]] else None)(told()), 5, 0.05) or told()
         after = shot()
-        check(f"{tag}.no-hole", not bad and bool(moving), {"bad": bad[:8], "n_bad": len(bad), "pictures": n, "seen_on_its_way": sorted(moving), "panel": panel, "content": content,
-                                                             "press_answered_s": pressed, "fill_told_s": fills[:12], "changes": ways[:12]})
+        check(f"{tag}.no-hole", not bad and bool(moving), {"bad": bad[:4], "n_bad": len(bad), "pictures": n, "seen_on_its_way": sorted(moving), "panel": panel, "content": content, "bare": bare,
+                                                             "press_answered_s": pressed, "fill_told_s": fills[:12]})
         check(f"{tag}.its-own-on-the-way", any(f is None for _, f in fills) and bool(m.get("fill")) and close(after[340], panel) and close(after[140], content),
               {"told_on_the_way": fills[:12], "after": m, "screen": [after[140], after[340]]})
     except Exception as e:  # noqa: BLE001

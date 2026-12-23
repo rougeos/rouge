@@ -15,7 +15,7 @@ import { PICTURE_FORMATS, readPicture } from "@rouge-kit/pictures";
 
 const result = await readPicture({
   file, // an OpenFile, from openRegularFile
-  size: { width: 1040, height: 650 }, // display pixels: points times the window's scale
+  size: { width: 1040, height: 650 }, // display pixels: points times useDisplayScale()
   fit: "contain",
   formats: PICTURE_FORMATS,
   isBackground: false,

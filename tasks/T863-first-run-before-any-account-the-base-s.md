@@ -1,11 +1,11 @@
 ---
 id: T863
 title: First run before any account: the base's half
-status: queued
-owner: coordinator
+status: in-progress
+owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:26Z
+updated: 2026-12-23T14:47Z
 ---
 
 ## Goal
@@ -32,3 +32,7 @@ What is missing, read on our image on 2026-12-23:
 
 - 2026-12-23T14:24Z Coordinator: the apps and desktop coordinators have a proposal: the first account is the line. Before it: language, keyboard, network, time zone, the computer's name, the account itself, drawn by a program of the image. After it: everything that is the person's, in the Onboarding app. Decided of this is only the name and the first account (spec 04); the rest is proposed.
 - 2026-12-23T14:26Z Coordinator: the owner is asked in T864 (area apps) where the line between setup and the signed-in desktop runs. The base's half follows that answer.
+- 2026-12-23T14:44Z assigned: first-run agent
+- 2026-12-23T14:44Z Coordinator: the design is started without waiting for T864: the page has to hold for both answers and say what differs.
+- 2026-12-23T14:45Z started
+- 2026-12-23T14:47Z Read: the state model, the account service and its code, the session and boot specs, the decisions on what the computer may keep.
