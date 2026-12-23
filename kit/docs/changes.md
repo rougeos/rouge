@@ -81,6 +81,14 @@ Each entry says what changed, and one of:
   On our desktop, a launch from a press brings the app's window to the front with the keyboard. A
   launch nobody pressed for leaves it where it is, asking for attention. An app does nothing for
   either.
+- **Note. A commit by another connection reaches the live queries while that connection stays open**
+  (T806). On macOS an app that uses `watchExternal` saw it only when the other one closed the
+  database. On both systems one that came about a quarter of a second after another could be missed.
+  - It holds for another process and for a second connection in the same one. A write that must show
+    in the next render still goes through `run` or `transaction`.
+  - The database is watched only while a live query has a reader. The first reader gets what was
+    committed before it.
+  - Call the function `watchExternal` returns before you close the database.
 
 - **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
   [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
