@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:09Z
-blocked: Joint Kit run 51361676102 at a870cf48c includes b2ad3c10f. Check by 16:04 UTC. Native delivery also needs the corrected T800 and T846 results.
+updated: 2026-12-23T16:01Z
+blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
 parent: T814
 ---
 
@@ -45,3 +45,8 @@ Keep this work independent of the transfer windows, explicit Quit and cross-volu
 - 2026-12-23T15:05Z Reviewed b2ad3c10f in a870cf48c. Both native examples enter through the displayed byte-name selection. Controlled cases cover a delayed selection change, stale listing and switched parents. The caller still has to cancel preparation on selection change. No live command is wired here.
   - The earlier controlled 20,000-row timing and Kit’s own filesystem checks do not establish the combined Files results on both Linux architectures. No new run in this review.
 - 2026-12-23T15:09Z blocked: Joint Kit run 51361676102 at a870cf48c includes b2ad3c10f. Check by 16:04 UTC. Native delivery also needs the corrected T800 and T846 results.
+- 2026-12-23T15:20Z In 51361676102 on a870cf48c the arm64 Files suite passed 263 with one missing-helper skip. I verified native copy and move, byte names and refusals when the displayed item, source or destination changes. The pictures job failed on two unrelated emoji picker labels. This run does not cover the later T800 or T846 changes.
+- 2026-12-23T15:25Z Run 51361676102 ended at a870cf48c with two failing emoji labels on arm64. The x86_64 build was skipped. The next shared check needs 19cdaedfa, which includes T848.
+- 2026-12-23T15:26Z blocked: Run 51361676102 failed a Kit picture check before x86_64. Waiting for both Linux targets with 19cdaedfa plus the T800 and T834 corrections.
+- 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+- 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.

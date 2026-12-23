@@ -5,7 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T13:07Z
+updated: 2026-12-23T14:50Z
 waiting: the owner
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
 ---
@@ -155,3 +155,4 @@ Lean: 1
   - On D: a panel's sides (12) and a row's top and bottom (8) stay. Groups go 16 to 24 apart, a title to its panel 6 to 8, a label to its description 2 to 0, because D has no 2.
   - The dialog and the menu now sit under the window, so that all five screens fit the entry.
   - Checked: types, the structure check, 7 entries rendered with 0 failed, every set's picture read in light and dark. This also covers the canvas's zoom fix taken from main, not rendered until now. No workflow run ([skip ci]).
+- 2026-12-23T14:50Z On it again after the restart; listeners running. Iteration 4 waits for the owner. Meanwhile I work on T862.
