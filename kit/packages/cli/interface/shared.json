@@ -62,6 +62,10 @@
       "extensions": "readonly extensions: readonly string[]",
       "found": "readonly found: AppsAnswer"
     },
+    "SaveAnswer": {
+      "kind": "readonly kind: \"saved\" | \"failed\" | \"unknownKind\" | \"appUnavailable\" | \"choicesUnreadable\" | \"sandboxed\" | \"timedOut\"",
+      "didOthersChange": "readonly didOthersChange?: boolean"
+    },
     "NativeMatchCancel": {
       "cancel": "cancel(): void"
     },
@@ -105,6 +109,7 @@
     "openFiles": "openFiles?(paths: Uint8Array[], appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer[]>",
     "appsForFiles": "appsForFiles?(paths: Uint8Array[]): Promise<AppsAnswer[]>",
     "appsForKinds": "appsForKinds?(kind: string | null): Promise<KindsAnswer>",
+    "saveDefaultApp": "saveDefaultApp?(kind: string, appId: string): Promise<SaveAnswer>",
     "openSettings": "openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>",
     "startApp": "startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>",
     "matchFilters": "matchFilters?(names: Uint8Array, count: number, filters: {kinds: string[]; patterns: string[]}[], cancel: NativeMatchCancel): Promise<Uint8Array | null>",
