@@ -1,12 +1,15 @@
 ---
 id: T862
 title: Text — Review contrast of secondary information in app windows
-status: queued
+status: in-progress
 owner: t454-spacing
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:26Z
+updated: 2026-12-23T15:02Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T854
+preview: canvas kit/t862-faint-text: Faint text: two grays (compare); Faint text: Preview, menus, disabled (compare); Faint text: the accent as text (compare)
 ---
 
 ## Goal
@@ -14,6 +17,35 @@ parent: T854
 The page number and zoom under ToolbarTitle in Preview, selection counts in Files and the yellow See All label on white in a Store drawing are hard to read. Compare the shared foreground choices with actual toolbar and content backgrounds in both themes. Empty and unavailable folders also look faint in Files.
 
 Please identify the intended styles for essential secondary text and actions across accents. Apps can change any incorrect uses. Keep disabled content distinguishable.
+
+## Choice
+
+Faint text: one gray less?
+
+The three pages in Open Preview show today and the proposal side by side.
+
+The third gray is too faint to read (about 2 to 1; text needs 4.5). The proposal drops it: counts, headers, empty folders and field placeholders take the second gray, and disabled things get one fade in light and dark.
+
+Yellow words on white (1.9 to 1) take a darker shade in light.
+
+You asked for lighter menu shortcuts in T125, so option 2 keeps those as they are.
+
+1. All of it: two grays, menu shortcuts included, and the darker shade for accent words
+2. The same, but menu shortcuts stay lighter, as today
+3. Two grays, shortcuts included, but never the accent on words: actions are black or white
+4. Keep the three grays
+
+Lean: 1
+
+## Thread
+
+- 2026-12-23T15:01Z agent, iteration 1: Faint text, before and after, in three pages. Nothing in the library has changed.
+  - Our third gray is too faint to read: about 2 to 1 in light and 2.5 in dark, where text needs 4.5. It draws the counts under a window's title, the sidebar's headers, "This folder is empty", and Preview's page and zoom.
+  - I propose one gray less. All of that takes the second gray, the one we use for supporting text. A readable third gray would look the same as the second, so there is no room for one.
+  - Disabled controls get one fade, the same in light and dark. In dark today, a disabled button looks almost like ordinary gray text.
+  - Yellow words on white are 1.9 to 1. I propose a darker shade for words in light; dark stays as it is. The third page shows it for every accent, beside a version with no accent at all.
+  - One thing goes against what you asked before: you wanted menu shortcuts lighter (T125). The second page shows them both ways.
+  - Please look in light and in dark. The question is in your inbox. Your turn.
 
 ## Done when
 
@@ -26,3 +58,21 @@ Please identify the intended styles for essential secondary text and actions acr
 - 2026-12-23T14:26Z The coordinator's plan. First the numbers, no change: the contrast of each text color we have on each background it stands on, light and dark, active and inactive window, and of the eight accents as text on white and on the dark content.
   - Then a proposal in the canvas, before and after side by side, for the owner to see: they have asked for fewer grays before, so the answer is likely one gray less and not one more. Accent as text needs a darker shade in light mode for yellow at least.
   - Disabled text stays apart from both.
+- 2026-12-23T14:50Z started
+- 2026-12-23T14:50Z Started. First the numbers, read from the theme and the components on main; no change to the library before the owner has answered.
+- 2026-12-23T14:54Z The numbers, computed from the theme on main (WCAG contrast; body text needs 4.5 to 1, large text 3 to 1). Light / dark. The apps' measured 2.12 and 2.54 for an empty folder agree: 2.09 and 2.50 computed.
+  - Tertiary (30%): 2.0 to 2.1 / 2.1 to 2.7 on all 17 surfaces measured. It fails everywhere, and the design notes already say it is not for anything that must be read. The library uses it for a toolbar's subtitle, sidebar headers and counts, empty lists, menu shortcuts and group labels, the search field's icon, and a whole inactive toolbar.
+  - Secondary (58%): 4.6 to 5.3 / 4.7 to 6.9 on every surface where the library draws it. An inactive window has the same surfaces but for the selected row: 4.8 to 5.1 / 5.3 to 6.2.
+  - A third gray that reads is not possible: 4.5 to 1 needs 54 to 58% black in light, and secondary is 58%.
+  - Placeholder: 4.5 / 6.1 on white and on the dark content, but 3.1 / 3.7 in a toolbar's search field.
+  - Disabled controls: 2.4 to 2.7 in light. In dark 4.2 to 6.7, because they fade to 65% there and not 40%: a disabled label is then as strong as secondary text. The two are not apart in dark today.
+  - The accent as text on white / on the dark content: yellow 1.9 / 7.0, orange 2.8 / 7.3, teal 3.1 / 6.7, green 3.2 / 6.5, blue 3.3 / 6.3, pink 3.8 / 5.3, red 3.9 / 5.2, violet 5.2 / 4.0; graphite, the Settings prototype's ninth, 3.3 / 6.2. In light only violet reads; in dark only violet does not.
+  - Also found: white on the yellow accent (a list's unread count) is 1.9 / 2.9; the notice's orange text 3.1 in light.
+- 2026-12-23T15:01Z preview: canvas kit/t862-faint-text: Faint text: two grays (compare); Faint text: Preview, menus, disabled (compare); Faint text: the accent as text (compare)
+- 2026-12-23T15:01Z asked: Faint text: one gray less? The three pages in Open Preview show today and the proposal side by side. The third gray is too faint to read (about 2 to 1; text needs 4.5). The proposal drops it: counts, headers, empty folders and field placeholders take the second gray, and disabled things get one fade in light and dark. Yellow words on white (1.9 to 1) take a darker shade in light. You asked for lighter menu shortcuts in T125, so option 2 keeps those as they are. (1: All of it: two grays, menu shortcuts included, and the darker shade for accent words; 2: The same, but menu shortcuts stay lighter, as today; 3: Two grays, shortcuts included, but never the accent on words: actions are black or white; 4: Keep the three grays)
+- 2026-12-23T15:02Z The proposal is on kit/t862-faint-text (2cb95516d and one correction after it), pushed with [skip ci]: kit/docs/proposals/faint-text.md and three canvas entries. No component and no token changed.
+  - Two grays in place of three, one fade for what cannot be used, a darker shade for the accent as text in light. Why there is no better third gray: 4.5 to 1 needs 54 to 58% black in light, and secondary is 58%.
+  - The owner's earlier word it touches: menu shortcuts lighter (T125). Shown both ways, and an option of the question.
+  - Checked: types, the structure check, four entries rendered with 0 failed, the three pages' pictures read in light and dark. The copies' title, count and sidebar match the library's own window pixel for pixel; the empty text and the search field have the same ink and place. The contrasts read from the pixels agree with the computed ones to within 0.1.
+  - Not checked: no workflow run, no Linux render, no real window.
+  - Guidance for Apps is in the document and needs no answer: text a person may need is text-secondary, an action's label text-primary, no text-accent on words in light, isDisabled for what cannot be used.

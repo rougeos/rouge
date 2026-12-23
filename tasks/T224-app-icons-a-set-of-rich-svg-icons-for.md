@@ -5,7 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T13:59Z
+updated: 2026-12-23T15:22Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page App icons: round 7
@@ -252,3 +252,17 @@ Lean: 1
   - Checks: all fourteen of the set pass centering, no overlaps in the seven new drawings, looked at large and at 64, 32 and 16, light and dark.
 - 2026-12-23T13:40Z preview: page App icons: round 7
 - 2026-12-23T13:59Z asked: Round 7 of the app icons: which Photos, and is the set ready to go in? Press Open Preview. Photos has the same drawing with four treatments: a blue sky, a pale blue sky, a blue sky in a white border, and a stronger shadow on the white sky. I recommend the blue sky. It is the clearest at every size, also at 16. The stronger shadow alone changes little where the sky meets the tile. Everything else is as you chose. Calendar has gray days with today in red, because your white Calendar showed them that way; pink days are beside it. You have not said anything on Files (moved up a little), Passwords, Terminal and Agents. A yes covers them too. (1: Yes: blue sky, and the whole set goes in; 2: Yes, with another Photos: I say which; 3: Not yet: I say what to change)
+- 2026-12-23T14:51Z On it again after the restart. Round 7's question is still with the owner; nothing lands before the answer.
+  - Meanwhile: preparing the recommended set as files on kit/t224, named by app id, checked at 16, 32, 64 and 128 at 1x and 2x.
+- 2026-12-23T15:04Z The set is prepared as files on kit/t224 while the owner's answer is awaited; nothing is landed and nothing uses them.
+  - fourteen SVG files under kit/design/app-icons/, named by app id, and one check script beside them
+  - the check passes on all fourteen: allowed features, 16, 32, 64 and 128 at scales 1 and 2, centering, no translucent layers meeting
+  - drawn for the first time by our own renderer (the Image element, off screen, a module already built from the same Rust): all fourteen draw, light and dark, at both scales
+  - next: the same pictures against resvg in numbers, then the push
+- 2026-12-23T15:22Z The set is ready on kit/t224 (22a7b72d3, pushed, not landed): fourteen SVG files named by app id, the check beside them, the style file brought up to date.
+  - the files draw byte for byte like the drawings of round 7 (resvg, 1024 and 64 px)
+  - the check passes on all fourteen, and on the three other Photos, so any choice of the owner's can go in; it fails on five copies broken on purpose
+  - our own renderer draws all fourteen like resvg, with one difference: it does not blur a shadow whose deviation is under 0.8 pixels, so at 32 px and below shadows are harder (a thin darker line under Mail, Videos, Photos)
+  - the cause is in the renderer's SVG blur, not in the icons; the masters are not changed for it
+  - not checked: Linux, the dock and the launcher
+  - waiting for the owner's answer to round 7

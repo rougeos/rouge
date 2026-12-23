@@ -1,11 +1,11 @@
 ---
 id: T806
 title: Live queries — Detect committed changes while a second writer stays open
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:29Z
+updated: 2026-12-23T15:00Z
 parent: T497
 ---
 
@@ -43,3 +43,8 @@ T497 observed an external SQLite commit with data_version advancing from 2 to 3.
 - 2026-12-23T14:29Z Joint run 1223s (51336207434), which has this change, is green on arm64 and macOS. On x86_64 its unit tests, the part not checked before, pass too.
   - One x86_64 line failed, decoded-pixels.many.gone. It is not from this change: that test's app uses no live query, and the board has it as a check that fails by chance, handled elsewhere.
   - Not on main yet. The later joint runs carry it as well. Still not tried: an app with a window.
+- 2026-12-23T15:00Z done
+
+## Result
+
+On main as 09633d968. Run 51347768497, green on arm64, x86_64 and macOS, read by the coordinator; main equals the tested tree.
