@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T12:04Z
+updated: 2026-12-23T13:30Z
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
 
@@ -275,3 +275,31 @@ Lean: 1
   - Settled on their own and not touched, each on a motion it names: the switch (0.25 s, overshoot), the lock screen's leaving (a 0.7 s spring), the notification column's edge and content (0.45 s until T203 lands), the now-playing panel, the notch's content (0.2 s), the shell bar's pill, CrossFade's fade.
   - No motion at all, so nothing to change: the lock screen's avatars, notification banners and rows, dialogs, menus, popovers, tooltips.
   - A drag's return: every drag in the repository names its own spring, so none reads the default.
+- 2026-12-23T12:20Z The build machine on 9ccee338e (12:19Z): every test of the four crates passes, the ease-in test among them; the number's exit-visible passes both ways; the cross-fade part passes. One line failed: animated-number.per-place ('drawn together' false).
+  - That check has failed on a busy machine before (T283, T433) and passed in the joint run and in T744's. Not shown to be that here: the part runs five times on the same code, waiting for a slot since 12:20Z.
+  - Corrected: the leaving digit is gone at about 105 ms on both springs; the roll is what got longer on Resize (274 to 290 ms against 232 to 246). On its own spring it is seen for 41 to 46% of the roll, a small margin over the 40% asked.
+  - Head e686a089e: the same code, with that put right in motion.md and the component's comment.
+- 2026-12-23T12:25Z The coordinator's joint run 1223q carries e686a089e, all jobs on both architectures (12:23Z). No push to kit/t291-adopt until it is read.
+  - animated-number.per-place now makes its second press when it sees the first roll, not after a fixed 80 ms: aa956f1f6, committed here and not pushed. The same assertions.
+  - Tried off-screen on the Mac: the second roll starts 18 to 83 ms after the first in 5 of 5, against 84 to 104 with the fixed time, where the leaving digit is drawn for about 105 ms. A press put 400 ms late still fails. Not run on Linux yet.
+  - Waiting on the joint run, and on five rounds of the old check on the build machine.
+- 2026-12-23T12:58Z The joint run 1223q (51331478591) passed every arm64 suite with e686a089e in it (read 13:00Z; the x86_64 build was still going). For the coordinator to read and land.
+  - The five rounds on the build machine failed in 3 of 5: per-place once, exit-visible 4 times in 10 readings, at 38 to 39% of the roll where 40 is asked.
+  - The adoption is not the cause of the second: hosted, the leaving digit is seen for 44.4 and 43.1% with it, and 42.7 to 44.5% in 30 readings without it. The build machine spreads from 38 to 47%, and T349 saw the same there.
+  - On Resize the hosted readings were 36.0 and 38.9%, so putting the number back on its own spring was right.
+  - Proposed to the coordinator, not done: judge exit-visible on hosted runs only, or read the moment between two frames.
+- 2026-12-23T13:00Z The coordinator (12:59Z): exit-visible is to read the moment between the last frame that shows the digit and the first that does not, with no verdict when that frame is over 5% of the roll, and the bound left at 40.
+  - Tried on the 46 readings in hand: one frame at 60 Hz is about 7% of the roll, so 5% would never give a verdict; and between frames the shares go up, so 40 would let one of the two Resize readings pass.
+  - Proposed: the bound at 45 and no verdict over 10%. Own spring then reads 48.5 to 49.1% hosted and 46.0 to 50.9% on the build machine; Resize 39.6 and 40.9%. Waiting for the coordinator's answer; nothing is written yet.
+- 2026-12-23T13:03Z The coordinator said yes to 45% and 10% (13:01Z). exit-visible is written that way: c7e0f7953, committed here beside aa956f1f6, not pushed to kit/t291-adopt.
+  - Replayed on the recorded readings: the 44 on the number's own spring pass and the two on Resize fail. With every other frame taken out it gives no verdict, 64 of 64.
+  - To see it fail on the workflow's machine: run 51338919610, arm64, on kit/t291-exit-break, which holds the number on Resize on purpose and never lands. Waiting for it, 55 minutes at most from 13:03Z.
+- 2026-12-23T13:28Z The adoption is on main (acb17735): what appears and leaves, a drag's return, changes of size, a scroll area too. Tested in the joint run 51331478591 (0 FAIL on both architectures and macOS).
+  - Left: the check that sees an exit on screen, and T760's menus.
+- 2026-12-23T13:29Z The adoption is on main (acb177357), and the coordinator said to go on. The two changes to the animated number's checks are on main's head on a branch of their own, kit/t291-checks (38f5ca588, fe9c84912), pushed, with a run started by hand (arm64).
+  - per-place: the second press comes when the first roll is seen, not after 80 ms.
+  - exit-visible: when the leaving digit goes is read between two frames; it asks for 45% of the roll, and gives no verdict when the frames are over 10% of it apart.
+  - Read together with run 51338919610, which must fail on exit-visible.
+- 2026-12-23T13:30Z Run 51338919610, the one that had to fail (the number on Resize's spring, never to land): it fails on the two lines it had to, and on nothing else.
+  - exit-visible.first-render: the leaving digit goes at 41.2% of the roll; made-by-a-change: 39.3%. The check asks for 45%.
+  - With the number on its own spring the recorded runs give 46 to 51%. The hosted reading of that is run 51344031901, still going.

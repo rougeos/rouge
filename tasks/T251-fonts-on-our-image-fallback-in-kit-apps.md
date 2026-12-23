@@ -5,8 +5,10 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T12:16Z
-preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
+updated: 2026-12-23T13:29Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: page Thai letters: with loops or without
 ---
 
 ## Goal
@@ -21,25 +23,22 @@ Two parts:
 
 ## Choice
 
-Fonts on the image, one choice of yours: what "system-ui" means for apps of other toolkits (GTK, Qt, a browser).
+Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph.
 
-Our own apps draw in Inter. Other apps ask the system for its interface font.
+Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart.
 
-The base system is installing the font preferences now with option 1, and changes one block if you say otherwise. Not urgent.
+- With loops: the usual choice for running text.
 
-Two things come with it either way:
+- Without: closer to Inter, and common in headings and advertising. For long text it is disputed.
 
-- text with no language draws Han characters in their Simplified Chinese forms; a Japanese, Korean or Traditional Chinese app or page gets its own forms
-- the image has no SemiBold of Noto Sans, and Chinese, Japanese and Korean have only Regular and Bold; more weights are queued on the base system's side
+We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer.
 
-1. Inter first, then Noto Sans: other apps look like ours
-2. Noto Sans throughout: other apps look like other Linux desktops
+This only changes what people who read Thai see.
+
+1. With loops
+2. Without loops
 
 Lean: 1
-
-## Answer
-
-- 2026-12-22T13:05Z wrote: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.
 
 ## Thread
 
@@ -299,3 +298,19 @@ Lean: 1
   - Thai's and Hangul's files are named to the renderer as those scripts' own fallbacks, after Inter and before the system's fonts. A file is mapped when a text to draw first holds its script, before that text is laid out.
   - The font probe now takes our own files as candidates, so the face is asserted pixel for pixel; the first-frame check adds Korean.
   - One job is queued on the build machine (20261223-121554-9fb3, ninth in line): it builds, makes the cut files twice with fonttools 4.69.1 from the releases' recorded hashes, asserts the faces with the image's fonts, measures memory and start, and draws the picture of the two Thai forms.
+- 2026-12-23T12:26Z The cut files are made, on a build machine, with fonttools 4.69.1. Two runs give the same bytes for each.
+  - Korean: 11,225 characters, Hangul only; 5,641,644 bytes from 6,739,336. SHA-256 cd7dfb522b9fe9575dd6b44584f41759caca07d8dc13d3d4aa04a054d86614db. Committed with its license text on kit/t251-rouge-system.
+  - Thai: 88 characters each. With loops 61,600 bytes (df99e2e2cb808e5f37fa27ac6176cbe42776b740b0b14e94e4c413c1ae43bb7d), without 41,668 (eeeda72ffbb5c2c2059b57277a9e75a0b32d8c85accc21d138463f7f27f168ae). Neither is committed.
+  - Checked against the releases, character by character: outlines, widths, variations and line metrics are the same. No name record holds a name of the source's; the license text does.
+  - Two jobs wait on the build machine: the faces, the memory and the picture of the two Thai forms; then the image's rules and which of our pictures change.
+- 2026-12-23T12:38Z The Korean file and the per-script order are checked on the Linux build machine.
+  - Faces, by pixels, with the image's own fonts present: Korean in Rouge System Korean, Thai in the Thai file given (both forms), at 400, 500 and 600.
+  - Latin only, 15 starts each: 31 ms without the script files and 30 with; 156.7 and 156.4 MB. No script file is opened before its script is drawn.
+  - 504 of our pictures are the same with and without. None of them has Thai or Korean text.
+  - The picture of the two Thai forms failed (a fault of my job's script) and is to be made again. The build machine takes no new run for now: 14 GB free, 15 wanted, part of it my scratch. Asked the coordinator.
+- 2026-12-23T13:25Z The picture of the two Thai forms is made, with the Linux renderer, and sent to the coordinator. It shows a sidebar, a menu, buttons and a paragraph at 13 pt, light and dark, at scale 1 and 2.
+  - At scale 2 the loops are clear. At scale 1 they shrink to small dots, and the text without loops is crisper.
+  - The image's rules, over its full set of fonts: system-ui gives Inter, then our Thai and Korean; the other families' answers are unchanged.
+  - A fault found in them: system-ui in Japanese and Chinese gives the Korean Han forms, today and with the first patch. Corrected in the patch; its check is in the build machine's line.
+- 2026-12-23T13:28Z asked: Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph. Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart. - With loops: the usual choice for running text. - Without: closer to Inter, and common in headings and advertising. For long text it is disputed. We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer. This only changes what people who read Thai see. (1: With loops; 2: Without loops)
+- 2026-12-23T13:29Z preview: page Thai letters: with loops or without

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:50Z
+updated: 2026-12-23T12:34Z
 blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
 ---
 
@@ -59,3 +59,12 @@ Two steps:
 - 2026-12-23T06:30Z The apps side agreed to app names from the app's catalogs, with one marked name for the bar, the launcher and the desktop entry (told by the coordinator). Step 2's build still waits for the coordinator's word.
 - 2026-12-23T08:10Z Quiet on purpose: step 1 is on main. Step 2 (names of installed apps, read from what they installed) waits for the coordinator's word, after the same agent's artwork program (T677) has been read.
 - 2026-12-23T09:50Z blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
+- 2026-12-23T12:25Z Step 2 started, on the coordinator's word (after T677 landed). Three findings before the first line of code:
+  - inotify needs no new crate: rustix 1.1.7 has it, is built already for the bus library, and is in the licence list.
+  - The bar gets no XDG_DATA_DIRS: the compositor starts its pieces with a chosen environment. So the helper looks in Flatpak's folders by itself, the person's in config/flatpak as the session sets it, or no Flatpak app would ever be named.
+  - Catalogs of other languages are not built yet (stage 4 of the intl plan): our own names stay the declaration's name for now.
+- 2026-12-23T12:25Z started
+- 2026-12-23T12:34Z Step 2 is written and pushed, not compiled yet: branch kit/t613-installed-names [skip ci].
+  - The helper has a new family, apps; the package a new source, apps.names; the bar's table is gone.
+  - The bar shows what an app declares: the Messages prototype will read Messages (prototype) there, where the table said Messages.
+  - Its checks wait for the build machine: one job of mine at a time, and T793's has been in the line since 12:22Z (place 5 of 9).

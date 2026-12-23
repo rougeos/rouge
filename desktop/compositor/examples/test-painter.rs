@@ -28,8 +28,10 @@
 //! --design-shadow: a shadow as the design states it for a window (light;
 //! T155): black, 0 18 41 at 42% active, 0 7 17 at 24% inactive (offset
 //! down, CSS blur), around the continuous corner, the window's edge
-//! `SHADOW_REACH_MAX` (59 points) in from the picture's. For pictures that
-//! should read as the product's without kit's painter.
+//! `SHADOW_REACH_MAX` (59 points) in from the picture's, and clear inside
+//! that edge, as kit's painter draws it: a translucent window shows no
+//! shadow of its own. For pictures that should read as the product's
+//! without kit's painter.
 //!
 //! A cursor is its box in a color of its name's own (FNV-1a of the name,
 //! each channel 64 to 191), its hot spot a quarter of the way in on each
@@ -199,7 +201,11 @@ fn design_shadow(n: i32, b: i32, r: f64, off: f64, sigma: f64, alpha: f64) -> Ve
         out
     };
     let blurred = pass(&pass(&cov, true), false);
-    blurred.iter().map(|v| (*v as f64 * alpha * 255.0).round().clamp(0.0, 255.0) as u8).collect()
+    let outside = |i: usize| {
+        let (x, y) = ((i % nu) as f64 + 0.5 - c, (i / nu) as f64 + 0.5 - c);
+        (0.5 + sd_continuous((x, y), half, r)).clamp(0.0, 1.0)
+    };
+    blurred.iter().enumerate().map(|(i, v)| (*v as f64 * outside(i) * alpha * 255.0).round().clamp(0.0, 255.0) as u8).collect()
 }
 
 /// --styled: a color for each kind and state (RGB).

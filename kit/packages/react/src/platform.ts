@@ -75,6 +75,13 @@ export interface NativeHost {
     | { kind: "invalidName"; name: "from" | "to" }
     | { kind: "failed"; errno: number }
   >;
+  /** Moves an entry of an open directory to another only if its name is free there (`@rouge-kit/fs`;
+   *  absent from older modules). `errno` is the system's own number, positive. */
+  moveWithoutReplacing?(fromDirectory: number, from: Uint8Array, toDirectory: number, to: Uint8Array): Promise<
+    | { kind: "moved" | "exists" | "missing" | "otherVolume" | "intoItself" | "unsupported" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; errno: number }
+  >;
   /** Opens an entry of an open directory for reading only if it is a regular file (`@rouge-kit/fs`;
    *  absent from older modules). */
   openRegularFile?(directory: number, name: Uint8Array): Promise<

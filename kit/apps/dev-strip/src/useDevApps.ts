@@ -7,10 +7,11 @@
 // the user's service manager for the window, so the app is the manager's child and not this
 // process's: it gets none of this piece's descriptors (its connection to the compositor among
 // them) and none of its environment. The opener itself is started with a short environment of
-// its own, without the Wayland variables.
+// its own, without the Wayland variables, and with what lets the app come forward for this press
+// (launchEnvironment; T511), which the opener passes on by name.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { controller, log } from "@rouge-kit/react";
+import { controller, launchEnvironment, log } from "@rouge-kit/react";
 import { useState } from "react";
 
 export interface DevApp {
@@ -54,8 +55,10 @@ function readList(): { apps: DevApp[]; problem: string | undefined } {
   }
 }
 
-function openApp(name: string): void {
-  const env: Record<string, string> = { PATH: "/usr/bin" };
+async function openApp(name: string): Promise<void> {
+  // First: it stands for the press being answered.
+  const forThisPress = await launchEnvironment();
+  const env: Record<string, string> = { PATH: "/usr/bin", ...forThisPress };
   for (const k of PASSED) if (process.env[k]) env[k] = process.env[k]!;
   const child = spawn(OPENER, [name], { env, stdio: "ignore", detached: true });
   child.on("error", (e) => log(`[dev-strip] ${name}: ${OPENER} did not start: ${e.message}`));
@@ -65,5 +68,5 @@ function openApp(name: string): void {
 
 export const useDevApps = controller(function useDevApps(): DevAppsController {
   const [list] = useState(readList);
-  return { apps: list.apps, listProblem: list.problem, open: openApp };
+  return { apps: list.apps, listProblem: list.problem, open: name => void openApp(name) };
 });

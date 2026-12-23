@@ -311,3 +311,4 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D406](D406-app-source-native-format-keys-in-the-image.md) | First-party apps are served in Flatpak's native format as plain files on Cloudflare, and the keys that machines trust live in the OS image only | decided | 2026-12-23 |
 | [D407](D407-the-standard-folders-of-a-person.md) | A new account has Documents, Downloads and Projects, with capitalized English names on disk | decided | 2026-12-23 |
 | [D408](D408-player-names-an-app-declares.md) | A media app may use the player names its own package declares | decided | 2026-12-23 |
+| [D409](D409-apps-and-dev-environments.md) | An app is linked to a dev environment by being given that environment's own container engine | decided | 2026-12-23 |

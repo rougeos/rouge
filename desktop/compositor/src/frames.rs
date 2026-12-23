@@ -162,7 +162,7 @@ pub fn place(render_loc: Point<i32, Physical>, anchor: Point<i32, Logical>, r: R
 #[derive(Default, Clone)]
 pub struct Frame {
     /// Behind the window.
-    pub shadow: Vec<Slice>,
+    pub shadow: Option<Shadow>,
     /// Over the window's corners (the mask path).
     pub corners: Vec<Slice>,
     /// Its surfaces cut to its rounded rectangle in a shader (OpenGL ES).
@@ -207,7 +207,7 @@ pub const SPINNER_PERIOD_MS: u128 = 960;
 impl Frame {
     /// Whether it draws anything (a window with none is drawn plainly).
     pub fn draws(&self) -> bool {
-        !self.shadow.is_empty()
+        self.shadow.is_some()
             || !self.corners.is_empty()
             || self.round.is_some()
             || !self.bar.is_empty()
@@ -574,7 +574,7 @@ impl Comp {
                     }
                 }
             }
-            frame.shadow = place_slices(&wf.shadow, 0, wf.shadow_a, wf.shadow_b, around, scale);
+            frame.shadow = Some(Shadow { slices: wf.shadow.clone(), a: wf.shadow_a, b: wf.shadow_b, around });
         }
 
         // The corners: in a shader (OpenGL ES), cut as the surfaces are
@@ -715,41 +715,67 @@ fn nine_slices(px: &[u8], n: i32, a: i32) -> Vec<(MemoryRenderBuffer, i32, i32)>
     ]
 }
 
-/// Where the slices go around a window `g`: the picture's corners at the
-/// corners of `g` grown by the reach `b`, `a` pixels a side.
-fn place_slices(slices: &[(MemoryRenderBuffer, i32, i32)], _n: i32, a: i32, b: i32, g: Rectangle<i32, Logical>, scale: f64) -> Vec<Slice> {
-    let c = (a as f64 / scale).round() as i32;
-    let e = (b as f64 / scale).round() as i32;
-    let o: Rectangle<i32, Logical> = Rectangle::new((g.loc.x - e, g.loc.y - e).into(), (g.size.w + 2 * e, g.size.h + 2 * e).into());
-    let (l, t, r, btm) = (o.loc.x, o.loc.y, o.loc.x + o.size.w - c, o.loc.y + o.size.h - c);
-    let (mw, mh) = (o.size.w - 2 * c, o.size.h - 2 * c);
-    let places: [(Point<i32, Logical>, (i32, i32)); 8] = [
-        ((l, t).into(), (c, c)),
-        ((r, t).into(), (c, c)),
-        ((l, btm).into(), (c, c)),
-        ((r, btm).into(), (c, c)),
-        ((l + c, t).into(), (mw, c)),
-        ((l + c, btm).into(), (mw, c)),
-        ((l, t + c).into(), (c, mh)),
-        ((r, t + c).into(), (c, mh)),
-    ];
-    slices
-        .iter()
-        .zip(places)
-        .enumerate()
-        .filter(|(_, (_, (_, (w, h))))| *w > 0 && *h > 0)
-        .map(|(i, ((buf, w, h), (at, size)))| {
-            // A stretched edge is read a pixel inside its ends along the
-            // stretch, so that filtering does not blend in the clear outside.
-            let (w, h) = (*w as f64, *h as f64);
-            let src = match i {
-                4 | 5 if w > 2.0 => Rectangle::new((1.0, 0.0).into(), (w - 2.0, h).into()),
-                6 | 7 if h > 2.0 => Rectangle::new((0.0, 1.0).into(), (w, h - 2.0).into()),
-                _ => Rectangle::from_size((w, h).into()),
-            };
-            (buf.clone(), src, Rectangle::new(at, size.into()))
-        })
-        .collect()
+/// One part of a shadow to draw: its buffer, the part of it that is read
+/// (in its pixels), and where on the output.
+pub type PlacedSlice = (MemoryRenderBuffer, Rectangle<f64, Logical>, Rectangle<i32, Physical>);
+
+/// A window's shadow as it is drawn: the slices of its picture, how far in
+/// the picture's corners run (`a`) and the window's edges are (`b`), in
+/// pixels at the scale the scene is composed at, and the rectangle it goes
+/// around (logical, absolute).
+#[derive(Clone)]
+pub struct Shadow {
+    slices: Vec<(MemoryRenderBuffer, i32, i32)>,
+    a: i32,
+    b: i32,
+    pub around: Rectangle<i32, Logical>,
+}
+
+impl Shadow {
+    /// What it covers, in points, rounded outward.
+    pub fn bounds(&self, scale: f64) -> Rectangle<i32, Logical> {
+        let e = (f64::from(self.b) / scale).ceil() as i32;
+        let (g, grown) = (self.around, |v: i32| v.saturating_add(2 * e));
+        Rectangle::new((g.loc.x.saturating_sub(e), g.loc.y.saturating_sub(e)).into(), (grown(g.size.w), grown(g.size.h)).into())
+    }
+
+    /// Its slices, with the part of each that is read and where it is
+    /// drawn, around the window's rectangle on the output, `g`: pixel for
+    /// pixel but for the edges, stretched along the window. So the picture's
+    /// own pixels meet the window's edge at any scale; placed in points, it
+    /// was drawn a pixel larger or smaller than it is at a fractional scale,
+    /// and the line beside the edge was blurred and stood off it (T622). A
+    /// window smaller than two corners has each cut where they meet.
+    pub fn place(&self, g: Rectangle<i32, Physical>) -> Vec<PlacedSlice> {
+        // The first corner, the edge and the last corner along one side:
+        // where each is read from in its slice, where it is drawn, its length.
+        let along = |at: i32, len: i32| {
+            let (at, whole) = (at.saturating_sub(self.b), len.saturating_add(2 * self.b));
+            let first = self.a.min(whole / 2);
+            let last = self.a.min(whole - first);
+            [(0, at, first), (0, at.saturating_add(first), whole - first - last), (self.a - last, at.saturating_add(whole - last), last)]
+        };
+        let (xs, ys) = (along(g.loc.x, g.size.w), along(g.loc.y, g.size.h));
+        // In `nine_slices`' order: which part it is along each side.
+        const PARTS: [(usize, usize); 8] = [(0, 0), (2, 0), (0, 2), (2, 2), (1, 0), (1, 2), (0, 1), (2, 1)];
+        // A stretched edge is read a pixel inside its ends along the
+        // stretch, so that filtering does not blend in the clear outside.
+        let read = |part: usize, from: i32, shown: i32, n: i32| match part {
+            1 if n > 2 => (1, n - 2),
+            1 => (0, n),
+            _ => (from, shown),
+        };
+        self.slices
+            .iter()
+            .zip(PARTS)
+            .filter_map(|((buf, w, h), (i, j))| {
+                let ((from_x, x, dw), (from_y, y, dh)) = (xs[i], ys[j]);
+                let ((sx, sw), (sy, sh)) = (read(i, from_x, dw, *w), read(j, from_y, dh, *h));
+                let src = Rectangle::new((f64::from(sx), f64::from(sy)).into(), (f64::from(sw), f64::from(sh)).into());
+                (dw > 0 && dh > 0 && sw > 0 && sh > 0).then(|| (buf.clone(), src, Rectangle::new((x, y).into(), (dw, dh).into())))
+            })
+            .collect()
+    }
 }
 
 /// Why the mask path cannot round a surface's corners at its geometry
@@ -938,7 +964,7 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{SHADOW_REACH_MAX, corner_run, made_look, made_shadow, place, shadow_key};
+    use super::{SHADOW_REACH_MAX, Shadow, corner_run, made_look, made_shadow, nine_slices, place, shadow_key};
     use crate::painter::{Appearance, RADIUS_MAX};
     use smithay::utils::Rectangle;
 
@@ -1002,6 +1028,31 @@ mod tests {
                 let half = f64::from(key.width()) / 2.0 / scale - f64::from(SHADOW_REACH_MAX);
                 assert!(half >= 1.25 * f64::from(r) && half + 1.0 >= 1.25 * f64::from(r + 1), "radius {r} at {scale}: {half}");
             }
+        }
+    }
+
+    /// The shadow's picture is drawn pixel for pixel around the window, its
+    /// edges meeting it and one another, at any size of the window (T622).
+    #[test]
+    fn a_shadow_is_placed_by_the_pixel() {
+        let (a, b, n) = (144, 104, 289);
+        let shadow = Shadow { slices: nine_slices(&vec![0; (n * n * 4) as usize], n, a), a, b, around: Rectangle::default() };
+        for (w, h) in [(840, 455), (81, 80), (79, 300), (30, 31), (1, 1)] {
+            let g = Rectangle::new((210, 53).into(), (w, h).into());
+            let placed = shadow.place(g);
+            let outer = Rectangle::new((210 - b, 53 - b).into(), (w + 2 * b, h + 2 * b).into());
+            let mut covered = 0i64;
+            for (i, (_, src, at)) in placed.iter().enumerate() {
+                assert!(outer.contains_rect(*at), "{w}x{h}: {at:?} in {outer:?}");
+                assert!(placed[..i].iter().all(|(_, _, other)| !other.overlaps(*at)), "{w}x{h}: {at:?} over another");
+                covered += i64::from(at.size.w) * i64::from(at.size.h);
+                // One for one but along a stretch, which reads one pixel here.
+                assert!(src.size.w == 1.0 || src.size.w == f64::from(at.size.w), "{w}x{h}: {src:?} to {at:?}");
+                assert!(src.size.h == 1.0 || src.size.h == f64::from(at.size.h), "{w}x{h}: {src:?} to {at:?}");
+            }
+            // All of it but the middle, which is the window's.
+            let middle = |len: i32| i64::from((len + 2 * b - 2 * a).max(0));
+            assert_eq!(covered, i64::from(outer.size.w) * i64::from(outer.size.h) - middle(w) * middle(h), "{w}x{h}");
         }
     }
 }

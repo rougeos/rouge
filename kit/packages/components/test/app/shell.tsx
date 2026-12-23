@@ -19,8 +19,13 @@
 //               (si-clock, "12:34"), a button that counts presses (si-press, its label "pressed N"),
 //               and from the first press a square that fades in over 3 s (si-fader), mounted
 //               again at each press
+//   launcher    a top bar 40 high that never takes the keyboard and starts a program (T511), the
+//               one SHELL_TEST_START gives as JSON (`file`, `args`, `cwd`, `env`): a button that
+//               passes on what lets it come forward for the press (sl-open, 80 wide from 16), and
+//               one that starts it without (sl-bare, from 112)
+import { spawn } from "node:child_process";
 import { useEffect, useState, type FC } from "react";
-import { render, ShellSurface } from "@rouge-kit/react";
+import { launchEnvironment, render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -185,6 +190,20 @@ const RegionsBar: FC = () => {
   );
 };
 
+const start = (env: Readonly<Record<string, string>>) => {
+  const program = JSON.parse(process.env.SHELL_TEST_START ?? "{}");
+  spawn(program.file, program.args, { cwd: program.cwd, env: { ...program.env, ...env }, stdio: "ignore" });
+};
+
+const LauncherBar: FC = () => (
+  <ShellSurface name="launcher-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={40} keyboard="never">
+    <InspectRow>
+      <SmallButton testID="sl-open" role="button" aria-label="open" onPress={async () => start(await launchEnvironment())} />
+      <SmallButton testID="sl-bare" role="button" aria-label="bare" onPress={() => start({})} />
+    </InspectRow>
+  </ShellSurface>
+);
+
 const App: FC = () => {
   const state = useTestState();
   const barHeight = Number(state.barHeight ?? process.env.SHELL_TEST_BAR_HEIGHT ?? 28);
@@ -223,6 +242,8 @@ const App: FC = () => {
       return <InspectBar />;
     case "regions":
       return <RegionsBar />;
+    case "launcher":
+      return <LauncherBar />;
     default:
       return <WindowPage />;
   }
