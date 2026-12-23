@@ -99,6 +99,7 @@ impl Handle {
     }
 
     pub fn quit(&self) {
+        closing::quit_asked();
         self.app.quit()
     }
 }

@@ -36,6 +36,11 @@ painters, for an app that runs without a window and for one that does not:
   is presented and reaches the app once it runs; the session's end then (SIGTERM, as the session
   stops the app's unit) ends the process with no frame presented. FAIL on main, where a frame is
   presented at once.
+- `first-content.content-after-quit.*`: the same end, told to an app whose window is made and held
+  (its drawing thread answers) and that takes CLOSING_MS to close: its first content is committed
+  after the end was asked for and before the app has closed. No frame is presented (T884). Without
+  the framework's part the window shows for that moment. The app must have rendered and been told
+  `closing`, or the case did not come about and the check fails.
 
 Linux, in the shard's sway session:
 
@@ -66,6 +71,7 @@ BLOCK_MS = 3000
 # runtime, a first one included (fonts, the CPU painter made).
 PICTURE_WITHIN_MS = 500
 HELD_BLOCK_MS = 1500
+CLOSING_MS = 150  # under the framework's bound for closing, 200 ms
 BOUND_FROM_MS, BOUND_TO_MS = 100, 400
 # From a window's release to its first frame: 33 ms at most in 81 hosted runs, on either painter.
 SHOWN_WITHIN_MS = 100
@@ -255,6 +261,21 @@ def main():
                 ms = round((time.monotonic() - t) * 1000)
                 check(f"first-content.quit-during-hold.{name}", bool(owned) and bool(ended) and r.presented() == [],
                       {"owned": bool(owned), "status": r.a.p.poll(), "end_ms": ms, "presented_ms": [round(t) for t in r.presented()[:2]]})
+            finally:
+                r.stop()
+            # The quit asked for first, the first content after it, the app's end after both.
+            r = Run(work, f"late-content-{kind}-{painter}", {**kit, "id": kit["id"] + "Late2"}, painter,
+                    {"FIRST_CONTENT_BLOCK_MS": str(HELD_BLOCK_MS), "FIRST_CONTENT_CLOSING_MS": str(CLOSING_MS)})
+            try:
+                r.a.wait_sockets()
+                r.a.inspect.call("window")
+                early = r.first_render_at() is not None
+                r.a.p.terminate()
+                ended = wait_for(lambda: r.a.p.poll() is not None, HELD_BLOCK_MS / 1000 + 5, 0.02)
+                rendered, told = r.first_render_at(), r.events("closing")
+                check(f"first-content.content-after-quit.{name}", bool(ended) and not early and rendered is not None and bool(told) and r.presented() == [],
+                      {"rendered_before_the_quit": early, "rendered": rendered is not None, "closing": [e.get("reason") for e in told],
+                       "status": r.a.p.poll(), "presented_ms": [round(t) for t in r.presented()[:3]]})
             finally:
                 r.stop()
             # An off-screen picture while the window is held.
