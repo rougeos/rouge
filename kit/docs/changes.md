@@ -60,7 +60,10 @@ Each entry says what changed, and one of:
   - A canvas entry gives its own pictures with `fake(useQuickLookPicture, …)`, and wraps the screen
     in `<Preview>` so that the panel lies over the screen and not over the canvas.
   - Its look is plain until its design round is done (T650). It draws pictures only, in a fixed
-    place and size, inside its window. The file is decoded in the app's own process for now (T640).
+    place and size, inside its window. The file is decoded in the app's own process for now.
+  - **Act: not on a person's own files yet.** A file that the person did not make is not to be
+    decoded in an app's process. Until the base system's confined decoder (T675) is behind it, use
+    the panel on samples and on pictures the app made itself.
 
 - **New. Space reaches the window's commands from a focused table or list** (T102). Until now it
   was dropped: a command bound to Space did nothing while a list had the focus. While a name is

@@ -4,8 +4,9 @@
 // the panel keys the part that calls it by the item's id, so a file that comes late has nowhere
 // to go, and here it is only closed.
 //
-// The bytes are decoded by `Image`, in this process, until the base system has a confined decoder
-// (T640) and its pixels reach an `Image` (T642).
+// The bytes are decoded by `Image`, in this process, until the base system's confined decoder is
+// there (T675) and its pixels reach an `Image` (T642). Before that, the panel is not for files that
+// the person did not make.
 import { controller, type ImageErrorKind } from "@rouge-kit/react";
 import { useEffect, useState } from "react";
 import type { QuickLookItem } from "./quickLook.tsx";
