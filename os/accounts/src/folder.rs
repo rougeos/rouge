@@ -708,12 +708,13 @@ fn shut_points(user: &str) -> Vec<String> {
 /// The stage directory is a mount of its own, private: a mount made under
 /// it never propagates to another namespace (a namespace made as a slave of
 /// /run would otherwise get a copy of every top level mounted there, and
-/// hold it after the unmount here: section 6.6).
+/// hold it after the unmount here: section 6.6). And root's alone: refused
+/// otherwise, since `layout` writes below it by path.
 pub fn private_stage() -> Res<()> {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _g = ONE.lock().unwrap_or_else(|e| e.into_inner());
     std::fs::create_dir_all(STAGE).map_err(|e| format!("mkdir {STAGE}: {e}"))?;
-    let _ = std::fs::set_permissions(STAGE, std::fs::Permissions::from_mode(0o700));
+    closed_to_others(STAGE, 0)?;
     if !mounts::is_mounted(STAGE) {
         if mounts::has_under(STAGE) {
             // A bind now would hide them (left by a start-up still under
@@ -723,6 +724,18 @@ pub fn private_stage() -> Res<()> {
         mount(Some(STAGE), STAGE, None, libc::MS_BIND, None)?;
     }
     mount(None, STAGE, None, libc::MS_PRIVATE, None)
+}
+
+/// `path` made mode 0700, and then checked, on one open descriptor: a
+/// directory (a link is not followed), `owner`'s, exactly 0700.
+fn closed_to_others(path: &str, owner: u32) -> Res<()> {
+    let dir = std::fs::File::from(sys::open_dir_read(path)?);
+    dir.set_permissions(std::fs::Permissions::from_mode(0o700)).map_err(|e| format!("chmod {path}: {e}"))?;
+    let st = sys::fstat(dir.as_raw_fd()).map_err(|e| io(path, e))?;
+    if st.st_uid != owner || st.st_mode & 0o7777 != 0o700 {
+        return Err(format!("{path} is user {}'s, mode {:o}, not user {owner}'s, 700", st.st_uid, st.st_mode & 0o7777));
+    }
+    Ok(())
 }
 
 /// The one bound of a close's waits for its own steps (its lock, its
@@ -1406,17 +1419,21 @@ impl Images for Disk {
 }
 
 /// The standard folders (D407), as xdg-user-dirs 0.20 names them: the three
-/// that `layout` makes in Home (`user`), and Home itself for the others. The
-/// file is the person's from then on; nothing here reads it or writes it again.
+/// that `layout` makes in Home (`user`), and Home itself for those that apps
+/// save in, since the root of the folder is read-only. Templates and Public
+/// are "$HOME/", the format's way to say disabled: with Home, a file manager
+/// would offer every file there as a template and a sharing service would
+/// share it all. The file is the person's from then on; nothing here reads it
+/// or writes it again.
 const USER_DIRS: &str = r#"XDG_DOCUMENTS_DIR="$HOME/user/Documents"
 XDG_DOWNLOAD_DIR="$HOME/user/Downloads"
 XDG_PROJECTS_DIR="$HOME/user/Projects"
 XDG_DESKTOP_DIR="$HOME/user"
 XDG_MUSIC_DIR="$HOME/user"
 XDG_PICTURES_DIR="$HOME/user"
-XDG_PUBLICSHARE_DIR="$HOME/user"
-XDG_TEMPLATES_DIR="$HOME/user"
 XDG_VIDEOS_DIR="$HOME/user"
+XDG_PUBLICSHARE_DIR="$HOME/"
+XDG_TEMPLATES_DIR="$HOME/"
 "#;
 
 /// The inside of a new folder, its top level mounted at `top`. The person has
@@ -1536,6 +1553,31 @@ mod tests {
         }
         std::fs::remove_file(d.join("alice.home")).unwrap();
         assert_eq!(format!("{:?}", disk.exists("bob")), "Ok(true)");
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    // The stage must be a directory of its owner's (root, in the service),
+    // closed to others; one that is open is closed, a link is not followed.
+    #[test]
+    fn a_stage_that_is_a_link_or_another_users_is_refused() {
+        let d = crate::store::temp_dir("stage");
+        let at = |n: &str| d.join(n).to_string_lossy().into_owned();
+        let mode = |n: &str| std::fs::metadata(d.join(n)).unwrap().permissions().mode() & 0o7777;
+        // SAFETY: geteuid has no preconditions and cannot fail.
+        let me = unsafe { libc::geteuid() };
+        for n in ["open", "target"] {
+            std::fs::create_dir(d.join(n)).unwrap();
+            std::fs::set_permissions(d.join(n), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        closed_to_others(&at("open"), me).unwrap();
+        assert_eq!(mode("open"), 0o700);
+        let r = closed_to_others(&at("open"), me + 1);
+        assert!(matches!(&r, Err(e) if e.contains("not user")), "another user's: {r:?}");
+        std::os::unix::fs::symlink(d.join("target"), d.join("link")).unwrap();
+        assert!(closed_to_others(&at("link"), me).is_err(), "a link was followed");
+        assert_eq!(mode("target"), 0o755, "the link's target was changed");
+        std::fs::write(d.join("file"), b"").unwrap();
+        assert!(closed_to_others(&at("file"), me).is_err(), "a file was taken");
         std::fs::remove_dir_all(&d).unwrap();
     }
 
