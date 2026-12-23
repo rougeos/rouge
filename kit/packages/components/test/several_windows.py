@@ -707,11 +707,14 @@ def comes_forward(work, side):
     if side.name != "ours":
         return
     at = "several.ours"
-    s = Several(work, side, "launched", ids="a,b")
     other = Several(work, side, "asker", kit=ASKER, ids="other")
-    folders = os.path.join(work, "folders")
+    # At the bottom left, where no window of the app's covers its corner.
+    w = other.window("other")
+    side.drag(w["x"] + 100, w["y"] + 12, (10 - w["x"], 410 - w["y"]))
+    folders, s = os.path.join(work, "folders"), None
     os.makedirs(folders)
     try:
+        s = Several(work, side, "launched", ids="a,b")
         s.rest("a", "b")
         other.rest("other")
 
@@ -729,7 +732,7 @@ def comes_forward(work, side):
             """The person goes to the other app's window, by a press in its corner."""
             side.focus(other.window("other"))
             w = other.window("other")
-            side.click(w["x"] + w["size"][0] - 12, w["y"] + w["size"][1] - 12)
+            side.click(w["x"] + 12, w["y"] + w["size"][1] - 12)
             return wait_for(lambda: is_at("other"), 3, 0.02)
 
         def launch(name, **plan):
@@ -772,10 +775,13 @@ def comes_forward(work, side):
         judge_front("launch.too-slow", "e", ready and came and 350 <= took <= 1200, arrived)
         print(f"INFO {at}.launch.too-slow: the one used last after {took} ms", flush=True)
 
-        s.set("a", "b")
+        s.cmd("set", ids=["a", "b"])
+        wait_for(lambda: not s.window("e"), 3, 0.02)
         s.focus("b")
         s.rest("b")
-        s.click("b", "press-b")
+        # In its corner: `a` lies over the rest of it.
+        w = s.window("b")
+        side.click(w["x"] + w["size"][0] - 12, w["y"] + w["size"][1] - 12)
         wait_for(lambda: is_at("b"), 3, 0.02)
         judge_front("bring.pressed", "a", s.cmd("bring", id="a").get("isOpen"), True)
         judge_front("bring.again", "b", s.cmd("bring", id="b").get("isOpen"), True)
@@ -785,7 +791,8 @@ def comes_forward(work, side):
         judge_front("bring.elsewhere", "other", ready and s.cmd("bring", id="b").get("isOpen") and not s.cmd("bring", id="gone").get("isOpen"), True, attention=["b"])
     finally:
         other.stop()
-        s.stop()
+        if s:
+            s.stop()
 
 
 def dialog(work, side):
