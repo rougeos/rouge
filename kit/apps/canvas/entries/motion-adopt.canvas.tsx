@@ -252,8 +252,8 @@ export const Appearing = entry("Motion: appearing and leaving, today and the sta
       </Controls>
       <Note>Every element that fades or scales in and out with no spring of its own (the bar's now-playing item, for one) plays the core's default curves today. The standard gives it Appear.</Note>
       <Sides>
-        <Side title="Today" note="150 ms ease-out in, from 96% of its size; 120 ms ease-in out, a fade alone (the core's default curves)."><PopoverSide isStandard={false} isShown={k.shown} /></Side>
-        <Side title="The standard: Appear" note="A spring with no bounce: 0.25 s in, from 96%; 0.2 s out, back to 96% (motion-appear, motion-appear-out)."><PopoverSide isStandard isShown={k.shown} /></Side>
+        <Side title="Today" note="The core's curves: 150 ms in, from 96% of its size; 120 ms out, a fade alone."><PopoverSide isStandard={false} isShown={k.shown} /></Side>
+        <Side title="The standard: Appear" note="A spring, no bounce: 0.25 s in, from 96% of its size; 0.2 s out, back to 96%."><PopoverSide isStandard isShown={k.shown} /></Side>
       </Sides>
     </Page>
   );
