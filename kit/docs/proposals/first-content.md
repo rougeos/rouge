@@ -341,6 +341,17 @@ in `kit/patches/rune/README.md`, as the other patches' are.
 - **A close.** The person cannot close a window that is not mapped. `closing` that comes another way
   (a `quit` action, a signal, the session's end) runs as today, within its 200 ms. The window is
   never shown, and nothing waits on the hold.
+
+  No close from the compositor can reach a window that was never mapped: it has no place on
+  screen, no title bar and no entry in a window list, and our compositor's test control cannot
+  stage one (its `close` looks only among mapped windows). So `quit-during-hold` (ended by a
+  signal, nothing presented) covers a close during the hold (the coordinator's ruling).
+- **The checks of a window shown before its content.** T569's early-close checks in the `lifetime`
+  part close a window the app has not drawn yet. With the hold that cannot happen, but it still can
+  on X11 and on Windows. So those cases run with the hold off, through the checks' own variable
+  `KIT_TEST_SHOW_BEFORE_CONTENT` (docs/environment.md), named `.unheld`. That variable is not an
+  app's choice. An app that wants to show a window before its content is an exception to the
+  owner's rule, and the owner's to grant (the coordinator's ruling); no app has asked.
 - **A start by the bus** (`--from-bus`) runs none of the app's code before its first launch, as
   today. Its window is made, and held, only when the app starts.
 

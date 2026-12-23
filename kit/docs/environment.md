@@ -94,6 +94,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_HOME` | `tests/lib/sync.sh` | The build machine's own copy of `kit/` (default `~/rouge/kit`); the workspace's root files and `apps/` go in the folder above it. |
 | `KIT_RUN_NOTED` | `tests/lib/kitapp.py` | Set once a run's fonts and machine have been printed, so they are printed once. |
 | `KIT_ONLY` | `packages/components/test/behaviour.py` | The behaviour parts to run (`behaviour.sh --only` sets it). |
+| `KIT_TEST_SHOW_BEFORE_CONTENT` | `crates/node-host` (the window's settings), `backend-rune` (`first_content.rs`) | `1`: no window's first present is held until its content (T590), so that the checks of a window shown before it (T569's early close, `lifetime`'s `.unheld` cases) still run, as on a platform that cannot hold one. For our checks only, never an app's choice: the launcher takes it from the app's environment once the native module has read it, so neither the app's code nor a program it starts has it. |
 | `KIT_MENU_ROW` | `packages/components/test/app/main.tsx` | The menu row size of the components' test app. |
 | `KIT_KEEP_INSETS` | `tests/lib/scroll_bar.py` | Keep the picture strips the scroll bar inset check measures. |
 | `KIT_MAC_LIST_FLICK` | `tests/conformance/mac_list.py` | The first flick tried, in points a move. Default 36. |

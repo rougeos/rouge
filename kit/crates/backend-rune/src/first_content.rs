@@ -55,8 +55,19 @@ pub(crate) fn start(app_id: Option<String>) {
     let _ = APP.set(app_id);
 }
 
+/// Whether the app's windows are held (none for a shell piece, or under our checks' variable).
+static HOLDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// At the app's start, before its window: whether its windows are made held.
+pub(crate) fn set_holds(holds: bool) {
+    HOLDS.store(holds, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// A window is made held: the app's at its start, or one it opens later (`window` request).
 pub(crate) fn window_made() {
+    if !HOLDS.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     let window = {
         let mut s = state();
         s.window += 1;

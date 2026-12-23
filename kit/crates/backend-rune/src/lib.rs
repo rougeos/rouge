@@ -322,8 +322,16 @@ fn run_loop(w: WindowSpec) {
         .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
-    // Any other's window presents nothing until it has content (first_content.rs, T590).
-    let app = if w.shell { app.windowless() } else { app.hold_first_present(None) };
+    // Any other's window presents nothing until it has content (first_content.rs, T590), but
+    // under our checks' variable for a window shown before its content.
+    first_content::set_holds(!w.shell && !w.test_shows_before_content);
+    let app = if w.shell {
+        app.windowless()
+    } else if w.test_shows_before_content {
+        app
+    } else {
+        app.hold_first_present(None)
+    };
     // An app that runs without a window keeps its process and its state when its window closes,
     // and gives back the window's drawing parts until it opens one again (closing.rs; T486). It
     // starts with none when asked (`kit-react start --windowless`).
