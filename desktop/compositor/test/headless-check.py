@@ -11435,7 +11435,9 @@ def own_size(renderer, target, work):
     """T983: a size a client gives its own window lasts, also once a person
     has resized the window or it was taken out of maximized. The size it was
     given then stays in its configures only while it has it: a configure sent
-    for another reason (the keyboard comes or goes) does not take it back."""
+    for another reason (the keyboard comes or goes) does not take it back.
+    T1067: so it is for a client that answers with a size near the one it was
+    given, as a terminal does, which sizes in whole cells."""
     rt = os.path.join(work, renderer + "-own-size")
     os.mkdir(rt, 0o700)
     name = renderer
@@ -11454,26 +11456,36 @@ def own_size(renderer, target, work):
         return pr, next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
 
     try:
-        for how, given in (("resized by the person", (360, 240)), ("taken out of maximized", (300, 200))):
+        for how, given, answer in (("resized by the person", (360, 240), (360, 240)), ("taken out of maximized", (300, 200), (300, 200)),
+                                   ("resized by the person, that sizes in steps", (360, 240), (352, 232))):
             pr, i = opened("toplevel 300 200 3355aa")
+
+            def drawn():
+                """It has read what it was sent, and draws its answer."""
+                if answer == given:
+                    pr("frame 500")
+                else:
+                    pr("states")
+                    pr("buffer %d %d" % answer)
+
             x, y, _, _ = win(i)
             if given == (360, 240):
                 ask(ctl, {"cmd": "test_button", "x": x + 100, "y": y + 100, "state": "press"})
                 pr("serial")
                 pr("resize 10")
                 ask(ctl, {"cmd": "test_motion", "x": x + 160, "y": y + 140})
-                pr("frame 500")
+                drawn()
                 ask(ctl, {"cmd": "test_button", "x": x + 160, "y": y + 140, "state": "release"})
             else:
                 pr("maximize")
                 pr("frame 500")
                 pr("unmaximize")
-            pr("frame 500")
+            drawn()
             # The keyboard goes to another window: the size it was given.
             other, _ = opened("toplevel 60 60 aa5533")
-            pr("frame 500")
+            drawn()
             r = win(i)
-            check(r and r[2:] == given, f"{name}: a window {how} is as it was given, {given}, once the keyboard has left it: {r} (T983 given)")
+            check(r and r[2:] == answer, f"{name}: a window {how} is as it answered {given}, {answer}, once the keyboard has left it: {r} (T983 given)")
             # Its client's own size, then the keyboard comes back.
             pr("buffer 240 160")
             other.close()

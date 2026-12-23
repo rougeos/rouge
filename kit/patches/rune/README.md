@@ -2290,9 +2290,9 @@ size.
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `10292ab3` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `d5a9ccbb`.
 
-### Linux: a room is held to once (T980, proposed)
+### Linux: a room is held to once (T980)
 
-- **What**: `proposed/wayland-bounds-held-to-once.patch`, against `ebdc7cf0`. The Wayland window
+- **What**: `wayland-bounds-held-to-once.patch` (the fork's commit `743055d7`). The Wayland window
   holds its floating size to the compositor's suggested bounds (`xdg_toplevel.configure_bounds`)
   at the configure that tells them, and at no later one that tells the same. Bounds that change
   are held to again, and so are those told while the window was maximized, once it is not.
