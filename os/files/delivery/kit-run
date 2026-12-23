@@ -1,0 +1,24 @@
+#!/bin/bash
+# kit-run: starts an app of ours from inside its sandbox, on the framework
+# this script belongs to (the extension com.rougeos.Platform.Kit, mounted at
+# /app/lib/kit; os/docs/app-delivery.md). The sandbox's form of the image's
+# /usr/bin/kit-react (os/files/kit-launcher/kit-react).
+#
+#   kit-run APPDIR [kit-react start options]
+#
+# The library the platform lacks (libcares, which Node links) is found through
+# the app's metadata (add-ld-path=lib), so that no LD_LIBRARY_PATH reaches the
+# programs an app starts.
+set -euo pipefail
+app=${1:?kit-run APPDIR [options]}; shift
+kit=$(dirname "$(dirname "$(readlink -f "$0")")")
+# As the image's launcher: the session's NODE_* variables do not reach Node,
+# nor the two that name another helper for system values in a checkout.
+for v in $(compgen -e); do
+  case "$v" in NODE_*|KIT_SYSTEM_HELPER|KIT_SYSTEM_TOOLS) unset "$v" ;; esac
+done
+export KIT_ADDON="$kit/kit/kit_node_host.node"
+export KIT_FONT_INTERFACE="$kit/kit/fonts/InterVariable.ttf:$kit/kit/fonts/InterVariable-Italic.ttf"
+export KIT_FONT_CODE="$kit/kit/fonts/FiraCode-VF.ttf"
+export KIT_AUTOCORRECT_DIR="$kit/share/autocorrect"
+exec "$kit/bin/node" "$kit/kit/kit-react.mjs" start --app "$app" "$@"

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:32Z
+updated: 2026-12-23T09:33Z
 blocked: Waiting for Kit’s joint workflow on 3f9f9dc01 and the Files results for arm64 and x86_64. The Kit rename dependency is on main. No separate run was started.
 parent: T117
 ---
@@ -104,3 +104,9 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
 - 2026-12-23T08:31Z blocked: Waiting for Kit’s joint workflow on 3f9f9dc01 and the Files results for arm64 and x86_64. The Kit rename dependency is on main. No separate run was started.
 - 2026-12-23T08:32Z The joint branch kit/joint-t635-t689 at dd821c869 contains the reviewed Files and lockfile from 3f9f9dc01 unchanged. Kit started the full workflow with T689 and expects a result around 09:22 UTC. Apps will review both Linux npm logs and land T635 separately on green.
   - Kit owns the workflow watch. If no result arrives by 09:32 UTC, check once with Kit.
+- 2026-12-23T09:09Z The four reviewed paths still apply cleanly to main at 0f3326392. Kit’s new packaging fields in the Files declaration and the sidebar adjustment are independent of this change.
+- 2026-12-23T09:32Z At the 09:32 UTC deadline the task still had no joint result. Sent the Apps coordinator one reminder to check with Kit. No extra poll or run.
+- 2026-12-23T09:32Z At 09:32 UTC, one hour after the joint run started, there was no result yet in the Apps inbox. Requested the result and the two Linux test logs from Kit. Checking the run once for review.
+- 2026-12-23T09:32Z Read run 51287451091 on dd821c8694. All scheduled arm64 jobs passed, including the four behaviour groups, conformance, unit tests and pictures. The macOS job passed. The x86_64 build passed and its six test jobs were still running.
+  - Kit retains the watch. Both native test logs and the complete job list are still required for landing.
+- 2026-12-23T09:33Z Kit confirmed that the six x86_64 jobs were still running at 09:33 UTC and will send both Linux test logs when they finish. There is no failure to retry.

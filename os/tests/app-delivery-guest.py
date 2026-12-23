@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""DL1 to DL3 (task T245), the part that runs inside the machine, as root: an
+app of ours, on the framework as a shared Flatpak extension, from a signed
+source whose key is in the image only (os/docs/app-delivery.md).
+
+    app-delivery-guest.py setup REPO PUBLISH     before the user's sign-in
+    app-delivery-guest.py install USER           DL1; leaves the app's window open
+    app-delivery-guest.py update USER            DL2; closes it
+    app-delivery-guest.py repair USER            DL3
+
+REPO is the repository os/elements/delivery/repo.bst makes, PUBLISH is
+os/tools/app-publish. The last line of each is JSON: {"checks": {name: bool},
+"evidence": text}. Nothing is written to the image: the folder of trusted keys
+and the folder of our sources, both empty in it, are stood in for with bind
+mounts. The two keys are made here and end with the machine. The disk
+is mounted at /run/apprepo, writable, and what is written to it is thrown away.
+"""
+import json
+import os
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+WORK = "/run/apprepo/work"  # the disk's own room: /var is in memory, and small
+NAME = "rougetest"
+PORT = 8011
+URL = f"http://127.0.0.1:{PORT}/"
+APP = "com.rougeos.TestSample"
+KEYS = "/usr/share/ostree/trusted.gpg.d"
+SOURCES = "/usr/share/rouge/flatpak/sources"
+UNIT = "rouge-flatpak-remotes.service"
+SCRIPT = "/usr/libexec/rouge/flatpak-remotes"
+STATE, SERVED = f"{WORK}/state", f"{WORK}/served"
+checks, evidence = {}, []
+
+
+def sh(cmd, timeout=600, check=False):
+    p = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, timeout=timeout,
+                       env={**os.environ, "GNUPGHOME": f"{WORK}/gnupg"})
+    out = (p.stdout + p.stderr).strip()
+    if check and p.returncode:
+        raise RuntimeError(f"{cmd[:300]}\nrc={p.returncode}\n{out[-3000:]}")
+    return p.returncode, out
+
+
+def note(title, text):
+    evidence.append(f"--- {title}\n{str(text)[-1800:]}")
+
+
+class User:
+    """Commands as services of the user's own manager: a session's environment."""
+
+    def __init__(self, name):
+        p = pwd.getpwnam(name)
+        self.name, self.home, rt = name, p.pw_dir, f"/run/user/{p.pw_uid}"
+        self.mgr = ["setpriv", f"--reuid={p.pw_uid}", f"--regid={p.pw_gid}", "--init-groups", "--", "env", "-i",
+                    "PATH=/usr/bin:/bin", f"HOME={p.pw_dir}", f"XDG_RUNTIME_DIR={rt}",
+                    f"DBUS_SESSION_BUS_ADDRESS=unix:path={rt}/bus"]
+
+    def direct(self, *cmd, timeout=60):
+        p = subprocess.run([*self.mgr, *cmd], capture_output=True, text=True, timeout=timeout)
+        return p.returncode, (p.stdout + p.stderr).strip()
+
+    def __call__(self, cmd, timeout=300):
+        return self.direct("systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect", "--",
+                           "bash", "-c", cmd, timeout=timeout)
+
+    def background(self, unit, cmd):
+        return self.direct("systemd-run", "--user", "--quiet", "--collect", f"--unit={unit}", "--", "bash", "-c", cmd)
+
+    def sign_in_unit(self):
+        """The unit that runs at sign-in, run again and waited for (its count of
+        starts put back: one sign-in never starts it six times in ten seconds)."""
+        self.direct("systemctl", "--user", "reset-failed", UNIT)
+        self.direct("systemctl", "--user", "start", UNIT)
+        return self.settle()
+
+    def settle(self):
+        for _ in range(200):
+            _, st = self.direct("systemctl", "--user", "show", "-P", "ActiveState", UNIT)
+            if st not in ("activating", "active", "deactivating", "reloading"):
+                break
+            time.sleep(0.5)
+        return self.direct("systemctl", "--user", "show", "-P", "Result", UNIT)[1]
+
+    def source(self, name=NAME):
+        """The source's entry in the account's configuration, and its key file."""
+        _, out = self('cat "$FLATPAK_USER_DIR/repo/config"')
+        entry, inside = {}, False
+        for line in out.splitlines():
+            if line.startswith("["):
+                inside = line == f'[remote "{name}"]'
+            elif inside and "=" in line:
+                k, _, v = line.partition("=")
+                entry[k] = v
+        entry["key_file"] = self(f'test -e "$FLATPAK_USER_DIR/repo/{name}.trustedkeys.gpg"')[0] == 0
+        return entry
+
+    def installed(self, ref=APP):
+        rc, out = self(f"flatpak info --user --show-commit {ref}")
+        return out if rc == 0 else None
+
+    def windows(self):
+        code = ("import json,os,socket\nrt=os.environ['XDG_RUNTIME_DIR']\n"
+                "n=sorted(x for x in os.listdir(rt) if x.startswith('wayland-') and x.endswith('.control'))[0]\n"
+                "s=socket.socket(socket.AF_UNIX);s.settimeout(10);s.connect(os.path.join(rt,n))\n"
+                "s.sendall(b'{\"cmd\":\"windows\"}\\n');d=b''\n"
+                "while not d.endswith(b'\\n'):\n c=s.recv(65536)\n if not c: break\n d+=c\n"
+                "print(json.dumps([w.get('app_id') for w in json.loads(d)['windows']]))")
+        rc, out = self.direct("python3", "-c", code)
+        try:
+            return json.loads(out.splitlines()[-1])
+        except (ValueError, IndexError):
+            return None
+
+
+def is_checked(s):
+    return (s.get("gpg-verify") == "true" and s.get("gpg-verify-summary") == "true" and s.get("url") == URL
+            and "gpgkeypath" not in s and not s["key_file"])
+
+
+def key(name):
+    return open(f"{WORK}/{name}.fpr").read().strip()
+
+
+def trust(*names):
+    """The image's folder of trusted keys holds exactly these."""
+    for f in os.listdir(f"{WORK}/trusted"):
+        os.unlink(f"{WORK}/trusted/{f}")
+    for n in names:
+        shutil.copy(f"{WORK}/{n}.gpg", f"{WORK}/trusted/{n}.gpg")
+
+
+def publish(built, *names, new=False):
+    args = " ".join(f"--key {key(n)}" for n in names) + (" --one-key" if len(names) == 1 else "") + (" --new" if new else "")
+    p = f"{WORK}/app-publish"
+    _, a = sh(f"{p} sign {built} {STATE} {args}", check=True)
+    _, b = sh(f"{p} upload {STATE} {SERVED} && {p} clean {STATE} {SERVED}", check=True)
+    return "\n".join(a.splitlines()[-4:] + b.splitlines())
+
+
+def published(ref=None):
+    ref = ref or sh(f"ostree --repo={STATE} refs | grep ^app/{APP}/", check=True)[1]
+    return sh(f"ostree --repo={STATE} rev-parse {ref}", check=True)[1]
+
+
+def version(n):
+    """The TEST app again, with one file more: a build of another version."""
+    ref = sh(f"ostree --repo={WORK}/built refs | grep ^app/{APP}/", check=True)[1]
+    d = f"{WORK}/app-{n}"
+    sh(f"rm -rf {d} {WORK}/built-{n}; ostree --repo={WORK}/built checkout -U {ref} {d} && echo {n} > {d}/files/lib/app/version && "
+       f"flatpak build-export --disable-sandbox --no-update-summary --timestamp=2011-11-11T11:11:11Z {WORK}/built-{n} {d} {ref.split('/')[-1]}",
+       check=True)
+    return f"{WORK}/built-{n}"
+
+
+def platform():
+    """A stand-in for the stock Freedesktop Platform, under its name: the
+    machine's own copies of the programs and libraries the app uses (both are
+    freedesktop-sdk's). It proves the delivery, not that the stock Platform
+    has everything: os/elements/delivery/framework.bst checks the libraries,
+    and the real one is tried by hand (os/docs/app-delivery.md)."""
+    branch = json.load(open(f"{WORK}/framework.json"))["platform"]
+    arch = sh("flatpak --default-arch", check=True)[1]
+    rt = f"{WORK}/platform"
+    sh(PLATFORM.replace("@RT@", rt).replace("@KIT@", f"{WORK}/framework/files"), check=True)
+    with open(f"{rt}/metadata", "w") as f:
+        f.write(f"[Runtime]\nname=org.freedesktop.Platform\nruntime=org.freedesktop.Platform/{arch}/{branch}\n"
+                f"sdk=org.freedesktop.Sdk/{arch}/{branch}\n")
+    sh(f"flatpak build-export --disable-sandbox --no-update-summary --runtime --files=files {WORK}/built-platform {rt} {branch}", check=True)
+    return f"{WORK}/built-platform"
+
+
+# No graphics driver is copied: the framework then draws on the processor.
+PLATFORM = r"""set -eu
+rt=@RT@/files
+mkdir -p $rt/bin $rt/lib $rt/etc $rt/share
+for ld in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do [ -e "$ld" ] && break; done
+libdir=$(dirname "$(ls /usr/lib/*/libwayland-client.so.0)")
+# A file or folder at its own path below /usr, and what its link leads to.
+take() { for p in "$1" "$(readlink -f "$1")"; do r=$rt${p#/usr}; [ -e "$r" ] || [ -L "$r" ] || { mkdir -p "$(dirname "$r")"; cp -a "$p" "$r"; }; done; }
+with() { take "$1"; { "$ld" --list "$1" 2>/dev/null || true; } | { grep -o '/[^ ]*' || true; } | while read -r l; do case "$l" in *libcares*) ;; *) take "$l" ;; esac; done; }
+for b in bash sh env cat dirname readlink ldconfig; do with "/usr/bin/$b"; done
+for l in wayland-client wayland-cursor wayland-egl xkbcommon fontconfig vulkan EGL GLESv2 gio-2.0; do
+  for f in $libdir/lib$l.so.*; do [ ! -e "$f" ] || with "$f"; done
+done
+for f in @KIT@/bin/node @KIT@/kit/kit_node_host.node; do
+  "$ld" --list "$f" | grep -o '/usr[^ ]*' | grep -v libcares | while read -r l; do with "$l"; done
+done
+for d in /usr/share/X11/xkb /usr/share/fontconfig; do [ ! -e $d ] || take $d; done
+cp -aL /etc/fonts $rt/etc/fonts
+take "$ld"
+# As the stock Platform's: what Flatpak writes for the app's extensions.
+printf 'include /run/flatpak/ld.so.conf.d/app-*.conf\ninclude /app/etc/ld.so.conf\n/app/lib\ninclude /run/flatpak/ld.so.conf.d/runtime-*.conf\n' > $rt/etc/ld.so.conf
+"""
+
+
+def setup(repo, tool):
+    os.makedirs(WORK, exist_ok=True)
+    os.chmod(WORK, 0o755)
+    shutil.copy(tool, f"{WORK}/app-publish")
+    os.chmod(f"{WORK}/app-publish", 0o755)
+    checks["the image trusts no key and names no source of ours"] = (
+        [f for f in os.listdir(KEYS) if not f.startswith("README")] == []
+        and (not os.path.isdir(SOURCES) or os.listdir(SOURCES) == []))
+    os.makedirs(f"{WORK}/gnupg", mode=0o700, exist_ok=True)
+    for n in ("a", "b"):
+        sh(f"gpg --batch --quiet --passphrase '' --quick-gen-key 'TEST key {n} <{n}@invalid>' ed25519 sign never", check=True)
+        _, k = sh(f"gpg --batch --with-colons --list-secret-keys {n}@invalid", check=True)
+        fpr = re.search(r"^fpr:+([0-9A-F]{40}):", k, re.M).group(1)
+        open(f"{WORK}/{n}.fpr", "w").write(fpr)
+        sh(f"gpg --batch --export {fpr} > {WORK}/{n}.gpg", check=True)
+    for d in ("trusted", "sources", "served"):
+        os.makedirs(f"{WORK}/{d}", exist_ok=True)
+    trust("a")
+    open(f"{WORK}/sources/{NAME}.source", "w").write(f"url={URL}\ntitle=Test source\n")
+    sh(f"mount --bind {WORK}/trusted {KEYS} && mount --bind {WORK}/sources {SOURCES}", check=True)
+    sh(f"cp -a {repo} {WORK}/built", check=True)
+    _, refs = sh(f"ostree --repo={WORK}/built refs", check=True)
+    framework = next(r for r in refs.splitlines() if r.startswith("runtime/"))
+    sh(f"ostree --repo={WORK}/built checkout -U {framework} {WORK}/framework", check=True)
+    _, ext, _, br = framework.split("/")
+    json.dump({"platform": br.split("-", 1)[1], "extension": ext, "ref": framework}, open(f"{WORK}/framework.json", "w"))
+    t = time.time()
+    p = platform()
+    note("the stand-in platform", f"{sh(f'du -sm {WORK}/platform')[1]} MB, {time.time() - t:.0f} s")
+    t = time.time()
+    note("published, signed with key A", publish(p, "a", new=True) + "\n" + publish(f"{WORK}/built", "a") + f"\n{time.time() - t:.0f} s")
+    sh(f"systemd-run --quiet --unit=app-delivery-server -- python3 -m http.server -b 127.0.0.1 -d {SERVED} {PORT}", check=True)
+    code, out = sh(f"for i in $(seq 20); do sleep 0.5; [ \"$(python3 -c 'import urllib.request as u; print(u.urlopen(\"{URL}summary.idx\").status)' 2>/dev/null)\" = 200 ] && exit 0; done; exit 1")
+    checks["the repository is served"] = code == 0
+
+
+def install(user):
+    u = User(user)
+    note("the unit's result at sign-in", u.settle())
+    s = u.source()
+    note("the source, as the sign-in added it", s)
+    checks["the sign-in added our source, checked and with no key"] = is_checked(s)
+    f = u.source("flathub")
+    note("Flathub, beside it", f)
+    checks["Flathub is there as before, with its own key"] = f.get("gpg-verify") == "true" and f["key_file"]
+    t = time.time()
+    rc, out = u(f"flatpak install --user -y --noninteractive {NAME} {APP}", timeout=600)
+    note(f"install (rc {rc}, {time.time() - t:.0f} s)", out)
+    _, refs = u("flatpak list --user --columns=ref,origin")
+    note("installed", refs)
+    framework = json.load(open(f"{WORK}/framework.json"))["ref"].split("/", 1)[1]
+    checks["the app, the framework and the platform are installed from it"] = rc == 0 and all(
+        re.search(rf"^{re.escape(r)}\S*\s+{NAME}$", refs, re.M) for r in (APP, framework, "org.freedesktop.Platform/"))
+    checks["the app is the published commit"] = u.installed() == published()
+    # As a launcher does: the exported desktop entry's own command.
+    _, entry = u(f'sed -n "s/^Exec=//p" "$FLATPAK_USER_DIR/exports/share/applications/{APP}.desktop"')
+    note("the exported command", entry)
+    u.background("app-delivery-app", f"exec {entry}")
+    w = None
+    for _ in range(60):
+        w = u.windows()
+        if w and APP in w:
+            break
+        time.sleep(1)
+    note("windows", w)
+    checks["its window is open in the session"] = bool(w) and w.count(APP) == 1
+    note("its journal", u.direct("journalctl", "--user", "-u", "app-delivery-app", "-o", "cat", "--no-pager", "-n", "30")[1])
+    _, ps = u("flatpak ps --columns=application,runtime,runtime-branch")
+    note("flatpak ps", ps)
+    # Recorded, not judged: what a second start does while the first runs.
+    rc, out = u(f"timeout 30 {entry}")
+    time.sleep(2)
+    note(f"a second start (rc {rc}); windows after it: {u.windows()}", out)
+
+
+def update(user):
+    u = User(user)
+    u(f"flatpak kill {APP}")
+    up = f"flatpak update --user -y --noninteractive {APP}"
+
+    def tried(title, want_new):
+        before = u.installed()
+        rc, out = u(up)
+        now, pub = u.installed(), published()
+        note(f"{title}: rc {rc}, installed {before[:12]} -> {now[:12]}, published {pub[:12]}", out)
+        return now == pub and now != before if want_new else now == before and now != pub
+
+    trust("a", "b")
+    note("version 2, signed with key B alone", publish(version(2), "b"))
+    checks["an update signed with the new key is taken while both are trusted"] = tried("both trusted", True)
+    trust("b")
+    note("version 3, signed with key A alone, A no longer trusted", publish(version(3), "a"))
+    checks["an update signed with the withdrawn key is refused"] = tried("A withdrawn", False)
+    # The list of contents signed with the good key, the app's commit still not.
+    sh(f"flatpak build-update-repo --no-update-appstream --gpg-sign={key('b')} --gpg-homedir={WORK}/gnupg {STATE} && "
+       f"{WORK}/app-publish upload {STATE} {SERVED}", check=True)
+    checks["and refused under a list signed with the good key"] = tried("A withdrawn, the list signed with B", False)
+    note("version 3 again, signed with both", publish(f"{WORK}/built-3", "a", "b"))
+    checks["the same version signed with both keys is taken"] = tried("signed with both", True)
+    note("rolled back: version 1 published again", publish(f"{WORK}/built", "a", "b"))
+    checks["a rollback, the older build published again, is taken"] = tried("rollback", True)
+    checks["and gives version 1's files"] = u(f'test ! -e "$(flatpak info --user --show-location {APP})/files/lib/app/version"')[0] == 0
+    publish(f"{WORK}/built", "a", "b")
+    _, n = sh(f"for r in $(ostree --repo={STATE} refs); do echo $r $(ostree --repo={STATE} show --gpg-homedir={WORK}/gnupg $r | sed -n 's/^Found \\([0-9]*\\) signature.*/\\1/p'); done")
+    note("signatures of each newest commit, after the same was published twice", n)
+    counts = [line.split()[-1] for line in n.splitlines() if re.match(r"(app|runtime|appstream2?)/", line)]
+    checks["each newest commit has its two signatures, once each"] = len(counts) >= 4 and set(counts) == {"2"}
+    w = f"{WORK}/app-publish"
+    rc, out = sh(f"exec 8> {STATE}.lock; flock -n 8; {w} sign {WORK}/built {STATE} --key {key('a')} --key {key('b')} 8>&-")
+    checks["a second publication at the same time is refused"] = rc == 1 and "another publication holds" in out
+    rc, out = sh(f"{w} sign {WORK}/built {STATE} --key {key('a')}")
+    checks["one signature is refused"] = rc == 1 and "two different --key" in out
+
+
+def repair(user):
+    u = User(user)
+    repo = '--repo="$FLATPAK_USER_DIR/repo"'
+    g = f"--group='remote \"{NAME}\"'"
+    faults = {
+        "commit check off": f"ostree {repo} config set {g} gpg-verify false",
+        "list check off": f"ostree {repo} config set {g} gpg-verify-summary false",
+        "both off, by Flatpak's own command": f"flatpak remote-modify --user --no-gpg-verify {NAME}",
+        "both unset (a crash inside flatpak remote-add)": f"ostree {repo} config unset {g} gpg-verify; ostree {repo} config unset {g} gpg-verify-summary",
+        "another address": f"ostree {repo} config set {g} url http://127.0.0.1:1/",
+        "another key named": f"ostree {repo} config set {g} gpgkeypath /var/tmp/x.gpg",
+        "a key file in the account": f'cp {WORK}/a.gpg "$FLATPAK_USER_DIR/repo/{NAME}.trustedkeys.gpg"',
+    }
+    for title, cmd in faults.items():
+        rc, out = u(cmd)
+        broken = u.source()
+        result = u.sign_in_unit()
+        s = u.source()
+        checks[f"repaired: {title}"] = not is_checked(broken) and is_checked(s) and result == "success"
+        if not checks[f"repaired: {title}"]:
+            note(f"NOT repaired: {title} (rc {rc}, unit {result})", f"{out}\n{broken}\n{s}")
+    u(f"flatpak remote-modify --user --disable {NAME}; ostree {repo} config set {g} gpg-verify false")
+    u.sign_in_unit()
+    s = u.source()
+    checks["a source the user disabled is repaired and stays disabled"] = is_checked(s) and s.get("xa.disable") == "true"
+    u(f"flatpak remote-modify --user --enable {NAME}")
+    checks["the app is still installed and updates from it"] = u(f"flatpak update --user -y --noninteractive {APP}")[0] == 0 and u.installed() == published()
+
+    # Killed at 24 moments of its run, from nothing: never there unchecked.
+    # Its whole run is timed first, on this machine, and the kills are spread
+    # from its start to 120 % of that, so that a slow machine sees them all.
+    gone = f"ostree {repo} remote delete --if-exists {NAME}"
+    run = f"{SCRIPT} /nonexistent {SOURCES}"
+    _, out = u(f"{gone}; a=$(date +%s%N); {run}; echo ns=$(( $(date +%s%N) - a ))")
+    whole = int(re.search(r"^ns=(\d+)$", out, re.M).group(1)) / 1e9
+    seen, order = {"absent": 0, "checked": 0, "unchecked": 0}, ""
+    for i in range(24):
+        # Not 0, which is no limit to timeout.
+        u(f"{gone}; timeout -s KILL {max(0.001, whole * 1.2 * i / 23):.3f} {run}")
+        s = u.source()
+        what = "absent" if "url" not in s and len(s) == 1 else "checked" if is_checked(s) else "unchecked"
+        seen[what] += 1
+        order += {"absent": "-", "checked": "c", "unchecked": "X"}[what]
+    note(f"the script's whole run: {whole * 1000:.0f} ms; killed 24 times, from 1 to {whole * 1200:.0f} ms after its start", f"{seen} {order}")
+    checks["killed at any moment, it leaves no unchecked source"] = seen["unchecked"] == 0 and seen["absent"] > 0 and seen["checked"] > 0
+    u.sign_in_unit()
+    checks["and the next sign-in adds it"] = is_checked(u.source())
+
+    d = f"{u.home}/user/dl-remotes"
+    rc, out = u(f"mkdir -p {d} && printf '[Flatpak Repo]\\nUrl={URL}\\n' > {d}/nokey.flatpakrepo; {SCRIPT} {d} /nonexistent; echo rc=$?; "
+                f"flatpak remotes --user --show-disabled --columns=name; rm -rf {d}")
+    note("a .flatpakrepo with no key", out)
+    checks["a .flatpakrepo with no key is not added"] = "rc=1" in out and "holds no key" in out and "\nnokey" not in out
+    _, files = u('find "$FLATPAK_USER_DIR/repo" -maxdepth 1 -name "*.gpg"')
+    note("key files in the account", files)
+    checks["the only key file in the account is Flathub's"] = [os.path.basename(f) for f in files.splitlines()] == ["flathub.trustedkeys.gpg"]
+
+
+if __name__ == "__main__":
+    t0 = time.time()
+    try:
+        {"setup": setup, "install": install, "update": update, "repair": repair}[sys.argv[1]](*sys.argv[2:])
+    except Exception as e:  # noqa: BLE001
+        checks[f"{sys.argv[1]} ran to its end"] = False
+        note("stopped", f"{type(e).__name__}: {e}")
+    evidence.append(f"({sys.argv[1]}: {time.time() - t0:.0f} s)")
+    print(json.dumps({"checks": checks, "evidence": "\n".join(evidence)}))

@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:45Z
+updated: 2026-12-23T09:06Z
 parent: T524
 ---
 
@@ -99,3 +99,6 @@ Please provide a way to show an already decoded picture in the icon slot and req
   - No row is taller and no text moves, in all three row sizes. A refused picture and one that has not arrived keep the icon.
   - The edge is a real choice. Without a line, a white page on a light table shows only its text, and a night sky on a dark one nearly disappears. With the line both are seen, but a transparent picture gets a square around it.
   - The owner is asked when this is on main, so that the preview opens at once.
+- 2026-12-23T08:54Z The head 632603607 is in the coordinator's joint tree (49e70324d), whose full run is going. Its join of this task's part with T590's in the batch is read and right; nothing was run on it here.
+  - This branch's own run (51285010459): arm64 and macOS green, x86_64's build green, its six test jobs still going at 08:54 UTC.
+- 2026-12-23T09:06Z The full run on 632603607 (51285010459) passed on every job: arm64, x86_64 and macOS. This task's work is not on main yet; it is in the coordinator's joint tree (49e70324d).
