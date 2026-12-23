@@ -5,7 +5,8 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:27Z
+updated: 2026-12-23T05:29Z
+preview: canvas kit/t448-preview: Window resize areas: try and tune
 ---
 
 ## Goal
@@ -172,3 +173,7 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
   - test/resize_areas.py: a real pointer drag from each of the eight areas, 5 pt outside each edge, and the bar.
   - test/grips-golden.mjs: grips.rs's grip and corners.rs's curve, compiled as they are, against the port, on about 1.6 million points.
   - While it waits, the entry goes to the coordinator for its look.
+- 2026-12-23T05:29Z Preview entry sent to the coordinator for its look (head 0621a516); the remote run still waits for a slot.
+- 2026-12-23T05:29Z preview: canvas kit/t448-preview: Window resize areas: try and tune
+- 2026-12-23T05:29Z The preview entry is built on kit/t448-preview (0621a516): 'Window resize areas: try and tune', the compositor's rule ported and replayed against every one of its unit cases, with the areas tinted and the five values on sliders. The coordinator looked at its pictures (the areas follow the curve) and set the preview; the iteration goes to the owner's thread.
+  - Not verified: the cursor following the hover live, and a drag at the canvas's zoom (no input on the Mac).
