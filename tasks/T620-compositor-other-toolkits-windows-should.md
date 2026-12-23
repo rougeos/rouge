@@ -1,11 +1,11 @@
 ---
 id: T620
 title: Compositor: other toolkits' windows should not open blank
-status: queued
-owner: kit-coordinator
+status: in-progress
+owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:18Z
+updated: 2026-12-23T10:02Z
 ---
 
 ## Goal
@@ -21,3 +21,11 @@ What is known (read in our compositor, not tried with a real app): a window is n
 - [ ] Tried on our compositor with real apps: an Electron app that keeps its window hidden until ready-to-show, a GTK 4 app, a Qt 6 app, a Chromium-based browser and an app under XWayland; for each, whether its first shown frame is blank, measured from frames, not by eye
 - [ ] A short note: what each toolkit offers an app's author to avoid a blank first frame, and what our compositor could do on its own (for example holding back a first buffer that is one flat color for a few frames), with the cost and the risk of each; nothing built
 - [ ] The owner is asked which, if any, the compositor does
+
+## Log
+
+- 2026-12-23T09:55Z assigned: t674-canvas-zoom
+- 2026-12-23T09:55Z started
+- 2026-12-23T10:02Z The measuring script is written and its one remote job is in line (20261223-100226-f9ac): 18 cases, three starts each, a cold start and a second window.
+  - Real apps: Firefox, Chromium, GNOME Text Editor, FeatherPad; small ones of ours for GTK 4, GTK 3, Qt and Electron; X11 through xwayland-satellite if Fedora has it.
+  - The note's desk part is being written meanwhile.
