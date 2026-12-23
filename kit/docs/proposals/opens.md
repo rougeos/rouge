@@ -238,6 +238,14 @@ about ten times the worst figure.
     of opens. At four stuck, such a caller, and an open, are refused at once. A caller that made
     itself not dumpable, whose links under `/proc` cannot be read, is refused `UnknownCaller`, as
     before.
+  - What is checked of that, and where (`launches.serving.*`): a caller in a chroot, and one in a
+    chroot that holds `/.flatpak-info` (refused `Sandboxed`), with real roots on the hosted run;
+    the bound and the count of stuck reads through a hook of the checks' build on any machine
+    (`KIT_TEST_FOREIGN_COMM`, `KIT_TEST_SLOW_ROOT_MS`); the decision of whether a root is ours by
+    kit_core's unit case. Not yet judged: a caller in a mount namespace of its own. The checks'
+    containers let no process make one, and its real case is a sandboxed app on the image. The
+    image's test is to judge it (a sandboxed caller refused `Sandboxed`, an unsandboxed one in its
+    own mount namespace treated as the rules say), and T584 is not closed before it has been.
   - A caller is known by its unique name: allowed before, it is not asked about again; refused for
     who it is, it is refused again; refused because it could not be read, it is refused again for
     a second without a question. Each of the three is at most 256 names, the oldest forgotten
