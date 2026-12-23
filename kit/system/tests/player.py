@@ -585,16 +585,26 @@ try:
             v, _ = until_value(out, lambda v: v["title"] == f"{what} {i}", 10.0)
             times.append(time.monotonic() - t if v else math.inf)
         return times
+
+    def has_flooded(f, timeout):
+        """Whether it says within that time that it is at the end of them."""
+        while (line := f.out.next(timeout)) is not None:
+            if line == "fake-player: flooded":
+                return True
+        return False
     for f in many:
         f.begin({"flood": 100_000})
     times = shown_after("among")
     grown = anonymous(helper.pid) - was
-    are_flooding = [f for f in many if not select.select([f.out.fd], [], [], 0)[0]]
+    are_flooding = [f for f in many if f.proc.poll() is None and not has_flooded(f, 0.01)]
     # Measured on a hosted runner: 1 to 2 ms. The bound is twice the 100 ms that a change can be held by
     # the gap, which is the longest the design allows; twice the measure would be the runner's noise.
     report(max(times) <= 0.2 and len(are_flooding) == len(many), "one-among-31-that-speak-without-end-is-shown",
            f"after {', '.join(f'{t * 1000:.0f}' for t in times)} ms, {len(are_flooding)} of {len(many)} speaking still")
-    report(grown <= 2048, "and-the-helper-does-not-grow", f"{grown} kB more than the {was} before")
+    # The kernel may give it 2 MB at once, as one huge page, which is no growth of its own: with it or
+    # without, 90 s of this and of players at full speed added at most 12 kB (measured). Kept, the
+    # 60,000 signals or so of these 4 s would be far more.
+    report(grown <= 3072, "and-the-helper-does-not-grow", f"{grown} kB more than the {was} before")
     # A helper that starts among them: its first value is as soon there.
     t = time.monotonic()
     other, other_out = start_helper()
@@ -613,13 +623,6 @@ try:
     for f in fast:
         f.begin({"flood": n, "isPaced": False})
     times = shown_after("among the fast")
-
-    def has_flooded(f, timeout):
-        """Whether it says within that time that it is at the end of them."""
-        while (line := f.out.next(timeout)) is not None:
-            if line == "fake-player: flooded":
-                return True
-        return False
     ended = [f for f in fast if has_flooded(f, 0.01)]
     are_over = all(f in ended or has_flooded(f, 60.0) for f in fast)
     print(f"INFO player.one-among-three-at-full-speed: after {', '.join(f'{t * 1000:.0f}' for t in times)} ms, {3 - len(ended)} of 3 speaking still; "
