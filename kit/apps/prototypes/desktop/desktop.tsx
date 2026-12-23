@@ -44,23 +44,6 @@ export type DesktopLayout = "bar-and-dock" | "taskbar";
 const APPS: AppId[] = ["files", "messages"];
 const ICON: Record<AppId, IconProps["icon"]> = { files: folder, messages: messageCircle };
 
-// The crop's motion is the system's standard (D229, kit/docs/motion.md; the owner, 2026-12-23: "Yes,
-// let's use the standard motion."): the edge on Move, the panel's content on Appear, both springs
-// with no bounce, shorter on the way back. What the classes do not say is here.
-
-/** The content's scale when hidden: it grows to full as it fades in (Appear's 4%). */
-const REVEAL_FROM = 0.96;
-
-/** How long after the edge starts the content starts to appear, in milliseconds (the owner,
- *  2026-12-23: "Let's move the delay to 40ms."). A timer, so the first frame of the fade comes later
- *  than this (about 97 ms after the edge's, measured), until an entrance can carry its own delay on
- *  the renderer's clock (T744). */
-const REVEAL_DELAY = 40;
-
-/** When the edge has covered the panel after closing, in milliseconds: a spring with no bounce is
- *  within half a point of 400 from rest after 1.5 times its duration (Move's way back, 0.3 s). */
-const COVERED_AFTER = 450;
-
 // On the black bar, the menu titles and the status take the dark appearance's inks: primary
 // (white at 90%), the open title on fill-2 (white at 12%).
 const OnBlack = createContext(false);
@@ -145,10 +128,9 @@ export interface DesktopCrop {
   readonly isAnimated: boolean;
   /** The dock centers itself in what remains of the area; otherwise it stays, cropped if it reaches. */
   readonly isDockRecentered: boolean;
-  /** Drawn on the black beside the area, under the bar: mounted while open, and while closing
-   *  until the edge has covered it. */
+  /** Drawn on the black beside the area, under the bar, while open. */
   readonly panel: ReactNode;
-  /** The panel's content has appeared (after the reveal's delay): the focus may move into it. */
+  /** The panel is there: the focus may move into it. */
   readonly onReveal?: () => void;
   /** While open, a press anywhere on the area: on the wallpaper, a window or the dock. The press
    *  goes to nothing under it (the owner, 2026-12-21: "Escape and click anywhere on desktop
@@ -245,40 +227,21 @@ const AreaContent = tiwi.view`
 `;
 
 // The panel on the black beside a cropped area (T225), behind the area.
+// It moves on the system's standard (D229, kit/docs/motion.md; the owner, 2026-12-23: "Yes, let's use
+// the standard motion."), as the edge beside it does: the edge on Move, the panel on Appear, growing
+// from 96% from its top, under the bar, with a blur fade (the owner, 2026-12-21, T193: "let's try
+// using a blur-fade on the content instead of just fade"). It starts 40 ms after the edge (the
+// owner, 2026-12-23: "Let's move the delay to 40ms."). It leaves on Appear's 0.25 s too, not on its
+// 0.2 s out: an element has one spring for its entrance and its exit.
 const CropPanel = tiwi.view`
   absolute
-`;
-
-// What the panel shows, revealed on Appear by a zoom (the scale in style), growing from its top,
-// under the bar; and, inside it, a blur fade as the content comes and goes (the owner, 2026-12-21,
-// T193: "let's try using a blur-fade on the content instead of just fade").
-const CropReveal = tiwi.view`
-  w-full
-  h-full
-
-  ${{
-    moves: {
-      in: `
-        motion-appear
-      `,
-      out: `
-        motion-appear-out
-      `,
-    },
-  }}
-`;
-
-// The fade leaves on Appear's 0.25 s too, not on its 0.2 s out: an element has one spring for its
-// entrance and its exit (kit/docs/motion.md, "What the framework cannot do yet").
-const CropAppear = tiwi.view`
-  w-full
-  h-full
 
   ${{
     moves: `
       motion-appear
-      enter-fade
-      exit-fade
+      enter-scale
+      exit-scale
+      enter-delay-40
       blur-fade
     `,
   }}
@@ -650,40 +613,21 @@ const Status: FC<StatusProps> = props => {
   );
 };
 
-/** The panel beside the cropped area: mounted while open and until the edge has covered it after
- *  closing; its content revealed a little after the edge starts, and hidden with it at once when
- *  closing. Without motion, everything lands at once. */
+/** The panel beside the cropped area, on the black under the bar. */
 const CropColumn: FC<CropColumnProps> = props => {
   const { crop, top, testID } = props;
   const { width, isOpen, screenWidth, screenHeight, isAnimated, panel, onReveal } = crop;
-  const [isShown, setIsShown] = useState(isOpen);
-  const [isRevealed, setIsRevealed] = useState(isOpen);
   useEffect(() => {
     if (isOpen) {
-      setIsShown(true);
-      const t = setTimeout(() => setIsRevealed(true), isAnimated ? REVEAL_DELAY : 0);
-      return () => clearTimeout(t);
-    }
-    setIsRevealed(false);
-    const t = setTimeout(() => setIsShown(false), isAnimated ? COVERED_AFTER : 0);
-    return () => clearTimeout(t);
-  }, [isOpen]);
-  const isFull = isAnimated ? isRevealed && isOpen : isOpen;
-  useEffect(() => {
-    if (isFull) {
       onReveal?.();
     }
-  }, [isFull]);
-  if (!isOpen && !(isAnimated && isShown)) {
+  }, [isOpen]);
+  if (!isOpen) {
     return null;
   }
 
   return (
-    <CropPanel role="none" style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top }}>
-      <CropReveal role="none" style={{ scale: isFull || !isAnimated ? 1 : REVEAL_FROM, transformOrigin: "top" }} testID={`${testID}-reveal`} $moves={isAnimated ? (isFull ? "in" : "out") : undefined}>
-        {isFull ? <CropAppear role="none" testID={`${testID}-appear`} $moves={isAnimated}>{panel}</CropAppear> : null}
-      </CropReveal>
-    </CropPanel>
+    <CropPanel role="none" testID={`${testID}-reveal`} style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top, transformOrigin: "top" }} $moves={isAnimated}>{panel}</CropPanel>
   );
 };
 
