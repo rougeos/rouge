@@ -11,14 +11,13 @@ Today the framework, and so every app on it, is in the TEST/dev image only (`os/
 | `apps/<name>/README.md`, "on the image" | The app's offline build command, the files it installs, what it needs at run time | The apps coordinator |
 | `os/elements/apps/<name>.bst` | The element: builds the app, installs it and its three session files | The OS coordinator |
 | `os/files/apps/system-apps.list` | The ids of our own system apps, which may run with no window and no status icon | The OS coordinator, on the owner's word |
-| `os/files/apps/at-sign-in.conf` | The drop-in for an app that the session starts at sign-in | The OS coordinator |
 | `os/elements/oci/test/stack.bst`, `os/tools/own-elements`, `os/files/product-absent` | One line each | The OS coordinator |
 
 ## The element
 
 Copy `os/elements/apps/files.bst`. What it does, in order:
 
-1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now seven elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `system`, `rouge/compositor.bst` and each app's), moved together in one commit.
+1. **The same commit as the framework.** Its `git_repo` source is pinned to the commit `kit/node-host.bst` is pinned to, and its first build step refuses another (the native module's `source-commit`): an app's bundle talks to the module through its protocol. So the desktop's pin is now eight elements (`kit/node-host.bst`, `launcher`, `play`, `painter`, `system`, `rouge/compositor.bst`, `delivery/test-app.bst` and each app's), moved together in one commit.
 2. **The workspace.** `os/files/kit-launcher/node-modules.mjs` links the workspace's own packages (the root `package.json`'s `workspaces`, `apps/*` among them) and the build tools' npm packages (`kit/tools/*.bst`). There is no network in the sandbox and nothing comes from npm at build time. Every folder under `apps/` needs a `package.json`; kit's unit job runs the same resolver on every commit (`kit/tests/ci/image-resolver.sh`), so a tree it refuses is red there first.
 3. **The declaration.** The app's `package.json` `kit` section is read and checked for what the element relies on: the id, a window, and `runsWithoutWindow` for an app that stays with no window.
 4. **The build**, as the app's README says it: `kit-react build` from the app's folder, with `ESBUILD_BINARY_PATH` pointing at `kit/tools/esbuild.bst`'s binary.
@@ -37,7 +36,7 @@ Copy `os/elements/apps/files.bst`. What it does, in order:
    | `/usr/lib/rouge/apps/<name>/package.json`, `dist/app.mjs` | the app; the launcher takes only a folder directly under `/usr/lib/rouge/apps` |
    | `/usr/share/applications/<id>.desktop` | the command: `DBusActivatable=true`, so a launcher that knows the interface calls the app on the bus |
    | `/usr/share/dbus-1/services/<id>.service` | the command: the bus starts the app through the user manager (`SystemdService=`), never by itself (`Exec=/bin/false`) |
-   | `/usr/lib/systemd/user/app-<id>.service` | the command: the unit, in `app.slice`, named as spec 32 names an app's unit; for an app that runs without a window, started `--windowless` and restarted after a crash |
+   | `/usr/lib/systemd/user/app-<id>.service` | the command: the unit, in `app.slice`, named as spec 32 names an app's unit; for an app that runs without a window, started `--windowless`, restarted after a crash, ordered after `graphical-session.target` and stopped with it |
 
 The bundle holds React, the reconciler, the scheduler and kit's icons; their licences are `kit/launcher.bst`'s, under `/usr/share/licenses/rouge-kit`. An app that bundles anything else installs its licence too.
 
@@ -45,10 +44,11 @@ The framework's own launcher checks, at each start, that the process holding the
 
 ## Started at sign-in
 
-An app that the owner has said starts at sign-in with no window (Files: D225, point 1) gets two more files from its element, and no change to the unit:
+An app that the owner has said starts at sign-in with no window (Files: D225, point 1) gets one more file from its element, and no change to the unit:
 
-- `/usr/lib/systemd/user/graphical-session.target.wants/app-<id>.service`, a link to `../app-<id>.service`: the session's target starts it, at each sign-in and again after the compositor restarts;
-- `/usr/lib/systemd/user/app-<id>.service.d/50-at-sign-in.conf` (`os/files/apps/at-sign-in.conf`): `After=` and `PartOf=graphical-session.target`, as spec 34 (section 3) asks of the desktop's own units. It starts once the compositor is ready, with `WAYLAND_DISPLAY` in the user manager's environment, and stops with the target: at the session's end, and while the compositor restarts.
+- `/usr/lib/systemd/user/graphical-session.target.wants/app-<id>.service`, a link to `../app-<id>.service`: the session's target starts it, at each sign-in and again after the compositor restarts.
+
+The unit itself says `After=` and `PartOf=graphical-session.target`, as spec 34 (section 3) asks of the desktop's own units: the framework's command writes both lines for an app that runs without a window (T574), and the element checks them. So the app starts once the compositor is ready, with `WAYLAND_DISPLAY` in the user manager's environment, and stops with the target: at the session's end, and while the compositor restarts. G8 kills the compositor four times and sees it (`os/tests/follows-session-guest.py`, T1032).
 
 The same unit serves a launch through the bus and a restart after a crash. Nothing is written per person.
 

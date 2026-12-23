@@ -11,10 +11,8 @@
 #   /usr/share/dbus-1/services/com.rougeos.Files.service
 #                                          the session bus starts it through the user manager
 #   /usr/lib/systemd/user/app-com.rougeos.Files.service
-#                                          its unit, in app.slice, started with --windowless
-#   /usr/lib/systemd/user/app-com.rougeos.Files.service.d/50-at-sign-in.conf
-#                                          ordered after graphical-session.target, stopped with it
-#                                          (os/files/apps/at-sign-in.conf)
+#                                          its unit, in app.slice, started with --windowless, ordered
+#                                          after graphical-session.target and stopped with it
 #   /usr/lib/systemd/user/graphical-session.target.wants/app-com.rougeos.Files.service
 #                                          started by the session's target, with no window
 #
@@ -38,9 +36,6 @@ sources:
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
-- kind: local
-  path: files/apps/at-sign-in.conf
-  directory: os-apps
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
@@ -175,6 +170,14 @@ config:
       esac
     done < systemd/user/%{unit}
     [ "$n" -le 1 ] || { echo "systemd/user/%{unit}: $n BusName lines, at most 1 expected"; exit 1; }
+    # The unit follows the session by its own lines (kit T574): the link
+    # below has the session's target start it, and nothing else of ours
+    # orders it after the target or stops it with it.
+    for want in After PartOf; do
+      found=no
+      while IFS= read -r l; do [ "$l" = "$want=graphical-session.target" ] && found=yes; done < systemd/user/%{unit}
+      [ "$found" = yes ] || { echo "systemd/user/%{unit}: no line $want=graphical-session.target"; exit 1; }
+    done
 
   install-commands:
   - install -Dm644 apps/files/package.json "%{install-root}%{appsdir}/files/package.json"
@@ -184,9 +187,8 @@ config:
   - install -Dm644 session-files/dbus-1/services/%{appid}.service "%{install-root}%{datadir}/dbus-1/services/%{appid}.service"
   - install -Dm644 session-files/systemd/user/%{unit} "%{install-root}%{userunits}/%{unit}"
   # At sign-in, with no window (D225, point 1): the session's target wants
-  # the unit, and the drop-in orders it after the target and stops it with
-  # the target, as the desktop's own units are (spec 34, section 3).
-  - install -Dm644 os-apps/at-sign-in.conf "%{install-root}%{userunits}/%{unit}.d/50-at-sign-in.conf"
+  # the unit, which itself says that it comes after the target and stops
+  # with it, as the desktop's own units do (spec 34, section 3).
   - |
     set -eu
     install -d "%{install-root}%{userunits}/graphical-session.target.wants"
