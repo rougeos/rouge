@@ -13,6 +13,7 @@ import { runClosing } from "./closing.ts";
 import { goesOnAfterErrors } from "./errors.ts";
 import { runQuitRequest } from "./unfinishedWork.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
+import { setFocusedField, type FieldEdit } from "./focusedField.ts";
 import { surfaceOf, type Surface } from "./surfaces.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
@@ -1026,6 +1027,10 @@ function handle(m: any, traced = false) {
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
   if (m.t === "displayscale") return setDisplayScale(m.scale, m.root);
+  if (m.t === "edits") {
+    const node = nodes.get(m.id);
+    return setFocusedField(node && { can: m.can ?? [], edit: (edit) => native.edit(node, edit) }, m.root);
+  }
   if (m.t === "launch") {
     // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
     // the app has committed with no `<Window>`, one that shows the app asks for a window again:
@@ -1840,6 +1845,10 @@ export const native = {
    *  space. While an input method composes in the field, the text waits and goes in after what is
    *  composed. A disabled field and a secure one ignore it. */
   insertText: (n: HostNode, text: string) => { ops.push(["it", n.id, text]); scheduleFlush(); },
+  /** Does an edit in a text field as the edit's key does there: Copy fills the clipboard, Paste
+   *  reads it, Undo takes back a step. The field tells of it as of typing. One it can do nothing
+   *  with changes nothing, and a disabled field ignores them all. */
+  edit: (n: HostNode, edit: FieldEdit) => { ops.push(["ed", n.id, edit]); scheduleFlush(); },
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that
    *  draws this update, with no element rendered again (a table's column widths, bound by its

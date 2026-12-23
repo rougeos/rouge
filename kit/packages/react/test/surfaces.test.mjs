@@ -1,5 +1,5 @@
-// A program of several surfaces (`<ShellSurface>`, T808; src/surfaces.ts): the scale and the keys
-// of one reach the components in it, and no others. The package is compiled with esbuild and runs
+// A program of several surfaces (`<ShellSurface>`, T808; src/surfaces.ts): the scale, the keys and
+// the text field with the focus (T1094) of one reach the components in it, and no others. The package is compiled with esbuild and runs
 // against a fake native host.
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,11 +16,15 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 let emit;
 /** The number of each surface's element, by the surface's name: the last one made. */
 const elements = {};
+/** The numbers of the text fields, in the order they were made, and the edits asked of them. */
+const inputs = [], edits = [];
 globalThis.__kitHost = {
   connect(onEvent) { emit = (m) => onEvent(JSON.stringify(m)); },
   apply(json) {
     for (const [op, id, kind, props] of JSON.parse(json).ops) {
       if (op === "c" && kind === "shell_surface") elements[props.shell.name] = id;
+      if (op === "c" && kind === "input") inputs.push(id);
+      if (op === "ed") edits.push([id, kind]);
     }
   },
   request: () => "null",
@@ -36,20 +40,21 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   logLevel: "error",
 });
-const { addKeyListener, passKey, render, ShellSurface, SurfaceContext, useDisplayScale } = await import(pathToFileURL(join(dir, "kit.mjs")).href);
+const { addFieldListener, addKeyListener, passKey, render, ShellSurface, SurfaceContext, useDisplayScale } = await import(pathToFileURL(join(dir, "kit.mjs")).href);
 
 const settled = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
 
-/** What each reader rendered with, and the keys each heard, by name. */
-let scales, keys;
+/** What each reader rendered with, the keys each heard, and the fields it was told of, by name. */
+let scales, keys, fields;
 /** An element in each reader's. */
 const boxes = { bar: createRef(), dock: createRef(), launcher: createRef(), program: createRef() };
-beforeEach(() => { scales = {}; keys = {}; });
+beforeEach(() => { scales = {}; keys = {}; fields = {}; });
 function Reader({ name }) {
   (scales[name] ??= []).push(useDisplayScale());
   const surface = useContext(SurfaceContext);
   useEffect(() => addKeyListener((e) => (keys[name] ??= []).push(e.key), surface), [name, surface]);
-  return h("view", {}, h("view", { ref: boxes[name] }));
+  useEffect(() => addFieldListener((field) => (fields[name] ??= []).push(field), surface), [name, surface]);
+  return h("view", {}, h("view", { ref: boxes[name] }), h("input", {}));
 }
 const surface = (name, key) => h(ShellSurface, { name, level: "aboveWindows", key: key ?? name }, h(Reader, { name }));
 const press = (key, root) => emit({ t: "key", key, shift: false, cmd: false, alt: false, ctrl: false, repeat: false, ...(root && { root }) });
@@ -97,4 +102,26 @@ test("a key goes to the surface that has the keyboard, and to those that listen 
   passKey({ key: "d" }, boxes.dock.current);
   passKey({ key: "e" }, boxes.program.current);
   assert.deepEqual(keys, { bar: ["e"], dock: ["d", "e"], program: ["d", "e"] });
+});
+
+test("the text field with the focus is told to its surface, does what is asked, and is told to a later listener", async () => {
+  inputs.length = 0;
+  render([surface("bar", "fields-bar"), surface("dock", "fields-dock")]);
+  await settled();
+  const [inBar] = inputs;
+  emit({ t: "edits", id: inBar, can: ["paste", "selectAll"], root: elements.bar });
+  await settled();
+  assert.deepEqual(fields.bar.map((f) => f?.can), [undefined, ["paste", "selectAll"]]);
+  assert.deepEqual(fields.dock, [undefined]);
+  fields.bar[1].edit("paste");
+  await settled();
+  assert.deepEqual(edits, [[inBar, "paste"]]);
+
+  // One that listens later, for all of the program.
+  render([surface("bar", "fields-bar"), surface("dock", "fields-dock"), h(Reader, { key: "program", name: "program" })]);
+  await settled();
+  assert.deepEqual(fields.program.map((f) => f?.can), [["paste", "selectAll"]]);
+  emit({ t: "edits", root: elements.bar });
+  await settled();
+  assert.deepEqual([fields.bar.at(-1), fields.program.at(-1), fields.dock.length], [undefined, undefined, 1]);
 });

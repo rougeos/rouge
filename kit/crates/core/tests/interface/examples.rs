@@ -6,7 +6,7 @@ use kit_core::image::FailKind;
 use kit_core::launch::Launch;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
-use kit_core::protocol::{ClosingReason, Event, Hold, PressMods};
+use kit_core::protocol::{ClosingReason, Event, FieldEdit, Hold, PressMods};
 use serde_json::{Value, json};
 
 /// A type that reads itself, or that serde reads whole before choosing.
@@ -216,6 +216,12 @@ pub fn batches() -> Vec<Value> {
             ["s", 6, 1.5, 20.0],
             ["sh", 6, "end"],
             ["it", 5, "pasted"],
+            ["ed", 5, "undo"],
+            ["ed", 5, "redo"],
+            ["ed", 5, "cut"],
+            ["ed", 5, "copy"],
+            ["ed", 5, "paste"],
+            ["ed", 5, "selectAll"],
             ["rv", 4],
             ["ff", 1, 7],
             ["fp", 1, 8],
@@ -302,6 +308,8 @@ pub fn events() -> Vec<Event> {
         Event::Focus { id: 7, on: true },
         Event::FocusWithin { id: 7, on: true },
         Event::Selection { id: 7, start: 1, end: 3 },
+        Event::Edits { id: Some(7), can: vec![FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll], root: Some(1) },
+        Event::Edits { id: None, can: vec![], root: None },
         Event::Hover { id: 7, on: true },
         Event::Scroll { id: 7, x: 1.5, y: 2.5 },
         zoom("begin"),
@@ -373,7 +381,10 @@ pub fn events() -> Vec<Event> {
 /// Not called: a word added to one of these does not compile until it stands here, and in
 /// [`events`] above.
 #[allow(dead_code)]
-fn every_word(h: Hold, r: ClosingReason, k: FailKind, l: Launch) {
+fn every_word(e: FieldEdit, h: Hold, r: ClosingReason, k: FailKind, l: Launch) {
+    match e {
+        FieldEdit::Undo | FieldEdit::Redo | FieldEdit::Cut | FieldEdit::Copy | FieldEdit::Paste | FieldEdit::SelectAll => {}
+    }
     match h {
         Hold::Asked | Hold::Over => {}
     }

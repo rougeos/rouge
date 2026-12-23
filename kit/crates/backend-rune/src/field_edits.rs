@@ -1,0 +1,121 @@
+//! The edits a text field does itself (Undo, Cut, Copy, Paste, Select All), asked of it from outside:
+//! Edit > Copy in a menu does what the key does in the field with the focus (docs/commands.md,
+//! "Roles"; T1094).
+//!
+//! The app is told which field that is and what it can do now (`edits`), and names both to have an
+//! edit done (the `ed` operation). A menu takes the focus while it is open, so the field it opened
+//! over stays the one the edits go to, and has the focus again when the menu closes.
+
+use std::cell::Cell;
+
+use kit_core::props::Props;
+use kit_core::protocol::{Event, FieldEdit};
+use kit_core::role::Role;
+use kit_core::{NodeId, ROOT};
+use rune::{Key, KeyEvent, Mods, TextEdit, Tx};
+
+use crate::emit;
+use crate::host::Host;
+
+/// Every edit, in the order the app is told of them.
+const EDITS: [FieldEdit; 6] = [FieldEdit::Undo, FieldEdit::Redo, FieldEdit::Cut, FieldEdit::Copy, FieldEdit::Paste, FieldEdit::SelectAll];
+
+/// What a state keeps of the field with the focus.
+#[derive(Default)]
+pub(crate) struct FieldEdits {
+    /// What had the focus when a field or a menu last gained or lost it.
+    focused: Option<NodeId>,
+    /// The field the edits go to, and which of [`EDITS`] it can do, as the app was last told.
+    told: Cell<Option<(NodeId, [bool; 6])>>,
+}
+
+/// Whether an element is a menu that takes the focus from the field it opens over. One in a surface
+/// of its own (popups.rs) does not: the window's focus stays where it is.
+pub(crate) fn takes_focus(p: &Props) -> bool {
+    let Some(o) = p.overlay.as_ref().filter(|_| p.role == Some(Role::Menu)) else { return false };
+    #[cfg(feature = "overlay-surfaces")]
+    return !crate::popups::wants(o);
+    #[cfg(not(feature = "overlay-surfaces"))]
+    {
+        let _ = o;
+        true
+    }
+}
+
+/// What a field can do now: what its keys would do something for.
+fn can(edit: &TextEdit) -> [bool; 6] {
+    let (undo, redo) = edit.history_len();
+    let copies = edit.has_any_selection() && !edit.is_secure();
+    [undo > 0, redo > 0, copies, copies, true, !edit.text.is_empty()]
+}
+
+/// Called at the end of the window's view, when every move of the focus is over: which field the
+/// edits go to, told when that or what it can do has changed.
+pub(crate) fn tell(h: &Host) {
+    let before = h.field_edits.told.get();
+    let field = match h.field_edits.focused {
+        Some(id) if h.editors.contains_key(&id) => Some(id),
+        Some(id) if h.tree().is_in_menu(id) => before.map(|(field, _)| field),
+        _ => None,
+    };
+    let now = field.filter(|id| h.tree().takes_edits(*id)).and_then(|id| Some((id, can(h.editors.get(&id)?))));
+    if now == before {
+        return;
+    }
+    h.field_edits.told.set(now);
+    let can = now.map_or([false; 6], |(_, can)| can);
+    emit(Event::Edits {
+        id: now.map(|(id, _)| id),
+        can: EDITS.into_iter().zip(can).filter_map(|(edit, can)| can.then_some(edit)).collect(),
+        root: (h.root != ROOT).then_some(h.root),
+    });
+}
+
+impl Host {
+    /// A field or a menu gained or lost the focus, or the window has the keyboard again.
+    pub(crate) fn focus_moved(&mut self, tx: &Tx) {
+        let focused = tx.focused().and_then(|key| self.tree().find_key(key));
+        self.field_edits.focused = focused;
+    }
+
+    /// The key of the field that menu `id` opened over; None for a submenu, whose menu is still open.
+    pub(crate) fn field_under(&self, id: NodeId) -> Option<String> {
+        let (field, _) = self.field_edits.told.get()?;
+        let tree = self.tree();
+        tree.nodes.get(&id).filter(|n| takes_focus(&n.props) && !tree.is_in_menu(n.parent))?;
+        tree.nodes.get(&field).map(|n| n.key.clone())
+    }
+
+    /// Does an edit in a field, as the edit's key does there.
+    pub(crate) fn edit_field(&mut self, id: NodeId, edit: FieldEdit, tx: &mut Tx) {
+        let Some(e) = self.editors.get_mut(&id) else { return };
+        let (key, shift) = match edit {
+            // Read off this thread: it goes in once it is there.
+            FieldEdit::Paste => {
+                return tx.read_clipboard(move |h: &mut Host, content, _tx| {
+                    if !content.has_plain() || !h.tree().takes_edits(id) {
+                        return;
+                    }
+                    let Some(e) = h.editors.get_mut(&id) else { return };
+                    e.paste(content.text());
+                    h.tell_text(id);
+                });
+            }
+            FieldEdit::Undo => ('z', false),
+            FieldEdit::Redo => ('z', true),
+            FieldEdit::Cut => ('x', false),
+            FieldEdit::Copy => ('c', false),
+            FieldEdit::SelectAll => ('a', false),
+        };
+        let before = e.content_revision();
+        let out = e.key(&KeyEvent { key: Key::Command(key), mods: Mods { cmd: true, shift, ..Mods::default() } }, None);
+        let is_changed = e.content_revision() != before;
+        // With nothing selected, what is in the clipboard stays.
+        if let Some(text) = out.copy.filter(|t| !t.is_empty()) {
+            tx.copy(text);
+        }
+        if is_changed {
+            self.tell_text(id);
+        }
+    }
+}

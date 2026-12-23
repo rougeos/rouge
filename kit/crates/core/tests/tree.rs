@@ -1,7 +1,7 @@
 //! The retained tree: ops, versions, keys, text inputs and their fence, virtual-list rows.
 
 use kit_core::props::Spelling;
-use kit_core::protocol::{Kind, Op, decode_batch};
+use kit_core::protocol::{FieldEdit, Kind, Op, decode_batch};
 use kit_core::tree::{Effect, Place, Tree};
 use serde_json::{Map, Value, json};
 
@@ -233,6 +233,30 @@ fn a_text_is_inserted_in_an_input_that_takes_typing() {
         assert_eq!(t.apply(Op::InsertText { id, text: "x".into() }), Ok(false));
     }
     assert_eq!(t.take_effects(), vec![]);
+}
+
+#[test]
+fn an_edit_goes_to_an_input_that_takes_the_persons_own() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"id":"a"}],["c",2,"input",{"id":"b","disabled":true}],["c",3,"view"],["c",4,"input",{"id":"d","secure":true}]]"#);
+    t.take_effects();
+    // A secure one too: Paste and Select All are the person's there.
+    for id in [1, 4] {
+        assert_eq!(t.apply(Op::Edit { id, edit: FieldEdit::Paste }), Ok(true));
+        assert_eq!(t.take_effects(), vec![Effect::Edit(id, FieldEdit::Paste)]);
+    }
+    for id in [2, 3, 9] {
+        assert_eq!(t.apply(Op::Edit { id, edit: FieldEdit::Paste }), Ok(false));
+    }
+    assert_eq!(t.take_effects(), vec![]);
+}
+
+#[test]
+fn a_menu_holds_its_rows_and_its_submenus() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"view",{"role":"menu"}],["c",2,"view",{"role":"menuitem"}],["c",3,"text",{"text":"Copy"}],["c",4,"input",{}],
+        ["a",0,1,0],["a",1,2,0],["a",2,3,0],["a",0,4,0]]"#);
+    assert_eq!([1, 2, 3, 4, 9].map(|id| t.is_in_menu(id)), [true, true, true, false, false]);
 }
 
 #[test]

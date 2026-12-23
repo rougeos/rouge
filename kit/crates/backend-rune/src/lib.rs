@@ -61,6 +61,7 @@ mod range;
 mod scroll_bar;
 mod scroll_fade;
 mod edge_fade;
+mod field_edits;
 mod scroll_record;
 pub mod surface;
 mod system_menus;

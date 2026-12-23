@@ -53,6 +53,7 @@ fn round_trips_through_the_encoder() {
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Visible("k".into()) },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Offset(kit_core::props::ScrollOffset::Along(12.5)) },
             Op::InsertText { id: 1, text: "👍\nb".into() },
+            Op::Edit { id: 1, edit: kit_core::protocol::FieldEdit::SelectAll },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: Some(8.0) } },
             Op::Show { id: 1, place: kit_core::props::ScrollPlace::Top { key: "k".into(), inset: None } },
             Op::Reveal { id: 1 },

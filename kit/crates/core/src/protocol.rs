@@ -122,6 +122,8 @@ pub enum Op {
     /// Insert text at a text input's caret, over its selection if it has one, as a paste does: one
     /// undo step, and an [`Event::Input`] to the interface.
     InsertText { id: NodeId, text: String },
+    /// Do an edit in a text input, as the edit's key does there ([`Event::Edits`]).
+    Edit { id: NodeId, edit: FieldEdit },
     /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
     /// up and down, one sideways), at once, in the frame that draws this batch.
     Reveal { id: NodeId },
@@ -360,6 +362,10 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
             "it" => Op::InsertText { id: id_at(a, 1)?, text: a.get(2).and_then(Value::as_str).ok_or("it: no text")?.to_string() },
+            "ed" => Op::Edit {
+                id: id_at(a, 1)?,
+                edit: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("edit: {e}"))?,
+            },
             "rv" => Op::Reveal { id: id_at(a, 1)? },
             "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "fp" => Op::FocusPlace { id: id_at(a, 1)?, ask: u64_at(a, 2) },
@@ -401,6 +407,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
             Op::InsertText { id, text } => json!(["it", id, text]),
+            Op::Edit { id, edit } => json!(["ed", id, edit]),
             Op::Reveal { id } => json!(["rv", id]),
             Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::FocusPlace { id, ask } => json!(["fp", id, ask]),
@@ -511,6 +518,19 @@ pub enum Event {
     /// input.
     #[serde(rename = "selection")]
     Selection { id: NodeId, start: usize, end: usize },
+    /// The text input with the focus, and the edits it can do now ([`Op::Edit`]): when either
+    /// changes. A menu takes the focus while it is open; the input it opened over is told of all the
+    /// same. `id` and `can` are absent when no input has the focus. `root`: the surface it is about,
+    /// as for [`Event::DisplayScale`].
+    #[serde(rename = "edits")]
+    Edits {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        id: Option<NodeId>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        can: Vec<FieldEdit>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        root: Option<NodeId>,
+    },
     #[serde(rename = "hover")]
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]
@@ -835,6 +855,18 @@ impl Request {
             o => return Err(format!("unknown request {o}")),
         })
     }
+}
+
+/// An edit that a text input does itself: the platforms' own, by their keys and from the Edit menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FieldEdit {
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
 }
 
 /// Where the held close of a window is ([`Event::WindowClosed`]).

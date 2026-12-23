@@ -32,6 +32,8 @@ export { when, plural, TemplateError, type FieldRef, type Field, type Fields } f
 export { log, runtimeName, heapBytes, shellFeed, isWindowlessStart } from "./platform.ts";
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { useDisplayScale } from "./displayScale.ts";
+export { addFieldListener } from "./focusedField.ts";
+export type { FieldEdit, FocusedField } from "./focusedField.ts";
 export { SurfaceContext } from "./surfaces.ts";
 export { useViewSize } from "./viewSize.ts";
 export type { ViewSize, ViewSizeOptions } from "./viewSize.ts";

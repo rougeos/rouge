@@ -63,8 +63,9 @@ pub(crate) fn closes_outside(h: &crate::Host) -> bool {
 }
 
 /// Attaches `content`, the overlay node `id` built as usual, to `owner` (its parent in the tree)
-/// as a portal into the overlay layer, placed and behaving as `o` says.
-pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) -> El {
+/// as a portal into the overlay layer, placed and behaving as `o` says. Closing, it gives the focus
+/// back to `field`, the text field a menu opened over, or to what it is placed against.
+pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId, field: Option<String>) -> El {
     // What it is placed against: a node, a point (through a zero-size stand-in at that point in
     // the layer, so the placement flips and shifts at the window's edges as for a node), or
     // nothing (laid out by its own style).
@@ -110,14 +111,14 @@ pub(crate) fn attach(mut owner: El, mut content: El, o: &Overlay, id: NodeId) ->
             content = crate::pointer::back_and_forward(content);
         }
     }
+    if let Some(key) = field.or_else(|| o.anchor.clone()).filter(|_| o.restore) {
+        content = content.focus_return(key)
+    }
     match anchor {
         Some(key) => {
             let (s, a) = (side(o.side), align(o.align));
             content = if o.fit { content.anchored_fit(key.clone(), s, a, o.gap) } else { content.anchored(key.clone(), s, a, o.gap) };
             content = content.anchored_margin(o.margin);
-            if o.restore && o.anchor.is_some() {
-                content = content.focus_return(key)
-            }
             owner.portal(LAYER, content)
         }
         // Laid out in the layer as its style says (a dialog: a full-window scrim around it).

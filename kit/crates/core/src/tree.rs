@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value};
 
 use crate::props::{Props, WindowName};
-use crate::protocol::{Kind, Op};
+use crate::protocol::{FieldEdit, Kind, Op};
 use crate::role::Role;
 use crate::template::{ListData, TNode};
 use crate::unread::{Unread, without_unread};
@@ -67,6 +67,8 @@ pub enum Effect {
     Show(String, NodeId, crate::props::ScrollPlace),
     /// Insert this text at an input's caret, over its selection.
     InsertText(NodeId, String),
+    /// Do this edit in an input, as its key does.
+    Edit(NodeId, FieldEdit),
     /// Bring the node with this key into view, by the smallest move on each axis.
     Reveal(String),
     /// Focus this node or the first thing in it that can take the focus, bring the node into
@@ -460,6 +462,16 @@ impl Tree {
                 }
                 Ok(takes)
             }
+            Op::Edit { id, edit } => {
+                let takes = self.takes_edits(id);
+                if takes {
+                    self.ask(id, Effect::Edit(id, edit));
+                    if let Some(top) = self.top_of(id) {
+                        self.touch(top);
+                    }
+                }
+                Ok(takes)
+            }
             Op::Show { id, place } => {
                 if let Some(n) = self.nodes.get(&id) {
                     self.effects.push((About::Node(id), Effect::Show(n.key.clone(), id, place)))
@@ -642,10 +654,15 @@ impl Tree {
         Some(seq)
     }
 
-    /// Whether the app may insert text in this node: an input, not one that is disabled (it takes
-    /// no typing either), nor a secure one, which the app reads and writes as a whole only.
+    /// Whether this node takes the person's edits: an input, not one that is disabled.
+    pub fn takes_edits(&self, id: NodeId) -> bool {
+        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled)
+    }
+
+    /// Whether the app may insert text in this node: one that takes edits, and not a secure one,
+    /// which the app reads and writes as a whole only.
     pub fn takes_insert(&self, id: NodeId) -> bool {
-        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled && !n.props.secure)
+        self.takes_edits(id) && !self.nodes[&id].props.secure
     }
 
     /// The child of virtual list `list` that renders row `index`, if the interface sent it.
@@ -715,6 +732,11 @@ impl Tree {
     /// The node with this key, if any (keys are unique when the interface gives unique ids).
     pub fn find_key(&self, key: &str) -> Option<NodeId> {
         self.nodes.iter().find(|(_, n)| n.key == key).map(|(id, _)| *id)
+    }
+
+    /// Whether node `id` is a menu or inside one.
+    pub fn is_in_menu(&self, id: NodeId) -> bool {
+        std::iter::successors(self.nodes.get(&id), |n| self.nodes.get(&n.parent)).any(|n| n.props.role == Some(Role::Menu))
     }
 
     /// Whether node `id` is `around` or inside it.
