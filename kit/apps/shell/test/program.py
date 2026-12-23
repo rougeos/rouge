@@ -7,7 +7,8 @@ With a test build that fails on demand (test/app/faults.tsx: the menu bar as it 
 part), under the headless session's compositor (sway), a tiled window under the bar:
 
 - a second part that throws each time it draws is tried five times, one line each, and left out;
-  the bar's surface is the same one all along, and still answers;
+  the bar is shown after it as before, with its content (that its surface was never touched is the
+  unit test's: packages/react/test/part.test.mjs);
 - the bar's part made to throw the same way: while it is away its surface is there with nothing in
   it, and the window under it does not move; it is whole again once it no longer throws;
 - an error in a timer: one line, and the process and the bar go on.
@@ -68,7 +69,7 @@ def with_faults():
     bar = App(bundle=FAULTS, painter="shipped", n=14, cwd=SHELL, env={"FAULTS_STATE": state, "KIT_SYSTEM_HELPER": "/nonexistent"})
     try:
         bar.wait_sockets(30)
-        first = shown_surface(bar)
+        shown_surface(bar)
         sway("[pid=%d]" % w.p.pid, "floating", "disable")
         placed = window_y_once_moved(w, HEIGHT)
         mark = lambda: find(bar.tree(), "menu-bar-system") is not None
@@ -81,8 +82,8 @@ def with_faults():
               [l["next"] for l in lines] == ["mounted again in 0 ms", "mounted again in 1000 ms", "mounted again in 2000 ms", "mounted again in 4000 ms", "left out"]
               and {l["part"] for l in lines} == {"second"} and all("on purpose" in l["error"] for l in lines),
               {"lines": [[l["part"], l["failures"], l["next"]] for l in lines]})
-        check("program.the-others-stay", bar.p.poll() is None and [s["id"] for s in now] == [first["id"]] and mark(),
-              {"alive": bar.p.poll() is None, "surface_before": first["id"], "surfaces_after": [s["id"] for s in now], "mark": mark()})
+        check("program.the-others-stay", bar.p.poll() is None and [s.get("label") for s in now] == ["menu-bar"] and "shown" in now[0].get("states", []) and mark(),
+              {"alive": bar.p.poll() is None, "surfaces": [[s.get("label"), s.get("states")] for s in now], "mark": mark()})
 
         # The bar's own part. Away: from its second failure on, for 1, 2, then 4 s.
         say(bar=True)
