@@ -34,9 +34,14 @@ the maker or the model.
   mark's rectangle is the exception: it counts from the top of what is shown.
 - **A change between the two areas is no mode set,** by the documentation: the panel does not go dark.
 
-**What is believed.** The housing touches the top edge, lies inside the panel and is no taller than the strip. The
-strip is at most a tenth of the panel's height (E), and the size is that of the mode. If anything does not fit, the
-compositor asks for the area below, and says why in one line of its log.
+**What is believed.** All of this must hold, or the compositor asks for the area below and says why in one line of its
+log:
+
+- The housing touches the top edge, lies inside the panel and is no taller than the strip. The form also allows one
+  that stands free of the edge (D). That one is not laid out for yet, so it counts as not believed.
+- The strip is at most a tenth of the panel's height (E).
+- The mode is as wide as the panel, and as tall: the whole of it with `shown`, less the strip's rows with `hidden`. A
+  mode of another size, scaled by the display's hardware, is not believed.
 
 **When it is read:**
 
