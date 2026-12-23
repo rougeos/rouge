@@ -87,10 +87,11 @@ These limit how fully a purpose can be written today; none changes the values.
 - **A gesture's speed** cannot be handed to a spring from app code; the `drag` prop's release keeps
   it inside the renderer.
 - **No delay or stagger** (`delay-*` is an error).
-- **`transition` beside a spring class wins over it**, in both resolvers and whatever the order:
-  `transition motion-move` moves on `transition`'s own 0.15 s, not on Move (found 2026-12-23; the
-  same for `transition spring-smooth`, which the notch's title pill writes). Write a purpose's
-  class alone.
+- **Known fault (T614): `transition` beside a spring class wins over it**, in both resolvers and
+  whatever the order: `transition motion-move` moves on `transition`'s own 0.15 s, not on Move
+  (found 2026-12-23; the same for `transition spring-smooth`, which the notch's title pill writes).
+  A developer used to CSS would naturally write `transition` with a purpose's class; until T614
+  is fixed, write the purpose's class alone (it is all the element needs to move).
 - **The core's own defaults are not the set yet**: the `layout` prop's spring (0.45 s, bounce 0.2),
   a drag's return (0.5 s, bounce 0.35), the entrance and exit curves above. Moving them is the next
   stage, place by place, with the owner.
@@ -113,13 +114,13 @@ Every motion of the library, the shell and the prototypes the owner has seen, re
 the set yet: which places do is the owner's to say, place by place. Canvas pages and the demo apps
 are left out; loops (spinner, shimmer, dots, `loop-*`, the caret's blink) are outside the set.
 
-**Settled by the owner, left as they are** (not reopened): the switch (T147; D229); the now-playing
-panel and the shell bar's overlay pill, on their "Current" motion (T313, T344: "0.3s is the right
-duration, with bounce 0.15 and 50% overlap"); the animated number's queue and blur trail, and
-CrossFade's queue (T283, T342); and, as the coordinator lists them, the lock screen's timings and
-the window animation the owner tuned. (The code reads the last two as not tuned: the lock screen's
-0.7 s is a knob's default of three, and the window page's values are its defaults, the owner
-having said "There are some configurations that I like" without sending them.)
+**Settled, left as they are** (not reopened): the switch (T147; D229, the owner: "Don't update the
+current switch animation"); the now-playing panel and the shell bar's overlay pill, on their
+"Current" motion (T313, T344, the owner: "0.3s is the right duration, with bounce 0.15 and 50%
+overlap"); the animated number's queue and blur trail, and CrossFade's queue (T283, T342). The
+lock screen's timings and the window animation are listed by the coordinator as settled; not
+changed here. What the code shows for those two: the lock screen's leaving is a spring of 0.7 s,
+the default of a knob of three (0.5, 0.7, 1 s); the window page's values are its own defaults.
 
 ### The framework's defaults and tokens
 
@@ -160,8 +161,8 @@ having said "There are some configurations that I like" without sending them.)
 | The bar item's title width; the item appearing and leaving | `nowPlayingIndicator.tsx`, `nowPlayingTitle.tsx` | `spring-settle`; the core's default entrance and exit, with blur | Resize; Appear |
 | The album art's flip | `nowPlayingArtwork.tsx` | 2 × 160 ms, each a 0.15 s ease-in-out run as a spring | State |
 | The level bars | `nowPlayingLevel.tsx` | a spring of one sample's time, following data | none: driven by data |
-| The lock screen leaving at sign-in; the desktop behind it | `lockScreen.tsx`, `lockScreen.canvas.tsx` | spring 0.7 s (a knob: 0.5, 0.7, 1); the desktop from 94% on it | left (see above) |
-| Window open and close, five kinds | `apps/prototypes/windows/motion.ts` | open 0.3 s / 0.1, close 0.24 s / 0; fades 90 to 216 ms; other kinds 0.16 to 0.32 s | left (see above) |
+| The lock screen leaving at sign-in; the desktop behind it | `lockScreen.tsx`, `lockScreen.canvas.tsx` | spring 0.7 s (a knob: 0.5, 0.7, 1); the desktop from 94% on it | listed by the coordinator as settled; not changed here |
+| Window open and close, five kinds | `apps/prototypes/windows/motion.ts` | open 0.3 s / 0.1, close 0.24 s / 0; fades 90 to 216 ms; other kinds 0.16 to 0.32 s | listed by the coordinator as settled; not changed here |
 | The launcher, the app grid | `launcherPanel.tsx`, `combinedLauncher.tsx` | no motion | Appear, if ever |
 | Our compositor's windows | `desktop/compositor` | no animation | the window animation, when it is built |
 

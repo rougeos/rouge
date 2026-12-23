@@ -244,17 +244,17 @@ export const SETS: readonly MotionSet[] = [
     id: "today",
     label: "Today · our tokens and prototypes",
     kind: "today",
-    source: "The dialog's 150 ms ease-out in and 120 ms ease-in out; the notification column's 0.22 s spring; spring-expand and spring-settle; the switch's 250 ms overshoot; the core's drag return.",
+    source: "The dialog's 150 ms ease-out in and 120 ms ease-in out; the notification column's 0.45 s spring (desktop.tsx, CROP_MOTION; it was 0.22 s before T225); spring-expand and spring-settle; the switch's 250 ms overshoot; the core's drag return.",
     isSettledWithoutBounce: false,
     uses: {
       appear: one(pair(cubic(150, EASE_OUT, "ease-out"), cubic(120, EASE_IN, "ease-in"))),
-      move: one(same(spring(0.22))),
+      move: one(same(spring(0.45))),
       resize: one(pair(spring(0.35, 0.25), spring(0.35, 0.15))),
       // The thumb on the overshoot, played exactly; the track's color on ease-out, which the
       // framework runs as a spring of its duration.
       state: { space: same(cubic(250, OVERSHOOT, "ease-overshoot")), fade: same(spring(0.25)) },
       follow: one(same(spring(0.5, 0.35))),
-      dismiss: one(pair(spring(0.22), cubic(120, EASE_IN, "ease-in"))),
+      dismiss: one(pair(spring(0.45), cubic(120, EASE_IN, "ease-in"))),
     },
   },
   {
