@@ -1922,6 +1922,11 @@ Seen to fail before T563: on pixman every window through a viewport was square, 
 soft at the fractional scales. `corners_review` has the subsurfaces, the window that stopped
 answering, the changes of geometry, their damage, and a window with no painter, on both.
 
+Then a window whose next buffer, the same size and through shared memory, has transparency where the
+last had none, or the reverse (task T796, step `buffer_format`), on both renderers, plain and rounded:
+its middle and a point inside its corner's square are as its new buffer says. What a see-through
+window looks like is read from one that is see-through from its first buffer.
+
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets
 a frame with its bar above its content, and one that asks client side gets none; the bar's three

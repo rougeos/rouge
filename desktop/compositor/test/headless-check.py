@@ -9903,6 +9903,69 @@ def cut_error(rows, w, scale, which, seen, r, back):
     return round(worst)
 
 
+def buffer_format(renderer, target, work):
+    """T796: a window whose next buffer, of the same size and through shared
+    memory, has transparency where the last had none, or the reverse, is
+    drawn as its new buffer says.
+
+    What a see-through window looks like is read from a window that is
+    see-through from its first buffer. The opaque buffers' unused byte is 0:
+    read as an opacity, it would show what is behind them. A plain window
+    declares itself opaque as a whole, so that shows only where a rounded
+    window's corners are cut: there nothing is declared opaque."""
+    rt = os.path.join(work, renderer + "-buffer-format")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-format", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    BLUE, SEEN = (0x33, 0x55, 0xaa), over("80ffffff", BG)
+    OPAQUE, THROUGH = "repaint xrgb 003355aa", "repaint argb 80808080"
+    probes = []
+
+    def opened(rgb, radius):
+        pr = Probe(target, cenv)
+        probes.append(pr)
+        pr(f"toplevel 200 140 {rgb}")
+        if radius:
+            pr(f"shape radius {radius}")
+            pr("shape commit")
+        pr("frame 500")
+        return pr
+
+    def shown():
+        """The middle of the window, and a point inside its corner's square."""
+        w = window(ctl)
+        rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+        return pixel(rows, w["x"] + 100, w["y"] + 70), pixel(rows, w["x"] + 6, w["y"] + 6)
+
+    def judge(what, want):
+        wait_for(lambda: all(close(a, b) for a, b in zip(shown(), want)), 2, 0.1)
+        got = shown()
+        check(all(close(a, b) for a, b in zip(got, want)), f"{what}: its middle and corner are {got}, want {want} (T796)")
+
+    try:
+        for radius, kind in ((0, "a plain window"), (12, "a rounded window")):
+            name = f"{renderer}: {kind}"
+            pr = opened("80ffffff", radius)
+            wait_for(lambda: close(shown()[0], SEEN), 2, 0.1)
+            through = shown()
+            check(close(through[0], SEEN) and not any(close(c, BLUE, 20) for c in through), f"{name}, see-through from its first buffer: {through}, its middle {SEEN} (T796 control)")
+            pr(OPAQUE)
+            judge(f"{name}, see-through, then opaque", (BLUE, BLUE))
+            pr.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+            pr = opened("3355aa", radius)
+            judge(f"{name}, opaque from its first buffer", (BLUE, BLUE))
+            pr(THROUGH)
+            judge(f"{name}, opaque, then see-through", through)
+            pr(OPAQUE)
+            judge(f"{name}, then opaque again", (BLUE, BLUE))
+            pr.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def corners_any(renderer, target, work):
     """T377, T563: a window with a declared radius has the design's round
     corners whatever its buffer and the scale, on both painters: every pixel
@@ -16788,7 +16851,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, buffer_format, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
