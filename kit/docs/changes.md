@@ -36,6 +36,11 @@ Each entry says what changed, and one of:
   - A field in it still takes the focus. It does not place the view, draw it above others, handle
     Escape or close it, and it is not modal.
 
+- **Note. A picture shown twice stays when one of the two goes** (T102). Two `Image`s with the same
+  `bytes` array share them. When one that had rendered more than once was removed, the other lost
+  them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
+  another panel with the same one, or a row's after the panel closed and the row changed size.
+
 - **Note. The arrows start from the row the app selected** (T102). In a list or a table with
   `selected`, Up and Down went to the last and the first row until a row had been pressed, and went
   on from the row pressed last when the app had moved the selection since (a "next" button, Quick
