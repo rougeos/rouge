@@ -309,7 +309,11 @@ into it selects to the end, and a double click there takes the last word (T901).
 
 Read on 2026-12-23 on macOS 27.2.1 from AppKit itself: a text view in no window, with 20 pt of
 padding, was asked with its public `characterIndexForInsertion(at:)` for points at four places
-along the line. No press was made.
+along the line. Then, in the macOS test VM (macOS 27.0.1), a text view in a window was handed
+presses and drags as mouse events, through its own `mouseDown`: under the text, at the left, at the
+right and just under the last line, a press went to the end; a drag from there to the text's start,
+and one from the start down to there, took the whole text; a double click took the last word. Both
+layout managers did the same.
 
 | The point is | The text view with the older layout manager | With the newer one |
 |---|---|---|
