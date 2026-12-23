@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:41Z
+updated: 2026-12-23T11:45Z
 parent: T650
 ---
 
@@ -24,3 +24,7 @@ Use generated content with the combined Kit reader. Keep the live design samples
 ## Log
 
 - 2026-12-23T11:41Z started: Reviewing T711 and T732 on 0c180092d and their shared controller lifecycle. The trial uses generated files only, with no visual or storage changes.
+- 2026-12-23T11:43Z T711’s queue already gives each view independent rows and shares two slots. T732 already preserves the showing across a late thumbnail. Connecting the two in the existing controller, with the listing as a separate input because Table can omit unchanged visible keys after replacement.
+  - Copied the T711 package setup for checking in isolation with T102 b68b1d7c6 and T726 1d50f40bd. No separate build or Linux slot.
+- 2026-12-23T11:45Z First isolated typecheck and four controller tests passed. With two occupied background slots, cancelling Open held its slot until the delayed result was released. Save then ran, kept the draft through noRoom, and did not retry. The browser got a thumbnail after opening and kept its showing and thumbnail while scrolling.
+  - Replacing the same name canceled the old request and made a new showing without another table report. The old result was released. Dismissing the panel let the table finish. Checking with Kit’s own nonvisual picture hook next.
