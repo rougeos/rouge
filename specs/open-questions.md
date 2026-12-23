@@ -119,9 +119,8 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q501 | How should a person enable hosted or self-hosted services on the signed-in system account without a second account setup (D500)? | later | Service authorization and provisioning under Q148 | Owner choice before the first service. Apps owns the adapter experience and OS owns local sign-in. See [the proposal](19-adapters.md) and T409. |
 | Q502 | Which setup steps belong in Onboarding, and when does it run relative to account creation and sign-in? | later | Onboarding (T461), the session and Settings | D501 covers resuming from saved answers. If any steps precede the first account, agree with OS on where to store those answers before a user folder exists. |
 | Q503 | What should Task Manager show and let the user do? | later | Task Manager (T464) | The [Apps plan](apps-plan.md) proposes a first view of running apps and resource use. Background visibility (D85) and the low-memory dialog (D197) remain desktop responsibilities. |
-| Q506 | Should Files and Quick Look share a persistent thumbnail cache, should Files keep its own, or should previews stay in memory? | owner | [Files](16-files-app.md) and Quick Look (T636) | Shared rendering is decided in D168. The proposed cache exclusion is in [Backup](20-backup.md). |
 | Q507 | Should folder views be saved in the Files database, in metadata on the folder or only with the window? | owner | [Files](16-files-app.md) (T637) | Window restoration under D501 remains separate. |
-| Q508 | Should Quick Look and the native Open and Save dialogs ship with Files? How should the desktop reach them when Files has no window? | Owner for the delivery choice, Apps, Kit and OS for the proposal | [Files](16-files-app.md), [session](34-session.md) | T651. Keep the standard file chooser portal available to sandboxed apps. |
+| Q509 | Should Quick Look and the native Open and Save dialogs ship with Files? How should the desktop reach them when Files has no window? | Owner for the delivery choice, Apps, Kit and OS for the proposal | [Files](16-files-app.md), [session](34-session.md) | T651. Keep the standard file chooser portal available to sandboxed apps. |
 
 ## Resolved without a decision
 
@@ -419,3 +418,4 @@ Questions that were answered by a finding, not by a choice.
 | D504 | [Files returns a refusal to the requesting app](../decisions/D504-files-refused-folder-requests.md) for a folder outside Home. Resolves Q505 (T594). Folder visibility remains open in Q31. | 2026-12-23 | Owner |
 | D505 | [Kit provides atomic rename without overwriting](../decisions/D505-rename-without-overwriting.md) for Files and other callers. Resolves Q508 (T638). | 2026-12-23 | Owner |
 | D506 | [Choose default apps in Settings and Files](../decisions/D506-choosing-default-apps.md). Settings has shortcuts and a searchable list. Apps can link to the relevant choice. Resolves Q504 (T572). | 2026-12-23 | Owner |
+| D507 | [Files keeps thumbnails in its own app storage](../decisions/D507-files-thumbnail-storage.md). Resolves the location in Q506 (T636). Retention and reuse remain open. | 2026-12-23 | Owner |
