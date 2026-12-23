@@ -1308,12 +1308,18 @@ impl Deliver for Apps {
                 let deadline = Instant::now() + BEGUN_WITHIN;
                 loop {
                     match conn.call::<_, String>(Some(BUS), BUS_PATH, Some(BUS), "GetNameOwner", &(MANAGER,), CREDENTIALS_WITHIN) {
-                        Ok(manager) => return start_as_service(&conn, &manager, id, command, handing).unwrap_or_else(|why| not_started(&why)),
-                        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => {}
+                        Ok(manager) => match start_as_service(&conn, &manager, id, command, handing) {
+                            Ok(Some(handed)) => return handed,
+                            // It ended before it was asked: as one that is not there.
+                            Ok(None) => {}
+                            Err(why) => return not_started(&why),
+                        },
+                        Err(e) if e.error_name() == Some(NAME_HAS_NO_OWNER) => {
+                            if !handing.has_manager() {
+                                break;
+                            }
+                        }
                         Err(e) => return not_started(&bus_error(e)),
-                    }
-                    if !handing.has_manager() {
-                        break;
                     }
                     if handing.is_given_up() {
                         return Handed::NotHanded;
@@ -1345,7 +1351,8 @@ impl Deliver for Apps {
 
 /// The program as a transient service of the user manager, `manager` by its own name on the bus.
 /// The error is why it was not started, and only for what proves that: after any other failure the
-/// manager may have the program, and start it yet.
+/// manager may have the program, and start it yet. None when the manager had ended before it could be
+/// asked: another may take its place.
 ///
 /// - `Type=exec`: the manager's job ends once the program runs, or could not be, and says which.
 /// - `ExitType=cgroup`: a program that hands over to another of its own and ends (a wrapper script)
@@ -1355,10 +1362,10 @@ impl Deliver for Apps {
 /// - `no-env-expand`: without it the manager would put its variables in the arguments, in a file
 ///   named `$HOME` too.
 /// - Its environment and its two outputs are the manager's: nothing of this process goes with it.
-fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Command, handing: &Handing) -> Result<Handed, String> {
+fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Command, handing: &Handing) -> Result<Option<Handed>, String> {
     // The bus carries text alone.
     if !command.is_name_text {
-        return Ok(Handed::NotText);
+        return Ok(Some(Handed::NotText));
     }
     let args = command.args.iter().map(|a| std::str::from_utf8(a)).collect::<Result<Vec<_>, _>>();
     let (Ok(args), Some(program), Some(dir)) = (args, command.program.to_str(), command.dir.to_str()) else {
@@ -1384,15 +1391,19 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
     let ended = MatchRule::signal().sender(manager).path(MANAGER_PATH).interface(MANAGER_INTERFACE).member("JobRemoved");
     let ended = conn.subscribe(ended, SETUP_WITHIN).map_err(failed)?;
     if !handing.may_go() {
-        return Ok(Handed::NotHanded);
+        return Ok(Some(Handed::NotHanded));
     }
     let unknown = |why: &str| {
         eprintln!("kit: {} may have started, or not ({unit}): {why}", launch::printable(id));
-        Ok(Handed::NoAnswer)
+        Ok(Some(Handed::NoAnswer))
     };
     let deadline = Instant::now() + BEGUN_WITHIN;
     let job: ObjectPath = match conn.call(Some(manager), MANAGER_PATH, Some(MANAGER_INTERFACE), "StartTransientUnit", &(unit.as_str(), "fail", properties, auxiliary), BEGUN_WITHIN) {
         Ok(job) => job,
+        Err(e) if matches!(launch::after_call(call_error(&e).as_deref()), AfterCall::Retry) => {
+            handing.did_not_arrive();
+            return Ok(None);
+        }
         Err(e) if launch::proves_no_start(call_error(&e).as_deref()) => return Err(format!("the user manager would not start it ({})", failed(e))),
         Err(e) => return unknown(&format!("the user manager answered {}", failed(e))),
     };
@@ -1406,7 +1417,7 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
             Ok((_, which, _, how)) if which == job => {
                 let how = how.as_str();
                 return match how {
-                    "done" => Ok(Handed::Taken),
+                    "done" => Ok(Some(Handed::Taken)),
                     _ if launch::never_ran(how) => Err(format!("its unit {unit} did not start ({how}): the journal has why")),
                     _ => unknown(&format!("its job ended as {}", launch::printable(how))),
                 };

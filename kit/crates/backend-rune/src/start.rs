@@ -10,7 +10,7 @@
 //!
 //! Its arguments are bytes, passed as they are: a file's name need not be text.
 
-use std::ffi::{CString, c_char, c_int};
+use std::ffi::{CString, c_char, c_int, c_long};
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::ptr;
@@ -131,6 +131,10 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
     }
 }
 
+/// A signal's default action as the system takes it (its `struct sigaction`: a handler, flags, a
+/// restorer and a mask of 8 bytes): all zero.
+const DEFAULT_ACTION: [u64; 4] = [0; 4];
+
 /// The new process, up to the program: forks once more and ends, so that the program is not our
 /// child and nothing of ours has to wait for its end.
 ///
@@ -142,7 +146,11 @@ unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *co
         // A session of its own: no terminal of ours, none of its signals. The second process is
         // not its leader, so that it never takes a terminal by opening one.
         libc::setsid();
-        match _Fork() {
+        // The system's own calls, here and for the signals below, not the C library's: `_Fork` holds a
+        // lock of the library's as it copies the process (glibc 2.41), which its `signal` waits for.
+        // Taken by another thread at the moment of the first fork, that lock is held in this process
+        // for ever.
+        match libc::syscall(libc::SYS_clone, libc::SIGCHLD as c_long, 0 as c_long, 0 as c_long, 0 as c_long, 0 as c_long) {
             0 => {}
             -1 => {
                 say(link, FAILED, *libc::__errno_location());
@@ -151,9 +159,9 @@ unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *co
             _ => libc::_exit(0),
         }
         // The system keeps ignored signals across the program's start (Node ignores SIGPIPE).
-        // The two the C library keeps for itself refuse, which is fine.
+        // Two can never be changed (SIGKILL, SIGSTOP) and refuse, which is fine.
         for signal in 1..=last_signal {
-            libc::signal(signal, libc::SIG_DFL);
+            libc::syscall(libc::SYS_rt_sigaction, signal as c_long, DEFAULT_ACTION.as_ptr(), ptr::null_mut::<u64>(), 8 as c_long);
         }
         let mut none = std::mem::zeroed::<libc::sigset_t>();
         libc::sigemptyset(&mut none);
