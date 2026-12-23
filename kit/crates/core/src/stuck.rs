@@ -65,8 +65,15 @@ impl Stuck {
     /// when [`MAX_STUCK`] are under way already or no thread could be started. Its place is taken
     /// before its thread is started, so the count never passes the cap, whoever begins reads.
     pub fn begin<T: Send + 'static>(&self, name: &str, read: impl FnOnce() -> T + Send + 'static) -> Result<Running<T>, Late> {
-        if self.0.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < MAX_STUCK).then_some(n + 1)).is_err() {
-            return Err(Late::Full);
+        let mut n = self.count();
+        loop {
+            if n >= MAX_STUCK {
+                return Err(Late::Full);
+            }
+            match self.0.compare_exchange_weak(n, n + 1, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => break,
+                Err(now) => n = now,
+            }
         }
         let place = Place(Arc::clone(&self.0));
         let (tx, rx) = mpsc::channel();

@@ -469,7 +469,8 @@ feature of the checks' build of the native module), and 71 s with T584's 94
 (20261223-024038-fbce: its `serving` checks, 3 s of a root's look held by a hook, and the five
 starts with no launch that wait their quiet time of 2 s), and 85 s with step 3's 101
 (20261223-034546-1bc5: three more starts of the app, and opens whose paths a hook makes 1.5 s
-slow to read). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
+slow to read), and 94 s with its review's 109 (20261223-041608-a460, 93 s with 4 processors:
+four more starts by the bus, two of them waiting 1.5 s on such a path). It is in shard 2 beside `lifetime`, and needs no compositor: the bus is
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
