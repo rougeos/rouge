@@ -160,6 +160,9 @@ nothing has to be put together from what a player said and what it answered.
     have ended. A player that comes later hides nothing until then.
   - A player that did not answer is not known, whatever it answered before. It is read again when it
     says anything.
+  - An answer or a signal of more than 8 MB is not opened. A player that answers so is as if it were not
+    there, and is not read again until it goes. The bound is far above the largest picture taken inside
+    a message (1 MB), so that a player that sends a larger one loses its picture and not its place.
   - A read is of a player by its number: one that leaves and comes back on its connection is another
     player, and the answer of a read begun before is not taken for it.
   - What waits is bounded: a mark a connection, 16 signals of each kind, 64 reads under way. A full

@@ -13,6 +13,10 @@ pub struct Player {
     pub process: Process,
 }
 
+/// The largest body of a player's that is opened. A picture inside it is taken up to 1 MB; a player that
+/// sends one of 6 MB is still shown, without it, and one that says more than this is not.
+pub const MAX_BODY: usize = 8 << 20;
+
 /// The player that has `unique` on the session bus, and what it says is playing now.
 pub fn read(unique: &str) -> Option<Player> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
@@ -23,7 +27,11 @@ pub fn read(unique: &str) -> Option<Player> {
             .call_method(Some(unique), PATH, Some("org.freedesktop.DBus.Properties"), "Get", &(PLAYER_INTERFACE, "Metadata"))
             .await
             .ok()?;
-        let metadata: OwnedValue = reply.body().deserialize().ok()?;
+        let body = reply.body();
+        if body.len() > MAX_BODY {
+            return None;
+        }
+        let metadata: OwnedValue = body.deserialize().ok()?;
         Some(Player { metadata: Metadata::try_from(metadata).ok()?, process })
     })
 }
