@@ -5,7 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:12Z
+updated: 2026-12-23T10:54Z
+blocked: Kit is running kit/joint-train-1223f at 5ef3e5bdf. Verified that it contains the reviewed Preview workspace and lockfile unchanged. Awaiting the Linux results on both architectures. Follow up at 11:03 UTC.
 parent: T103
 ---
 
@@ -17,8 +18,8 @@ A late load must never put the previous page under a new title. Never modify an 
 
 ## Done when
 
-- [ ] Request the selected page at the requested display size. Keep the original size and page count with the matching result.
-- [ ] Exercise changing documents, turning pages rapidly and closing during a request. Handle unsupported, locked or damaged files and release unneeded resources.
+- [x] Request the selected page at the requested display size. Keep the original size and page count with the matching result.
+- [x] Exercise changing documents, turning pages rapidly and closing during a request. Handle unsupported, locked or damaged files and release unneeded resources.
 - [ ] Review with the Kit interface and verify that the app workspace still builds offline. Land the checked nonvisual change separately from layout decisions.
 
 ## Log
@@ -31,3 +32,14 @@ A late load must never put the previous page under a new title. Never modify an 
   - Two active requests per process let the latest page start while cancellation settles. A waiting selection belongs to its window and holds no file. Testing that changing a document cannot reuse its previous picture or page count.
 - 2026-12-23T10:12Z Seven generated-input cases pass on the controller. A second viewer completed its own page during five rapid turns in the first. The late picture was released, and no open file closed while its borrower was active.
   - The tests use real files opened read-only in an isolated fixture, the real decodedImage call, a controlled picture reader and a stand-in for the native pixel store.
+- 2026-12-23T10:13Z checked: Request the selected page at the requested display size. Keep the original size and page count with the matching result.
+- 2026-12-23T10:13Z checked: Exercise changing documents, turning pages rapidly and closing during a request. Handle unsupported, locked or damaged files and release unneeded resources.
+- 2026-12-23T10:13Z Local signed 092de9429 submitted for Apps review. Nine checks pass on macOS, including returning to page one after viewing another document, a changed page count and rejected reads.
+  - Clean offline workspace install with scripts disabled, lock check, focused typecheck and a separate compatibility check against the agreed T681 draft and T690 OpenFile all pass. The Kit reader is still a controlled function.
+- 2026-12-23T10:14Z All nine checks also passed on local arm64 Linux. The offline image resolver accepted 092de9429 with all 24 workspace links and the 125 dependency stand-ins. Source controller compatibility was checked against the agreed draft. The shared implementation is pending.
+- 2026-12-23T10:14Z blocked: Local signed controller ready for Apps review. The live Kit picture call remains with T681.
+- 2026-12-23T10:14Z Reviewed 092de9429, including the two local workspace lock entries and the agreed Kit interface. I read all nine passing cases on arm64 Linux and macOS. The image workspace resolver accepted the tree. A held request could not take another window’s turn or return an outdated page.
+  - The tests used generated inputs, a controlled reader and a stand-in pixel store. Asked Kit for the next joint run. There is no launch entry or user document access in this change.
+- 2026-12-23T10:16Z Kit accepted the change for its next joint run. Pushed the signed branch kit/t710-preview-document at 092de9429. The root test command discovers Preview through apps/* and Kit’s type check includes its source. Verify the nine results in both Linux logs.
+- 2026-12-23T10:18Z blocked: Kit is running kit/joint-train-1223f at 5ef3e5bdf. Verified that it contains the reviewed Preview workspace and lockfile unchanged. Awaiting the Linux results on both architectures. Follow up at 11:03 UTC.
+- 2026-12-23T10:54Z I checked 51307499335 at 5ef3e5bdf. All required arm64 jobs and macOS passed. The x86_64 build was running at 10:53 UTC.

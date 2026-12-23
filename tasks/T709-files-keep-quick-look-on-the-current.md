@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T10:13Z
+updated: 2026-12-23T10:21Z
 blocked: Waiting for the shared reader T706 and the Kit T102 panel interface on one workflow. T711 continues with the selected item in an isolated checkout.
 parent: T650
 ---
@@ -36,3 +36,4 @@ Reuse the shared reader in T706. Keep the design in T650 and the panel in Kit T1
   - Asked Kit to coordinate the workflow when both dependencies are available. The design and decoder remain separate.
 - 2026-12-23T10:12Z blocked: Waiting for the shared reader T706 and the Kit T102 panel interface on one workflow. T711 continues with the selected item in an isolated checkout.
 - 2026-12-23T10:13Z Kit will include the Files selection code in T102’s workflow once T706 lands and the panel checks are ready. Keep the first T706 and T707 run independent.
+- 2026-12-23T10:21Z Checked the newer T102 revision c2c317997 against the panel Files used. Its Quick Look sample name changed, with no interface change. Notified Kit about an existing documentation conflict when combining that branch with main.
