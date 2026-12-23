@@ -44,6 +44,16 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   window's close and minimize are drawn disabled, a press on that close is refused by the app, and
   both are live again once the app says so. With `.stuck`, once it is found stuck: the next press
   closes the window.
+  `ours.told`, how the compositor comes to know it, each with the order forced and no wait for time:
+  - `order`: in the compositor's frame, told before the commit of the window's first picture, and
+    before the first commit after the app says that it may (the app's own requests).
+  - `while-busy`: in that frame, said for the first time in the batch that ends a stall, while the
+    window is still drawn busy: drawn disabled once the app answers.
+  - `late-answer`: the app answers just as its wait was read as too long (KIT_TEST_LATE_ANSWER): the
+    window is not drawn busy after it, and its close is refused still.
+  - `reopened`: a window whose shape could not be told (KIT_TEST_SHAPE_FAILS): the next one's is.
+  - `older`: a compositor from before the request (KIT_TEST_SHAPE_VERSION) is told nothing, and
+    nothing is kept as told.
 - **work** (T858): the app has work under way (`setUnfinishedWork`).
   - `quit`: its Quit asks it (`onQuitRequest`, once a Quit) and it goes on, then its own `quit()`
     ends it, with `closing` `quit` and 0; with no work left, Quit ends it at once. `quit.windowless`:
@@ -118,7 +128,7 @@ from behaviour import check, failures  # noqa: E402
 from login_stand_in import Login  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-from shape import outlived  # noqa: E402
+from shape import OBJECT, outlived, requests, told_first  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
 KEPT = {"id": "com.rougeos.test.Lifetime", "runsWithoutWindow": True}
@@ -1167,6 +1177,7 @@ def on_ours(work):
         ours = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": name}
         declared_on_ours(ours, mapped, ctl, work)
         stays_on_ours(ours, mapped, ctl, work)
+        told_on_ours(ours, mapped, ctl, work)
         closes_on_ours(ours, mapped, ctl, work)
         early_close(work, "ours", ours, lambda e: [w for w in mapped() if w.get("app_id") == e.id], lambda e, w: ask(ctl, {"cmd": "close", "id": w["id"]}))
         s = Started(work, "ours-kept", KEPT, env=ours)
@@ -1234,6 +1245,107 @@ def stays_on_ours(ours, mapped, ctl, work):
         finally:
             s.stop()
             wait_for(lambda: shown() is None, 5, 0.02)
+
+
+def told_on_ours(ours, mapped, ctl, work):
+    """T858: the cases of `ours.told`, above."""
+    shown = lambda: next(iter(mapped()), None)
+    drawn_off = lambda: ((shown() or {}).get("shape") or {}).get("disabled")
+    both = ["close", "minimize"]
+    go = os.path.join(work, "held")
+
+    def press(x, y):
+        w = shown()
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + x, "y": w["y"] + y})
+
+    def refusals(s):
+        return sum("close-refused" in t for t in traced(s.a.err_path))
+
+    def lines(s, what):
+        return sum(f'"what":"{what}"' in l for l in open(s.a.err_path, errors="replace"))
+
+    def case(name, kit, env, judge):
+        s = None
+        try:
+            s = Started(work, "ours-told-" + name, kit, env={**ours, "KIT_TRACE_WINDOW": "1", "LIFETIME_STAYS": "1", **env}, size=None)
+            seen = judge(s)
+            ok = all(v for v in seen.values() if isinstance(v, bool)) and s.alive()
+            check(f"lifetime.ours.told.{name}", ok, seen if ok else {**seen, "alive": s.alive(), "window": shown(), "trace": traced(s.a.err_path)[-6:]})
+        except Exception as e:  # noqa: BLE001
+            check(f"lifetime.ours.told.{name}", False, repr(e))
+        finally:
+            if os.path.exists(go):
+                os.remove(go)
+            if s:
+                s.stop()
+            wait_for(lambda: shown() is None, 5, 0.02)
+
+    def order(s):
+        drawn = bool(wait_for(lambda: drawn_off() == both, 10, 0.02))
+        asked = requests(s.a.err_path)
+        window = next(OBJECT.findall(args)[1][1] for _, _, what, args in asked if what == "get_xdg_surface")
+        first, has_picture = [], False
+        for kind, id_, what, args in asked:
+            if what == "set_disabled_controls":
+                first.append(f"{what}({args})")
+            elif (kind, id_, what) == ("wl_surface", window, "attach"):
+                has_picture = not args.startswith("nil")
+            elif (kind, id_, what) == ("wl_surface", window, "commit") and has_picture:
+                break
+        is_freed_first, freed = told_first(s.a, lambda: s.cmd("free"), "set_disabled_controls", 0)
+        return {"drawn_off": drawn, "before_first_picture": first == ["set_disabled_controls(3)"], "before_next_commit": is_freed_first,
+                "live": bool(wait_for(lambda: drawn_off() == [], 5, 0.02)), "first": first, "freed": freed}
+
+    def while_busy(s):
+        busy = lambda: s.a.inspect.call("busy")
+        wait_for(lambda: shown() and busy()["unanswered_events"] == 0, 10, 0.02)
+        live, stalls = drawn_off() != both, len(busy()["stalls"])
+        line_call(s.sock, {"cmd": "hold", "until": go, "stays": True}, 10)
+        # The first button of the page.
+        press(40, 28)
+        is_busy = bool(wait_for(lambda: busy()["shown"], 10, 0.02))
+        open(go, "w").close()
+        # The stall ends as the batch is applied: the app's thread is held on, and answers nothing else.
+        applied = bool(wait_for(lambda: len(busy()["stalls"]) > stalls, 10, 0.02))
+        os.remove(go)
+        return {"live": live, "busy": is_busy, "applied": applied, "off": bool(wait_for(lambda: drawn_off() == both, 5, 0.02)),
+                "pressed": bool(wait_for(lambda: any(e.get("event") == "press" for e in s.events()), 5, 0.02))}
+
+    def late_answer(s):
+        off = bool(wait_for(lambda: drawn_off() == both, 10, 0.02))
+        x, y = shown()["shape"]["controls"]
+        waits, answers = lines(s, "read-late"), lines(s, "answered-late")
+        line_call(s.sock, {"cmd": "hold", "until": go}, 10)
+        press(x + 7, y)
+        refused = bool(wait_for(lambda: refusals(s) == 1, 5, 0.02))
+        read = bool(wait_for(lambda: lines(s, "read-late") > waits, 10, 0.02))
+        open(go, "w").close()
+        answered = bool(wait_for(lambda: lines(s, "answered-late") > answers, 10, 0.02))
+        # The watchdog has done what it does and is parked again: what is shown now stays.
+        busy = wait_for(lambda: (lambda b: b if b["watcher"]["parked"] else None)(s.a.inspect.call("busy")), 10, 0.02) or {}
+        press(x + 7, y)
+        again = bool(wait_for(lambda: refusals(s) == 2, 5, 0.02))
+        return {"off": off, "refused": refused, "read_late": read, "answered": answered, "is_live": busy.get("shown") is False and busy.get("busy") is False,
+                "refused_again": again, "stayed": shown() is not None, "off_still": drawn_off() == both}
+
+    def reopened(s):
+        failed = bool(wait_for(lambda: lines(s, "shape-fails") == 1, 10, 0.02))
+        untold = drawn_off() == []
+        s.cmd("close")
+        gone = bool(wait_for(lambda: shown() is None, 5, 0.02))
+        s.cmd("open")
+        return {"failed": failed, "untold": untold, "gone": gone, "off": bool(wait_for(lambda: drawn_off() == both, 5, 0.02))}
+
+    def older(s):
+        told = wait_for(lambda: s.a.inspect.call("window").get("shape"), 10, 0.02) or {}
+        press(8 + 7, -14)
+        return {"refused": bool(wait_for(lambda: refusals(s) == 1, 5, 0.02)), "untold": told.get("disabled") == [], "drawn_live": drawn_off() == [], "told": told}
+
+    case("order", KEPT, {"WAYLAND_DEBUG": "client"}, order)
+    case("while-busy", KEPT, {"LIFETIME_STAYS": "0", "LIFETIME_ROWS": "3", "KIT_BUSY_MS": "500"}, while_busy)
+    case("late-answer", {**KEPT, **DECLARED}, {"LIFETIME_CONTROLS": "1", "KIT_BUSY_MS": "500", "KIT_TEST_LATE_ANSWER": "1"}, late_answer)
+    case("reopened", KEPT, {"KIT_TEST_SHAPE_FAILS": "1"}, reopened)
+    case("older", KEPT, {"KIT_TEST_SHAPE_VERSION": "2"}, older)
 
 
 def closes_on_ours(ours, mapped, ctl, work):

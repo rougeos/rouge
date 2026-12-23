@@ -405,6 +405,11 @@ stay while it shows work under way. It is a matter of drawing only, in a server 
   so never found stuck by the framework, and its window could not be closed.
 - While the client does not answer pings, its buttons are drawn live.
 - So what a hostile client gets is a dimmed button on its own window. It could always ignore a close.
+- A window with a server frame has a shape object for this alone. If it goes on to draw its own title
+  bar with that object still there, it is a shaped window that declared nothing else: square corners,
+  no buttons of ours, no drag region, and our resize band around it, which a window with no shape
+  object does not get. A client that wants none of it destroys the object. The framework never comes
+  to that: a window of its keeps the title bar it was opened with.
 
 ### Fullscreen and maximize: the window's mode (T263, design)
 

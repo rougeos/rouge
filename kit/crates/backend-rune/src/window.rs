@@ -86,7 +86,9 @@ pub(crate) fn set_controls(c: WindowControls) {
     macos::set_buttons(controls());
 }
 
-/// A new JavaScript thread has said nothing yet: both, as its reconciler takes it.
+/// A new JavaScript thread has said nothing yet: both, as its reconciler takes it, which sends its
+/// word only when it is another. Nothing is told or drawn for it here, as nothing changes: the one
+/// before has ended, so both held already ([`controls`]) and were told with the busy frame.
 pub(crate) fn connected() {
     CLOSABLE.store(true, Ordering::Relaxed);
     MINIMIZABLE.store(true, Ordering::Relaxed);

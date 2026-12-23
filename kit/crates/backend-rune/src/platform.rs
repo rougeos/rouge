@@ -64,8 +64,9 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
             crate::material::frame_drawn();
         }
     });
-    // Just before a frame is handed over: the window's shape as that frame draws it (shape.rs).
-    if crate::shape::active() {
+    // Just before a frame is handed over: the window's shape as that frame draws it (shape.rs), for
+    // every window on Linux, as above.
+    if cfg!(target_os = "linux") {
         app = app.on_frame_stage(|e: &rune::FrameStageEvent| {
             if e.stage() == rune::FrameStage::Present && e.boundary() == rune::StageBoundary::Begin {
                 crate::shape::frame_ready();

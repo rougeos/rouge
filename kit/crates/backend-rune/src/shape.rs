@@ -21,6 +21,9 @@
 //! ([`drawn_in`]), and its shadow, that line and its buttons follow (T812). A compositor whose
 //! protocol is older than the request is not told, and draws light's.
 //!
+//! A window with the compositor's own frame tells it one thing, once the app has said so for the
+//! first time: which of its buttons do nothing ([`controls_said`]).
+//!
 //! The requests take effect with the window's next commit, which is that frame's own: a window that
 //! turns dark is never shown with light's shadow for a frame, nor a bar that moved with its old
 //! controls. A frame with nothing new to show may have no commit, so once told we also ask the
@@ -85,11 +88,11 @@ pub(crate) fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
-/// The app said what the person may do with the window (window.rs, `controls`). Told after a frame,
-/// as the rest is, and this may be all that changed: one is asked for.
-pub(crate) fn controls_said(tx: &mut rune::Tx) {
-    let c = crate::window::controls();
-    if !(c.closable && c.minimizable) {
+/// The app said what the person may do with the window: `said`, its own word, which counts for
+/// nothing while the window is drawn busy (window.rs, `controls`) and counts again once the app
+/// answers. Told with a frame, as the rest is, and this may be all that changed: one is asked for.
+pub(crate) fn controls_said(said: kit_core::protocol::WindowControls, tx: &mut rune::Tx) {
+    if !(said.closable && said.minimizable) {
         SAID_OFF.store(true, Ordering::Relaxed);
     }
     if is_told() {
@@ -328,7 +331,7 @@ thread_local! {
 /// the frame's own commit carries it.
 pub(crate) fn frame_ready() {
     #[cfg(target_os = "linux")]
-    if active() && wl::declare(current) {
+    if is_told() && wl::declare(current) {
         TOLD.with(|t| t.set(true));
     }
 }
@@ -373,6 +376,8 @@ pub(crate) fn window_released() {
 /// A window was made, before its first frame (the renderer's hook, on the window's thread).
 pub(crate) fn window_opened() {
     RELEASED.store(false, Ordering::Relaxed);
+    #[cfg(target_os = "linux")]
+    wl::window_opened();
 }
 
 /// The window is released, or on its way: the renderer may still hold it (its painter's thread
@@ -390,6 +395,7 @@ pub(crate) fn report() -> serde_json::Value {
             "radius": d.radius,
             "dark": d.dark,
             "controls": d.controls.map(|(x, y)| [x, y]),
+            "disabled": [(d.is_close_off, "close"), (d.is_minimize_off, "minimize")].iter().filter(|(is_off, _)| *is_off).map(|(_, name)| *name).collect::<Vec<_>>(),
             "region": d.region.map(|r| r.iter().map(|(add, x, y, w, h)| serde_json::json!([if *add { "add" } else { "sub" }, x, y, w, h])).collect::<Vec<_>>()),
         });
     }
@@ -571,7 +577,7 @@ mod wl {
 
     thread_local! {
         static SHAPED: Held<Shaped> = const { Held::new() };
-        /// Made once: none when the window's connection could not give us the objects.
+        /// The window's connection could not give us the objects: not asked again for this window.
         static GAVE_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 
@@ -584,7 +590,7 @@ mod wl {
             let (globals, queue) = registry_queue_init::<Objects>(&conn).ok()?;
             let qh = queue.handle();
             let compositor: WlCompositor = globals.bind(&qh, 1..=4, ()).ok()?;
-            let manager: RougeWindowShapeManagerV1 = globals.bind(&qh, 1..=3, ()).ok()?;
+            let manager: RougeWindowShapeManagerV1 = globals.bind(&qh, 1..=newest(), ()).ok()?;
             // SAFETY: the window's live `xdg_toplevel` (rune::wayland_toplevel), used on the
             // thread that draws the window, while it is open.
             let id = unsafe { ObjectId::from_ptr(XdgToplevel::interface(), toplevel_ptr.as_ptr().cast()) }.ok()?;
@@ -669,12 +675,41 @@ mod wl {
         }
     }
 
+    /// The newest version of the protocol we speak. In the behaviour checks' build only,
+    /// KIT_TEST_SHAPE_VERSION is an older one, as an older compositor offers.
+    fn newest() -> u32 {
+        #[cfg(feature = "test-hooks")]
+        if let Some(older) = std::env::var("KIT_TEST_SHAPE_VERSION").ok().and_then(|v| v.parse().ok()) {
+            return older;
+        }
+        3
+    }
+
+    /// In the behaviour checks' build only: with KIT_TEST_SHAPE_FAILS, the objects of the process's
+    /// first window cannot be made. Said in a trace line.
+    fn fails_once() -> bool {
+        #[cfg(feature = "test-hooks")]
+        if std::env::var_os("KIT_TEST_SHAPE_FAILS").is_some() {
+            static HAS_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+            if !HAS_FAILED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                eprintln!(r#"{{"event":"trace-shape","what":"shape-fails"}}"#);
+                return true;
+            }
+        }
+        false
+    }
+
     impl Drop for Shaped {
         fn drop(&mut self) {
             self.shape.destroy();
             self.manager.destroy();
             let _ = self.conn.flush();
         }
+    }
+
+    /// Another window: what its connection gives is asked anew.
+    pub(super) fn window_opened() {
+        GAVE_UP.with(|g| g.set(false));
     }
 
     /// The window's shape object goes, before its toplevel does.
@@ -701,7 +736,7 @@ mod wl {
                 *s = None;
             }
             if s.is_none() {
-                *s = Shaped::open(display, toplevel);
+                *s = if fails_once() { None } else { Shaped::open(display, toplevel) };
                 if s.is_none() {
                     GAVE_UP.with(|g| g.set(true));
                     // With the compositor's own frame there may be no such protocol, and no harm.
@@ -713,9 +748,12 @@ mod wl {
             }
             let shaped = s.as_mut().unwrap();
             let mut d = current(shaped.told.as_ref());
-            // A compositor from before the request draws light's whatever the window is drawn in:
-            // nothing to tell it, and nothing to report as told.
-            d.dark &= shaped.shape.version() >= 2;
+            // A compositor from before a request draws light's whatever the window is drawn in, and the
+            // buttons live: nothing to tell it, and nothing to report as told.
+            let version = shaped.shape.version();
+            d.dark &= version >= 2;
+            d.is_close_off &= version >= 3;
+            d.is_minimize_off &= version >= 3;
             shaped.tell(d)
         })
     }

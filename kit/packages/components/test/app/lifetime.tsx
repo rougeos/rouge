@@ -14,6 +14,9 @@
 //   {"cmd":"stay"}   the window may not be closed or minimized (`isClosable`, `isMinimizable`;
 //                    from the start with LIFETIME_STAYS=1); {"cmd":"free"}: it may again
 //   {"cmd":"block"}  holds the app's thread LIFETIME_BLOCK_MS, once it has answered
+//   {"cmd":"hold"}   holds the app's thread, once it has answered, until the file `until` is there. With
+//                    `stays`, its window then may not be closed or minimized, which is sent at once,
+//                    and the thread is held on until that file is gone
 //   {"cmd":"state"}  whether the window is rendered, and how many times the person closed it
 //   {"cmd":"memory"} after two forced collections: the JavaScript heap (in use, its pages, what
 //                    it holds outside), the reconciler's
@@ -42,14 +45,14 @@
 // launch shows nothing; the next launch shows it. LIFETIME_KEY is a file that stands for a window kept in the app's
 // database (D501), as Files keeps one: written as a window opens, before the first render too,
 // and removed when the person's close retires it (`onClose`, or `closing` with `closed`).
-import { appendFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { getHeapStatistics, queryObjects, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { useEffect, useState, type FC } from "react";
 import { Button, List, type ListItem } from "@rouge-kit/components";
 import {
-  HostNode, isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, quit, render, request, setUnfinishedWork, stats, Window,
+  HostNode, instantly, isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, quit, render, request, setUnfinishedWork, stats, Window,
 } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -78,6 +81,12 @@ const keepWindow = () => {
 
 const retireWindow = () => {
   if (KEY) rmSync(KEY, { force: true });
+};
+
+/** Holds the thread while the file is not as `isThere` says. */
+const holdUntil = (path: string, isThere: boolean) => {
+  const nothing = new Int32Array(new SharedArrayBuffer(4));
+  while (existsSync(path) !== isThere) Atomics.wait(nothing, 0, 0, 2);
 };
 
 const memory = () => {
@@ -242,7 +251,7 @@ if (SOCK) {
       buf += d;
       const nl = buf.indexOf("\n");
       if (nl < 0) return;
-      const { cmd, summary } = JSON.parse(buf.slice(0, nl));
+      const { cmd, stays, summary, until } = JSON.parse(buf.slice(0, nl));
       const answer = (o: object) => c.end(JSON.stringify(o) + "\n");
       if (cmd === "open") {
         const asked = Date.now();
@@ -274,6 +283,14 @@ if (SOCK) {
         c.end("{}\n", () => {
           for (const from = Date.now(); Date.now() - from < Number(process.env.LIFETIME_BLOCK_MS ?? 0); );
           note({ event: "unblocked" });
+        });
+      } else if (cmd === "hold") {
+        c.end("{}\n", () => {
+          holdUntil(until, true);
+          if (!stays) return;
+          instantly(() => setStaysFromSocket(true));
+          // The batch goes out at the end of the task (the reconciler's own microtask), before this.
+          queueMicrotask(() => holdUntil(until, false));
         });
       } else if (cmd === "state") {
         answer({ isRendered, closes });
