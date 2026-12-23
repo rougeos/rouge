@@ -91,7 +91,7 @@ What the fault showed, measured: a cold x86_64 build is about 320 minutes of wor
 
 Before the first app that declares the kinds of file it opens reaches an image (the desktop's T558): the desktop entries' MIME cache, which the image lacks, so that standard callers find an app for a kind (T564).
 
-After it, the base's part of the desktop's accepted design for default apps (T576): three readings on the first image that has the cache, sent to the desktop; then a lint line, the portal frontend's configuration and an image-wide defaults list, each when the desktop's step that needs it is built.
+After it, the base's part of the desktop's accepted design for default apps (T576): landed on `main` on 2026-12-23. Programs, scripts' parents, devices and files nobody can name go to an entry that opens nothing, whatever an installed app declares; the 37 text kinds below programs open as text; folders open in Files. The list is made from the image's own database and checked in every build. Left: its readings on the lab PC with the real Files, and the portal frontend's configuration, when the desktop's step that needs it is built.
 
 The first app of ours in the image is Files (T519, with T518's start at sign-in); it carries the desktop's pin at its launch-unit fix (kit T579). After it, one pin of the desktop's elements takes together the desktop's ids under com.rougeos (kit T533, our T534), the menu bar's keys and the framework's system-values helper as an element (T571, its code on main since 2026-12-22). What os-release says now that 0.1 is not the version (T568) rides with another image change. A fetch of a crate source does not check its digest again when the crates are cached (T585): looked at with the next change to that plugin.
 
