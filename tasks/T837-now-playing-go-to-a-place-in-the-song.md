@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:51Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -20,11 +20,11 @@ It goes on top of T719, which changes the same files.
 
 ## Done when
 
-- [ ] player.current says whether the player can go to a place in its track (canSeek), false for a stream or a player that does not say its length
-- [ ] The package has a write that asks for a place in seconds, for the player and the song it was pressed on: a press on a song that has gone moves nothing
+- [x] player.current says whether the player can go to a place in its track (canSeek), false for a stream or a player that does not say its length
+- [x] The package has a write that asks for a place in seconds, for the player and the song it was pressed on: a press on a song that has gone moves nothing
 - [ ] The bar's line takes a press and a drag where canSeek is true, and only shows the position where it is false
-- [ ] Checks with the stand-in player: a seek, one past the end, one on a song that has changed, a player that refuses or does not answer
-- [ ] The package's README, the helper's README and changes.md say it
+- [x] Checks with the stand-in player: a seek, one past the end, one on a song that has changed, a player that refuses or does not answer
+- [x] The package's README, the helper's README and changes.md say it
 
 ## Log
 
@@ -47,3 +47,16 @@ It goes on top of T719, which changes the same files.
 - 2026-12-23T16:51Z All four breaks on purpose are caught by the check named for each, now that the stand-in player is as quiet as a real one (hosted job gh-51383318787 on 4d93d0538, arm64): a place in any song, a place not read back, a place past the end, every place asked for.
   - The unit tests and the player's 89 checks pass there, twice.
   - Left: T825's last change merged in, one full hosted run on that head, the coordinator's reading; then the bar's own progress bar (T555), after the owner's word on its design.
+- 2026-12-23T17:35Z T825's repairs and tonight's main are merged in and pushed (d5c682b1c). Its checks and its four breaks run on a hosted runner now.
+- 2026-12-23T17:51Z Going to a place in the song, on the repaired player reader (d5c682b1c): the unit tests and all 104 player checks pass, twice, on a hosted runner (arm64).
+  - Four repairs taken out in turn are each seen by a check: a place in another song, a place not read back, one past the end, and every place asked for instead of the last.
+  - Next: the reader's last test merged in, a full run, then the coordinator's reading.
+- 2026-12-23T17:52Z The reader's last test is merged in (b8e61b08e) and the full run of the branch has started.
+- 2026-12-23T18:22Z The full run is green on arm64 (b8e61b08e, run 51399491324), with the 104 player checks in it. x86_64 and macOS did not run.
+  - Given to the coordinator to read. It lands after T825.
+- 2026-12-23T18:30Z The coordinator has read it and it is in the joint tree whose full run comes next, with the player reader and the picture program.
+- 2026-12-23T19:34Z checked: player.current says whether the player can go to a place in its track (canSeek), false for a stream or a player that does not say its length
+- 2026-12-23T19:34Z checked: The package has a write that asks for a place in seconds, for the player and the song it was pressed on: a press on a song that has gone moves nothing
+- 2026-12-23T19:34Z checked: Checks with the stand-in player: a seek, one past the end, one on a song that has changed, a player that refuses or does not answer
+- 2026-12-23T19:34Z checked: The package's README, the helper's README and changes.md say it
+- 2026-12-23T19:34Z On main in a4427ec7c: canSeek and the seek write. Left: the bar's own line, with the owner's answer on T555.

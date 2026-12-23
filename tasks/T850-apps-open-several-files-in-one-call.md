@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:14Z
+updated: 2026-12-23T19:11Z
 parent: T625
 ---
 
@@ -30,10 +30,10 @@ Known before the design:
 ## Done when
 
 - [x] The interface and the bound on the count are agreed with the kit and apps coordinators before code.
-- [ ] Sixteen selected photographs open in one app, in one start and in their order, on a machine with two processors.
-- [ ] Files of several kinds go each to the app for its kind, one start for each app.
-- [ ] One file that is missing, unreadable or of no known app does not keep the others from opening, and has its own answer.
-- [ ] What the caller sees past the bound is written in the package's README and held by a check.
+- [x] Sixteen selected photographs open in one app, in one start and in their order, on a machine with two processors.
+- [x] Files of several kinds go each to the app for its kind, one start for each app.
+- [x] One file that is missing, unreadable or of no known app does not keep the others from opening, and has its own answer.
+- [x] What the caller sees past the bound is written in the package's README and held by a check.
 - [ ] Files opens a selection with it.
 
 ## Log
@@ -77,3 +77,15 @@ Known before the design:
   - On arm64 at 0a504093e: kit-core 275 of 275, the native module builds, package tests 41 pass, 0 fail, 1 skipped (gh-51389972728).
   - 4347faa88 adds only Files' TypeScript: its openItem tests pass, 31 of 31.
   - Not run: x86_64, and a full run of the merged head. Both come with the joint tree's run.
+- 2026-12-23T18:34Z checked: Sixteen selected photographs open in one app, in one start and in their order, on a machine with two processors.
+- 2026-12-23T18:34Z checked: Files of several kinds go each to the app for its kind, one start for each app.
+- 2026-12-23T18:34Z checked: One file that is missing, unreadable or of no known app does not keep the others from opening, and has its own answer.
+- 2026-12-23T18:34Z checked: What the caller sees past the bound is written in the package's README and held by a check.
+- 2026-12-23T18:34Z -
+- 2026-12-23T18:34Z Ticked from the joint tree's run 51398035679 at d6579deaa, arm64, part unit-pictures. Its x86_64 half is still going. (The entry "-" before this one is a slip of mine.)
+  - Sixteen in one start, in order: "sixteen files of one request go to their app in one launch, in their order". The call is held to two processors, and the files are the test's own, not photographs.
+  - Several kinds, one start for each app: "each file of a request is judged by itself, and goes with the others of its app".
+  - Missing, or of no known app: the same check. Not readable: "files on a disk that does not answer, and an app whose program is on one, keep no other from its app".
+  - Past the bound: "an app of ours takes as many files as a request holds, and one more opens nothing". The words are in the package's README, "Several files".
+  - Left: Files opening a selection with it, which is Files' own work.
+- 2026-12-23T19:11Z x86_64 read (run 51398035679, d6579deaa): the core's and the package's checks of several files pass there too, none skipped.

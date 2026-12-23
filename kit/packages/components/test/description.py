@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""An element's accessible description, a longer text beside its name (T544), as assistive technology
-reads it from outside the app: over AT-SPI on Linux, over the system's accessibility interface on
-macOS (macax.swift). The app is app/description.tsx.
+"""An element's accessible description, a longer text beside its name (T544), and a window's own name
+(T376), as assistive technology reads them from outside the app: over AT-SPI on Linux, over the
+system's accessibility interface on macOS (macax.swift). The app is app/description.tsx.
 
 - `description.inspect`: the inspect interface's tree has the description of the elements given one,
   and none for the others.
@@ -10,13 +10,24 @@ macOS (macax.swift). The app is app/description.tsx.
 - `description.long-name`: a name taken from an element's own text stops at 400 bytes, at the end of
   a character, for a status, and is the whole text for a button (docs/component-style.md, "Names
   and descriptions").
+- `description.password`: a password field is read as one, with the name given to it (`label`) and no
+  group around it, as a field that can be typed in; the inspect tree has that name too (T984). Its
+  content is a dot for each letter (T996), and the letters are nowhere, neither in what is read from
+  outside nor in the inspect tree.
+- `description.password-typed`: Linux, with real keys: the app says each letter typed as one dot
+  come, and one taken away as one dot gone; neither are the letters in anything it says then.
+- `description.window-name`: the window has the name that the app declares (`kit.name`), in the
+  inspect tree and as it is read from outside. For two apps: this one, and the same code under
+  another declaration. On Linux so does the application that holds the window (T981). On macOS that
+  name is the system's, taken from the program or its bundle: it is given in the line, not judged.
 
-It posts no input. UNJUDGED on macOS where the system does not let the check read other apps.
+It posts no input on macOS. UNJUDGED there where the system does not let the check read other apps.
 
     python3 description.py    # Linux, in the headless session; on macOS with KIT_ADDON
 
 Exit status: 1 with a failure, 2 when it could not be judged, else 0."""
-import json, os, subprocess, sys, tempfile, time
+import functools, json, os, re, subprocess, sys, tempfile, time
+from typing import NamedTuple, Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -33,10 +44,27 @@ LONG_STATUS = "a" + "ä" * 199  # 399 bytes: one more letter would be 401
 LONG_BUTTON = "b" + "ö" * 300
 # A button's role as each reader gives it: AT-SPI's number for it, macOS's name.
 BUTTON = "AXButton" if IS_MAC else "43"
+WINDOW = "AXWindow" if IS_MAC else "23"
+APPLICATION = "AXApplication" if IS_MAC else "75"
+PASSWORD = "AXSecureTextField" if IS_MAC else "40"
+# What a field that can be typed in says: AT-SPI's editable, enabled and focusable.
+TYPED_IN = ["enabled"] if IS_MAC else [7, 8, 11]
+SECRET = "Kumquat7"  # what app/description.tsx's Fill puts in the password field
+REFUSED = "this system does not let the check read other apps (the Accessibility permission)"
 
 
 class Refused(Exception):
     """The system does not let the check read other apps."""
+
+
+class Element(NamedTuple):
+    """An element as it is read: `text` is a field's content, `states` AT-SPI's numbers, or on macOS
+    whether it is enabled."""
+    role: str
+    name: str
+    description: Optional[str]
+    text: Optional[str]
+    states: list
 
 
 def linux_reader(pid):
@@ -49,22 +77,31 @@ def linux_reader(pid):
             said = client.prop(n["path"], "Accessible", "Description")
             # The reply is `(<'text'>,)`, in double quotes when the text holds a single one.
             text = said.strip()[3:-4] if said.strip().startswith("(<") else ""
-            out.append((n["role"], n["name"], text or None))
+            content = re.search(r' text=(".*") caret=', client.details(n))
+            out.append(Element(n["role"], n["name"], text or None, json.loads(content.group(1)) if content else None, n["states"]))
         return out
 
     return read
 
 
-def mac_reader(pid):
+@functools.cache
+def macax():
+    """The reader for macOS, compiled once, in a folder that goes when this process ends."""
     work = tempfile.TemporaryDirectory(prefix="kit-ax-", dir="/tmp")
-    tool = os.path.join(work.name, "macax")
-    subprocess.run(["swiftc", "-O", "-o", tool, os.path.join(HERE, "macax.swift")], check=True, capture_output=True, text=True)
+    subprocess.run(["swiftc", "-O", "-o", os.path.join(work.name, "macax"), os.path.join(HERE, "macax.swift")], check=True, capture_output=True, text=True)
+    return work
+
+
+def mac_reader(pid):
+    work = macax()
 
     def read():
-        r = subprocess.run([tool, str(pid)], capture_output=True, text=True, timeout=30, cwd=work.name)
+        r = subprocess.run([os.path.join(work.name, "macax"), str(pid)], capture_output=True, text=True, timeout=30, cwd=work.name)
         if r.returncode == 3:
             raise Refused()
-        return [(n.get("role", ""), n.get("title") or n.get("description") or "", n.get("help")) for n in map(json.loads, r.stdout.splitlines())]
+        # A password field is a text field by its role, and told by its subrole.
+        return [Element(PASSWORD if n.get("subrole") == PASSWORD else n.get("role", ""), n.get("title") or n.get("description") or "",
+                        n.get("help"), n.get("value"), ["enabled"] if n.get("enabled") else []) for n in map(json.loads, r.stdout.splitlines())]
 
     return read
 
@@ -73,13 +110,13 @@ def described(seen):
     """Each name read, with its description. The texts inside an element may have the same words as
     names; the element that is named comes first."""
     out = {}
-    for _, name, description in seen:
-        out.setdefault(name, description)
+    for e in seen:
+        out.setdefault(e.name, e.description)
     return out
 
 
 def until(read, holds, timeout=10):
-    """What `read` gives (every element's role, name and description) once it `holds` (a tree is
+    """What `read` gives (every element) once it `holds` (a tree is
     built when it is first asked for), or at last."""
     end = time.time() + timeout
     while True:
@@ -87,6 +124,56 @@ def until(read, holds, timeout=10):
         if holds(seen) or time.time() > end:
             return seen
         time.sleep(0.3)
+
+
+def declared(folder, name):
+    """A folder whose package.json declares an app of that name, to start an app in."""
+    os.makedirs(folder)
+    with open(os.path.join(folder, "package.json"), "w") as f:
+        json.dump({"name": "declared", "kit": {"id": f"com.rougeos.test.{name.replace(' ', '')}", "name": name}}, f)
+    return folder
+
+
+def window_names(a):
+    """The name of the app's window in the inspect tree; and as they are read from outside, that of
+    each window and of the application."""
+    read = (mac_reader if IS_MAC else linux_reader)(a.p.pid)
+    seen = until(read, lambda s: any(e.role == WINDOW for e in s))
+    return a.tree().get("label"), *([e.name for e in seen if e.role == kind] for kind in (WINDOW, APPLICATION))
+
+
+def password(a, read):
+    """The password field, filled by the app and then typed into."""
+    letters = lambda: (find(a.tree(), "letters") or {}).get("label")
+    a.action("fill")
+    a.inspect.idle(5)
+    seen, tree = until(read, lambda s: any(e.role == PASSWORD for e in s)), a.tree()
+    field = next((e for e in seen if e.role == PASSWORD), None)
+    inside = (find(tree, "password") or {}).get("label")
+    told = [e.role for e in seen if SECRET in f"{e.name} {e.description} {e.text}"]
+    check("description.password", letters() == f"{len(SECRET)} letters" and field is not None and field.name == inside == "Password for Ada"
+          and set(TYPED_IN) <= set(field.states) and field.text == "•" * len(SECRET) and not told and SECRET not in json.dumps(tree),
+          {"read": field, "inspect": inside, "letters": letters(), "told in": told})
+    if IS_MAC:
+        return
+    sys.path.insert(0, HERE)
+    from atspi import Client
+    from behaviour import click, key, typed
+    with Client(a.p.pid).events() as ev:
+        click(a, "password")
+        typed("Zebra")
+        key("BackSpace")
+    # The field's focus is heard, so what is typed after it would be too.
+    heard = any("StateChanged" in l and "'focused', 1" in l for l in ev.lines)
+    told = [l for l in ev.lines if re.search("Kumquat|Zebra|<'[A-Za-z]'>", l)]
+    # Several letters may come in one signal; together they are as many dots as letters.
+    changes = [re.search(r"TextChanged \('(\w+)', \d+, (\d+), <'([^']*)'>", l) for l in ev.lines if "TextChanged" in l]
+    dots = {way: "".join(m[3] for m in changes if m and m[1] == way) for way in ("insert", "delete")}
+    after = next((e.text for e in read() if e.role == PASSWORD), None)
+    check("description.password-typed", letters() == f"{len(SECRET) + 4} letters" and heard and not told and None not in changes
+          and dots == {"insert": "•" * 5, "delete": "•"} and after == "•" * (len(SECRET) + 4),
+          {"letters": letters(), "focus heard": heard, "told in": told[:3], "dots": dots, "read after": after,
+           "changes": [l.split(" ", 1)[1] for l in ev.lines if "TextChanged" in l][:8]})
 
 
 def run(a):
@@ -97,35 +184,47 @@ def run(a):
         read = (mac_reader if IS_MAC else linux_reader)(a.p.pid)
         elements = until(read, lambda s: all(k in described(s) for k in WANT))
     except Refused:
-        not_judged("description.read", "this system does not let the check read other apps (the Accessibility permission)", {})
+        not_judged("description.read", REFUSED, {})
         return
     seen = described(elements)
     got = {k: seen.get(k, "not found") for k in WANT}
     check("description.read", got == WANT, {"read": got, "names": sorted(k[:40] for k in seen)[:20]})
     # The status comes before the text inside it; a button is looked for by its role.
-    status = next((name for _, name, _ in elements if name.startswith("aä")), "")
-    button = next((name for role, name, _ in elements if role == BUTTON and name.startswith("bö")), "")
+    status = next((e.name for e in elements if e.name.startswith("aä")), "")
+    button = next((e.name for e in elements if e.role == BUTTON and e.name.startswith("bö")), "")
     check("description.long-name", (status, button) == (LONG_STATUS, LONG_BUTTON),
           {"status bytes": len(status.encode()), "button bytes": len(button.encode()),
-           "roles": [[role, name[:2]] for role, name, _ in elements if name[:2] in ("aä", "bö")]})
+           "roles": [[e.role, e.name[:2]] for e in elements if e.name[:2] in ("aä", "bö")]})
     a.action("save")
     a.inspect.idle(5)
     after = described(until(read, lambda s: described(s).get("Save") == "Saved"))
     check("description.changes", after.get("Save") == "Saved", {"read": after.get("Save")})
+    password(a, read)
 
 
 def main():
     if not IS_MAC:
         subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on"], check=True, capture_output=True, timeout=10)
-    # As scroll_into_view.py: on macOS the renderer chooses what draws.
-    a = App(bundle=os.path.join(HERE, "app", "dist", "description.mjs"), size="640x480", painter="shipped" if IS_MAC else "cpu")
+    names = {}
     try:
-        a.wait_first_frame()
-        a.wait_sockets()
-        a.inspect.idle(5)
-        run(a)
+        with tempfile.TemporaryDirectory(prefix="kit-declared-") as work:
+            for n, name in enumerate(["Descriptions", "Another App"]):
+                # As scroll_into_view.py: on macOS the renderer chooses what draws.
+                a = App(bundle=os.path.join(HERE, "app", "dist", "description.mjs"), size="640x480", n=n,
+                        cwd=declared(os.path.join(work, str(n)), name), painter="shipped" if IS_MAC else "cpu")
+                try:
+                    a.wait_first_frame()
+                    a.wait_sockets()
+                    a.inspect.idle(5)
+                    if n == 0:
+                        run(a)
+                    names[name] = window_names(a)
+                finally:
+                    a.stop()
+        check("description.window-name", all(got[:2] == (name, [name]) and (IS_MAC or got[2] == [name]) for name, got in names.items()), names)
+    except Refused:
+        not_judged("description.window-name", REFUSED, {})
     finally:
-        a.stop()
         if not IS_MAC:
             subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "off"], check=False, capture_output=True, timeout=10)
     return 1 if failures else 2 if unjudged else 0

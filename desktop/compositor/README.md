@@ -546,7 +546,9 @@ shares no build with the renderer.
   its own (a side that fits is kept; one that does not is the area's less 8 points at each end, the
   bar counted, but never less than the smallest size the client said it takes, T956); it shrinks if it obeys and stays as placed if not. The fitted size stays pending
   until the client acknowledges a configure carrying it, so a configure sent or held back meanwhile
-  carries it too; later configures do not repeat it (T299). When the area is shorter than a bar and a point, the output is used
+  carries it too; later configures do not repeat it (T299). The size a person's resize gave a window,
+  or the one it was given back from maximized, stays in its configures while it has it; once its
+  client has left it for a size of its own, they ask for none (T983). When the area is shorter than a bar and a point, the output is used
   instead. Its first configure tells it that area's size less 8 points at each end as its bounds, less
   the bar when it asked for a server frame: the size a window too big is fitted to, so that an app
   that keeps within its bounds clears the bar and the dock (T668). It gets the keyboard (unless a menu
@@ -610,7 +612,8 @@ shares no build with the renderer.
   protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
   16 points deep, with the design's line one point wide just outside the edge (T622), which is in
-  the piece too: a window is never left without one. The picture's corners are drawn pixel for pixel
+  the piece too: a window is never left without one. The one made in code is clear where the window
+  covers the whole pixel, so that a see-through window does not show it (T1021). The picture's corners are drawn pixel for pixel
   at any scale, and its edges, stretched along the window, are read inside their ends, so that they
   meet with no step (T622, T795). The corners (T377, T563) are the same on
   both renderers:
@@ -1518,7 +1521,7 @@ What a client can and cannot do today:
   pictures it may recognize (`recognize.rs`, `read`). A window's corners are cut from what the
   renderer itself draws, on both renderers (T563), not from the client's memory. A pool the
   client makes smaller under us raises SIGBUS; Smithay's handler maps zeroes over it and marks the thread-local
-  `SIGBUS_GUARD`, which `Pool::with_data` (src/wayland/shm/pool.rs at our pin, 82b88fd40dfe) reads
+  `SIGBUS_GUARD`, which `Pool::with_data` (src/wayland/shm/pool.rs at our pin, ffdc374943c7) reads
   after our closure returns, and then reports the pool as bad (and posts `wl_shm.invalid_fd` to
   the client). The guard is a plain cell, and the compiler knows nothing of the handler: it may
   move the guard's setting or reading across our copy, or reuse the value it stored (seen once,
@@ -1990,6 +1993,11 @@ material, an opaque one with its corner over that material, and one shown while 
 Seen to fail before T563: on pixman every window through a viewport was square, and a plain one was
 soft at the fractional scales. `corners_review` has the subsurfaces, the window that stopped
 answering, the changes of geometry, their damage, and a window with no painter, on both.
+
+Then a window whose next buffer, the same size and through shared memory, has transparency where the
+last had none, or the reverse (task T796, step `buffer_format`), on both renderers, plain and rounded:
+a point in its body and one inside its corner's square are as its new buffer says. What a see-through
+window looks like is read from one that is see-through from its first buffer.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
 styled pieces (each kind and state its own color, `--styled`): a probe that asks server side gets

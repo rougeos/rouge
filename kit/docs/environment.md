@@ -10,6 +10,10 @@ variable in the right group here in the same change, and never name the renderer
 `RUNE_*` group at the end is the renderer's own, set by some of our scripts; a framework name for
 them is proposed under T123, not decided).
 
+A variable that an app's bundle reads (the code under `packages/*/src`) is part of the interface toward
+installed apps, or says why it is not: it also goes in one of the two tables of
+`packages/cli/interface/shared.mjs` ([interface-number.md](interface-number.md)).
+
 ## An app at run time
 
 Read by the launcher (`packages/cli`), the native module (`crates/node-host`), the core or
@@ -50,7 +54,7 @@ behavior for comparison.
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `KIT_DEBUG` | `reconciler.ts` | Logs each commit (its number of operations and bytes). |
-| `KIT_SHELL_TRACE` | `crates/backend-rune/src/shell.rs` | Any value: a shell app prints its surface's painter and capabilities when it is first shown, each key the surface receives, and timed lines of its life (the show asked for, its first frame presented, shown). |
+| `KIT_SHELL_TRACE` | `crates/backend-rune/src/shell.rs` | Any value: a shell app prints its surface's painter and capabilities when it is first shown, each key the surface receives, and timed lines of its life, with its name (the show asked for, its first frame presented, shown). |
 | `KIT_IMAGE_TRACE` | `crates/backend-rune/src/image.rs` | Any value: on standard error, one line per image element's picture as it settles (its key, its state, the renderer's picture it draws from, the size held), per picture asked for (`request`: its key, how many times, the size), and per settle timer started while boxes resize (`timer`). |
 | `KIT_PICTURE_TRACE` | `crates/backend-rune/src/picture.rs` | Any value: on standard error, the process's resident size at each step of every off-screen picture (`kit: picture STEP rss KB`: start, runtime made and painter made for the first, frames built, painted, runtime dropped after a panic), to see where a picture's memory goes (docs/pictures.md). Linux only (it reads `/proc`). |
 | `KIT_PICTURE_PANIC_AT` | `crates/backend-rune/src/picture.rs` | For the pictures check only: `N` makes the process's Nth off-screen picture (from 1) panic once its frames are built, to prove that the next one starts from a fresh runtime (`packages/components/test/pictures.py`). |

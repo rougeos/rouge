@@ -147,7 +147,8 @@ export function withRecord<R>(rec: Record<string, unknown>, fn: () => R): R {
 export interface TNodeWire {
   kind: "view" | "text" | "icon" | "image";
   props: Record<string, unknown>;
-  bind?: Record<string, Expr>;
+  /** By prop. `actionsDisabled` holds one for each named action, `null` where it depends on nothing. */
+  bind?: Record<string, Expr | (Expr | null)[]>;
   styles?: { by: Expr; cases: Record<string, unknown> }[];
   on?: { press?: number; longPress?: number; actions?: number[] };
   children?: TNodeWire[];
@@ -283,7 +284,7 @@ class Walker {
 
   host(type: string, props: any): TNodeWire {
     if (type !== "view" && type !== "text" && type !== "icon" && type !== "image") throw new TemplateError(`<${type}> cannot be part of a template row (views, texts, icons and images only)`);
-    const bind: Record<string, Expr> = {};
+    const bind: NonNullable<TNodeWire["bind"]> = {};
     const plain: Record<string, any> = {};
     const on: NonNullable<TNodeWire["on"]> = {};
     // The same handler, met again while a component is evaluated per variant, keeps its number.
@@ -291,7 +292,7 @@ class Walker {
       const n = this.handlers.indexOf(handler);
       return n < 0 ? this.handlers.push(handler) - 1 : n;
     };
-    for (const [k, v] of Object.entries(props)) {
+    for (let [k, v] of Object.entries(props)) {
       if (k === "children") continue;
       if (typeof v === "function" && !isRef(v)) {
         const event = k === "onPress" ? "press" : k === "onLongPress" ? "longPress" : undefined;
@@ -303,6 +304,11 @@ class Walker {
       }
       if (k === "accessibleActions" && Array.isArray(v)) {
         on.actions = v.map((a: AccessibleAction) => numberOf(a.onInvoke));
+        const off = v.map((a: AccessibleAction) => metaOf(a.isDisabled)?.expr ?? null);
+        if (off.some((e) => e !== null)) {
+          bind.actionsDisabled = off;
+          v = v.map((a: AccessibleAction, i) => (off[i] === null ? a : { ...a, isDisabled: false }));
+        }
       }
       if (type === "image" && k === "image") {
         // A file or bytes would be decoded after the row is drawn; a row is whole in its first frame.

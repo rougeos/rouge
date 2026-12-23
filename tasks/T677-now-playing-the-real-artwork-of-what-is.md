@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:16Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 
 - [x] A design accepted by the kit and OS coordinators, read by both outside readers
 - [ ] The artwork of a sandboxed player and of a web address shown in the bar, the gradient when there is none; the turn from one song to the next judged by the owner in the canvas
-- [ ] Checks: each kind of address, links and pipes, slow and endless answers, redirects to this machine, a header that lies about its size, no sandbox, no player's network
+- [x] Checks: each kind of address, links and pipes, slow and endless answers, redirects to this machine, a header that lies about its size, no sandbox, no player's network
 - [ ] Tried with a real player on the image; landed
 
 ## Log
@@ -143,3 +143,17 @@ The bar itself never fetches or decodes anything. A small program finds and boun
   - What changes for others: a song is told from another by its album and address too, so the digest is another. The base holds a copy of it and is told with the head.
 - 2026-12-23T17:16Z The first hosted run of the picture program's repairs (gh-51390228665): the 95 unit tests and 127 artwork checks pass, one artwork check failed. That check counted three floods in one helper's minute, so the new share of twenty for one player held its last picture back. It now gives each flood its own helper.
   - Beside it is a new check: with one player at its share, another's picture comes at once. The next run has both.
+- 2026-12-23T17:35Z The picture program's repairs hold (gh-51392078855, hosted, arm64): 95 unit tests, the 129 artwork checks twice, and 93 player checks. Five of the parts were taken out one at a time, and each was seen.
+  - Not shown by a check: that less memory is held in one run, the way the program ends at once, and the end at a panic.
+  - The head, 89a1f4cc5, is with the coordinator, and the base has the new form of the digest with two examples.
+- 2026-12-23T17:56Z The coordinator settles the limit of twenty pictures a minute for each player, if the last song is kept past it.
+  - The code keeps it. A test of just that is added (f5978dfb7) and runs on a hosted runner now.
+- 2026-12-23T17:59Z The coordinator changes the limit: up to 43 seconds without the last song's picture after a fast skip was too long.
+  - Each player has 20 places, which come back one every three seconds; all players together have 30, which come back one every two seconds.
+  - So the song at which someone stops skipping has its picture asked for within three seconds, and one player alone never holds up another's.
+  - Pushed as dc3be299c; its tests, and four breaks of the rule, run on a hosted runner now.
+- 2026-12-23T18:09Z The new limit is checked (dc3be299c, arm64): all unit tests, 130 artwork checks and 93 player checks pass, and four ways of breaking the rule are each seen.
+  - In the program itself, after a long fast skip the last song's picture came 2.8 seconds after the last change, and another player's in 34 milliseconds.
+  - Not run on x86_64. It waits for the coordinator, after T825 and this task's folders.
+- 2026-12-23T19:34Z checked: Checks: each kind of address, links and pipes, slow and endless answers, redirects to this machine, a header that lies about its size, no sandbox, no player's network
+- 2026-12-23T19:34Z The framework's half is on main in a50d51bb6. Left: the program's unit in the image (T882), a try with a real player there, and the owner's word on the turn from one song to the next (T555).

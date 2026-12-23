@@ -58,8 +58,8 @@ pub(crate) fn drawn(rt: &rune::Runtime<Host>) {
     if h.waiting_inserts.iter().any(|(id, _)| !h.editors.get(id).is_some_and(|e| e.is_composing()))
         && let Some(handle) = crate::HANDLE.get()
     {
-        let is_held = crate::busy::input_waiting();
-        handle.update_if(move |h, _| is_held || h.insert_waiting());
+        let (is_held, root) = (crate::busy::input_waiting(), h.root);
+        handle.update_where(move |_| Some(root), move |h, _| is_held || h.insert_waiting());
     }
     let tree = h.tree();
     let rects: Vec<_> = h

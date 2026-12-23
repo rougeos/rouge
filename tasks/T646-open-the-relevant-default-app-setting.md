@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:15Z
+updated: 2026-12-23T20:00Z
 blocked: Waits for the entry point for files to land (T625): the same agent builds it next, on that code. The owner has answered; nothing is asked of them.
 parent: T572
 ---
@@ -53,7 +53,7 @@ Lean: 1
 ## Done when
 
 - [ ] Cover cold and running Settings, unavailable choices and callers in a sandbox. Keep navigation separate from the action that changes a preference.
-- [ ] Agree on the invitation contract with Apps and OS before implementation.
+- [x] Agree on the invitation contract with Apps and OS before implementation.
 
 ## Log
 
@@ -81,3 +81,26 @@ Lean: 1
   - What needs no native module is tested: 49 tests pass, and the types check.
   - Not built: the rule that Settings opens only for a press. An ordinary window's press gives no token yet.
 - 2026-12-23T17:15Z First compile, tests, the launches check and 11 faults put back go to two hosted jobs at 9b06f13fd (gh-51391721179, gh-51391743931).
+- 2026-12-23T17:23Z Ready for the outside readers at 9b06f13fd.
+  - Hosted, arm64 (gh-51391721179): kit-core 279 of 279, the package and command-line tests, and the launches part, 192 pass, 0 fail, 4 not judged. A real app under Settings' id is started by a link and gets a second one while it runs.
+  - 11 faults put back one at a time, each caught (gh-51391743931).
+  - Not checked: x86_64, a full run, the Rust format, the image.
+  - Open: a press is not required yet, since an ordinary window's press gives no token. There is no Settings app to take the link.
+- 2026-12-23T17:30Z Both outside readers are at work on 9b06f13fd. The coordinator accepts for now that no press is checked for our own apps, and the page says so plainly (2253728be).
+- 2026-12-23T17:48Z The second reader's points are repaired in 5a60fcc32, as the coordinator ruled on each.
+  - Only the image's folders are read to find Settings. A link is judged by its text and waits for no open of files.
+  - A link to no page an app may open is ignored: Settings is not given it, does not come forward and keeps no token from it. The caller is answered as for any link.
+  - The scheme rouge-settings is no kind to choose an app for. An empty kit.links is refused.
+  - Plain Node tests pass, 40 of 40. The Rust and the native module are being checked in jobs gh-51398383387 and gh-51398423726.
+- 2026-12-23T17:56Z The two hosted jobs on 5a60fcc32 ended red, for two reasons, both repaired in a3a7eb578.
+  - A link to no page was answered before the rest of the call was read, so a caller that sent platform data got an error of the bus instead of the answer any link gets. It is now ignored only once the whole call is read. launches.from-bus.link showed it (192 other launch checks passed).
+  - The rule that Settings is the image's own was held twice, so no test could fail when one copy was taken out. One copy is left, and the fault job takes that one out.
+  - Check job gh-51400260314 and fault job gh-51400278079 run on a3a7eb578 now.
+- 2026-12-23T18:08Z Ready for the coordinator: a3a7eb578 on kit/t625-default-apps, arm64 only.
+  - Checks (gh-51400260314) passed: core 288 of 288, package and cli tests 119 with 1 skipped, launches 193 PASS, 0 FAIL, 4 UNJUDGED (that machine makes no namespace).
+  - Faults (gh-51400278079) passed: 13 rules of the core and 2 of the bus taken out one by one, each caught by a check.
+  - Not checked: x86_64, the tree merged with main, the image. No Settings app exists yet, so openSettings answers unconfirmed.
+- 2026-12-23T19:11Z arm64 read in the joint tree (run 51407557066, 3703f545c): the links' checks in the core, the packages and Settings pass. x86_64 is still running.
+- 2026-12-23T20:00Z checked: Agree on the invitation contract with Apps and OS before implementation.
+- 2026-12-23T20:00Z x86_64 read in the joint tree (kit run 51407557066): the links' checks pass there too, in the package, the command line and the launches part. The 4 checks that need namespaces of their own are not judged on those runners.
+  - Item 1 stays open: no Settings app is on main, so no invitation has reached a real one, cold or running.

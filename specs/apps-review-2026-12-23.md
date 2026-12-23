@@ -13,6 +13,23 @@ We compared the 16 Apps tasks with previews at the start of this review against 
 | Browse Home · T484 | At 680 × 360 three items show identical shortened names and the same Kind, even on selection. Empty and failed reads share faint styling. Measured contrast was 2.12 to 1 in light and 2.54 to 1 in dark. | The T866 preview distinguishes a failed read, an empty folder and a search with no matches. Retry uses the original path. The accessible tree keeps the full names, but the visible endings still need Kit T861. T862 and T871 cover contrast and keeping headers and focus during recovery. |
 | Folder Views · T775 | The ordered grid reflows from five to three across. The selected PDF in Large Icons loses its extension. Columns can expose the full name. | Apply the shared name treatment across List, Large Icons and Columns. Keep the grid ordered. Check selection by keyboard down a deep path, then switch views and return (T776, T779). |
 
+**Files follow-up (T994).** In a 680 × 360 window the shared table kept Name and Kind above the empty folder and above Go Up and Retry after a failed read. Cutting the middle of the name left all three endings visible, including the selected one. The examples ended in `rev 01.pdf`, `rev 02.docx` and `rev 02.pdf`. The toolbar count and Favorites heading were still faint in both themes (T862).
+
+The offscreen comparison used Kit 171946f81 and its matching renderer. The combined design also passed a type check on d4b69b9f6. The registered T866 preview still shows the earlier design. Check the newer Kit and canvas together before updating it.
+
+## Compatibility with Kit on 23 December
+
+T997 compared all 18 registered previews, including recovery and the resizable sidebar, with Kit at `b7b300fd6`. The style check reported no warnings or errors on 335 inputs, counting repeated files across branches. None used the removed window minimum option or the previous player property. This was a source review. The registered designs still need checks with their integrated controls.
+
+| Where | What needs to work when the designs come together |
+| --- | --- |
+| Files and Open With · T644 | Table can select a row and invoke Open in the same call. The draft checks the previous selection and can ignore the newly requested file. Keep the exact invoked name and folder until selection matches. Drop an obsolete request. |
+| Rename and Browse Home · T634, T1001 | The pointer path checks for a pending edit. The accessible action can still select and invoke a row. Kit needs to check the edit guard and which selectable rows should offer Open. |
+| Open and Save · T659, T943 | With the table focused, the default action should enter a selected folder. Save currently submits the name and Attach disables itself. Keep filename submission separate from entering a folder. |
+| Files controls · T771, T775, T797, T875 | The four previews depend on separate work for a selectable absent app, the icon grid, the progress bar and the split view. Check T772, T777, T804 and T822 before moving them to a newer Kit. |
+| Preview · T643, T910 | Leave comparison spacing in the sample. Use the agreed T667 title spacing and keep the 500 × 320 minimum in the packaged app. |
+| Store and Storage · T508, T802 | Connect the Store’s Back button to actual history and the shared command. Settings owns Back on the Storage page. Setup’s previous step is a separate action. |
+
 ## Check the purpose of each screen
 
 | Entry | What the review found | Next check |
