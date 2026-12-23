@@ -1,0 +1,182 @@
+paint: a centered caret at a line's start hangs into the field's padding
+
+What: a caret wider or narrower than the default 1.5 pt is centered on its
+insertion point, but at the text's left edge it was held inside the text,
+so there it stood half its width to the right, over the first letter. It
+may now hang past the text's edge as far as the field's box has room, which
+is its padding; a field with no padding draws as before. Where the text is
+longer than a single-line field, the text is cut at the padding: the
+caret's own clip is wider there by half the caret, inside the box. The
+caret rectangle the runtime reports is the one drawn.
+
+Why: at the start of every line, and over the first letter of an empty
+field's placeholder, the caret was 1 pt off (T821; kit/docs/caret.md).
+Everywhere else it was centered already.
+
+Not changed: the default caret (1.5 pt, not centered), a field the app lays
+out (El::text_geometry), selectable text's caret.
+
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
+index 2d9cc85..795a9e1 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
+@@ -68,7 +68,7 @@ impl PaintContentTextFieldCoreExt for RuntimeCore {
+         let bb = flow.caret(byte, affinity, width_pt * s);
+         let line_h = if bb.y1 > bb.y0 { bb.y1 - bb.y0 } else { spec.style.line_px() * s };
+         let glide_x = gliding.then(|| pixel_snap::text_glide(r0));
+-        helpers::caret_pixel_rect(origin[0], origin[1], bb.x0, bb.y0, line_h, tk, s, glide_x, style)
++        helpers::caret_pixel_rect(origin[0], origin[1], bb.x0, bb.y0, line_h, tk, s, glide_x, origin[0] - r0, style)
+     }
+ 
+     /// Walks focused field primary/secondary selections and secondary carets for node `n`, invoking
+@@ -559,7 +559,7 @@ impl PaintContentTextFieldCoreExt for RuntimeCore {
+ 
+     fn paint_text_carets(&mut self, leaf: &TextLeaf) {
+         self.paint_highlight_carets(leaf);
+-        let &TextLeaf { i, s, tk, o, srgb, color, clip, fade, loop_vis, caret, ca_caret_eligible, caret_mark, .. } = leaf;
++        let &TextLeaf { i, s, tk, o, srgb, color, caret_clip: clip, fade, loop_vis, caret, ca_caret_eligible, caret_mark, .. } = leaf;
+         let Some((c, blink_alpha, style)) = self.resolve_caret_paint(i, color, clip, caret) else {
+             return;
+         };
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
+index fc0e691..cb11620 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
+@@ -186,12 +186,23 @@ impl PaintContentTextCoreExt for RuntimeCore {
+                 None
+             }
+         };
++        let mut caret_clip = None;
+         if let Some((raw_scroll, overflows)) = single_scroll {
+             origin[0] -= raw_scroll * tk;
+             if let Some(so) = &mut still_origin {
+                 so[0] -= raw_scroll * raster;
+             }
+             if overflows {
++                // The text is cut at the padding; a centered caret on its first or last edge hangs
++                // half its width over it, inside the field's box.
++                let style = self.tree.node(i).input.as_ref().and_then(|inp| inp.caret_style);
++                let half = crate::runtime::paint::helpers::caret_center_offset_px(style, crate::runtime::paint::helpers::caret_width_px(style, tk, s));
++                if half > 0.0 {
++                    caret_clip = Some([
++                        clip[0].max((x0 - half).floor().max(r[0])), clip[1],
++                        clip[2].min((x1 + half).ceil().min(r[2])), clip[3],
++                    ]);
++                }
+                 clip = [clip[0].max(x0), clip[1], clip[2].min(x1), clip[3]];
+                 if clip[2] <= clip[0] || clip[3] <= clip[1] {
+                     self.text.set_emit(crate::text::outline::Emit::Atlas);
+@@ -223,7 +234,7 @@ impl PaintContentTextCoreExt for RuntimeCore {
+         let resting_image = snaps && cover.is_none() && ((scale_motion == ScaleMotion::Still && !gliding) || (moving_to_one && !pos_gliding)) && (tk - 1.0).abs() < 1e-5;
+         let mut leaf = TextLeaf {
+             i, text_start, s, srgb, now, r, o, color, tk, raster, scale_motion, gliding: gliding || any_rigid_gliding, resting_image, place_masks, direct,
+-            ins, x0, x1, y0, y1, origin, rest_origin, still_origin, glide, off, clip, fade, shown, shown_x, text_fades, loop_vis,
++            ins, x0, x1, y0, y1, origin, rest_origin, still_origin, glide, off, clip, caret_clip: caret_clip.unwrap_or(clip), fade, shown, shown_x, text_fades, loop_vis,
+             input_caret, caret: None, selected_ink: None, rows: 0.0..0.0, inline_image_wake: None,
+             ca_caret_eligible: b.ca_caret_eligible, caret_mark: b.caret_mark,
+         };
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/helpers.rs b/crates/rune-runtime-paint/src/runtime/paint/helpers.rs
+index d37a8da..fca4648 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/helpers.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/helpers.rs
+@@ -41,7 +41,7 @@ use super::*;
+     let line_h = if bb.y1 > bb.y0 { bb.y1 - bb.y0 } else { spec.style.line_px() * s };
+     let h = line_h * scale;
+     let glide_x = gliding.then(|| pixel_snap::text_glide(r[0]));
+-    let caret_rect = caret_pixel_rect(x, y, bb.x0, bb.y0, line_h, scale, s, glide_x, style);
++    let caret_rect = caret_pixel_rect(x, y, bb.x0, bb.y0, line_h, scale, s, glide_x, x - r[0], style);
+     // The candidate window opens under the clause being converted, its left edge at the
+     // clause's start, as it does in a native field; else at the caret.
+     let area = if let Some((ta, tb)) = e.preedit_target() {
+diff --git a/crates/rune-runtime/src/runtime/paint/state/pods.rs b/crates/rune-runtime/src/runtime/paint/state/pods.rs
+index e73bbad..ba0cb75 100644
+--- a/crates/rune-runtime/src/runtime/paint/state/pods.rs
++++ b/crates/rune-runtime/src/runtime/paint/state/pods.rs
+@@ -370,6 +370,8 @@ pub struct CaDotCandidate {
+     #[doc(hidden)] pub glide: [f32; 2],
+     #[doc(hidden)] pub off: [f32; 2],
+     #[doc(hidden)] pub clip: [f32; 4],
++    /// `clip` for the field's carets, wider by half a centered caret where the text is cut.
++    #[doc(hidden)] pub caret_clip: [f32; 4],
+     #[doc(hidden)] pub fade: [f32; 4],
+     #[doc(hidden)] pub shown: [f32; 2],
+     #[doc(hidden)] pub shown_x: [f32; 2],
+diff --git a/crates/rune-runtime/src/runtime/paint/state/scratch.rs b/crates/rune-runtime/src/runtime/paint/state/scratch.rs
+index 7edb438..0fe0014 100644
+--- a/crates/rune-runtime/src/runtime/paint/state/scratch.rs
++++ b/crates/rune-runtime/src/runtime/paint/state/scratch.rs
+@@ -415,6 +415,8 @@ pub fn caret_vertical_span(
+ /// Computes the painted caret rectangle `[x, y, w, h]` in device pixels from layout origin
+ /// `(origin_x, origin_y)` (device px), unscaled layout-space caret top-left `(bb_x0, bb_y0)` and
+ /// `line_h`, element scale `scale`, display scale `s`, optional glide `glide_x`, and `style`.
++/// A centered caret at the text's left edge hangs up to `lead` device px past it: the room the box
++/// has there (its padding), so it is centered at a line's start too and never leaves the box.
+ #[allow(clippy::too_many_arguments)]
+ #[inline]
+ #[doc(hidden)]
+@@ -427,13 +429,14 @@ pub fn caret_pixel_rect(
+     scale: f32,
+     s: f32,
+     glide_x: Option<f32>,
++    lead: f32,
+     style: Option<crate::CaretStyle>,
+ ) -> [f32; 4] {
+     let caret_w = caret_width_px(style, scale, s);
+     let half = caret_center_offset_px(style, caret_w);
+     let unshifted_x = bb_x0 * scale;
+     let local_x = if half > 0.0 {
+-        (unshifted_x - half).max(0.0)
++        (unshifted_x - half).max(-lead.max(0.0))
+     } else {
+         unshifted_x
+     };
+diff --git a/crates/rune-runtime/src/runtime/selection/caret/reflow.rs b/crates/rune-runtime/src/runtime/selection/caret/reflow.rs
+index 695308b..9305c3d 100644
+--- a/crates/rune-runtime/src/runtime/selection/caret/reflow.rs
++++ b/crates/rune-runtime/src/runtime/selection/caret/reflow.rs
+@@ -414,7 +414,6 @@ impl RuntimeCore {
+         let redacted = spec.redacted || self.tree.node_is_secure(i);
+         let bb = self.edit.single_line_caret_box(&self.text, laid, inp, redacted, display_caret, inp.edit.affinity, width_pt * s_f32);
+         let h = if bb.y1 > bb.y0 { f64::from(bb.y1 - bb.y0) / s } else { f64::from(spec.style.line_px()) };
+-        let lx = if half > 0.0 { (f64::from(bb.x0) / s - f64::from(half)).max(0.0) } else { f64::from(bb.x0) / s };
+         let sd = scrolled_delta_f64(&self.tree.nodes, &self.scroll.scrolls, &self.commit.virtuals, i);
+         let [st_dx, st_dy] = if self.tree.has_sticky {
+             sticky::target_shift(&self.tree.nodes, self.geom(), &self.scroll.scrolls, &self.commit.virtuals, i)
+@@ -441,6 +440,8 @@ impl RuntimeCore {
+             crate::Align::Center => extra_y * 0.5,
+             crate::Align::End => extra_y,
+         };
++        // As drawn (`caret_pixel_rect`): a centered caret hangs past the text into the padding.
++        let lx = if half > 0.0 { (f64::from(bb.x0) / s - f64::from(half)).max(-rel_x.max(0.0)) } else { f64::from(bb.x0) / s };
+         let cx = f64::from(raw[0]) + sd[0] + f64::from(st_dx) + rel_x + lx;
+         let cy = f64::from(raw[1]) + sd[1] + f64::from(st_dy) + stack_dy + f64::from(ins[1]) + align_dy + f64::from(bb.y0) / s;
+         Some([cx, cy, f64::from(width_pt), h])
+diff --git a/crates/rune-runtime/src/runtime/selection/field_lines.rs b/crates/rune-runtime/src/runtime/selection/field_lines.rs
+index cbfc744..0e849aa 100644
+--- a/crates/rune-runtime/src/runtime/selection/field_lines.rs
++++ b/crates/rune-runtime/src/runtime/selection/field_lines.rs
+@@ -117,7 +117,9 @@ impl RuntimeCore {
+             };
+         let bb = self.edit.single_line_caret_box(&self.text, laid, inp, redacted, display_caret, affinity, width_pt * s);
+         let h = if bb.y1 > bb.y0 { (bb.y1 - bb.y0) / s } else { spec.style.line_px() };
+-        let lx = if half > 0.0 { (bb.x0 / s - half).max(0.0) } else { bb.x0 / s };
++        // As drawn (`caret_pixel_rect`): a centered caret hangs past the text into the box's padding,
++        // `lead` points wide.
++        let lx = |lead: f32| if half > 0.0 { (bb.x0 / s - half).max(-lead.max(0.0)) } else { bb.x0 / s };
+         if let Some(b) = drawn_box && (prefer_drawn || turn.is_some() || (z - 1.0).abs() > 1e-5) {
+             let flow = laid.view();
+             let ins = self.node_inset(&nodes[i]);
+@@ -131,10 +133,11 @@ impl RuntimeCore {
+                     ox -= prev * z;
+                 }
+             }
+-            return transform_caret_rect([ox + lx * z, oy + (bb.y0 / s) * z, width_pt, h * z], turn, s);
++            return transform_caret_rect([ox + lx((ox - b[0]) / z) * z, oy + (bb.y0 / s) * z, width_pt, h * z], turn, s);
+         }
+         let [x, y] = self.field_text_origin(nodes, i, inp, spec, laid);
+-        Some([x + lx, y + bb.y0 / s, width_pt, h])
++        let left = sticky::anchored_target(nodes, self.geom(), &self.scroll.scrolls, &self.commit.virtuals, i, self.viewport, self.anchor_window_bounds(false))[0];
++        Some([x + lx(x - left), y + bb.y0 / s, width_pt, h])
+     }
+ 
+     /// The visual line holding byte `byte` of the text field named `key` (a key or key path, as
