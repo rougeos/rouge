@@ -81,6 +81,8 @@ def judge(painter, n):
     try:
         a.wait_first_frame(60)
         a.wait_sockets()
+        on = (a.inspect.call("window").get("drawnOn") or {}).get("on")
+        check(f"{name}.drawn-on-it", on in {"cpu": ("cpu",), "gpu": ("gpu", "gpu-software")}[painter], on)
 
         # The caret on the text's last line.
         text.press_line(2)
