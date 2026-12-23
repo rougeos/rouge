@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:10Z
+updated: 2026-12-23T15:42Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -69,3 +69,6 @@ A firmware update being written always holds a restart, whatever you choose here
 - 2026-12-23T15:10Z Two additions from the desktop's coordinator, both accepted.
   - The call stays open after Begun and answers Failed if the sign-out or the restart does not go on, so nobody stays behind the cover. The page will give the longest time for each call; tests: a sign-out and a restart that are made to fail.
   - The lines of the person's own apps are not in the answers: the desktop reads them and asks first. On the page now.
+- 2026-12-23T15:42Z The page now says how long a cover can stay after Begun: 45 s for a sign-out, 30 s for a restart or a shutdown.
+  - The call stays open, and a last reply says Failed when it did not go on. The two cases where nobody can tell are named, with their time.
+  - Read in the source, not run yet.
