@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. `appFolders()` gives an app its own `data`, `cache` and `temporary` folders** (T757, D513), from
+  `@rouge-kit/system` ([README](../packages/system/README.md#the-apps-own-folders)).
+  - `cache` is `undefined` where the system gives the app none. The app then goes on with memory: it does
+    not write such files in `data`, in the person's shared cache or in a folder it makes itself.
+  - On the image `data` and `cache` are both `undefined` until the base names the folders (T756). An app
+    that has a database today keeps opening it as it does until then; the path will be the same.
+  - An app that starts programs: a tool for its own work inherits the folders, another app must not
+    ([making-an-app.md](making-an-app.md#writing-it)).
+
 - **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
   [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
   `motion-appear enter-scale enter-delay-40`. For content that follows something else that moves.
