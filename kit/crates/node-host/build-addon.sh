@@ -22,7 +22,19 @@ if [ "${1:-}" = check ]; then
   cargo check --release -p kit-node-host ${KIT_ADDON_FEATURES:+--features "$KIT_ADDON_FEATURES"}
   exit
 fi
+# Trial only (T991), never to land: on macOS the pinned renderer's source is patched where cargo
+# keeps it, and the crate the patch changes is compiled again, with what rests on it.
+if [ "$(uname -s)" = Darwin ]; then
+  patch=$kit/patches/rune/proposed/control-tab-reaches-the-view-macos.patch
+  rev=$(grep -m1 -oE 'rougeos/rune", rev = "[0-9a-f]+' Cargo.toml | grep -oE '[0-9a-f]{40}')
+  cargo fetch --locked --target aarch64-apple-darwin
+  src=$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/git/checkouts/rune-*/"${rev:0:7}"*)
+  git -C "$src" checkout -q -- .
+  git -C "$src" apply "$patch"
+  [ ! -d "$target/release" ] || cargo clean --release -p rune-window
+fi
 cargo build --release -p kit-node-host ${KIT_ADDON_FEATURES:+--features "$KIT_ADDON_FEATURES"}
+[ -z "${src:-}" ] || echo "trial: the renderer at ${rev:0:8} with $(basename "$patch"): $(git -C "$src" diff --stat | tail -1)"
 out=${KIT_ADDON:-$target/addon/kit_node_host.node}
 mkdir -p "$(dirname "$out")"
 case "$(uname -s)" in
