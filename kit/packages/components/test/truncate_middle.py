@@ -11,7 +11,8 @@ Intl.Segmenter's letters: K letters kept, half on each side of the ellipsis.
 - `....tells-apart`: two revisions of one file are different pictures; with `truncate` they are the
   same one, which is what this is for.
 - `....fits`: a name that fits is the same picture as with no truncation.
-- `....clamp`: with line-clamp-2 the name takes two lines, and the two revisions still differ.
+- `....clamp`: with line-clamp-2 the name takes two lines. The first is the one drawn with
+  line-clamp-2 alone, the same for both revisions; the second holds the cut, and differs.
 - `....table`, `....list`: a table's column with `cut: "middle"` and a list with
   `titleCut="middle"` draw the two revisions differently, and two names that differ only in their
   extension.
@@ -53,13 +54,15 @@ def differing(p, q):
     return sum(max(abs(x[i] - y[i]) for i in range(3)) > 8 for r, s in zip(p[2], q[2]) for x, y in zip(r, s))
 
 
-def lines(pic):
-    """Bands of inked rows, against the picture's first pixel."""
-    ground, bands, was = pic[2][0][0], 0, False
-    for row in pic[2]:
-        now = any(max(abs(px[i] - ground[i]) for i in range(3)) > 60 for px in row)
-        bands, was = bands + (now and not was), now
-    return bands
+def halves(pic):
+    """A picture of two lines of text, as two pictures of one."""
+    w, h, rows = pic[:3]
+    return [(w, h // 2, rows[:h // 2]), (w, h // 2, rows[h - h // 2:])]
+
+
+def is_inked(pic):
+    ground = pic[2][0][0]
+    return any(max(abs(px[i] - ground[i]) for i in range(3)) > 60 for row in pic[2] for px in row)
 
 
 def says(tree, id, want):
@@ -136,9 +139,11 @@ def main():
             check(f"tm.{look}.tells-apart", pair("tm-one", "tm-two") > 0 and pair("tm-end-one", "tm-end-two") == 0,
                   {"middle": pair("tm-one", "tm-two"), "end": pair("tm-end-one", "tm-end-two")})
             check(f"tm.{look}.fits", pair("tm-fits", "tm-fits-plain") == 0, pair("tm-fits", "tm-fits-plain"))
-            rows = [lines(picture(a, f"tm-clamp-{n}", look)) for n in ("one", "two")]
-            check(f"tm.{look}.clamp", rows == [2, 2] and pair("tm-clamp-one", "tm-clamp-two") > 0 and pair("tm-clamp-end-one", "tm-clamp-end-two") == 0,
-                  {"lines": rows, "middle": pair("tm-clamp-one", "tm-clamp-two"), "end": pair("tm-clamp-end-one", "tm-clamp-end-two")})
+            one, two, whole = (halves(picture(a, id, look)) for id in ("tm-clamp-one", "tm-clamp-two", "tm-clamp-end-one"))
+            first = [differing(p[0], whole[0]) for p in (one, two)]
+            second = [differing(one[1], two[1]), differing(one[1], whole[1])]
+            check(f"tm.{look}.clamp", all(map(is_inked, (*one, *two))) and first == [0, 0] and min(second) > 0
+                  and pair("tm-clamp-end-one", "tm-clamp-end-two") == 0, {"first_lines_off_the_whole_one": first, "second_lines": second})
             for what, row in (("table", "tm-table-{}-name"), ("list", "tm-list-{}")):
                 apart = [pair(row.format("two"), row.format(other)) for other in ("one", "text")]
                 check(f"tm.{look}.{what}", min(apart) > 0, {"revision, extension": apart})
