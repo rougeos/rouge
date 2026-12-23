@@ -1,11 +1,11 @@
 ---
 id: T897
 title: Networks: NetworkManager in the image, with its saved networks in the machine's area
-status: queued
+status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:46Z
+updated: 2026-12-23T16:00Z
 parent: T197
 ---
 
@@ -28,3 +28,5 @@ The lab machine and every dev image are reached over the network, so a start wit
 
 - 2026-12-23T15:46Z A correction by the coordinator: D411 in the goal is not a decision yet. The number is kept for the owner's answer to T197, which network software we ship.
   - Until that answer, this is prepared on a work branch and does not land.
+- 2026-12-23T16:00Z started
+- 2026-12-23T16:00Z Branch base/network-manager, from main, begun while T896 waits for its test disk. Reading first: what rests on systemd-networkd today, and what the lab machine and the dev images need from the first start.

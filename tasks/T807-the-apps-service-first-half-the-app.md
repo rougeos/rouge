@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:44Z
+updated: 2026-12-23T16:11Z
 ---
 
 ## Goal
@@ -75,3 +75,22 @@ Then, each its own step: install, update and remove (B); the store as a sandboxe
   - First compile of the new code: 29 of 31 unit tests pass, the Landlock one among them. The two others were faults of the tests; fixed, second run waits in the short lock.
   - Also fixed: with one app in two branches of a source, Look could show the name and version of the branch it does not offer.
   - Waiting on the locks: the container with our Flatpak has been in the long queue for ten minutes. Nothing is pushed while run 51359637895 goes.
+- 2026-12-23T15:52Z Full run 51359637895 on ef72dd437 (before the permissions): every job green but one.
+  - F14 passed, all 26 checks, on the image.
+  - Red: DL2 in "integrity memory", two of its eleven checks, and it is this branch's own: the test of app-publish's rule on keys and addresses (171bf2329) made an unsigned list, which is refused for that alone, so the rule was never reached. The tool refused in both cases.
+  - The test now makes a signed one. Seen on a small repository: refused with the rule, uploaded without it.
+  - Permissions, the second unit and the branch fields are committed on top, not pushed. 31 unit tests and clippy pass.
+- 2026-12-23T16:02Z Pushed dcb403601 (main merged); run 51376186904 with the accounts tests and "integrity memory" only.
+  - A fault found by reading Flatpak's source and fixed: its library passes over an override it cannot open, so Access could have promised what an app does not get. It answers rules-not-readable now.
+  - F14 was run in the build machine first, with a stand-in for the library: three faults of the test itself found and fixed there.
+  - F14 now also has the probe asked for in T773: an app in a sandbox finds neither the service's sockets nor the installed apps' entries, and the same look outside finds each.
+  - Not seen yet: the answers of the real library on the image. This run shows them.
+- 2026-12-23T16:05Z OS coordinator: the code is read whole at e0ae48106, but for its tests, and the fix after it at 4fbd9377d. Three of the four outside readings are in, about 75 points.
+  - Thirteen are confirmed in the source and went to the agent. The rest are wrong, or choices already made.
+  - The most important: the small process that works out permissions gets a tighter system-call filter.
+  - Next: an app's page opens also when another source is down, and a version is only given as the newest when the newest release has one.
+  - The interface file does not change.
+  - Run 51376186904 goes on meanwhile: the first time that these answers meet the real library.
+- 2026-12-23T16:11Z OS coordinator: the fourth and last outside reading of the apps service is in, so both outside harnesses have read all of it.
+  - Of its points, six are new and right, and went to the agent. The two that matter: the account's configuration and an app's metadata must be read by the same reader as Flatpak's own, and one hostile catalogue that eats memory must not end the other calls.
+  - All three lists of repairs go in one push, after the run in progress.
