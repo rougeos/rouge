@@ -272,5 +272,20 @@ What was built otherwise than written above:
 - **No crate is added for inotify.** The calls are `rustix`'s (Apache-2.0 WITH LLVM-exception, or
   Apache-2.0, or MIT), which zbus already brings and the artwork program already uses.
 
-**Measured:** not yet. The first scan with 500 entries and the hostile files' time and memory go
-here (`kit/system/tests/apps.py` prints them).
+**Measured** on 2026-12-23 on the remote build machine (aarch64), by `kit/system/tests/apps.py` run
+twice and the helper's unit tests:
+
+| What | Time | Memory |
+| --- | --- | --- |
+| 500 entries of 7.9 KB, from the helper's start to the names | 4 to 7 ms | 5.3 MB resident, 2.4 MB anonymous |
+| One more entry installed among them, until its name is told | 110 to 115 ms, 100 of them the wait for the end of a burst | the same |
+| 200 entries written at once | one line, after 100 to 110 ms | |
+| A folder of hostile files, from the start to the names | 2 ms | 5.7 MB at most, against 5.1 MB without them |
+| More files than are read, 1,000 of them named | 13 to 15 ms | 6.7 to 7.7 MB at most |
+| Entries written without end | 2% of a core, 37 or 38 lines in 4 s | |
+| At rest, 10 s | no wakeup | |
+
+One hostile entry alone is parsed in under 1 ms: a line with no end, a name with no end, keys and
+groups without end, empty lines, zeros.
+
+A folder above one of them moved away is not seen by itself, as `kit/system/README.md` says.
