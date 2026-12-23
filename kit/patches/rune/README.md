@@ -2199,6 +2199,7 @@ size.
 - **Ends** when the renderer's tables move to 18.0 as a whole.
 - **Tests**: the renderer's own table test names the nine; it is not run here. Behaviour `new-emoji`.
 - **In the pin** since 2026-12-23: `8d541a85` (in `f17fb003`, tag `pin-2026-12-23e`), on `7f0b72c3`.
+
 ### Text editing: a field where Tab types a tab
 
 - **What**: `El::tab_inserts(true)` on a multi-line field. Tab is then typed there as any character

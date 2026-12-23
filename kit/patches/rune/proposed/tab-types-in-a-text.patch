@@ -88,7 +88,7 @@ index d9b5060..173efd1 100644
          || ia.multi_caret_click != ib.multi_caret_click
          || ia.read_only != ib.read_only
 diff --git a/crates/rune-runtime/src/runtime/input/keys.rs b/crates/rune-runtime/src/runtime/input/keys.rs
-index cae436d..3fde036 100644
+index cae436d..07c0873 100644
 --- a/crates/rune-runtime/src/runtime/input/keys.rs
 +++ b/crates/rune-runtime/src/runtime/input/keys.rs
 @@ -43,6 +43,14 @@ fn classify_command_dispatch(ev: &KeyEvent, commands: &crate::edit::KeyCommands)
@@ -106,12 +106,12 @@ index cae436d..3fde036 100644
  fn read_only_allows_key(ev: &KeyEvent, platform: crate::KeyPlatform) -> bool {
      if ev.edit_command_on(platform) == Some('a') {
          return true;
-@@ -266,8 +274,25 @@ impl RuntimeCore {
+@@ -266,8 +274,22 @@ impl RuntimeCore {
          if !ext_mod && self.try_focused_tab_edit(app, ev, read_only, key_platform, one) {
              return Handled;
          }
 +        // In a field that takes Tab as text (`El::tab_inserts`), Tab is typed, and Ctrl+Tab is the
-+        // Tab that moves focus: it shows the focus as Tab does.
++        // Tab that moves focus.
 +        let tab = if ext_mod { None } else { self.tab_in_text(ev, read_only) };
 +        if let Some(TabInText::Typed(typed)) = &tab
 +            && one.with_physical_key(physical_key, |one| {
@@ -121,10 +121,7 @@ index cae436d..3fde036 100644
 +            return Handled;
 +        }
 +        let focus_ev = match &tab {
-+            Some(TabInText::Leaves(moves)) => {
-+                self.kbd.focus.step(focus_machine::FocusEvent::Navigated);
-+                moves
-+            }
++            Some(TabInText::Leaves(moves)) => moves,
 +            _ => ev,
 +        };
          if !ext_mod {
@@ -133,7 +130,7 @@ index cae436d..3fde036 100644
                  focus::FocusKeyOutcome::Local => {
                      return if !self.commit.dirty && !one.cold().is_some_and(|c| c.non_reveal_frame_work()) {
                          input::KeyOutcome::Local
-@@ -347,6 +372,28 @@ impl RuntimeCore {
+@@ -347,6 +369,28 @@ impl RuntimeCore {
          if self.playground_key(app, ev, one) { Handled } else { Ignored }
      }
  
