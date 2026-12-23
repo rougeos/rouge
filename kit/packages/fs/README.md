@@ -128,6 +128,7 @@ if (trashed.kind === "trashed") {
 **`moveToTrash(from, trash, { path, deletedAt })`** gives `trashed` with `name`, the item's exact name
 in the Trash. A second `Map.jpg` is `Map 2.jpg` there, and a very long name is shortened; the record
 has the real one. `path` is the item's place from the top of the volume, which only the app knows.
+Do not give it an item that is in the Trash already: it would get a second name and a second record.
 
 **`putBack(trash, name, to, { item })`** gives `restored`. After any other answer the item and its
 record are still in the Trash.
