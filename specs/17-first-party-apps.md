@@ -64,7 +64,9 @@ T989 measured the first 24 results after parsing and matching each of two public
 
 T989 let an obsolete read finish. In the follow-up trial (T993), replacing an active source while two readers ran and two more waited could cancel the old read and lose its replacement. Reserving one pending request per admitted source kept the latest version of all four catalogs through six changes each. Both shutdown and normal completion released every reader and catalog file. The limits in that trial are experimental. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
 
-**Open in Q527 (T1003).** The Store could run the reader in a WebAssembly worker or ship a native helper for each architecture. The worker ends with the Store. The helper needs its own shutdown and memory limits. Both still need a packaging test with licenses, catalog access and measurements on the installed Linux app. Q522 covers keeping an index between launches separately.
+**Open in Q527 (T1003).** Apps recommends a native catalog reader for each architecture. OS checked the base toolchain on 2026-12-23. It can build the native reader offline. It lacks the Rust target and LLVM backend for WebAssembly, so shipping the worker trial would require maintaining another compiler build.
+
+The worker ends with the Store. A native helper needs packaging support in Kit (T992), a memory limit and explicit shutdown handling. Test delivery with the signed Store on both Linux architectures, including licenses, access through an open catalog file and what happens when the app exits. Q522 covers keeping an index between launches separately.
 
 T1000 compared the same reader over three rounds per catalog on one arm64 Mac. Linux built the WebAssembly module. The labels below identify the catalogs. The times are medians from worker creation through receiving the first 24 matches, excluding the Store window.
 
@@ -84,6 +86,8 @@ Settings shows the service’s automatic app updates switch. Updates are on by d
 ## Storage in Settings
 
 **Decided in [D519](../decisions/D519-settings-storage.md) (T802).** Show where space goes by app, file and user.
+
+**Decided in [D525](../decisions/D525-show-app-data.md) (T778).** An advanced setting for administrators can allow changes in Files’ Show App Data view. The default is read-only. Files asks for confirmation in either mode. Q530 covers whose setting it is and how long it applies.
 
 **Under review.** Start from Battery & Storage (T372). Put the app’s program, data and cache on its existing page. Account for retained data after removal. Let people find their largest files and reveal them in Files. Show other users’ totals only where authorized. Do not expose their filenames. T805 asks who can see individual account totals (Q520).
 

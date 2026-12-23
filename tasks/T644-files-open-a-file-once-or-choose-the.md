@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:23Z
+updated: 2026-12-23T23:02Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
@@ -121,3 +121,4 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T22:23Z preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
 - 2026-12-23T22:23Z Reviewed the eight entries for c41184fb4 against the hosted result gh-51451603249. The logs show 19 structural checks, 45 input checks and all eight drawings in both themes. I inspected the comparison, the normal chooser and the small window, including the two separate answers when the default cannot be saved.
   - At 680 by 360 the old Files prototype behind the dialog hides Name. The actual application, the no-reply case and the order where a double press overtakes a render remain unverified. The preview stays in the existing T644 thread.
+- 2026-12-23T23:02Z Kit T1001 has landed. T1054 reproduced and corrected four skipped Open actions when a previous viewer or default was still pending. Keep the T1001 edit and eligibility guard at integration. The live document action is still disconnected.

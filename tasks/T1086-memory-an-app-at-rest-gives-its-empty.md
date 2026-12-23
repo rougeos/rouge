@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:37Z
+updated: 2026-12-23T23:27Z
 ---
 
 ## Goal
@@ -33,3 +33,15 @@ It costs the app's JavaScript one stop of 9 to 19 ms, 54 at worst, while drawing
   - So that it does not collect after every tick, a second condition: from the second collection on, the memory must have grown by some 4 MB since the last one.
   - How rest is told: no event and no commit for the whole length, no unfinished work, next to no processor time on the app's thread; and from the backend, no key, press or scroll and nothing moving, a blinking caret left out.
   - Told to the coordinator, with the one new request this needs between the app's JavaScript and the backend.
+- 2026-12-23T22:46Z First version on kit/t1086-rest (d06fdc357), pushed without a workflow run.
+  - The rule: packages/react/src/release.ts, one place for a kept app's last close and for the rest; the request rest and its answer (protocol.rs, backend-rune's rest.rs, docs/protocol.md), which says only how long ago, never what was pressed.
+  - Its unit test (packages/react/test/rest.test.mjs, 9 cases) passes on the Mac; with each part of the rule taken away in turn (nine faults) it fails each time. The types pass.
+  - Not run yet: the check in a real window (test/rest.py: typing, moving, scrolling, dragging, a turning ring, a number drawn again and again, a thread that computes) and the bench for the length (tests/bench/rest.py). Both are in the first hosted job, with the core's list.
+- 2026-12-23T23:00Z First hosted job (gh-51456480628, arm64): it compiles, the core's 8 interface tests and its others pass, and core.json has the new request and its answer.
+  - In a real window the rest is judged and collected: still, typing, dragging, a number drawn again and again and a thread that computes came out as they should.
+  - Three FAILs of the check were the check's own: it moved the pointer beside the window, not in it, which rightly held nothing. Repaired.
+  - The FAILs of lifetime and launches come from the module, built without the checks' hooks. The second job (gh-51458843536) builds it with them, then runs the bench for 15, 30 and 60 s.
+- 2026-12-23T23:27Z The second hosted job (gh-51458843536, arm64, the module with the checks' hooks):
+  - `lifetime` and `launches` have no FAIL. Of the new check `rest`, still, typing, dragging, commits, computes and motion pass; moving, scrolling and "after the person" fail. The fault is the check's: its typing ended with the key held down, which repeats and is typing for ever. The first job had four such lines and not three, as I wrote.
+  - The trial of the lengths said nothing yet: Tasks never came to rest, at 15, 30 or 60 s. What is known of why: its clock moves every 20 s, and it lists its folder and looks at every file in it every 2 s, twice, which is about 2.3 ms of work a second.
+  - Pushed 08ec6163d: the key is let go; with `KIT_TRACE` an app says what ended a rest; the bench can stop an app's slow timers, so that three lengths can be compared; the memory bench can wait past a rest. The third job runs: the check, what keeps the bar, Files and Tasks from resting, then the lengths.

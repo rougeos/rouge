@@ -5,7 +5,7 @@ status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T22:46Z
 ---
 
 ## Goal
@@ -52,6 +52,8 @@ The fix is in the library our compositor is built on, so it is a change we would
 - 2026-12-23T20:19Z The second item is ticked with this note: nothing is carried. The library's own repair came with its newer commit, so there is no patch and no row to keep.
 - 2026-12-23T21:59Z The fifth tree's desktop run 51443101524 (arm64): this task's 20 lines pass, none unjudged. Nothing is left for me here; it waits for the tree to land.
 - 2026-12-23T22:44Z done
+- 2026-12-23T22:46Z The vendor digest for the base's half still holds as of main b93445ce6: 7a0672a38920d0bdf09e4637c342b5314943649cce77c2379dbc7385ee69c5c4.
+  - Compared, not worked out again: the compositor's Cargo.lock and Cargo.toml and the cargo-vendor source's code are the same files as at 7d283106f, where the digest was made. The fifth tree changed none of them after that.
 
 ## Result
 

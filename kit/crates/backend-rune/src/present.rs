@@ -156,7 +156,8 @@ pub(crate) fn request(timeout_s: f64) -> Result<Value, String> {
     };
     h.app.update_if(move |h: &mut Host, tx: &mut Tx| {
         let surfaces = crate::shell::requested();
-        let asked = if crate::shell::active() { surfaces.len() } else { 1 };
+        let is_own_window = !crate::shell::active();
+        let asked = surfaces.len() + usize::from(is_own_window);
         if asked == 0 {
             let _ = reply.send(Reply::NoSurface);
             return false;
@@ -173,13 +174,10 @@ pub(crate) fn request(timeout_s: f64) -> Result<Value, String> {
             undrawn: Vec::new(),
             reply,
         });
-        if !crate::shell::active() {
-            return shows(h, tx);
-        }
         for o in surfaces {
             o.update_if(shows);
         }
-        false
+        is_own_window && shows(h, tx)
     });
     let end = Instant::now() + Duration::from_secs_f64(timeout_s);
     let mut unconfirmed = None;

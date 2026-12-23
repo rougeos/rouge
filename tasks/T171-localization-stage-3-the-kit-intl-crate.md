@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T23:31Z
 parent: T165
 ---
 
@@ -78,3 +78,11 @@ Three later stages of the plan (4, 5 and 7) and the base system's part (T172) bu
   - The OS coordinator is asked for the file's path in the image, its languages and who writes the element.
   - ICU4X's percent sign with Arabic and Persian digits is on the list of what could be reported (os/docs/upstream.md); nothing is reported.
 - 2026-12-23T22:44Z Step 1 is on main in 3fd9f4b67 and b7b7187ca: messages and plurals. Step 2, formats, is ready on its branch and goes in with the next tree.
+- 2026-12-23T22:46Z Step 1 is on main (the fifth tree, b93445ce6). Main is merged into kit/t171-formats, now abc57a66c, with no conflict: the branch changes only step 2's files.
+  - Its full run is started: 51456338126, with macOS and x86_64. About an hour, since x86_64 starts after arm64.
+  - Nothing is pushed to the branch until it has ended.
+- 2026-12-23T23:31Z Step 3's questions are answered by the OS coordinator (their message of 23:31Z).
+  - The file is /usr/share/kit/formats, and a service's messages are /usr/share/kit/messages/<service>/<language>.json.
+  - All of the library's languages go in, 927 KB, with no list of ours: the image already has every language the C library knows.
+  - I write the element, on a branch, as part of the desktop's elements, at the same commit as the programs that read it. It is built once for both architectures. The OS coordinator reviews it.
+  - It lands with the first program in the image that reads the file, not before.

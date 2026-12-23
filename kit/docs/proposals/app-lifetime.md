@@ -226,6 +226,10 @@ collection of its own.
 
 ## 3. Several windows in one process
 
+The design is now [several-windows.md](several-windows.md) (T820). It differs from what is written
+here in two things: each window has a state of its own over the one tree, not `open_shared_window`,
+which draws every window again at each change; and an app gives a window an `id`, not a `key`.
+
 ### What it takes
 
 The renderer has it: `Tx::open_shared_window` opens a second native window on the same app

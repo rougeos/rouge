@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur (the compositor's half); the wide content by a kit agent later
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T23:30Z
 parent: T659
 ---
 
@@ -70,3 +70,27 @@ Please advise how Kit can present wide content attached to the requesting window
 - 2026-12-23T22:44Z checked: Agree with Apps and OS how a chooser stays above the requesting window and cancels on caller loss. Keep the choice of process layout open for the owner's review.
 - 2026-12-23T22:44Z checked: Check two concurrent requests, keyboard focus returning to each caller and an existing Files window staying unchanged.
 - 2026-12-23T22:44Z On main in 5e6e1226c: a dialog of one program stands over another program's window and holds it. Left: the second item, a wide folder list with a Quick Look panel in the same dialog, which comes with Files' dialogs (T659).
+- 2026-12-23T22:48Z Read T455's branch beside T664's rules, for its merge. One point of T664's own code is with the coordinator before anything is changed.
+- 2026-12-23T22:49Z A fault found by its author while reading T455: an app started from the launcher or a bar menu, while another program's dialog has the keyboard, opens behind and asks for attention. The dialog is only given the keyboard back as the launcher closes, and that ended the press that started the app.
+  - The repair is accepted: only a dialog that takes the keyboard by itself ends an earlier press. Three checks, each seen to fail first. It goes into the sixth tree.
+- 2026-12-23T22:49Z A fault of the landed code, found by reading: with another program's dialog having the keyboard, an app started from the launcher or from a menu of the bar opens behind it. Giving the keyboard back to the dialog ended the person's last press, as its taking it does. The repair is under way as a commit of its own, before T455's merge.
+- 2026-12-23T22:59Z Repaired in 6fd6e8938: earlier presses end only where another program's dialog takes the keyboard by itself, not where it is given back. Four cases, each seen to fail before (a launcher, a menu of the bar, an app's first window that closes, another window of the asking app). Four steps with both painters on a hosted runner: 559 checks, none failed. It goes into the next tree before T455's merge.
+- 2026-12-23T23:14Z Read T455's merge with T664 (128ba8c6f) for the six rules, as asked. The rules stand as they were settled.
+  - Two cases are tried on hosted runners before I say more (gh-51461335910, gh-51461344814), both by reading so far:
+  - nobody had the keyboard as an app was started, and a dialog of another app's window opens meanwhile: the app's window should still come forward;
+  - a window has the keyboard under a dialog of its own that is not modal: it should have it back after a menu of the bar. This one is in T664's own order too, on main.
+- 2026-12-23T23:16Z The first two trials (gh-51461335910, gh-51461344814) judged nothing: my script left out the step that fetches the libraries, so nothing was compiled.
+  - The coordinator has read both cases and wants both repairs, each with its case. Written as two signed commits on the merge's head, not pushed while the desktop run on 128ba8c6f is going:
+  - a dialog that takes the keyboard while an app opens ends no press (dialogs.rs);
+  - one way to give the keyboard back, give_back in state.rs, after a menu of the bar too.
+  - The checks run now without the repairs and then with them, on both painters: gh-51461713224.
+- 2026-12-23T23:20Z Proven on the code that main has (gh-51461737931, 111 pass, 1 fail, the new check): a window has the keyboard under its own dialog that is not modal, a menu of the bar opens and closes, and then nobody has it. After a launcher it is right.
+  - It came with T664's order: a dialog stands over its window now also while the window has the keyboard, and the menu's end looked at the window on top. The repair waits on T455's branch.
+  - A third commit there corrects a check of T664's, as the coordinator asked: after a menu in which an app was started nobody has the keyboard until its window comes, and with no window the dialog has it back. All three run in gh-51462385325.
+- 2026-12-23T23:27Z Pushed to T455's branch, kit/t455-hold at dfaac7f18: the two repairs and the corrected check, three signed commits.
+  - Each new check was seen to fail without its repair, or with a fault put in (gh-51461713224, gh-51462385325).
+  - With the repairs: nine steps on both painters, 827 pass and 1 fail, the old expectation; after its correction dialogs and opening_edges, 233 pass, 0 fail. 297 unit tests, clippy clean.
+  - The step dialogs runs whole on pixman only, so the menu's case is seen on that painter alone. The whole desktop run is still to be done, on the head that takes these in.
+  - The menu's fault stays on main until T455 lands.
+- 2026-12-23T23:30Z Read the commit that makes Escape no typing (30a52dbbc), on the head that joins T455, T664 and T972 (ee09c6e93). It is right for the dialogs, and the three commits of T664 are in it unchanged. By reading only.
+  - One effect beyond the dialogs, told to the coordinator: the same count decides whether a program was started for the last press. Letters and then a quick Escape count there now too, as Return does. No change asked for in the code; a sentence in activation.md would say it.

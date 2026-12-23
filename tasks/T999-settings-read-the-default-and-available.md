@@ -5,7 +5,7 @@ status: done
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T23:32Z
 parent: T645
 ---
 
@@ -45,6 +45,7 @@ Identify or provide the public read interface for the kinds Settings can list an
   - That reading writes no preference is so because the code has no write; no check of its own tries it.
   - Not seen on the image: whether it has the translated names of kinds.
 - 2026-12-23T22:44Z done
+- 2026-12-23T23:32Z Answered by the OS coordinator: the image has the translated names of kinds, in the files this code reads. Compared by reading; not yet seen in Settings on the image.
 
 ## Result
 

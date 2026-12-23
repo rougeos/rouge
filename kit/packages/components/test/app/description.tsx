@@ -2,9 +2,10 @@
 // an empty state named by its title and described by its sentence, a button whose description
 // changes when it is pressed, one with a name alone, and a status and a button named by a long text
 // of their own. And a password field, which a button fills, with a status that says how many letters it
-// has (T984).
+// has (T984). With WINDOW_TITLE its window is a `<Window>` of that title, which two buttons change and take
+// away (T820).
 import { useState, type FC } from "react";
-import { render } from "@rouge-kit/react";
+import { render, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column, Text, TextInput } from "../../src/index.ts";
 
@@ -17,6 +18,7 @@ const SENTENCE = "At the end of each day, each area’s coordinator writes a rep
 const LONG_STATUS = `a${"ä".repeat(300)}`;
 const LONG_BUTTON = `b${"ö".repeat(300)}`;
 const SECRET = "Kumquat7";
+const TITLE = process.env.WINDOW_TITLE;
 
 //
 // Style.
@@ -43,7 +45,9 @@ const Item = tiwi.view`
 const App: FC = () => {
   const [isSaved, setIsSaved] = useState(false);
   const [password, setPassword] = useState("");
-  return (
+  const [title, setTitle] = useState(TITLE);
+
+  const page = (
     <Page>
       <Item role="status" aria-label="No Reports Yet" aria-description={SENTENCE} testID="empty">
         <Text>No Reports Yet</Text>
@@ -68,8 +72,20 @@ const App: FC = () => {
       <Item role="button" aria-label="Fill" onPress={() => setPassword(SECRET)} testID="fill">
         <Text>Fill</Text>
       </Item>
+      {TITLE !== undefined && (
+        <>
+          <Item role="button" aria-label="Rename" onPress={() => setTitle("Pictures")} testID="rename">
+            <Text>Rename</Text>
+          </Item>
+          <Item role="button" aria-label="No Title" onPress={() => setTitle(undefined)} testID="no-title">
+            <Text>No Title</Text>
+          </Item>
+        </>
+      )}
     </Page>
   );
+  if (TITLE === undefined) return page;
+  return <Window id="folder" title={title} onClose={() => {}}>{page}</Window>;
 };
 
 render(<App />);

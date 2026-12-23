@@ -283,6 +283,17 @@ pub enum Reveal {
     Rest,
 }
 
+/// What a window of the app is called (the `window` prop of a `window` node).
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct WindowName {
+    /// The app's own name for it, the same after a restart. None in an app with one window.
+    pub id: Option<String>,
+    /// What a person reads and hears it called: where the desktop lists windows, in the platform's
+    /// title bar, by a screen reader. None: the app's name.
+    pub title: Option<String>,
+}
+
 /// How a trackpad gesture moves a scroll area that scrolls both ways.
 #[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -445,6 +456,8 @@ pub struct Props {
     pub shape: Option<String>,
     /// A shell surface's place on the display ([`crate::shell::ShellSurface`]).
     pub shell: Option<crate::shell::ShellSurface>,
+    /// What a `window` node says of its window ([`WindowName`]).
+    pub window: Option<WindowName>,
     /// An image element's picture: where from, how it fits, where it sits ([`crate::image`]).
     pub image: Option<crate::image::Image>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;

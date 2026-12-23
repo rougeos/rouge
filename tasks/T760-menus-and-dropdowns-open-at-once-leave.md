@@ -5,8 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:13Z
-waiting: the owner
+updated: 2026-12-23T23:49Z
 preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
 
@@ -41,6 +40,8 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
   - I saw this in recorded positions and still pictures, not at the real speed.
   - your turn: is the select right now? If so, I finish the checks and hand it over to be landed.
 - 2026-12-23T14:34Z agent: A correction to iteration 2: the two words overlap for about a tenth of a second, not a twentieth. I had written that figure without measuring it.
+- 2026-12-23T23:45Z owner: Yes, that's good. Ship it.
+- 2026-12-23T23:46Z agent, state: seen: it goes to the coordinator to be landed
 
 ## Done when
 
@@ -146,3 +147,8 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
   - All that is left is the owner's word on iteration 2. The branch takes main once more before it lands.
 - 2026-12-23T18:03Z Main with tonight's tree A (171946f81) is merged in and pushed: 0f02a75a7. The types are clean. A check of it together with T769's framework half runs (gh-51401734372). It waits for the owner's word on iteration 2.
 - 2026-12-23T18:13Z Checked again on tonight's main, with T769's framework half on top (gh-51401734372, arm64): no plain test fails and the menus' 22 checks pass. Ready to land on the owner's word on iteration 2.
+- 2026-12-23T23:46Z The owner confirmed iteration 2 in the thread, 2026-12-23T23:45Z: "Yes, that's good. Ship it."
+  - kit/t760-layer (0f02a75a7) no longer merges cleanly: main has 340 commits more, and host.rs and overlay.rs conflict. I merge main into it now and push it again for the coordinator to land.
+- 2026-12-23T23:49Z Both branches are merged with main and the sixth tree (kit/joint-f0) and pushed: kit/t760-layer 603d0ec6f, kit/t769-framework 5eb6dc32d on top of it.
+  - One thing changed in the merge: main now draws several surfaces from one tree, so the open overlays are kept once for the program, each with the root it is in. A menu that opens in one surface leaves a menu closing in another its fade. A unit test covers it.
+  - A hosted check of both runs (gh-51467110663).

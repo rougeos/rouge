@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:43Z
+updated: 2026-12-23T23:40Z
 parent: T1022
 ---
 
@@ -26,3 +26,21 @@ The coordinator, 2026-12-23: "Only what clippy says, no other tidying. A line wh
 ## Log
 
 - 2026-12-23T22:43Z Branch kit/t1089-clippy from kit/joint-e3 f7c7c3a09. A fresh count of that tree runs on a hosted runner: gh-51455974438.
+- 2026-12-23T22:52Z A fresh count on kit/joint-e3: 48 lines to repair (3 of them the errors in tests), and 63 never-used functions that exist only in kit-node-host's test build (gh-51455974438, 370 s).
+  - 42 of the 48 are repaired in b1b998c51, and the 63 with one line of its Cargo.toml: it holds no test, so no test build is made.
+  - Six lines wait for T820, which changes them too: material.rs 55 to 58 (a doc list), shape.rs 79 (a type) and 350 (a nested if). The rest merges without a conflict with today's heads of T820, T1070 and T1086.
+  - Clippy again and the core's tests: gh-51457636816.
+- 2026-12-23T23:02Z A correction of the line before: 41 of the 48 were repaired in b1b998c51, not 42, and the never-used functions were still counted (gh-51457636816, clippy 360 s; the core's tests pass, 0 fail).
+  - The painter's test compared constants with each other, so it could never fail: it takes the size from the function now.
+  - kit-node-host's test build was still made for the library's benches, on by default: both are off now.
+  - Both in 322699a5c; the next job shows whether they hold.
+- 2026-12-23T23:11Z Both repairs hold (gh-51459338300): with the six waiting lines patched in, `cargo clippy --locked --workspace --all-targets -- -D warnings` ends with 0 findings.
+  - The one full run on 322699a5c is started, x86_64 and macOS with it.
+  - The step, measured after the debug check in one target folder: the check 65 s, clippy 330 s. Next: why it takes that long.
+- 2026-12-23T23:17Z The step is written, on its own branch: kit/t1089-clippy-step, 2e493fe4a, a second stage of the job `debug check (arm64)` in kit/tests/ci/suite.sh. kit.yml does not change.
+  - It adds 22 s after the check (gh-51460858366), not 330 s: kit-web-cef and web-probe are left out, because they download the web engine and compile a TLS library.
+  - It goes red and green as it should (gh-51461389616): exit 101 with exactly the six waiting lines, exit 0 once they are repaired.
+  - It lands after T820 and those six lines.
+- 2026-12-23T23:28Z The full run 51460821528 on 322699a5c, so far: macOS green (14m03s), and conformance, build, debug check, autocorrect floors and compositor on arm64. The four behaviour jobs and unit-pictures are running, x86_64 comes after them.
+- 2026-12-23T23:40Z The full run 51460821528 on 322699a5c has ended: every arm64 job and macOS green but one line, tm.tip.table in behaviour-3. A cut name's tooltip was still there 0.4 s after the pointer left the table. x86_64 did not run, because of it.
+  - The same check passed in main's run of the tree this branch starts from (51456108213). Whether it is chance or this change is being measured: the same sequence 220 times on each, quiet and under load (gh-51465581779 with the repairs, gh-51465594120 without).

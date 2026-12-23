@@ -1,12 +1,11 @@
 ---
 id: T1072
 title: Files — Enter the selected folder before submitting a Save draft
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:46Z
-blocked: Waiting for joint Kit verification on both Linux targets. Real Table, input timing, design and installed desktop checks remain with T659.
+updated: 2026-12-23T23:18Z
 parent: T659
 ---
 
@@ -20,7 +19,7 @@ Route folder activation and confirmation through the committed selection. Keep e
 
 - [x] Enter a single selected folder from Open or Save with the default action or row activation. Recheck a linked folder. No folder activation can submit a name or grant a folder.
 - [x] Keep the draft on entry. Return focus to the name or edit it to clear a navigation selection. Require fresh evidence for Save and Replace. Ignore stale actions, changed targets and cancellations.
-- [ ] Check the controllers together with the request adapter on generated files. Retain the real Table and installed desktop checks for T659. Verify on both Linux targets before landing.
+- [x] Check the controllers together with the request adapter on generated files. Retain the real Table and installed desktop checks for T659. Verify on both Linux targets before landing.
 
 ## Log
 
@@ -46,3 +45,12 @@ Route folder activation and confirmation through the committed selection. Keep e
   - The separate Kit workflow 51450202634 is still running. Keep Linux verification open until its two unit logs are available.
 - 2026-12-23T22:42Z Read unit job 158994356154 on d04917fda. Linux arm64 passed 442 Files tests, including the selected folder refusing Save and Replace in the parent. The missing-helper test skipped. All five Apps suites passed 544 tests in total with two skips. Still waiting for x86_64.
 - 2026-12-23T22:46Z Verified the Apps tree on main at b93445ce6 matches d04917fda from 51450202634. All arm64 jobs passed. The x86_64 build was in progress at 22:45 UTC. Keeping verification open.
+- 2026-12-23T22:55Z The previous full comparison took 68 minutes, with the x86_64 checks after arm64. The next follow-up for 51450202634 is at 23:30 UTC if those results have not arrived. Continuing the Save checks independently.
+- 2026-12-23T23:18Z On main in f220667de. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Check the controllers together with the request adapter on generated files. Retain the real Table and installed desktop checks for T659. Verify on both Linux targets before landing.
+- 2026-12-23T23:18Z done
+
+## Result
+
+The chooser enters the selected folder before offering to save there. It keeps the draft and avoids sending it to the parent. T659 retains the real table and installed checks.

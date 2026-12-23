@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:31Z
+updated: 2026-12-23T23:41Z
 ---
 
 ## Goal
@@ -83,3 +83,42 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
   - Step 2a goes on meanwhile: the table of windows and what draws a root are written, not compiled yet.
 - 2026-12-23T22:20Z Step 1, 08470b275: compiles, the core's 369 and the backend's 47 tests pass, the interface list is unchanged (gh-51450565186, arm64, 316 s). The full run of that head is started, x86_64 and macOS included.
 - 2026-12-23T22:31Z Step 1's full run (08470b275, arm64, macOS, then x86_64) is going, read when it ends. Step 2a: the backend's state is now per window throughout (first content, sizes, shape, material, controls, popups, frames), each further window has a state of its own, and requests, events and the inspect interface name their window. First compile started (f0ad37ae6). Next: the interface side (<Window> any number of times).
+- 2026-12-23T22:47Z Step 2a compiles on arm64 (gh-51455069250): the interface list, the core's tests and the native module are good; of the backend's 53 tests one failed, by a mistake in the test itself, corrected since.
+  - Written meanwhile: the behaviour check several-windows with its test app, the page for authors, the protocol's words. A first run of it with 37 window parts beside it is going (gh-51456709561).
+- 2026-12-23T22:55Z Step 1's full run (51451932846, 08470b275) has ended: every job is green but behaviour-3, with one failure. Under our compositor 1150 checks pass and none fails.
+  - The failure is Tasks' check of its window's report, which now holds the window's id and title. Both are meant; the check takes them since 8ef37f63e.
+  - That part runs once more on the same module (gh-51458052105). x86_64 did not run after the failure.
+- 2026-12-23T22:58Z Step 1: Tasks' checks pass with the correction (gh-51458052105, 118 pass, none fails), on the module of the full run. Step 1 is ready to land at 8ef37f63e.
+  - Not run: x86_64 on the merged head.
+- 2026-12-23T22:58Z Step 1 is on main at d326d0cae: one way for what a batch asks of a window, and a window says what it is called (`<Window title>`, `id`).
+  - Its full run, 51451932846, was green on arm64 and macOS but for one line of the Tasks app's own check, which compared the window's report word for word. The line is corrected and that part ran again (118 pass).
+  - x86_64 was not run on the merged head. The sixth tree's full run has it.
+- 2026-12-23T23:13Z Step 2a's first run of its behaviour checks (gh-51456709561, arm64, no compositor of ours in it): 754 pass, and the parts for one window are all green.
+  - Two failures, both in the new part, with one cause: sway opens the second window wholly over the first.
+  - A window that is covered whole is given no frame. A batch that changed both waited for both, so the app's first frame was never told. It is told now as the first of its windows shows it.
+  - The checks put each window in a place of its own.
+  - Also in 2a now: each window's commands are kept by themselves (asked for by T741). The second run is going: gh-51461068081, with our compositor.
+  - Written on top, not compiled yet: 2b (what a window tells of itself), 2c (one that makes way for another), 2d (which window a launch brings forward, and bringForward).
+- 2026-12-23T23:16Z While step 2a's second hosted run goes: 2a's repairs are in the branches of 2b, 2c and 2d, and all four are pushed (kit/t820-signals, kit/t820-closing, kit/t820-launches).
+  - The compositor's rule for 2d is written on kit/t820-forward, on top of T455 as the coordinator asked: an app that has the keyboard may bring another of its open windows forward.
+  - Its checks: two windows both ways, a client without the keyboard, a menu, a held button, another app's dialog over the target, a dialog of another app's window, an app's opening, a prompt.
+  - None of 2b, 2c, 2d or that rule is compiled yet. One hosted job for the top of the chain is ready and starts when 2a's run ends.
+- 2026-12-23T23:19Z The macOS step is written on kit/t820-macos (1b8c93a07, on top of 2d), not compiled yet.
+  - Each window's close and minimize buttons are now its own, not those of the first window that AppKit lists.
+  - Its check, os.mac.several, is a new step of the workflow's macOS job: two windows, one with its close button off, which is in front, and the app's first closed before the other.
+  - main (60e66636a) merges into 2a and into the top of the chain with no conflict, tried without writing it. 2a takes it once, before its last run.
+  - Waiting on 2a's hosted run gh-51461068081, started about 23:13Z; the one before took 23 minutes.
+- 2026-12-23T23:34Z 2a's second hosted run (gh-51461068081, arm64, with our compositor, at 0329b33e5): 544 checks pass, 6 fail; the backend's own tests 53 of 53.
+  - Every second and further window opens, closes, and keeps its own size, title, keys, menus, frames and commands, on sway and under our compositor.
+  - The six, each explained:
+  - os.window.opens, .escape and .longer: 2a lost the overlay trace of a window with no popup host, which these time by. Only the trace; menus opened. Repaired in the code.
+  - several.sway.own-first.reader: the check had not said that a reader is there before the app started.
+  - several.ours.field: the windows lay one over the other, and the click for the one behind went to the one in front.
+  - several.ours.resized: the drag was one request, press to release, so the app never heard that its edge was held. Now in steps.
+  - The repairs are pushed on kit/t820-several and not run yet.
+  - A further window has its first frame in 25 ms and takes 1 to 11 MB, by the kind of app (kit/docs/ci.md).
+  - Now going: gh-51464015636, the first compile of 2b, 2c, 2d and the compositor's rule, on kit/t820-macos at 1b8c93a07.
+- 2026-12-23T23:36Z The first compile of 2b, 2c and 2d (gh-51464015636) stopped on 12 type errors with three causes, all in 2c. Repaired and carried up; not compiled again yet.
+  - 2a has main now (5b0a95ede; merge 683adecbc). Against main it changes the same 71 files as before, and the local checks pass (165 and 41 tests, types, the interface's list).
+  - Going: gh-51464962198, 2a at that head: the backend's tests, and the parts several-windows, overlay-surfaces, shell-menus, launches and closing, with our compositor. When it is green, 2a is ready for the coordinator's full run.
+- 2026-12-23T23:41Z 2a's run gh-51464962198 did not compile: one line of my repair of the overlay trace. Fixed (kit/t820-several, pushed); the same parts go again in gh-51465698745.

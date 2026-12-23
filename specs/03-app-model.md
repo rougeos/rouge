@@ -92,7 +92,7 @@ Our global override cancels `home` and `host` for every app (section 5). Apps th
 - Nested sandboxing (browsers' own sandboxes) is fragile.
 - Nvidia userspace drivers are rebuilt per runtime and downloaded per driver version.
 
-**Apps that need host access.** IDEs, system tools, VPN clients, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image.
+**Apps that need host access.** IDEs, system tools, backup tools and hardware utilities either break or need large holes. On this system they belong in dev containers or in the OS image. VPN clients are the exception: they are sandboxed apps that get their tunnel from an interface of the system ([D412](../decisions/D412-vpn-apps-in-the-sandbox.md); how is Q401).
 
 ### Maintenance health and direction
 

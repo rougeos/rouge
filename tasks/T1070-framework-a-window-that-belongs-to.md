@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T22:44Z
+updated: 2026-12-23T23:31Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ A store app cannot open or save any file until these dialogs are there (tried on
 
 ## Done when
 
-- [ ] A <Window> takes the request's parent and isModal; written in the page on several windows, with what happens without a parent, with one that is gone, and where the desktop has no such protocol
+- [x] A <Window> takes the request's parent and isModal; written in the page on several windows, with what happens without a parent, with one that is gone, and where the desktop has no such protocol
 - [ ] Under our compositor: the dialog stands over the asking window, holds it when it is modal, and lets go when it closes, is taken away by its app, or its app ends; each seen to fail without its line
-- [ ] An example as Files will write it: a wide window with a list and a Quick Look panel, the focus in it at the start; Escape closes the panel first, and only the next one cancels the dialog
+- [x] An example as Files will write it: a wide window with a list and a Quick Look panel, the focus in it at the start; Escape closes the panel first, and only the next one cancels the dialog
 - [ ] Two dialogs for two apps at once, an open window of the same app unchanged; the apps' coordinator told, with the entry in changes.md
 
 ## Log
@@ -46,3 +46,25 @@ A store app cannot open or save any file until these dialogs are there (tried on
   - Read from the compositor's source, not proven yet: it takes two plain keys within a second for typing, Escape among them and in whichever window, so a dialog asked for at once after two Escapes opens without the keyboard. The check now waits that second and tells who has the keyboard; the next job runs it without the wait too.
   - Escape has a check of its own in the part quick-look: the panel, then Cancel; a menu and a dialog over the panel before it. A panel dismissed twice before it is drawn again now says so once, with a plain test seen to fail without it.
   - The branch is merged with kit/t820-ground locally, one conflict in the patches' README. It is pushed when the job with the breaks (gh-51454462703) is read.
+- 2026-12-23T22:54Z The six breaks in the renderer's half are seen to fail (job gh-51454462703, at 5ce9291b5), each at the checks meant for it:
+  - the parent not given; given 200 ms after the first frame; no letting go after 3 s; no hold again after it; the portal's question not counted; nothing said in the log.
+  - The branch is pushed on the moved base, kit/t1070-window-parent b3f70d339. Job gh-51457878021 runs the whole part there, its neighbors (quick-look, dialogs, dialog-height, focus-dismiss) and the breaks in what an app writes.
+  - The port onto T820's second step (0d459b601) is written and not compiled: each window its own parent, and a launch that takes no dialog for the app's window. It has the check for two dialogs beside an ordinary window of the same app. It runs when that step's own checks are green.
+- 2026-12-23T22:59Z The coordinator lands this after T820's first step, in the sixth joint tree, with a new pin that has the renderer patch. The patch is sent, unchanged since 14a19c26d.
+  - Job gh-51458707515 asks what no job has: does it compile for a Mac (types only) and on x86_64, and does the whole part pass there.
+- 2026-12-23T23:09Z Both jobs at b3f70d339 are read.
+  - arm64 (gh-51457878021): window-parent 23 of 23 on both painters, 44 s with its session; quick-look, dialogs, dialog-height and focus-dismiss 77 of 77; plain tests 254 of 254. Five breaks in what an app writes are each seen to fail.
+  - x86_64 (gh-51458707515): the module compiles with the renderer patch and window-parent passes 23 of 23. The patched crate type-checks for a Mac; kit's own module there is not shown yet.
+  - The cause of the second dialog without the keyboard is shown: asked for within a second of two Escapes, it opens without it (the run without the wait: has_the_keyboard false). The compositor counts Escape, and keys pressed in another window, as typing. T664's agent is told.
+  - One break was not caught: a dialog over Quick Look with its Cancel button deaf to Escape, because a dialog hears Escape in a second way as well. Two better ones are written, for a dialog and for a menu, and run with the new pin.
+  - The coordinator pushes the renderer's commit; then the pin moves on this branch and one hosted build runs on it.
+- 2026-12-23T23:11Z The renderer's commit is on the fork, 5a8a5e42, tag pin-2026-12-23h. The branch has that pin: kit/t1070-window-parent a082d8445, with main merged and the time of the part in the page on CI.
+  - Job gh-51460732003 builds it as it is to land, nothing patched and the lock file kept, and runs the whole part, its neighbors, first-content, content-size and launches, and the two better breaks of Escape's order. When it is read, the head goes to the coordinator for the sixth joint tree.
+- 2026-12-23T23:31Z checked: A <Window> takes the request's parent and isModal; written in the page on several windows, with what happens without a parent, with one that is gone, and where the desktop has no such protocol
+- 2026-12-23T23:31Z checked: An example as Files will write it: a wide window with a list and a Quick Look panel, the focus in it at the start; Escape closes the panel first, and only the next one cancels the dialog
+- 2026-12-23T23:31Z The build on the real pin is read: job gh-51460732003 at a082d8445, arm64, nothing patched, the lock file kept.
+  - Behaviour: window-parent, quick-look, dialogs, focus-dismiss, first-content, content-size and launches, 366 pass, 0 fail, 4 not judged (launches: that runner's kernel refuses a namespace). kit-core's own tests, the types and 254 plain tests pass.
+  - The order of Escape is seen to fail both ways now: a dialog and a menu over Quick Look that leave Escape to the panel.
+  - The head for the sixth joint tree is 2fdeed4f4: the same, with a comment beside the check's wait. Main has nothing new under kit/ or desktop/ since the merge.
+  - Left open on the second item: the letting go when a dialog closes or its app ends passes, but was not seen to fail, as no line of the framework does it; the compositor does.
+  - Left open on the fourth: an open window of the same app beside two dialogs. The check is written on T820's second step and has not run.

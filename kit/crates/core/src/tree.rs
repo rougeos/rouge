@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
-use crate::props::Props;
+use crate::props::{Props, WindowName};
 use crate::protocol::{Kind, Op};
 use crate::role::Role;
 use crate::template::{ListData, TNode};
@@ -599,6 +599,16 @@ impl Tree {
     pub fn drawn_in(&self, root: NodeId) -> impl Iterator<Item = NodeId> {
         let holds_loose = root == self.root_of_loose();
         self.root.iter().copied().filter(move |id| root == ROOT || *id == root || (holds_loose && self.nodes.get(id).is_some_and(|n| !n.kind.is_root())))
+    }
+
+    /// What the window that `root` is of is called: nothing said in an app whose window has no node.
+    pub fn window_name(&self, root: NodeId) -> Option<&WindowName> {
+        self.nodes.get(&root).and_then(|n| n.props.window.as_ref())
+    }
+
+    /// Whether there is something to draw: the node of a window, or of a surface, is nothing alone.
+    pub fn has_content(&self) -> bool {
+        self.root.iter().filter_map(|id| self.nodes.get(id)).any(|n| !n.kind.is_root() || !n.children.is_empty())
     }
 
     /// The shell surfaces at the top of the tree, in order, with their place on the display
