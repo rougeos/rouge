@@ -16,4 +16,11 @@ for p in c p t a s; do
 done
 for s in 1 2; do d=/tmp/after-c; [ $s = 1 ] && d=/tmp/after-s; for t in checks window-corner toolbar-size shadows-elevation shadows-window-macos; do a="$d $s"; [ $t = checks ] && a=$d; node packages/components/test/$t.mjs $a > /tmp/t.log 2>&1; echo "CHECK $t scale $s: exit $? $(grep -c ^PASS /tmp/t.log) pass"; grep '^FAIL' /tmp/t.log | head -5; done; done
 node packages/components/test/checks.mjs /tmp/after-p > /tmp/t.log 2>&1; echo "CHECK checks, prototypes: exit $?"; grep '^FAIL' /tmp/t.log | head -5
+echo "== Quick Look's behaviour, with the repair"
+KIT_ADDON=/tmp/after.node timeout 400 bash packages/components/test/behaviour.sh --only quick-look > /tmp/ql.log 2>&1; r=$?; echo "exit $r, $(grep -c '^ *PASS' /tmp/ql.log) pass, $(grep -c '^ *FAIL' /tmp/ql.log) fail"; [ $r = 0 ] || { bad=1; grep FAIL /tmp/ql.log | head; tail -5 /tmp/ql.log; }
+K=$PWD
+if (cd packages/components/test/app && KIT_ADDON=/tmp/after.node timeout 120 node "$K/packages/cli/node/cli.mjs" build --entry clipcost.tsx --css app.css --out dist/clipcost.mjs); then
+  sed -e 's/"fade.mjs"/"clipcost.mjs"/' -e 's/"fade" if lid == "fd-tall" else "no fade"/"one box" if lid == "fd-tall" else "two boxes by hand"/' -e 's/1200x900/1200x860/' tests/bench/scroll_fade.py > tests/bench/clip_cost.py
+  for s in 1 2; do for w in after before; do ( eval "$(tests/lib/session.sh start $s)"; echo "== cost, $w, scale $s"; KIT_ADDON=/tmp/$w.node timeout 200 python3 tests/bench/clip_cost.py --rounds 14 ) || bad=1; done; done
+else bad=1; fi
 exit $bad
