@@ -1,12 +1,11 @@
 ---
 id: T730
 title: Files — Reuse the order of an unchanged folder across views
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:18Z
-blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+updated: 2026-12-23T13:13Z
 parent: T729
 ---
 
@@ -20,7 +19,7 @@ Keep the current rendering and locale rules. Retain no snapshot after the cache 
 
 - [x] Share one unfiltered order for an identical successful snapshot, direction and collator. Exclude pending or failed reads and searches. Preserve stable ordering and exact keys.
 - [x] Check the browser and concurrent dialog controllers on generated folders. Cover search, reversed order, replacement, cancellation and cache eviction. Confirm that different choices cannot affect one another.
-- [ ] Measure actual sort counts, preparation time and retention using the app code on Linux. Compare single cold reads and warm pairs. Review and land after both architectures pass.
+- [x] Measure actual sort counts, preparation time and retention using the app code on Linux. Compare single cold reads and warm pairs. Review and land after both architectures pass.
 
 ## Log
 
@@ -44,3 +43,19 @@ Keep the current rendering and locale rules. Retain no snapshot after the cache 
   - The shared warm group included a 102 ms outlier. These are controller timings under load, before rendering.
 - 2026-12-23T10:53Z blocked: Local review passed. Waiting for the combined Kit run on both architectures. Keep this commit independent of the T732 panel change.
 - 2026-12-23T11:18Z blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+- 2026-12-23T11:30Z An isolated integration of the Files views and thumbnails on macOS saw file instead of directory at folderRows.test.mjs line 71 once. The unchanged test passed alone, as did the entire unchanged rerun. Tracing stale versus evicted in a separate generated fixture, keeping the existing workflow and branch unchanged.
+- 2026-12-23T11:32Z Reproduced in a separate Mac trial on 24736d866 by delivering a harmless watch event just before the eviction loop. A new reader saw no snapshot while a current reader still saw the original. The existing loop stopped after zero new folders. With the replacement event still undelivered, the final check saw file and failed.
+  - Asking for the current reader’s snapshot in the guard and postcondition forced 16 intervening folders and actual eviction. The replacement then showed directory. A negative control that deliberately reused the first snapshot index still failed while the cache itself correctly reported directory. The final assertion is unchanged. No production edit.
+- 2026-12-23T11:34Z Signed e4e4e9a0d locally on kit/t730-eviction, parent 24736d866. Only folderRows.test.mjs changed. Three isolated checks passed on macOS. The unchanged replacement assertion still caught a deliberately reused index. No push or change to the active workflow.
+- 2026-12-23T11:34Z Reviewed the deterministic reproduction. A refresh can hide the Photos snapshot from a new reader with zero intervening folders. The corrected check requires actual eviction after 16 folders. Reusing an obsolete index on purpose still fails. The correction will be a separate test-only commit.
+- 2026-12-23T11:52Z Kit started joint workflow 51324320934 at 11:46 UTC. Verified that cf5e0f863 includes 0c180092d, T681 with its timeout, T102, T726 and the test correction in e4e4e9a0d. Both app trees match the submitted source. Check the individual results by 12:31 UTC.
+- 2026-12-23T12:15Z blocked: The initial 92 Files cases passed on both architectures in 51318282845. The test correction in e4e4e9a0d is still running in 51324320934. Kit T102 has to land first.
+- 2026-12-23T12:38Z Read 51324320934 on cf5e0f863. All 19 executed jobs succeeded, seven skipped. Both Linux targets passed 130 Files and 15 Preview cases with one configuration skip in each app. The corrected folder eviction check passed in both logs. Waiting on the Kit dependencies before integration.
+- 2026-12-23T13:12Z checked: Measure actual sort counts, preparation time and retention using the app code on Linux. Compare single cold reads and warm pairs. Review and land after both architectures pass.
+- 2026-12-23T13:13Z done
+
+## Result
+
+Landed shared ordering and the eviction check in 3a82ed5f3. On 12,000 entries the Linux trial cut median preparation for a warm pair of dialogs from 34.99 ms to 1.47 ms. Keeping the order cost about 0.55 MiB.
+
+The corrected eviction test passed on both Linux architectures.

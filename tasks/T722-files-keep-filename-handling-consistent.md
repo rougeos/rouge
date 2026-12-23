@@ -1,12 +1,11 @@
 ---
 id: T722
 title: Files — Keep filename handling consistent across restore and file operations
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:18Z
-blocked: Local SQLite verification passed. Awaiting the T727 landing and hosted checks on both Linux architectures.
+updated: 2026-12-23T12:34Z
 parent: T718
 ---
 
@@ -20,7 +19,7 @@ Start from T718’s comparison of restore, create, rename, Save and opening once
 
 - [x] Reproduce the differing treatment of an unpaired surrogate and check valid pairs, separators, dot names, NUL, literal escapes and byte keys.
 - [x] Use a shared rule in the affected entry points. An invalid value must not silently become a different selection or a file operation. Preserve readable existing window records.
-- [ ] Review against the completed Files branches and land after hosted checks on both architectures.
+- [x] Review against the completed Files branches and land after hosted checks on both architectures.
 
 ## Log
 
@@ -51,3 +50,16 @@ Start from T718’s comparison of restore, create, rename, Save and opening once
 - 2026-12-23T11:16Z blocked: Local SQLite verification passed. Awaiting the T727 landing and hosted checks on both Linux architectures.
 - 2026-12-23T11:17Z Reviewed the five changed files and generated SQLite results. A non-UTF-8 name, an actual replacement character and the literal escape stay distinct. Invalid saves leave both valid and unreadable rows intact. The arm64 run passed 21 checks, skipping native rename.
 - 2026-12-23T11:18Z Prepared local kit/t722-files-move-names at 8c4ef6ee417293cd997c67bb2364296cc5d9879d with T727 and main. The Files tree matches the reviewed 961ae7d65. Checking whether this can share a hosted run with T727.
+- 2026-12-23T11:28Z Pushed 8c4ef6ee4 to kit/t722-files-move-names with no separate workflow. The Files tree is identical to 961ae7d65 and merges with Kit T726 at 1d50f40bd and Preview T738. Kit has the choice of including it with T727 or on the following run.
+- 2026-12-23T11:37Z Joint run 51322407810 started at 11:35 UTC on 953067770. Confirmed that Files matches 8c4ef6ee4 including T727, and Preview matches abb3474af. Kit lands T726 and T757 first. Check the individual Linux jobs by 12:21 UTC.
+- 2026-12-23T11:46Z Open Once now validates all parent components and the leaf with isNameKey in a separate local integration for T713 at d8d9c5083. Exact nested bytes and literal escape names reached the controlled host independently. All 23 malformed paths were refused before handoff. The shared workflow branches remain unchanged.
+- 2026-12-23T12:15Z The arm64 job on 953067770 passed all 88 Files cases. The x86_64 build was in progress at 12:13 UTC.
+- 2026-12-23T12:21Z At 12:20 UTC x86_64 had built successfully. Six jobs were running. Asked Kit once for the handoff on 51322407810 and the dependencies at the planned check.
+- 2026-12-23T12:28Z Read both Linux unit jobs of 51322407810. Each passed 88 Files and 13 Preview cases. Two x86_64 behaviour jobs were still running at 12:27 UTC.
+- 2026-12-23T12:30Z Read all jobs of 51322407810 on 953067770. All 19 executed jobs passed, seven skipped. On both Linux architectures Files passed 88 cases and Preview passed 13. Kit dependencies must land first.
+- 2026-12-23T12:34Z checked: Review against the completed Files branches and land after hosted checks on both architectures.
+- 2026-12-23T12:34Z done
+
+## Result
+
+Landed in d3a1ecfb6. Files now checks exact file names before conversion in saved state, dialogs and file operations. Both Linux runs passed with literal escape names, raw byte keys and invalid input.

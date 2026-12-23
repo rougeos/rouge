@@ -2,6 +2,7 @@
 //! windows of our apps, run as the session's compositor unit
 //! (`rouge-compositor.service`, spec 34 section 3). See README.md.
 
+mod activation;
 mod backend;
 mod clients;
 mod control;
@@ -11,6 +12,7 @@ mod decorations;
 mod display_props;
 mod feed;
 mod frames;
+mod globals;
 mod grips;
 mod grips_show;
 mod mode;
@@ -19,6 +21,7 @@ mod painter;
 mod pieces;
 mod recognize;
 mod render;
+mod sandbox;
 mod scale;
 mod schedule;
 mod scroll;
@@ -326,7 +329,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     }
     .map_err(|e| format!("Wayland socket: {e}"))?;
     let socket_name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
-    clients::listen(&handle, socket).map_err(|e| format!("Wayland socket: {e}"))?;
+    clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
             // SAFETY: the display is not dropped while the loop runs.
@@ -383,6 +386,10 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS").ok().and_then(|v| v.parse().ok()) {
             state.repeat_limit = std::time::Duration::from_millis(ms);
         }
+        // How long a press counts for an activation token (activation.rs, PRESS_LIFE), shorter for the check.
+        if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_PRESS_MS").ok().and_then(|v| v.parse().ok()) {
+            state.activation.life = std::time::Duration::from_millis(ms);
+        }
     }
     let center = state.output_rect().size.to_f64().downscale(2.0).to_point();
     let pointer = state.seat.get_pointer().unwrap();
@@ -420,6 +427,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     } else {
         event_loop
             .run(None, &mut state, |state| {
+                state.activation_follow();
                 state.pointer_follow();
                 let _ = state.dh.flush_clients();
             })

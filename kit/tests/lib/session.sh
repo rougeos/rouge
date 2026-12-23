@@ -152,7 +152,10 @@ assistive)
 blur)
   # The seat's keyboard goes, so every window loses focus while the pointer stays where it is
   # (as when another window takes the keys). `focus` brings it back. Between the two, the seat
-  # check knows the keyboard is away on purpose.
+  # check knows the keyboard is away on purpose. The seat has a second keyboard once a check has
+  # pressed a key through vinput, and it would keep the focus: gone too. (Opened for reading and
+  # writing, the FIFO never makes this wait.)
+  [ -p "$state/vinput" ] && echo key-stop 1<>"$state/vinput"
   [ -f "$state/wtype.pid" ] && kill "$(cat "$state/wtype.pid")" 2>/dev/null || true
   touch "$state/blurred"
   sleep 0.3

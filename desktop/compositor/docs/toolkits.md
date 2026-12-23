@@ -56,7 +56,7 @@ quiet gap, then the stop):
 | --- | --- | --- | --- | --- |
 | Our apps (T369) | 1 | | | |
 | GTK 4 | 2.5 | 4.2 | 2.5 | 4.2 |
-| GTK 3, a window 500 points tall | 6.3 | | 6.3 | 6.3 |
+| GTK 3, a window 500 points tall (200, 350 and 700: 3.4, 5.0 and 7.9) | 6.3 | | 6.3 | 6.3 |
 | Qt Widgets, a scroll area | 6 | 4 | 6 | 4 |
 | Qt Widgets, a list (rows of 17 points) | 5.1, by whole rows | | | |
 | Qt Quick | 1, after the first three frames of each stroke, which it drops | 1 | 1.6 (animated) | 1.1 (animated) |
@@ -164,6 +164,25 @@ glided by itself. A last frame already on its way (up to 28 ms, 336 points in Ch
   points a point by animated lines and loses its edge stretch. As a wheel, Firefox and Chromium
   animate each step, about 50 ms behind.
 
+### Our glide ended by a key or by the pointer
+
+The same cut at speed, with left Control pressed right after it, or the pointer moving a point to and
+fro. Each cell is the tries in which the toolkit glided by itself (T755, 2026-12-23, on the arm64
+build machine).
+
+| The ending after the cut | GTK 4 | GTK 3 | Firefox | Chromium | Electron | Qt |
+| --- | --- | --- | --- | --- | --- | --- |
+| a key, the stop at once | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | none |
+| a key, the stop after 300 ms | none of 4 | none of 4 | none of 4 | none of 4 | none of 4 | none |
+| the pointer moves, the stop at once | none of 4, the movement ends it | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 | none |
+| the pointer moves for the 300 ms, then the stop | none of 4 | none of 4 | none of 4 | **4 of 4** | **4 of 4** | none |
+
+So a key needs the wait and nothing more. A pointer that moves during the wait undoes it in Chromium
+and Electron.
+
+A glide that runs out by itself, with the stop at once: GTK 3 moved on by 5 to 18 points and Electron
+by 1 to 3 (3 tries each); after 300 ms, none.
+
 ### The scroll bar and the edge
 
 From pictures taken while the content moves, 0.4 s after with the fingers still down, and while it is
@@ -179,7 +198,7 @@ pushed past its top:
 | Solution | What it fixes | What it breaks or leaves | What it costs to keep |
 | --- | --- | --- | --- |
 | **A correction by the compositor, by toolkit**: finger values divided by the toolkit's factor for that client | Tried with 100 points sent: GTK 4, Qt Widgets' scroll area, Firefox and Chromium each moved 100 points, within 0.2%. Qt Widgets keeps the fractions. It reaches every app, Flatpak included, with nothing changed in the app. | Qt Widgets has no single factor: 2 × the app's wheel lines × the widget's step (6 for a scroll area, 5.1 by whole rows for a list). GTK 3 depends on the page's size. A process that mixes toolkits gets one factor for all: a Qt app with a web view, a GTK app with WebKitGTK. An unknown toolkit gets none. | A table of about five factors, checked at each toolkit release by this check. How the toolkit is known (below). |
-| **How the toolkit is known**, without a list of apps | From the client's pid (the socket's credentials), the libraries its process maps: `libgtk-4`, `libQt6Widgets` or `libQt6Quick`, `libxul`, the Chromium binary. Right for all five here. The browsers also map GTK 3, so a browser's library wins. | Not tried inside a Flatpak sandbox, whose process the compositor would have to read the same way. A toolkit's library name can change. | Reading a file at a client's start. |
+| **How the toolkit is known**, without a list of apps | From the client's pid (the socket's credentials), the files its process maps: `libgtk-4`, `libgtk-3`, `libQt6Widgets` or `libQt6Quick`, `libxul`, and for Chromium and Electron the engine's `chrome_100_percent.pak` (below). Right for all seven here. The browsers also map GTK 3, so a browser's mark wins. | Not tried inside a Flatpak sandbox, whose process the compositor would have to read the same way. A toolkit's library name can change. | Reading a file at a client's start. |
 | **A client that maps none of them** | | It gets the protocol's plain values, as every client does today. | |
 | **The high-resolution value** (`axis_value120`) on finger frames | Nothing. | It changes GTK 4 (2.5 → 4.2), Qt Widgets (6 → 4) and Chromium (12 → 8), and the protocol gives it to wheels only. | |
 | **A setting the toolkit reads** | See the next section: only Firefox's gives exactly our distance. | GTK has none. Firefox's and Qt's change a mouse wheel's distance too. | One default per way an app is installed. |
@@ -215,6 +234,19 @@ Not run, from public documentation:
 - Firefox on Flathub reads preferences from a system-wide extension folder
   (`org.mozilla.firefox.systemconfig`, `defaults/pref`).
 
+## Knowing Chromium's engine
+
+Chromium's engine is part of its program, so there is no library to go by, and every Electron app
+names that program differently. Stage 2 first knew Chromium by `chromium-browser` in the program's
+path. That is the app's name, which the rule is meant not to need.
+
+Looked at again on 2026-12-23 (T755, `--mapped`), with Electron's program renamed: the process that
+holds the window also maps the engine's data files, `chrome_100_percent.pak`, `resources.pak` and
+`icudtl.dat`, in Chromium and in Electron. The first is the mark to use. Qt's web engine is built from
+the same source and names its own files differently by its documentation; that was not run.
+
+Reading a process's list took 0.4 to 1.0 ms, for 32 to 173 KB.
+
 ## Knowing a sandboxed app's toolkit
 
 This is argued from the kernel's and Flatpak's documentation. It was not tried.
@@ -247,7 +279,8 @@ sh desktop/compositor/test/toolkits/fetch.sh build/toolkits          # once: abo
 python3 desktop/compositor/test/toolkits/toolkits.py --root build/toolkits/root \
     [--only gtk4,gtk3,qt-widgets,qt-quick,firefox,chromium,electron] \
     [--cases distance,lift,held,caught,stop-hold-0,...] \
-    [--repeat N] [--correct gtk4=2.5 ...] [--firefox-pref K=V] [--chromium-flag F] [--env K=V]
+    [--repeat N] [--correct gtk4=2.5 ...] [--firefox-pref K=V] [--chromium-flag F] [--env K=V] \
+    [--mapped]
 ```
 
 Run it from the repository's root, with the compositor built at `desktop/compositor/target/release/`.
@@ -262,3 +295,6 @@ It is not in the desktop workflow: 456 MB and about two minutes on every run, fo
 built on yet (the coordinator, 2026-12-22). It is run by hand, on the remote build machine
 (`kit/tests/tools/remote`). Run it at a release of one of these toolkits, and with any change to
 how the compositor scrolls other toolkits' windows (the touchpad work's stage 3 and later).
+
+`activation.py` beside it asks another question of the same programs (T511): what each does with the
+activation token it is started with. How to run it is in its header, its results in `activation.md`.

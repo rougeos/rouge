@@ -1,0 +1,36 @@
+---
+id: T774
+title: Dock: a folder can be pinned, Downloads first
+status: queued
+owner: unassigned
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T11:58Z
+---
+
+## Goal
+
+A person can pin a folder in the dock and get at what is in it without opening Files. Downloads is the reason for it.
+
+The owner, 2026-12-23: "Idea for the dock: ability to pin a folder like macOS. Important for quick access to downloads."
+
+It is an idea, not a settled design. The dock itself is not built yet (D80), so this comes with it or right after it.
+
+Points for the design round, none of them decided:
+- A press shows the folder's newest items in a panel above the dock, with their pictures. One press opens an item, and it can be dragged out into a window.
+- A file dropped on the folder goes into it.
+- Whether Downloads is pinned from the start, and whether the icon shows the newest file or a plain folder.
+- A download that arrives or is still running shows there.
+
+It should open at once: Files already keeps folders ready and has the pictures of files (T767), and Quick Look with Space (T102) fits here.
+
+## Done when
+
+- [ ] A design round with the owner: what the pinned folder looks like in the dock, what a press shows, and what is pinned from the start
+- [ ] Any folder can be pinned, moved and taken away, and stays there after a restart
+- [ ] The panel's first frame shows the items, measured with a folder of 1,000 files
+- [ ] An item can be opened, dragged out and looked at with Space; a file dropped on the folder goes into it
+
+## Log
+
+- 2026-12-23T11:58Z Comes with the dock itself, which now has a task of its own: T780.

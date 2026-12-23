@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T11:00Z
+updated: 2026-12-23T11:52Z
 parent: T115
 ---
 
@@ -93,7 +93,7 @@ Lean: 1
 ## Done when
 
 - [x] Pointer-to-frame delay of a drag recorded by any app and read through the inspect interface; the owner's canvas read after a drag, with the numbers
-- [ ] A design for interface-thread drags read by the coordinator; then built: a dragged element is at the pointer's position in the first frame after the event, held by a check;
+- [x] A design for interface-thread drags read by the coordinator; then built: a dragged element is at the pointer's position in the first frame after the event, held by a check;
   - press, release, cancel and the final position as today
 - [ ] The material's frame cost on the Mac's GPU painter while a window moves, measured; cut if it is the larger part
 - [ ] The workflow run read by the coordinator; landed on main; the owner confirms the feel
@@ -412,3 +412,11 @@ Lean: 1
   - Pictures against the main that was merged (f264bc542): 104 the same; the only 2 that differ are the desktop entry without its "Dragging" switch, and the slider's compare entry is gone. Step 3 changes none of 106.
   - Not run on 3606e7979 itself: anything but the type check and 10 Node tests. New in it since the run: the stored tree's line, and main's three commits of menus and checks, in files that T135 does not touch.
   - Not run at all: x86_64.
+- 2026-12-23T11:52Z checked: A design for interface-thread drags read by the coordinator; then built: a dragged element is at the pointer's position in the first frame after the event, held by a check;
+- 2026-12-23T11:52Z Landed on main at 30388d572, as sent: I compared every file with 3606e7979, and the five that others changed meanwhile hold the same change.
+  - The second item is done: Draggable is at the pointer in the first frame after the event, held by materials.follow-first-frame, follow-slider.first-frame and table.resize.at-the-pointer-with-a-late-app; press, release, cancel and the final place have their checks.
+  - Left, both on the owner's Mac:
+  - the material's frame cost on the GPU painter while a window moves. The record that can tell drawing from waiting is built, but no reading of it from the Mac is in this log. The GPU version of keeping a still blur is a design in drags.md, not built;
+  - the owner's word on the feel.
+  - One drag of a window in the canvas's Materials desktop gives both: the feel, and the numbers read afterwards with the drags request.
+  - Not in this task: the split view's divider, which needs a split view component and a task of its own; Draggable as an element in Rust, once crates/kit starts; snapToEdges, siblings and minVisible, when a drag asks for them.

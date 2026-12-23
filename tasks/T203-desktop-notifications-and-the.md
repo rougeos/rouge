@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T11:22Z
+updated: 2026-12-23T13:01Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -134,6 +134,12 @@ Lean: 1
   - The movement: 0.4 s to open and 0.3 s to close. The content fades in over 0.25 s. These are the standard motion's own values, and nothing lower was agreed here.
   - I recommend keeping them, and judging the delay again once the fix is in.
   - Your turn: keep these values, or should the column also move faster than the standard? This comes on top of the question above, whether the design is right as it opens.
+- 2026-12-23T12:27Z agent, iteration 8: The delay is fixed: the column's content now starts 40 ms after the edge, as you asked, instead of about 100.
+  - In a test of the framework, a 40 ms delay started at 38 ms. The column itself is being measured now; I will say so if it differs.
+  - The speeds are the same: 0.4 s to open, 0.3 s to close. The content fades in over 0.25 s.
+  - Closing changed slightly: the content's zoom takes 0.25 s, like its fade, instead of 0.2 s.
+  - Nothing else changed. If the preview is open, close it and open it again.
+  - Your turn: open and close it with the clock. Is the design right as it is, speed included? 'Yes' settles it; otherwise, what should change?
 
 ## Done when
 
@@ -387,3 +393,20 @@ Lean: 1
   - Settled with the owner in this thread so far: the delay at 40 ms (04:47Z, it was 60) and the standard motion (11:00Z). No other value was settled lower.
   - The delay is still drawn at 91 to 115 ms, not 40, until T744 lands.
   - No value is changed on this remark: it can mean "lower than T291's list" or "lower than now", so the owner is asked in this thread.
+- 2026-12-23T11:37Z T744, the delay of an entrance, is pushed as kit/t744-entrance-delay (02a02aa6d); its run is under way and it is not on main yet.
+  - For the column: enter-delay-40 beside the content's motion and enter classes, and the timer goes.
+  - Its author measured the fade 39 to 40 ms after the edge with the app's thread busy for 120 ms, against 114 to 115 ms by a timer. To be measured again on the column itself.
+  - The branch waits for it on main; nothing changed here.
+- 2026-12-23T12:23Z T744 is on main (d8d15cb4c). Merging main into the branch and taking the timer out of the column.
+- 2026-12-23T12:26Z The column takes the entrance's delay (86c44296c, pushed, no run): enter-delay-40 beside motion-appear, enter-scale, exit-scale and blur-fade, on one element. Its timers and their state are gone.
+  - main is merged; the native module was ready-made, nothing compiled on the Mac. Type-check clean, 10 entries rendered with 0 failed; two pictures looked at, right at rest.
+  - Leaving, the zoom now takes 0.25 s like the fade; it took 0.2 s when it was an element of its own.
+  - Measuring on the remote machine: the edge to the fade, the press to the edge, the panel staying under the area as it leaves, and reopening partway.
+- 2026-12-23T12:26Z Waiting on the remote machine: the measurement is tenth in its line.
+- 2026-12-23T12:27Z From T291: once its adoption (kit/t291-adopt) is on main, an element with no spring class appears in 0.25 s and leaves in 0.2 s by default, an entrance's delay included.
+  - Then motion-appear goes from the column's panel, and its content leaves in 0.2 s again. Nothing else of that element is animated: its size and place change only with the screen or a switch, and may land at once.
+  - Not before: main's default is still 0.15 and 0.12 s.
+- 2026-12-23T13:01Z From the coordinator: the menu bar's Wi-Fi icon is in the icon set on main (dd8f95933, T676).
+  - At the next merge of main, the branch drops its copy of the Wi-Fi fan in barGlyphs.ts and takes the set's, in the bar and on the Wi-Fi tile.
+  - The battery glyph is not part of that change, so its copy stays for now.
+  - Planned as one merge with T291's adoption (the exit at 0.2 s), when that is on main.

@@ -1,0 +1,73 @@
+---
+id: T766
+title: Renderer: a see-through window loses the quick first frame
+status: in-progress
+owner: t389-perf
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T12:52Z
+---
+
+## Goal
+
+An app's first window shows its first frame as fast as before the blur.
+
+In the image with the desktop's work of 2026-12-23, Files' first frame came at 748 ms, against 283 ms on main. That is one reading each, in a VM with no graphics card; the first commit came earlier, 125 against 244 ms. Three more readings come with the base's run 51320947539.
+
+Read by the base's agent in the sources and in the journal, not timed step by step:
+- Since T530 an app's window opens see-through, so that the blur can show.
+- The renderer starts only opaque windows on the CPU painter. A see-through one waits for the graphics driver and its programs, even an emulated driver.
+- So the quick first frame is lost for every app with the window material, on a real graphics card too. By how much there is not measured yet: the base's coordinator reads it on the lab PC.
+
+A way out, for Kit to judge: let see-through windows start on the CPU painter. The renderer can already do it when no graphics device is to be had.
+
+It holds up the desktop's pin in the image (T704): the bar there is a first frame no more than 10 % later than on main.
+
+## Done when
+
+- [ ] Files' first frame in the image is no more than 10 % later than before the pin (283 ms in the VM), or the owner has accepted the difference
+- [ ] The same is read on a real graphics card
+
+## Log
+
+- 2026-12-23T11:31Z Coordinator (OS): read on the lab PC (main's image, RTX 5080, files already in memory), so what the pin would cost on a real graphics card is known without waiting for it.
+  - Messages' window, first frame after launch, five starts each: painted by the CPU first 79 to 93 ms (middle 82); by the graphics card from the start (RUNE_CPU_FIRST=off, which is what a see-through window gets) 159 to 195 ms (middle 161).
+  - So about 80 ms later, twice the time, on a fast card. In a VM with no card it was 283 against 748 ms, one reading each.
+  - Not read: a start with nothing in memory, a slower card, and Files itself with the pin.
+- 2026-12-23T11:32Z assigned: t389-perf
+- 2026-12-23T11:32Z Coordinator: the cause is confirmed in the renderer's source at main's pin, not timed.
+  - On Linux a see-through window opens on the GPU whenever a GPU surface can be made (window/cpu_first.rs, opens_on_cpu returns false for one). The processor painter with see-through buffers exists already, as the fallback when no GPU can be had.
+  - The way: let such a window open on the processor painter too, and hand over to the GPU as an opaque one does. It is a change of our fork, and goes into the next pin with T668, T593 and T684.
+  - Given to t389-perf, first in its line.
+- 2026-12-23T11:32Z Coordinator (OS): Kit confirmed the cause in the renderer's source and gave the fix to an agent, first in its line; it comes with the next pin of the renderer. The image waits for it (T704)
+- 2026-12-23T11:33Z started
+- 2026-12-23T11:37Z Read in the renderer at the pin (0a1cf38f), and a first patch written: kit/patches/rune/proposed/wayland-transparent-cpu-first.patch, on kit/t766-see-through-first-frame. Not built or measured yet.
+  - One rule holds a see-through window back (opens_on_cpu). The painter already draws one into alpha buffers with subpixel text off, and the handover already carries the transparency to the GPU's surface.
+  - The patch: on Wayland, with no adapter pinned, a see-through window follows an opaque one's rules. X11, a pinned adapter, Off and other systems are as before.
+  - It holds for CpuFirst::Only too (the coordinator agrees). So the checks that ask for the CPU painter on our compositor move from the software GPU to the painter: shape, material, held-bar, lifetime, compositor-gone and others; the run below says whether any result changes.
+  - A new check, see-through-start: the first frame is not the GPU's, and at most 60 ms after an opaque window's.
+  - One run is queued on the build machine: first frames of Files and a small app before and after (12 rounds), what in them needs the GPU, the handover counted in pixels, then those checks. For the handover alone, a switch that is not in the patch makes the software GPU count as a real one.
+- 2026-12-23T11:56Z First run on the build machine, the pin against the pin with the patch (median of 12 rounds each, mixed order, software drawing, our compositor, scale 1).
+  - First frame of Files: 125 ms before (116 to 137), 68 after (67 to 88). A small see-through app: 97 before (96 to 104), 35 after (34 to 45). An opaque one: 32.
+  - Nothing in Files' first frame needs the GPU: it stayed on the painter in every round, material included.
+  - The handover, with a test-only switch that counts the software GPU as a real one: 0 pixels different between the painter's last frame and the GPU's first in 9 of 9 rounds, and no change of the screen's picture after the switch.
+  - The new check fails without the patch and passes with it. Its margin of 60 ms is too wide and will be tightened.
+  - Open: with the patch, the part lifetime stops at its half under our compositor, where the app no longer answers after its window is closed. A second run looks at whether the patch does that.
+- 2026-12-23T12:10Z A fault with the patch, found by the part lifetime: an app that keeps running without its window dies (segmentation fault) when its see-through window is closed while the CPU painter draws it.
+  - 5 of 8 closes with the patch; none of 40 others (the pin without the patch in every painter setting, opaque windows, the GPU asked for by name).
+  - The patch must not be carried until this is explained and fixed. A job that catches the crash's backtrace is in the build machine's line.
+  - Not from the patch: the window's shadow comes one picture after the window, about 21 ms later, with and without it. Our shape is told after the first drawn frame and applies with the next one.
+- 2026-12-23T12:47Z The crash is ours, in the framework's backend, and a fix holds. The renderer's patch only brings it out.
+  - shape.rs and material.rs ask the window's surface whether it is still alive. The renderer makes that surface with a Wayland library of its own, so the answer is always yes. When the app empties the tree of a window that has just closed, material.rs still sends a request on the freed surface.
+  - The fix: requests go only to the window that is open now, by the renderer's own answer and a count of the windows opened.
+  - A see-through window closed once in a kept app, on the CPU painter: 14 of 24 processes died without the fix, 0 of 24 with it.
+  - With the fix and the patch, twelve parts under our compositor pass (287 checks, lifetime and see-through-start among them).
+  - Not settled: one process of the build without the patch and without the fix also died, as it opened its window again. So main may have the fault too, rarely. A run with a backtrace and more rounds is in the line.
+  - The first form of the new check (a window closed and opened again in one process) did not catch the fault: it opened again too soon. Changed, to be shown failing in the same run.
+- 2026-12-23T12:50Z Waiting for the build machine: the run with the backtrace and the changed check is tenth of eleven in its line. Meanwhile the fix and its texts are made ready on the branch.
+- 2026-12-23T12:51Z The fix for the closed window's surface goes to main first and by itself, with t258 (T668), who found the same fault from the other side: its objects are released just before the window is destroyed. My fix, the reproduction and the new check are handed over. This branch takes main's fix when it lands.
+- 2026-12-23T12:52Z Which checks change painter with the patch: those that ask for the painter by name (only) and open a see-through window, so those under our compositor. They ran on the software GPU before and run on the CPU painter with it.
+  - shape, material, painter, focus-dismiss, focus-at-start, held-bar, scroll-points, window-size, closing, lifetime, flick, hold, compositor-gone, first-content, patches, session-start.
+  - All of them pass with the patch, with no expected picture or bound changed. For lifetime that is with a fix of the closed window's surface in.
+  - None of them needs the GPU by name. The checks that do (drawn-on.gpu, gpu-pictures, and the system's own check of the demo) ask for it already, with off.
+  - The patch's note and the tighter margin of the new check (30 ms; the old behavior is 65 ms late) are on the branch, fe47d57da.
