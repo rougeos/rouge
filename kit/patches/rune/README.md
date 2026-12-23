@@ -352,21 +352,21 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it. If `open()` gives another id than the one it predicted, the popup opens without the laid-out runtime; the caller sets its content as after `open()`. | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`, tag `pin-2026-12-23b`): `CallContext::defer` and `Reply::send`, a reply dropped unsent answered `Failed` | behaviour `launches`, part `serving`: `launches.serving.slow-open-activate`, `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`, `.deferred-panic`, `.deferred-early`; `launches.from-bus.slow-first-open-then-activate`. Without the patch kit does not build (`bus.rs`) | T584 |
 | A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`, tag `pin-2026-12-23c`): `App::hold_first_present(bound)` and `AppHandle::release_first_present`, a held window's frames skipped and its motion run once released | behaviour `first-content` (`first-content.*`), macOS `os.mac.first-content.first-shown-holds-content`; its motion after the release: parts `main`, `fade`, `table-columns`, `lists`, `prototypes`. Without the patch kit does not build (`first_content.rs`) | T590 |
-| The caret's line stays in view as its field gets shorter (`caret-in-view-when-shorter.patch`, `da108480`, in the pin from `8d541a85`, tag `pin-2026-12-23e`) | behaviour `shorter-field`: `shorter-field.*.at-the-end.its-line-stays`, `.in-the-middle.its-line-stays`, `.a-notice-above.its-line-stays`, `.a-smaller-window.its-line-stays`, `.a-form.its-field-stays`, on both painters | T900 |
+| The caret's line stays in view as its field gets shorter (`caret-in-view-when-shorter.patch`, `da108480`, in the pin from `f17fb003`, tag `pin-2026-12-23e`) | behaviour `shorter-field`: `shorter-field.*.at-the-end.its-line-stays`, `.in-the-middle.its-line-stays`, `.a-notice-above.its-line-stays`, `.a-smaller-window.its-line-stays`, `.a-form.its-field-stays`, on both painters | T900 |
 | A held window released at a size chosen from its content (`first-present-fitted.patch`, `5da84072`, tag `pin-2026-12-23d`): `AppHandle::release_first_present_fitted(fit)`, the content laid out undrawn, `fit` given the window's size and its screen's room, the size applied before the first frame | behaviour `content-size` (`content-size.*`). Without the patch kit does not build (`first_content.rs`) | T668 |
 | A Wayland window hears its own activated state (`window-activated.patch`, `48527b0d`, in the pin from `432b3e09`, tag `pin-2026-12-23d`): `App::on_activated`, sent when the compositor's word changes, whatever the keyboard does | behaviour `active-look`: `active.sway.*` and `active.ours.*` (`front`, `behind`, `behind-comes-forward`, `menu-held`, `menu-taken`). Without the patch kit does not build (`lib.rs`) | T593 |
 | A native menu's icons, red, least width and gap on macOS (`popup-menu-items.patch`, `bc1a9012`, in the pin from `432b3e09`): `PopupItem::icon`, `PopupMenu::icon`, `min_width` and `gap`, and a destructive item in red | macOS job: `os.system.place` (the gap and the least width). The icons and the red are in that check's pictures, which a person compares: nothing fails without them. Without the patch kit does not build (`system_menus.rs`) | T624 |
 | A linear gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, `0e794089`, in the pin from `432b3e09`): the same pixels for less work on the GPU | behaviour `gpu-pictures.gradients` holds the pixels. Nothing fails without the patch: gradients of several stops only cost more | T684 |
 | A see-through window opens on the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, `432b3e09`, tag `pin-2026-12-23d`): its first frame as early as an opaque window's | behaviour `see-through-start.on-cpu` and `.no-later`, which fail without the patch | T766 |
-| A macOS window drawn on the CPU says when a frame was shown (`macos-cpu-after-presented.patch`, `34f1f335`, in the pin from `8d541a85`): one frame asked for is one frame drawn | macOS job `os.mac.present.cpu.*` | T843 |
-| A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `8d541a85`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines, against every cut that could have been made | T861 |
-| A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `8d541a85`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
-| A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `8d541a85`) | behaviour `text-foot.*` | T901 |
-| A centered caret at a line's start hangs into the field's padding (`caret-into-padding.patch`, `6ae5ec77`, in the pin from `8d541a85`): it stands on its insertion point there too | behaviour `caret-place.*`, which fails at every line's start without it | T821 |
-| Popups from a layer-shell overlay (`popup-of-layer.patch`, `f809ec8b`, in the pin from `8d541a85`, tag `pin-2026-12-23e`): `PopupHost::bind_overlay`, so that the menu bar's menus are surfaces of their own | behaviour `shell-menus`, once the bar opens its menus that way | T879 |
-| The margin of a popup's shadow takes no input on Wayland (`popup-shadow-takes-no-input.patch`, `dd3a534f`, in the pin from `8d541a85`): what lies beside a menu hears the pointer | behaviour `shell-menus`: the pointer slides from one title of the bar to the next | T879 |
-| Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`, in the pin from `8d541a85`) | `caret_height.py --between`, at 1.25, 1.5 and 1.75: no bare row, none painted twice | T909 |
-| The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`, tag `pin-2026-12-23e`) draw from the emoji font | behaviour `new-emoji` | T652 |
+| A macOS window drawn on the CPU says when a frame was shown (`macos-cpu-after-presented.patch`, `34f1f335`, and `macos-cpu-after-presented-unchanged.patch`, `f17fb003`, in the pin from `f17fb003`): one frame asked for is one frame drawn | macOS job `os.mac.present.cpu.*` | T843 |
+| A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`, in the pin from `f17fb003`): a long name over two lines is cut in the second | behaviour `truncate-middle`, its cases of two lines, against every cut that could have been made | T861 |
+| A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`, in the pin from `f17fb003`): a press held still is told on time with nothing else moving | behaviour `long-press`, on both painters | T872 |
+| A press under a text area's last line goes to the end of the text (`press-under-the-text.patch`, `443d4036`, in the pin from `f17fb003`) | behaviour `text-foot.*` | T901 |
+| A centered caret at a line's start hangs into the field's padding (`caret-into-padding.patch`, `6ae5ec77`, in the pin from `f17fb003`): it stands on its insertion point there too | behaviour `caret-place.*`, which fails at every line's start without it | T821 |
+| Popups from a layer-shell overlay (`popup-of-layer.patch`, `f809ec8b`, in the pin from `f17fb003`, tag `pin-2026-12-23e`): `PopupHost::bind_overlay`, so that the menu bar's menus are surfaces of their own | behaviour `shell-menus`, once the bar opens its menus that way | T879 |
+| The margin of a popup's shadow takes no input on Wayland (`popup-shadow-takes-no-input.patch`, `dd3a534f`, in the pin from `f17fb003`): what lies beside a menu hears the pointer | behaviour `shell-menus`: the pointer slides from one title of the bar to the next | T879 |
+| Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`, in the pin from `f17fb003`) | `caret_height.py --between`, at 1.25, 1.5 and 1.75: no bare row, none painted twice | T909 |
+| The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`, in the pin from `f17fb003`, tag `pin-2026-12-23e`) draw from the emoji font | behaviour `new-emoji` | T652 |
 
 ## Worth offering upstream
 
@@ -419,7 +419,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A native menu's icons, red, least width and gap on macOS (`popup-menu-items.patch`, `bc1a9012`) | yes | options for any app with a native menu; a menu that uses none opens as before |
 | A linear gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, `0e794089`) | yes | the same pixels for less work, no change of interface |
 | A see-through window opens on the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, `432b3e09`) | yes | any see-through window opens earlier; the setting that turns the painter off still holds |
-| A macOS window drawn on the CPU answers `after_presented` (`macos-cpu-after-presented.patch`, `34f1f335`) | yes | a plain fault: the callback is never called, and the window goes on drawing |
+| A macOS window drawn on the CPU answers `after_presented` (`macos-cpu-after-presented.patch`, `34f1f335`, with `macos-cpu-after-presented-unchanged.patch`, `f17fb003`) | yes | a plain fault: the callback is never called, and the window goes on drawing |
 | A clamp with a kept tail fills the lines before its last (`middle-tail-clamp-last-line.patch`, `e5120854`) | yes | a search that takes for granted what does not hold; no change of interface |
 | A due input timer draws its frame in a window at rest (`input-timers-at-rest.patch`, `978875d4`) | yes | a plain fault: a hold or a key sequence's timeout does not fire in a window at rest |
 | The caret stays in view when its viewport gets shorter (`caret-in-view-when-shorter.patch`, `da108480`) | yes | a case its own rule leaves out |
@@ -1551,7 +1551,13 @@ This is the renderer's part of the running list of patches that their own projec
 - **Tests**: none in the renderer. In the framework: `os.mac.present.cpu.*`
   (`packages/components/test/present_mac.py`, the workflow's macOS job).
 - **Upstream**: a candidate.
-- **In the pin** since 2026-12-23: `34f1f335` (in `8d541a85`, tag `pin-2026-12-23e`), on `432b3e09`.
+- **What it missed, and its follow-up** (`macos-cpu-after-presented-unchanged.patch`, `f17fb003`): a frame
+  in which nothing changed hands nothing to the layer, so its callbacks waited for the next change, and
+  the window never came to rest meanwhile. `present` asks for such a frame each time. A shown frame that
+  callbacks wait on is now sent whole when nothing in it changed, as the Wayland CPU path does; a
+  handover that failed is sent again by the same rule. Without it `os.mac.present.cpu.after-idle` and
+  `.confirmed` fail.
+- **In the pin** since 2026-12-23: `34f1f335` and, last of its commits, `f17fb003` (tag `pin-2026-12-23e`).
 
 ### Scrolling: a finger scroll in surface points, one for one
 
@@ -2095,7 +2101,7 @@ size.
   caret's line fail on each painter, a window made smaller among them; with it all pass (Linux
   arm64, 2026-12-23, on `pin-2026-12-23c`; the file it changes is the same on `pin-2026-12-23d`).
 - **Upstream**: a case its own rule leaves out, with no interface of ours: a candidate to offer.
-- **In the pin** since 2026-12-23: `da108480` (in `8d541a85`, tag `pin-2026-12-23e`), on `978875d4`.
+- **In the pin** since 2026-12-23: `da108480` (in `f17fb003`, tag `pin-2026-12-23e`), on `978875d4`.
 
 ### Text: a clamp with a kept tail fills the lines before its last (T861)
 
@@ -2111,7 +2117,7 @@ size.
 - **Used by**: `line-clamp-2 truncate-middle` (packages/style/README.md, "Middle truncation").
 - **Tests**: none in the renderer. Behaviour `truncate-middle`, its cases of two lines.
 - **Upstream**: a candidate.
-- **In the pin** since 2026-12-23: `e5120854` (in `8d541a85`, tag `pin-2026-12-23e`), on `34f1f335`.
+- **In the pin** since 2026-12-23: `e5120854` (in `f17fb003`, tag `pin-2026-12-23e`), on `34f1f335`.
 
 ### Input: a due input timer draws its frame in a window at rest (T872)
 
@@ -2123,7 +2129,7 @@ size.
 - **Why**: a press held on a row (`onLongPress`) was told only when something else drew a frame.
 - **Tests**: none in the renderer. Behaviour `long-press`, on both painters.
 - **Upstream**: a candidate.
-- **In the pin** since 2026-12-23: `978875d4` (in `8d541a85`, tag `pin-2026-12-23e`), on `e5120854`.
+- **In the pin** since 2026-12-23: `978875d4` (in `f17fb003`, tag `pin-2026-12-23e`), on `e5120854`.
 
 ### Text editing: a press under the last line goes to the end of the text (T901)
 
@@ -2134,7 +2140,7 @@ size.
   before.
 - **Tests**: none in the renderer. Behaviour `text-foot.*`. More in `docs/caret.md`.
 - **Upstream**: a candidate, as a rule to agree on.
-- **In the pin** since 2026-12-23: `443d4036` (in `8d541a85`, tag `pin-2026-12-23e`), on `da108480`.
+- **In the pin** since 2026-12-23: `443d4036` (in `f17fb003`, tag `pin-2026-12-23e`), on `da108480`.
 
 ### Text caret: a centered caret at a line's start (T821)
 
@@ -2146,7 +2152,7 @@ size.
   of text that can only be selected.
 - **Tests**: none in the renderer. Behaviour `caret-place.*`. More in `docs/caret.md`.
 - **Upstream**: a candidate.
-- **In the pin** since 2026-12-23: `6ae5ec77` (in `8d541a85`, tag `pin-2026-12-23e`), on `443d4036`.
+- **In the pin** since 2026-12-23: `6ae5ec77` (in `f17fb003`, tag `pin-2026-12-23e`), on `443d4036`.
 
 ### Popups: from a layer surface (T879)
 
@@ -2161,7 +2167,7 @@ size.
   overlay that takes keys itself. Ours gives it to the popup.
 - **Tests**: none in the renderer. Behaviour `shell-menus`, once the bar opens its menus that way.
 - **Upstream**: a candidate.
-- **In the pin** since 2026-12-23: `f809ec8b` (in `8d541a85`, tag `pin-2026-12-23e`), on `6ae5ec77`.
+- **In the pin** since 2026-12-23: `f809ec8b` (in `f17fb003`, tag `pin-2026-12-23e`), on `6ae5ec77`.
 
 ### Popups: the shadow's margin takes no input (T879)
 
@@ -2173,7 +2179,7 @@ size.
 - **Not covered**: the popup's rounded corners, X11, macOS and Windows.
 - **Tests**: none in the renderer. Behaviour `shell-menus`.
 - **Upstream**: a candidate.
-- **In the pin** since 2026-12-23: `dd3a534f` (in `8d541a85`, tag `pin-2026-12-23e`), on `f809ec8b`.
+- **In the pin** since 2026-12-23: `dd3a534f` (in `f17fb003`, tag `pin-2026-12-23e`), on `f809ec8b`.
 
 ### Text: highlights of neighboring lines touch between whole scales (T909)
 
@@ -2182,7 +2188,7 @@ size.
   A line whose lower neighbor starts within a pixel of its bottom now reaches down to it.
 - **Tests**: none in the renderer. `caret_height.py --between`. More in `docs/caret.md`.
 - **Upstream**: a candidate.
-- **In the pin** since 2026-12-23: `7f0b72c3` (in `8d541a85`, tag `pin-2026-12-23e`), on `dd3a534f`.
+- **In the pin** since 2026-12-23: `7f0b72c3` (in `f17fb003`, tag `pin-2026-12-23e`), on `dd3a534f`.
 
 ### Text: the nine single-character emoji of Unicode 18.0 (T652)
 
@@ -2191,7 +2197,7 @@ size.
 - **Why**: the renderer did not know the nine as emoji, asked no emoji font for them and drew a box.
 - **Ends** when the renderer's tables move to 18.0 as a whole.
 - **Tests**: the renderer's own table test names the nine; it is not run here. Behaviour `new-emoji`.
-- **In the pin** since 2026-12-23: `8d541a85` (tag `pin-2026-12-23e`), on `7f0b72c3`.
+- **In the pin** since 2026-12-23: `8d541a85` (in `f17fb003`, tag `pin-2026-12-23e`), on `7f0b72c3`.
 
 ## Open
 
