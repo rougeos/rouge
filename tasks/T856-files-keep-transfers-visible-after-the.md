@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:33Z
+updated: 2026-12-23T16:42Z
 blocked: Waiting for T858 and T820, design approval in T797 and both Linux results in 51380399829 by 17:28 UTC. Apply the notification ordering change with the host connection.
 parent: T797
 ---
@@ -71,3 +71,4 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T16:32Z Kit confirmed that the real T858 host cannot throw a one-time failure in this call. It now remembers only successful sends, so the controller can retry the same summary in a controlled session. Match the two implementations without adding a timer or repeating a transfer.
 - 2026-12-23T16:33Z The injected notification failure requires a mismatched native module in practice. No retry loop. Match Kit’s updated ordering when connecting the host. Window presentation and exit behavior remain separate.
 - 2026-12-23T16:33Z blocked: Waiting for T858 and T820, design approval in T797 and both Linux results in 51380399829 by 17:28 UTC. Apply the notification ordering change with the host connection.
+- 2026-12-23T16:42Z The shared API budget was exhausted at about 16:40 UTC. Apps received a refusal at 16:41. Kit will report the current run after the 16:49:33 reset so that we avoid duplicate polling. The final results remain unknown.

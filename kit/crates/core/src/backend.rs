@@ -365,12 +365,32 @@ pub trait Backend: Sync {
     /// end now, before [`CLOSING_BOUND`].
     fn closing_done(&self) {}
 
+    /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
+    /// own, none can be. Asked for on the JavaScript thread, and used on others.
+    fn apps(&self) -> &(dyn crate::apps::Deliver + Sync) {
+        &crate::apps::Nowhere
+    }
+
     /// Before any of the app's code runs (docs/app-structure.md, "Launches"): with `is_single`,
     /// the app becomes its id's one process, or hands its own launch ([`Start`]) to the one that
     /// is; as the first, that launch is the app's first launch event. Without a backend of its
     /// own: the first, and no launch.
     fn claim(&self, _id: Option<&str>, _start: Start, _is_single: bool) -> Claim {
         Claim::First
+    }
+
+    /// The app's code has loaded, or failed to, the process then ending at once (T714): the launches
+    /// that a start by the bus gave the app meanwhile are answered now, as taken or with
+    /// [`crate::launch::DID_NOT_START`].
+    fn app_loaded(&self, _is_loaded: bool) {}
+
+    /// Run by an app's own unit as it stops (`kit-react did-not-start`, T714), in a process that is
+    /// not the app and shows nothing: if the unit's last run was not seen to start, every call the
+    /// session's bus holds for the app is answered [`crate::launch::DID_NOT_START`]. The name may
+    /// then be this process's until it ends, which it must do at once. An error, why it could not be
+    /// done: the name is then not held.
+    fn did_not_start(&self, _id: &str) -> Result<(), String> {
+        Ok(())
     }
 
     /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):

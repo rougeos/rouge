@@ -53,6 +53,26 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
     kit_core::motion::own_curve(p, &st)
 }
 
+/// The environment a node resolves in and the curve its size and place follow, as `build` works
+/// them out on its way down to it.
+pub(crate) fn way_down(h: &Host, id: NodeId, mut env: Env) -> (Env, Option<Curve>) {
+    let follow = |plan: &kit_core::motion::Plan, children: &[NodeId]| kit_core::motion::flow(plan, children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
+    let (mut above, mut at) = (Vec::new(), id);
+    while let Some(n) = h.tree.nodes.get(&at) {
+        above.push((at, n));
+        at = n.parent;
+    }
+    let mut flow = follow(&Default::default(), &h.tree.root);
+    while let Some((at, n)) = above.pop() {
+        env = env.within(&n.props);
+        if at != id {
+            let (st, _) = h.overrides.effective_style(&h.tree, at, &env);
+            flow = follow(&kit_core::motion::plan(&n.props, &st, flow), &n.children);
+        }
+    }
+    (env, flow)
+}
+
 /// Whether a node is marked `group`, from its style before resolution (enough for its
 /// neighbours' `adjacent-active:`; a group is not made one by a variant).
 fn is_group(n: &kit_core::tree::Node) -> bool {
@@ -294,6 +314,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A multi-line field is drawn as a box that scrolls its text inside (multiline_box): the box
     // takes the element's frame, paint and ring, the field inside it the padding and the text.
     let boxed = (n.kind == Kind::Input && p.multiline).then(|| multiline_split(&st));
+    // The window's material where our compositor paints its background (material.rs).
+    if p.is_window_material && env.material_filled {
+        st.fill = None;
+    }
     match &boxed {
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
         None if n.kind == Kind::Image => e = crate::image::paint(e, &st, dark),
@@ -728,7 +752,14 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, translucent: crate::material::is_translucent(h), width, height };
+    let mut env = Env {
+        dark: h.dark_override.unwrap_or_else(|| cx.system_dark()),
+        inactive: h.window_inactive,
+        translucent: crate::material::is_translucent(h),
+        material_filled: false,
+        width,
+        height,
+    };
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
     if let Some(on) = h.reduced_motion_override {
@@ -749,7 +780,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     } else {
         let root = col().key("kit-root").w_full().h_full().min_h(0.0);
         let background = color(theme::window_background(env.dark));
-        match crate::material::ground(h, cx, &env) {
+        let (ground, is_filled) = crate::material::ground(h, cx, &env);
+        env.material_filled = is_filled;
+        match ground {
             Ground::Whole => root.fill(background),
             // Beside the window's material, which lies over the compositor's blur (material.rs).
             Ground::Beside(rects) => rects.into_iter().enumerate().fold(root, |root, (i, [x, y, w, h])| {
@@ -799,7 +832,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
 /// no window hooks, no pruning of the window's pictures, no stats).
 pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, translucent: false, width, height };
+    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, translucent: false, material_filled: false, width, height };
     let inh = Inherited::default();
     let mut root = col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));

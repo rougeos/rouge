@@ -5,8 +5,8 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:37Z
-blocked: Waiting for shared Kit checks of 666197e05 on both Linux targets before landing. The generated controller covers T817. Live availability still depends on T807 and the image.
+updated: 2026-12-23T16:47Z
+blocked: Awaiting shared Kit checks of 666197e05 on both Linux targets. Live service and catalog mount checks require T807 and the image.
 parent: T508
 ---
 
@@ -36,3 +36,11 @@ Exercise a source refresh with generated service replies. Keep the existing T508
 - 2026-12-23T16:36Z blocked: Waiting for shared Kit checks of 666197e05 on both Linux targets before landing. The generated controller covers T817. Live availability still depends on T807 and the image.
 - 2026-12-23T16:37Z Checked the signature, compared 666197e05 with the reviewed change and read the 12 passing results. Sent the commit to Kit for the next shared check.
 - 2026-12-23T16:37Z The trial reuses one current copy when both the image and the account supply the app. A source switch reuses the query for that installed copy and retires only the old offer. Catalog and permission changes still require an explicit reload.
+- 2026-12-23T16:42Z Kit accepted 666197e05 for the next shared workflow. Both Linux results remain outstanding.
+- 2026-12-23T16:43Z unblocked
+- 2026-12-23T16:43Z Kit tests the service reader over a socket. The Store checks currently inject the reader result. Checking the complete controller and real reader together on a private generated service before the image is available.
+- 2026-12-23T16:43Z Confirmed the Store tests replace callService and the Kit socket tests call the reader separately. Combining both in a local replay with generated records.
+- 2026-12-23T16:45Z The controller using its default callService passed over a private Kit socket on 666197e05. One List carried 5,407 records in 864,329 bytes of JSON. Switching source reused Access and switching apps closed three pending sockets. Same-build grants changed after reload. A missing socket preserved stale inventory and withheld the page until explicit recovery.
+- 2026-12-23T16:45Z Two complete runs passed, 22 socket calls each. Look reported beta despite a stable source default, while the installed copy stayed on stable from another source. Both wrong-source replies reported changed. A second reload canceled a pending List. An Offline reply left the inventory stale until explicit recovery. No source changes or live service checks.
+- 2026-12-23T16:45Z blocked: Awaiting shared Kit checks of 666197e05 on both Linux targets. Live service and catalog mount checks require T807 and the image.
+- 2026-12-23T16:47Z Replayed the socket check on 666197e05. All 22 calls completed or were canceled as expected. Confirmed that a stale answer keeps the list visible without making access claims on the selected page.
