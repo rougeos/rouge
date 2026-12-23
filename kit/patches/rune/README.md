@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-23e   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-23f   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -367,6 +367,12 @@ Patches added after this base, with the checks their authors named (not reverted
 | The margin of a popup's shadow takes no input on Wayland (`popup-shadow-takes-no-input.patch`, `dd3a534f`, in the pin from `f17fb003`): what lies beside a menu hears the pointer | behaviour `shell-menus`: the pointer slides from one title of the bar to the next | T879 |
 | Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`, in the pin from `f17fb003`) | `caret_height.py --between`, at 1.25, 1.5 and 1.75: no bare row, none painted twice | T909 |
 | The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`, in the pin from `f17fb003`, tag `pin-2026-12-23e`) draw from the emoji font | behaviour `new-emoji` | T652 |
+| Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`, in the pin from `ebdc7cf0`, tag `pin-2026-12-23f`): no dark rim where a layer is partly see-through | behaviour `emoji-layers`, which fails without it | T945 |
+| A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`, in the pin from `ebdc7cf0`) | behaviour `shell-menus`: a menu's height after a change of scale | T879 |
+| A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`, in the pin from `ebdc7cf0`): `AppHandle::fit_held_present`, so that content made at the size it is shown can be in the first frame | behaviour `first-size` | T865 |
+| A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`, in the pin from `ebdc7cf0`): `Cx::is_being_resized` | none on `main` yet: behaviour `kept-size` lands with the kept size | T565 |
+| Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, `10292ab3`, in the pin from `ebdc7cf0`): `El::tab_inserts`, with Ctrl+Tab as the way out | none on `main` yet: behaviour `document-tab` lands with the document text | T791 |
+| Assistive clients read native popups on Linux (`popup-accessibility.patch`, `ebdc7cf0`, tag `pin-2026-12-23f`): an adapter for each popup, and `PopupHost::accessibility_json`, `press_element` and `focus_element` for tools | behaviour `shell-menus` and `assistive` | T535 |
 
 ## Worth offering upstream
 
@@ -429,6 +435,12 @@ This is the renderer's part of the running list of patches that their own projec
 | The margin of a popup's shadow takes no input (`popup-shadow-takes-no-input.patch`, `dd3a534f`) | yes | a plain fault: the margin takes presses meant for what lies under it |
 | Highlights of neighboring lines touch between whole scales (`selection-lines-touch.patch`, `7f0b72c3`) | yes | a plain fault at 1.25, 1.5 and 1.75; nothing changes at whole scales |
 | The nine single-character emoji of Unicode 18.0 (`emoji-18-presentation.patch`, `8d541a85`) | no | upstream will move its tables to 18.0 as a whole |
+| Vector color glyphs keep their color at soft edges (`colr-straight-alpha.patch`, `f847c17c`) | yes | a plain fault: the alpha is applied twice |
+| A fitted popup is measured at its overlay's current scale (`popup-fitted-scale.patch`, `5121fdc7`) | yes, with the popups of an overlay | a plain fault, reached only through them |
+| A held window laid out and sized before its release (`held-present-fitted.patch`, `28064a12`) | yes, with the hold it follows | opt-in |
+| A view reads whether the person is resizing its window (`window-being-resized.patch`, `d5a9ccbb`) | yes | the state is read from the compositor and dropped today |
+| Tab types a tab in a field that asks (`tab-types-in-a-text.patch`, `10292ab3`) | yes | off by default; any document editor needs it |
+| Assistive clients read native popups on Linux (`popup-accessibility.patch`, `ebdc7cf0`) | yes | a popup is in no tree a client can reach today |
 
 ## The patches
 
@@ -2198,6 +2210,68 @@ size.
 - **Ends** when the renderer's tables move to 18.0 as a whole.
 - **Tests**: the renderer's own table test names the nine; it is not run here. Behaviour `new-emoji`.
 - **In the pin** since 2026-12-23: `8d541a85` (in `f17fb003`, tag `pin-2026-12-23e`), on `7f0b72c3`.
+
+### Text: vector color glyphs keep their color at soft edges (T945)
+
+- **What**: `colr-straight-alpha.patch` (the fork's commit `f847c17c`). A COLR glyph's layers are
+  painted in premultiplied color and were stored as straight alpha, so the alpha was applied twice: a
+  dark rim round every shape, and a see-through layer far too dark.
+- **Tests**: none in the renderer. Behaviour `emoji-layers`, a font of two layers made as it runs.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `f847c17c` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `f17fb003`.
+
+### Popups: a fitted popup is measured at its overlay's current scale (T879)
+
+- **What**: `popup-fitted-scale.patch` (the fork's commit `5121fdc7`). `PopupHost::open_fitted` laid
+  the content out before the overlay's scale was read, so the first popup after a change of scale was
+  measured at the old one.
+- **Tests**: none in the renderer. Behaviour `shell-menus`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `5121fdc7` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `f847c17c`.
+
+### Window: a held window laid out and sized before its release (T865)
+
+- **What**: `held-present-fitted.patch` (the fork's commit `28064a12`).
+  `AppHandle::fit_held_present(fit)` does what `release_first_present_fitted` does with the same `fit`,
+  and leaves the window held. Both now lay out the last size they take, so that `El::on_layout` has
+  reported it on return.
+- **Why**: a held window ran neither its view nor its layout before its release, so a picture decoded
+  for its shown size could not be in the first frame.
+- **Tests**: none in the renderer. Behaviour `first-size`.
+- **Upstream**: a candidate, with the hold it follows.
+- **In the pin** since 2026-12-23: `28064a12` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `5121fdc7`.
+
+### Window: whether the person is resizing it (T565)
+
+- **What**: `window-being-resized.patch` (the fork's commit `d5a9ccbb`). `Cx::is_being_resized()` is
+  true while the person drags an edge or a corner: the `RESIZING` state on Wayland, the live resize on
+  macOS. The view runs again when the drag starts and when it ends. False on X11 and Windows.
+- **Why**: an app that keeps the size a person left has to tell it from a size it asked for itself.
+- **Tests**: none in the renderer.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `d5a9ccbb` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `28064a12`.
+
+### Input: a multi-line field can take Tab as text (T791)
+
+- **What**: `tab-types-in-a-text.patch` (the fork's commit `10292ab3`). With `El::tab_inserts` Tab
+  types a tab, over the selection, at every caret, undone with the typing round it. Ctrl+Tab and
+  Ctrl+Shift+Tab then move the focus. A list item or a code block that gives Tab a meaning comes first,
+  and a field that cannot be typed in keeps Tab's usual one. Off by default.
+- **Tests**: none in the renderer.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `10292ab3` (in `ebdc7cf0`, tag `pin-2026-12-23f`), on `d5a9ccbb`.
+
+### Popups: assistive clients read them on Linux (T535)
+
+- **What**: `popup-accessibility.patch` (the fork's commit `ebdc7cf0`). Each popup has an adapter of its
+  own from when it is on screen until it starts to close, and is off the bus before it closes.
+  `PopupHost::set_accessibility_waker` gives a host its own wake; `accessibility_json`,
+  `press_element` and `focus_element` are for tools and checks, with or without a client.
+- **Why**: a menu that opened in a surface of its own was in no tree a screen reader could reach.
+- **Not covered**: macOS and Windows, and a popup's place on the screen.
+- **Tests**: none in the renderer. Behaviour `shell-menus` and `assistive`.
+- **Upstream**: a candidate.
+- **In the pin** since 2026-12-23: `ebdc7cf0` (tag `pin-2026-12-23f`), on `10292ab3`.
 
 ## Open
 
