@@ -420,4 +420,5 @@ Questions that were answered by a finding, not by a choice.
 | D505 | [Kit provides atomic rename without overwriting](../decisions/D505-rename-without-overwriting.md) for Files and other callers. Resolves Q508 (T638). | 2026-12-23 | Owner |
 | D506 | [Choose default apps in Settings and Files](../decisions/D506-choosing-default-apps.md). Settings has shortcuts and a searchable list. Apps can link to the relevant choice. Resolves Q504 (T572). | 2026-12-23 | Owner |
 | D507 | [Files keeps thumbnails in its own app storage](../decisions/D507-files-thumbnail-storage.md). Resolves the location in Q506 (T636). Retention and reuse remain open. | 2026-12-23 | Owner |
-| D508 | [Files ships Quick Look and the native Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md). Refines D168 and settles packaging in Q509 (T651). Process design remains open in T659. | 2026-12-23 | Owner |
+| D508 | [Files ships Quick Look and the native Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md). Refines D168 and settles packaging in Q509 (T651). Refined by D509. | 2026-12-23 | Owner |
+| D509 | [The Files process hosts Open and Save](../decisions/D509-file-dialogs-in-the-files-process.md). Keep heavy work in the background. Revisit if Files cannot stay responsive. Refines D508 and resolves Q510 (T666). | 2026-12-23 | Owner |

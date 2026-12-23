@@ -20,9 +20,13 @@ Decided elsewhere and binding here: the file manager shows a user's `user` folde
 
 [Files ships Quick Look and the Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T651). The standalone Preview app is separate. Share navigation and rendering where useful. Give each dialog its own selection and history. Preserve any ordinary Files window.
 
-Kit supplies the caller interface (T102). Sandboxed apps use the [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html). The [backend](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.FileChooser.html) presents the chooser. The portal handles access to a confirmed selection. Browsing, using Quick Look or cancelling must grant no new access.
+[The Files process hosts Open and Save](../decisions/D509-file-dialogs-in-the-files-process.md) (T666). A dialog alone can start Files. Keep expensive work in the background and untrusted decoding in confinement. Revisit the process choice if Files cannot stay responsive.
+
+Kit supplies the Quick Look caller interface (T102). Sandboxed apps use the [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html). The [backend](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.FileChooser.html) supplies the caller identity and requests the chooser. The portal handles access to a confirmed selection. Browsing, using Quick Look or cancelling must grant no new access.
 
 T659 starts with attaching a picture. Check the dialog above the caller with Files running and after it has stopped. Try two callers, a closed caller and a preview that fails. Verify that cancelling leaves the selection private. With an app that starts without broad file access, confirm one picture and check that a sibling is still inaccessible.
+
+Measure time to the first usable listing, memory and cancellation while another window is busy. Check the response to a stalled Files process. If Files crashes with two dialogs open, both callers must receive cancellation and the next request must be able to start Files. Verify that Save only grants access to the chosen destination.
 
 ## Opening documents
 
@@ -84,7 +88,7 @@ The app can take a specific key to restore a window. The current launcher suppli
 
 ## Open
 
-- **Dialog processes (T659).** How should the desktop start and parent the chooser, handle a caller closing and isolate the dialog from a hung browser? OS recommends a separate process. T340 and T341 cover the desktop portal service.
+- **Dialog routing (T659, T664).** How does the portal request a window in Files, attach it to the caller and handle a stalled process? T340 and T341 cover the desktop portal service.
 
 - **Thumbnail lifetime (T524, D507).** How long should Files retain thumbnails, and can Quick Look reuse them without exposing the cache directory? Check how to exclude a rebuildable cache inside app storage from history and backups.
 - **Folder views (T637, Q507).** A saved window can restore its sort direction. Should visiting the same folder in a different window use a preference saved in Files, metadata on the folder or the window's own setting?

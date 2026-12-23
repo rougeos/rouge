@@ -5,7 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:53Z
+updated: 2026-12-23T07:05Z
+blocked: The matching offscreen canvas build is queued behind two other builds since 06:55 UTC. T660 covers connecting real accounts.
 parent: T493
 ---
 
@@ -29,3 +30,11 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T06:53Z Files currently checks for Desktop, Documents and Downloads by literal name in Home. Kit has no reader for the account folder settings on main.
   - The design will keep the exact path for actions and selection, and translate only display labels. Requested account paths from Kit through the Apps coordinator.
 - 2026-12-23T06:53Z Kit T660 requests configured Documents and Downloads. OS T493 is checking older accounts. Prepare the sample with injected locations. Project folders still use the exact names on disk.
+- 2026-12-23T06:56Z The Files type check passed. The first design uses two sample accounts, one with the three D407 folders and another with Downloads redirected to Work/Incoming beside an ordinary Downloads directory.
+  - The offscreen draw is waiting behind two other builds for the Mac canvas module. The oldest lock holder has run for 17 minutes. No cached module matches this checkout’s inputs.
+- 2026-12-23T06:59Z The sidebar now distinguishes a redirected location from its namesake in Home. Translations that match another standard label or an ordinary name get the exact name as a hint.
+  - Only the affected folder labels change. The table still uses exact names for selections and navigation. The focused type check passed again. Asked Kit about updates and nested destinations in T660.
+- 2026-12-23T06:59Z blocked: The matching offscreen canvas build is queued behind two other builds since 06:55 UTC. T660 covers connecting real accounts.
+- 2026-12-23T07:03Z Kit confirmed that Documents and Downloads will identify existing directories by exact Home-relative paths. The account settings distinguish a pending read from no destination. Changes are observed. T660 will send types before integration.
+- 2026-12-23T07:05Z Agreed on the T660 value for Files. Kit will provide exact paths as strings or bytes and resolve links to the real folder inside Home. Files will reuse its current byte-name keys and leave all ordinary names intact.
+  - The draw has waited ten minutes for the shared Mac build. The first job is compiling the host module.
