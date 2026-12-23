@@ -1,11 +1,11 @@
 ---
 id: T952
 title: Files — Show where a suggested Save name will go
-status: in-progress
+status: done
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:04Z
+updated: 2026-12-23T18:05Z
 parent: T659
 ---
 
@@ -46,3 +46,9 @@ Try the T935 messages with the real Files controller and a generated Home. Keep 
 - 2026-12-23T18:04Z Reviewed all five results and relayed them to Kit and T659. Use the portal suggestion in the internal controller trial. A suggested location cannot broaden the existing Home scope.
   - A name that is not text leaves the field empty in its original folder. Conflicts still use the full listing, including rows hidden by a filter.
 - 2026-12-23T18:04Z checked: Report the cases to T659 and Kit with repeatable results. Leave visual review, real access and changes to the scope of Home separate.
+- 2026-12-23T18:05Z done
+
+## Result
+
+Reviewed the five Linux arm64 runs and recorded the proposal in spec 16 on main at e06b36969. Each run passed 569 checks. Kit and T659 have the cases.
+The trial exercised the controller with generated data and a simulated adapter. T954 covers the implementation. The visible dialog and access checks remain open.
