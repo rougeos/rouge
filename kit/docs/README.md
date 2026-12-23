@@ -118,6 +118,7 @@ reference; the parts dated in their text are records.
 | [proposals/app-names.md](proposals/app-names.md) | An app's name in the menu bar from what it installed (T613); built, and described in `system/README.md` |
 | [proposals/app-icons.md](proposals/app-icons.md) | An installed app's icon, beside its name (T869); not built |
 | [proposals/system-values.md](proposals/system-values.md) | The study behind `@rouge-kit/system` (T556, D228) |
+| [proposals/app-commands-on-the-desktop.md](proposals/app-commands-on-the-desktop.md) | An app's commands in the desktop's launcher and in a list of every shortcut (T741): what an app says, who may ask, how one is run; nothing built |
 | [proposals/system-menus.md](proposals/system-menus.md) | The Mac's own menus on a Mac (T624); decided |
 | [proposals/overlay-surfaces.md](proposals/overlay-surfaces.md) | Menus and popups in a surface of their own, past the window's edge (T535); built behind a switch ([overlays.md](overlays.md)) |
 | [proposals/offscreen-pictures.md](proposals/offscreen-pictures.md) | The design behind [pictures.md](pictures.md) and [painter.md](painter.md) (T258) |
