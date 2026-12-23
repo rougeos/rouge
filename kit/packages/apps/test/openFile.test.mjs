@@ -75,7 +75,10 @@ after(() => {
 });
 
 // The apps of a test are its own, also when it fails.
-afterEach(() => rmSync(at("installed/applications"), { recursive: true, force: true }));
+afterEach(() => {
+  rmSync(at("installed/applications"), { recursive: true, force: true });
+  rmSync(at("image/applications", "org.example.Image.desktop"), { force: true });
+});
 
 const file = (name) => {
   const path = Buffer.concat([Buffer.from(at("files") + "/"), Buffer.from(name)]);
@@ -134,8 +137,9 @@ test("a program gets the file's exact name, the session's variables and nothing 
   const [one, two, path, surroundings, ignored, open] = await report("exec");
   assert.deepEqual([one, two, path], ["--one", "two words", `${at("files")}/a \xff\xfe$(x)'.kit`]);
   assert.equal(surroundings, `kit=none session=the session's in=${at("home")}`);
-  // No signal ignored: Node ignores SIGPIPE, which a program would inherit.
-  assert.match(ignored, /SigIgn:\s*0+$/);
+  // No signal ignored: Node ignores SIGPIPE, which a program would inherit. Not counted: the two
+  // that are the C library's own (32 and 33), which a test run by `timeout` begins with ignored.
+  assert.equal(BigInt(`0x${ignored.replace(/SigIgn:\s*/, "")}`) & ~(3n << 31n), 0n, ignored);
   // Its three standard ones (Node marks the last two as closed when a program begins), and the
   // shell's own: its hold on its script (10 or 255, by the shell) and on the output it set aside.
   assert.match(open, /^0 1 (10 )?2 (255 )?\/dev\/null$/);
