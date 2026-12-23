@@ -929,8 +929,8 @@ def buffers_held(renderer, target, work):
         except OSError:
             return -1
 
-    def keep(way, n):
-        p = subprocess.Popen([sys.executable, "-I", "-c", KEEPER, os.path.join(rt, name), way, str(n)],
+    def keep(way, n, path=os.path.join(rt, name)):
+        p = subprocess.Popen([sys.executable, "-I", "-c", KEEPER, path, way, str(n)],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         keepers.append(p)
         r, _, _ = select.select([p.stdout], [], [], 20)
@@ -982,6 +982,17 @@ def buffers_held(renderer, target, work):
         probes.append(last)
         last("toplevel 120 60 aa3355")
         check(bool(wait_for(lambda: 120 in widths(), 5)), f"{renderer}: and the next client has its window: {widths()} (T609)")
+        # An app counts as one, whatever number of processes it has: three
+        # here, none of which holds a lot.
+        app = Sandbox(rt, "app", os.path.join(rt, name), app="org.example.Keeper")
+        try:
+            each = [keep("pools", 850, app.path) for _ in range(3)]
+            back = wait_for(lambda: 0 <= held() < base + 1600, 5)
+            text = open(os.path.join(rt, name + ".log"), errors="replace").read()
+            check(all(m <= 850 for m, _ in each) and 'app "org.example.Keeper": its buffers hold' in text and bool(back),
+                  f"{renderer}: an app in a sandbox with three processes of up to 850 pools is disconnected as one: {each}; {held()} descriptors after (T609)")
+        finally:
+            app.close()
         r = keepers[0].poll() is None and select.select([keepers[0].stdout], [], [], 0)[0] == []
         text = open(os.path.join(rt, name + ".log"), errors="replace").read()
         gone = re.findall(r"process (\d+): its buffers hold up to (\d+)", text)
@@ -995,6 +1006,286 @@ def buffers_held(renderer, target, work):
         for pr in probes:
             pr.close()
         stop(comp, log)
+
+
+class Wire:
+    """A client written on the wire: what the probe's library does not let one
+    do (bind a global by a number it was not told, a request twice)."""
+
+    def __init__(self, path):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.settimeout(5)
+        self.s.connect(path)
+        self.buf, self.next_id, self.error = b"", 3, None
+        # What it is offered: a global's name -> its number.
+        self.globals = {}
+        self.send(1, 1, struct.pack("<I", 2))
+        self.sync()
+
+    @staticmethod
+    def string(text):
+        raw = text.encode() + b"\0"
+        return struct.pack("<I", len(raw)) + raw + b"\0" * (-len(raw) % 4)
+
+    def new_id(self):
+        self.next_id += 1
+        return self.next_id - 1
+
+    def send(self, obj, op, body=b"", fds=()):
+        m = struct.pack("<IHH", obj, op, 8 + len(body)) + body
+        anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack(f"{len(fds)}i", *fds))] if fds else []
+        try:
+            self.s.sendmsg([m], anc)
+        except OSError:
+            pass  # disconnected: what it was told is read by the next sync
+
+    def sync(self):
+        """Whether everything sent so far was taken; an error is kept as (code, text)."""
+        done = self.new_id()
+        self.send(1, 0, struct.pack("<I", done))
+        while True:
+            while len(self.buf) >= 8:
+                obj, op, size = struct.unpack("<IHH", self.buf[:8])
+                if len(self.buf) < size:
+                    break
+                b, self.buf = self.buf[8:size], self.buf[size:]
+                if obj == 2 and op == 0:
+                    n = struct.unpack("<I", b[4:8])[0]
+                    self.globals[b[8:7 + n].decode()] = struct.unpack("<I", b[:4])[0]
+                elif obj == 1 and op == 0:
+                    n = struct.unpack("<I", b[8:12])[0]
+                    self.error = (struct.unpack("<I", b[4:8])[0], b[12:11 + n].decode())
+                elif obj == done:
+                    return True
+            try:
+                chunk = self.s.recv(1 << 16)
+            except OSError:
+                return False
+            if not chunk:
+                return False
+            self.buf += chunk
+
+    def bind(self, name, number=None):
+        obj = self.new_id()
+        number = self.globals.get(name) if number is None else number
+        self.send(2, 0, struct.pack("<I", number) + self.string(name) + struct.pack("<II", 1, obj))
+        return obj
+
+    def context(self, listen, close, engine=None, app=None, instance=None):
+        """A security context, not committed yet."""
+        manager = self.bind("wp_security_context_manager_v1")
+        ctx = self.new_id()
+        self.send(manager, 1, struct.pack("<I", ctx), (listen, close))
+        for op, text in ((1, engine), (2, app), (3, instance)):
+            if text is not None:
+                self.send(ctx, op, self.string(text))
+        return ctx
+
+    def close(self):
+        self.s.close()
+
+
+class Sandbox:
+    """A stand-in for a sandbox: a socket of its own that the compositor is
+    told of, and that is gone from it once `close` is called. Who told the
+    compositor is gone as soon as it has."""
+
+    def __init__(self, rt, name, path, **said):
+        self.path = os.path.join(rt, name)
+        listen = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listen.bind(self.path)
+        listen.listen(1024)
+        theirs, self.end = os.pipe()
+        w = Wire(path)
+        w.send(w.context(listen.fileno(), theirs, **said), 4)
+        self.taken = w.sync()
+        w.close()
+        listen.close()
+        os.close(theirs)
+
+    def close(self):
+        if self.end is not None:
+            os.close(self.end)
+            self.end = None
+
+
+# Who is offered what (globals.rs), written down a second time: a global that
+# is added, or that goes to someone else, changes here as well.
+EVERYONE = {
+    "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
+    "wl_data_device_manager", "zwp_primary_selection_device_manager_v1", "zwp_pointer_gestures_v1", "wp_presentation",
+    "wl_output", "zxdg_output_manager_v1", "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1"}
+NOT_APPS = {"wp_security_context_manager_v1"}
+SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1"}
+
+
+def sandboxed(renderer, target, work):
+    """T609: a client that came through a sandbox's socket is known as that
+    app (sandbox.rs), and each kind of client is offered what the table says
+    (globals.rs), no more and no less."""
+    rt = os.path.join(work, renderer + "-sandboxed")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    name = "wayland-sandboxed"
+    path = os.path.join(rt, name)
+    comp, ctl, cenv, log = start(renderer, target, rt, name, None, ("--shell", f"{probe} --connect {sock}"))
+    probes, boxes, wires, sh = [], [], [], None
+
+    def box(n, **said):
+        b = Sandbox(rt, n, path, **said)
+        boxes.append(b)
+        return b
+
+    def inside(b):
+        pr = Probe(target, dict(cenv, WAYLAND_DISPLAY=b.path))
+        probes.append(pr)
+        return pr
+
+    def wire(p):
+        w = Wire(p)
+        wires.append(w)
+        return w
+
+    def told(width):
+        w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"] and w["width"] == width), None), 5)
+        return (w["app_id"], w["sandbox"]) if w else None
+
+    try:
+        sh = ShellProbe(listener)
+        person = Probe(target, cenv)
+        probes.append(person)
+        person("toplevel 101 60 3355aa")
+        r = told(101)
+        check(r == ("org.rouge.CompositorProbe", None), f"{renderer}: a program of the person's is in no sandbox: {r} (T609)")
+
+        # Who told of the socket is gone before the app connects.
+        first = box("one", engine="org.example.Sandbox", app="org.example.App", instance="17")
+        app = inside(first)
+        app("toplevel 102 60 aa3355")
+        r = told(102)
+        want = {"engine": "org.example.Sandbox", "app": "org.example.App", "instance": "17"}
+        check(first.taken and r == ("org.rouge.CompositorProbe", want),
+              f"{renderer}: an app is known by what its sandbox says, whatever its window claims: {r} (T609)")
+
+        # What each is offered.
+        for who, pr, want in (("the shell's piece", sh, EVERYONE | NOT_APPS | SHELLS), ("a program of the person's", person, EVERYONE | NOT_APPS),
+                              ("an app", app, EVERYONE)):
+            got = set(pr("globals").split()) - {"zwp_linux_dmabuf_v1"}  # (on a graphics card only)
+            check(got == want, f"{renderer}: {who} is offered what the table says: {len(got)} globals, "
+                               f"besides {sorted(got - want)}, without {sorted(want - got)} (T609)")
+
+        # A global it was not told of, by its number.
+        numbers = wire(path).globals
+        for g in sorted(NOT_APPS | {"wl_shm"}):
+            w = wire(first.path)
+            w.bind(g, numbers[g])
+            ok = w.sync()
+            check(ok == (g == "wl_shm"), f"{renderer}: an app that binds {g} by its number is {'let' if ok else 'refused'}: {w.error} (T609)")
+
+        # The sandbox closes its end: nobody new, and who is there stays.
+        first.close()
+
+        def refused():
+            try:
+                Wire(first.path).close()
+                return False
+            except OSError:
+                return True
+        gone = wait_for(refused, 5)
+        r = app("frame 1000")
+        check(bool(gone) and r == "done 1", f"{renderer}: once the sandbox closes its end nobody new is taken ({bool(gone)}), and the app goes on ({r}) (T609)")
+
+        # Said in no form that is one: an app all the same, with no id.
+        for i, (what, said) in enumerate((("nothing", {}), ("an id of 300 letters", {"app": "a" * 300}), ("control characters", {"app": "a\nINFO b\x1b[0m"}),
+                                          ("an empty one", {"app": "", "engine": ""}))):
+            b = box(f"bad{i}", **said)
+            pr = inside(b)
+            pr(f"toplevel {110 + i} 60 33aa55")
+            r = told(110 + i)
+            hidden = pr("has wp_security_context_manager_v1")
+            check(b.taken and r is not None and r[1] == {"engine": None, "app": None, "instance": None} and hidden == "no",
+                  f"{renderer}: a sandbox that says {what}: an app with no id: {r and r[1]}, offered the manager: {hidden} (T609)")
+        text = open(os.path.join(rt, name + ".log"), errors="replace").read()
+        check("\nINFO b" not in text and "\x1b" not in text, f"{renderer}: none of it is in the log as it came (T609)")
+
+        # Two apps that say the same are two; each has its share.
+        two = [box(f"two{i}", engine="org.example.Sandbox", app="org.example.Two") for i in range(2)]
+        mine = []
+        try:
+            for _ in range(512 + 30):
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                s.settimeout(5)
+                s.connect(two[0].path)
+                mine.append(s)
+
+            def closed():
+                poll = select.poll()
+                for s in mine:
+                    poll.register(s, select.POLLIN)
+                return len(poll.poll(0))
+            wait_for(lambda: closed() >= 30, 5)
+            other = inside(two[1])
+            other("toplevel 120 60 335555")
+            r = told(120)
+            check(closed() == 30 and r is not None and r[1]["app"] == "org.example.Two",
+                  f"{renderer}: of {len(mine)} connections in one sandbox {closed()} are closed (want 30), and the other's window opens: {r} (T609)")
+        finally:
+            for s in mine:
+                s.close()
+
+        # What the protocol calls an error.
+        tcp = socket.socket()
+        tcp.bind(("127.0.0.1", 0))
+        tcp.listen(1)
+        plain = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        ear = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        ear.bind(os.path.join(rt, "ear"))
+        ear.listen(1)
+        end, hold = os.pipe()
+
+        def twice(w):
+            w.send(w.context(ear.fileno(), end, app="a"), 2, w.string("b"))
+
+        def after(w):
+            c = w.context(ear.fileno(), end, app="a")
+            w.send(c, 4)
+            w.send(c, 4)
+        for what, code, do in (
+            ("a socket that does not listen", 1, lambda w: w.context(plain.fileno(), end)),
+            ("one that listens to the network", 1, lambda w: w.context(tcp.fileno(), end)),
+            ("an app id given twice", 2, twice),
+            ("a context committed twice", 1, after),
+        ):
+            w = wire(path)
+            do(w)
+            ok = w.sync()
+            check(not ok and w.error is not None and w.error[0] == code, f"{renderer}: {what} is an error: {w.error} (want {code}) (T609)")
+        # Its end is no pipe: not listened to, and nothing else happens.
+        w = wire(path)
+        f = os.open("/dev/null", os.O_RDONLY)
+        w.send(w.context(ear.fileno(), f, app="a"), 4)
+        ok = w.sync()
+        for fd in (f, end, hold):
+            os.close(fd)
+        for s in (tcp, plain, ear):
+            s.close()
+        check(ok and person("frame 1000") == "done 1", f"{renderer}: an end that cannot be watched: said in the log, and the session goes on ({ok}) (T609)")
+    finally:
+        for w in wires:
+            w.close()
+        for b in boxes:
+            b.close()
+        for pr in probes:
+            pr.close()
+        if sh:
+            sh.close()
+        stop(comp, log)
+        listener.close()
 
 
 def unreadable(renderer, target, work):
@@ -12171,9 +12462,11 @@ STEP_SECONDS = {
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
-    # T609: not yet measured on a runner; 4.7 s and 1.7 s on an arm64 build machine.
+    # T609: not yet measured on a runner; 4.8 s, 3.8 s and 0.8 s on
+    # the remote build machine and an arm64 one.
     "connections": (7, 7),
-    "buffers_held": (3, 3),
+    "buffers_held": (5, 5),
+    "sandboxed": (2, 2),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
@@ -12285,7 +12578,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

@@ -1,7 +1,8 @@
 # Which app is asking: sandboxed clients and the table of globals (T609)
 
-**A design. Nothing is built or was run.** The facts were read in our code, in Smithay and wayland-backend at our
-pins, and in Flatpak 1.18.6's public source.
+**Sections 1 and 2 are built** (`src/sandbox.rs`, `src/globals.rs`; the step `sandboxed`), with every app offered what it was
+before until the owner has answered. Sections 3 and 4 are not. The facts were read in our code, in Smithay and
+wayland-backend at our pins, and in Flatpak 1.18.6's public source; Flatpak itself was not run.
 
 ## 1. How a client is known
 
@@ -11,7 +12,7 @@ there. No request can change them, so they hold for the client's whole life.
 
 | Kind of client | How it is known | Counts as |
 | --- | --- | --- |
-| **Shell** | the compositor made the connection and started the process (`is_shell`, today) | the desktop's own piece |
+| **Shell** | the compositor made the connection and started the process (`is_shell`) | the desktop's own piece |
 | **App** | it came through a sandbox's socket | the app id the sandbox gave |
 | **Person** | anything else on the ordinary socket | the person, and no app in particular (D183) |
 
@@ -23,35 +24,36 @@ there. No request can change them, so they hold for the client's whole life.
   "ours only" before that.
 - **A client without a context** is a person's program. That is right for Files, Settings and a terminal, and wrong
   for an app that reached the ordinary socket. Section 4 closes those ways.
+- **A connection is no proof that the app is alive.** Flatpak leaves its socket's file behind, and a person's program may
+  connect there: it then has less than it had.
 
-The library leaves two things to us: hiding the manager from apps, and judging the facts (a missing, overlong or
-malformed id is no id, and the client is still an app). The sockets are taken from by our own source, one for all of
-them.
+A missing, overlong or malformed id is no id, and the client is still an app. The protocol's code is ours: the library's
+takes the connections itself, and all of ours are taken by one source. An app's share of connections, and what its
+buffers hold, count for all its processes together.
 
 ## 2. The table of globals
 
-One list in one file: each global, its rule, who ruled. Every global takes its filter from it. The filter is applied
-when the list is sent and again at the bind, so a hidden global cannot be bound by guessing its number. A global that is not
-listed goes to the shell only.
+One list in one file (`src/globals.rs`): each global and its rule. It is asked when a client is told of the globals and
+again at the bind, so a hidden global cannot be bound by guessing its number. A global that is not listed goes to the
+shell only. The list is asked in the one place every global passes, so it does not matter which of them Smithay takes a
+filter for.
 
-"Filter": whether Smithay takes one. Where it does not, we make the global ourselves and pass the bind to its code.
-
-| Global | Offered today | Who ruled for apps | Filter |
-| --- | --- | --- | --- |
-| `wl_compositor`, `wl_subcompositor`, `wl_shm`, `xdg_wm_base`, `wl_seat` | to all | the owner, D190 ("Wayland is given"), as this page reads it: no window without them | no |
-| `zwp_linux_dmabuf_v1` | to all | the owner, D190: the graphics card | yes |
-| `rouge_material_manager_v1` | to all | the owner, T609 | ours |
-| `zwlr_layer_shell_v1`, `rouge_painter_manager_v1` | to the shell | the coordinator: never to apps | yes, ours |
-| `wl_data_device_manager` (clipboard, drag and drop) | to all | **nobody** (1) | no |
-| `zwp_primary_selection_device_manager_v1` | to all | **nobody** (2) | yes |
-| `zwp_pointer_gestures_v1` | to all | the coordinator (T449), **not the owner** (3) | no |
-| `wp_presentation` | to all | **nobody** (4) | no |
-| `wl_output`, `zxdg_output_manager_v1` | to all | **nobody** (5) | the first only |
-| `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_cursor_shape_manager_v1` | to all | **nobody** (6) | no |
-| `zxdg_decoration_manager_v1`, `org_kde_kwin_server_decoration_manager` | to all | **nobody** (6) | yes |
-| `rouge_window_shape_manager_v1` | to all | the coordinator, **not the owner** (6) | ours |
-| Coming: `wp_security_context_manager_v1` | | the protocol: all but apps | yes |
-| Coming: `xdg_activation_v1` | | asked of the owner on T511 | no |
+| Global | Offered today | Who ruled for apps |
+| --- | --- | --- |
+| `wl_compositor`, `wl_subcompositor`, `wl_shm`, `xdg_wm_base`, `wl_seat` | to all | the owner, D190 ("Wayland is given"), as this page reads it: no window without them |
+| `zwp_linux_dmabuf_v1` | to all | the owner, D190: the graphics card |
+| `rouge_material_manager_v1` | to all | the owner, T609 |
+| `zwlr_layer_shell_v1`, `rouge_painter_manager_v1` | to the shell | the coordinator: never to apps |
+| `wl_data_device_manager` (clipboard, drag and drop) | to all | **nobody** (1) |
+| `zwp_primary_selection_device_manager_v1` | to all | **nobody** (2) |
+| `zwp_pointer_gestures_v1` | to all | the coordinator (T449), **not the owner** (3) |
+| `wp_presentation` | to all | **nobody** (4) |
+| `wl_output`, `zxdg_output_manager_v1` | to all | **nobody** (5) |
+| `wp_fractional_scale_manager_v1`, `wp_viewporter`, `wp_cursor_shape_manager_v1` | to all | **nobody** (6) |
+| `zxdg_decoration_manager_v1`, `org_kde_kwin_server_decoration_manager` | to all | **nobody** (6) |
+| `rouge_window_shape_manager_v1` | to all | the coordinator, **not the owner** (6) |
+| `wp_security_context_manager_v1` | to all but apps | the protocol |
+| Coming: `xdg_activation_v1` | | asked of the owner on T511 |
 
 Nothing that reads the screen, injects input, manages outputs or locks the session is offered to anyone. The rule "the
 person's yes" waits for the permission dialog (D143). A client gets the list once, so a yes would count from the
@@ -108,7 +110,8 @@ each maker's card.
 > - [ ] No file permission the ceiling allows reaches the ordinary socket.
 > - [ ] What an app is offered equals the table (T611).
 > - [ ] T527's check at the app's start is in before any "ours only" rule.
-> - [ ] A dev container given the display (spec 05) gets a context, under a name we choose.
+> - [ ] A dev container given the display (spec 05) gets a context. Proposed by the OS coordinator, not decided: the name
+>   `com.rougeos.DevEnvironment`, with the environment's name as the app's id.
 
 Each X11 app's own X server (D196) must connect with that app's context: part of the X11 work.
 
