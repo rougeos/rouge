@@ -10993,9 +10993,10 @@ def popup_keyboard(renderer, target, work):
         # What the compositor logged meanwhile: nothing above information
         # but the library's own line for such a commit (docs/upstream.md),
         # and the event loop's for a source taken out in the same turn as its
-        # event came (a timer called off as it ran out, a connection closed):
-        # that event is dropped, which is what is wanted, and any step may
-        # have one (hosted run 51341671554 had it here).
+        # event came: that event is dropped, which is what is wanted (hosted
+        # run 51341671554 had it here). It comes from the frame callbacks'
+        # timer; branch kit/t683-removed-source has that timer end by itself.
+        # When it is on main, this allowance goes: such a line is then news.
         log.flush()
         with open(log.name, errors="replace") as f:
             f.seek(log_at)
