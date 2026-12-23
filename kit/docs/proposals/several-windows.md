@@ -1,8 +1,8 @@
 # Several windows in one app (T820)
 
-**Status: accepted by the kit coordinator, 2026-12-23. Step 1 is being built** (section 8). Today an app draws one window; a second
-`<Window>` is not drawn, and the app's log says so. Files needs several: New Window, transfers in a
-window of their own, and one dialog for each app that asks for a file (T935).
+**Status: accepted by the kit coordinator, 2026-12-23. Step 1 is being built** (section 8). Today an app
+draws one window; a second `<Window>` is not drawn, and the app's log says so. Files needs several: New
+Window, transfers in a window of their own, and one dialog for each app that asks for a file (T935).
 
 It stands on [several-surfaces.md](several-surfaces.md) (T808), which made the tree, the protocol and
 the state of the drawing side ready for several roots.
@@ -69,6 +69,10 @@ const open = (path: string) => {
   without an id count as one id, so an app of today that renders a second sees what it sees now.
 - **What is outside every `<Window>`** is drawn in the first one, as today. In development a line says so
   once there are two.
+- **`bringForward` shows a minimized window again.**
+- **Which window was used last** the app keeps itself, from each window's own focus event. That event, with
+  what caused it, and the one for a window's first frame on the screen are T949's: their public form is
+  written there. Both name their window.
 - **Where a window goes on the screen** stays the desktop's to say.
 
 ## 2. Moving a view into a window of its own
@@ -116,9 +120,10 @@ Popped out, a transfer goes on: only its view is made again.
   without a window. "Last" counts the windows that are open, not those with `isShown={false}`.
 - **An app that ends with its window has not been told `onClose` until now.** With two open, it is told
   for each but the last. The last one's stays `onClosing`, so an app with one window sees no change.
-- **`isClosable`** holds for its own window.
-- **Work under way** (T858) holds the close of the last window only. With another open, the app has
-  somewhere to show its work.
+- **`isClosable` and `isMinimizable`** hold for their own window, whatever others are open.
+- **While work is under way** (T858) the person's close of any window waits for the app's answer, half a
+  second at most, as the one window's does today. Files' last browser is not its last window when a
+  transfer or a chooser is open beside it, and its collapsed transfers must still go somewhere (D524).
 
 **The `id` says which window it is.** One that a commit removes closes, and one that it adds opens, at a
 size of its own.
@@ -126,9 +131,12 @@ size of its own.
 - **The same `id` is the same window**, also when another `<Window>` takes it over in one commit: it
   keeps its size and its place, and never leaves the screen. Without an `id` that is today's rule
   (T858), unchanged.
-- **The app is never without a window in between.** When a commit removes the last window and adds
-  another, the old one goes once the new one has its first frame, at most half a second later. So Files'
-  last browser can close into its transfers, as the owner asked (T799).
+- **Nothing is missing in between.** When one commit removes a window and adds another, the old one goes
+  once the new one has its first frame, at most half a second later. So Files' last browser can close
+  into its transfers, as the owner asked (T799), whatever else is open.
+- **What happens to a window reaches that window.** Every event names it by its element, which is never
+  used twice. A close, a resize or a late answer for one that is gone is dropped, and never reaches the
+  one in its place.
 - **A window counts as open from the commit that adds it**, not from its first frame. So an app that ends
   with its last window does not end in the gap, however late that frame is.
 
@@ -137,10 +145,18 @@ comes forward first, and the launch's right to take the keyboard is spent on it.
 a folder in a new window would raise another window and leave the new one without the keyboard.
 
 - `activate` brings forward the window used last, at once, as today.
-- `open`, `link` and `action` wait for the app's answer: the commit that follows `onLaunch`, or, when the
-  handler returns a promise, the commit that follows its end. A window which that commit opens, or that
-  the app names with `bringForward`, takes the keyboard. If there is neither, the window used last comes
-  forward.
+- `open`, `link` and `action` wait for the app's answer, which is what its `onLaunch` handler returns, or
+  what the promise it returns ends with:
+
+  | The answer | What comes forward, with the keyboard |
+  | --- | --- |
+  | a window's `id` | that window, once the commit that follows has it |
+  | nothing | the window that the commit that follows opens, or else the window used last |
+  | `false` | none: the app refused what was asked |
+
+- **Each launch has an answer of its own.** Two that overlap, or a transfer that changes meanwhile, do not
+  answer for one another. An app that does other work while it opens a folder returns the `id`, so that no
+  other commit is taken for its answer.
 - **The wait is 500 ms at most.** Then the window used last comes forward, so that a launch into a busy
   app never looks lost.
 - **A window that the app opens after that** still opens in front with the keyboard: the app has it by
@@ -254,6 +270,11 @@ Under our compositor and on macOS, each seen to fail on today's code first:
 - each at its first size, its smallest size and the size the person gave it;
 - a change in one draws no frame in the others, and an animation in one goes on while another opens;
 - a key, a shortcut, a menu and the mouse's back button reach the window they are for;
+- a close, a resize and a launch's answer that come late, for a window that is gone, change nothing in the
+  one in its place;
+- the last browser closed with a transfer and a chooser open beside it, while work is under way: `onClose`
+  is told, and the window that takes the work over refuses its own close and minimize;
+- two launches at once, the first one answered last, and one refused;
 - a menu open in one closes at a press on another;
 - text typed in one stays, with its caret, while others come and go;
 - `bringForward`, and each kind of launch, with the right window in front and the keyboard in it; one that
