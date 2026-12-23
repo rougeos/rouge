@@ -88,12 +88,12 @@ export KIT_TITLE="$tid · $title"
 export KIT_CANVAS_FOCUS=$(python3 -c 'import json, sys; print(json.dumps({"tid": sys.argv[1], "folder": sys.argv[2], "entries": sys.argv[3:]}))' "$tid" "$folder" "${entries[@]}")
 # Its own state, sockets and control record, apart from this checkout's canvas (whose record is
 # in $MAC_RUN itself, so that kit-canvas's clients in this checkout still find that one). The
-# sockets' paths are short: macOS allows about 100 bytes.
+# sockets' names are short, for a worktree with a long one (sockets_fit in mac-env.sh).
 export KIT_CANVAS_STATE=$KIT_MAC_BUILD/state$MAC_KEY/$name.json
 export KIT_CANVAS_RUN=$MAC_RUN/$name
 export KIT_INSPECT=$MAC_RUN/p-$tid.i KIT_CANVAS_CONTROL=$MAC_RUN/p-$tid.c
 mkdir -p "$KIT_CANVAS_RUN" "$(dirname "$KIT_CANVAS_STATE")"
-(( ${#KIT_INSPECT} < 95 && ${#KIT_CANVAS_CONTROL} < 95 )) || fail "the window's socket paths are too long for macOS"
+sockets_fit "$KIT_INSPECT" "$KIT_CANVAS_CONTROL" || fail "the window's socket paths are too long for macOS"
 rm -f "$KIT_INSPECT" "$KIT_INSPECT.renderer" "$KIT_CANVAS_CONTROL"
 
 # The framework's entries, and those of the repository's apps (apps/, beside kit/) when it has any.
