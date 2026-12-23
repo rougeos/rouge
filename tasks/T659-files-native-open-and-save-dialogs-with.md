@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:14Z
+updated: 2026-12-23T22:21Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -178,3 +178,4 @@ A person should be able to attach a picture in another app, try several pictures
   - Keep dialogs mounted when the browser alone closes. On process shutdown unregister first, then close outstanding dialogs and release held choices. The registration trial used a controlled host. T1075 checks how to distinguish full Save destinations.
 - 2026-12-23T22:14Z T1075 preserved the destination in 25 handoffs. T1079 will compare the displayed name and location while Quick Look shows a different picture. Keep the current preview until review.
   - T1077 found that Quick Look can show a hidden picture if given every file in the folder while a filter is pending. T1078 shares the visible rows with the table and uses the complete folder only for revisions and confirmation.
+- 2026-12-23T22:21Z The T1079 comparison with Kit on main shows all 224 characters thanks to T687. Its fixed Quick Look layout overlaps at smaller sizes. The registered preview includes a separate centered draft, so repeat the comparison with that draft before drawing a conclusion about it.

@@ -61,6 +61,7 @@ T1018 follows the next Kit changes through the existing screens. Check scrolling
    - In T1077 follow Quick Look through the active Open and Save requests. Previewing a different file must preserve the draft, and a filter that hides a file must never bypass Replace.
    - T1078 shares the filtered rows between the chooser and Quick Look. A picture excluded by the filter must disappear. A filter change alone must leave the retry for a changed thumbnail available.
    - In T1079 show the full Save destination while the person compares pictures. Review the name and the destination together in T659, including a folder name that resembles an escaped byte.
+   - In T1081 make Select All in a multiple-file request choose the files in view, in their displayed order. Folders remain available for navigation. Never shorten a selection to fit the desktop limit.
    - In T946 retain Kit’s identity for each selected item. T941 measured the cost of reading the whole listing. Keep the owner’s choice about a replacement in T929.
    - T960 found that one check of the settled Save name took about 0.3 ms. T963 keeps the original folder and file observation through Replace. Check a new name against the full listing and require that it is still free.
    - T966 rehearsed Open and Save with Kit’s T935 request types. Release an abandoned choice, but keep the winning choice through delivery. In T1005 recheck the handoff after Kit corrected the cancellation sent on success.

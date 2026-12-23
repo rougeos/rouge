@@ -5,7 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:14Z
+updated: 2026-12-23T22:21Z
+blocked: Waiting for Apps review and T659 handoff. The combined design still needs a shared Quick Look sizing solution at smaller heights.
 parent: T659
 ---
 
@@ -17,11 +18,20 @@ Prepare a design comparison for T659. Keep the existing Attach and Save examples
 
 ## Done when
 
-- [ ] Try the current Downloads example and longer paths with repeated folder names. Distinguish an escaped byte from a literal name. Preserve ordinary names and joining characters. Review long and bidirectional examples.
-- [ ] Keep the filename, destination and buttons legible with and without Quick Look. Check the focused examples offscreen and check types. Keep the current preview available until coordinator review.
+- [x] Try the current Downloads example and longer paths with repeated folder names. Distinguish an escaped byte from a literal name. Preserve ordinary names and joining characters. Review long and bidirectional examples.
+- [x] Keep the filename, destination and buttons legible with and without Quick Look. Check the focused examples offscreen and check types. Keep the current preview available until coordinator review.
 - [ ] Share pictures and a proposed iteration through T659 for owner review. Leave live file access and verification for the approved design.
 
 ## Log
 
 - 2026-12-23T22:13Z started
 - 2026-12-23T22:14Z The current T659 entries start in Downloads. The matching offscreen runtime passed its source stamp check against 919d00373. Keeping the registered preview untouched and preparing additional samples in a separate worktree.
+- 2026-12-23T22:16Z Scoped types passed. The first offscreen comparison revealed overlap between a wrapped path and the fixed Quick Look panel. A group drawing also left repeated pictures loading after the first. Comparing isolated examples and adjusting the space reserved for the footer.
+- 2026-12-23T22:16Z All eight light and dark drawings completed with separate image data per comparison. A 660-pixel Save frame keeps the two-line example clear of the panel. Attach stays at 600. Reviewing legibility with Quick Look closed as well.
+- 2026-12-23T22:19Z An unbroken 224-character sample hid the final suffix on the original design branch, which predates Kit T687. Trying a main-based checkout with the existing T866 runtime and Kit wrapping. No changes to the registered branch.
+- 2026-12-23T22:20Z Kit T687 on b7b300fd6 wraps the 224-character name and shows FinalProof07.svg intact. The narrower runtime comparison uses generated hills from Kit’s Quick Look example under its decoded-picture API. All nine entries drew in both themes and the scoped types passed.
+- 2026-12-23T22:20Z At 980 × 660, the new Kit shows the full 224-character leaf while the selected picture remains visible. At 680 × 360 with the panel closed, it also fits. With Quick Look open its fixed position and height cross into the footer at smaller sizes. Checking pane containment separately.
+- 2026-12-23T22:21Z checked: Try the current Downloads example and longer paths with repeated folder names. Distinguish an escaped byte from a literal name. Preserve ordinary names and joining characters. Review long and bidirectional examples.
+- 2026-12-23T22:21Z The nine focused entries drew again in both themes. The 980 × 660 Save samples stayed readable with and without Quick Look on Kit with T687. Clipping the panel to fit a smaller pane left almost no picture, so that experiment was discarded. Recommend Kit let the panel fit its available body. No preview registration or thread was changed.
+- 2026-12-23T22:21Z checked: Keep the filename, destination and buttons legible with and without Quick Look. Check the focused examples offscreen and check types. Keep the current preview available until coordinator review.
+- 2026-12-23T22:21Z blocked: Waiting for Apps review and T659 handoff. The combined design still needs a shared Quick Look sizing solution at smaller heights.

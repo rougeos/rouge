@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:05Z
+updated: 2026-12-23T22:21Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
@@ -112,3 +112,5 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - Include one policy question with the comparison. May someone open a file once in an app that does not list the file type? Keep that feature and Find Apps in Store as proposals until answered.
 - 2026-12-23T22:05Z Reviewed the interactive example and the light and dark comparison pictures from Kit T625. At 680 by 360, Always falls below the visible choices. Asked for a compact example and to keep that choice reachable.
   - Kit confirms delivery only. Use Sent to Preview and avoid promising that the previous default survived a failed write. Asked for the prototype on the main runtime before changing the preview.
+- 2026-12-23T22:17Z Reviewed the updated Open With example at 113948fd6. The new wording distinguishes delivery from starting an app. Asked Kit to bind Always to the exact app selected even if a second press arrives on another row before a render. Hosted input checks are underway.
+- 2026-12-23T22:21Z Reviewed c41184fb4. The double press now checks that the app matches the one chosen for Always, and the app row reads the current selection. Keep the existing preview until the pointer and keyboard trial is complete.
