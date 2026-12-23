@@ -22,7 +22,8 @@ Intl.Segmenter's letters: K letters kept, half on each side of the ellipsis.
   after a tooltip's delay; moving along the name keeps it, leaving closes it, a text that is not cut
   shows none, and after a scroll under a still pointer the tooltip is that of the name now there.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
-Pictures: tests/results/truncate-middle/.
+Pictures: tests/results/truncate-middle/, and the whole window with each tooltip, light and dark, in
+the CI job's log folder (`build/ci-logs/truncate-middle/`), which a run keeps.
   python3 truncate_middle.py"""
 import json, os, sys, time
 
@@ -35,6 +36,7 @@ from behaviour import check, failures  # noqa: E402
 import caret as C  # noqa: E402
 
 SHOTS = os.path.join(KIT, "tests", "results", "truncate-middle")
+LOGS = os.path.join(KIT, "..", "build", "ci-logs", "truncate-middle")
 ONE, TWO = (f"North coast survey 2026 rev {i}.pdf" for i in (1, 2))
 NAMES = ("one", "two", "marks", "hebrew")
 KEPT = range(8, 32)
@@ -87,6 +89,10 @@ def tips(a):
         early = tip(a, f"tm-{what}-tip")
         time.sleep(1)
         rested = tip(a, f"tm-{what}-tip")
+        for look in ("dark", "light"):
+            a.inspect.call("appearance", dark=look == "dark")
+            time.sleep(0.4)
+            a.inspect.snapshot(os.path.join(LOGS, f"tip-{what}-{look}.png"))
         pointer("move", int(x) + 6, int(y))
         time.sleep(0.15)
         along = tip(a, f"tm-{what}-tip")
@@ -109,6 +115,7 @@ def tips(a):
 
 def main():
     os.makedirs(SHOTS, exist_ok=True)
+    os.makedirs(LOGS, exist_ok=True)
     a = App(bundle=os.path.join(HERE, "app", "dist", "truncateMiddle.mjs"), size="1000x760")
     try:
         a.wait_first_frame()

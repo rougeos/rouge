@@ -60,11 +60,11 @@ An app's element does nothing for this. The base's drop-in for every `app-*.serv
 
 An app that copies, exports or uploads tells the login service so, for as long as the work runs (T859). Then the desktop can ask the person before a sign-out, a restart or a shutdown: finish first, or end now.
 
-- When the work begins: `Inhibit("shutdown", name, text, "block-weak")` on `org.freedesktop.login1`. The text says what is running, in the person's language: "Copying 214 photos".
+- When the work begins: `Inhibit("shutdown", name, text, "block-weak")` on `org.freedesktop.login1`. The text says what is running, in the person's language: "Copying 214 photos". Any program of any account can read it, so it never holds the name of a file, a folder, a disk or a person.
 - When it ends: close the file descriptor that the call returned. If the app crashes, the line goes with it.
 - One line for all the work of an app, not one for each file. No line while nothing runs.
 
-It is a question and not a guarantee. When the person chooses to end, the app gets SIGTERM and at most 90 s, and a power cut asks nobody: the work must be safe to stop at any moment. An app on our framework does this through the framework once it offers it (T858) and does not call the login service itself. The rules of the desktop's side are in [specs/34-session.md](../../specs/34-session.md), section 5.
+It is a question and not a guarantee. When the person chooses to end, the app gets SIGTERM and then its unit's limit (5 s for an app on our framework, 90 s by default for others), and a power cut asks nobody: the work must be safe to stop at any moment. An app on our framework does this through the framework once it offers it (T858) and does not call the login service itself. The rules of the desktop's side are in [specs/34-session.md](../../specs/34-session.md), section 5.
 
 ## The folders of an installed app
 

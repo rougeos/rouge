@@ -21,7 +21,9 @@ process for now), from test/app/shell.tsx:
   the surface that shows it, with a time since launch that makes sense;
 - the desktop's background (apps/shell-background), started as it ships, from its own declaration:
   shown, the size of the display, its wallpaper's colors at two corners, and a window over it;
-- the same app started with no display, 20 times: it exits 69 each time, with its one line.
+- the same app started with no display, 20 times: it exits 69 each time, with its one line;
+- a bar whose JavaScript thread ends, by an error thrown from a timer and by `process.exit`: its
+  process ends with status 1, so that the compositor starts it again (T809).
 
 Linux, in the headless session:
 
@@ -422,6 +424,32 @@ def unavailable_check(w):
     check("shell.unavailable-exits-69", wrong == 0, {"runs": runs, "wrong": wrong, "exits": exits, "after_the_line": after})
 
 
+def thread_end_check(w):
+    """A piece whose JavaScript thread has ended draws its last frame and answers nothing. Its process
+    must end, with a status that asks for another start (1, not 0 or 69), and say why on the last
+    line, which the compositor keeps (T809: it stayed, and the menu bar was dead until the session
+    ended)."""
+    for n, ends in ((12, "error"), (13, "exit")):
+        state = os.path.join(RUN, f"shell-ends-{ends}.json")
+        with open(state, "w") as f:
+            f.write("{}")
+        s = shell("bar", n, {"SHELL_TEST_STATE": state})
+        try:
+            shown_surface(s)
+            with open(state, "w") as f:
+                f.write(json.dumps({"ends": ends}))
+            try:
+                code = s.p.wait(5)
+            except subprocess.TimeoutExpired:
+                code = None
+            lines = [l for l in open(s.err_path).read().splitlines() if l.strip()]
+            check(f"shell.thread-end-ends-the-process.{ends}",
+                  code == 1 and lines[-1].startswith("kit: the app's JavaScript thread has stopped and no window is open"),
+                  {"status": code, "last_line": lines[-1][:120] if lines else None})
+        finally:
+            s.stop()
+
+
 def panel_check(w):
     state = os.path.join(RUN, "shell-panel.json")
     with open(state, "w") as f:
@@ -457,7 +485,7 @@ def main():
     try:
         app_id_check(w)
         for f in (background_check, background_app_check, background_wallpaper_check, bar_check, bar_undeclared_check, overlay_check, regions_check, panel_check,
-                  delayed_check, unavailable_check):
+                  delayed_check, thread_end_check, unavailable_check):
             try:
                 f(w)
             except Exception as e:
