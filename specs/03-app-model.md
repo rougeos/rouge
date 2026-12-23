@@ -208,6 +208,7 @@ A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp` in its
 
 **Decided since (D196, the owner, the same day), the five points that were left:**
 
+- Media players' names (D408, the owner, 2026-12-23): an app may publish its media controls under the player names its own package declares, one name or a family of them, and never under all of them. Whoever shows a player shows the app behind it, found from the process that holds the name.
 - Other bus names: a short list that we serve ourselves (the lean: the app menu, the tray, media keys, "do not sleep", "show this file in the file manager", the portals) and nothing else; an app that names anything else starts and loses that one feature. The owner reviews the full list before it is final (Q179).
 - X11 apps: one X server per app, so that X11 apps cannot read each other's keys and windows.
 - Secrets: the per-app secret store is kept (the system gives each app a key of its own). Smart cards will be needed at some point. A synchronized keychain, "an equivalent of iCloud Keychain", is to exist, and apps may store data in it if they want (Q180).

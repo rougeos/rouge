@@ -1,0 +1,51 @@
+---
+id: T744
+title: Motion: an entrance with a delay, on the renderer's clock
+status: in-progress
+owner: t291-motion-round
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T11:31Z
+---
+
+## Goal
+
+An entrance can start a set time after its element appears, on the renderer's own clock.
+
+Asked by the notification column (T203). The owner, 2026-12-23: "Let's move the delay to 40ms.", and later that day, on the motion: "Yes, let's use the standard motion." So the column's content fades in 40 ms after its edge starts, with the standard motion (D229).
+
+Today the delay is a timer in the app. The timer, the commit and the first frame add about 55 ms, so 40 ms asked is about 97 ms seen (measured, two openings).
+
+The renderer has such a delay on its own clock. The framework does not pass it on: no field in the core, no call in the backend, and `delay-*` is a build error in both style resolvers.
+
+## Done when
+
+- [x] The interface is settled with the coordinator in a few lines: how a delay is written on an entrance (and whether on an exit), beside the standard motions, and what Reduce Motion does with it
+- [ ] Built in the core, the backend and both style resolvers; the fade's first frame comes within one frame of the 40 ms set, in a check that fails with a timer
+- [ ] The notification column uses it in place of its timer, and its agent has measured it again
+
+## Log
+
+- 2026-12-23T11:03Z started
+- 2026-12-23T11:04Z Read how the renderer delays an entrance, and sent the interface to the coordinator for a yes. No code yet.
+  - A class in milliseconds, `enter-delay-40`, beside the element's motion and its `enter-*` effect; `delay-*` stays a build error.
+  - No delay on an exit for now: nothing found that needs one.
+  - Reduce Motion keeps the delay, and the entrance becomes the short fade.
+  - From the renderer's source, not yet run: an element waiting for its entrance can take the focus, so the column's fade need not start from 1%.
+  - To test before the column moves over: reopening it while it closes.
+  - Branch `kit/t744-entrance-delay`, from main at 7c1f45474, not pushed.
+- 2026-12-23T11:04Z Waiting on the coordinator's yes to the interface (message #5057) before writing code.
+- 2026-12-23T11:10Z The coordinator said yes to the interface as written (#5081, 11:10Z), and to one compile on the Mac. Two cases are added to the check: an element removed during its delay is never drawn, and one that takes the focus while it waits keeps it. Writing the code now.
+- 2026-12-23T11:15Z The delay is written: the core, the backend and both style resolvers, with a new conformance group, `enter-delay`.
+  - The TypeScript resolver's 28 tests pass and the types are clean.
+  - The approved compile on the Mac has started; it waits its turn if another build holds the lock.
+- 2026-12-23T11:17Z Found while reading the renderer: a scroll area's entrance is played by the wrapper that holds its scroll bar, and the wrapper did not take the delay. The backend now gives it to the wrapper too, and the check has a case for it.
+  - The pages are written: motion, protocol, backend, and the note for app authors.
+  - The Mac compile is running; the last one took about 8 minutes. Next: the new check, off-screen on the Mac.
+- 2026-12-23T11:31Z The entrance's delay is ready for its hosted run: branch kit/t744-entrance-delay, head 02a02aa6d, pushed.
+  - Off-screen on the Mac, three runs of three pass. The fade starts 39.3, 40.0 and 40.1 ms after the edge for 40 asked, with the app busy for 120 ms; the same content put there by a timer starts at 114 to 115 ms, and the check refuses it.
+  - An element removed while it waits is never drawn, and one that takes the focus while it waits keeps it.
+  - Brought back while it leaves, an element turns around from where it is drawn, with no jump.
+  - Not run yet: the Rust unit tests, the comparison of the two style resolvers, and the check in a real window.
+  - Found, not part of this change: a scroll area's entrance plays at 0.30 s whatever its motion class says. Asked the coordinator where to fix it.
+- 2026-12-23T11:31Z checked: The interface is settled with the coordinator in a few lines: how a delay is written on an entrance (and whether on an exit), beside the standard motions, and what Reduce Motion does with it

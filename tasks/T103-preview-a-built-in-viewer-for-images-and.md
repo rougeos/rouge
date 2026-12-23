@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T09:33Z
+updated: 2026-12-23T11:17Z
 ---
 
 ## Goal
@@ -74,3 +74,5 @@ Lean: 1
 - 2026-12-23T09:33Z OS tried an exported entry on the lab machine with a test app (T701). The running copy could read a second document, and adjacent files were hidden. Normal forwarding also allowed writes to the selected file. A grant made explicitly for reading prevented changes.
   - T625 now covers both the Open dialog and opening from Files. Preview only needs to read, but the current route can grant more. Leave that policy to the owner.
   - For the image trial, OS will remove the test image’s broad Home override for Preview. The PDF command is still missing from the extension. T702 checks only the inputs to packaging.
+- 2026-12-23T11:12Z Preview has its own workspace on main at 810fae12e. T710 covers loading one document and switching pages with a controlled decoder. T738 connects the Kit reader. No viewer launch is available yet.
+- 2026-12-23T11:17Z OS T245 is on main at 253cc2fef. The shared extension and app bundle were proven using test keys. Preview’s trial still needs its own launcher, original-file handoff and T701 on the image. No public registry or real signing key is in use.

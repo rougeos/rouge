@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:41Z
+updated: 2026-12-23T11:35Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -127,3 +127,5 @@ Lean: 1
   - ids are printable ASCII with no space;
   - the buffers of one pool count as one descriptor, and a buffer that only a surface still holds is counted.
   - Each has a check, which fails on the code before. The three steps pass at 2 and at 4 processors on both renderers; unit tests 178 of 178.
+- 2026-12-23T11:35Z Part 2 is on main (a793d4b40): a sandboxed app is known by its security context, and one table says what each kind of client is offered. The full run and the compositor's run are green on both architectures.
+  - Open: the owner's answer on what every app may have by default, and the frame callbacks.

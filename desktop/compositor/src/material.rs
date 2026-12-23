@@ -167,10 +167,6 @@ impl GlobalDispatch2<RougeMaterialManagerV1, Comp> for MaterialManagerGlobal {
         m.state(u32::from(state.material_global.drawn));
         state.material_global.managers.insert(m.id(), m);
     }
-
-    fn can_view(&self, _: &Client) -> bool {
-        true
-    }
 }
 
 /// One line for a protocol error, naming the client.

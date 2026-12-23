@@ -24,8 +24,8 @@
 //   launcher's new start), and is started again after a crash, more and more slowly when it
 //   crashes again; an app without the field starts with its window and ends with it, and is not
 //   restarted. No unit has a start limit (T693). A start that ends before it owns its name has the
-//   launches that wait for it answered by the unit's `ExecStopPost=` (T714). The unit is Type=dbus, BusName= the app's id: it
-//   follows the app's name (T579).
+//   launches that wait for it answered by the unit's `ExecStopPost=` (T714). The unit is Type=dbus,
+//   BusName= the app's id: it follows the app's name (T579).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readDeclaration, unitName, unitNameProblem } from "./declaration.mjs";
