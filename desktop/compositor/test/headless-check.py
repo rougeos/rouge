@@ -6964,7 +6964,10 @@ def scale_follow(renderer, target, work):
                     faults.append(f"not moved by (7, 5) from {before}: at {(w['x'], w['y'])}")
                 q(ctl, {"cmd": "test_motion", "x": (PX[0] - 4) / scale, "y": (PX[1] - 4) / scale})
                 rows = stable(ctl)
-                box = content_box(rows, int((w["x"] + 100) * scale), int((w["y"] + 50) * scale)) if rows else None
+                if not rows:
+                    faults.append(f"{(w['x'], w['y'])}: no picture that stays the same within 8 s")
+                    continue
+                box = content_box(rows, int((w["x"] + 100) * scale), int((w["y"] + 50) * scale))
                 if not box:
                     faults.append(f"{(w['x'], w['y'])}: no content")
                     continue
@@ -9179,138 +9182,6 @@ def shadow_reach(renderer, target, work):
         made_dark(scale)
 
 
-def corners_any(renderer, target, work):
-    """T377: a window with a declared radius has round corners whatever its
-    buffer. On GLES they are cut in a shader as the window's surfaces are
-    drawn; pixman keeps the mask path (a copy of the client's pixels at each
-    corner times the painter's mask), which needs a shared-memory buffer
-    shown whole, and says so in its log when it cannot round.
-
-    The buffer here goes through a viewport. That stands in for a dmabuf,
-    which the headless backend cannot be given (it offers linux-dmabuf only
-    with a hardware render node); the mask path refuses both for the same
-    reason (not shared memory shown whole), and the shader never looks at
-    the buffer. At 1 (a buffer of twice the size, shrunk by the viewport),
-    1.25, 1.5, 1.75 and 2 (a buffer of the scale's size, shown one for one):
-    - on GLES, a pixel just inside each corner of the window's rectangle,
-      outside the curve, is what is behind the window, and one inside the
-      curve is the window's; on pixman the corners stay the window's;
-    - the shadow is drawn (a point out of the window's left edge);
-    - `radius_drawn` says what is drawn: the radius on GLES, 0 on pixman,
-      whose log says once that it cannot round this window.
-    On GLES, a shared-memory window's corners drawn by the shader and by
-    pixman's mask path (both in this job) are compared pixel by pixel at 1
-    and 2; the largest difference is printed (MEASURE) and bounded."""
-    rt = os.path.join(work, renderer + "-corners-any")
-    os.mkdir(rt, 0o700)
-    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
-    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
-    BACK, BLACK, C1, R = (40, 46, 58), (0, 0, 0), (0x33, 0x55, 0xaa), 16
-    W, H = 300, 200
-    seq = [0]
-
-    def text(log):
-        log.flush()
-        return open(log.name, errors="replace").read()
-
-    def comp_at(r, scale):
-        seq[0] += 1
-        args = ("--no-shell-folders", "--shell", f"{tp} --set a") + (("--scale", str(scale)) if scale != 1 else ())
-        return start(r, target, rt, f"{renderer}-ca{seq[0]}-{r}", env, args)
-
-    def opened(ctl, cenv, line):
-        pr = Probe(target, cenv)
-        pr(line)
-        w = window(ctl)
-        ask(ctl, {"cmd": "test_click", "x": w["x"] + W // 2, "y": w["y"] + H // 2})
-        # The radius through the shape protocol, as kit's apps declare it.
-        pr(f"shape radius {R}")
-        pr("shape commit")
-        return pr, w
-
-    def shape_of(ctl, i):
-        w = next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), {})
-        return w.get("shape") or {}
-
-    def corners_px(w, scale, d):
-        """Device pixels `d` in from each corner of the window's rectangle."""
-        x0, y0 = round(w["x"] * scale), round(w["y"] * scale)
-        x1, y1 = round((w["x"] + w["width"]) * scale) - 1, round((w["y"] + w["height"]) * scale) - 1
-        return [(x0 + d, y0 + d), (x1 - d, y0 + d), (x0 + d, y1 - d), (x1 - d, y1 - d)]
-
-    for scale in (1, 1.25, 1.5, 1.75, 2):
-        comp, ctl, cenv, log = comp_at(renderer, scale)
-        pr = None
-        try:
-            pr, w = opened(ctl, cenv, f"toplevel {W} {H} 3355aa fractional")
-            k = 2 if scale == 1 else scale
-            bw, bh = round(W * k), round(H * k)
-            got = pr(f"view 0 0 {bw} {bh} {W} {H} {bw} {bh}")
-            w = window(ctl)
-            mid = (int((w["x"] - 3) * scale), int((w["y"] + H // 2) * scale))
-            pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
-            shadow = wait_for(lambda: close(pixel(pic(), *mid), BLACK), 5)
-            time.sleep(0.3)
-            rows = pic()
-            outside = [pixel(rows, *q) for q in corners_px(w, scale, 2)]
-            inside = [pixel(rows, *q) for q in corners_px(w, scale, int(R * scale / 2))]
-            s = shape_of(ctl, w["id"])
-            what = f"{renderer} at {scale}: a window drawn through a viewport ({bw}x{bh} shown at {W}x{H} points)"
-            check(got == "ok" and shadow, f"{what}: its shadow is drawn ({pixel(rows, *mid)} 3 points out of its left edge) (T377)")
-            if renderer == "gles":
-                check(all(close(c, BACK) for c in outside) and all(close(c, C1) for c in inside),
-                      f"{what}: outside each corner's curve, what is behind it: {outside}; inside, the window: {inside} (T377)")
-                check(s.get("radius_drawn") == R, f"{what}: radius_drawn is the radius drawn: {s.get('radius_drawn')} (T377)")
-            else:
-                said = text(log).count("cannot round")
-                check(all(close(c, C1) for c in outside) and s.get("radius_drawn") == 0 and said == 1,
-                      f"{what}: pixman keeps square corners {outside}, radius_drawn {s.get('radius_drawn')}, and says so once in its log ({said}) (T377)")
-        finally:
-            if pr:
-                pr.close()
-            stop(comp, log)
-
-    if renderer != "gles":
-        return
-    # The shader's corner against the mask path's, the same shared-memory
-    # window over the same background, at 1 and 2. The window draws at the
-    # scale (`whole`): the mask path's corners are copies of the client's
-    # pixels, as fine as its buffer.
-    for scale in (1, 2):
-        pics = {}
-        for r in ("gles", "pixman"):
-            comp, ctl, cenv, log = comp_at(r, scale)
-            pr = None
-            try:
-                pr, w = opened(ctl, cenv, f"toplevel {W} {H} 3355aa whole")
-                mid = (int((w["x"] - 3) * scale), int((w["y"] + H // 2) * scale))
-                pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
-                wait_for(lambda: close(pixel(pic(), *mid), BLACK) and close(pixel(pic(), *corners_px(w, scale, 2)[0]), BACK), 5)
-                time.sleep(0.3)
-                pics[r] = (pic(), window(ctl), shape_of(ctl, w["id"]).get("radius_drawn"))
-            finally:
-                if pr:
-                    pr.close()
-                stop(comp, log)
-        (a, wa, ra), (b, wb, rb) = pics["gles"], pics["pixman"]
-        side = math.ceil(1.25 * R * scale) + 2
-        worst, at = 0, None
-        for (cx, cy), (sx, sy) in zip(corners_px(wa, scale, 0), ((1, 1), (-1, 1), (1, -1), (-1, -1))):
-            for j in range(-2, side):
-                for i in range(-2, side):
-                    x, y = cx + sx * i, cy + sy * j
-                    d = max(abs(p - q) for p, q in zip(pixel(a, x, y), pixel(b, x, y)))
-                    if d > worst:
-                        worst, at = d, (x, y, pixel(a, x, y), pixel(b, x, y))
-        print(f"MEASURE gles at {scale}: the shader's corners against the mask path's (pixman), {side}x{side} device pixels a corner: "
-              f"largest difference {worst} of 255{f' at {at}' if at else ''} (T377)", flush=True)
-        # The two differ where the mask path stops: its piece is the radius
-        # a side, the curve reaches 1.25 times it (a fifth of a pixel at
-        # most there), and in 8-bit rounding.
-        check(wa == wb and ra == rb == R and worst <= 24,
-              f"gles at {scale}: the shader's corners are the mask path's within 24 of 255 (largest {worst}), radius_drawn {ra} and {rb} (T377)")
-
-
 def sd_continuous(p, half, r):
     """The design's continuous corner (examples/test-painter.rs, the
     compositor's shader): the signed distance from `p` (from the box's
@@ -9330,6 +9201,173 @@ def sd_continuous(p, half, r):
     return e * (f - 1) / max(math.hypot(*g), 1e-6)
 
 
+def saturate(c):
+    l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    return tuple(min(255.0, max(0.0, l + (v - l) * 2.4)) for v in c)
+
+
+def over(tint, c):
+    # The probe's pixels: premultiplied, as it fills them (probe-client.rs).
+    a = int(tint[:2], 16)
+    t = [int(tint[k:k + 2], 16) * a // 255 for k in (2, 4, 6)]
+    return tuple(round(t[k] + c[k] * (255 - a) / 255) for k in range(3))
+
+
+def cut_error(rows, w, scale, which, seen, r, back):
+    """The largest difference, over the square at a corner (`which`: tl, tr,
+    bl, br) of a window (`w`, its listed geometry), between the picture and
+    the color `seen` cut by the design's curve of radius `r` (points) over
+    the color `back`: the window's edges and the curve at the output's own
+    pixels."""
+    px = lambda v: math.floor(v * scale + 0.5)
+    x0, y0, ww, hh = px(w["x"]), px(w["y"]), px(w["width"]), px(w["height"])
+    half = (ww / 2, hh / 2)
+    side = math.ceil(1.25 * r * scale) + 1
+    worst = 0
+    for j in range(side):
+        for i in range(side):
+            x = x0 + i if which in ("tl", "bl") else x0 + ww - 1 - i
+            y = y0 + j if which in ("tl", "tr") else y0 + hh - 1 - j
+            c = max(0.0, min(1.0, 0.5 - sd_continuous((x + 0.5 - x0 - half[0], y + 0.5 - y0 - half[1]), half, r * scale)))
+            want = [c * a + (1 - c) * b for a, b in zip(seen, back)]
+            worst = max(worst, max(abs(p - q) for p, q in zip(pixel(rows, x, y), want)))
+    return round(worst)
+
+
+def corners_any(renderer, target, work):
+    """T377, T563: a window with a declared radius has the design's round
+    corners whatever its buffer and the scale, on both painters: every pixel
+    of a corner's square is the window's color times the curve's coverage at
+    the output's own pixels, over what is behind, within 4 of 255 (`cut_error`).
+
+    At 1, 1.25, 1.5, 1.75 and 2, on one compositor each:
+    - a window whose buffer goes through a viewport, as our own apps' do at
+      every scale but 1 (it was square on pixman: T563). It also stands in
+      for a dmabuf, which the headless backend cannot be given. At 1 the
+      buffer is twice the size, shrunk;
+    - the same half off the output's left edge: its two corners on it;
+    - a window with a plain buffer at the next whole scale (its corners were
+      resampled pieces on pixman at a fractional scale: T563);
+    - a window whose whole surface is the material, and an opaque window with
+      its top-left corner over it;
+    - from 2 to 1.5 while the window is shown (the one output's scale; the
+      compositor has no second).
+    `radius_drawn` is the radius each time, and the shadow is drawn.
+
+    On OpenGL ES, again at 1.5 and 2 without its rounding program
+    (`ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM`), as if it did not compile: the
+    same corners, cut as pixman's are."""
+    rt = os.path.join(work, renderer + "-corners-any")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    BLACK, C1, C2, R = (0, 0, 0), (0x33, 0x55, 0xaa), (0xaa, 0x55, 0x33), 16
+    ALL = ("tl", "tr", "bl", "br")
+
+    def session(scale, without):
+        name = f"{renderer} at {scale}" + (" without its program" if without else "")
+        env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **({"ROUGE_COMPOSITOR_TEST_NO_ROUND_PROGRAM": "1"} if without else {})}
+        args = ("--no-shell-folders", "--shell", f"{tp} --set a") + (("--scale", str(scale)) if scale != 1 else ())
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-ca{scale}{'-w' if without else ''}", env, args)
+        probes = []
+        pic = lambda: png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+        def byid(i):
+            return next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), {})
+
+        def opened(w, h, rgb, at, view=True, material=False):
+            """A window of `w`x`h` points at `at`, its buffer through a
+            viewport or plain, round, and its material set."""
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {v["id"] for v in ask(ctl, {"cmd": "windows"})["windows"]}
+            pr(f"toplevel {w} {h} {rgb}" + (" fractional" if view else ""))
+            i = next(v["id"] for v in ask(ctl, {"cmd": "windows"})["windows"] if v["id"] not in before)
+            for line in (f"shape radius {R}", f"shape drag 0 0 {w} 40", "shape commit"):
+                pr(line)
+            k = 2 if scale == 1 else scale
+            bw, bh = round(w * k), round(h * k)
+            # The buffer has a row more than is shown: Smithay's OpenGL ES
+            # renderer keeps a surface's texture for a buffer of the same
+            # size, and with it whether it has alpha, so a translucent
+            # buffer after the first, opaque one would be drawn opaque
+            # (seen in T563; not ours, and not what is judged here).
+            pr(f"view 0 0 {bw} {bh} {w} {h} {bw} {bh + 1}" if view else f"rescale {math.ceil(scale)}")
+            if material:
+                pr(f"material win rects 0 0 {w} {h} 0")
+                pr("material win commit")
+            move(i, at)
+            return pr, i
+
+        def move(i, at):
+            w = byid(i)
+            # By a point that is on the output before and after.
+            gx = w["width"] - 40
+            ask(ctl, {"cmd": "test_drag", "x": w["x"] + gx, "y": w["y"] + 20, "to_x": at[0] + gx, "to_y": at[1] + 20})
+            ask(ctl, {"cmd": "test_motion", "x": SIZE[0] / scale - 3, "y": SIZE[1] / scale - 3})
+            wait_for(lambda: (byid(i)["x"], byid(i)["y"]) == at, 3)
+
+        def judge(i, what, seen, back=BG, corners=ALL, at_scale=scale, allowed=4):
+            """Waits for the corners (a few frames), then judges them."""
+            got = {}
+
+            def right():
+                w, rows = byid(i), pic()
+                got.clear()
+                got.update({c: cut_error(rows, w, at_scale, c, seen, R, back) for c in corners})
+                return max(got.values()) <= allowed
+            wait_for(right, 3, 0.1)
+            w = byid(i)
+            drawn = (w.get("shape") or {}).get("radius_drawn")
+            check(max(got.values()) <= allowed and drawn == R,
+                  f"{name}: {what}, at {w['x']},{w['y']}: the corners are the design's curve, largest difference {got} of 255 ({allowed} allowed), radius_drawn {drawn} (T563)")
+
+        try:
+            pr, i = opened(300, 200, "3355aa", (48, 40))
+            judge(i, "through a viewport", C1)
+            w = byid(i)
+            mid = (int((w["x"] - 3) * scale), int((w["y"] + 100) * scale))
+            ok = wait_for(lambda: close(pixel(pic(), *mid), BLACK), 5)
+            check(ok, f"{name}: through a viewport: its shadow is drawn ({pixel(pic(), *mid)} 3 points out of its left edge) (T377)")
+            move(i, (-148, 40))
+            judge(i, "half off the output's left edge", C1, corners=("tr", "br"))
+            if scale == 2:
+                move(i, (48, 40))
+                ask(ctl, {"cmd": "set_scale", "scale": 1.5})
+                judge(i, "from 2 to 1.5 while shown", C1, at_scale=1.5)
+                ask(ctl, {"cmd": "set_scale", "scale": 2})
+            pr.close()
+            pr, i = opened(300, 200, "3355aa", (48, 40), view=False)
+            judge(i, "a plain buffer", C1)
+            pr.close()
+            pr, i = opened(240, 160, "ccffffff", (20, 40), material=True)
+            w = byid(i)
+            at = (int((w["x"] + 120) * scale), int((w["y"] + 80) * scale))
+            # The tint over the background's blur, saturated, once drawn.
+            want = over("ccffffff", saturate(BG))
+            wait_for(lambda: close(pixel(pic(), *at), want, 4), 3, 0.1)
+            seen = pixel(pic(), *at)
+            check(close(seen, want, 4), f"{name}: the material's middle is the tint over the saturated blur: {seen}, want {want}")
+            # The blur and the tint are each cut, one over the other: at
+            # half coverage that is a fifth of what the saturation changed
+            # (3 of 255 here) from one cut of both.
+            judge(i, f"the material {seen}", seen, allowed=6)
+            pr2, i2 = opened(200, 120, "aa5533", (140, 120))
+            judge(i2, "opaque, its top-left corner over the material", C2, back=pixel(pic(), *at), corners=("tl",))
+            text = open(log.name, errors="replace").read()
+            check(("no rounding program (test)" in text) == without and "could not be cut" not in text,
+                  f"{name}: the way asked, and no corner that could not be cut in the log (T563)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+
+    for scale in (1, 1.25, 1.5, 1.75, 2):
+        session(scale, False)
+    if renderer == "gles":
+        for scale in (1.5, 2):
+            session(scale, True)
+
+
 def corners_review(renderer, target, work):
     """T377, the outside readings' points, each a check (seen failing on the
     first pushed head where it was a fault):
@@ -9337,26 +9375,30 @@ def corners_review(renderer, target, work):
       subsurface over the root's corner, the dark layer of a window that
       stopped answering): each corner pixel is the coverage of the design's
       curve times what is seen, over what is behind, as for one surface
-      (GLES; the largest difference printed);
+      (the largest difference printed);
     - a change of the window's geometry with no new buffer (grown, shrunk
       over a subsurface, grown over an opaque subsurface) leaves no stale
-      corner (GLES);
+      corner;
+    - many small surfaces over a corner cost at most twice the same in the
+      middle, plus 1 ms;
     - damage: a radius flip and a resize step damage the corners' squares
-      and what moved, not the whole output (GLES; printed);
-    - pixman: a subsurface over a corner is not replaced by the root's
-      pixels (square, radius_drawn 0); with no painter, radius_drawn 0;
-    - an ARGB buffer through a viewport is cut as an XRGB one is (GLES);
+      and what moved, not the whole output (printed);
+    - with no painter the corners are round all the same (T563);
+    - an ARGB buffer through a viewport is cut as an XRGB one is;
     - wp_single_pixel_buffer is not offered (its buffers are drawn as
-      solids, which the shader does not cut)."""
+      solids, which the shader does not cut).
+    On both painters since T563 (before it pixman had a way of its own, with
+    square corners under a subsurface and with no painter)."""
     rt = os.path.join(work, renderer + "-corners-review")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     BACK, C1, SUB, R = (41, 46, 59), (0x33, 0x55, 0xaa), (0x77, 0x77, 0x77), 16
-    gles = renderer == "gles"
     seq = [0]
+    now = {}
 
     def comp_at(scale=1, painter=True, env=None):
         seq[0] += 1
+        now.update(scale=scale, painter=painter)
         args = ("--no-shell-folders",) + (("--shell", f"{tp} --set a") if painter else ()) + (("--scale", str(scale)) if scale != 1 else ())
         return start(renderer, target, rt, f"{renderer}-cr{seq[0]}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", **(env or {})}, args)
 
@@ -9374,6 +9416,13 @@ def corners_review(renderer, target, work):
             ask(ctl, {"cmd": "test_click", "x": w["x"] + 100, "y": w["y"] + 100})
         pr(f"shape radius {R}")
         pr("shape commit")
+        # Until the painter's shadow is there the compositor draws its own,
+        # which darkens what is behind a corner (by up to 16 of 255 here). The
+        # painter's is one color beside the window, and clear at its corners.
+        if now["painter"]:
+            at = (int((w["x"] - 3) * now["scale"]), int((w["y"] + w["height"] / 2) * now["scale"]))
+            if not wait_for(lambda: pixel(pic(ctl), *at) in ((0, 0, 0), (0x60,) * 3), 8, 0.1):
+                print(f"    NOTE {renderer}: no shadow of the painter's after 8 s, 3 points out of the window's left edge {pixel(pic(ctl), *at)}", flush=True)
         return pr, i
 
     def pic(ctl):
@@ -9386,203 +9435,220 @@ def corners_review(renderer, target, work):
     def drawn(ctl, i):
         return ((byid(ctl, i).get("shape") or {}).get("radius_drawn"))
 
-    def rect_px(w, scale):
-        x0, y0 = round(w["x"] * scale), round(w["y"] * scale)
-        return x0, y0, round((w["x"] + w["width"]) * scale) - x0, round((w["y"] + w["height"]) * scale) - y0
-
     def corner_error(rows, w, scale, which, seen):
-        """The largest difference, over a corner's square, between the
-        picture and `seen` cut by the curve over the background."""
-        x0, y0, ww, hh = rect_px(w, scale)
-        half = (ww / 2, hh / 2)
-        side = math.ceil(1.25 * R * scale) + 1
-        worst = 0
-        for j in range(side):
-            for i in range(side):
-                x = x0 + i if which in ("tl", "bl") else x0 + ww - 1 - i
-                y = y0 + j if which in ("tl", "tr") else y0 + hh - 1 - j
-                c = max(0.0, min(1.0, 0.5 - sd_continuous((x + 0.5 - x0 - half[0], y + 0.5 - y0 - half[1]), half, R * scale)))
-                want = [c * a + (1 - c) * b for a, b in zip(seen, BACK)]
-                worst = max(worst, max(abs(p - q) for p, q in zip(pixel(rows, x, y), want)))
-        return round(worst)
+        return cut_error(rows, w, scale, which, seen, R, BACK)
 
     def finish(comp, log, probes):
         for pr in probes:
             pr.close()
         stop(comp, log)
 
-    if gles:
-        # Overlap: an opaque subsurface over the top-left corner.
-        for scale in (1, 2):
-            comp, ctl, cenv, log = comp_at(scale)
-            probes = []
-            try:
-                pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
-                pr("subsurface 0 0 40 40")
-                rows = settled(ctl)
-                w = byid(ctl, i)
-                lone, under = corner_error(rows, w, scale, "tr", C1), corner_error(rows, w, scale, "tl", SUB)
-                print(f"MEASURE gles at {scale}: a corner against the curve over the background, largest difference: alone {lone}, "
-                      f"an opaque subsurface over the root {under} (T377 overlap)", flush=True)
-                check(lone <= 4 and under <= 4,
-                      f"gles at {scale}: in a corner only the surface seen is cut, once: alone {lone}, a subsurface over the root {under} of 255 (4 allowed) (T377 overlap)")
-            finally:
-                finish(comp, log, probes)
-        # Overlap: the dark layer of a window that stopped answering.
-        comp, ctl, cenv, log = comp_at(1, env={"ROUGE_COMPOSITOR_TEST_PING_MS": "600"})
-        probes = []
-        try:
-            # (Not pressed before: a press pings at most once a while.)
-            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes, click=False)
-            pr("frame 500")
-            pr("freeze")
-            w = byid(ctl, i)
-            ask(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
-            ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 5, "y": SIZE[1] - 5})
-            stuck = wait_for(lambda: byid(ctl, i).get("answering") is False, 3)
-            dark = tuple(round(v * (1 - 0.35)) for v in C1)
-            # The dark layer comes with the frame after the mark.
-            stuck = stuck and wait_for(lambda: close(pixel(pic(ctl), w["x"] + 150, w["y"] + 40), dark), 3)
-            rows = settled(ctl)
-            err = corner_error(rows, byid(ctl, i), 1, "tr", dark)
-            print(f"MEASURE gles: a stopped window's corner against the curve over the background, largest difference {err} (T377 overlap, dark layer)", flush=True)
-            w = byid(ctl, i)
-            check(stuck and err <= 4, f"gles: a stopped window's dark layer is cut with it, once: largest difference {err} of 255 (4 allowed); "
-                  f"marked and dark {stuck}, inside {pixel(rows, w['x'] + 150, w['y'] + 40)}, near the corner {pixel(rows, w['x'] + w['width'] - 3, w['y'] + 3)} (T377 overlap)")
-            pr("thaw")
-        finally:
-            finish(comp, log, probes)
-
-        # A change of geometry with no new buffer.
-        comp, ctl, cenv, log = comp_at(1)
-        probes = []
-        try:
-            pr, i = opened(ctl, cenv, "toplevel 200 100 3355aa", probes)
-            pr("geometry 0 0 100 100")
-            settled(ctl)
-            pr("geometry 0 0 200 100")
-            rows = settled(ctl)
-            w = byid(ctl, i)
-            got = (pixel(rows, w["x"] + 98, w["y"] + 1), pixel(rows, w["x"] + 198, w["y"] + 1))
-            check(close(got[0], C1) and close(got[1], BACK),
-                  f"gles: grown from 100 to 200 points wide with no new buffer, the old corner is the window's {got[0]}, the new one cut {got[1]} (T377 geometry)")
-        finally:
-            finish(comp, log, probes)
-        for name, first, then, at, want in (("shrunk over a subsurface", "0 0 300 200", "0 0 200 200", 198, BACK),
-                                             ("grown over an opaque subsurface", "0 0 200 200", "0 0 300 200", 198, SUB)):
-            comp, ctl, cenv, log = comp_at(1)
-            probes = []
-            try:
-                pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
-                pr("subsurface 150 0 50 50")
-                pr(f"geometry {first}")
-                settled(ctl)
-                pr(f"geometry {then}")
-                rows = settled(ctl)
-                w = byid(ctl, i)
-                got = pixel(rows, w["x"] + at, w["y"] + 1)
-                check(close(got, want), f"gles: {name} ({first} to {then}), the pixel at {at}, 1 is {got}, {want} wanted (T377 geometry)")
-            finally:
-                finish(comp, log, probes)
-
-        # A client's lever (the coordinator's reading): many opaque
-        # subsurfaces stacked over one corner cost no more than the same
-        # stacked in the middle of the window. The two medians are taken in
-        # the same step, one after the other; on the remote build machine
-        # the middle one was 4.23 to 4.32 ms over three runs, and the corner
-        # one 17.34 before the bound and 5.50 after: the bound (twice, plus
-        # 1 ms) sits well between. Judged only when neither measure ran on
-        # a loaded machine (fewer than one free core, or waiting for a
-        # processor more than a tenth of the time); otherwise UNJUDGED,
-        # which is not a pass. Not by `frame_verdict`: load on the first
-        # measure would make the second look good.
-        N = 6000
-        times, load = {}, []
-        for where, (x, y) in (("in the middle", (146, 96)), ("over a corner", (0, 0))):
-            comp, ctl, cenv, log = comp_at(1)
-            probes = []
-            try:
-                pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
-                made = pr(f"subsurfaces {N} {x} {y} 8 8")
-                settled(ctl)
-                ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
-                a = cpu_sample(comp.pid)
-                ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=120)["ms"])
-                b = cpu_sample(comp.pid)
-                span = b[0] - a[0]
-                load.append((os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span, (b[3] - a[3]) / span))
-                times[where] = (made, ms[len(ms) // 2])
-            finally:
-                finish(comp, log, probes)
-        (mm, mid), (mc, cor) = times["in the middle"], times["over a corner"]
-        seen = (f"{N} opaque 8x8 subsurfaces stacked in the middle of a window ({mm}): a frame drawn whole {mid:.2f} ms (median of 30); "
-                f"over its corner ({mc}): {cor:.2f} ms; free cores and time waited, middle then corner: "
-                + ", ".join(f"{free:.1f} and {100 * waited:.0f}%" for free, waited in load))
-        print(f"MEASURE gles: {seen} (T377 overlap bound)", flush=True)
-        check(mm == mc == f"ok {N}", f"gles: {N} subsurfaces made each time: {mm}, {mc} (T377 overlap bound)")
-        if any(free < 1.0 or waited > 0.1 for free, waited in load):
-            print(f"UNJUDGED gles: not judged, the machine is loaded: {seen} (T377 overlap bound)", flush=True)
-        else:
-            check(cor <= 2 * mid + 1, f"gles: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
-
-        # Damage: a radius flip, and a resize step.
-        comp, ctl, cenv, log = comp_at(1)
-        probes = []
-        try:
-            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
-            settled(ctl)
-            dmg = lambda: ask(ctl, {"cmd": "frames"})["frames"].get("damaged_px", -1)
-            seen = {}
-            for what, lines in (("a radius flip (16 to 17)", ("shape radius 17", "shape commit")), ("a resize step (geometry 300 to 299 wide)", ("geometry 0 0 299 200",))):
-                d0 = dmg()
-                for line in lines:
-                    pr(line)
-                time.sleep(0.5)
-                seen[what] = dmg() - d0
-            out = SIZE[0] * SIZE[1]
-            print("MEASURE gles: damage, " + "; ".join(f"{k}: {v} pixels" for k, v in seen.items()) + f" (the output is {out}) (T377 damage)", flush=True)
-            check(all(0 < v < out // 2 for v in seen.values()),
-                  f"gles: a radius flip and a resize step damage less than half the output: {seen} (T377 damage)")
-        finally:
-            finish(comp, log, probes)
-
-        # ARGB through a viewport, at 1.5.
-        comp, ctl, cenv, log = comp_at(1.5)
-        probes = []
-        try:
-            pr, i = opened(ctl, cenv, "toplevel 300 200 ff3355aa fractional", probes)
-            pr("view 0 0 450 300 300 200 450 300")
-            rows = settled(ctl)
-            err = corner_error(rows, byid(ctl, i), 1.5, "tl", C1)
-            check(err <= 4, f"gles at 1.5: an ARGB buffer through a viewport is cut: largest difference {err} of 255 (T377 ARGB)")
-            has = pr("has wp_single_pixel_buffer_manager_v1")
-            check(has == "no", f"gles: wp_single_pixel_buffer is not offered: {has} (T377 single pixel)")
-        finally:
-            finish(comp, log, probes)
-    else:
-        # Pixman: a subsurface over a corner, and no painter.
-        comp, ctl, cenv, log = comp_at(1)
+    # Overlap: an opaque subsurface over the top-left corner.
+    for scale in (1, 2):
+        comp, ctl, cenv, log = comp_at(scale)
         probes = []
         try:
             pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
             pr("subsurface 0 0 40 40")
             rows = settled(ctl)
             w = byid(ctl, i)
-            got = (pixel(rows, w["x"] + 1, w["y"] + 1), pixel(rows, w["x"] + 8, w["y"] + 8))
-            check(close(got[0], SUB) and close(got[1], SUB) and drawn(ctl, i) == 0,
-                  f"pixman: a subsurface over a corner is shown, the corner square: {got}, radius_drawn {drawn(ctl, i)} (T377 pixman subsurface)")
+            lone, under = corner_error(rows, w, scale, "tr", C1), corner_error(rows, w, scale, "tl", SUB)
+            print(f"MEASURE {renderer} at {scale}: a corner against the curve over the background, largest difference: alone {lone}, "
+                  f"an opaque subsurface over the root {under} (T377 overlap)", flush=True)
+            check(lone <= 4 and under <= 4,
+                  f"{renderer} at {scale}: in a corner only the surface seen is cut, once: alone {lone}, a subsurface over the root {under} of 255 (4 allowed) (T377 overlap)")
         finally:
             finish(comp, log, probes)
-        comp, ctl, cenv, log = comp_at(1, painter=False)
+    # Overlap: the dark layer of a window that stopped answering.
+    comp, ctl, cenv, log = comp_at(1, env={"ROUGE_COMPOSITOR_TEST_PING_MS": "600"})
+    probes = []
+    try:
+        # (Not pressed before: a press pings at most once a while.)
+        pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes, click=False)
+        pr("frame 500")
+        pr("freeze")
+        w = byid(ctl, i)
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 150, "y": w["y"] + 100})
+        ask(ctl, {"cmd": "test_motion", "x": SIZE[0] - 5, "y": SIZE[1] - 5})
+        stuck = wait_for(lambda: byid(ctl, i).get("answering") is False, 3)
+        dark = tuple(round(v * (1 - 0.35)) for v in C1)
+        # The dark layer comes with the frame after the mark.
+        stuck = stuck and wait_for(lambda: close(pixel(pic(ctl), w["x"] + 150, w["y"] + 40), dark), 3)
+        rows = settled(ctl)
+        err = corner_error(rows, byid(ctl, i), 1, "tr", dark)
+        print(f"MEASURE {renderer}: a stopped window's corner against the curve over the background, largest difference {err} (T377 overlap, dark layer)", flush=True)
+        w = byid(ctl, i)
+        check(stuck and err <= 4, f"{renderer}: a stopped window's dark layer is cut with it, once: largest difference {err} of 255 (4 allowed); "
+              f"marked and dark {stuck}, inside {pixel(rows, w['x'] + 150, w['y'] + 40)}, near the corner {pixel(rows, w['x'] + w['width'] - 3, w['y'] + 3)} (T377 overlap)")
+        pr("thaw")
+    finally:
+        finish(comp, log, probes)
+
+    # A change of geometry with no new buffer.
+    comp, ctl, cenv, log = comp_at(1)
+    probes = []
+    try:
+        pr, i = opened(ctl, cenv, "toplevel 200 100 3355aa", probes)
+        pr("geometry 0 0 100 100")
+        settled(ctl)
+        pr("geometry 0 0 200 100")
+        rows = settled(ctl)
+        w = byid(ctl, i)
+        got = (pixel(rows, w["x"] + 98, w["y"] + 1), pixel(rows, w["x"] + 198, w["y"] + 1))
+        check(close(got[0], C1) and close(got[1], BACK),
+              f"{renderer}: grown from 100 to 200 points wide with no new buffer, the old corner is the window's {got[0]}, the new one cut {got[1]} (T377 geometry)")
+    finally:
+        finish(comp, log, probes)
+    for name, first, then, at, want in (("shrunk over a subsurface", "0 0 300 200", "0 0 200 200", 198, BACK),
+                                         ("grown over an opaque subsurface", "0 0 200 200", "0 0 300 200", 198, SUB)):
+        comp, ctl, cenv, log = comp_at(1)
         probes = []
         try:
             pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+            pr("subsurface 150 0 50 50")
+            pr(f"geometry {first}")
+            settled(ctl)
+            pr(f"geometry {then}")
             rows = settled(ctl)
             w = byid(ctl, i)
-            check(close(pixel(rows, w["x"] + 1, w["y"] + 1), C1) and drawn(ctl, i) == 0,
-                  f"pixman: with no painter the corners are square and radius_drawn says 0: {drawn(ctl, i)} (T377 radius_drawn)")
+            got = pixel(rows, w["x"] + at, w["y"] + 1)
+            check(close(got, want), f"{renderer}: {name} ({first} to {then}), the pixel at {at}, 1 is {got}, {want} wanted (T377 geometry)")
         finally:
             finish(comp, log, probes)
+
+    # A surface wholly behind an opaque one of its own window is left out of
+    # the scene (T563). It is still sent its frame callbacks, at the pace of
+    # any covered one (one a second), and is there in the next frame when what
+    # hid it goes. And what a client says of a surface that is not opaque
+    # changes nothing outside its own window: not beside it, nor in the
+    # corner past the curve.
+    comp, ctl, cenv, log = comp_at(1)
+    probes = []
+    try:
+        opened(ctl, cenv, "toplevel 420 320 aa5533", probes)
+        pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+        made = [pr("subsurfaces 1 0 0 12 12 22aa22"), pr("subsurfaces 1 0 0 40 40 aa2222")]
+        settled(ctl)
+        w = byid(ctl, i)
+        at = (w["x"] + 9, w["y"] + 9)
+        top = pixel(settled(ctl), *at)
+        slow = pr("child-frames 0 3200")
+        f0 = frames(ctl)
+        pr("child-hide 1")
+        wait_for(lambda: frames(ctl) > f0, 3)
+        under = pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], *at)
+        drew = frames(ctl) - f0
+        fast = pr("child-frames 0 1000")
+        n_slow, n_fast = int(slow.split()[1]), int(fast.split()[1])
+        check(made == ["ok 1", "ok 2"] and close(top, (0xaa, 0x22, 0x22)) and 2 <= n_slow <= 5 and close(under, (0x22, 0xaa, 0x22)) and drew == 1 and n_fast >= 10,
+              f"{renderer}: a surface behind an opaque one at a corner: {top} seen, {n_slow} callbacks in 3.2 s (one a second); the other gone, {under} after {drew} frame(s) (want 1), "
+              f"then {n_fast} callbacks in 1 s (T563 left out)")
+        pr("subsurfaces 1 0 0 40 40 60ffffff")
+        true = settled(ctl)
+        pr("child-claim 2 40 40 60ffffff")
+        false = settled(ctl)
+        w = byid(ctl, i)
+        x0, y0, x1, y1 = w["x"], w["y"], w["x"] + 300, w["y"] + 200
+        out = [(x, y) for y in range(len(true)) for x in range(len(true[0]) // 4)
+               if not (x0 <= x < x1 and y0 <= y < y1) or (x, y) == (x0, y0)]
+        off = [p for p in out if pixel(true, *p) != pixel(false, *p)]
+        inside = pixel(true, *at) != pixel(false, *at)
+        check(not off and inside, f"{renderer}: a surface that says it is opaque and is not: {len(off)} pixels outside its window changed (want 0) {off[:3]}, "
+                                  f"its own window's changed: {inside} (T563 false claim)")
+    finally:
+        finish(comp, log, probes)
+
+    # A client's lever (the coordinator's reading): many opaque
+    # subsurfaces stacked over one corner cost no more than the same
+    # stacked in the middle of the window, nor do larger ones that reach
+    # past it. The medians are taken in the same step, one after the
+    # other; on the remote build machine (OpenGL ES) the middle one was 4.23
+    # to 4.32 ms over three runs, and the corner one 17.34 before the bound
+    # and 5.50 after; on a hosted runner (pixman) 6.43 and 15.76 before a
+    # surface wholly behind an opaque one of its window was left out of
+    # the scene (T563). Judged only when no measure ran on
+    # a loaded machine (fewer than one free core, or waiting for a
+    # processor more than a tenth of the time); otherwise UNJUDGED,
+    # which is not a pass. Not by `frame_verdict`: load on the first
+    # measure would make the second look good.
+    N = 6000
+    times, load = {}, []
+    for where, x, y, side in (("in the middle", 146, 96, 8), ("over a corner", 0, 0, 8), ("past a corner", 0, 0, 40)):
+        comp, ctl, cenv, log = comp_at(1)
+        probes = []
+        try:
+            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+            made = pr(f"subsurfaces {N} {x} {y} {side} {side}")
+            settled(ctl)
+            ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
+            a = cpu_sample(comp.pid)
+            ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=120)["ms"])
+            b = cpu_sample(comp.pid)
+            span = b[0] - a[0]
+            load.append((os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span, (b[3] - a[3]) / span))
+            times[where] = (made, ms[len(ms) // 2])
+        finally:
+            finish(comp, log, probes)
+    (mm, mid), (mc, cor), (mp, past) = (times[w] for w in ("in the middle", "over a corner", "past a corner"))
+    seen = (f"{N} opaque 8x8 subsurfaces stacked in the middle of a window ({mm}): a frame drawn whole {mid:.2f} ms (median of 30); "
+            f"over its corner ({mc}): {cor:.2f} ms; 40x40 ones over it and past it ({mp}): {past:.2f} ms; free cores and time waited, in that order: "
+            + ", ".join(f"{free:.1f} and {100 * waited:.0f}%" for free, waited in load))
+    print(f"MEASURE {renderer}: {seen} (T377 overlap bound)", flush=True)
+    check(mm == mc == mp == f"ok {N}", f"{renderer}: {N} subsurfaces made each time: {mm}, {mc}, {mp} (T377 overlap bound)")
+    if any(free < 1.0 or waited > 0.1 for free, waited in load):
+        print(f"UNJUDGED {renderer}: not judged, the machine is loaded: {seen} (T377 overlap bound)", flush=True)
+    else:
+        check(max(cor, past) <= 2 * mid + 1, f"{renderer}: opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {seen} (T377 overlap bound)")
+
+    # Damage: a radius flip, and a resize step.
+    comp, ctl, cenv, log = comp_at(1)
+    probes = []
+    try:
+        pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+        settled(ctl)
+        dmg = lambda: ask(ctl, {"cmd": "frames"})["frames"].get("damaged_px", -1)
+        seen = {}
+        for what, lines in (("a radius flip (16 to 17)", ("shape radius 17", "shape commit")), ("a resize step (geometry 300 to 299 wide)", ("geometry 0 0 299 200",))):
+            d0 = dmg()
+            for line in lines:
+                pr(line)
+            time.sleep(0.5)
+            seen[what] = dmg() - d0
+        out = SIZE[0] * SIZE[1]
+        print(f"MEASURE {renderer}: damage, " + "; ".join(f"{k}: {v} pixels" for k, v in seen.items()) + f" (the output is {out}) (T377 damage)", flush=True)
+        check(all(0 < v < out // 2 for v in seen.values()),
+              f"{renderer}: a radius flip and a resize step damage less than half the output: {seen} (T377 damage)")
+    finally:
+        finish(comp, log, probes)
+
+    # ARGB through a viewport, at 1.5.
+    comp, ctl, cenv, log = comp_at(1.5)
+    probes = []
+    try:
+        pr, i = opened(ctl, cenv, "toplevel 300 200 ff3355aa fractional", probes)
+        pr("view 0 0 450 300 300 200 450 300")
+        rows = settled(ctl)
+        err = corner_error(rows, byid(ctl, i), 1.5, "tl", C1)
+        check(err <= 4, f"{renderer} at 1.5: an ARGB buffer through a viewport is cut: largest difference {err} of 255 (T377 ARGB)")
+        has = pr("has wp_single_pixel_buffer_manager_v1")
+        check(has == "no", f"{renderer}: wp_single_pixel_buffer is not offered: {has} (T377 single pixel)")
+    finally:
+        finish(comp, log, probes)
+
+    # No painter: nothing to wait for, the corners are round.
+    comp, ctl, cenv, log = comp_at(1, painter=False)
+    probes = []
+    try:
+        pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+        rows = settled(ctl)
+        w = byid(ctl, i)
+        # (The shadow made in code lies under the corner: only the curve's
+        # outside is looked at, 2 pixels in.)
+        got = pixel(rows, w["x"] + 2, w["y"] + 2)
+        check(not close(got, C1, 40) and close(pixel(rows, w["x"] + 12, w["y"] + 12), C1) and drawn(ctl, i) == R,
+              f"{renderer}: with no painter the corners are round: {got} 2 pixels in, radius_drawn {drawn(ctl, i)} (T563)")
+    finally:
+        finish(comp, log, probes)
 
 
 def stuck(renderer, target, work):
@@ -12828,16 +12894,6 @@ def materials(renderer, target, work):
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
     size0 = SIZE
 
-    def saturate(c):
-        l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-        return tuple(min(255.0, max(0.0, l + (v - l) * 2.4)) for v in c)
-
-    def over(tint, c):
-        # The probe's pixels: premultiplied, as it fills them (probe-client.rs).
-        a = int(tint[:2], 16)
-        t = [int(tint[k:k + 2], 16) * a // 255 for k in (2, 4, 6)]
-        return tuple(round(t[k] + c[k] * (255 - a) / 255) for k in range(3))
-
     def at_scale(scale):
         global SIZE
         rt = os.path.join(work, f"{renderer}-material-s{scale}")
@@ -12921,16 +12977,7 @@ def materials(renderer, target, work):
                     rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
                     x0, y0, n = round(w["x"] * scale), round(w["y"] * scale), round(12 * scale)
                     blue = max(rows[y][x * 4 + 2] for y in range(y0, y0 + n) for x in range(x0, x0 + n))
-                    seen = f"{name}: dark: the corner band's bluest pixel {blue}, the background's {BG[2]} (corners)"
-                    if renderer == "pixman" and scale != 1:
-                        # Recorded, not judged: on the cpu painter at any
-                        # scale but 1 the window's corners come from the
-                        # painter's pieces resampled (blocks of 2 pixels at
-                        # 2, soft at 1.5), already so without the material
-                        # (T563).
-                        print(f"    NOTE {seen}, recorded", flush=True)
-                    else:
-                        check(blue <= BG[2] + 6, seen)
+                    check(blue <= BG[2] + 6, f"{name}: dark: the corner band's bluest pixel {blue}, the background's {BG[2]} (corners)")
                 if look == "light" and scale != 1.5:
                     # The idle line: at rest, no frame and no blur.
                     time.sleep(0.3)
@@ -13098,6 +13145,94 @@ def materials(renderer, target, work):
                   f"{s1['without'] - s0['without']} counted drawn without (the front at {at['x']},{at['y']}, the material's window at "
                   f"{back['x']},{back['y']}) (covered)")
             for pr in (pf, pb):
+                pr.close()
+                probes.remove(pr)
+            # A client that commits 65 small separate damages: the material is
+            # drawn again in those alone (past 64 it was drawn over the box of
+            # them all, and the window's own picture was lost between them).
+            pr, wid = new(f"toplevel 240 160 {LIGHT}")
+            pr("material win rects 0 0 240 160 0")
+            pr("material win commit")
+            w = byid(wid)
+            becomes(w["x"] + 120, w["y"] + 80, over(LIGHT, saturate(BG)))
+            time.sleep(0.3)
+
+            def window():
+                rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                return [pixel(rows, x, y) for y in range(w["y"] + 2, w["y"] + 158) for x in range(w["x"] + 2, w["x"] + 238)]
+            was, s0, f0 = window(), stats(), frames(ctl)
+            said = pr("damages 65 4 16")
+            drew = wait_for(lambda: frames(ctl) > f0, 3)
+            time.sleep(0.2)
+            now, s1 = window(), stats()
+            off = sum(1 for a, b in zip(was, now) if not close(a, b, 1))
+            check(said.startswith("ok") and drew and off == 0 and s1["blurs"] == s0["blurs"],
+                  f"{name}: 65 small separate damages over a material: {off} pixels of the window changed (want 0), {s1['blurs'] - s0['blurs']} blurs made (want 0), "
+                  f"a frame drawn {bool(drew)} (pieces)")
+            pr.close()
+            probes.remove(pr)
+            # The lists a surface sends are bounded (damage.rs): 64 rectangles
+            # of damage are kept as they are, more become their box; also those
+            # of commits with no buffer, which add up. Judged by the pixels
+            # drawn again.
+            pr, wid = new(f"toplevel 420 420 {LIGHT}")
+            pr("frame 500")
+            time.sleep(0.3)
+
+            def again(cmd):
+                p0 = ask(ctl, {"cmd": "frames"})["frames"]
+                said = pr(cmd)
+                wait_for(lambda: frames(ctl) > p0["drawn"], 3)
+                time.sleep(0.2)
+                f = ask(ctl, {"cmd": "frames"})["frames"]
+                return said, f["damaged_px"] - p0["damaged_px"], f["drawn"] - p0["drawn"]
+            was = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            few, many, kept = again("damages 60 2 4"), again("damages 1000 2 4"), again("damages-kept 5 60 2 4")
+            same = was == png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            # 105 across: 60 in one row; 1,000 in 10 rows; 300 in 3. (60, not
+            # 64: the client's own frame has left one that waits.)
+            check(few[0].startswith("ok") and few[1] == 60 * 4 and many[1] >= 418 * 38 and kept[1] >= 418 * 10 and same,
+                  f"{name}: damage of one surface: 60 pieces draw {few[1]} pixels again (want 240), 1000 of them {many[1]} (want their box, 15884), "
+                  f"300 over five commits with no buffer {kept[1]} (want their box, 4180), the picture the same {same} (bounded)")
+            # And its opaque region: 64 rectangles are kept, one more and there
+            # is none (it only says what need not be drawn behind).
+            said = [pr("regions opaque 64 2 4 1")]
+            kept = byid(wid)["opaque"]
+            said.append(pr("regions opaque 65 2 4 1"))
+            check(all(s.startswith("ok") for s in said) and kept is not None and len(kept) == 64 and byid(wid)["opaque"] is None,
+                  f"{name}: an opaque region of 64 rectangles is kept ({None if kept is None else len(kept)}), one of 65 is none "
+                  f"({None if byid(wid)['opaque'] is None else len(byid(wid)['opaque'])}) (bounded, opaque)")
+            pr.close()
+            probes.remove(pr)
+            # The same, with a material between the two that reads it for its
+            # own blur: it takes part, so that what is seen of the one between
+            # is the same with the opaque one there as without.
+            pb, wb = new("toplevel 200 150 10ffffff")
+            pm, wm = new("toplevel 420 300 10ffffff")
+            for pr, (w, h) in ((pb, (200, 150)), (pm, (420, 300))):
+                pr(f"material win rects 0 0 {w} {h} 0")
+                pr("material win commit")
+            wait_for(lambda: stats()["materials"] == 2, 5)
+            back, mid = byid(wb), byid(wm)
+            x0, y0, x1, y1 = back["x"], back["y"], back["x"] + 200, back["y"] + 150
+            over_it = mid["x"] < x0 and mid["y"] < y0 and mid["x"] + 420 > x1 and mid["y"] + 300 > y1
+
+            def between():
+                ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=60)
+                time.sleep(0.2)
+                return png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2], stats()["admitted"]
+            without, _ = between()
+            bg(f"layer lid top {x1 - x0} {y1 - y0} 777777 anchor=tl margin={y0},0,0,{x0}")
+            under, taking = between()
+            lid = pixel(under, x0 + 100, y0 + 75)
+            # The window between the two, inside its own edge.
+            seen = [(x, y) for y in range(mid["y"] + 2, mid["y"] + 298) for x in range(mid["x"] + 2, mid["x"] + 418) if not (x0 <= x < x1 and y0 <= y < y1)]
+            worst = max((max(abs(a - b) for a, b in zip(pixel(under, x, y), pixel(without, x, y))), (x, y)) for x, y in seen) if over_it else (255, None)
+            check(over_it and close(lid, (0x77, 0x77, 0x77), 2) and taking == 2 and worst[0] <= 1,
+                  f"{name}: a covered material that one between reads: {taking} admitted (want 2), the one between differs by {worst[0]} at {worst[1]} "
+                  f"from without the opaque one ({lid} there) (read under)")
+            bg("layer-destroy lid")
+            for pr in (pm, pb):
                 pr.close()
                 probes.remove(pr)
             # What the caps do not bound, measured once (an accepted limit):
@@ -14325,16 +14460,15 @@ STEP_SECONDS = {
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
-    # T377: measured on the remote build machine (pixman 2.7 s, gles 5.6 s
-    # with four scales), one and a half times that for a hosted runner and
-    # the fifth scale; pixman has no comparison.
-    "corners_any": (5, 10),
-    # T377, the readings' checks: pixman 1.2 s, gles 10.2 s on the remote
-    # build machine (with the 6,000 subsurfaces of the overlap bound).
-    "corners_review": (2, 15),
-    # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
-    # compositors, 20 pictures), one and a half times that for a runner.
-    "materials": (25, 23),
+    # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
+    # and two more on gles; most of it pictures decoded).
+    "corners_any": (11, 17),
+    # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
+    # out of the scene and the third stack since, about 8 s (4.2 of them waits).
+    "corners_review": (20, 21),
+    # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
+    # bounds since, about 2 s.
+    "materials": (38, 38),
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
