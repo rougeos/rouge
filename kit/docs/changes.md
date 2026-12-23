@@ -97,6 +97,25 @@ Each entry says what changed, and one of:
     letters are swapped or one is doubled or left single by mistake: "teh", "untill", "adress".
   - Any other word people use stays as typed, one letter from a common word or not: "wifi", "perf".
   - Nothing to change in an app. A field whose text is not prose still says so: `spelling="off"`.
+- **New. A picture in the place of a table row's icon, and pictures from decoded pixels** (T642;
+  `table.tsx`, `decodedImage` in `@rouge-kit/react`; [images.md](images.md), "Decoded pixels").
+  - `const made = decodedImage({ width, height, rgba })` makes a picture of pixels decoded in another
+    process: RGBA, straight alpha, sRGB, the top row first. It answers `{ kind: "decoded", image }`, or
+    `corrupt` or `tooLarge` when the size and the bytes do not agree or are over the limits. The
+    pixels are copied once: let the array go. Nothing is decoded in the app's process.
+  - A table's first column takes `picture: (row) => thumbnails.get(row.path)` beside `icon`: a
+    `DecodedImage`, or `undefined` for the row's icon. It is fitted whole in the icon's 16 pt box, at
+    its own shape; no row is taller and no text moves. Ask the decoder for 32 pixels on the longer
+    side. `picture` is read for every row at each render, so it looks a picture up and makes none.
+  - When a picture arrives, put it in state and render: that row's record alone is sent. Keep one
+    object for a picture; a changed picture is a new object, and writing over the array of an old one
+    does nothing.
+  - `<Image source={{ pixels: image }} label="…" />` draws one at any size, for a preview.
+  - A border on any `Image` is now drawn over the picture, along its edge; an opaque picture hid it.
+  - Pictures go when nothing holds them. For large ones, call `image.release()` in the handler that
+    shows the next: what is on screen stays until that render.
+  - With `onRowsInView` (below) Files writes: ask for the pictures of those keys, put each in a map
+    as it comes, and drop the ones it no longer wants from the map.
 
 - **Note. Another picture in the same place is drawn** (T672). An `Image` whose `source` changed
   while its box kept its size went on showing the old picture; one replaced by a new `Image` with
