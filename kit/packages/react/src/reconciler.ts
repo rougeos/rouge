@@ -773,6 +773,7 @@ function handle(m: any, traced = false) {
   if (m.t === "closing") {
     holdRelease();
     thread.windowClosed = true;
+    traceWindow("closing", { reason: m.reason });
     return runClosing(m.reason, () => host.closingDone?.());
   }
   if (m.t === "error") {
