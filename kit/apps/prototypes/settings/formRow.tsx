@@ -31,7 +31,7 @@ interface FormRowProps {
 const Layout = tiwi(Row)`
   items-center
   gap-3
-  w-full
+  self-stretch
   min-h-10
   py-2
 
@@ -46,6 +46,8 @@ const Layout = tiwi(Row)`
     `,
     top: "items-start",
     marked: `
+      rounded-lg
+      corner-continuous
       bg-accent-tint
       -mx-3
       px-3

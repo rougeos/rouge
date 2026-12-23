@@ -7,10 +7,10 @@
 //
 // What is fake: every value is a made-up starting value; nothing reads or writes the system.
 import type { Icon } from "@rouge-kit/icons";
-import { bell, bot, globe, image, info, layoutGrid, network, panelBottom, user, users, volume2 } from "@rouge-kit/icons";
+import { bell, bot, globe, image, info, layoutGrid, network, panelBottom, user, users, volume2, wifi } from "@rouge-kit/icons";
 import {
   accessibilityGlyph, accountsGlyph, appearanceGlyph, backupGlyph, bluetoothGlyph, displayGlyph, driveGlyph, handGlyph, keyboardGlyph,
-  powerGlyph, printerGlyph, trackpadGlyph, updateGlyph, wifiGlyph,
+  powerGlyph, printerGlyph, trackpadGlyph, updateGlyph,
 } from "./glyphs.ts";
 
 //
@@ -85,7 +85,7 @@ const custom: Control = { kind: "custom" };
 
 export const THINGS: readonly Thing[] = [
   {
-    id: "wifi", title: "Wi-Fi", icon: wifiGlyph, hue: "blue", summary: "Home Network", essentials: 1, also: ["wireless", "internet", "wlan"],
+    id: "wifi", title: "Wi-Fi", icon: wifi, hue: "blue", summary: "Home Network", essentials: 1, also: ["wireless", "internet", "wlan"],
     groups: [
       { items: [
         { id: "wifi.on", title: "Wi-Fi", control: on(), also: ["turn off wifi", "airplane"] },
@@ -423,6 +423,7 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "battery.status", title: "Battery", control: custom, needsBattery: true, also: ["battery life", "battery level", "fan", "hot", "cpu", "slow"] },
         { id: "battery.history", title: "Battery Level Over Time", control: custom, needsBattery: true, also: ["battery graph", "battery history", "usage over time", "screen on time", "screen time", "charging history"] },
+        { id: "battery.lastSleep", title: "Last Sleep", control: custom, needsBattery: true, also: ["overnight", "lost overnight", "overnight drain", "used while asleep"] },
         { id: "battery.mode", title: "Power Mode", control: segments("Balanced", ["Saver", "Balanced", "Performance"]), also: ["low power", "battery saver", "performance mode", "fan noise"] },
         { id: "battery.percentage", title: "Show Percentage in the Menu Bar", control: off(), needsBattery: true, also: ["battery percentage"] },
       ] },
@@ -440,7 +441,7 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "storage", title: "Storage", icon: driveGlyph, hue: "graphite", summary: "212 GB free", essentials: 1, also: ["disk", "space"],
+    id: "storage", title: "Storage", icon: driveGlyph, hue: "graphite", summary: "212 GB available", essentials: 1, also: ["disk", "space"],
     groups: [
       { items: [
         { id: "storage.bar", title: "Disk", control: custom, also: ["disk space", "free space", "full disk", "hard drive", "free up space"] },

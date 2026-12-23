@@ -61,7 +61,8 @@ const scoreOf = (entry: Entry, query: readonly string[], whole: string): number 
     score += inTitle ? 4 : inAlso ? 3 : 1;
   }
   // A phrase the person typed as it is written counts most; then the setting a thing is named
-  // after (Wi-Fi's own switch for "wifi"), then shorter titles.
+  // after (Wi-Fi's own switch for "wifi"), then one whose own title starts with it ("Sleep After"
+  // before "Last Sleep" for "sleep"), then shorter titles.
   if (entry.phrases.some((p) => p.startsWith(whole))) {
     score += 6;
   } else if (entry.phrases.some((p) => p.includes(whole))) {
@@ -69,6 +70,8 @@ const scoreOf = (entry: Entry, query: readonly string[], whole: string): number 
   }
   if (entry.placed.setting.title.toLowerCase() === entry.placed.thing.title.toLowerCase()) {
     score += 1;
+  } else if (entry.phrases[0]!.startsWith(whole)) {
+    score += 0.5;
   }
   return score - entry.title.length * 0.1;
 };

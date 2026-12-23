@@ -15,12 +15,14 @@ export const isShown = (setting: Setting, battery: BatteryStatusController, syst
     case "battery.history":
     case "battery.limit":
       return battery.status === "battery";
+    case "battery.lastSleep":
+      return battery.status === "battery" && system.batteryLastSleep != null;
     case "battery.usage":
       return battery.status === "battery" && system.batteryRecord != null;
     case "battery.health":
       return battery.status === "battery" && (battery.health != null || battery.chargeCycles != null);
     case "storage.bar":
-      return system.disk != null;
+      return system.storage != null;
     default:
       return true;
   }
@@ -54,7 +56,11 @@ export const summaryOf = (thing: Thing, battery: BatteryStatusController, system
     return battery.status === "battery" ? batteryLine(battery) : undefined;
   }
   if (thing.id === "storage") {
-    return system.disk != null ? strings.diskFreeShort(system.disk.free) : undefined;
+    if (system.storage == null) {
+      return undefined;
+    }
+    const { free, growth } = system.storage.account;
+    return growth != null ? strings.spaceAvailableShort(strings.size(free + growth)) : strings.spaceFreeShort(strings.size(free));
   }
   return thing.summary;
 };

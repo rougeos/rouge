@@ -10,7 +10,8 @@ import { controller } from "@rouge-kit/react";
 export interface Network {
   readonly name: string;
   readonly isSecured: boolean;
-  readonly bars: 1 | 2 | 3;
+  /** The signal's strength: 3 is full, 0 is none. */
+  readonly bars: 0 | 1 | 2 | 3;
   readonly isConnected?: boolean;
 }
 
@@ -64,11 +65,23 @@ export interface UpdateState {
   readonly progress?: number;
 }
 
-export interface DiskUse {
-  readonly label: string;
-  /** Undefined while it has not been measured: its part is left out, never drawn as zero. */
-  readonly gigabytes: number | undefined;
-  readonly tone: "apps" | "files" | "system" | "history";
+/** The space this account has, in gigabytes, as the account service can say it (T803). The disk's own
+ *  free space is not here: it is handed to a signed-in person in advance, so it says nothing. */
+export interface AccountSpace {
+  /** What the account's folder holds now, used and free, and how much of it is free. */
+  readonly capacity: number;
+  readonly free: number;
+  /** How much more the folder can grow. Undefined while it is not known. */
+  readonly growth: number | undefined;
+  /** Undefined while it has not been measured: it is then part of "Everything Else", never zero. */
+  readonly files: number | undefined;
+  readonly appData: number | undefined;
+}
+
+/** What the last sleep used. None after a sleep on the charger, or before the first sleep. */
+export interface LastSleep {
+  readonly percent: number;
+  readonly when: string;
 }
 
 /** What used the battery: an app, or the share no app can be given (the screen, the radios, the system). */
@@ -106,8 +119,9 @@ export interface SystemController {
   /** When it was last full, and its capacity in watt-hours now and when new, where known. */
   readonly batteryLastFull: string | undefined;
   readonly batteryWattHours: string | undefined;
-  /** None when the disk cannot be read. `free` is the disk's own answer, never worked out from the parts. */
-  readonly disk: { readonly total: number; readonly free: number; readonly used: readonly DiskUse[] } | undefined;
+  readonly batteryLastSleep: LastSleep | undefined;
+  /** None when it cannot be read. `diskSize` is the disk's size alone: the two do not subtract. */
+  readonly storage: { readonly diskSize: number; readonly account: AccountSpace } | undefined;
   readonly displays: readonly { readonly name: string; readonly isMain: boolean }[];
 }
 
@@ -193,12 +207,8 @@ export const COMPUTER: SystemController = {
       ],
     },
   },
-  disk: { total: 512, free: 212, used: [
-    { label: "Apps", gigabytes: 61, tone: "apps" },
-    { label: "Your Files", gigabytes: 188, tone: "files" },
-    { label: "System", gigabytes: 14, tone: "system" },
-    { label: "File History", gigabytes: 37, tone: "history" },
-  ] },
+  batteryLastSleep: { percent: 4, when: "8 hours, from 11 PM to 7 AM" },
+  storage: { diskSize: 512, account: { capacity: 320, free: 90, growth: 122, files: 188, appData: 42 } },
   displays: [{ name: "Built-in Display", isMain: true }],
 };
 

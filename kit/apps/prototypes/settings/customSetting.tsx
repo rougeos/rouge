@@ -4,7 +4,7 @@
 // reads what it shows from the system's controller and its value from the window's.
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { appWindow, camera, folderOpen, headphones, keyboard as keyboardIcon, layers, mapPin, mic, printer, screenShare, speaker, wifi, laptop } from "@rouge-kit/icons";
+import { appWindow, camera, folderOpen, headphones, keyboard as keyboardIcon, layers, mapPin, mic, printer, screenShare, speaker, wifi, wifiHigh, wifiLow, wifiZero, laptop } from "@rouge-kit/icons";
 import { Button, Column, Dialog, SegmentedControl } from "@rouge-kit/components";
 import type { Hue, Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
@@ -46,7 +46,7 @@ interface CustomSettingProps {
 // A part of a group that is not a plain row: the group's hairline above it unless it is first,
 // and the mark of a search result.
 const Part = tiwi(Column)`
-  w-full
+  self-stretch
 
   ${{
     rule: `
@@ -54,6 +54,8 @@ const Part = tiwi(Column)`
       border-line-0
     `,
     marked: `
+      rounded-lg
+      corner-continuous
       bg-accent-tint
       -mx-3
       px-3
@@ -61,11 +63,17 @@ const Part = tiwi(Column)`
   }}
 `;
 
+const Value = tiwi.text`
+  text-xs
+  text-secondary
+`;
+
 //
 // Component.
 //
 
 const DEVICE_ICONS = { headphones, keyboard: keyboardIcon, mouse: keyboardIcon, speaker } as const;
+const SIGNAL_ICONS = [wifiZero, wifiLow, wifiHigh, wifi] as const;
 const KIND_ICONS = [camera, mic, screenShare, mapPin, folderOpen, layers] as const;
 const ACCOUNT_HUES: readonly Hue[] = ["red", "sky", "silver"];
 const APP_HUES: readonly Hue[] = ["sky", "green", "pink", "amber", "violet", "indigo"];
@@ -88,7 +96,7 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
     <Part role="none" $rule={!isFirst} $marked={isMarked} testID={testID}>
       {id === "wifi.networks" ? (
         <ItemRows testID={`${testID}-list`} items={system.networks.map((n) => ({
-          id: n.name, title: n.name, glyph: wifi, detail: n.isConnected ? strings.connected : undefined, value: n.isSecured ? strings.secured : strings.open_network,
+          id: n.name, title: n.name, spoken: strings.signal(n.name, n.bars), glyph: SIGNAL_ICONS[n.bars], detail: n.isConnected ? strings.connected : undefined, value: n.isSecured ? strings.secured : strings.open_network,
         }))} />
       ) : null}
       {id === "bt.devices" ? (
@@ -197,11 +205,16 @@ export const CustomSetting: FC<CustomSettingProps> = props => {
       {id === "battery.history" ? (
         <BatteryHistory record={system.batteryRecord} range={range} selected={selected} testID={`${testID}-history`} onChange={onChange} />
       ) : null}
+      {id === "battery.lastSleep" && system.batteryLastSleep ? (
+        <FormRow label={strings.lastSleep} description={system.batteryLastSleep.when} isFirst testID={`${testID}-row`}>
+          <Value>{strings.lastSleepUsed(system.batteryLastSleep.percent)}</Value>
+        </FormRow>
+      ) : null}
       {id === "battery.usage" && system.batteryRecord ? <BatteryUsage record={system.batteryRecord} range={range} selected={selected} testID={`${testID}-usage`} /> : null}
       {id === "battery.health" && battery.status === "battery" ? (
         <BatteryHealth capacity={battery.health} cycles={battery.chargeCycles} wattHours={system.batteryWattHours} testID={`${testID}-health`} />
       ) : null}
-      {id === "storage.bar" && system.disk ? <StorageBar total={system.disk.total} free={system.disk.free} used={system.disk.used} testID={`${testID}-bar`} /> : null}
+      {id === "storage.bar" && system.storage ? <StorageBar account={system.storage.account} diskSize={system.storage.diskSize} testID={`${testID}-bar`} /> : null}
       {id === "about.summary" ? (
         <PersonCard name={system.computer.name} initials={undefined} tile={{ icon: laptop, hue: "silver" }} action={undefined} testID={`${testID}-card`}
           lines={[system.computer.model, `${system.computer.chip}, ${system.computer.memory}`, `Version ${system.computer.version}`]} />

@@ -17,6 +17,8 @@ import { AreaTile } from "./areaTile.tsx";
 export interface Item {
   readonly id: string;
   readonly title: string;
+  /** What a screen reader says for the row, where its picture says more than its title. */
+  readonly spoken?: string;
   readonly detail?: string;
   readonly value?: string;
   readonly tile?: { readonly icon: IconData; readonly hue: Hue };
@@ -132,7 +134,7 @@ export const ItemRows: FC<ItemRowsProps> = props => {
       {items.map((item, i) => (
         <ItemRow
           key={item.id}
-          label={item.title}
+          label={item.spoken ?? item.title}
           testID={`${testID}-${item.id}`}
           $rule={i > 0}
           $pressed={item.goesIn}

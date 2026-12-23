@@ -203,7 +203,7 @@ export const Icons = entry("Settings: area icons (compare)", () => (
       <IconRow><RowLabel>B. Line glyph in the text color, no tile</RowLabel>{THINGS.map((t) => <Plain key={t.id} role="none"><Icon icon={t.icon} size={18} /></Plain>)}</IconRow>
       <IconRow><RowLabel>C. Line glyph in the area's color, no tile</RowLabel>{THINGS.map((t) => <Colored key={t.id} role="none" $hue={t.hue as Hue}><Icon icon={t.icon} size={18} /></Colored>)}</IconRow>
     </IconRows>
-    <Note $width="icons">Areas' icons. A: the app icons' chosen direction made small: a white solid glyph on a tile of the area's color, lit from above, the app icons' palette. Solid glyphs: fourteen drawn for this by an outside drawing agent (Wi-Fi, Bluetooth, display, keyboard, trackpad, hand, drive, accessibility, backup, update, appearance, accounts, printer, power), the rest the icon set's own filled twins; where neither exists the line glyph is used (VPN, Dock). B and C: the icon set's line glyphs, as GNOME and Windows draw theirs.</Note>
+    <Note $width="icons">Areas' icons. A: the app icons' chosen direction made small: a white solid glyph on a tile of the area's color, lit from above, the app icons' palette. Solid glyphs: Wi-Fi is the icon every app shares; thirteen drawn for this by an outside drawing agent (Bluetooth, display, keyboard, trackpad, hand, drive, accessibility, backup, update, appearance, accounts, printer, power), the rest the icon set's own filled twins; where neither exists the line glyph is used (VPN, Dock). B and C: the icon set's line glyphs, as GNOME and Windows draw theirs.</Note>
   </Page>
 ), { group: GROUP, size: [960, 420], padding: 24, background: "window" });
 
@@ -229,10 +229,10 @@ export const AppDetail = entry("Settings: an app's page", () => (
 ), OPTIONS);
 export const YouAccounts = screen("You & Accounts", "you", "You (name, picture, password, signing in, your folder's encryption), the online accounts that fill Mail, Calendar and Contacts, sync, and the other people on this computer.");
 export const UpdatesBackup = screen("Updates & Backup", "updates", "The system's update and going back to the previous version (D185), the channel, apps' updates; the backup as simple as Time Machine, file history on this disk said plainly not to be a backup. Here with an update ready and a backup that did not finish.", NEEDS_A_LOOK);
-export const BatteryStorage = screen("Battery & Storage", "battery", "The battery: its level over the last 24 hours or 10 days (press an hour or a day), the screen-on time, what used it, its health where the battery reports it, a charge limit where the hardware supports it; then the power mode, sleep; the disk at a glance; starting over, apart at the end.");
+export const BatteryStorage = screen("Battery & Storage", "battery", "The battery: its level over the last 24 hours or 10 days (press an hour or a day), the screen-on time, what the last sleep used, what used it, its health where the battery reports it, a charge limit where the hardware supports it; then the power mode, sleep; the disk at a glance; starting over, apart at the end.");
 
 // The battery's room in every organization, and its states.
-const NOTHING_RECORDED = fake(useSystem, () => ({ ...COMPUTER, batteryRecord: undefined, batteryLastFull: undefined, batteryWattHours: undefined }));
+const NOTHING_RECORDED = fake(useSystem, () => ({ ...COMPUTER, batteryRecord: undefined, batteryLastFull: undefined, batteryLastSleep: undefined, batteryWattHours: undefined }));
 const DESKTOP: readonly Fake[] = [fake(useBatteryStatus, () => ({ status: "noBattery" })), NOTHING_RECORDED];
 const W = 880;
 const H = 700;
@@ -310,20 +310,20 @@ export const BatteryPartial = entry("Settings: battery missing: single readings"
 
 const NOT_MEASURED: readonly Fake[] = [fake(useSystem, () => ({
   ...COMPUTER,
-  disk: { ...COMPUTER.disk!, used: COMPUTER.disk!.used.map((u) => (u.tone === "history" ? { ...u, gigabytes: undefined } : u)) },
+  storage: { diskSize: 512, account: { capacity: 320, free: 90, growth: undefined, files: 188, appData: undefined } },
 }))];
-const NO_DISK: readonly Fake[] = [fake(useSystem, () => ({ ...COMPUTER, disk: undefined }))];
+const NO_STORAGE: readonly Fake[] = [fake(useSystem, () => ({ ...COMPUTER, storage: undefined }))];
 
 export const StorageMissing = entry("Settings: storage missing: no figure", () => (
   <Page>
     <Apart>
-      <Labelled><Caption>File history has not been measured</Caption>
+      <Labelled><Caption>Apps' data has not been measured, nor how much the account can grow</Caption>
         <Fakes fakes={NOT_MEASURED}><Settings structure="rooms" initialPlace={{ area: "battery", thing: "storage" }} width={W} height={480} testID="settings-storage-part" /></Fakes>
       </Labelled>
-      <Labelled><Caption>The disk cannot be read</Caption>
-        <Fakes fakes={NO_DISK}><Settings structure="rooms" initialPlace={{ area: "battery", thing: "storage" }} width={W} height={480} testID="settings-storage-none" /></Fakes>
+      <Labelled><Caption>The storage cannot be read</Caption>
+        <Fakes fakes={NO_STORAGE}><Settings structure="rooms" initialPlace={{ area: "battery", thing: "storage" }} width={W} height={480} testID="settings-storage-none" /></Fakes>
       </Labelled>
     </Apart>
-    <Note $width="apart">{`A part with no figure has no name in the key; what the parts do not account for is Everything Else, so the bar still adds up to what the disk says is used. With no answer from the disk, the bar's row is not there. ${FAKE}`}</Note>
+    <Note $width="apart">{`A part with no figure is in Everything Else, so the bar still adds up to the account's size. With the growth not known, the headline says only what is free now. With no answer at all, the row is not there. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 640], padding: 24, background: "sunken" });

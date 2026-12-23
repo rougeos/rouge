@@ -77,7 +77,7 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
   - **What used it**, for the range or the hour chosen: each app with its share and what it did (on screen, in the background, with the camera), then the share no app can be given, said plainly as "The Screen and the System". A footnote says these are estimates.
   - **Health**, where the hardware reports it: a plain condition first ("Normal", or "Service Recommended" below 80%), then the capacity now against when new, as a bar and in watt-hours, and the charge cycles.
   - **Limit charging to 80%**, where the hardware supports it (the standard interface's charge thresholds).
-  - **What the last sleep used** (from the owner's answer of 2026-12-23 on a comprehensive battery panel, T607). Not drawn yet; lean: one row under the history.
+  - **What the last sleep used** (from the owner's answer of 2026-12-23 on a comprehensive battery panel, T607): one row under the history, with how long it slept and the share it used. No row after a sleep on the charger, or before the first one. It needs the level read before and after each sleep, which nothing records yet (T379).
   - **On a desktop with no battery** (lean): the room is named "Power & Storage" and shows the power mode and sleep only; the battery's level, history, usage, health and limit are not there. The other way, an empty battery section saying there is none, adds a row that answers no question.
   - **What the computer cannot say** (the desktop coordinator, 2026-12-23; drawn in the entries "Settings: battery missing: …"). A missing figure is a missing row, never a zero and never an older value, and search does not offer the row either.
     - No battery: nothing about a battery on the page. Only this answer makes it the desktop's page.
@@ -93,8 +93,9 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
     - Charge limit: the start and end thresholds, where supported, set by the battery service on Settings' behalf.
 - **Storage**: the disk at a glance; erasing the computer; resetting your account. D25, spec 04 §10, D155, Q31.
   - **Where the space goes** (asked for by the owner, 2026-12-23: "good storage management (to understand what takes space, what apps, what files, what users, and so on)"). Not drawn in this round; its own task draws it (T802, with the figures from T803). It belongs to Storage's own page, one step in from the bar: apps, files, people.
-  - **What the bar can say** (measured for T803, 2026-12-23): not the disk's own free space, which is handed to a signed-in person in advance, so a nearly empty disk reads as full. The headline becomes what this person can still use, with the disk's size said apart from it. The prototype's "212 GB free of 512 GB", and File History in its key, are made up; both are corrected when T802's breakdown is brought in, after the owner's answer on iteration 5.
-  - A part that has not been measured is left out of the key, and what the parts do not account for is "Everything Else", so the bar still adds up to what the disk says is used. When the disk cannot be read, the bar's row is not there.
+  - **What the card says** (T802's design, from what T803 measured on 2026-12-23): what this person can still use, "212 GB available to you", and the disk's size apart from it. Never "free of 512 GB": the disk's own free space is handed to a signed-in person in advance, so a nearly empty disk reads as full.
+    - The bar is this person's account and nothing else: Your Files, App Data, Free. File history is not in it, since nothing measures it yet.
+    - A part that has not been measured is in "Everything Else", so the bar still adds up. With the growth not known, the headline says what is free now. When nothing can be read, the row is not there.
 
 ### Accessibility
 
@@ -259,7 +260,7 @@ What the canvas entry "Settings: area icons (compare)" proposes:
 - **B**: the icon set's line glyphs in the text color, no tile (GNOME's way).
 - **C**: line glyphs in the area's color, no tile.
 
-The icon set (Lucide outlines, 93 with filled twins) lacked solid forms for 16 areas. An outside drawing model drew them from a prompt that named nothing of this project (Wi-Fi, Bluetooth, display, keyboard, trackpad, hand, drive, accessibility, backup, update, appearance, language, accounts, printer, agents, power); each SVG was read as untrusted text (only `svg` and `path` elements, no scripts, no references, no images). 14 are used; they live in `glyphs.ts` for the round and would move into the icon set if A is chosen. Where neither a filled twin nor a drawn glyph exists (VPN, Dock), the line glyph is used on the tile; those want drawing too.
+The icon set (Lucide outlines, 93 with filled twins) lacked solid forms for 16 areas. An outside drawing model drew them from a prompt that named nothing of this project (Wi-Fi, Bluetooth, display, keyboard, trackpad, hand, drive, accessibility, backup, update, appearance, language, accounts, printer, agents, power); each SVG was read as untrusted text (only `svg` and `path` elements, no scripts, no references, no images). 13 are used (Wi-Fi is the shared set's own drawing since T676, with the weaker signals for the list of networks); they live in `glyphs.ts` for the round and would move into the icon set if A is chosen. Where neither a filled twin nor a drawn glyph exists (VPN, Dock), the line glyph is used on the tile; those want drawing too.
 
 ## 6. The open choices
 
@@ -290,7 +291,7 @@ Built locally in this prototype, plainly marked, and not added to the component 
 - **Swatches** (`accentChooser.tsx`): the accent's colors, the chosen one ringed.
 - **Slider with words at its ends** (in `settingRow.tsx`): Quieter and Louder, Dimmer and Brighter. (Controls inventory: slider labels.)
 - **Destructive button** (`DangerButton` in `settingRow.tsx`): the danger color on a neutral button, apart at a pane's end, always asking in a dialog with large controls. (Controls inventory: destructive button, confirmation dialog.)
-- **Storage bar** (`storageBar.tsx`): a segmented bar with its key.
+- **Storage bar** (`storageBar.tsx`): a segmented bar with its key, under a headline and a quieter figure at its end.
 - **Bar chart** (`barChart.tsx`): bars from the start of a span to its end, in a few tones, a scale's words at the end, words under the bars, units that can be pressed to select. The framework has no chart component; it was built from views. Whether a small chart belongs in the library (bars, a level over time, selection, a key) is for T279 and the coordinator: Settings needs it for the battery and could use it for storage and network use; no other app needs one yet.
 - **Showing a marked setting**: a search result opens its pane with the setting marked, but the framework can scroll a scroll area only to its start, its end or a template list's row, not to any element; so a result far down a pane is marked but not brought into view. A way to scroll to an element is needed.
 - **Person card** (`personCard.tsx`): a picture or tile, a name, a few lines, one action. For you, an app, this computer. (T279: an about panel.)

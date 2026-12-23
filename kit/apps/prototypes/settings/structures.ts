@@ -5,8 +5,8 @@
 // A room shows a thing in one of three ways: whole (`full`), its most used groups with a row
 // into the rest (`essentials`), or a row into it (`link`).
 import type { Icon } from "@rouge-kit/icons";
-import { bell, globe, layoutGrid, plug, settings, user, volume2 } from "@rouge-kit/icons";
-import { accessibilityGlyph, appearanceGlyph, displayGlyph, handGlyph, keyboardGlyph, powerGlyph, updateGlyph, wifiGlyph } from "./glyphs.ts";
+import { bell, globe, layoutGrid, plug, settings, user, volume2, wifi } from "@rouge-kit/icons";
+import { accessibilityGlyph, appearanceGlyph, displayGlyph, handGlyph, keyboardGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
 import { thingOf, type Hue, type ThingId } from "./catalog.ts";
 
 //
@@ -68,7 +68,7 @@ const single = (thing: ThingId, title?: string): Area => {
 
 // A: ten rooms, named in plain words, each opening on its most used controls.
 const ROOMS: readonly Area[] = [
-  { id: "wifi-bluetooth", title: "Wi-Fi & Bluetooth", icon: wifiGlyph, hue: "blue", blocks: [most("wifi"), full("bluetooth"), link("network"), link("printers")], line: "VPN, Sharing, Printers" },
+  { id: "wifi-bluetooth", title: "Wi-Fi & Bluetooth", icon: wifi, hue: "blue", blocks: [most("wifi"), full("bluetooth"), link("network"), link("printers")], line: "VPN, Sharing, Printers" },
   { id: "screen", title: "Screen & Look", icon: displayGlyph, hue: "blue", blocks: [most("display"), most("appearance"), most("wallpaper"), link("desktop")], line: "Display, Wallpaper, Dock" },
   { id: "sound", title: "Sound & Notifications", icon: volume2, hue: "pink", blocks: [most("sound"), most("notifications")], line: "Volume, Do Not Disturb" },
   { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [most("trackpad"), most("keyboard")], line: "Trackpad, Shortcut Key" },
