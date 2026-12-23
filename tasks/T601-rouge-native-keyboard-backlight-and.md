@@ -1,0 +1,41 @@
+---
+id: T601
+title: Rouge-native keyboard backlight and ambient-light auto-brightness service (inspired by kbd-light)
+status: in-progress
+owner: mac-coordinator
+area: mac
+created: 2026-12-23
+updated: 2026-12-23T06:52Z
+---
+
+## Goal
+
+Build Rouge's own hardware-agnostic keyboard backlight and ambient-light auto-brightness service (taking design inspiration from aurora-silicon/kbd-light rather than shipping it verbatim), with declarative Apple Silicon hardware profiles.
+
+Drives keyboard backlight and optional display auto-brightness from the ambient light sensor (ALS), wakes the keyboard backlight on trackpad/keyboard/mouse activity, exposes clean Settings ownership, and meets Rouge's strict service hardening rules (dedicated UID, zero capabilities, systemd-analyze security <= 1.0).
+
+## Done when
+
+- [ ] Service design, Settings/D-Bus ownership, and security threat list aligned with os-coordinator and apps-coordinator
+- [ ] Hardware-agnostic service + Apple Silicon profile pass unit tests, outside security reading, and CI
+- [ ] Bare-metal M1 verifies smooth ALS-driven keyboard backlight and activity wake/idle dimming
+
+## Log
+
+- 2026-12-23T03:24Z Owner direction (2026-12-22):
+  - 'For the upstream aurora things we could benefit from: I don't want some of it, I want all of it. Everything that we can benefit from.'
+  - 'And still priviledge our own solution. For things like the audio daemon, and auto brightness, we might want to just take inspiration rather than taking their code fully.'
+  - 'But in many cases, it makes sense to just use their fixes/patches as is.'
+- 2026-12-23T05:44Z Live bare-metal M1 (J313, cee5fa24) ALS & backlight check:
+  - /sys/class/leds/kbd_backlight (max_brightness=255) and /sys/class/backlight/apple-panel-bl (max_brightness=420) are present and writable by root; iio-sensor-proxy is already active in the base image (HasAmbientLight=true).
+  - /sys/bus/iio/devices/iio:device0 (aop-sensors-als) currently returns ENODATA on all channels because apple/aop-als-cal.bin is not yet extracted by fwextract (driver retries cleanly on first read once staged).
+  - Adding apple/aop-als-cal.bin to fwextract's allowlist (with os-coordinator review) will be part of T601 alongside the hardware-agnostic keyboard backlight & auto-brightness service design.
+- 2026-12-23T06:40Z started
+- 2026-12-23T06:42Z Aligned Settings/product shape with apps-coordinator (#3898):
+  - Per-user preferences (auto controls, keyboard idle timeout, manual level/offset) separated from machine-specific calibration/profiles.
+  - Expose availability and automatic-mode capability separately for keyboard and display, plus effective level separate from manual level/offset.
+  - Manual override vs lasting auto-curve bias stays an open product choice. Prototype in progress in build/worktrees/auto-brightness-t601.
+- 2026-12-23T06:52Z Landed session-owned auto-brightness state machine and J313 hardware curves on main (1e3568102e20149de2363526e6dcfab83f26fe92) under hardware/apple/auto-brightness/:
+  - Zero external crates, zero unsafe blocks, pure integer millilux/basis-point math, fail-closed bounded TOML parser, 13/13 tests pass with -D warnings.
+  - Follows os-coordinator #3909 (zero system daemon, zero UID, zero /dev/input; session calls logind SetBrightness + iio-sensor-proxy + compositor idle) and apps-coordinator #3898 / t372-settings #3900 (separate keyboard/display availability, auto capability, effective level vs manual level/offset, both TemporaryOverride and LastingBias modes).
+  - Remaining for T601: kit-coordinator session host placement, owner choice on manual override vs lasting bias, and os-coordinator ruling + outside readings for adding apple/aop-als-cal.bin to fwextract (after T600 speakers).

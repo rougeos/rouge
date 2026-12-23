@@ -67,13 +67,37 @@
 //!   yet started with null; a piece attached while it is up gets null; a
 //!   line already partly sent is finished (its bytes cannot be taken back);
 //!   and the bar itself is under the lock's surface. (There is no lock yet.)
+//! - **The system keys** (T555): a piece whose file also says
+//!   `keys = system` (pieces.rs) is told of the keys the compositor keeps
+//!   for the system (state.rs, `key_input`): volume up, down and mute, the
+//!   microphone's mute, the screen's and the keyboard's light up and down,
+//!   play, next and previous (by the key's first-level symbol: no modifier
+//!   changes who gets one). While that piece runs with its feed open, or is
+//!   between two starts, those keys go to no client; left stopped, or running
+//!   with its feed closed, it gives them back to the focused client, in one
+//!   line; with none declared, they go to the focused client as any key. A
+//!   kept key's press records no serial of input for any client. A key is one line, `{"key":"volumeUp","repeat":false}`, sent at
+//!   once (not held to `SPACING`) and in order: two presses are two steps,
+//!   so key lines are events, not state. A key held repeats, from the
+//!   compositor, at the keyboard's delay and rate (`repeat: true`); the
+//!   media and mute keys do not repeat. A repeat ends with the feed that was
+//!   told, and after 10 s in any case (state.rs, `key_repeat_start`). For a piece that does not read, at
+//!   most `EVENTS_MAX` key lines wait, the oldest dropped past that, in one
+//!   line of the log until it reads again. A key pressed while no such
+//!   piece runs (between its starts) is lost: nothing owns the levels but
+//!   their own services, so nothing is changed behind the bar's back. The
+//!   state line of such a piece carries `"capsLock"` too (true when Caps
+//!   Lock is on), the keyboard's lock as the compositor holds it; a piece
+//!   without `keys = system` has neither. The names, and that `repeat`
+//!   comes on every key line, are the version's: a reader ignores a line
+//!   with keys it does not know.
 //! - **Its limit**: a piece runs as the person's user, so another process of
 //!   the same user that can inspect it (ptrace, its descriptors under /proc)
 //!   could read the feed through it, as it could the piece's display
 //!   connection.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     io::{ErrorKind, Write},
     time::{Duration, Instant},
     net::Shutdown,
@@ -111,6 +135,69 @@ const TITLE_MAX: usize = 512;
 const APP_ID_MAX: usize = 255;
 /// At most one line in this time: about 60 a second.
 const SPACING: Duration = Duration::from_millis(16);
+/// The key lines kept for a piece that does not read (T555): a second of a
+/// held key's repeat, and more.
+const EVENTS_MAX: usize = 32;
+
+/// A key the compositor keeps for the system (T555): what a piece with
+/// `keys = system` is told, by the name on its line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SystemKey {
+    VolumeUp,
+    VolumeDown,
+    Mute,
+    MicMute,
+    BrightnessUp,
+    BrightnessDown,
+    KeyboardLightUp,
+    KeyboardLightDown,
+    Play,
+    Next,
+    Previous,
+}
+
+impl SystemKey {
+    /// The key a keysym is, if it is one of ours.
+    pub fn from_sym(sym: u32) -> Option<Self> {
+        use smithay::input::keyboard::keysyms as k;
+        Some(match sym {
+            k::KEY_XF86AudioRaiseVolume => Self::VolumeUp,
+            k::KEY_XF86AudioLowerVolume => Self::VolumeDown,
+            k::KEY_XF86AudioMute => Self::Mute,
+            k::KEY_XF86AudioMicMute => Self::MicMute,
+            k::KEY_XF86MonBrightnessUp => Self::BrightnessUp,
+            k::KEY_XF86MonBrightnessDown => Self::BrightnessDown,
+            k::KEY_XF86KbdBrightnessUp => Self::KeyboardLightUp,
+            k::KEY_XF86KbdBrightnessDown => Self::KeyboardLightDown,
+            k::KEY_XF86AudioPlay => Self::Play,
+            k::KEY_XF86AudioNext => Self::Next,
+            k::KEY_XF86AudioPrev => Self::Previous,
+            _ => return None,
+        })
+    }
+
+    /// Its name on the feed.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::VolumeUp => "volumeUp",
+            Self::VolumeDown => "volumeDown",
+            Self::Mute => "mute",
+            Self::MicMute => "micMute",
+            Self::BrightnessUp => "brightnessUp",
+            Self::BrightnessDown => "brightnessDown",
+            Self::KeyboardLightUp => "keyboardLightUp",
+            Self::KeyboardLightDown => "keyboardLightDown",
+            Self::Play => "play",
+            Self::Next => "next",
+            Self::Previous => "previous",
+        }
+    }
+
+    /// Held, it steps again: the levels do, a toggle or a track does not.
+    pub fn repeats(self) -> bool {
+        matches!(self, Self::VolumeUp | Self::VolumeDown | Self::BrightnessUp | Self::BrightnessDown | Self::KeyboardLightUp | Self::KeyboardLightDown)
+    }
+}
 
 #[derive(Default)]
 pub struct Feed {
@@ -125,6 +212,10 @@ pub struct Feed {
     built: u64,
     /// When the last was built (`SPACING`).
     last_sent: Option<Instant>,
+    /// Caps Lock, as the keyboard holds it (T555).
+    caps_lock: bool,
+    /// The key lines built, for the control socket's `feed`.
+    keys: u64,
 }
 
 struct Conn {
@@ -135,6 +226,8 @@ struct Conn {
     watch: Option<RegistrationToken>,
     /// Which start of the piece it belongs to.
     generation: u64,
+    /// Its file says `keys = system`.
+    keys: bool,
 }
 
 /// What waits for one piece: the rest of the line being sent, and the
@@ -148,12 +241,36 @@ struct Queue {
     pending: Option<String>,
     /// The state line last started (sent, or being sent).
     started: String,
+    /// The key lines not yet started, oldest first: every one goes, in
+    /// order, before the state; at most `EVENTS_MAX`.
+    events: VecDeque<String>,
+    /// Key lines were dropped since the queue was last empty.
+    dropping: bool,
 }
 
 impl Queue {
     /// The version line, then `state`.
     fn new(state: String) -> Self {
-        Queue { out: format!("{{\"feed\":{VERSION}}}\n").into_bytes(), pending: Some(state), started: String::new() }
+        Queue {
+            out: format!("{{\"feed\":{VERSION}}}\n").into_bytes(),
+            pending: Some(state),
+            started: String::new(),
+            events: VecDeque::new(),
+            dropping: false,
+        }
+    }
+
+    /// A key line, after those before it; past `EVENTS_MAX` the oldest not
+    /// started goes. True for the first drop since the queue was empty.
+    fn push_event(&mut self, line: String) -> bool {
+        let mut first = false;
+        if self.events.len() >= EVENTS_MAX {
+            self.events.pop_front();
+            first = !self.dropping;
+            self.dropping = true;
+        }
+        self.events.push_back(line);
+        first
     }
 
     /// The state is now `line`: it replaces a state not yet started; the
@@ -167,19 +284,34 @@ impl Queue {
     fn flush(&mut self, w: &mut impl Write) -> std::io::Result<bool> {
         loop {
             if self.out.is_empty() {
-                let Some(line) = self.pending.take() else { return Ok(true) };
+                // The first state goes before any key line; after it, key
+                // lines go first.
+                let first = self.started.is_empty() && self.pending.is_some();
+                let next = if first { None } else { self.events.pop_front() };
+                let (line, is_event) = match next {
+                    Some(e) => (e, true),
+                    None => {
+                        if self.events.is_empty() {
+                            self.dropping = false;
+                        }
+                        let Some(line) = self.pending.take() else { return Ok(true) };
+                        (line, false)
+                    }
+                };
                 let bytes = format!("{line}\n").into_bytes();
                 match w.write(&bytes) {
                     Ok(0) => return Err(ErrorKind::WriteZero.into()),
                     Ok(n) => {
-                        self.started = line;
+                        if !is_event {
+                            self.started = line;
+                        }
                         self.out = bytes[n..].to_vec();
                     }
                     Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                        self.pending = Some(line);
+                        self.put_back(line, is_event);
                         return Ok(false);
                     }
-                    Err(e) if e.kind() == ErrorKind::Interrupted => self.pending = Some(line),
+                    Err(e) if e.kind() == ErrorKind::Interrupted => self.put_back(line, is_event),
                     Err(e) => return Err(e),
                 }
             } else {
@@ -193,6 +325,17 @@ impl Queue {
                     Err(e) => return Err(e),
                 }
             }
+        }
+    }
+}
+
+impl Queue {
+    /// A line not one byte of which went, back where it was.
+    fn put_back(&mut self, line: String, is_event: bool) {
+        if is_event {
+            self.events.push_front(line);
+        } else {
+            self.pending = Some(line);
         }
     }
 }
@@ -284,19 +427,47 @@ impl Comp {
     /// now are its first lines. An earlier end of the same piece is closed.
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
         self.feed_detach(i);
-        let queue = Queue::new(self.feed_line());
-        self.feed.conns.insert(i, Conn { stream, queue, watch: None, generation });
+        let keys = self.shell[i].keys;
+        let queue = Queue::new(self.feed_line(keys));
+        self.feed.conns.insert(i, Conn { stream, queue, watch: None, generation, keys });
         self.feed_flush(i);
     }
 
-    /// The piece's end closed (it stopped, or starts again).
+    /// The piece's end closed (it stopped, or starts again). The repeat of a
+    /// held system key ends with the feed of the piece that took it: a piece
+    /// started again is told no repeat of a press it never saw.
     pub fn feed_detach(&mut self, i: usize) {
         if let Some(c) = self.feed.conns.remove(&i) {
             if let Some(t) = c.watch {
                 self.handle.remove(t);
             }
             close(c.stream);
+            if c.keys {
+                self.key_repeat_stop();
+            }
         }
+    }
+
+    /// The piece's end is broken while it runs (it closed its end, or the
+    /// compositor cannot wait for it): the feed goes, and the piece lives on
+    /// without one, not started again. If it took the system keys, they are
+    /// the focused client's again from now, said in one line.
+    fn feed_dropped(&mut self, i: usize) {
+        let keys = self.feed.conns.get(&i).is_some_and(|c| c.keys);
+        self.feed_detach(i);
+        if keys {
+            tracing::warn!("shell process `{}`: its feed is closed: the system keys go to the focused window again", self.shell[i].name());
+        }
+    }
+
+    /// Whether piece `i` has a feed open. A feed with the keys whose piece
+    /// closed its end is dropped first (`feed_dropped`, in one line), without
+    /// waiting for a write to find it: a key is then the focused client's.
+    pub fn feed_is_open(&mut self, i: usize) -> bool {
+        if self.feed.conns.get(&i).is_some_and(|c| c.keys && hung_up(&c.stream)) {
+            self.feed_dropped(i);
+        }
+        self.feed.conns.contains_key(&i)
     }
 
     /// Every piece's end closed (the compositor's clean exit).
@@ -307,11 +478,47 @@ impl Comp {
         }
     }
 
-    /// For the control socket: the lines built, and the pieces with a feed.
+    /// For the control socket: the lines built, the key lines built, and
+    /// the pieces with a feed and with the keys.
     pub fn feed_report(&self) -> serde_json::Value {
         let mut pieces: Vec<&str> = self.feed.conns.keys().map(|&i| self.shell[i].name()).collect();
         pieces.sort_unstable();
-        serde_json::json!({"built": self.feed.built, "pieces": pieces})
+        let mut keyed: Vec<&str> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| self.shell[i].name()).collect();
+        keyed.sort_unstable();
+        serde_json::json!({"built": self.feed.built, "keys": self.feed.keys, "pieces": pieces, "keyed": keyed})
+    }
+
+    /// A system key the compositor kept (state.rs, `key_input`): a line to
+    /// the piece that took the keys (pieces.rs: one), at once, after the key
+    /// lines before it. With none running, it is lost. True when it was
+    /// queued for an open feed.
+    pub fn feed_key(&mut self, key: SystemKey, repeat: bool) -> bool {
+        let line = serde_json::json!({"key": key.name(), "repeat": repeat}).to_string();
+        self.feed.keys += 1;
+        let ids: Vec<usize> = self.feed.conns.iter().filter(|(_, c)| c.keys).map(|(&i, _)| i).collect();
+        let mut queued = false;
+        for i in ids {
+            let Some(c) = self.feed.conns.get_mut(&i) else { continue };
+            if c.queue.push_event(line.clone()) {
+                tracing::warn!("shell process `{}`: it does not read its feed: past {EVENTS_MAX} system keys not yet sent, the oldest are dropped", self.shell[i].name());
+            }
+            if c.watch.is_none() {
+                self.feed_flush(i);
+            }
+            queued |= self.feed.conns.contains_key(&i);
+        }
+        queued
+    }
+
+    /// Caps Lock as the keyboard holds it now: a state line, to the pieces
+    /// with the keys, when it changed.
+    pub fn feed_caps_lock(&mut self, on: bool) {
+        if self.feed.caps_lock != on {
+            self.feed.caps_lock = on;
+            if self.feed.conns.values().any(|c| c.keys) {
+                self.feed_update();
+            }
+        }
     }
 
     /// The keyboard went to `focused`: the mapped window it belongs to (a
@@ -417,20 +624,23 @@ impl Comp {
         if self.feed.conns.is_empty() {
             return;
         }
-        let line = self.feed_line();
+        let plain = self.feed.conns.values().any(|c| !c.keys).then(|| self.feed_line(false));
+        let keyed = self.feed.conns.values().any(|c| c.keys).then(|| self.feed_line(true));
         self.feed.built += 1;
         self.feed.last_sent = Some(Instant::now());
         let ids: Vec<usize> = self.feed.conns.keys().copied().collect();
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
-            c.queue.offer(&line);
+            let Some(line) = (if c.keys { keyed.as_deref() } else { plain.as_deref() }) else { continue };
+            c.queue.offer(line);
             if c.watch.is_none() {
                 self.feed_flush(i);
             }
         }
     }
 
-    fn feed_line(&self) -> String {
+    /// The state line; `keys`: for a piece with the keys, Caps Lock too.
+    fn feed_line(&self, keys: bool) -> String {
         let focus = self.feed.focus.as_ref().filter(|s| self.feed_is_mapped(s)).and_then(|s| {
             with_states(s, |st| {
                 st.data_map.get::<XdgToplevelSurfaceData>().map(|d| {
@@ -442,10 +652,13 @@ impl Comp {
                 })
             })
         });
-        let v = match focus {
+        let mut v = match focus {
             Some((app_id, title)) => serde_json::json!({"focus": {"app_id": app_id, "title": title}}),
             None => serde_json::json!({"focus": null}),
         };
+        if keys {
+            v["capsLock"] = self.feed.caps_lock.into();
+        }
         v.to_string()
     }
 
@@ -462,7 +675,7 @@ impl Comp {
                 }
             }
             // Its end is closed: the piece went, or closed it.
-            Err(_) => self.feed_detach(i),
+            Err(_) => self.feed_dropped(i),
         }
     }
 
@@ -485,10 +698,9 @@ impl Comp {
                             Ok(PostAction::Remove)
                         }
                         Wake::Drop => {
+                            // This source ends itself: the connection goes without removing it.
                             c.watch = None;
-                            if let Some(c) = state.feed.conns.remove(&i) {
-                                close(c.stream);
-                            }
+                            state.feed_dropped(i);
                             Ok(PostAction::Remove)
                         }
                     }
@@ -503,7 +715,7 @@ impl Comp {
             }
             Err(e) => {
                 tracing::warn!("shell process `{}`: its feed of the focused window is closed: it cannot wait for the piece to read ({e})", self.shell[i].name());
-                self.feed_detach(i);
+                self.feed_dropped(i);
             }
         }
     }
@@ -563,7 +775,7 @@ mod tests {
         let (ours, theirs) = pair().unwrap();
         fill(&ours);
         // A was sent, B blocked, then A again: nothing waits.
-        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into() };
+        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into(), events: VecDeque::new(), dropping: false };
         q.offer("B");
         assert_eq!(on_writable(&mut q, &ours, false), Wake::Keep);
         q.offer("A");
@@ -574,7 +786,7 @@ mod tests {
         assert_eq!(on_writable(&mut q, &ours, false), Wake::Drop);
         // And what the loop reports as an error drops it too.
         let (ours, _theirs) = pair().unwrap();
-        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into() };
+        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into(), events: VecDeque::new(), dropping: false };
         assert_eq!(on_writable(&mut q, &ours, true), Wake::Drop);
     }
 
@@ -591,7 +803,7 @@ mod tests {
         assert!(!woken(&ours, 0), "a full socket with its reader's end open wakes nothing");
         drop(copy);
         assert!(woken(&ours, 5000), "the last close wakes the watch");
-        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into() };
+        let mut q = Queue { out: Vec::new(), pending: None, started: "A".into(), events: VecDeque::new(), dropping: false };
         assert_eq!(on_writable(&mut q, &ours, false), Wake::Drop);
     }
 
@@ -705,6 +917,68 @@ mod tests {
         q.offer("T");
         assert!(q.flush(&mut w).unwrap());
         assert_eq!(lines(&w), ["{\"feed\":1}", "T"]);
+    }
+
+    #[test]
+    fn key_lines_all_go_in_order_before_the_state() {
+        // T555: two presses are two steps; the state is still only the latest.
+        let mut q = Queue::new("S".into());
+        let mut w = Script { takes: vec![usize::MAX, usize::MAX, 0], got: vec![] };
+        q.flush(&mut w).unwrap();
+        q.offer("A");
+        assert!(!q.flush(&mut w).unwrap());
+        assert!(!q.push_event("k1".into()));
+        assert!(!q.push_event("k2".into()));
+        q.offer("B");
+        assert!(q.flush(&mut w).unwrap());
+        assert_eq!(lines(&w), ["{\"feed\":1}", "S", "k1", "k2", "B"]);
+        // A key line is not a state: the state after it is not sent again.
+        q.push_event("k3".into());
+        q.offer("B");
+        assert!(q.flush(&mut w).unwrap());
+        assert_eq!(lines(&w)[5..], ["k3"]);
+    }
+
+    #[test]
+    fn a_key_line_started_goes_whole_and_one_not_started_waits() {
+        let mut q = Queue::new("S".into());
+        let mut w = Script { takes: vec![usize::MAX, usize::MAX, 2, 0, 0], got: vec![] };
+        q.flush(&mut w).unwrap();
+        q.push_event("k1k1".into());
+        q.push_event("k2".into());
+        // Two bytes of k1, then full; then full before a byte of k2.
+        assert!(!q.flush(&mut w).unwrap());
+        assert!(!q.flush(&mut w).unwrap());
+        assert!(q.flush(&mut w).unwrap());
+        assert_eq!(lines(&w), ["{\"feed\":1}", "S", "k1k1", "k2"]);
+    }
+
+    #[test]
+    fn past_the_bound_the_oldest_key_lines_go_with_one_warning() {
+        let mut q = Queue::new("S".into());
+        let warned: Vec<bool> = (0..EVENTS_MAX + 5).map(|n| q.push_event(format!("k{n}"))).collect();
+        assert_eq!(warned.iter().filter(|w| **w).count(), 1, "one warning until it reads");
+        assert!(warned[EVENTS_MAX]);
+        let mut w = Script { takes: vec![], got: vec![] };
+        assert!(q.flush(&mut w).unwrap());
+        let got = lines(&w);
+        assert_eq!(got.len(), 2 + EVENTS_MAX);
+        assert_eq!(got[2], "k5");
+        assert_eq!(got.last().map(String::as_str), Some(format!("k{}", EVENTS_MAX + 4).as_str()));
+        // Read again, a new drop warns again.
+        let again: Vec<bool> = (0..EVENTS_MAX + 1).map(|n| q.push_event(format!("j{n}"))).collect();
+        assert_eq!(again.iter().filter(|w| **w).count(), 1);
+    }
+
+    #[test]
+    fn system_keys_have_their_names_and_only_levels_repeat() {
+        use smithay::input::keyboard::keysyms as k;
+        assert_eq!(SystemKey::from_sym(k::KEY_XF86AudioRaiseVolume), Some(SystemKey::VolumeUp));
+        assert_eq!(SystemKey::from_sym(k::KEY_XF86KbdBrightnessDown).map(SystemKey::name), Some("keyboardLightDown"));
+        assert_eq!(SystemKey::from_sym(k::KEY_a), None);
+        assert_eq!(SystemKey::from_sym(k::KEY_Caps_Lock), None);
+        assert!(SystemKey::VolumeUp.repeats() && SystemKey::BrightnessDown.repeats());
+        assert!(!SystemKey::Mute.repeats() && !SystemKey::MicMute.repeats() && !SystemKey::Play.repeats() && !SystemKey::Next.repeats());
     }
 
     #[test]

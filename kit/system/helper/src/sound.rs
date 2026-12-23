@@ -1,0 +1,688 @@
+//! The sound family: the source `sound.output`, the default output's name, volume and mute, read
+//! from the sound server through its own monitor (`pw-dump --monitor`) and set through its session
+//! manager's tool (`wpctl`). Both are started by their path with an argument vector, never
+//! through a shell, and every value that goes into an argument is checked first.
+//!
+//! What the app is told, one line each time it changes:
+//! - `noService`: no sound server or session manager answers, or the monitor is not installed;
+//! - a value: `isPresent` (false when the server has no default output), then the output's name,
+//!   its volume (on the cubic scale the volume controls show: 1 is full, above 1 amplified) and
+//!   whether it is muted, each `null` where the server does not say.
+//!
+//! A write comes on the input as a line, `{"write":"sound.output","id":N,"value":{"volume":0.4}}`
+//! or `{…,"value":{"isMuted":true}}`. Its answer is a line with the same id and a result: `done`,
+//! `refused` (the tool said no; `detail` holds its words), `unavailable` (no output, or no tool),
+//! `invalid` (not a value this source takes) or `superseded` (a later write of the same kind, volume
+//! or mute, replaced it before it ran). One write runs at a time; those that wait run in the order
+//! they came. The value the app shows after a write is the one read back from the monitor.
+//!
+//! Nothing is polled: the monitor writes when something changes, and its reader sleeps in a read.
+//! If the monitor ends (the server went away, or it could not connect), the value is `noService`
+//! and the monitor is started again after a pause, 1 second doubled to 60.
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{Map, Value as Json, json};
+
+use crate::dump::{Piece, Splitter};
+use crate::lines;
+
+const SOURCE: &str = "sound.output";
+/// The longest object of the monitor's taken: a node with every parameter is about 14 KB.
+const MAX_OBJECT: usize = 1 << 20;
+/// The longest name passed on to the app.
+const MAX_NAME: usize = 200;
+/// The longest refusal passed on to the app.
+const MAX_DETAIL: usize = 400;
+/// How long the session manager's tool may take to set a value before it is ended and the write
+/// answered `unavailable`. It takes milliseconds against a server that answers (README.md).
+const TOOL_LIMIT: Duration = Duration::from_secs(2);
+const FIRST_PAUSE: Duration = Duration::from_secs(1);
+const LAST_PAUSE: Duration = Duration::from_secs(60);
+
+enum Event {
+    Input(Vec<u8>),
+    InputEnded,
+    Object(Json),
+    Malformed,
+    End,
+    MonitorEnded,
+    /// A write's tool closed its error output; its words, bounded.
+    ToolSaid(u64, Vec<u8>),
+}
+
+/// A write whose tool is running. The loop holds the tool's process, ends it past its bound and
+/// reaps it; a thread of its own only reads its error output.
+struct Running {
+    id: u64,
+    child: Child,
+    deadline: Instant,
+    /// Its words, once its error output is closed; then the loop looks for its end.
+    words: Option<Vec<u8>>,
+    /// When the loop looks again for the end of a tool that has closed its error output, and the
+    /// wait before the look after it.
+    recheck: Option<Instant>,
+    step: Duration,
+}
+
+impl Running {
+    /// The write's result, once the tool has ended.
+    fn result(&mut self) -> Option<Json> {
+        let status = match self.child.try_wait() {
+            Ok(Some(status)) => status,
+            Ok(None) => return None,
+            Err(_) => return Some(json!({ "result": "unavailable" })),
+        };
+        Some(if status.success() {
+            json!({ "result": "done" })
+        } else {
+            let detail = refusal_words(&String::from_utf8_lossy(self.words.as_deref().unwrap_or_default()));
+            json!({ "result": "refused", "detail": detail.unwrap_or_else(|| format!("{status}")) })
+        })
+    }
+
+    /// Ends the tool and reaps it.
+    fn end(mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// After a tool closes its error output, how soon the loop looks for its end: it is ending then,
+/// so the first look nearly always finds it; the looks space out up to the bound.
+const FIRST_RECHECK: Duration = Duration::from_millis(5);
+const LAST_RECHECK: Duration = Duration::from_millis(200);
+
+/// Where the tools are: /usr/bin, or the folder KIT_SYSTEM_TOOLS names (stand-ins, for the checks).
+/// The variable stays in the helper that ships: the helper runs as the app, with the app's own
+/// privileges and environment, so whoever can set it can already run anything as that app, and no
+/// boundary is crossed by honouring it.
+fn tool(name: &str) -> PathBuf {
+    match std::env::var_os("KIT_SYSTEM_TOOLS") {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir).join(name),
+        _ => PathBuf::from("/usr/bin").join(name),
+    }
+}
+
+/// Reads the input and writes the source's lines until the input ends.
+pub fn run() {
+    let (tx, rx) = mpsc::channel::<Event>();
+    let child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
+    crate::input::spawn({
+        let tx = tx.clone();
+        move |line| tx.send(Event::Input(line)).is_ok()
+    }, {
+        let tx = tx.clone();
+        move || {
+            let _ = tx.send(Event::InputEnded);
+        }
+    });
+
+    let mut model = Model::default();
+    let mut last = String::new();
+    let mut pause = FIRST_PAUSE;
+    let mut restart_at: Option<Instant> = None;
+    let mut malformed = 0u64;
+    let mut is_installed = start_monitor(&tx, &child);
+    if !is_installed {
+        send_state(&mut last, json!({ "source": SOURCE, "state": "noService" }));
+    }
+    let mut writing: Option<Running> = None;
+    // The writes waiting, in the order they came, at most one of each kind (the tool's command).
+    let mut queued: Vec<(u64, Vec<String>)> = Vec::new();
+
+    loop {
+        // Nothing is polled at rest: the loop sleeps on its channel until an event, or until the
+        // monitor's pause or a running tool's bound ends (or, for a tool that has closed its
+        // error output, until the next look for its end).
+        let next = [restart_at, writing.as_ref().map(|w| w.deadline), writing.as_ref().and_then(|w| w.recheck)]
+            .into_iter().flatten().min();
+        let event = match next {
+            Some(at) => match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                Ok(e) => e,
+                Err(RecvTimeoutError::Timeout) => {
+                    let now = Instant::now();
+                    if let Some(w) = writing.as_mut().filter(|w| w.recheck.is_some_and(|at| at <= now)) {
+                        match w.result() {
+                            Some(result) => {
+                                lines::send(&answer(Some(w.id), result));
+                                writing = next_write(&tx, &mut queued);
+                            }
+                            None => {
+                                w.step = (w.step * 2).min(LAST_RECHECK);
+                                w.recheck = Some(now + w.step);
+                            }
+                        }
+                    }
+                    if let Some(w) = writing.take_if(|w| w.deadline <= now) {
+                        // A tool that does not answer is ended and reaped, whatever it has
+                        // closed, and the next write goes on.
+                        let id = w.id;
+                        w.end();
+                        eprintln!("kit-system: sound: the session manager's tool did not answer in {} s; ended", TOOL_LIMIT.as_secs());
+                        let detail = format!("the session manager's tool did not answer in {} s", TOOL_LIMIT.as_secs());
+                        lines::send(&answer(Some(id), json!({ "result": "unavailable", "detail": detail })));
+                        writing = next_write(&tx, &mut queued);
+                    }
+                    if restart_at.is_some_and(|at| at <= now) {
+                        restart_at = None;
+                        is_installed = start_monitor(&tx, &child);
+                    }
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            },
+            None => match rx.recv() {
+                Ok(e) => e,
+                Err(_) => break,
+            },
+        };
+        match event {
+            Event::InputEnded => break,
+            Event::Object(o) => model.apply(o),
+            Event::Malformed => {
+                malformed += 1;
+                if malformed == 1 || malformed % 100 == 0 {
+                    eprintln!("kit-system: sound: {malformed} object(s) of the monitor skipped (malformed or too long)");
+                }
+            }
+            Event::End => {
+                pause = FIRST_PAUSE;
+                send_state(&mut last, model.line());
+            }
+            Event::MonitorEnded => {
+                if let Some(mut c) = child.lock().unwrap().take() {
+                    let _ = c.wait();
+                }
+                // What the server said is no longer known; a write now has no output to go to.
+                model = Model::default();
+                send_state(&mut last, json!({ "source": SOURCE, "state": "noService" }));
+                if is_installed {
+                    eprintln!("kit-system: sound: the monitor ended; started again in {} s", pause.as_secs());
+                    restart_at = Some(Instant::now() + pause);
+                    pause = (pause * 2).min(LAST_PAUSE);
+                }
+            }
+            Event::Input(line) => {
+                let (id, request) = match parse_write(&line, &model) {
+                    Ok(w) => w,
+                    Err((id, result)) => {
+                        lines::send(&answer(id, result));
+                        continue;
+                    }
+                };
+                if let Some(at) = queued.iter().position(|(_, r)| r[0] == request[0]) {
+                    let (old, _) = queued.remove(at);
+                    lines::send(&answer(Some(old), json!({ "result": "superseded" })));
+                }
+                queued.push((id, request));
+                if writing.is_none() {
+                    writing = next_write(&tx, &mut queued);
+                }
+            }
+            Event::ToolSaid(id, words) => {
+                // A tool ended past its bound says so late: it was answered already.
+                let Some(w) = writing.as_mut().filter(|w| w.id == id) else { continue };
+                w.words = Some(words);
+                match w.result() {
+                    Some(result) => {
+                        lines::send(&answer(Some(id), result));
+                        writing = next_write(&tx, &mut queued);
+                    }
+                    // Its output is closed but it has not ended yet: look again shortly.
+                    None => w.recheck = Some(Instant::now() + w.step),
+                }
+            }
+        }
+    }
+    if let Some(mut c) = child.lock().unwrap().take() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+    if let Some(w) = writing {
+        w.end();
+    }
+    std::process::exit(0);
+}
+
+fn send_state(last: &mut String, line: Json) {
+    let text = line.to_string();
+    if text != *last {
+        lines::send(&line);
+        *last = text;
+    }
+}
+
+fn answer(id: Option<u64>, mut result: Json) -> Json {
+    result["source"] = json!(SOURCE);
+    result["write"] = id.map_or(Json::Null, |id| json!(id));
+    result
+}
+
+/// Starts the monitor and its reader. False when it is not installed (nothing will start it).
+fn start_monitor(tx: &Sender<Event>, slot: &Arc<Mutex<Option<Child>>>) -> bool {
+    let path = tool("pw-dump");
+    let spawned = Command::new(&path)
+        .args(["--monitor", "--no-colors"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn();
+    let mut child = match spawned {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("kit-system: sound: the sound server's monitor {} cannot be started: {e}", path.display());
+            let _ = tx.send(Event::MonitorEnded);
+            return e.kind() != std::io::ErrorKind::NotFound;
+        }
+    };
+    let mut stdout = child.stdout.take().expect("a piped output");
+    *slot.lock().unwrap() = Some(child);
+    let tx = tx.clone();
+    std::thread::Builder::new()
+        .name("kit-system-monitor".into())
+        .spawn(move || {
+            let mut splitter = Splitter::new(MAX_OBJECT);
+            let mut buf = vec![0u8; 64 * 1024];
+            let mut skipped = 0;
+            loop {
+                let n = match stdout.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => n,
+                };
+                let mut is_gone = false;
+                splitter.feed(&buf[..n], &mut |piece| {
+                    let event = match piece {
+                        Piece::Object(bytes) => match serde_json::from_slice::<Json>(&bytes) {
+                            Ok(o) if o.is_object() => Event::Object(o),
+                            _ => Event::Malformed,
+                        },
+                        Piece::End => Event::End,
+                    };
+                    is_gone |= tx.send(event).is_err();
+                });
+                while skipped < splitter.oversized {
+                    skipped += 1;
+                    is_gone |= tx.send(Event::Malformed).is_err();
+                }
+                if is_gone {
+                    return;
+                }
+            }
+            let _ = tx.send(Event::MonitorEnded);
+        })
+        .expect("a thread for the monitor");
+    true
+}
+
+/// The write a line asks for, as the tool's arguments; or its id and why it cannot be done.
+fn parse_write(line: &[u8], model: &Model) -> Result<(u64, Vec<String>), (Option<u64>, Json)> {
+    let invalid = |id| Err((id, json!({ "result": "invalid" })));
+    let Ok(Json::Object(o)) = serde_json::from_slice::<Json>(line) else { return invalid(None) };
+    let id = o.get("id").and_then(Json::as_u64);
+    if o.get("write").and_then(Json::as_str) != Some(SOURCE) || id.is_none() {
+        return invalid(id);
+    }
+    let id = id.unwrap();
+    let Some(Json::Object(v)) = o.get("value") else { return invalid(Some(id)) };
+    let action = match (v.len(), v.get("volume"), v.get("isMuted")) {
+        (1, Some(Json::Number(n)), None) => match n.as_f64() {
+            Some(x) if x.is_finite() && (0.0..=1.0).contains(&x) => vec!["set-volume".to_string(), format!("{x:.3}")],
+            _ => return invalid(Some(id)),
+        },
+        (1, None, Some(Json::Bool(b))) => vec!["set-mute".to_string(), if *b { "1" } else { "0" }.to_string()],
+        _ => return invalid(Some(id)),
+    };
+    let Some(node) = model.output_node() else { return Err((Some(id), json!({ "result": "unavailable" }))) };
+    // The node is an integer of the server's, checked as one; the tool takes it as an argument.
+    let mut args = vec![action[0].clone(), node.to_string()];
+    args.extend(action.into_iter().skip(1));
+    Ok((id, args))
+}
+
+/// Starts the next write that waits, if any; a tool that cannot be started is answered at once.
+fn next_write(tx: &Sender<Event>, queued: &mut Vec<(u64, Vec<String>)>) -> Option<Running> {
+    while !queued.is_empty() {
+        let (id, args) = queued.remove(0);
+        match start_write(tx, id, args) {
+            Ok(running) => return Some(running),
+            Err(result) => lines::send(&answer(Some(id), result)),
+        }
+    }
+    None
+}
+
+/// Starts the tool; a thread of its own reads its error output and hands its words back.
+fn start_write(tx: &Sender<Event>, id: u64, args: Vec<String>) -> Result<Running, Json> {
+    let path = tool("wpctl");
+    let spawned = Command::new(&path).args(&args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
+    let mut child = spawned.map_err(|e| {
+        eprintln!("kit-system: sound: the session manager's tool {} cannot be started: {e}", path.display());
+        json!({ "result": "unavailable" })
+    })?;
+    let mut stderr = child.stderr.take().expect("a piped error output");
+    let tx = tx.clone();
+    std::thread::spawn(move || {
+        // Its words, bounded; the rest is read and dropped, so that the tool never waits on a full pipe.
+        let mut words = Vec::new();
+        let _ = (&mut stderr).take(64 * 1024).read_to_end(&mut words);
+        let _ = std::io::copy(&mut stderr, &mut std::io::sink());
+        let _ = tx.send(Event::ToolSaid(id, words));
+    });
+    Ok(Running { id, child, deadline: Instant::now() + TOOL_LIMIT, words: None, recheck: None, step: FIRST_RECHECK })
+}
+
+/// The tool's own words for a refusal: its first line that is not one of the sound server's log
+/// lines (`E 20:17:23.164620 mod.rt …`, which a client writes when it cannot reach a service of
+/// its own) and not its usage text. Bounded.
+fn refusal_words(stderr: &str) -> Option<String> {
+    let is_log = |l: &str| {
+        let b = l.as_bytes();
+        b.len() > 10 && b[0].is_ascii_uppercase() && b[1] == b' ' && b[2].is_ascii_digit() && b[3].is_ascii_digit() && b[4] == b':'
+    };
+    stderr
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !is_log(l))
+        .map(|l| l.chars().take(MAX_DETAIL).collect())
+}
+
+/// The most output nodes kept. A desktop's server has some tens; any local program can make the
+/// server hold more, and each would cost every app that watches sound. Past the cap a new node is
+/// not kept, and while one is missing a default output that is not among those kept is unknown.
+const MAX_NODES: usize = 256;
+/// The longest node name kept, to match the default's against.
+const MAX_KEPT_NAME: usize = 1024;
+
+/// What the source reads of the server, and nothing else: the session manager's "default"
+/// metadata (the default output's name) and, of each node, its names, its loudest channel's gain
+/// and its mute. The monitor describes every object of the server (clients, ports, links,
+/// devices, up to 1 MiB each); the rest is dropped as it is read.
+#[derive(Default)]
+pub struct Model {
+    nodes: HashMap<u64, Node>,
+    /// The "default" metadata's id, and the default output's name it holds.
+    defaults: Option<(u64, Option<String>)>,
+    /// A node was not kept for the cap, until the monitor starts again.
+    is_incomplete: bool,
+}
+
+#[derive(Default)]
+struct Node {
+    /// node.description, node.nick and node.name, in the order a name is chosen.
+    names: [Option<String>; 3],
+    /// The loudest channel's gain, as the server keeps it (not yet on the controls' scale).
+    gain: Option<f64>,
+    is_muted: Option<bool>,
+}
+
+const NODE: &str = "PipeWire:Interface:Node";
+const METADATA: &str = "PipeWire:Interface:Metadata";
+
+impl Model {
+    /// Takes one object of the monitor's. An object with `"info": null` is gone; another replaces
+    /// what it names (a node's props, its Props parameter; a metadata entry by subject and key)
+    /// and keeps the rest, so that a change that names only what changed is read right too.
+    pub fn apply(&mut self, object: Json) {
+        let Json::Object(o) = object else { return };
+        let Some(id) = o.get("id").and_then(Json::as_u64) else { return };
+        if matches!(o.get("info"), Some(Json::Null)) {
+            self.nodes.remove(&id);
+            if self.defaults.as_ref().is_some_and(|(d, _)| *d == id) {
+                self.defaults = None;
+            }
+            return;
+        }
+        let is_default_id = self.defaults.as_ref().is_some_and(|(d, _)| *d == id);
+        let kind = match o.get("type").and_then(Json::as_str) {
+            Some(t) => t,
+            // An update that names no type: one of ours, by its id, or nothing kept.
+            None if self.nodes.contains_key(&id) => NODE,
+            None if is_default_id => METADATA,
+            None => return,
+        };
+        match kind {
+            NODE => self.apply_node(id, &o),
+            METADATA => self.apply_metadata(id, &o, is_default_id),
+            _ => {}
+        }
+    }
+
+    fn apply_node(&mut self, id: u64, o: &Map<String, Json>) {
+        if !self.nodes.contains_key(&id) && self.nodes.len() >= MAX_NODES {
+            if !self.is_incomplete {
+                eprintln!("kit-system: sound: more than {MAX_NODES} nodes; the others are not kept");
+            }
+            self.is_incomplete = true;
+            return;
+        }
+        let node = self.nodes.entry(id).or_default();
+        let Some(Json::Object(info)) = o.get("info") else { return };
+        if let Some(props) = info.get("props") {
+            node.names = ["node.description", "node.nick", "node.name"]
+                .map(|k| props.get(k).and_then(Json::as_str).map(|s| s.chars().take(MAX_KEPT_NAME).collect()));
+        }
+        if let Some(Json::Array(ps)) = info.get("params").and_then(|p| p.get("Props")) {
+            let channel = ps.iter().find(|p| p.get("channelVolumes").is_some());
+            node.gain = channel
+                .and_then(|p| p.get("channelVolumes")).and_then(Json::as_array)
+                .and_then(|vs| vs.iter().filter_map(Json::as_f64).filter(|v| v.is_finite() && *v >= 0.0).reduce(f64::max));
+            node.is_muted = channel.and_then(|p| p.get("mute")).and_then(Json::as_bool);
+        }
+    }
+
+    fn apply_metadata(&mut self, id: u64, o: &Map<String, Json>, is_default_id: bool) {
+        let name = o.get("props").and_then(|p| p.get("metadata.name")).and_then(Json::as_str);
+        if is_default_id {
+            if name.is_some_and(|n| n != "default") {
+                self.defaults = None;
+                return;
+            }
+        } else if name == Some("default") {
+            self.defaults = Some((id, None));
+        } else {
+            // Another metadata (settings, routes): nothing of it is read.
+            return;
+        }
+        let Some((_, sink)) = self.defaults.as_mut() else { return };
+        let Some(Json::Array(entries)) = o.get("metadata") else { return };
+        for e in entries {
+            if e.get("subject").and_then(Json::as_u64) != Some(0) || e.get("key").and_then(Json::as_str) != Some("default.audio.sink") {
+                continue;
+            }
+            // Its value is JSON, as an object or as a string that holds one; none clears it.
+            let value = match e.get("value") {
+                Some(Json::String(s)) => serde_json::from_str::<Json>(s).ok(),
+                Some(Json::Null) | None => None,
+                Some(v) => Some(v.clone()),
+            };
+            *sink = value.and_then(|v| v.get("name").and_then(Json::as_str).map(|s| s.chars().take(MAX_KEPT_NAME).collect()));
+        }
+    }
+
+    fn output(&self) -> Option<(u64, &Node)> {
+        let name = self.defaults.as_ref()?.1.as_deref()?;
+        self.nodes.iter().find(|(_, n)| n.names[2].as_deref() == Some(name)).map(|(id, n)| (*id, n))
+    }
+
+    /// The default output's node id, an integer of the server's.
+    pub fn output_node(&self) -> Option<u64> {
+        self.output().map(|(id, _)| id)
+    }
+
+    /// The source's line now.
+    pub fn line(&self) -> Json {
+        let Some((_, default)) = &self.defaults else {
+            // The server answers, but no session manager has said which output is the default.
+            return json!({ "source": SOURCE, "state": "noService" });
+        };
+        let Some((_, node)) = self.output() else {
+            if default.is_some() && self.is_incomplete {
+                // The default output may be one of the nodes not kept.
+                return json!({ "source": SOURCE, "state": "unknown" });
+            }
+            return json!({ "source": SOURCE, "state": "value", "value": { "isPresent": false, "name": null, "volume": null, "isMuted": null } });
+        };
+        let name = node.names.iter().flatten().next().map(|s| s.chars().take(MAX_NAME).collect::<String>());
+        // The server keeps each channel's gain; the controls show its cube root (wpctl's scale).
+        let volume = node.gain.map(|v| (v.cbrt() * 1000.0).round() / 1000.0);
+        json!({ "source": SOURCE, "state": "value", "value": { "isPresent": true, "name": name, "volume": volume, "isMuted": node.is_muted } })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn defaults(name: &str) -> Json {
+        json!({ "id": 33, "type": "PipeWire:Interface:Metadata", "props": { "metadata.name": "default" },
+                "metadata": [ { "subject": 0, "key": "default.audio.sink", "type": "Spa:String:JSON", "value": { "name": name } } ] })
+    }
+
+    fn node(id: u64, name: &str, gain: f64, mute: bool) -> Json {
+        json!({ "id": id, "type": "PipeWire:Interface:Node",
+                "info": { "props": { "node.name": name, "node.description": format!("{name} output"), "media.class": "Audio/Sink" },
+                          "params": { "Props": [ { "volume": 1.0, "mute": mute, "channelVolumes": [gain, gain] }, { "params": [] } ] } } })
+    }
+
+    #[test]
+    fn the_default_output() {
+        let mut m = Model::default();
+        m.apply(defaults("speakers"));
+        m.apply(node(40, "headphones", 1.0, false));
+        m.apply(node(41, "speakers", 0.064, false));
+        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers output", "volume": 0.4, "isMuted": false }));
+        assert_eq!(m.output_node(), Some(41));
+    }
+
+    #[test]
+    fn no_session_manager_no_output_and_a_node_gone() {
+        let mut m = Model::default();
+        m.apply(node(41, "speakers", 1.0, false));
+        assert_eq!(m.line()["state"], json!("noService"));
+        m.apply(json!({ "id": 33, "type": "PipeWire:Interface:Metadata", "props": { "metadata.name": "default" }, "metadata": [] }));
+        assert_eq!(m.line()["value"]["isPresent"], json!(false));
+        m.apply(defaults("speakers"));
+        assert_eq!(m.line()["value"]["isPresent"], json!(true));
+        m.apply(json!({ "id": 41, "info": null }));
+        assert_eq!(m.line()["value"]["isPresent"], json!(false));
+    }
+
+    #[test]
+    fn a_change_that_names_only_what_changed() {
+        let mut m = Model::default();
+        m.apply(defaults("speakers"));
+        m.apply(node(41, "speakers", 0.064, false));
+        m.apply(json!({ "id": 41, "info": { "params": { "Props": [ { "mute": true, "channelVolumes": [0.125, 0.125] } ] } } }));
+        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers output", "volume": 0.5, "isMuted": true }));
+        // The default moves to another output, then is cleared.
+        m.apply(node(40, "headphones", 1.0, false));
+        m.apply(json!({ "id": 33, "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": "{\"name\":\"headphones\"}" } ] }));
+        assert_eq!(m.line()["value"]["name"], json!("headphones output"));
+        m.apply(json!({ "id": 33, "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": null } ] }));
+        assert_eq!(m.line()["value"]["isPresent"], json!(false));
+    }
+
+    #[test]
+    fn what_the_server_does_not_say_is_null() {
+        let mut m = Model::default();
+        m.apply(defaults("speakers"));
+        m.apply(json!({ "id": 41, "type": "PipeWire:Interface:Node", "info": { "props": { "node.name": "speakers" } } }));
+        assert_eq!(m.line()["value"], json!({ "isPresent": true, "name": "speakers", "volume": null, "isMuted": null }));
+        // Nonsense in the volumes is not a volume.
+        m.apply(json!({ "id": 41, "info": { "params": { "Props": [ { "channelVolumes": ["x", -1, null] } ] } } }));
+        assert_eq!(m.line()["value"]["volume"], Json::Null);
+    }
+
+    #[test]
+    fn objects_that_are_not_objects_or_have_no_id_are_ignored() {
+        let mut m = Model::default();
+        for o in [json!(1), json!("x"), json!([1]), json!({ "type": "PipeWire:Interface:Node" }), json!({ "id": -1 }), json!({ "id": "41" })] {
+            m.apply(o);
+        }
+        assert!(m.nodes.is_empty() && m.defaults.is_none());
+    }
+
+    #[test]
+    fn only_what_the_source_reads_is_kept() {
+        let mut m = Model::default();
+        m.apply(json!({ "id": 50, "type": "PipeWire:Interface:Client", "info": { "props": { "x": "y".repeat(1000) } } }));
+        m.apply(json!({ "id": 51, "type": "PipeWire:Interface:Metadata", "props": { "metadata.name": "settings" },
+                        "metadata": [ { "subject": 0, "key": "clock.rate", "value": 48000 } ] }));
+        m.apply(json!({ "id": 51, "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": { "name": "x" } } ] }));
+        assert!(m.nodes.is_empty() && m.defaults.is_none());
+        m.apply(defaults("speakers"));
+        m.apply(json!({ "id": 33, "metadata": [ { "subject": 7, "key": "default.audio.sink", "value": { "name": "other" } },
+                                                { "subject": 0, "key": "something.else", "value": "x" } ] }));
+        assert_eq!(m.defaults, Some((33, Some("speakers".into()))));
+        // A node's many channels are one gain.
+        m.apply(json!({ "id": 41, "type": "PipeWire:Interface:Node", "info": { "props": { "node.name": "speakers" },
+                        "params": { "Props": [ { "channelVolumes": vec![0.001; 4096].into_iter().chain([0.125]).collect::<Vec<_>>() } ] } } }));
+        assert_eq!(m.nodes[&41].gain, Some(0.125));
+        assert_eq!(m.line()["value"]["volume"], json!(0.5));
+    }
+
+    #[test]
+    fn past_the_cap_a_missing_default_is_unknown() {
+        let mut m = Model::default();
+        m.apply(defaults("speakers"));
+        m.apply(node(1, "speakers", 1.0, false));
+        // Ids apart from the metadata's (33): the server numbers all its objects in one series.
+        for id in 1000..(1000 + MAX_NODES as u64 + 10) {
+            m.apply(node(id, &format!("flood-{id}"), 1.0, false));
+        }
+        assert_eq!(m.nodes.len(), MAX_NODES);
+        // The default is among those kept: its value.
+        assert_eq!(m.line()["value"]["name"], json!("speakers output"));
+        // The default names one that was not kept: not known, rather than no output.
+        m.apply(json!({ "id": 33, "metadata": [ { "subject": 0, "key": "default.audio.sink", "value": { "name": format!("flood-{}", 1000 + MAX_NODES + 5) } } ] }));
+        assert_eq!(m.line(), json!({ "source": SOURCE, "state": "unknown" }));
+        // A node gone makes room again for a new one, but the missing ones stay unknown.
+        m.apply(json!({ "id": 1000, "info": null }));
+        m.apply(node(9999, "late", 1.0, false));
+        assert!(m.nodes.contains_key(&9999));
+        assert_eq!(m.line()["state"], json!("unknown"));
+    }
+
+    #[test]
+    fn the_refusal_in_the_tools_words() {
+        let stderr = "E 20:17:23.164620             mod.rt ../src/modules/module-rt.c:295:pw_rtkit_bus_get: Failed to connect\n\
+                      W 20:17:23.164750             mod.rt ../src/modules/module-rt.c:975:rtkit_get_bus: Realtime scheduling disabled\n\
+                      Object '99999' not found\n";
+        assert_eq!(refusal_words(stderr).as_deref(), Some("Object '99999' not found"));
+        let usage = "Error: Invalid volume argument. See wpctl set-volume --help\n\nUsage:\n  wpctl [OPTION…] COMMAND\n";
+        assert_eq!(refusal_words(usage).as_deref(), Some("Error: Invalid volume argument. See wpctl set-volume --help"));
+        assert_eq!(refusal_words(""), None);
+        assert_eq!(refusal_words(&"x".repeat(5000)).map(|s| s.chars().count()), Some(MAX_DETAIL));
+    }
+
+    #[test]
+    fn writes_are_checked_before_any_tool() {
+        let mut m = Model::default();
+        m.apply(defaults("speakers"));
+        m.apply(node(41, "speakers", 0.064, false));
+        let w = |s: &str| parse_write(s.as_bytes(), &m);
+        assert_eq!(w(r#"{"write":"sound.output","id":1,"value":{"volume":0.25}}"#), Ok((1, vec!["set-volume".into(), "41".into(), "0.250".into()])));
+        assert_eq!(w(r#"{"write":"sound.output","id":2,"value":{"isMuted":true}}"#), Ok((2, vec!["set-mute".into(), "41".into(), "1".into()])));
+        for bad in [
+            r#"{"write":"sound.output","id":3,"value":{"volume":1.5}}"#,
+            r#"{"write":"sound.output","id":3,"value":{"volume":-0.1}}"#,
+            r#"{"write":"sound.output","id":3,"value":{"volume":"0.5; rm -rf /"}}"#,
+            r#"{"write":"sound.output","id":3,"value":{"volume":0.5,"isMuted":true}}"#,
+            r#"{"write":"sound.output","id":3,"value":{"isMuted":"yes"}}"#,
+            r#"{"write":"sound.output","id":3,"value":{}}"#,
+            r#"{"write":"power.battery","id":3,"value":{"volume":0.5}}"#,
+        ] {
+            assert_eq!(w(bad), Err((Some(3), json!({ "result": "invalid" }))), "{bad}");
+        }
+        assert_eq!(w("not json"), Err((None, json!({ "result": "invalid" }))));
+        assert_eq!(w(r#"{"write":"sound.output","id":-4,"value":{"volume":0.5}}"#), Err((None, json!({ "result": "invalid" }))));
+        let empty = Model::default();
+        assert_eq!(parse_write(br#"{"write":"sound.output","id":5,"value":{"volume":0.5}}"#, &empty), Err((Some(5), json!({ "result": "unavailable" }))));
+    }
+}

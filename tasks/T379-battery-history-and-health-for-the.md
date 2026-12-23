@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T01:13Z
+updated: 2026-12-22T17:53Z
 ---
 
 ## Goal
@@ -20,5 +20,14 @@ Read on the lab PC's image the same day: UPower is in the image and its service 
 
 ## Done when
 
-- [ ] The fields the Settings screen needs are received from the desktop side
+- [x] The fields the Settings screen needs are received from the desktop side
 - [ ] A short report: what records battery history and health on our image, what is missing, and the options with their cost
+
+## Log
+
+- 2026-12-22T17:53Z checked: The fields the Settings screen needs are received from the desktop side
+- 2026-12-22T17:53Z Coordinator: the field list is received (apps coordinator, from the desktop's T372 prototype: presence, level, charging state, time to empty and to full, full against design capacity and cycles where the hardware gives them; for the study, level and charging samples across sleep and restarts for 10 days, by hour for 24 hours and by day for 10 days, app energy shares as estimates, charge limits as a separate capability). Read on the lab PC the same hour (main's dev image, no battery there):
+  - UPower 1.91.5 runs; as the signed-in account, with no privilege, the system bus answers: the device list, OnBattery, and every property of a device (Percentage, State, TimeToEmpty, TimeToFull, EnergyFull, EnergyFullDesign, Capacity, ChargeCycles, IsPresent, Temperature), with PropertiesChanged for changes. So every live field has a source today.
+  - It also offers GetHistory and GetStatistics, and charge thresholds (ChargeThresholdSupported, EnableChargeThreshold, under its polkit action).
+  - The finding: its history folder, /var/lib/upower, is on the image's temporary /var (spec 04: only named state persists). So on our image today the history is lost at every restart. Ten days of history needs either that folder kept on the machine's area, or a recorder of ours.
+  - Not read: how long UPower keeps history and at what interval (its source), any of it on a machine with a battery, app energy by cgroup

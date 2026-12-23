@@ -22,7 +22,9 @@ shares no build with the renderer.
     pointer, a window moved), so an idle desktop draws nothing and does not wake.
   - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the
     seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
-    terminals through logind.
+    terminals through logind. While a piece of the shell says `keys = system`, the system keys
+    (volume, the screen's and the keyboard's light, the media keys) go to that piece's feed, not to
+    a client, and the compositor repeats a held level itself at the same delay and rate (T555).
   - A pause of the session (a switch to another virtual terminal, a sleep) gives the screen and
     input back. A frame in flight is dropped with it. At the return (T443), the compositor takes
     input and the screen back and draws every buffer again. It writes one line saying so, which
@@ -252,6 +254,10 @@ shares no build with the renderer.
     headless output it reports the time the frame was drawn.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
     whose root is shown; a refused grab dismisses the popup (`popup_done`).
+  - A window's popup is kept within the usable area, the output less what the shell's pieces
+    reserve (the bar, a dock), as windows are placed: a menu that would reach under the bar
+    slides or flips off it, by the popup's own positioner rules, as a menu does on macOS. A
+    layer surface's popup (the bar's own menus) is kept within the whole output (T535).
 - **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
   `kit/docs/screen-corners.md`). Off by default: with the radius at 0 nothing of it is in the
   scene, and the picture is the one without it, byte for byte. When on:
@@ -369,6 +375,9 @@ shares no build with the renderer.
       feed (below, "Security notes"). Only a piece that shows the app in front asks (the menu
       bar); kit writes it from the app's declaration (`readsShellFeed`). A `--shell` command never
       has it: it has no file to ask in.
+    - `keys` (optional, `system` or `no`, default `no`; needs `feed = yes`): the piece is told of
+      the system keys and of Caps Lock on its feed, and while it is declared those keys reach no
+      client (below, "Security notes"). Only the menu bar asks (T555).
     - Anything else (an unknown key, a key twice, a missing `command`, an `order` out of range, a
       program as above that does not pass, a file that cannot be read, a symbolic link, a pipe or
       anything that is not a regular file, a file over 4 KiB, a `.shell` name that is not UTF-8
@@ -448,7 +457,16 @@ shares no build with the renderer.
   own surface is sent to its app first, while the window is still inactive, and the window comes
   forward at that button's release; at once if the app answers the press with a popup grab, a move
   or a resize, and never if it starts a drag with it (the first click, D213, T275's C1). Our bar,
-  the app's drag region and the Control-Command chord raise at the press. A null buffer unmaps it until
+  the app's drag region and the Control-Command chord raise at the press. A press on the desktop,
+  where no window, frame or shell piece is, or on the background piece, takes the keyboard from
+  the windows and shows them inactive, raising nothing, as a click on the desktop does on the Mac
+  (T560; `desktop_press`): their apps close their open menus. Nothing then has the keyboard until
+  a window is pressed (the first click) or opens. Smithay, at the pin in `Cargo.toml`, calls
+  `focus_changed` when the keyboard's focus is set and never when it is unset, so `desktop_press`
+  calls it itself: without that the feed kept the last window's name and the selections and popup
+  serials kept its client (T560). Read this again at each move of the pin. A press on a shell piece that never takes the
+  keyboard (the bar) leaves the focus where it is, as the Mac's menu bar does; one that takes it
+  takes it, as before. A null buffer unmaps it until
   its next first buffer. A window moves and resizes by its own requests (xdg_toplevel's move and
   resize, from a press on its own title bar or edge). Maximize fills that area, without raising
   or activating a window in the background.
@@ -583,6 +601,46 @@ shares no build with the renderer.
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
+- **The material: a blur behind a surface** (task T530, D226's look; `rouge_material_v1` in
+  [protocols/rouge-material-v1.xml](protocols/rouge-material-v1.xml), the requests in
+  `src/material.rs`, the drawing in `src/blur.rs`; the design in
+  [docs/proposals/blur-behind.md](docs/proposals/blur-behind.md)). Offered to every client, it
+  marks up to 16 rectangles of one of its own surfaces (a toplevel, a popup, a layer surface) as
+  the material, pending until the surface's commit. Behind them the compositor draws a blur of
+  what is behind the surface, 30 points of deviation with the saturation raised 2.4 times, cut to
+  the rectangles' corners and to a shaped window's outline; the client draws its own translucent
+  tint over it. The deviation and the saturation are the compositor's: a client asks for no size
+  or strength. The manager's `state` event tells whether the blur is offered, so that a client can
+  paint the material's opaque form when it is not (`set_material` on the control socket turns it
+  off, and a renderer that cannot make the blur's programs turns it off itself). Offered is not
+  drawn in every frame: past the caps below, a part is the tint over what is behind while they are full.
+  - Where several parts or the window's outline meet, each pixel is covered once: its share is
+    o·(1 − Π(1 − cᵢ)), the parts' coverages cᵢ joined and then cut by the outline's o, on both
+    painters (on OpenGL ES, every part at once in one pass at the edges, at most 16). The
+    straight edges sit on whole pixels (the one rule of `frames::edge`), so two parts side by side
+    meet with no seam at any scale; only the curves are anti-aliased.
+  - Materials are decided back to front: one in front blurs the new picture of one behind it in
+    the same frame. A material in front does not hide what is behind it from the one behind: the
+    one behind is blurred whole, a cost bounded like any other.
+  - The decision is a pure function of the frame's scene (`src/schedule.rs`): which materials are
+    admitted (`admit`), and whether each keeps its picture or is blurred (`decide`). Across
+    frames only each admitted material's picture, with what it was made from, and the blur's
+    health are kept. Nothing is put off to a later frame.
+  - OpenGL ES: a dual filter (down then up by halves, as many levels as the deviation needs),
+    then the saturation, drawn live, also while a window moves.
+  - pixman: the same blur on the CPU. While the compositor's grab moves a window whose picture
+    only moved (same size and mask) and whose last blurs took more than a quarter of a frame
+    (`FREEZE_OVER_MS`, 4 ms, their median), the picture is kept frozen, moved with the window;
+    let go, it is made again in the next frame. Decided in each frame from that frame and the
+    picture's own record.
+  - A blur is kept and made again only when what is behind it changes where it is read; at rest
+    nothing is drawn. Whether it changed is one walk of the elements behind, however many of
+    them commit.
+  - A blur that fails draws its material without in that frame. A frame with any failure counts
+    once; three such frames in a row turn the blur off and the clients are told, once. One blur
+    is tried again after 10 s, the wait doubling at each failure up to 5 minutes (schedule.rs,
+    `Health`). The check's `set_material` `fail` makes every blur fail, and its `retry_ms`
+    shortens the first wait.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -620,6 +678,39 @@ shares no build with the renderer.
     which take their presses first: over a popup, the tint shows a grip that a press there does not
     reach.
 
+- **A dragged window resists where it lines up** (T451; `src/align.rs`, two pure functions called
+  by the move and resize grabs; the study of macOS, the measurements and the settled cases in
+  [docs/proposals/window-alignment.md](docs/proposals/window-alignment.md)). Not a pull and not
+  tiling: when an edge of the window being moved comes into line with something, the window stops
+  there for `hold` points of the pointer's further travel, then goes on.
+  - The lines: another window's facing edge where the two overlap on the other axis (stopping `gap`
+    short of it), another window's same-side edge only when the two already touch, and the edges
+    of the usable area and of the screen. The frames count, bar included, never the shadow. An edge
+    covered by a window above it does not count; a maximized or fullscreen window gives no lines
+    but covers. An output's edge where another output joins it is not a line.
+  - No pull: a window is only stopped when a step would land on or cross a line, never moved
+    toward one. A drag that starts on a line does not hold there.
+  - It lets go when the travel past the line goes over `hold`, when the pointer is faster than
+    `pass_speed` (over its last 50 ms, the press counting as its first sample, two samples never closer than
+    20 ms; a sample older than 100 ms is not used, so a jump at once after the press reads as fast,
+    and a careful start or a jump after a pause as slow), or while Alt (in Option's place) is held. Travel back lets go at once.
+  - After letting go the window goes on from the line and does not catch up: the pointer stays
+    ahead on the bar by what the hold took, at most `hold` outside the frame. Released while held,
+    it stays on the line. Each axis holds on its own, so a corner holds on both.
+  - Resizing by an edge or a corner: the moving edge holds the same way, then comes back under the
+    pointer at once. Travelling back during the hold, it stays on the line until the pointer is back
+    at it. It is judged on the size the compositor asked, not on what the client committed.
+  - Limits: a client that sizes itself in steps (a terminal's character cells) lands near the line,
+    not on it. Moving by the keyboard does not exist; a zoom by the bar does not drag.
+  - The values, changeable on a running session with `set_alignment` (below, "Control socket"),
+    the defaults in `Align::DEFAULT`:
+
+    | Value | Default | Where it comes from |
+    | --- | --- | --- |
+    | `hold` | 32 points of the pointer's travel (0: off) | macOS 27.0.1, measured in the macOS test VM: 33 to 34 |
+    | `pass_speed` | 250 points a second (0: speed never passes) | macOS always held at about 100 points a second, passed at 500; in between it varied |
+    | `gap` | 1 point between two windows that meet (none at the screen's or the usable area's edges) | macOS 27.0.1, measured: 1 between windows, 0 at the screen's side |
+
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
   buttons, the drag region and the radius read the decoration mode the client acknowledged and
   committed (`decorations::decorated`), never the one only asked for: a client asked to change that
@@ -640,7 +731,19 @@ shares no build with the renderer.
 - **Frames always come back.** A failed render, a failed page flip, or a flip whose completion
   never comes (watched for a second) do not leave the output waiting: the frame is dropped,
   clients get their frame callbacks, and the next frame is tried again later, after a pause that
-  doubles with each failure up to a second. A frame with nothing to draw is paced at the output's
+  doubles with each failure up to a second. One case is not dropped (T588): when the frame's draw
+  fails on one element, the frame is drawn again at once, once, whole, without that element. On
+  the CPU painter a client's shm buffer is read at each draw, not copied at commit, and a read
+  that faults (its pool's file cut under it) fails that draw and ends the client, as the library
+  does. In that frame the client's surface shows nothing and what is behind it shows; from the
+  next, the client is gone. A failure outside any element's draw, or a second one, is dropped as
+  above. A frame with nothing wrong pays for a list of the elements as they are drawn and for
+  noting which one is being drawn: not measurable (whole frames of eight windows, medians of
+  200, as they are and watched, the check's `unreadable` step: on the remote build machine
+  0.094 and 0.093 ms on the CPU painter, 1.208 and 1.206 ms on OpenGL ES; on a hosted arm64
+  runner 0.225 and 0.226 ms, 1.880 and 1.891 ms). The screen's draw paths take the same cure;
+  they are compiled, but no check draws them until a real screen runs it. The frame log counts
+  these frames (`spared`), and the log says so at first and then at each power of two. A frame with nothing to draw is paced at the output's
   rate, so a client that commits without damage cannot make the compositor spin. A surface shown
   nowhere (covered) gets its frame callbacks once a second, also on an idle screen. A surface's
   presentation feedback is `presented` in the frame that first shows its commit, `discarded` when a
@@ -747,6 +850,8 @@ shares no build with the renderer.
   | `{"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}` | any of them set now, the others kept: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), `top` from 1 to 5 (1: no growth), `v_grow` above 0 and at most 20000; or `"gain":"default"` alone for all the defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"grips"}` | where a window's frame resizes it (above, "Where a window resizes"): `out`, `inside`, `corner_inside`, `corner_reach` (points, or `"curve"`), `corner_min`, all in points, the `default` of each, and whether they are tinted (`show`) |
   | `{"cmd":"set_grips","out":4,"inside":3,"corner_inside":6,"corner_reach":"curve","corner_min":12}` | any of them set now for every window, the others kept: `out` from 0 to 16, `inside` from 0 to 12, `corner_inside` from 0 to 24, `corner_reach` from 0 to 64 or `"curve"`, `corner_min` from 0 to 64; or `"default":true` without them for the defaults. `"show":true` (with either, or alone) tints every window's grips where a press resizes it, the edges blue and the corners' diagonal orange, each pixel asked of the rule; `"show":false` takes it away; off at every start. The cursor over a still pointer follows at once; held until the session ends, not saved. Answers as `grips`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"alignment"}` | how a dragged window resists where it lines up (above, "A dragged window resists where it lines up"): `hold` (points of the pointer's travel), `pass_speed` (points a second), `gap` (points), the `default` of each, and a note on the units |
+  | `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}` | any of them set now, the others kept: `hold` from 0 to 200 (0: off), `pass_speed` from 0 to 5000 (0: speed never passes), `gap` a whole number from 0 to 4; or `"default":true` alone for the defaults. A drag in progress takes them at its next motion; held until the session ends, not saved. Answers as `alignment`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
   | `{"cmd":"feed"}` | the focused window's feed: `built`, the state lines built so far, and the `pieces` that have one (never a line's text) |
   | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
@@ -836,6 +941,83 @@ What a client can and cannot do today:
     inspect it (ptrace, its descriptors under `/proc`) could read the feed through it, as it could
     the piece's display connection. What it tells, the app and title in front, is what a window's
     own bar shows anyway.
+- **The system keys** (T555, `src/feed.rs` and `key_input` in `src/state.rs`) go to a piece whose
+  file says `keys = system` as well as `feed = yes`, on that feed. The line is the piece file's, so
+  a client cannot ask for it; in the image only a file of the two root-owned folders can say it.
+  `--shell-folders`, a developer's option, replaces those folders and their ownership checks:
+  whoever sets the compositor's command line already owns the session. It is never filled from a
+  file or a variable that a user's process can write, and the session's unit never passes it. A
+  feed given that way carries the focused window's app id and title and Caps Lock, not only the
+  keys. One piece has the keys: the first, in the order the pieces start, that asks; another that
+  asks starts with its feed and without them, in one line of the log.
+  - The kept keys are XF86AudioRaiseVolume, LowerVolume, Mute and MicMute, MonBrightnessUp and
+    Down, KbdBrightnessUp and Down, AudioPlay, Next and Prev, decided by the key's first-level
+    symbol: no modifier changes who gets one (Shift+Play is XF86AudioPause on the standard
+    layouts, and still the bar's). No layout we know puts another symbol at the first level of
+    those keys.
+  - They are kept from every client while the piece that takes them runs with its feed open, or
+    is between two starts (its first included). Once it is left stopped (it exited 69, or ended
+    too often), or while it runs with its feed closed (it closed its end, or the compositor could
+    not wait for it: the piece then lives on without a feed, and is not started again for it),
+    they are the focused client's again, said in one line. With no piece that asks, they are any
+    client's keys, as before.
+  - A kept key gives no client anything: its press records no serial of input (the serial a
+    client presents for a popup's grab or a drag) and pings no window, and its release is not
+    forwarded either.
+  - A release goes where its press went. Each press writes, for its key code, where it went
+    (forwarded, kept as a VT switch, kept as a system key), over whatever an earlier press of
+    the code left; the release takes that record, and a release with no record is forwarded. So
+    a press and its release go the same way whatever changed between them: the piece giving the
+    keys back or taking them, a keyboard unplugged, a release that never came. At our Smithay
+    pin the seat itself absorbs a second press of a key it holds and a release of a key it does
+    not, before our decision runs, so the record and the seat's held keys move together: after a
+    keyboard is unplugged with a kept key held, the seat still holds that code, and the next tap
+    of it is absorbed whole (a lost tap, never a stuck key). The record makes this hold whatever
+    a later Smithay does. The same record
+    decides the releases the compositor sends when the session pauses, for a kept VT key as for a
+    system key; Caps Lock is read again after them.
+  - A key held while the focus moves is in no client's keyboard enter: at our Smithay pin an
+    enter lists only the keys that were forwarded, so a kept key needs nothing of ours there, and
+    no client gets a press it never sees released. The headless check is the proof at the pin,
+    and fails if a move of the pin changes that: it holds volume up, then moves the focus by a new
+    window and by a press, and reads the keys each enter lists.
+  - A key is one line, `{"key":"volumeUp","repeat":false}` (names: `volumeUp`, `volumeDown`,
+    `mute`, `micMute`, `brightnessUp`, `brightnessDown`, `keyboardLightUp`, `keyboardLightDown`,
+    `play`, `next`, `previous`). Key lines are events, not state: each goes, in order, at once,
+    not held to the 16 ms of the state lines, and after the first state; a state line is the
+    latest only, so a reader must not infer an order between a key line and a state line. A
+    reader slower than 25 lines a second is broken, not a case to serve.
+  - A held level repeats, from the compositor, after 600 ms and 25 times a second
+    (`"repeat":true`); mute and the media keys do not repeat. A press that reached no open feed
+    starts no repeat. The repeat ends at the release, at a press of another system key, when the
+    feed that was told goes (a piece started again under a held key is told no repeat of a press
+    it never saw; the key stays kept until its release), when a keyboard is unplugged, when the
+    session pauses, and after 10 s in any case, in one line of the log: a level's whole range is
+    about 4 s of repeats. The compositor sees the session's pause and activation (through
+    libseat), not logind's sleep signal; a sleep that does not pause the session is what the
+    bound covers. The check shortens the bound with `ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS`,
+    which is read only with `--headless` and `ROUGE_COMPOSITOR_TEST_INPUT=1` (as the check's other
+    knobs): the screen backend never reads it, so nothing a user's process sets changes the bound
+    on the real session.
+  - Not checked by a machine, so the laptop's trial does it by hand: the releases sent when the
+    session pauses (hold a level key, switch to another virtual terminal and back: no repeat is
+    left, the window under it got no release of that key, and the bar's Caps Lock is right), and
+    a keyboard unplugged (hold a level key on an outside keyboard and unplug it: the repeat ends
+    at once). The rule those releases share with the ordinary release is unit-tested
+    (`state.rs`, `release_decision`); the screen backend's two paths that call it are not.
+  - For a piece that does not read, at most 32 key lines wait; past that the oldest goes, in one
+    line of the log until the piece's queue empties again. A key pressed while no such piece runs
+    (between its starts) is lost: nothing but the levels' own services owns them, so nothing
+    changes them behind the bar's back.
+  - Two keyboards holding the same key: the input backend passes on only the first press and the
+    last release of a key over all keyboards (`udev.rs`, the seat's count), so a kept key is
+    pressed and released once. The check's test input (`test_key`) does not go through that gate;
+    that is the test's own business.
+  - The state line of such a piece also says `"capsLock"`, true while Caps Lock is on, as the
+    keyboard holds it after each key. Caps Lock itself reaches the focused client as any key. A
+    piece without `keys = system` has no `capsLock` and no key lines.
+  - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
+    piece's code runs. A piece not built on the toolkit must do the same.
 - Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
   is focused when it maps, so that a window the user just opened comes to the front. Asking with
   xdg-activation tokens instead is a later stage. A window is not focused when it maps while a
@@ -846,7 +1028,22 @@ What a client can and cannot do today:
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
   client must have the keyboard or the pointer at that moment. The popup's root must be shown,
   and neither the keyboard nor the pointer grabbed by anything else (a nested menu of the client
-  holding the grab is allowed). A refused grab dismisses the popup.
+  holding the grab is allowed). A refused grab dismisses the popup. When a grabbing popup goes
+  (its app closed it, Escape in a menu, or the app went), the keyboard goes in the same turn to
+  what is under it, the menu below it or its window, and once no grabbing popup is left the
+  pointer's grab ends too. A key and a click right after a menu closes then reach the window.
+  Smithay's popup grabs, at the pin in `Cargo.toml`, look only at their next key or pointer event,
+  so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
+  submenu keeps the keyboard's grab whatever serial it grabs with, and the window is told no
+  leave or enter as it opens (the order of the grabs in the `grab` handler; docs/upstream.md).
+  A press outside a menu chain, on another app's window, on a shell piece (the bar) or on
+  nothing, dismisses the whole chain and is consumed, as in the classic interface (D63): no client
+  gets it or its release, nothing is activated or raised, and the keyboard is on the menus' own
+  window, which stays the active one. The next press there is a first press like any other. A
+  press on the menus' own app goes through the grab to it, and the app decides. A wheel turn
+  outside the menus' app while a menu is open reaches no client (the grab gives the pointer's
+  focus to no surface outside its client) and leaves the menu open; that is kept as it is. Touch
+  has no path in the compositor yet, so none of this applies to it (T583; `popup_keyboard`).
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client sees another's windows only through
   what the data device carries (the clipboard and drag and drop, which any client can read once
@@ -936,6 +1133,103 @@ What a client can and cannot do today:
     the way and to draw it, and the picture is drawn onto exactly the screen's pixels (the part
     of it the screen shows, which is not a whole number of its pixels in general), not onto the
     output's size in points rounded up.
+- **The material** (T530, `rouge_material_v1`; for the two outside readers, the design's
+  section 8). A client can make the compositor read and blur what is behind its own surfaces, and
+  learns one bit: whether the blur is offered.
+  - Nothing of the pixels behind comes back to it (S7): no pixel and no color reaches it.
+  - What it can learn is timing. From how long its own frames take to come, a client can tell
+    when something behind it changes, roughly where (which of its materials are blurred again),
+    and how much of it is covered by windows in front. It is larger on the cpu painter, where a
+    blur takes milliseconds.
+  - Admission, each frame anew (schedule.rs, `admit`): materials in order, the shell's first,
+    then the focused window's and its popups', then the others front to back. Admitted while
+    there are at most 32 (`ADMIT_MAX`) and their pictures together hold at most two outputs'
+    worth of pixels (`PICTURES_OUTPUTS`, each charged at least 16 KiB). From the first that does
+    not fit on, every one is drawn without: no picture, no frame asked. A material not on the
+    output, or wholly covered by one opaque rectangle of one element in front, takes no part and
+    no room, and is not counted as drawn without for a cap.
+  - At most 128 materials are looked at a frame for admission (`LOOKED_MAX`, which bounds the
+    cover test): every look counts, also of a material off the output or wholly covered. So 128
+    such materials ahead in the order leave every later one without its blur, with both caps
+    empty. The focused window's client can do that to every other window; a client in front, to
+    the windows behind it. Preparing admission (the parts cut where they enter, the places, the
+    sort) is linear in the materials in the scene, like drawing them.
+  - Who goes without when the caps are full: everything after the first that does not fit, in
+    that order, a smaller one included (none jumps ahead of another frame by frame): the windows
+    furthest back. An app that puts 32 material surfaces, or two outputs' worth of them, in front
+    of another window denies that window its blur while they are in front; the shell's and the
+    focused window's are first and keep theirs. There is no fairness by app.
+  - A client that changes its own size around the memory cap flips, frame by frame, the blur of
+    the unfocused windows behind it in the order, and only those: what comes before it in the
+    order does not depend on it.
+  - What the caps bound: at most 32 blur jobs a frame and two outputs' worth of pictures. They
+    do not bound the pixels read: each job reads its box grown by the blur's reach (90 points),
+    cut to the output, so many small or thin materials read several outputs' worth a frame
+    while what is behind them changes. Measured once by the check (32 thin full-width materials,
+    each blurred every frame): its NOTE line "(reads)" gives the blurs a frame and the
+    milliseconds. An accepted limit; there is no cap on the work read.
+  - A picture lives only while its material is admitted in the current frame: all others are
+    dropped before anything is made. An admitted one's old picture of another size or scale is
+    dropped before any blur, and any stale picture before its new one is made, so the pictures
+    held never pass what admission summed.
+  - Memory held at its peak, as outputs' worth of pixels: the pictures (at most 2, as charged:
+    each at least 16 KiB) and the passes' scratch.
+    - OpenGL ES: the chain of halvings, 4/3 of the region read (at most one output) plus the
+      rounding up at each halving; about 3.4 in all.
+    - pixman: the backdrop's picture (1); while a blur runs, its read-back pixels (1) and its
+      blurred pixels before upload (1); its shrunk working pictures, 28 bytes a shrunk pixel,
+      about 11% of an output for a whole-output region at scale 1 (3% at scale 2). About 5.1 in
+      all at scale 1.
+    - Between frames, the pictures and the scratch: about 3.4 and 3. The scratch is freed when
+      no material is admitted.
+  - A picture is kept with the place where it was made; moved (a frozen picture), it is drawn
+    where the material is now, and is made again when it is no longer frozen.
+  - A material's place is its parts within its outline, cut to the output; nothing in front is
+    taken away, on either painter. So moving anything over a material blurs nothing again, short
+    of covering it whole: a material wholly covered takes no part and its picture is dropped,
+    and uncovering it costs one blur. A client in front can change what is seen of a material
+    each frame by moving an opaque surface over it; that costs no blur (what is in front is
+    drawn over the picture).
+  - A blur fails only by a step the renderer refuses: drawing what is behind (other clients'
+    content: on pixman their shm buffers are read at that moment, and a buffer that cannot be
+    read fails that draw), a picture that cannot be allocated (at most the output's size plus
+    the blur's reach), a pass, a read-back or an upload, or (OpenGL ES) its programs missing.
+    Any of them draws that material without in that frame, and the frame counts once toward the
+    blur's health. Three failing frames in a row turn the blur off for every window; a failing
+    frame asks for another only while the blur is on. So failures ask for at most three frames,
+    then only the retry's timer draws one; the frame that turns it off asks for one more, in
+    which the blurs drawn earlier in it go, with their pictures and the scratch. Its end of
+    frame runs on every prepass that draws its materials, one with no material included; a
+    prepass while the blur is off is not one of its frames.
+  - Once off, one blur of a small picture of the compositor's own (over nothing: no client's
+    material is needed, so a client that stops declaring one when told cannot keep the blur off)
+    is tried again after 10 s. A try that fails doubles the wait, up to 5 minutes. One that is
+    drawn turns the blur on, and the clients are told only by a later prepass that drew its
+    materials with none failing, never by the try's own. Nothing is placed or admitted while
+    the blur is off.
+  - The programs that could not be made (OpenGL ES) are not made again: the blur stays off for
+    the renderer's life, and the clients are told. The wait goes back to 10 s only once the
+    blur has stayed on for as long as the wait it served; off again before that, it doubles. So
+    each of on and off is told at most once a wait.
+  - Rectangles: a client's geometry and another element's go through 64-bit helpers in one
+    place (blur.rs, "Rectangles"); a material's own parts and outline are cut, where they enter
+    each frame, to the output grown by an output's size on each side, so that every rectangle
+    made from them lies far from i32's ends. A material's own pieces (its 16 parts made
+    disjoint, its inside, its edges) stop past 64; what is behind a material is recorded as its
+    first 256 elements and a fingerprint of the rest, where a change past the cap is a change.
+  - 16 rectangles a surface and a radius from 0 to 32 points are checked where they enter, as
+    protocol errors.
+  - The managers bound are kept by id, one table entry each. Binding any global many times
+    costs more than its count, wl_compositor as much as this one: measured, 20,000 binds of
+    either take 9 to 14 times as long as 5,000. It is the whole compositor's question, or the
+    Wayland library's (task T582), not this protocol's; the check judges what this global adds
+    over binding wl_compositor as many times (S5).
+  - Frozen is only for a move by the compositor's own grab: a client that moves its own
+    rectangles is blurred again, within the same caps. A frozen drag held still asks for no
+    frame, and its end asks for one.
+  - One output: the cache, the blur's health and what the clients are told belong to the one
+    output this compositor draws (its first stage). A second output needs a rule for who owns
+    all three.
 - **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
   pixman picture that can be both the target of a pass and a texture, so the shrink way keeps its
   pixels as an allocation of its own, reached only through a raw pointer, and makes an image over
@@ -1073,7 +1367,14 @@ python3 -I test/headless-check.py --target target/checked   # both renderers; --
 pairs, shared out by each step's measured time (`STEP_SECONDS` in the script; every pair is in
 exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
 pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came
-from.
+from. A traceback that Python prints without raising (from a finalizer or a thread) is printed
+whole and fails the step it came in, so a real one cannot pass unseen beside every check passing
+(T578); a test client's pipes are closed before it ends, so the clean-up prints none.
+
+What the compositor works around in its libraries (Smithay's popup grabs, so far) is listed in
+[docs/upstream.md](docs/upstream.md), each row with the checks that say whether the workaround
+still holds: read it again at each move of a pin. Reporting any of it upstream is the owner's
+call each time.
 
 `checked` is the release profile with overflow checks on, so that arithmetic that would wrap in
 the product panics in the check instead.
@@ -1196,6 +1497,35 @@ shape; the shape destroyed, unshaped at the next commit; a region and a place ou
 clipped and clamped; 10,000 sets before one commit costing one recompute; a radius of 33, a
 region of 65 rectangles and a second shape object each a protocol error; and the frame time with
 six shaped windows, with the same bounds and UNJUDGED rule.
+
+Then the material (task T530, `materials`), on three compositors (scale 1, 2 and 1.5) over a
+background of one colour, so that each picture is known in advance: light, dark and off, each the
+client's tint over the colour with its saturation raised, or not, within 4. The set is pending
+until a commit. A rectangle's own corners are cut; the window's corner band shows no blur past the
+tint (recorded, not judged, on pixman at any scale but 1, T563). A popup's material, and six
+protocol errors (not whole rectangles, 17 of them, a radius of 33 and of -1, a second object, a
+request after the surface is gone). One window whose blur fails every frame turns the blur off
+after three failing frames, the clients told; a blur tried again that fails, and then,
+made to fail no more, one drawn, and the clients told once: back by itself. A client gone leaves
+no picture kept, and a second at rest
+draws no frame and no blur. Of eight materials of about an output each, two are admitted and
+blurred at most twice a frame, the others drawn without, within four outputs held, and then rest. Two parts side by side show no seam (scale 1 and
+1.5), a material over another settles to the blur of the other's tint, a part one point from the
+window's corner is cut by its outline, sixteen copies of a rectangle cost about one of them (the
+least of a bench's frames; judged on pixman, printed on OpenGL ES), and what binding this global
+20,000 times adds over binding wl_compositor as often is at most eight times what 5,000 add, and
+50 ms. On pixman, a client
+moving its own rectangle is never frozen; a move let go and taken again within a frame, the rule
+then freezing, is frozen from its first frame; and a frozen drag held still draws no frame. A
+buffer made unreadable under a material leaves the compositor alive and the blur drawn. pixman's
+one blur at scale 2 is printed, not judged. On both painters, a window dragged across a
+material's edge and inside it for a hundred frames blurs nothing again; a material wholly
+covered takes no part and is not counted as turned away; geometry at i32's ends (an opaque
+region, a part, a window geometry) is drawn under the checked profile; and the pixels read by 32
+thin full-width materials blurred every frame are printed (reads). Admission, the decision and
+the blur's health are unit cases (`cargo test`, `schedule.rs`), with the rectangle helpers at
+i32's ends, the try's prepass, the unfit pictures dropped first and a picture of another region
+stale (`blur.rs`).
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the
@@ -1386,6 +1716,27 @@ of titles of 2 KB set while the piece reads nothing, the control socket answers 
 piece then reads fewer lines than were built, the last the latest; a feed that cannot wait for its
 piece (the check's fault) is closed, in one line of the log. A piece
 started again gets a new feed from its version line.
+
+Then the system keys (T555, `system_keys`): a piece whose file says `keys = system` has the version
+and a state with `capsLock`, and a piece with the feed only has none. Each of the eleven system
+keys pressed with a window focused is one line to the first piece, in order and not repeated, and
+none reaches the window or the second piece. Volume up held for a second is its press and 6 to 12
+repeats, and nothing after its release; mute held is one line. Caps Lock on, then off, is a state
+line each (the focus kept) for the first piece only, and reaches the window as two keys. A third
+piece that asks, later in the order, is refused the keys in one line of the log and has its feed
+without them. Started
+again with no piece that asks, the system keys reach the window and no piece is told them. Then the outside readings' cases, each a check that fails without its fix: Shift+Play is
+the bar's, and only Shift reaches the window; no serial from the window's last key to a kept key's
+release lets the window grab; a held volume key is in no keyboard enter, of a new window or of a
+window pressed; a bar started again under a held key is told no repeat, and the key stays kept;
+a key held 2.5 s repeats until the bound (1.5 s in the check, `ROUGE_COMPOSITOR_TEST_REPEAT_LIMIT_MS`
+with test input only), in one line; a bar that closes its feed and lives on gives the keys back to
+the window, in one line, and so does a bar left stopped (it exits 69). A volume key pressed and
+kept, never released, then tapped once the bar's feed is closed: the seat still holds it and
+absorbs the press, its release stays kept (the window never had the press), and the next tap
+reaches the window, press and release (the second reading: a release goes where its press went). The releases sent when the
+session pauses and a keyboard unplugged are the screen backend's and not in the headless check;
+the record they share with the ordinary release is unit-tested (`state.rs`, `release_decision`).
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

@@ -32,7 +32,7 @@ from behaviour import check, failures  # noqa: E402
 BUNDLE = os.path.join(HERE, "app", "dist", "feedProbe.mjs")
 PAINTER_BUNDLE = os.path.join(HERE, "app", "dist", "painterProbe.mjs")
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
-FOCUS = {"app_id": "io.rouge.FeedProbeFocus", "title": "A title"}
+FOCUS = {"app_id": "com.rougeos.FeedProbeFocus", "title": "A title"}
 CLOEXEC = 0o2000000
 
 
@@ -107,7 +107,7 @@ def child_checks(tag, seen, whens):
 
 
 def run(tag, reads_feed):
-    kit = {"id": "io.rouge.FeedProbe", "name": "Feed probe", "hasWindow": False}
+    kit = {"id": "com.rougeos.FeedProbe", "name": "Feed probe", "hasWindow": False}
     if reads_feed:
         kit["readsShellFeed"] = True
     seen = start(tag, kit, BUNDLE, "feed-probe shown: end")
@@ -136,7 +136,7 @@ def run_painter():
     renderer never connects, so the launcher removes the display's variable and keeps its number
     for the painter's own connection."""
     tag = "no-surface"
-    kit = {"id": "io.rouge.FeedProbePainter", "name": "Feed probe", "hasWindow": False, "hasSurfaces": False}
+    kit = {"id": "com.rougeos.FeedProbePainter", "name": "Feed probe", "hasWindow": False, "hasSurfaces": False}
     seen = start(tag, kit, PAINTER_BUNDLE, "feed-probe served: end")
     if not any(l.startswith("feed-probe served: end") for l in seen["probe"]):
         check(f"shell-feed.{tag}.started", False, {"exit": seen["exit"], "log": "".join(seen["lines"])[-1500:]})
@@ -158,7 +158,7 @@ def run_not_a_socket():
     a number that is not ours could close the runtime's own."""
     tag = "not-a-socket"
     r, w = os.pipe()
-    kit = {"id": "io.rouge.FeedProbe", "name": "Feed probe", "hasWindow": False, "readsShellFeed": True}
+    kit = {"id": "com.rougeos.FeedProbe", "name": "Feed probe", "hasWindow": False, "readsShellFeed": True}
     seen = start(tag, kit, BUNDLE, "feed-probe shown: end", feed_end=r)
     os.close(r)
     os.close(w)
@@ -175,7 +175,7 @@ def run_stale_module():
     stale = os.path.join(tempfile.mkdtemp(prefix="shell-feed-stale-"), "stale.cjs")
     with open(stale, "w") as f:
         f.write("module.exports = { exitNow(status) { process.exit(status); } };\n")
-    kit = {"id": "io.rouge.FeedProbe", "name": "Feed probe", "hasWindow": False}
+    kit = {"id": "com.rougeos.FeedProbe", "name": "Feed probe", "hasWindow": False}
     seen = start(tag, kit, BUNDLE, "kit-react start:", extra_env={"KIT_ADDON": stale})
     text = "".join(seen["lines"])
     check(f"shell-feed.{tag}.ends-with-its-line",

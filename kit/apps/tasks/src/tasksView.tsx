@@ -44,6 +44,10 @@ export interface TasksProps {
   readonly start?: string | null;
   readonly initialSearch?: string;
   readonly initialFilter?: Filter;
+  /** The day of reports selected first (`2026-12-21`); default: the newest. */
+  readonly initialDay?: string;
+  /** The area whose report is shown first; default: the first area that wrote one that day. */
+  readonly initialReportArea?: string;
   /** Writes the owner's answer to a question (tools/task answer); none: the form cannot send. */
   /** The task list and the details as two cards (default) or one card with a line between. */
   readonly panels?: Panels;

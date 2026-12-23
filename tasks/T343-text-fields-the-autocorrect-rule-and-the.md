@@ -5,8 +5,10 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:43Z
-preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
+updated: 2026-12-23T06:34Z
+blocked: Landed (21acae15). Waiting on the owner's variant choice in the thread; nothing to do until it comes.
+waiting: the owner
+preview: canvas kit/t343-variant: Text fields: autocorrect
 ---
 
 ## Goal
@@ -56,6 +58,14 @@ Lean: 1
   - In this entry the English word list stands in for the dictionary, so it may correct a little more than our OS would.
   - Outside this entry nothing is corrected on a Mac. D216 gives macOS to Apple's own correction, and the renderer has none on the macOS desktop, so that side is not built.
   - your turn: which of the three is the default? And for macOS: Apple's correction built as its own task, or our rule there too?
+- 2026-12-22T20:04Z agent: From the coordinator: this round had dropped out of your inbox while still waiting on you. The question stands as written above: which of the three variants is the default (my recommendation: Common Slips Too), and for macOS, Apple's correction as its own task or our rule there too. Nothing else is needed; the rule itself is on main.
+- 2026-12-23T06:14Z owner: I get "could not open" when I click on open preview.
+- 2026-12-23T06:14Z agent: The preview named the old branch, which landed and is no longer checked out anywhere, so it could not be found. It now names kit/t343-variant: main as it is today, with the autocorrect entry, checked out in my worktree. Open Preview should open it now. Its Rust is main's, so no build should be needed.
+  - The entry's Variant switch has the three choices; As Measured is the default on main.
+- 2026-12-23T06:21Z owner: Correcting wifi into wife is never acceptable. So I wouldn't do common typos. Common slips sure. Ideally we would have an AI model so that we can understand context and correct with the sentence and not at the word level.
+- 2026-12-23T06:22Z agent: Thank you. Common Slips Too becomes the default, and the switch goes.
+  - wifi to wife comes only from Common Typos Too. With Common Slips Too, wifi is left as typed.
+  - Correcting from the whole sentence (a model) is a larger step; I've passed it to the kit coordinator to place.
 
 ## Done when
 
@@ -222,3 +232,18 @@ Lean: 1
 - 2026-12-22T15:03Z Main's run 51068646038 on the landing commit 21acae15 read by the coordinator: every job passed on arm64, x86_64 and macOS. On x86_64: 2,515 PASS lines over its six test jobs, no FAIL; the autocorrect part's 15 lines pass; 10 UNJUDGED, all the parts that need our compositor's binary, which x86_64 never gets (the documented gap, kit/docs/ci.md).
 - 2026-12-22T16:43Z Stages 2 and 3 are on main (21acae15), read on main's run. What stays open is the design round's question in the thread (which of the three variants is the default), waiting for the owner since iteration 1; no agent is at work on it.
 - 2026-12-22T16:43Z Landed on main as 21acae15 (the coordinator). The one thing still open is the owner's variant choice in the thread. I'm listening on it while I work on T480.
+- 2026-12-22T18:23Z Nothing is stuck here: the round waits for the owner's choice of the default variant, and its agent is meanwhile on a small job for the image's task (the resolver guard, T257).
+- 2026-12-22T18:24Z Still landed (21acae15). Waiting only on the owner's variant choice in the thread; meanwhile on T257's guard for the kit coordinator.
+- 2026-12-22T20:04Z blocked: Landed (21acae15). Waiting on the owner's variant choice in the thread; nothing to do until it comes.
+- 2026-12-23T06:14Z preview: canvas kit/t343-variant: Text fields: autocorrect
+- 2026-12-23T06:14Z The owner got 'could not open' from Open Preview: the preview named kit/t343-autocorrect-rule, which landed and is checked out in no worktree. The preview now names kit/t343-variant (from main at 29cb0a60, in the spell-check agent's worktree), for the variant round; said so in the thread.
+- 2026-12-23T06:22Z The owner chose the variant in the thread:
+  - Owner, 2026-12-23: "Correcting wifi into wife is never acceptable. So I wouldn't do common typos. Common slips sure. Ideally we would have an AI model so that we can understand context and correct with the sentence and not at the word level."
+  - So the default becomes Common Slips Too (A-1000-T2). wifi to wife is A-1000's (Common Typos Too) only; under Common Slips Too wifi is left alone (proposal, the cost of each variant).
+  - The dev switch goes with the choice (kit/docs/proposals/autocorrect.md). The change comes after T639, unless the coordinator orders otherwise.
+  - Correction from the sentence's context (a model) is for the coordinator to place: not this task.
+- 2026-12-23T06:34Z The owner's choice is written on kit/t343-variant (95b68fa6, not built yet): Common Slips Too is the rule's one form.
+  - The two other forms, their switch in the canvas and the dev setting behind it are gone; the entry's note says what is corrected (teh, untill) and what is not (wifi, perf).
+  - The floors hold the chosen form's figures, and a new floors test holds the words the choice was made on, with the real dictionary: teh, thier, untill, adress, becasue corrected; wifi, perf, musl, util, txt, goverment left.
+  - The Mac stand-in stays in the canvas entry, since the question of macOS (Apple's correction, or our rule there) is not answered yet: without it the entry would correct nothing on a Mac.
+  - Next: one remote job after T639's (crate tests, floors, the behaviour part).

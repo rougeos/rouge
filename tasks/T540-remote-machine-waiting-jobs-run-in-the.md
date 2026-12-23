@@ -5,7 +5,7 @@ status: done
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:20Z
+updated: 2026-12-22T21:02Z
 ---
 
 ## Goal
@@ -69,6 +69,15 @@ Also to answer with a measurement, not to build yet: what a third slot would nee
   - Stub tests in a throwaway container: the line kept its order (the proof first, then 0001 to 0005). The three refusals each printed the message and exited 2, and wrote nothing to the run's log.
   - The three T061 runs that ran job.sh as their command came from my own scratch file. My stub tests had written the tool's job.sh under the plain name job.sh in the session's shared scratchpad, most likely over the T061 agent's file of that name. Removed; my scratch now stays under my worktree's build/t540/.
   - Proof job 20261222-171410-3f89 on the machine is waiting for a slot.
+- 2026-12-22T17:32Z Proof job 20261222-171410-3f89 on kit/t540-own-job (21a30c14) passed. It waited about 25 minutes in the line behind the landing proofs.
+  - PID 1 is 'runuser -u ci -- bash /kr/runs/<id>/job-ci.sh', so the run executed its own copy. Its folder holds job.sh and job-ci.sh.
+  - The run's job.sh differs from the shared bin/job.sh at line 3: another caller with main's tool had rewritten the shared one while this run waited, and the run kept its own.
+  - From the command, job.sh run again exits 2 and so does job-ci.sh, each with 'this is the tool's own set-up script, run by the run's command; send only your own steps'. The run itself then ended with its own verdict (exit 0).
+- 2026-12-22T17:34Z Follow-up landed on main as 9e04d770: a run executes its own copy of the job scripts, and the set-up scripts refuse a second run in a container with a message that says why. Proven on the machine (171410-3f89): the shared script was rewritten by another caller while the run waited, and the run executed its own copy.
+- 2026-12-22T20:00Z 2026-12-22, 19:49Z to 20:00Z: both job slots of the remote machine lost their git records, and nine jobs of six agents failed at their checkout. Cause: a job ran 'git worktree prune' inside its container, where the slots' real paths do not exist.
+  - Repaired by the coordinator on the machine: each slot's record made again over its own files, target folders kept.
+  - So that it cannot happen again: the slots are locked (a prune respects a lock), the tool repairs a slot that lost its record, and the doc says what a job must not run. Tried on a throwaway repository: broken the same way, repaired, pruned, checked out.
+- 2026-12-22T21:02Z The remote machine fell under its 15 GB floor (14 GB free of 460) and refused a job at 21:01Z. The coordinator removed six leftover folders of landed tasks from the two slots (1.3 GB) and the tool's unused older environment image: 16.5 GB free. The framework's whole footprint there is about 27 GB plus one 3.4 GB image; the rest of the disk is not the framework's. Agents now remove their own scratch at the end of each job.
 
 ## Result
 

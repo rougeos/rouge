@@ -427,6 +427,16 @@ pub enum Event {
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,
+    /// The person closed the window of an app that runs without one (`kit.runsWithoutWindow`;
+    /// docs/app-structure.md, "An app that runs without a window"): the window is gone and the
+    /// process goes on. Never sent to any other app, whose window's close ends its process.
+    #[serde(rename = "windowclosed")]
+    WindowClosed,
+    /// A launch reached the app (docs/app-structure.md, "Launches"): its own start, or a later
+    /// one handed to it on the session bus, accepted by [`crate::launch`]'s rules:
+    /// `{"t":"launch","kind":"open","paths":[…]}`.
+    #[serde(rename = "launch")]
+    Launch(crate::launch::Launch),
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
@@ -513,6 +523,10 @@ pub enum Request {
     /// The delay of the recent drags, from each pointer input to the frame that showed it, with
     /// its stages, and the frame intervals meanwhile (docs/protocol.md, "Drag delay").
     Drags,
+    /// An app that runs without a window opens it (`true`) or closes it (`false`), after the
+    /// batches sent before this request are applied, so that the window's first frame draws
+    /// them: `{"op":"window","open":true}`. An error for any other app.
+    Window { open: bool },
 }
 
 impl Request {
@@ -528,6 +542,9 @@ impl Request {
             "language" => Request::Language { tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string) },
             "marks" => Request::Marks,
             "drags" => Request::Drags,
+            "window" => Request::Window {
+                open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
                 Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }
@@ -542,6 +559,7 @@ impl Request {
 #[serde(rename_all = "lowercase")]
 pub enum ClosingReason {
     /// The person closed the app's last window (its close button, the window menu, a shortcut).
+    /// Never for an app that runs without a window, whose window's close leaves its process.
     Closed,
     /// The app was asked to quit with its windows open: its Quit command, the Dock, its own call.
     Quit,

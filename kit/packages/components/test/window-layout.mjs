@@ -85,8 +85,14 @@ for (const file of files) {
       if (toTop) check(`${name}.content-to-the-top`, Math.abs(top - INSET) <= step, `the card's first pixel ${top} down from the window's top edge; wanted ${INSET}`);
       const cw = wx + ww - right - cx, ch = wy + wh - bottom - cy;
       const want = layout === "unified" ? INSET : first;
-      check(`${name}.inset`, Math.abs(right - want) <= step && Math.abs(bottom - want) <= step,
-        `the content's first pixel ${right} in from the right edge and ${bottom} from the bottom; wanted ${want} (${first}: the first pixel looked at)`);
+      // The card's hairline (line-1, drawn on the card inside its edge) can be the window's own
+      // tone: black 10% over the white card is #e5e5e5, the light chrome since T185. The card's
+      // first pixel that shows is then one device pixel further in.
+      const card = px(wx + ww - right - 2 * step, midY);
+      const ring = mode === "light" ? card.map((v) => v * 0.9) : card.map((v) => v + (255 - v) * 0.1);
+      const hidden = layout === "unified" && dist(ring, bg) <= NEAR ? step : 0;
+      check(`${name}.inset`, Math.abs(right - hidden - want) <= step && Math.abs(bottom - hidden - want) <= step,
+        `the content's first pixel ${right} in from the right edge and ${bottom} from the bottom; wanted ${want}${hidden ? ` and a device pixel more, the card's hairline being the window's tone (${ring.map(Math.round)} on ${bg})` : ""} (${first}: the first pixel looked at)`);
 
       // Under the toolbar, over the sidebar: one colour across the bar's bottom edge, or a line.
       // Where Messages' search field starts right at the bar's bottom (under New Message, T163),
@@ -113,12 +119,16 @@ for (const file of files) {
       for (let y = cy + 12; y < cy + ch - 12; y += 4, n++) if (dist(px(cx - 1.5, y), gap) <= NEAR) same++;
       check(`${name}.no-sidebar-line`, same >= n * 0.8, `${same} of ${n} points just left of the card are the background`);
 
-      // The card's corners: the background at the outermost pixel, the card 12 in.
+      // The card's corners: the background at the outermost pixel, the card 12 in. In light the
+      // card and the chrome are one white (the chrome is the material made opaque, T061): there
+      // the card is drawn by its hairline alone (its edge, found above), and only the corners
+      // are held.
       const d = 0.5 / scale;
       const corners = [[cx + d, cy + d], [cx + cw - d, cy + d], [cx + d, cy + ch - d], [cx + cw - d, cy + ch - d]];
       const out = corners.map(([x, y]) => dist(px(x, y), gap));
-      check(`${name}.rounded-card`, out.every((v) => v <= NEAR * 2) && dist(px(cx + cw - 12, cy + ch / 2), gap) > NEAR,
-        `corner pixels differ from the background by ${out.join(", ")}; the card's side 12 in by ${dist(px(cx + cw - 12, cy + ch / 2), gap)}`);
+      const isOneTone = dist(inside, gap) <= NEAR, side12 = dist(px(cx + cw - 12, cy + ch / 2), gap);
+      check(`${name}.rounded-card`, out.every((v) => v <= NEAR * 2) && (isOneTone || side12 > NEAR),
+        `corner pixels differ from the background by ${out.join(", ")}; the card's side 12 in by ${side12}${isOneTone ? " (the card is the background's tone: its edge is the hairline)" : ""}`);
     }
   }
 }

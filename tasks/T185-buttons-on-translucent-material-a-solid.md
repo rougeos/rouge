@@ -1,12 +1,12 @@
 ---
 id: T185
 title: Buttons on translucent material: a solid white style, and a raised one (try)
-status: in-progress
+status: done
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T17:06Z
-preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
+updated: 2026-12-22T19:13Z
+preview: canvas kit/t185-dark-buttons: Buttons on a material
 ---
 
 ## Goal
@@ -100,11 +100,11 @@ Lean: 1
 
 ## Done when
 
-- [ ] A canvas entry showing the Files window with translucent chrome over a wallpaper, with a switch: today's buttons, solid white, solid white and raised;
+- [x] A canvas entry showing the Files window with translucent chrome over a wallpaper, with a switch: today's buttons, solid white, solid white and raised;
   - light and dark (dark's fill proposed from the segmented control's selected segment in dark, and said); over a light and a dark part of the wallpaper
-- [ ] Every state of the new style shown: rest, pressed, toggled on, open, disabled, keyboard focus; for a text button, an icon button and joined buttons, at each control size; nothing changes on hover
+- [x] Every state of the new style shown: rest, pressed, toggled on, open, disabled, keyboard focus; for a text button, an icon button and joined buttons, at each control size; nothing changes on hover
 - [ ] Nothing outside the entry changes; the toolbar's other controls (search field, segmented control, title) shown as they are beside the new buttons, with a note of which look out of step
-- [ ] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer over the wallpaper
+- [x] The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer over the wallpaper
 
 ## Log
 
@@ -220,3 +220,39 @@ Lean: 1
   - Waiting: T061 on main for the chrome token (#e5e5e5), then the picture count; the workflow run on the coordinator's word.
 - 2026-12-22T17:06Z Step 1 is done on kit/t185-dark-buttons (e478370a): a context set by the window's frame and reset by the card, a popover and a dialog; Button, IconButton, the joined group and the segmented control read it; tokens for the fills and the shadow replace the trial's literal grays. Remote job 165136-59a4: 61 unit tests, the new check 118 PASS (55 of its checks seen to fail on today's look; two cannot, as today's look passes them too). What the entry did not show keeps today's look and is T550. Step 2 (merge with the material, the light chrome's #e5e5e5, pictures counted) waits for T061 on main.
 - 2026-12-22T17:06Z The coordinator, 17:06Z: step 1 is as ruled; the seven unshown items are T550, a round of their own. For step 2: rename the entry without '(try)' and move the preview with it, and measure the light selected segment. The measure is in (the short shadow under the segment, 8 levels at least, blind-tested), to run with step 2. Step 2 waits for T061 on main.
+- 2026-12-22T18:00Z preview: canvas kit/t185-dark-buttons: Buttons on a material
+- 2026-12-22T18:00Z Step 2 started on the coordinator's word (T061 on main, bacd3199).
+  - Merged origin/main (ee868a96): main's side of window-context.ts and windowContent.tsx (contentFill gone), the card still sets the material context back; the entry uses main's MATERIAL.
+  - The light chrome token is #e5e5e5 (theme.css, tokens.md), the owner's words cited.
+  - The entry is renamed 'Buttons on a material'; the preview set to it; the check follows.
+  - Remote job 20261222-180050-d94a: the checks, and every picture before (main) and after, to count what changes.
+- 2026-12-22T18:16Z Remote job 20261222-180050-d94a at ee868a96 (290 s): every picture of the pictures job's folders, plus apps/files, before (main) and after.
+  - 181 of 758 differ: components 8+8, code examples 2+2, apps/files 2, prototypes 79 (2 of them the renamed entry, new), Tasks 40+40.
+  - Light: every unified window's chrome (255 to 229, max 26 where only the chrome changed); light and dark: the buttons on it (max 43 to 67).
+  - Two checks failed, both fixed in b40d8806: the light segment's blind test (shadow-xs darkens the track 9 levels, the new shadow 38: threshold 8 raised to 20), and window-layout's light inset (the card's line-1 hairline over white is #e5e5e5, the chrome's tone, so the card shows a device pixel further in; the check now allows that one pixel when the hairline is the chrome's tone). The inset fix was tried on a local render of both window layout entries.
+  - Everything else passed: unit tests 61, material-buttons 119 PASS, checks.mjs on the prototypes and the components, toolbar-size.
+- 2026-12-22T18:18Z The coordinator read the sample (18:17Z) and gave its word for the workflow run. Merged origin/main (3d16cefd) and pushed 7fe07d02 with [x86_64-now]; cargo's lock untouched. Owed before landing: the app-grid launcher's picture explained, ci pictures against main compared with the 181, each job's conclusion and the two checks' lines on both architectures.
+- 2026-12-22T18:44Z Step 2 is on main as 3365bb2c, from run 51134071792 at 7fe07d02, read by the coordinator: every job that ran passed on both architectures; unit and pictures 837 PASS and 18 KNOWN on each; the material-buttons and window-layout lines pass, the two edited checks included; no FAIL. One line is unjudged on x86_64 (the canvas switching, on a runner 1.5 times slower than its reference), which passed on arm64.
+  - Pictures against main: 186 of 808 differ, each an entry with a light window chrome or buttons on the material. The launchers' faint difference (at most 3 levels in dark, 6 in light, over the whole panel) is the panel's blur of the windows behind it.
+- 2026-12-22T18:56Z Landed on main by the coordinator as 3365bb2c (run 51134071792, both architectures).
+  - My read of the run matched: material-buttons 120 lines and window-layout 38 on each architecture, no FAIL; 186 of 808 pictures differ against main's run (the same set as the remote count, plus window-edge's 9 light pictures it did not render, less apps/files' 2 the workflow does not draw).
+  - The app-grid launcher: every differing pixel lies inside the desktop's screen box, behind the full-screen launcher's material (none on the tiles or the switches), so the blurred windows' chrome and buttons seen through it.
+  - Cleaned: build/t185 in my worktree (410 MB) and /src/build/t185 in remote slot 1 (364 MB). Left: /src/build/t185 in remote slot 2 from the first remote job (two entries' snapshots, a few MB), which the machine removes after 3 days.
+- 2026-12-22T19:13Z checked: A canvas entry showing the Files window with translucent chrome over a wallpaper, with a switch: today's buttons, solid white, solid white and raised;
+- 2026-12-22T19:13Z checked: Every state of the new style shown: rest, pressed, toggled on, open, disabled, keyboard focus; for a text button, an icon button and joined buttons, at each control size; nothing changes on hover
+- 2026-12-22T19:13Z checked: The workflow run read by the coordinator; landed on main; looked at from the Mac's GPU renderer over the wallpaper
+- 2026-12-22T19:13Z done
+
+## Result
+
+Buttons on a window's material have the look the owner chose, as the library's default.
+
+In light they are white with a short shadow and no edge, on a window chrome of #e5e5e5 (the owner: "Let's go for e5e5e5", then "The shadow is enough." and "Ok. Ship it."). In dark they are the raised style A. The segmented control follows in both. Off the material (the content, a popover, a dialog) nothing changed.
+
+On main as 3365bb2c, from run 51134071792, read by the coordinator: every job passed, 120 lines of the new check on each architecture; 186 of 808 pictures changed, each one an entry with light chrome or buttons on a material.
+
+Looked at by the coordinator on the Mac's renderer from main after the rebuild of the owner's canvas, light and dark, every state and both Files windows over the wallpaper.
+
+The third item (nothing outside the entry changes) was the first step's rule and ended when the owner asked for the look to ship as the default.
+
+The gray chrome is for now: it is judged again when the compositor blurs behind windows (T530). The light content card's hairline on the gray chrome is noted for T550.

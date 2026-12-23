@@ -1,15 +1,16 @@
 // The Tasks window's state (tasksView.tsx, tasksWindow.tsx): the list shown, the filter, the
-// search, the selection and New Task's being open. This is the window's UI logic, not a
-// controller: what it shows of the folder comes from the controllers useTaskFolder and
-// useTaskList (kit/docs/app-structure.md), so a canvas entry can fake them and keep all of this.
+// search, the selection, the day of reports shown and New Task's being open. This is the window's UI logic, not a
+// controller: what it shows of the folder comes from the controllers useTaskFolder,
+// useTaskList and useReports (kit/docs/app-structure.md), so a canvas entry can fake them and keep all of this.
 import type { SidebarSection } from "@rouge-kit/components";
-import { folder as folderIcon, inbox, listTodo } from "@rouge-kit/icons";
+import { folder as folderIcon, inbox, listTodo, newspaper } from "@rouge-kit/icons";
 import { useMemo, useRef, useState } from "react";
 import type { Filter, ListRow, View } from "./store.ts";
 import { t } from "@rouge-kit/intl";
 import type { TasksProps } from "./tasksView.tsx";
 import { useTaskFolder } from "./useTaskFolder.ts";
 import { useTaskList } from "./useTaskList.ts";
+import { useReports } from "./useReports.ts";
 
 export type Panels = "one" | "two";
 /** Previews only, the design round's compare (T539, under trial): the sidebar with its scroll
@@ -25,7 +26,7 @@ export function firstSelection(rows: readonly ListRow[]): string | null {
 }
 
 export function useTasks(props: TasksProps) {
-  const { folder, initialView, start, initialSearch = "", initialFilter = "all", isNewTaskInitiallyOpen = false } = props;
+  const { folder, initialView, start, initialDay, initialReportArea, initialSearch = "", initialFilter = "all", isNewTaskInitiallyOpen = false } = props;
   const [isNewOpen, setNewOpen] = useState(isNewTaskInitiallyOpen);
   const [search, setSearch] = useState(initialSearch);
   const [filter, setFilter] = useState<Filter>(initialFilter);
@@ -36,6 +37,13 @@ export function useTasks(props: TasksProps) {
   const view: View = chosenView ?? (waiting > 0 ? "inbox" : "all");
   if (chosenView === undefined) setChosenView(view);
   const { rows } = useTaskList(folder, view, filter, search);
+  const { days } = useReports(folder);
+
+  // The day of reports shown: the one chosen while it has reports, else the newest.
+  const [chosenDay, setChosenDay] = useState<string | undefined>(initialDay);
+  const day = days.some((d) => d.day === chosenDay) ? chosenDay : days[0]?.day;
+  // The area whose report is shown: kept from one day to the next.
+  const [reportArea, setReportArea] = useState<string | undefined>(initialReportArea);
 
   // The selection is a file; if the file goes, a file with the same task id takes its place (a
   // task renamed), else nothing is selected.
@@ -61,6 +69,14 @@ export function useTasks(props: TasksProps) {
     setChosen(undefined);
   };
 
+  // A task named in a report: All Tasks, with it selected.
+  const openTask = (tid: string) => {
+    const file = files.find((r) => r.tid === tid)?.file;
+    if (file == null) return;
+    setChosenView("all");
+    setChosen({ file, tid });
+  };
+
   // A new task is in: its area's list (unless All Tasks is shown), with it selected.
   const openNew = (file: string, area: string) => {
     setNewOpen(false);
@@ -69,12 +85,12 @@ export function useTasks(props: TasksProps) {
   };
 
   return { search, setSearch, filter, setFilter, rows, files, total, waiting, areas, view, setView, shown, select,
-    isNewOpen, setNewOpen, openNew };
+    days, day, setDay: setChosenDay, reportArea, setReportArea, openTask, isNewOpen, setNewOpen, openNew };
 }
 
 export type TasksState = ReturnType<typeof useTasks>;
 
-/** The sidebar's lists: the inbox and all tasks, then one per area. */
+/** The sidebar's lists: the inbox, all tasks and the reports, then one per area. */
 export function sectionsOf(s: TasksState): SidebarSection[] {
   const lists: SidebarSection[] = [
     {
@@ -82,6 +98,7 @@ export function sectionsOf(s: TasksState): SidebarSection[] {
       items: [
         { id: "inbox", label: t`Inbox`, icon: inbox, badge: s.waiting || undefined },
         { id: "all", label: t`All Tasks`, icon: listTodo },
+        { id: "reports", label: t`Reports`, icon: newspaper },
       ],
     },
     {

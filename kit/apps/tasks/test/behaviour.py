@@ -84,7 +84,7 @@ def sidebar(a):
 
 
 def show(a, view):
-    """Selects a list in the sidebar: inbox, all, area:kit."""
+    """Selects a list in the sidebar: inbox, all, reports, area:kit."""
     click(a, f"tasks-sidebar-{view}")
 
 
@@ -242,11 +242,14 @@ def title_bar_checks(folder):
         a.stop()
     moved = {k: (shown.get(k), hidden.get(k)) for k in set(shown) | set(hidden) if shown.get(k) != hidden.get(k)}
     check("tasks.title-bar-request-changes-nothing-here", not moved and len(shown) > 50, {"moved": dict(list(moved.items())[:6]), "ids": len(shown)})
-    # The session's compositor has no window shape protocol: not shaped either (T258).
-    unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None}
-    # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's.
-    shown_window = {k: v for k, v in shown_window.items() if k != "drawnOn"}
-    hidden_window = {k: v for k, v in hidden_window.items() if k != "drawnOn"}
+    # The session's compositor has no window shape protocol: not shaped either (T258); nor the
+    # material's: nothing asked (T530).
+    unchanged = {"frameless": False, "controls": [], "fullScreen": False, "shaped": False, "shape": None, "material": None}
+    # What draws the window (`drawnOn`) is the drawn-on part's to judge, not the title bar's; the
+    # look it was last drawn with (`inactive`, T535) is the focus checks'
+    # (packages/components/test/overlay_surfaces.py).
+    shown_window = {k: v for k, v in shown_window.items() if k not in ("drawnOn", "inactive")}
+    hidden_window = {k: v for k, v in hidden_window.items() if k not in ("drawnOn", "inactive")}
     check("tasks.title-bar-window-reported", shown_window == {"titleBar": "shown", **unchanged}
           and hidden_window == {"titleBar": "hidden", **unchanged}, [shown_window, hidden_window])
     bar = hidden.get("tasks-toolbar")
@@ -263,9 +266,9 @@ def fixture_checks(folder):
         check("tasks.opens-on-inbox", [f.split("-")[0] for f, _, _ in rs] == ["T012", "T009", "T010"] and headers(a) == []
               and waiting(a) == [f for f, _, _ in rs] and sb.get("inbox") == ("Inbox", "3", True)
               and details_title(a) == "Boot test on the lab machine" and [f for f, _, s in rs if s] == [file_of(folder, "T012")], [rs, sb.get("inbox"), details_title(a)])
-        check("tasks.sidebar", [(k, v[1]) for k, v in sb.items()] == [("inbox", "3"), ("all", None), ("area:os", "2"), ("area:kit", "7"),
+        check("tasks.sidebar", [(k, v[1]) for k, v in sb.items()] == [("inbox", "3"), ("all", None), ("reports", None), ("area:os", "2"), ("area:kit", "7"),
                                                                        ("area:apps", None), ("area:design", "2")]
-              and [v[0] for v in sb.values()] == ["Inbox", "All Tasks", "OS", "Kit", "Apps", "Design"], sb)
+              and [v[0] for v in sb.values()] == ["Inbox", "All Tasks", "Reports", "OS", "Kit", "Apps", "Design"], sb)
         areas_header = [n.get("label") for n in walk(node(a, "tasks-sidebar")) if n.get("role") == "heading"]
         check("tasks.sidebar-areas-header", areas_header == ["Areas"], areas_header)
         layout_checks(a)
@@ -823,9 +826,10 @@ def empty_checks(folder):
     a = open_app(folder, 2)
     try:
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
-        check("empty.folder", "No Tasks" in e and rows(a) == [], e)
+        check("empty.folder", node(a, "tasks-empty").get("label") == "No Tasks"
+              and "Task files in this folder show here as they are written." in e and rows(a) == [], e)
         # No list of areas: no Areas section; nothing waits, so it opens on All Tasks.
-        check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all"] and sidebar(a)["all"][2]
+        check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all", "reports"] and sidebar(a)["all"][2]
               and "disabled" in (node(a, "tasks-new").get("states") or []), [sidebar(a), node(a, "tasks-new").get("states")])
         # The list of areas is not a task: written into the folder, its areas show, no task does.
         with open(os.path.join(folder, "areas.md"), "w") as fh:
@@ -833,7 +837,7 @@ def empty_checks(folder):
         time.sleep(0.8)
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
         check("empty.areas-file-is-not-a-task", "No Tasks" in e and rows(a) == [] and not node(a, "tasks-list-group:broken")
-              and list(sidebar(a)) == ["inbox", "all", "area:kit", "area:specs"], [e, rows(a), sidebar(a)])
+              and list(sidebar(a)) == ["inbox", "all", "reports", "area:kit", "area:specs"], [e, rows(a), sidebar(a)])
         tool(folder, "new", "The first task", "--owner", "orchestrator", "--area", "specs", "--goal", "g")
         time.sleep(0.8)
         rs = rows(a)
@@ -846,6 +850,125 @@ def empty_checks(folder):
         texts = [n.get("label") for n in walk(node(a, row)) if n.get("label")]
         check("empty.area-renamed", "orchestrator · The Specs" in texts and sidebar(a)["area:specs"][0] == "The Specs"
               and node(a, "tasks-details-area").get("label") == "The Specs", [texts, sidebar(a).get("area:specs"), node(a, "tasks-details-area").get("label")])
+    finally:
+        a.stop()
+
+
+def report_file(day, area, body, date=None):
+    return f"---\ndate: {date or day}\narea: {area}\ncoordinator: {area} coordinator\n---\n\n# {area}, {day}\n\n{body}"
+
+
+def write_report(reports, day, area, body, date=None):
+    os.makedirs(os.path.join(reports, day), exist_ok=True)
+    tmp = os.path.join(reports, day, f".{area}.md.tmp")
+    with open(tmp, "w") as fh:
+        fh.write(report_file(day, area, body, date))
+    os.rename(tmp, os.path.join(reports, day, f"{area}.md"))
+
+
+def days(a):
+    """The days drawn in the Reports section's list, top to bottom: (day, label, selected)."""
+    ns = [n for n in walk(a.tree()) if n.get("role") == "option" and (n.get("id") or "").startswith("tasks-days-")]
+    ns.sort(key=lambda n: n["bounds"][1])
+    return [(n["id"][len("tasks-days-"):], n.get("label"), "selected" in (n.get("states") or [])) for n in ns]
+
+
+def texts_of(a, id):
+    """The labels in the nodes whose id is `id` or starts with `id-`, and in what they hold (an
+    element with no role is not in the tree, but its parts with one are)."""
+    out = []
+    for n in walk(a.tree()):
+        i = n.get("id") or ""
+        if i == id or i.startswith(id + "-"):
+            out += [k.get("label") for k in walk(n) if k.get("label")]
+    return out
+
+
+def reports_checks(root):
+    """The Reports section over a reports folder beside the task folder (reports/README.md):
+    the days newest first, a day's reports one area at a time in the board's order, an area that
+    wrote none, a report whose fields are wrong, a task id that opens its task, and a report
+    written while the app is open."""
+    folder, reports = os.path.join(root, "tasks"), os.path.join(root, "reports")
+    os.makedirs(reports)
+    with open(os.path.join(reports, "README.md"), "w") as fh:
+        fh.write("# Reports\n\nNot a report.\n")
+    write_report(reports, "2026-12-20", "os", "## Done\n\n- The boot test ran.\n")
+    write_report(reports, "2026-12-20", "kit", "## Done\n\n- The scroll bar.\n")
+    write_report(reports, "2026-12-21", "kit", "## Done\n\n- The fonts, T004 and T999.\n\n## Next\n\n- The dock.\n")
+    write_report(reports, "2026-12-21", "apps", "## Done\n\n- Nothing new.\n", date="2026-12-19")
+    t004 = next(n for n in os.listdir(folder) if n.startswith("T004-"))
+    t004_title = re.search(r"^title: (.*)$", open(os.path.join(folder, t004)).read(), re.M).group(1)
+    a = open_app(folder, 7)
+    try:
+        sb = list(sidebar(a))
+        check("reports.sidebar-row", sb[:3] == ["inbox", "all", "reports"] and sidebar(a)["reports"][0] == "Reports"
+              and sidebar(a)["reports"][1] is None, sb)
+        show(a, "reports")
+        ds = days(a)
+        check("reports.days-newest-first", [d for d, _, _ in ds] == ["2026-12-21", "2026-12-20"] and ds[0][2]
+              and ds[0][1].startswith("Monday, December 21") and ds[1][1].startswith("Sunday, December 20"), ds)
+        # The day's areas in the board's order (fixture/areas.md: os, kit, apps, design); the first
+        # that wrote a report is shown.
+        opts = [n for n in walk(node(a, "tasks-report-areas")) if n.get("role") == "radio"]
+        shown = [n.get("label") for n in opts if "checked" in (n.get("states") or []) or "selected" in (n.get("states") or [])]
+        check("reports.areas-in-board-order", [n.get("label") for n in opts] == ["OS", "Kit", "Apps", "Design"] and shown == ["Kit"],
+              [[n.get("label"), n.get("states")] for n in opts])
+        body = texts_of(a, "tasks-report-kit-body")
+        check("reports.report-drawn", "Done" in body and "Next" in body and "The dock." in body
+              and not any("kit, 2026-12-21" in t for t in texts_of(a, "tasks-report")), body)
+        summary = node(a, "tasks-report-summary").get("label") or " ".join(texts_of(a, "tasks-report-summary"))
+        check("reports.summary-names-missing", "2 reports" in summary and "OS" in summary and "Design" in summary, summary)
+        click(a, "tasks-report-areas-os")
+        check("reports.area-with-none", "No report from OS for this day." in texts_of(a, "tasks-report-os"), texts_of(a, "tasks-report-os"))
+        click(a, "tasks-report-areas-apps")
+        note = node(a, "tasks-report-apps-problem").get("label") or ""
+        check("reports.wrong-fields-noted", "Its date, 2026-12-19, is not the day of its folder." in note
+              and "Nothing new." in texts_of(a, "tasks-report-apps-body"), [note, texts_of(a, "tasks-report-apps-body")])
+        # The area picked stays when another day is selected.
+        click(a, "tasks-days-2026-12-20")
+        check("reports.area-kept-across-days", days(a)[1][2] and "No report from Apps for this day." in texts_of(a, "tasks-report-apps"),
+              [days(a), texts_of(a, "tasks-report-apps")])
+        click(a, "tasks-days-2026-12-21")
+        click(a, "tasks-report-areas-kit")
+        links = [n for n in walk(a.tree()) if (n.get("id") or "").startswith("tasks-report-kit-body-") and (n.get("id") or "").endswith(("-T004", "-T999"))]
+        check("reports.task-ids-linked", [n["id"].rsplit("-", 1)[1] for n in links] == ["T004"] and links[0].get("role") == "link",
+              [[n.get("id"), n.get("role")] for n in links])
+        if links:
+            click(a, links[0]["id"])
+        check("reports.task-link-opens-task", sidebar(a)["all"][2] and details_title(a) == t004_title
+              and any(f == t004 and sel for f, _, sel in rows(a)), [sidebar(a).get("all"), details_title(a)])
+        # A report written while the app is open: a new day, at the top; the day shown stays.
+        show(a, "reports")
+        write_report(reports, "2026-12-22", "os", "## Done\n\n- The updater.\n")
+        ok = False
+        for _ in range(40):
+            ds = days(a)
+            if [d for d, _, _ in ds][:1] == ["2026-12-22"]:
+                ok = True
+                break
+            time.sleep(0.1)
+        check("reports.report-written-appears", ok and [d for d, _, sel in ds if sel] == ["2026-12-21"], ds)
+        os.unlink(os.path.join(reports, "2026-12-20", "os.md"))
+        os.unlink(os.path.join(reports, "2026-12-20", "kit.md"))
+        for _ in range(40):
+            if [d for d, _, _ in days(a)] == ["2026-12-22", "2026-12-21"]:
+                break
+            time.sleep(0.1)
+        check("reports.report-removed-goes", [d for d, _, _ in days(a)] == ["2026-12-22", "2026-12-21"], days(a))
+    finally:
+        a.stop()
+
+
+def no_reports_checks(folder):
+    """No reports folder at all: the section says so, and where reports come from."""
+    a = open_app(folder, 8)
+    try:
+        show(a, "reports")
+        e = texts_of(a, "tasks-no-reports")
+        # The state speaks its title; the sentence is a text of its own.
+        check("reports.none-yet", node(a, "tasks-no-reports").get("label") == "No Reports Yet"
+              and any("reports folder" in t for t in e) and days(a) == [], [e, days(a)])
     finally:
         a.stop()
 
@@ -906,6 +1029,8 @@ def pseudo_checks(folder):
             click(a, f"tasks-list-{file_of(folder, tid)}")
             time.sleep(0.3)
             read(tid)
+        show(a, "reports")  # no reports folder beside it: the empty state
+        read("reports")
         show(a, "area:os")
         click(a, "tasks-new")
         for _ in range(100):
@@ -946,6 +1071,13 @@ def main():
         c = os.path.join(work, "empty")
         os.makedirs(c)
         empty_checks(c)
+        # A checkout's two folders, side by side.
+        r = os.path.join(work, "beside")
+        shutil.copytree(FIXTURE, os.path.join(r, "tasks"))
+        reports_checks(r)
+        r = os.path.join(work, "alone")
+        shutil.copytree(FIXTURE, os.path.join(r, "tasks"))
+        no_reports_checks(os.path.join(r, "tasks"))
         p = os.path.join(work, "pseudo")
         shutil.copytree(FIXTURE, p)
         pseudo_checks(p)

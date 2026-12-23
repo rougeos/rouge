@@ -13,6 +13,10 @@ Rune, `docs/backend.md`). What is not built is listed at the end.
   alignment, a gap, kept a margin away from the window's edges, flipped or shifted when it does
   not fit, and at most as long as the room left.
 - Dismissal: a press outside or Escape asks the owner to close; an overlay never closes itself.
+  So does the window's losing the focus, for an overlay that a press outside closes (T560): a
+  menu, a popover, a select, a context menu. Only when a window that had the focus loses it,
+  never in one that never had it (a picture, an off-screen snapshot); a dialog stays. The case of
+  a window chosen by a switching key, from no focus, is unchecked until our compositor has that key.
 - Focus moved into a popup or dialog when it opens, kept inside a modal one (Tab cycles), and
   given back to where it was when it closes.
 - Frame-perfect (D70): an overlay appears complete and placed in the first frame it is drawn,
@@ -54,8 +58,10 @@ The overlays are drawn in the order they were added, above the content.
 ### The `dismiss` and `context` events
 
 - `dismiss` (bit 1024): `{"t": "dismiss", "id"}` when a modal overlay should close: Escape
-  while focus is inside, or (with `outside`) a press outside it. The press is not passed to what is
-  below it. The client closes the overlay by removing it.
+  while focus is inside, or (with `outside`) a press outside it, or (with `outside`, not
+  `passive`) its window losing the focus it had (`overlay::window_left`, one event for each such
+  overlay open, in the order of their ids). The press is not passed to what is below it. The
+  client closes the overlay by removing it.
 - `context` (bit 2048): `{"t": "context", "id", "x", "y"}` on a secondary press (right-click, or
   Control-click on a Mac) on the node; `x` and `y` are the pointer in window points. A context
   menu opens there.
@@ -146,11 +152,49 @@ zero-size stub at the point used as the anchor; `modal` to `modal_tx` (focus tra
 background, Escape and, with `outside`, an outside press send `dismiss`);
 `restore` to `focus_return(anchor)`; `passive` to `inert`; `context` to `on_secondary_press`.
 
+## In a surface of its own (T535, behind a switch)
+
+An anchored overlay (a menu, a select's list, a context menu, a submenu) can be drawn in a
+surface of its own and leave its window, as on macOS: an xdg popup on Wayland, a child panel on
+macOS. The design is [proposals/overlay-surfaces.md](proposals/overlay-surfaces.md). Nothing
+changes for a component or an app.
+
+- It is built in by default (the backend's `overlay-surfaces` feature) and turned on at run time
+  with `KIT_OVERLAY_SURFACES=1`. Without the switch, every overlay is drawn in its window, as
+  above.
+- Not in the image yet: its element builds the module without default features, so the popup
+  path reaches the image by a change of that element when the switch's default changes.
+- Dialogs and their scrim stay in the window. The default waits for the list in the design's
+  section 16.
+
+Its price, from the press to the menu's first frame, against the same menu drawn in the window
+(medians, our compositor, remote run 20261223-003630-0c11):
+
+- CPU painter: 32.0 against 23.8 ms. The press reaches the view in the same time (19.7 against
+  20.3 ms). The gap is after the view: the surface's creation, its configure round trip and a
+  new surface's first paint, about 8 ms.
+- Software GPU (lavapipe): 52.9 against 26.3 ms. After the view, the same price, larger: 12.8
+  against 4.8 ms. Before the view, about 18 ms more that was not found. It was not the window's
+  frames (each under 1 ms in that span) and not the window taking the keyboard back (with the
+  window refocused first it stays). No one uses lavapipe; the figure that decides is a real
+  GPU's.
+
+Its limits today:
+
+- Our compositor, since T583: the press that closes a menu reaches no window, and the keyboard
+  stays on the menu's window (D63). A second press on another window moves the press and the
+  keyboard there. The checks hold both, with no second press.
+- macOS, until T621: the press that dismisses a menu reaches what is under it (the desktop, another
+  window), and Command-W with a popup menu open does not reach the window. Drawn in its window,
+  a menu can never take a press outside it, which is one more reason for the surface path.
+- Another compositor: a popup dismissed because another app took over can leave the window
+  drawn active until its next keyboard event. The window's look follows the keyboard's enter
+  and leave, which the renderer reports, and not the toplevel's activated state, which it does
+  not (a task of its own, after T535).
+
 ## Not built yet
 
-- Another window for menus that leave the window. Rune has native popup menus and a popup
-  surface on Wayland; the core has no primitive for an overlay in its own window. Until one
-  exists, a menu near the window's edge flips or shifts inside the window.
+- An overlay in a surface of its own by default (above).
 - Highlight tracking in the core (`highlight: "pointer+keys"` on a menu or listbox, with the
   `highlighted` state set without a round trip). Today React tracks it.
 - `over` as a side of its own (placing a descendant of the popup over the anchor, read from the

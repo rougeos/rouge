@@ -16,7 +16,9 @@
 //! Environment: `KIT_INSPECT=PATH` serves the inspect interface (kit_core::inspect) on PATH;
 //! `KIT_FONT_INTERFACE` and `KIT_FONT_CODE` name the font files (kit_core::backend::Fonts);
 //! `KIT_TITLE_BAR=hidden` opens the window without its title bar (kit_core::backend::TitleBar);
-//! `KIT_MIN_SIZE=WxH` is the smallest the window may be made (kit_core::backend::min_size_from_env).
+//! `KIT_MIN_SIZE=WxH` is the smallest the window may be made (kit_core::backend::min_size_from_env);
+//! `KIT_RUNS_WITHOUT_WINDOW=1` keeps the process when its window closes, and with it
+//! `KIT_WINDOWLESS=1` starts it with none (kit_core::backend::WindowSpec).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -51,6 +53,8 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         // The launcher sets these from the app's declaration (`kit` in package.json).
         app_id: std::env::var("KIT_APP_ID").ok().filter(|s| !s.is_empty()),
         shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
+        runs_without_window: std::env::var("KIT_RUNS_WITHOUT_WINDOW").is_ok_and(|v| v == "1"),
+        starts_windowless: std::env::var("KIT_WINDOWLESS").is_ok_and(|v| v == "1"),
     }
 }
 
@@ -254,6 +258,51 @@ pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason
     backend().painter_answer(serial, answer)
 }
 
+/// Main thread, before the app's code runs (docs/app-structure.md, "Launches"): `paths`, this
+/// start's own open (made absolute by the launcher, nothing folded; none: activate);
+/// `windowless`, a start with no launch of its own; `is_single`, the app is its id's one process
+/// (not a second instance for tests, nor macOS yet). Answers "first" (go on), "forwarded" (the
+/// running app has the launch: exit 0), "yielded" (the app's own unit found its name held by
+/// another process, said in one line: exit 0, T579), or throws with the reason (exit non-zero,
+/// nothing sent).
+/// An open is checked against what the app declares it opens (`KIT_OPENS`, kit_core::opens)
+/// first, by the rules an open on the bus is checked by: one refused starts nothing and sends
+/// nothing (T558). `from_bus`: started by the session's bus for a call it holds (`--from-bus`):
+/// the call is the launch, and "answered" (exit 0, nothing shown) when it was refused.
+#[napi]
+pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, is_single: bool, from_bus: Option<bool>) -> Result<String> {
+    if from_bus == Some(true) {
+        if !paths.is_empty() {
+            return Err(Error::from_reason("--from-bus takes its launch from the bus's call, not from --open"));
+        }
+        let otherwise = (!windowless).then_some(kit_core::launch::Launch::Activate);
+        return answer(backend().claim(id.as_deref(), kit_core::backend::Start::FromBus { otherwise }, is_single));
+    }
+    let own = match (windowless, paths.is_empty()) {
+        (true, true) => None,
+        (true, false) => return Err(Error::from_reason("--open names what to show, and --windowless shows nothing")),
+        (false, true) => Some(kit_core::launch::Launch::Activate),
+        (false, false) => {
+            let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("--open: {}", r.message()));
+            Some(kit_core::opens::Opens::from_env().check_own(&paths).map_err(refused)?)
+        }
+    };
+    answer(backend().claim(id.as_deref(), kit_core::backend::Start::Own(own), is_single))
+}
+
+fn answer(claim: kit_core::backend::Claim) -> Result<String> {
+    match claim {
+        kit_core::backend::Claim::First => Ok("first".into()),
+        kit_core::backend::Claim::Forwarded => Ok("forwarded".into()),
+        kit_core::backend::Claim::Answered => Ok("answered".into()),
+        kit_core::backend::Claim::Yielded(why) => {
+            eprintln!("kit-react start: {why}");
+            Ok("yielded".into())
+        }
+        kit_core::backend::Claim::Refused(why) => Err(Error::from_reason(why)),
+    }
+}
+
 /// JavaScript thread: the app has finished what it does on `closing` (its handlers have settled):
 /// the process may end now, before the bound (kit_core::backend::CLOSING_BOUND).
 #[napi]
@@ -313,7 +362,7 @@ pub fn dev_autocorrect_stand_in(on: bool) {
     }
 }
 
-/// Close the window (the renderer then ends the process, with status 0).
+/// Quit the app: its process ends, with status 0, after its `closing` (reason `quit`).
 #[napi]
 pub fn quit() {
     backend().quit()

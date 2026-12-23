@@ -26,12 +26,18 @@ kit-web-cef = { path = "../web-cef", optional = true }
 serde_json = { workspace = true, optional = true }
 
 [features]
-default = ["hunspell"]
+default = ["hunspell", "overlay-surfaces"]
 # Spell checking in the renderer (crates/backend-rune/Cargo.toml); off in the image's build.
 hunspell = ["kit-backend-rune/hunspell"]
+# Overlays in a surface of their own (crates/backend-rune/Cargo.toml, T535): built in, used only
+# with KIT_OVERLAY_SURFACES=1. The image's build names its own features (os/elements/kit/node-host.bst).
+overlay-surfaces = ["kit-backend-rune/overlay-surfaces"]
 web = ["dep:kit-web", "dep:kit-web-cef", "dep:serde_json"]
 # Per-frame timings by stage, for measurements (crates/backend-rune/Cargo.toml).
 frame-profile = ["kit-backend-rune/frame-profile"]
+# What the behaviour checks set that a shipped app must never read (crates/backend-rune/Cargo.toml):
+# the checks' build only, through build-addon.sh's KIT_ADDON_FEATURES.
+test-hooks = ["kit-backend-rune/test-hooks"]
 
 [build-dependencies]
 napi-build = "=2.7.0"

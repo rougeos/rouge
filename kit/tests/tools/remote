@@ -76,9 +76,13 @@ KR_CARGO_MAX_GB=3   # cargo's home past this: its checkouts and unpacked sources
 [ -n "${BASH_EXECUTION_STRING:-}" ] && printf '%s\n' "$BASH_EXECUTION_STRING" >"$R/bin/driver.sh.new.$$" \
   && mv -f "$R/bin/driver.sh.new.$$" "$R/bin/driver.sh"
 
-put() { # put FILE: writes stdin to FILE through a new file, so a script being run keeps its copy
-  cat >"$1.new.$$" && chmod +x "$1.new.$$" && mv -f "$1.new.$$" "$1"
+put() { # put FILE: writes stdin to FILE through a new file, so a script being run keeps its copy;
+  # FILE.PID stays as this call's own copy until it ends (a run's start copies the job scripts from
+  # it, T540: so no other copy of the tool can change what a waiting run will execute)
+  cat >"$1.$$" && chmod +x "$1.$$" && cp -p "$1.$$" "$1.new.$$" && mv -f "$1.new.$$" "$1"
 }
+trap 'rm -f "$R"/bin/*."$$"' EXIT
+find "$R/bin" -name '*.[0-9]*' -mmin +180 -delete 2>/dev/null  # copies left by a call that was killed
 
 # Inside the container: as root, takes a free slot (the one that last ran this branch if it is
 # free) and makes /src that slot's worktree; then as the user ci, checks out the run's commit
@@ -87,6 +91,13 @@ put() { # put FILE: writes stdin to FILE through a new file, so a script being r
 put "$R/bin/job.sh" <<'EOF'
 #!/bin/bash
 set -uo pipefail
+# Once a container, as root, before the run's command (T540: on 2026-12-22 a command that sent this
+# script as its own steps ran it again as ci, and its errors read like the tool's set-up failing).
+if [ -e /run/kr-job.once ] || [ "$(id -u)" != 0 ]; then
+  echo "kit-remote: this is the tool's own set-up script, run by the run's command; send only your own steps" >&2
+  exit 2
+fi
+: >/run/kr-job.once
 run=/kr/runs/$KR_ID
 exec >>"$run/log" 2>&1
 finish() { echo "$1" >"$run/exit.new"; mv -f "$run/exit.new" "$run/exit"; date -u +%FT%TZ >"$run/ended"; exit "$1"; }
@@ -133,17 +144,23 @@ rm -f "$run/queued"
 echo "$KR_BRANCH" >"/kr/locks/slot$got.branch"
 rm -rf /src; ln -sfn "/slots/$got" /src
 export KR_GOT=$got
-exec runuser -u ci -- bash /kr/bin/job-ci.sh
+j=$run/job-ci.sh; [ -f "$j" ] || j=/kr/bin/job-ci.sh  # the run's own copy (T540), or a run of an older tool's
+exec runuser -u ci -- bash "$j"
 EOF
 
 put "$R/bin/job-ci.sh" <<'EOF'
 #!/bin/bash
 set -uo pipefail
+if [ -e /tmp/kr-job-ci.once ]; then  # once a container, as job.sh is
+  echo "kit-remote: this is the tool's own set-up script, run by the run's command; send only your own steps" >&2
+  exit 2
+fi
+: >/tmp/kr-job-ci.once
 run=/kr/runs/$KR_ID
-# This file is shared by every branch's copy of the tool, and a job that waits for a slot runs the
-# copy that is there when its turn comes: one written by a newer tool than the one that started the
-# job's container. So a value a newer tool hands down has its default here, for a container that
-# was started without it (seen 2026-12-22: "KR_SCRATCH_DAYS: unbound variable", the run lost).
+# A run executes its own copy of this file, runs/ID/job-ci.sh, written at its start (T540). A run
+# started by an older tool runs the shared one in bin/ instead, when its turn comes: one that a
+# newer tool may have written. So a value a newer tool hands down has its default here, for a
+# container that was started without it (seen 2026-12-22: "KR_SCRATCH_DAYS: unbound variable").
 : "${KR_TARGET_MAX_GB:=8}" "${KR_SCRATCH_DAYS:=3}" "${KR_SCRATCH_MAX_GB:=5}" "${KR_CARGO_MAX_GB:=3}"
 finish() { echo "$1" >"$run/exit.new"; mv -f "$run/exit.new" "$run/exit"; date -u +%FT%TZ >"$run/ended"; exit "$1"; }
 trap 'echo "kit-remote: stopped"; finish 143' TERM INT
@@ -302,7 +319,20 @@ start)
   mounts=()
   for s in $(seq 1 "$KR_SLOTS"); do
     w=$(slot "$s")
-    if [ ! -d "$w" ]; then git worktree add -q --detach "$w" "$sha" || { echo "KR-ERROR cannot make a worktree"; exit 1; }; fi
+    if [ ! -d "$w" ]; then
+      git worktree add -q --detach "$w" "$sha" || { echo "KR-ERROR cannot make a worktree"; exit 1; }
+    elif ! git -C "$w" rev-parse --git-dir >/dev/null 2>&1; then
+      # The slot's git record is gone, its files are not (2026-12-22: a job ran `git worktree prune`
+      # in its container, where no slot's real path exists, and every slot's record went). It is
+      # made again over the files, so the slot keeps its target folder and its files' times.
+      t=$root/build/worktrees/.kr-repair-$$/kit-remote-$s; mkdir -p "${t%/*}"
+      git worktree add -q --detach --no-checkout "$t" "$sha" && git worktree repair "$w" >/dev/null 2>&1
+      rm -rf "${t%/*}"
+      git -C "$w" reset -q "$sha" || { echo "KR-ERROR slot $s has lost its git record and could not be given it back"; exit 1; }
+      echo "kit-remote: slot $s had lost its git record; made again over its files"
+    fi
+    # Locked: neither `git worktree prune` nor git's own housekeeping removes a locked worktree.
+    git worktree lock --reason "a job slot of the framework's remote tool" "$w" 2>/dev/null
     mounts+=(-v "$w:/slots/$s")
   done
   # A slot with no compiled renderer gets a copy-on-write clone of another slot's target folder
@@ -332,6 +362,9 @@ start)
   printf '%s\n' "$branch" >"$d/branch"; printf '%s\n' "$sha" >"$d/sha"; printf '%s\n' "$command" >"$d/command"
   date -u +%FT%TZ >"$d/created"; : >"$d/log"
   [ "$proof" = proof ] && : >"$d/priority"
+  # The run's own job scripts, this call's copies: what it executes when its turn comes (T540).
+  cp -p "$R/bin/job.sh.$$" "$d/job.sh" && cp -p "$R/bin/job-ci.sh.$$" "$d/job-ci.sh" \
+    || { echo 125 >"$d/exit"; echo "KR-ERROR cannot copy the job scripts"; exit 1; }
   gitdir=$(git rev-parse --path-format=absolute --git-common-dir)
   docker run -d --rm --name "kr-$id" --label kit-remote=1 \
     --shm-size=2g --cap-add SYS_NICE --memory "$KR_MEM" -w / \
@@ -342,7 +375,7 @@ start)
     -e KR_CARGO_MAX_GB="$KR_CARGO_MAX_GB" -e CARGO_BUILD_JOBS="$KR_JOBS" -e RUSTC_WRAPPER=/kr/bin/rustc-one-big \
     -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs \
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
-    "$tag" bash /kr/bin/job.sh >/dev/null || { echo 125 >"$d/exit"; echo "KR-ERROR docker run failed"; exit 1; }
+    "$tag" bash "/kr/runs/$id/job.sh" >/dev/null || { echo 125 >"$d/exit"; echo "KR-ERROR docker run failed"; exit 1; }
   echo "KR-STARTED $id ${sha:0:10}"
   ;;
 image) build_image "$1" ;;

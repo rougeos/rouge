@@ -6,7 +6,7 @@
   "license": "MIT",
   "description": "The desktop's background: the first of the shell's processes, one surface under every window",
   "kit": {
-    "id": "io.rouge.Background",
+    "id": "com.rougeos.Background",
     "name": "Background",
     "hasWindow": false
   },

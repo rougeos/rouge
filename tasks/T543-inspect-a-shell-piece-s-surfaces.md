@@ -1,11 +1,11 @@
 ---
 id: T543
 title: Inspect: a shell piece's surfaces describe their content
-status: in-progress
+status: done
 owner: shell surfaces agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:14Z
+updated: 2026-12-22T18:07Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
 
 ## Done when
 
-- [ ] A shell piece's tree holds its content; the smallest example finds the clock
+- [x] A shell piece's tree holds its content; the smallest example finds the clock
 - [x] The requests that take a window take a shell surface, with a check for each
-- [ ] The menu bar's checks read the mark, the app's name, the clock's text and the battery as text; the pixel checks that stood in for them are removed
+- [x] The menu bar's checks read the mark, the app's name, the clock's text and the battery as text; the pixel checks that stood in for them are removed
 - [x] kit/docs/changes.md says it, for the authors of shell pieces
 
 ## Log
@@ -60,3 +60,33 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
   - Sent to the coordinator; waiting for the go for the one workflow run.
 - 2026-12-22T17:12Z The new part ten times at 2 CPUs and ten at 4 (remote job 170523-5d5d): 260 of 260 lines pass; at rest idle answers in 0.016 to 0.025 s, right after a press it answers not idle in all 20 rounds, and idle comes 2.51 to 2.54 s later. The comment now says what the second read guards: the renderer's own wakes between two loop turns; the app's batches are counted until applied. The task id is out of the error text. The coordinator gave the go for the one workflow run.
 - 2026-12-22T17:14Z Coordinator's go: one workflow run, 51119854283 on 2b2a4f4a (6968c044 merged with main, cleanly). The pinned rounds of 170523-5d5d already had the reorder (880314ed is in 6968c044).
+- 2026-12-22T17:34Z Landed on main as 18a7c982, on run 51119854283 (head 2b2a4f4a, every job green; arm64 and macOS). The coordinator read the six arm64 test logs: 0 FAIL, 0 UNJUDGED; the new part's 13 lines pass in 5 s. Open: the menu bar's checks move to text once the bar (T430) is on main.
+- 2026-12-22T17:41Z Cleanup after landing: the local copy of the renderer at the pin (457 MB) is removed. On the remote slots no entry of this task's own remains; the suite's shared outputs are left for the next run to rewrite. Items 1 and 3 start on kit/t543-bar-text, from main at 3f948386 (the menu bar, T430).
+- 2026-12-22T17:43Z Items 1 and 3 on kit/t543-bar-text (e09dcb47, main merged, [skip ci]): the menu bar's check reads the app's name, the clock and the battery as words from the inspect tree.
+  - The name: Tasks, then org.example.Other, then none, following the fake feed.
+  - The clock: both bars' words for the same minute, in a zone 5:30 east of UTC and in UTC.
+  - The battery: Battery 57% from a fake power-supply folder; none with only the mains and a mouse's own battery.
+  - Kept as pixels: the one check that the bar is drawn (black, the mark's ink).
+  - Remote job 20261222-174335-7598: build, the part once, then ten runs at 2 CPUs and ten at 4.
+- 2026-12-22T17:48Z Remote job 20261222-174335-7598 at e09dcb47 passed.
+  - Build passed in 38 s; behaviour --only menubar,shell: 22 PASS, 0 FAIL in 26 s.
+  - The part ten times at 2 CPUs and ten at 4: 140 PASS, 0 FAIL (7 checks each run). The whole job took 167 s; the per-run times were not printed (the container has no bc).
+  - Words seen: name Tasks, then org.example.Other, then none; Battery 57%; no battery node with only the mains and a mouse's battery; clocks Tue Dec 22 11:16 PM and 5:46 PM (UTC), each as the check computed it.
+  - The tree keeps the clock's two spaces before the time; the check compares word by word all the same.
+- 2026-12-22T17:49Z Workflow run 51127922717 started by hand on kit/t543-bar-text at e09dcb47 (the pushes were [skip ci]), on the coordinator's word.
+- 2026-12-22T18:06Z Workflow run 51127922717 on e09dcb47 (started by hand) passed; x86_64 did not run (nothing architecture-specific changed), nor macOS.
+  - The bar's part on arm64 (behaviour-1, 4 s): menubar.shown, reserves-its-height, never-takes-the-keyboard, name-follows-the-feed (Tasks, org.example.Other, none), battery (Battery 57%), clock-follows-the-zone (11:33 PM and 6:03 PM UTC, as computed), no-battery (none): 7 PASS, 0 FAIL, 0 UNJUDGED.
+  - Counts per test job on arm64 (PASS lines, and no FAIL or UNJUDGED line in any): unit-pictures 717, conformance 252, behaviour-1 361, behaviour-2 377, behaviour-3 593, behaviour-4 457.
+  - The shards' check: 1789 PASS, 0 FAIL, 3 KNOWN, 0 FIXED, 0 UNJUDGED.
+- 2026-12-22T18:07Z checked: A shell piece's tree holds its content; the smallest example finds the clock
+- 2026-12-22T18:07Z checked: The menu bar's checks read the mark, the app's name, the clock's text and the battery as text; the pixel checks that stood in for them are removed
+- 2026-12-22T18:07Z done
+- 2026-12-22T18:07Z After landing: the scratch of this stage is removed; no entry of the task's own is left on the remote slots.
+
+## Result
+
+A shell piece can be inspected like a window, and the menu bar's checks read what it says instead of counting pixels.
+
+The checks read from the running bar: the system menu's label, the focused app's name as it follows the compositor's feed, the battery as text and its absence when there is none, and the clock in two time zones. One pixel reading is kept on purpose, the one that proves the bar is drawn at all.
+
+Landed as 18a7c982 and 4bddaa84. The coordinator read run 51127922717: the bar's seven lines pass, 361 lines pass in their shard, and nothing fails or is unjudged in any job.

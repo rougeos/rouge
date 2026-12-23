@@ -1,0 +1,55 @@
+---
+id: T659
+title: Files — Native Open and Save dialogs with Quick Look
+status: in-progress
+owner: Files actions agent
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T07:09Z
+parent: T651
+---
+
+## Goal
+
+The owner chose to ship Quick Look and the native Open and Save dialogs with Files in T651.
+
+Share the folder browser, localized folder labels and Quick Look. Keep each dialog’s selection and history separate from ordinary Files windows. Show the dialog with its requesting window.
+
+A person should be able to attach a picture in another app, try several pictures with Quick Look and return only the confirmed selection. The Save dialog should make it clear when an existing item would be replaced.
+
+## Done when
+
+- [ ] Review Open and Save designs with the owner in Files. Confirm a location, change selection, use Quick Look, dismiss it, cancel and confirm an explicit replacement.
+- [ ] Coordinate the caller contract, independent chooser lifetime, window parenting and portal integration with Kit and OS. Ask the owner in Tasks before committing to major architecture choices.
+- [ ] Check on both architectures with an ordinary Files window, cold and warm starts, a missing caller, a failed preview and two independent requests. With a sandboxed caller, only confirmation can grant new access.
+
+## Log
+
+- 2026-12-23T06:51Z started
+- 2026-12-23T06:51Z The owner settled packaging in T651. The first use case is attaching a local picture while the Files app has no ordinary window open. T650 covers Quick Look in the folder list, and T658 the folder labels shared with dialogs.
+  - OS will supply the unit, service registration and portal configuration when the interface is agreed. Its recommendation is a separate chooser process for failure isolation. The process design remains open.
+- 2026-12-23T06:51Z assigned: Files actions agent
+- 2026-12-23T06:52Z started
+- 2026-12-23T06:52Z Started the focused Open design on kit/t659-files-dialogs from bf90179ed. Reviewing shared Files navigation, search, selection and Quick Look for attaching a generated picture in Mail.
+- 2026-12-23T06:54Z The Open sample will use the existing window frame with a draft attachment request, separate navigation and Cancel and Attach actions. A real parented chooser requires a wider layout and a way to dismiss Quick Look before the dialog.
+  - The agent is prioritizing the T650 keyboard fix while the design is live.
+- 2026-12-23T06:55Z Kit T664 covers the wide dialog, parenting and the order of Escape actions. Folder locations and display labels are shared with T658.
+- 2026-12-23T06:55Z Proposed the Files browser with large Cancel and Attach actions, and an independent sample return to Mail. T658 confirmed exact path identity with localized folder labels for the sidebar, rows and folder heading.
+  - Kit T664 covers a wider parented dialog and Escape priority. First review will use the full Files frame. Responding to the live Quick Look round first.
+- 2026-12-23T07:01Z T666 asks whether dialogs must keep working if the file browser hangs. The Open and Save design can proceed using sample data.
+- 2026-12-23T07:01Z The shared macOS build lock has delayed first render for over four minutes. I am preparing the generated Mail sample and checking the active T650 round meanwhile.
+- 2026-12-23T07:02Z Attachment sample prepared in Files. It includes a redirected Downloads folder, single image selection, disabled unrelated rows, Quick Look and a sample Mail draft that receives the confirmed name.
+  - A disposable copy passed the focused type check and drew four preset states on the T650 toolchain. This worktree still waits for the shared native build lock. No file access, parent binding or preview registration.
+- 2026-12-23T07:03Z The owner chose in T666 to run dialogs inside the Files browser process. Reuse the running app without navigating its ordinary window. Keep expensive work in the background and measure whether dialogs respond under load. Revisit the process choice if needed.
+- 2026-12-23T07:04Z For T666 measure time to the first usable listing and memory with Files cold, running without a window and busy in another folder. Exercise cancellation while folder scans and thumbnail work are in flight.
+  - OS requested two independent callers. Terminate the test instance with both dialogs open and confirm both receive cancellation. Repeat with a closed caller. The portal supplies the caller identity. Confirm Save grants access only to the chosen destination.
+- 2026-12-23T07:05Z OS coordinator: followed the owner's choice (T666: the dialogs run in Files' process)
+  - The base's part when the portal's backend exists: Files' unit takes the backend's bus name, so a request starts Files without a window; and its restart limit is set so that a few crashes do not stop every app from opening files. Seen on the lab PC on 2026-12-22: after a few restarts in a row the unit refused to start until it was reset
+  - To test on the image with a Flathub app: Save gives the one file named and nothing else of its folder
+- 2026-12-23T07:06Z OS confirmed in message 4010 that the existing Files unit can start on demand. Ask for a dialog while the test process is suspended and measure the caller response. After a crash a new request must start Files without a browser window. Kit and OS still need to agree on routing under T340 and T341.
+- 2026-12-23T07:07Z The Mail return view now uses the same 44-point toolbar as the chooser. The editable sample draft and last confirmed attachment stay with the caller across another request or cancellation.
+  - Brought in the same Kit Space and cursor changes as T650 and the centered Quick Look panel. The T666 answer places dialogs in the Files browser process. This sample makes no process calls.
+- 2026-12-23T07:08Z Kit reports that the portal in the image can wait indefinitely on a nonresponsive backend. Kit will compare handling a hang in an existing desktop service with a small separate forwarder. The owner will review the choice before implementation.
+  - The dialog itself stays in the Files process under D509. A responsive window stays open as long as the person needs it.
+- 2026-12-23T07:09Z Prepared the Save sample with a name field, full folder collision lookup and explicit destructive confirmation, defaulting to Cancel. The original draft and destination stay with the caller on cancellation.
+  - The new worktree remains queued for its first native module. No second build was started.

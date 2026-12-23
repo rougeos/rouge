@@ -5,9 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:22Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T06:37Z
 ---
 
 ## Goal
@@ -38,6 +36,10 @@ The write-up with every table: desktop/compositor/docs/toolkits.md on the branch
 4. Not yet: I have questions
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T05:55Z wrote: 1. I don't understand the problem: can't we send a different kind of event, like a scroll with no momentum or something? Or maybe a scroll immediately followed by a stop, so that the app doesn't add momentum? 2. I'm not sure how the linux community has accepted to end up in this mess... but I guess that's also our opportunity to do the work and fix it. So yes, let's have presets by framework. Are there frameworks that we can give a variable too that set the multiplier rather than us having to do it on our end? You said Chromium has a setting, can it be set through env variable?
 
 ## Done when
 
@@ -87,3 +89,16 @@ Lean: 1
   - The write-up adds how a sandboxed app's toolkit would be known (from documentation, not tried; the worst case is a wrong factor for that one client) and what a client of no known toolkit gets (the plain values).
 - 2026-12-22T15:21Z Desktop run 51085653913 on 3869946e is green on all four parts, nothing failed. test_axis is refused without the test input on both renderers. The branch is ready for the coordinator to land.
 - 2026-12-22T15:22Z The stage's branch landed on main as 02beba63 (run 51085653913 read by the coordinator: the four parts green; the refusal of the test request without the test input seen on the gpu renderer in part 2, and reported on the cpu one in part 4). Landed with a run on main, since the window shadows change had touched the same check file minutes before. Stage 3 waits on the owner's answer.
+- 2026-12-23T05:55Z answered: 1. I don't understand the problem: can't we send a different kind of event, like a scroll with no momentum or something? Or maybe a scroll immediately followed by a stop, so that the app doesn't add momentum? 2. I'm not sure how the linux community has accepted to end up in this mess... but I guess that's also our opportunity to do the work and fix it. So yes, let's have presets by framework. Are there frameworks that we can give a variable too that set the multiplier rather than us having to do it on our end? You said Chromium has a setting, can it be set through env variable?
+- 2026-12-23T05:56Z The owner, 2026-12-23, answering the question, in their words: "1. I don't understand the problem: can't we send a different kind of event, like a scroll with no momentum or something? Or maybe a scroll immediately followed by a stop, so that the app doesn't add momentum? 2. I'm not sure how the linux community has accepted to end up in this mess... but I guess that's also our opportunity to do the work and fix it. So yes, let's have presets by framework. Are there frameworks that we can give a variable too that set the multiplier rather than us having to do it on our end? You said Chromium has a setting, can it be set through env variable?"
+  - Settled by this: presets by framework for the distance (point 2). Open: point 1's two ideas and the question on a variable per framework; the agent answers each with what was tried and tries what was not.
+- 2026-12-23T06:01Z Second round started for the owner's two questions of 2026-12-23. Main is merged into kit/t479-toolkits (56994060, [skip ci]).
+  - The check gains GTK 3, holds and time-stamped events at a catch, other sources, and a look at the scroll bar and the edge effect.
+  - One batched remote job is queued (20261223-060131-6a6f).
+- 2026-12-23T06:37Z First job of the second round read (20261223-060131-6a6f). The owner's second idea works with one event added.
+  - A stop at once, then 'two fingers rest on the pad': no glide of its own in GTK 4 (4 of 4), Firefox (4 of 4) and Chromium (8 of 8). GTK 3 still glides (2 of 2). Qt never does.
+  - A stop at once alone, or after zero movements sent at once: GTK 4, GTK 3, Firefox and Chromium all glide.
+  - Another source than the finger's cures Chromium only, and makes Firefox scroll by animated lines, 11.4 points a point.
+  - A stop stamped 300 ms ahead cures GTK 4, GTK 3 and Firefox, not Chromium.
+  - Firefox's policies file does not take the multiplier. GTK has no setting for it.
+  - A second job repeats the winning variant (a quick tap, the fingers moving on, 8 tries) and tries the remaining settings, Electron included (20261223-063732-5aca, queued).

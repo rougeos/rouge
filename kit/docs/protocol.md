@@ -258,6 +258,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `moves_window` | In a window opened without its title bar: pressing and dragging the node moves the window, as a title bar does; the controls and fields inside it keep their presses, and a double press does what the platform does on a title bar (on macOS, what System Settings says: zoom, minimize or nothing). Elsewhere it does nothing ("The window's title bar", below). |
 | `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
 | `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
+| `is_window_material` | This element's background is the window's material: where the platform blurs what is behind a window (on Linux, our compositor), it is asked to, behind this element, and `translucent:` styles apply. Elsewhere it does nothing ("The window's material", below). |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
 A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder's colour) and
@@ -267,8 +268,9 @@ A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder'
 ### The window's title bar
 
 A window opens with the platform's title bar unless the app asks for it hidden, where the window
-is opened: `titleBar: "hidden"` (`kit-react start --title-bar hidden`, `launch({ titleBar })`,
-`KIT_TITLE_BAR=hidden`; `kit_core::backend::WindowSpec::title_bar`). It is asked for there, and
+is opened: `"titleBar": "hidden"` in the `kit` section of its package.json (T561), or, for
+development, `kit-react start --title-bar hidden`, `launch({ titleBar })` or `KIT_TITLE_BAR=hidden`
+(`kit_core::backend::WindowSpec::title_bar`). It is asked for there, and
 not from the app's tree, because the window exists before the app's script has run, and some
 platforms choose a window's frame only when they create it. The app then draws its own bar at
 the top of its content, marks what moves the window (`moves_window`), and says where the
@@ -301,6 +303,22 @@ window's own controls go (`window_controls`), and says how round the window's co
   is taken as one without it, and the app says so in one line.
 - **Linux elsewhere, and other platforms for now:** nothing changes. The window keeps its frame,
   nothing moves it from the content, and the `window_controls` node takes no room.
+
+#### The window's material
+
+An element marked `is_window_material` has the window's material as its background (T530; the
+look is D226's). Where the platform draws a blur of what is behind the window, the backend asks
+for it behind the marked elements and sets the window's `translucent` state, which the
+`translucent:` variant reads (at the rank of `dark:` and `inactive:`); elsewhere the state stays
+off. So a style paints the opaque form by default and the translucent tint only where the blur
+is: the frame's chrome is `bg-chrome translucent:bg-material`.
+
+- **Linux, on our compositor** (a window opened for its shape, above, whose compositor also
+  offers `desktop/compositor/protocols/rouge-material-v1.xml`): after each frame the backend
+  tells the compositor the marked elements' rectangles as drawn (at most 16, whole points), and
+  reads its answer, whether it draws the blur (it does not when the desktop turned it off). The blur's size and strength are the compositor's
+  own; nothing of what is behind comes back to the app.
+- **Elsewhere, for now:** nothing is asked, and `translucent:` never applies.
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
 window spec's `title_bar` and the element builders `.moves_window()` and
@@ -402,6 +420,8 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
+| `windowclosed` | The person closed the window of an app that runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a window"): the window is gone and the process goes on, with no `closing`. Never sent to any other app |
+| `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and normalised; or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
 
 ### Merged events
@@ -441,6 +461,7 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
+| `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes it, after the batches sent before the request are applied, so that the window's first frame draws them; the React client sends it as its `<Window>` is rendered or removed. Returns `true`; an error for any other app. |
 
 ### Drag delay
 

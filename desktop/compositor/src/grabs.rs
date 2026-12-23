@@ -100,12 +100,52 @@ pub struct MoveGrab {
     /// on a window already `Normal`.
     pub take_out_first: bool,
     pub before_first: bool,
+    /// Where it resists lining up (align.rs), and the press point less the
+    /// frame's origin, taken at the first motion that moves it.
+    align: crate::align::Hold,
+    offset: Option<Point<f64, Logical>>,
 }
 
 impl MoveGrab {
-    pub fn new(start_data: GrabStartData<Comp>, window: Window, initial: Point<i32, Logical>) -> Self {
+    /// `pressed`: the press's time (milliseconds, the event's own) when the
+    /// compositor saw it, the pointer's first sample for its speed.
+    pub fn new(start_data: GrabStartData<Comp>, window: Window, initial: Point<i32, Logical>, pressed: Option<u32>) -> Self {
         let take_out_first = crate::mode::mode_of(&window) != crate::mode::Mode::Normal;
-        MoveGrab { start_data, window, initial, take_out_first, before_first: true }
+        let align = pressed.map_or_else(Default::default, |t| crate::align::Hold::pressed(start_data.location, t));
+        MoveGrab { start_data, window, initial, take_out_first, before_first: true, align, offset: None }
+    }
+}
+
+impl Comp {
+    /// What a dragged window lines up with (align.rs): every other mapped
+    /// window's frame, bottom to top (a maximized or fullscreen one only
+    /// covers), and the output with its usable area.
+    fn align_scene(&self, except: &Window) -> crate::align::Scene {
+        let others = self
+            .space
+            .elements()
+            .filter(|w| *w != except)
+            .filter_map(|w| {
+                let loc = self.space.element_location(w)?;
+                let rect = self.frame_rect(w).unwrap_or_else(|| Rectangle::new(loc, crate::shape::geometry(w).size));
+                Some((rect, crate::mode::mode_of(w) == crate::mode::Mode::Normal))
+            })
+            .collect();
+        crate::align::Scene { others, outputs: vec![(self.output_rect(), self.usable_rect())] }
+    }
+
+    /// Whether the key in Option's place (Alt) is held: a drag then lines up
+    /// with nothing.
+    fn align_pass_key(&self) -> bool {
+        self.seat.get_keyboard().is_some_and(|k| k.modifier_state().alt)
+    }
+
+    /// The window's frame as it is (its bar and content, or the content of
+    /// a window that draws its own), and its content's place less the
+    /// frame's.
+    fn align_frame(&self, w: &Window, loc: Point<i32, Logical>) -> (Rectangle<i32, Logical>, Point<i32, Logical>) {
+        let frame = self.frame_rect(w).unwrap_or_else(|| Rectangle::new(loc, crate::shape::geometry(w).size));
+        (frame, loc - frame.loc)
     }
 }
 
@@ -131,6 +171,11 @@ impl PointerGrab<Comp> for MoveGrab {
                 return;
             }
             self.before_first = false;
+            // A press that became a move is no first press of a double
+            // press: a press on the bar soon after it is a first press
+            // again, not a zoom (T560: the zoom moved the window from under
+            // the next press, which then fell on the desktop).
+            data.bar_last = None;
             if self.take_out_first {
                 self.initial = data.mode_take_out(&self.window, self.start_data.location);
             }
@@ -141,7 +186,32 @@ impl PointerGrab<Comp> for MoveGrab {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
         }
-        let loc = data.mode_reach(&self.window, (self.initial.to_f64() + delta).to_i32_round());
+        // Where the pointer's travel puts it, through the rule of lining up
+        // (align.rs), then kept reachable.
+        let want = self.initial.to_f64() + delta;
+        let loc = match data.space.element_location(&self.window) {
+            Some(at) => {
+                let (now, bar) = data.align_frame(&self.window, at);
+                let press = self.start_data.location;
+                let initial = self.initial;
+                let offset = *self.offset.get_or_insert_with(|| press - (initial - bar).to_f64());
+                let scene = data.align_scene(&self.window);
+                let at = crate::align::aligned(
+                    want - bar.to_f64(),
+                    now,
+                    &scene,
+                    &data.align,
+                    &mut self.align,
+                    event.location,
+                    (event.time.micros() / 1000) as u32,
+                    offset,
+                    data.align_pass_key(),
+                );
+                at + bar
+            }
+            None => want.to_i32_round(),
+        };
+        let loc = data.mode_reach(&self.window, loc);
         data.space.relocate_element(&self.window, loc);
         crate::state::touch(&self.window);
         data.schedule_redraw();
@@ -166,6 +236,9 @@ impl PointerGrab<Comp> for MoveGrab {
             data.grab_window = None;
         }
         data.grab_cursor = None;
+        // A material frozen during the move is made again in the next frame
+        // (blur.rs).
+        data.schedule_redraw();
     }
 }
 
@@ -206,6 +279,8 @@ pub struct ResizeGrab {
     edges: u32,
     initial: Rectangle<i32, Logical>,
     last_size: Size<i32, Logical>,
+    /// Where its moving edges resist lining up (align.rs).
+    align: crate::align::Hold,
 }
 
 impl ResizeGrab {
@@ -214,8 +289,10 @@ impl ResizeGrab {
         window: Window,
         edges: xdg_toplevel::ResizeEdge,
         initial: Rectangle<i32, Logical>,
+        pressed: Option<u32>,
     ) -> Self {
         let edges = edges as u32;
+        let align = pressed.map_or_else(Default::default, |t| crate::align::Hold::pressed(start_data.location, t));
         let tl = window.toplevel().unwrap();
         // The person chooses a size: a crop from a restore no longer stands.
         crate::mode::crop_clear(&window);
@@ -223,7 +300,7 @@ impl ResizeGrab {
         with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Resizing { edges, initial });
         tl.with_pending_state(|s| s.states.set(xdg_toplevel::State::Resizing));
         crate::mode::configure(tl, true);
-        ResizeGrab { start_data, window, edges, initial, last_size: initial.size }
+        ResizeGrab { start_data, window, edges, initial, last_size: initial.size, align }
     }
 }
 
@@ -260,6 +337,46 @@ impl PointerGrab<Comp> for ResizeGrab {
                 d.y = -d.y;
             }
             h = (h as f64 + d.y) as i32;
+        }
+        // The moving edges, through the rule of lining up (align.rs): judged
+        // on the frame with the size last asked, the opposite edges fixed.
+        if let Some(loc) = data.space.element_location(&self.window) {
+            let bar = data.align_frame(&self.window, loc).1.y;
+            let i = self.initial;
+            let (x0, y0) = (i.loc.x as f64, i.loc.y as f64);
+            let (x1, y1) = (x0 + i.size.w as f64, y0 + i.size.h as f64);
+            let (wf, hf) = (i.size.w as f64 + d.x, i.size.h as f64 + d.y);
+            // Each moving edge where the pointer puts it (frame coordinates;
+            // an end edge exclusive).
+            let want: Point<f64, Logical> = (
+                if self.edges & LEFT != 0 { x1 - wf } else { x0 + wf },
+                if self.edges & TOP != 0 { y1 - hf - bar as f64 } else { y0 + hf },
+            )
+                .into();
+            let (lw, lh) = (self.last_size.w, self.last_size.h);
+            let ax = if self.edges & LEFT != 0 { i.loc.x + i.size.w - lw } else { i.loc.x };
+            let ay = if self.edges & TOP != 0 { i.loc.y + i.size.h - lh } else { i.loc.y };
+            let now = Rectangle::new((ax, ay - bar).into(), (lw, lh + bar).into());
+            let scene = data.align_scene(&self.window);
+            let e = crate::align::aligned_edges(
+                self.edges,
+                want,
+                now,
+                &scene,
+                &data.align,
+                &mut self.align,
+                event.location,
+                (event.time.micros() / 1000) as u32,
+                data.align_pass_key(),
+            );
+            // An edge left where the pointer puts it keeps its size as
+            // before; one on a line takes the line's.
+            if e.x != want.x {
+                w = (if self.edges & LEFT != 0 { x1 - e.x } else { e.x - x0 }).round() as i32;
+            }
+            if e.y != want.y {
+                h = (if self.edges & TOP != 0 { y1 - (e.y + bar as f64) } else { e.y - y0 }).round() as i32;
+            }
         }
         let tl = self.window.toplevel().unwrap();
         let (min, max) = with_states(tl.wl_surface(), |states| {

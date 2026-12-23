@@ -49,6 +49,16 @@ pub enum BindTarget {
     Unknown,
 }
 
+impl BindTarget {
+    /// Every target, for a table keyed by (node, target) to remove a node's entries.
+    pub const ALL: [BindTarget; 9] = [Self::Opacity, Self::X, Self::Y, Self::Scale, Self::Rotate, Self::Blur, Self::W, Self::H, Self::Unknown];
+}
+
+// A target added to the enum fails here until it is in `ALL`.
+const _: fn(BindTarget) = |t| match t {
+    BindTarget::Opacity | BindTarget::X | BindTarget::Y | BindTarget::Scale | BindTarget::Rotate | BindTarget::Blur | BindTarget::W | BindTarget::H | BindTarget::Unknown => {}
+};
+
 /// A binding from a named shared value (a scroll offset or a drag) to one property, evaluated
 /// on the drawing thread every frame the source moves: no rebuild and no event to the interface.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -381,11 +391,19 @@ pub struct Props {
     /// fields inside it keep their presses, and a double press does what the platform does on a
     /// title bar.
     pub moves_window: bool,
+    /// In a shell surface whose pointer is by regions (`shell::Pointer::Regions`): this
+    /// element's box takes presses and hovering; elsewhere they go through to what is under the
+    /// surface. Elsewhere it does nothing (T555).
+    pub takes_pointer: bool,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
     /// The window's corners are this round, in points, where the platform rounds and shades the
     /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
     pub window_radius: Option<f32>,
+    /// This element's background is the window's material: where the platform blurs what is
+    /// behind a window (our compositor), it is asked to do so behind this element's rectangle,
+    /// cut to the window's corners, and `translucent:` styles apply. Elsewhere it does nothing.
+    pub is_window_material: bool,
     /// The pointer's shape while it is over this element (or a descendant that names none) and
     /// while a press on it is held: a column's resize handle. Absent: what the role gives.
     pub cursor: Option<crate::surface::Cursor>,

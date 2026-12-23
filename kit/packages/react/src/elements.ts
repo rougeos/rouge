@@ -189,6 +189,10 @@ export interface BaseProps {
    *  does (an app's own bar); the controls and fields inside it keep their presses, and a double
    *  press does what the platform does on a title bar. Elsewhere it does nothing. */
   movesWindow?: boolean;
+  /** In a shell surface whose pointer is by regions (`<ShellSurface pointer="regions">`): this
+   *  element's box takes presses and hovering; elsewhere they go through to what is under the
+   *  surface (a bar taller than it draws). Elsewhere it does nothing. */
+  takesPointer?: boolean;
   /** An element inside this one, at any depth, that asks for the focus at start (`autoFocus`: a
    *  field, a list) does not take it as it appears: for a preview of an app's screen (the
    *  canvas's stage).
@@ -205,6 +209,10 @@ export interface BaseProps {
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;
+  /** This element's background is the window's material: where the platform blurs what is
+   *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
+   *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
+  isWindowMaterial?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */

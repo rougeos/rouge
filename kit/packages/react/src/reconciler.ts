@@ -7,7 +7,9 @@ import { createContext, type ReactNode } from "react";
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
+import { dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
+import { cancelRelease, releaseSoon } from "./release.ts";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -61,16 +63,34 @@ interface ThreadWindow {
   stats: typeof statsInit;
   /** The window closed: this thread is ending because it should. */
   windowClosed: boolean;
+  /** An app that runs without a window (window.tsx): the `<Window>` elements mounted, and
+   *  whether the backend has the window open. */
+  windows: Set<WindowClaim>;
+  windowShown: boolean;
+  /** The person closed the window the process started with before any `<Window>` had it: the
+   *  next one mounted is that window, closed (T569). */
+  closedUnclaimed: boolean;
+  /** The launches after such a close wait (endCloseHold): for the next commit, or for the
+   *  `<Window>` that tells it (`teller`) and the commit after. */
+  closeHold: "none" | "commit" | "told";
+  teller?: WindowClaim;
+  /** Whether a commit has been made: a close after one waits for none. */
+  hasCommitted: boolean;
+  /** Whether a `<Window>` has been mounted: until then the window is the start's (syncWindow). */
+  hasClaimed: boolean;
+  /** Called once, after the next commit. */
+  afterCommit: (() => void)[];
   connected: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
 }
-const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0 };
+const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0, releases: 0, releasesCancelled: 0, lastReleaseMs: 0, maxReleaseMs: 0, releaseArmedAt: 0, lastReleaseAt: 0 };
 const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 // Filled field by field: a later version of this module may find the object an earlier one made.
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
-  stats: {}, windowClosed: false, connected: false,
+  stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
+  closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [],
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
 
@@ -199,6 +219,8 @@ function flush(force = false) {
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
     pendingAnimate = undefined;
+    syncWindow();
+    armRelease();
     return;
   }
   const seq = ++thread.seq;
@@ -251,7 +273,199 @@ function flush(force = false) {
   stats.lastBridgeMs = dt;
   if (process.env.KIT_DEBUG) log(`[commit ${seq}] ${ops.length} ops, ${batch.length} bytes`);
   ops = [];
+  syncWindow();
+  armRelease();
   for (const cb of [...commitListeners]) cb(seq);
+}
+
+// ------------------------------------------------------------------ the window
+// An app that runs without a window (kit.runsWithoutWindow; docs/app-structure.md, "An app that
+// runs without a window") has its window open while a `<Window>` it renders is open (window.tsx).
+// The backend is told after the batch that mounts or removes the window's content, so the
+// window's first frame draws it. Any other app's window is its process's: a `<Window>` there only
+// renders its content.
+
+/** A mounted `<Window>`: open while the app shows it (`isShown`) and the person has not closed it
+ *  (`isClosed`); `closed` tells it they did. */
+export interface WindowClaim {
+  isOpen: boolean;
+  isShown: boolean;
+  isClosed: boolean;
+  readonly closed: () => void;
+}
+const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
+let saidSecond = false;
+/** The window closed since the last collection at rest (release.ts): one is asked once its tree
+ *  is released. */
+let releaseDue = false;
+
+/** With KIT_TRACE_WINDOW, a line on the app's log for each step of the window's state here
+ *  (docs/environment.md); the backend writes its own. */
+const traceWindow = process.env.KIT_TRACE_WINDOW
+  ? (what: string, fields: object = {}) => log(JSON.stringify({ event: "trace-window", side: "app", what, at: wall(), ...fields }))
+  : () => {};
+
+/**
+ * The rule of an early close (T569). The person closed the window the process started with
+ * before any `<Window>` had it: the launches after that close wait until the app has been told.
+ * The telling is done by the first `<Window>` that stays mounted (its onClose, then the commit
+ * that follows). The wait ends when that commit is made, or at once when the commit after the
+ * close has no `<Window>`, or when the one that was to be told is removed before it was.
+ *
+ * Kept on the thread's object with the rest of the window's state, so that two copies of this
+ * module (a dev reload) agree on it.
+ */
+function endCloseHold(told: boolean) {
+  thread.closeHold = "none";
+  thread.teller = undefined;
+  // Not told: a launch that shows the app asks for a window again, so the next `<Window>` is
+  // not given the close; with none, the next one is.
+  if (!told && waitingShows() > 0) thread.closedUnclaimed = false;
+  traceWindow("released", { told });
+  releaseLaunches();
+}
+
+/**
+ * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). After
+ * an early close (above), this one is that window, and is told it was closed, after its mount,
+ * as at any close. The close stays the thread's until a claim has really told it: one removed in
+ * the same commit (strict mode's second mount) leaves it to the next.
+ */
+export function claimWindow(closed: () => void, isShown = true): WindowClaim | undefined {
+  if (thread.windows.size > 0) {
+    if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
+    saidSecond = true;
+    return undefined;
+  }
+  const isClosed = thread.closedUnclaimed;
+  thread.hasClaimed = true;
+  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isClosed, closed };
+  thread.windows.add(claim);
+  // A claim that opens nothing (told of an early close, or not shown) holds no collection due.
+  if (claim.isOpen) holdRelease();
+  traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed, isShown });
+  if (isClosed) {
+    holdLaunches();
+    thread.closeHold = "told";
+    thread.teller = claim;
+    queueMicrotask(() => {
+      if (thread.teller !== claim) return;
+      thread.closedUnclaimed = false;
+      closed();
+      thread.afterCommit.push(() => endCloseHold(true));
+    });
+  }
+  scheduleFlush();
+  return claim;
+}
+
+/** A `<Window>`'s `isShown` changed: its window is shown or hidden, unless the person has closed
+ *  it (the app removes that `<Window>` and renders a new one). */
+export function showWindow(claim: WindowClaim, isShown: boolean) {
+  claim.isShown = isShown;
+  claim.isOpen = isShown && !claim.isClosed;
+  scheduleFlush();
+}
+
+/** A `<Window>` is removed: its window closes. The one that was to be told of an early close, removed
+ *  before it was: the next claimed in this commit tells it, or the wait ends (endCloseHold). */
+export function releaseWindow(claim: WindowClaim) {
+  thread.windows.delete(claim);
+  if (thread.teller === claim) {
+    thread.teller = undefined;
+    queueMicrotask(() => {
+      if (thread.closeHold === "told" && thread.teller === undefined && thread.closedUnclaimed) endCloseHold(false);
+    });
+  }
+  scheduleFlush();
+}
+
+function syncWindow() {
+  if (!keepsProcess) return;
+  // The window a visible start opened waits for the app's first `<Window>`: a commit before it
+  // (a first render of nothing, while the app reads its data) neither hides it nor gives away a
+  // close the person makes meanwhile, which that `<Window>` is told (T569).
+  if (!thread.hasClaimed) return;
+  const isWanted = [...thread.windows].some((c) => c.isOpen);
+  if (isWanted === thread.windowShown) return;
+  thread.windowShown = isWanted;
+  traceWindow("request", { open: isWanted });
+  host.request(JSON.stringify({ op: "window", open: isWanted }));
+  if (isWanted) holdRelease();
+  else releaseDue = true;
+}
+
+/** The person closed the window (`windowclosed`): the window is gone, the process stays. */
+function windowClosedByPerson() {
+  const open = [...thread.windows].filter((c) => c.isOpen);
+  traceWindow("windowclosed", { claims: open.length, windowShown: thread.windowShown });
+  // The window shown, and no `<Window>` has it yet: the one the process started with, closed
+  // before the app drew into it. The next `<Window>` mounted is told (claimWindow; the rule is
+  // above endCloseHold).
+  // The launches after it wait until that `<Window>` has been told (a handler registered before
+  // the first commit, as Files registers its own, would otherwise take them first); none is
+  // waited for once the app has committed without one. The start window waits for the first
+  // `<Window>` (syncWindow), so this close can come after commits of nothing: the close is owed
+  // to that `<Window>` all the same, and a launch after it, which asks for a window, takes it.
+  if (open.length === 0 && thread.windowShown) {
+    thread.closedUnclaimed = true;
+    if (!thread.hasCommitted) {
+      holdLaunches();
+      thread.closeHold = "commit";
+    }
+  }
+  // A launch still waiting for the app's first handler (it is starting), that asked to show it,
+  // came before this close and was answered by the window just closed: the close stands over it.
+  const dropped = dropWaitingShows();
+  if (dropped) traceWindow("dropped", { launches: dropped });
+  thread.windowShown = false;
+  // Before the content is taken down: the commit that releases its tree may come at once.
+  releaseDue = true;
+  for (const c of open) {
+    c.isOpen = false;
+    c.isClosed = true;
+    c.closed();
+  }
+}
+
+/** No window open nor wanted. */
+function hasNoWindow() {
+  return !thread.windowShown && ![...thread.windows].some((c) => c.isOpen);
+}
+
+/** No window, and no host node left: the window's tree is released. React forgets a removed
+ *  subtree's nodes in the passive effects after the commit that removed it, so this holds by the
+ *  collection's time, not at that commit's end. With no window but nodes still there (a closed
+ *  `<Window>` not yet removed), the collection is due again at the commit that removes them. */
+function isAtRest() {
+  if (!hasNoWindow()) return false;
+  if (nodes.size === 0) return true;
+  releaseDue = true;
+  return false;
+}
+
+/** After the commit that took a closed window's content down: the collection at rest is due
+ *  (release.ts), asked if the tree is released by then. */
+function armRelease() {
+  if (!keepsProcess || !releaseDue || !hasNoWindow()) return;
+  releaseDue = false;
+  stats.releaseArmedAt = Date.now();
+  releaseSoon(isAtRest, (ms) => {
+    stats.releases++;
+    stats.lastReleaseMs = ms;
+    stats.maxReleaseMs = Math.max(stats.maxReleaseMs, ms);
+    stats.lastReleaseAt = Date.now();
+  });
+}
+
+/** A launch, a window or the process's end comes first: no collection at rest until the next
+ *  close. Says whether one was due. */
+function holdRelease(): boolean {
+  const wasDue = releaseDue;
+  releaseDue = false;
+  if (!cancelRelease()) return wasDue;
+  stats.releasesCancelled++;
+  return true;
 }
 
 // ------------------------------------------------------------------ props -> wire
@@ -308,9 +522,11 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.overlay) w.overlay = p.overlay;
   if (p.range) w.range = p.range;
   if (p.movesWindow) w.moves_window = true;
+  if (p.takesPointer) w.takes_pointer = true;
   if (p.ignoresAutoFocus) w.ignores_autofocus = true;
   if (p.windowControls) w.window_controls = p.windowControls;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
+  if (p.isWindowMaterial) w.is_window_material = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
@@ -519,8 +735,27 @@ function handle(m: any, traced = false) {
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
+  if (m.t === "windowclosed") return windowClosedByPerson();
+  if (m.t === "launch") {
+    // A launch after such a close waits until the `<Window>` has been told (claimWindow). Once
+    // the app has committed with no `<Window>`, one that shows the app asks for a window again:
+    // the next one is not given the close.
+    if (thread.closedUnclaimed && thread.closeHold === "none" && m.kind !== "action") thread.closedUnclaimed = false;
+    // A launch may show the app after work of its own (Files prepares its cache first): the
+    // collection at rest is not asked from its arrival on. An action asks no window: once it is
+    // handled, the collection held is due again, unless the action claimed a window.
+    const wasDue = holdRelease();
+    const { t: _, ...launch } = m;
+    runLaunch(launch as Launch);
+    if (wasDue && launch.kind === "action") {
+      releaseDue = true;
+      armRelease();
+    }
+    return;
+  }
   // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
   if (m.t === "closing") {
+    holdRelease();
     thread.windowClosed = true;
     return runClosing(m.reason, () => host.closingDone?.());
   }
@@ -680,6 +915,7 @@ function create(type: string, props: Props): HostNode {
   if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(thread.nextId++, type, props);
   nodes.set(node.id, node);
+  stats.nodes = nodes.size;
   node.wire = toWire(type, props, true);
   ops.push(["c", node.id, kind, node.wire]);
   if (type === "input") {
@@ -703,8 +939,10 @@ function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly un
   ops.push(["rd", node.id, a, prev.length - a - b, next.slice(a, next.length - b)]);
 }
 
+/** The host nodes that events can reach, by id; `stats.nodes` is their count (T541). */
 function forget(n: Instance) {
   if (n instanceof HostNode) nodes.delete(n.id);
+  stats.nodes = nodes.size;
 }
 
 const hostConfig: any = {
@@ -748,6 +986,11 @@ const hostConfig: any = {
   },
   resetAfterCommit: () => {
     commitDone();
+    for (const f of thread.afterCommit.splice(0)) queueMicrotask(f);
+    thread.hasCommitted = true;
+    // After the commit's layout effects: a `<Window>` of this commit has claimed the close, or
+    // none has and the wait ends.
+    if (thread.closeHold === "commit") queueMicrotask(() => thread.closeHold === "commit" && endCloseHold(false));
     const dt = performance.now() - commitStart;
     stats.commitPhaseMs += dt;
     stats.lastCommitPhaseMs = dt;
@@ -774,8 +1017,14 @@ const hostConfig: any = {
     forget(child);
     ops.push(["d", 0, child.id]);
   },
+  // React calls this, after the commit, for every host node of a removed subtree, its root and
+  // each descendant (react-reconciler 0.34: detachFiberAfterEffects, for each host component of
+  // the deleted tree); removeChild sees only the root. So each is forgotten here, or a removed
+  // window's descendants would stay reachable with their props (T541).
   detachDeletedInstance(node: Instance) {
-    if (node instanceof HostNode && node.type === "image") releaseBytes(bytesOf(node.props));
+    if (!(node instanceof HostNode)) return;
+    forget(node);
+    if (node.type === "image") releaseBytes(bytesOf(node.props));
   },
   resetTextContent: () => {},
   commitTextUpdate(node: HostText, _old: string, text: string) {
