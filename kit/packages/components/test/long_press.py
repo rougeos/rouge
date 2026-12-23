@@ -10,8 +10,8 @@ outside a list, with a real pointer. The app (app/longPress.tsx) writes down eve
 - `.moved-inside`: a move of 12 pt inside the cell ends the hold; the release is a press.
 - `.press-only`: a cell with no `onLongPress` held as long: its press on release.
 - `.held-only`: a cell with only `onLongPress`: called when held, nothing for a short press.
-- `.panel`: an element outside a list opens a panel under the held pointer. The release neither
-  presses the panel nor closes it.
+- `.panel`: an element outside a list opens a modal panel under the held pointer. The release neither
+  presses the button there nor closes the panel.
 
 Linux, in the shard's session (it needs a real pointer). Exit status: the number of failures."""
 import os, sys, time
@@ -93,13 +93,13 @@ def press(a, id, seconds):
 
 def held(a, id, want):
     """The held press: when it was called, and what followed the release."""
-    begin(a, id)
-    at = time.time()
+    x, y = begin(a, id)
+    start = time.time()
     pointer("down")
     down = wait_calls(a, 1, HOLD_S + LATE_S)
-    after = round(time.time() - at, 3)
+    after = round(time.time() - start, 3)
     up = released(a)
-    return down == [want] and up == [want] and HOLD_S - EARLY_S <= after <= HOLD_S + LATE_S, {"while_down": down, "after_s": after, "after_release": up}
+    return down == [want] and up == [want] and HOLD_S - EARLY_S <= after <= HOLD_S + LATE_S, {"at": [x, y], "while_down": down, "after_s": after, "after_release": up}
 
 
 def run(a):
@@ -145,8 +145,11 @@ def run(a):
     check("long-press.held-only", ok and down == [] and up == [], {**seen, "short": [down, up]})
 
     ok, seen = held(a, "box", "held box")
-    is_open = find(a.tree(), "panel") is not None
-    check("long-press.panel", ok and is_open, {**seen, "is_open": is_open})
+    x, y = seen["at"]
+    body = find(a.tree(), "panel-body")
+    left, up, w, h = body["bounds"] if body else (0, 0, 0, 0)
+    is_under = left < x < left + w and up < y < up + h
+    check("long-press.panel", ok and is_under, {**seen, "is_open": body is not None, "under_the_pointer": is_under})
 
 
 if __name__ == "__main__":

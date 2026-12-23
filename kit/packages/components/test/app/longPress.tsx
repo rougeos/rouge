@@ -50,10 +50,14 @@ const Box = tiwi.view`
   bg-gray-300
 `;
 
-const Panel = tiwi.view`
+const Panel = tiwi(Column)`
   w-[200px]
-  h-[60px]
   bg-gray-400
+`;
+
+const PanelBody = tiwi.view`
+  w-full
+  h-[60px]
 `;
 
 const Readout = tiwi.text`
@@ -80,6 +84,9 @@ const App: FC = () => {
     </Row>
   );
 
+  // In the panel while it is open: a modal panel leaves the rest of the window out of the tree.
+  const readout = <Readout testID="calls" role="status" aria-label={`calls=${calls.join(",")}`}>calls</Readout>;
+
   return (
     <Layout>
       <Row>
@@ -87,11 +94,13 @@ const App: FC = () => {
         <Box testID="box" role="button" aria-label="box" onPress={() => called("press box")} onLongPress={() => { called("held box"); setOpen(true); }} />
       </Row>
       <List testID="list" listRef={list} items={RECORDS} keyField="key" rowHeight={CELL} row={row} />
-      <Readout testID="calls" role="status" aria-label={`calls=${calls.join(",")}`}>calls</Readout>
       {isOpen ? (
         <Panel testID="panel" role="dialog" aria-label="panel" overlay={{ anchor: "box", side: "bottom", align: "start", gap: -50, modal: true }}
-          onPress={() => called("press panel")} onDismiss={() => { called("dismiss"); setOpen(false); }} />
-      ) : null}
+          onDismiss={() => { called("dismiss"); setOpen(false); }}>
+          <PanelBody testID="panel-body" role="button" aria-label="body" onPress={() => called("press panel")} />
+          {readout}
+        </Panel>
+      ) : readout}
     </Layout>
   );
 };

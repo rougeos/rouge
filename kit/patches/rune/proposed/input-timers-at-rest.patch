@@ -3,7 +3,7 @@ Subject: [PATCH] motion: a due input timer draws its frame in a window at rest
 A window at rest answers a due timer with a poll alone and draws only for what the poll changed.
 A press held still, a finger's hold, a finger's delayed pressed look, a gesture arena's deadline, a
 key sequence's timeout and a paste's timeout are due timers too, but only a frame fires them. With
-nothing else to draw they never fired, and stayed due, so the loop was woken again at once.
+nothing else to draw, they stayed due and did not fire until something else drew one.
 resting_wake and app_wake now ask for the frame when one of them is due.
 ---
 diff --git a/changelog/unreleased/2026-12-23-input-timers-at-rest.md b/changelog/unreleased/2026-12-23-input-timers-at-rest.md
@@ -12,7 +12,7 @@ index 000000000..30ab603da
 --- /dev/null
 +++ b/changelog/unreleased/2026-12-23-input-timers-at-rest.md
 @@ -0,0 +1 @@
-+- Fixed a press held still (`El::on_long_press`) never firing in a window at rest: a due timer there polls and draws only for what the poll changed, and an armed hold, a finger's hold, a gesture arena's deadline, a key sequence's timeout and a paste's timeout fire only within a frame. Such a timer now draws its frame, and no longer keeps the event loop turning while it stays due.
++- Fixed a press held still (`El::on_long_press`) never firing in a window at rest: a due timer there polls and draws only for what the poll changed, and an armed hold, a finger's hold, a gesture arena's deadline, a key sequence's timeout and a paste's timeout fire only within a frame. Such a timer now draws its frame.
 diff --git a/crates/rune-runtime/src/runtime/frame/hidden.rs b/crates/rune-runtime/src/runtime/frame/hidden.rs
 index f96929446..f84016321 100644
 --- a/crates/rune-runtime/src/runtime/frame/hidden.rs
@@ -29,7 +29,7 @@ diff --git a/crates/rune-runtime/src/runtime/motion/timer_wake.rs b/crates/rune-
 index f30a0548c..b7df37cf0 100644
 --- a/crates/rune-runtime/src/runtime/motion/timer_wake.rs
 +++ b/crates/rune-runtime/src/runtime/motion/timer_wake.rs
-@@ -729,8 +729,27 @@ impl RuntimeCore {
+@@ -729,8 +729,26 @@ impl RuntimeCore {
          if !self.rests() { return None; }
          let stale = self.poll_alone(app);
          let steps = self.frame.pending.has_immediate_wake_at(self.clock, self.frame.wall_now_ns(self.clock));
@@ -42,8 +42,7 @@ index f30a0548c..b7df37cf0 100644
 +
 +    /// Whether an input timer that only a frame fires is due (`fire_frame_input_timers_cold`): a
 +    /// finger's or the pointer's hold, a finger's delayed pressed look, a gesture arena's, a key
-+    /// sequence's or a paste's timeout. A poll alone leaves it due, so without a frame it would
-+    /// never fire, and would wake the host again at once for as long as it is armed.
++    /// sequence's or a paste's timeout. A poll alone leaves it due and not fired.
 +    #[doc(hidden)] pub fn input_timer_due(&self) -> bool {
 +        [
 +            self.pointer.touch_hold_deadline(),
