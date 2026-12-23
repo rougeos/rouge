@@ -86,14 +86,14 @@ render(
   and not in a callback, whose work is lost.
 
 The menu bar already is such a part. Mounted again, it loses an open menu and nothing else: the
-focused app and Caps Lock are kept beside the tree (`shellFeed.ts`), and the sound, the battery and
+focused app and Caps Lock are kept beside the tree (`apps/shell-feed`), and the sound, the battery and
 the time are read again. After a restart of the program the compositor sends the feed's state again.
 
 ### What parts share
 
 The compositor hands its feed and the system keys to a process, so the program has one of each.
-`shellFeed.ts` stays with the bar until a second part reads the feed, then moves beside
-`main.tsx`. The system helper (sound) is one process for all the parts, not one each.
+Its reader is a package of its own, `@rouge-kit/shell-feed` (`apps/shell-feed`), since a second part
+reads the feed (the launcher, T972). The system helper (sound) is one process for all the parts, not one each.
 
 Every part can then read what the feed says and take the keys. They are all ours. Code that is not
 ours never runs in this program, and neither does a web page.

@@ -1,0 +1,65 @@
+// The compositor's feed as the parts of the desktop get it, over a real socket: this file starts
+// itself as the program, with the feed's end as its descriptor 3, and writes the lines in pieces.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+
+if (process.argv[2] === "program") {
+  globalThis.__kitShellFeed = 3;
+  const { watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
+  const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
+  watchFocus((app) => say("focus", app ?? null));
+  watchCapsLock((isOn) => say("capsLock", isOn ?? null));
+  watchSystemKeys((key, isRepeat) => say("key", key, isRepeat));
+  const stop = watchLauncher((event) => {
+    say("launcher", event);
+    if (event === "closed") stop();
+  });
+} else {
+  /** What the program saw of `writes`, each written on its own. */
+  const seen = async (writes) => {
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "program"], { stdio: ["ignore", "pipe", "inherit", "pipe"], timeout: 20_000 });
+    const closed = once(child, "close");
+    let out = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => (out += chunk));
+    child.stdio[3].on("error", () => {}); // a program that ended early is said by its exit
+    for (const text of writes) {
+      child.stdio[3].write(text);
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    child.stdio[3].end();
+    assert.deepEqual(await closed, [0, null], "the program ends by itself once the feed does");
+    return out.split("\n").filter((l) => l.startsWith("SAW ")).map((l) => JSON.parse(l.slice(4)));
+  };
+
+  test("the state, the keys and the launcher's panel come in order; what is not known is skipped", async () => {
+    const lines = [
+      { feed: 1 },
+      { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: false },
+      { key: "volumeUp", repeat: false },
+      { launcher: "wanted" },
+      { launcher: "opened" },
+      { launcher: "sideways" },
+      { key: "play", repeat: false },
+      { launcher: "closed" },
+      { launcher: "opened" },
+    ].map((l) => `${JSON.stringify(l)}\n`).join("");
+    assert.deepEqual(await seen([lines.slice(0, 40), lines.slice(40, 131), "", lines.slice(131)]), [
+      ["focus", { appId: "com.example.Notes", title: "Notes" }],
+      ["capsLock", false],
+      ["key", "volumeUp", false],
+      ["launcher", "wanted"],
+      ["launcher", "opened"],
+      ["launcher", "closed"],
+      // The feed's end: nothing is known any more.
+      ["focus", null],
+      ["capsLock", null],
+    ]);
+  });
+
+  test("a feed of another version is not read", async () => {
+    assert.deepEqual(await seen(['{"feed":2}\n{"launcher":"opened"}\n']), []);
+  });
+}

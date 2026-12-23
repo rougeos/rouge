@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. The lock file has one more package of ours**, `@rouge-kit/shell-feed` (T972): run `npm ci`
+  after taking this. It is the desktop's own reader of the compositor's feed; no app uses it. The
+  declaration has a new field for the desktop too, `launcherSurface`
+  ([shell-surfaces.md](shell-surfaces.md), "The launcher's panel").
 - **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
   "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
   - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,

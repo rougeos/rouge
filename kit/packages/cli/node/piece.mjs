@@ -57,6 +57,7 @@ export function shellPiece(decl, { name, installed, bundle = "dist/app.mjs", lau
     ...(reserves ? ["reserves = yes"] : []),
     ...(decl.readsShellFeed ? ["feed = yes"] : []),
     ...(decl.readsShellFeed && decl.takesSystemKeys ? ["keys = system"] : []),
+    ...(decl.readsShellFeed && decl.launcherSurface ? [`launcher = ${decl.id}.${decl.launcherSurface}`] : []),
     "",
   ].join("\n");
 }
