@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:45Z
+updated: 2026-12-23T06:05Z
 ---
 
 ## Goal
@@ -475,3 +475,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - the default module (test-hooks only) holds the popup path, 38,996,352 bytes;
   - mac_flick type-checks;
   - the part 44 PASS at 2 and 4 CPUs.
+- 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
