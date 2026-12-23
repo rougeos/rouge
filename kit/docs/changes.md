@@ -116,6 +116,13 @@ Each entry says what changed, and one of:
   or at the size it last had, until the window was resized. It is now drawn at the box's size. An app
   that gave each its own `testID` to get around it may go back to one.
 
+- **New. To the Trash and back, never replacing anything: `moveToTrash`, `putBack` and
+  `readTrashRecord` in `@rouge-kit/fs`** (T784; [packages/fs/README.md](../packages/fs/README.md)).
+  - Over a Trash folder the app has open, in the freedesktop layout. One item a call.
+  - The record also holds the identities of the item and of the folder it came from. After a restart
+    they tell whether the folder and the item are still the ones they were.
+  - Another program's record says what it lacks; ask the person then.
+
 - **New. Knowing later whether an item is still the same one: `identifyEntries` in `@rouge-kit/fs`**
   (T794; [packages/fs/README.md](../packages/fs/README.md)). For an app that remembers a file and
   must not take another of the same name for it.

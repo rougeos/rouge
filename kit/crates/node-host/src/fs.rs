@@ -3,14 +3,14 @@
 //! the disk; its promise settles on the JavaScript thread that asked.
 
 use std::cell::RefCell;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{File, Metadata};
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 
-use kit_core::fs::{Identities, IdentityError, MoveError, OpenError, RenameError, Unavailable, Which};
+use kit_core::fs::{Identities, IdentityError, MoveError, OpenError, RecordError, RenameError, TrashError, TrashRecord, Unavailable, Which};
 use napi::bindgen_prelude::*;
 use napi::{Env, Task};
 use napi_derive::napi;
@@ -333,4 +333,179 @@ impl Task for Identify {
 #[napi]
 pub fn identify_entries(directory: i32, names: Uint8Array, lengths: Uint32Array) -> AsyncTask<Identify> {
     AsyncTask::new(Identify { directory: duplicate(directory), names: names.to_vec(), lengths: lengths.to_vec() })
+}
+
+/// How a move to the Trash or back ended, as the package reads it: `kind` is `trashed` (with
+/// `trash_name`) or `restored` (with `is_record_left`), or why the item is where it was: `exists`,
+/// `missing`, `otherItem`, `otherVolume`, `intoItself`, `unsupported`, `noTrash`, `invalidName` (with
+/// `name`, `from` or `to`) or `failed` (with the system's `errno`).
+#[napi(object)]
+pub struct TrashAnswer {
+    pub kind: String,
+    pub trash_name: Option<Uint8Array>,
+    pub is_record_left: Option<bool>,
+    pub name: Option<String>,
+    pub errno: Option<i32>,
+}
+
+impl TrashAnswer {
+    fn of(kind: &str) -> TrashAnswer {
+        TrashAnswer { kind: kind.into(), trash_name: None, is_record_left: None, name: None, errno: None }
+    }
+
+    fn refused(e: &TrashError) -> TrashAnswer {
+        match e {
+            TrashError::Exists => TrashAnswer::of("exists"),
+            TrashError::Missing => TrashAnswer::of("missing"),
+            TrashError::OtherItem => TrashAnswer::of("otherItem"),
+            TrashError::OtherVolume => TrashAnswer::of("otherVolume"),
+            TrashError::IntoItself => TrashAnswer::of("intoItself"),
+            TrashError::Unsupported => TrashAnswer::of("unsupported"),
+            TrashError::NoTrash => TrashAnswer::of("noTrash"),
+            TrashError::InvalidName(which) => {
+                let name = if *which == Which::Source { "from" } else { "to" };
+                TrashAnswer { name: Some(name.into()), ..TrashAnswer::of("invalidName") }
+            }
+            TrashError::Other(e) => TrashAnswer { errno: Some(errno(e)), ..TrashAnswer::of("failed") },
+        }
+    }
+}
+
+pub struct MoveToTrash {
+    directory: io::Result<OwnedFd>,
+    name: Vec<u8>,
+    trash: io::Result<OwnedFd>,
+    path: Vec<u8>,
+    deleted_at: String,
+}
+
+impl Task for MoveToTrash {
+    type Output = std::result::Result<Vec<u8>, TrashError>;
+    type JsValue = TrashAnswer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let (name, path) = (OsStr::from_bytes(&self.name), OsStr::from_bytes(&self.path));
+        Ok(match (&self.directory, &self.trash) {
+            (Ok(directory), Ok(trash)) => {
+                kit_core::fs::move_to_trash(directory.as_fd(), name, trash.as_fd(), path, &self.deleted_at).map(OsString::into_vec)
+            }
+            (Err(e), _) | (_, Err(e)) => Err(TrashError::Other(again(e))),
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<TrashAnswer> {
+        Ok(match output {
+            Ok(name) => TrashAnswer { trash_name: Some(name.into()), ..TrashAnswer::of("trashed") },
+            Err(e) => TrashAnswer::refused(&e),
+        })
+    }
+}
+
+/// JavaScript thread: moves the entry `name` of the open directory `directory` (a descriptor) to the
+/// open Trash folder `trash`, with a record of `path` and `deleted_at` (kit_core::fs).
+#[napi]
+pub fn move_to_trash(directory: i32, name: Uint8Array, trash: i32, path: Uint8Array, deleted_at: String) -> AsyncTask<MoveToTrash> {
+    AsyncTask::new(MoveToTrash {
+        directory: duplicate(directory),
+        name: name.to_vec(),
+        trash: duplicate(trash),
+        path: path.to_vec(),
+        deleted_at,
+    })
+}
+
+pub struct PutBack {
+    trash: io::Result<OwnedFd>,
+    name: Vec<u8>,
+    item: Option<Vec<u8>>,
+    to_directory: io::Result<OwnedFd>,
+    to: Vec<u8>,
+}
+
+impl Task for PutBack {
+    type Output = std::result::Result<bool, TrashError>;
+    type JsValue = TrashAnswer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let (name, to) = (OsStr::from_bytes(&self.name), OsStr::from_bytes(&self.to));
+        Ok(match (&self.trash, &self.to_directory) {
+            (Ok(trash), Ok(directory)) => kit_core::fs::put_back(trash.as_fd(), name, self.item.as_deref(), directory.as_fd(), to),
+            (Err(e), _) | (_, Err(e)) => Err(TrashError::Other(again(e))),
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<TrashAnswer> {
+        Ok(match output {
+            Ok(is_record_left) => TrashAnswer { is_record_left: Some(is_record_left), ..TrashAnswer::of("restored") },
+            Err(e) => TrashAnswer::refused(&e),
+        })
+    }
+}
+
+/// JavaScript thread: moves the item `name` of the open Trash folder `trash` (a descriptor) to the
+/// open directory `to_directory`, as `to`, only if no entry is named `to` there and, given `item`,
+/// only if it is the item of that identity (kit_core::fs).
+#[napi]
+pub fn put_back(trash: i32, name: Uint8Array, item: Option<Uint8Array>, to_directory: i32, to: Uint8Array) -> AsyncTask<PutBack> {
+    AsyncTask::new(PutBack {
+        trash: duplicate(trash),
+        name: name.to_vec(),
+        item: item.map(|i| i.to_vec()),
+        to_directory: duplicate(to_directory),
+        to: to.to_vec(),
+    })
+}
+
+/// A record of the Trash, as the package reads it: `kind` is `read` (with what the record has),
+/// `missing`, `unreadable`, `invalidName`, `noTrash` or `failed` (with the system's `errno`).
+#[napi(object)]
+pub struct TrashRecordAnswer {
+    pub kind: String,
+    pub path: Option<Uint8Array>,
+    pub deleted_at: Option<String>,
+    pub parent: Option<Uint8Array>,
+    pub item: Option<Uint8Array>,
+    pub errno: Option<i32>,
+}
+
+pub struct ReadTrashRecord {
+    trash: io::Result<OwnedFd>,
+    name: Vec<u8>,
+}
+
+impl Task for ReadTrashRecord {
+    type Output = std::result::Result<TrashRecord, RecordError>;
+    type JsValue = TrashRecordAnswer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(match &self.trash {
+            Ok(trash) => kit_core::fs::read_trash_record(trash.as_fd(), OsStr::from_bytes(&self.name)),
+            Err(e) => Err(RecordError::Other(again(e))),
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<TrashRecordAnswer> {
+        let of = |kind: &str| TrashRecordAnswer { kind: kind.into(), path: None, deleted_at: None, parent: None, item: None, errno: None };
+        Ok(match output {
+            Ok(record) => TrashRecordAnswer {
+                path: record.path.map(|p| p.into_vec().into()),
+                deleted_at: record.deleted_at,
+                parent: record.parent.map(Into::into),
+                item: record.item.map(Into::into),
+                ..of("read")
+            },
+            Err(RecordError::Missing) => of("missing"),
+            Err(RecordError::Unreadable) => of("unreadable"),
+            Err(RecordError::InvalidName) => of("invalidName"),
+            Err(RecordError::NoTrash) => of("noTrash"),
+            Err(RecordError::Other(e)) => TrashRecordAnswer { errno: Some(errno(&e)), ..of("failed") },
+        })
+    }
+}
+
+/// JavaScript thread: the record of the item `name` of the open Trash folder `trash` (a descriptor)
+/// (kit_core::fs).
+#[napi]
+pub fn read_trash_record(trash: i32, name: Uint8Array) -> AsyncTask<ReadTrashRecord> {
+    AsyncTask::new(ReadTrashRecord { trash: duplicate(trash), name: name.to_vec() })
 }

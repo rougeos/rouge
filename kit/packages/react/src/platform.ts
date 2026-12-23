@@ -97,6 +97,27 @@ export interface NativeHost {
     values: Int32Array;
     identities: Uint8Array;
   }>;
+  /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
+   *  absent from older modules). */
+  moveToTrash?(directory: number, name: Uint8Array, trash: number, path: Uint8Array, deletedAt: string): Promise<
+    | { kind: "trashed"; trashName: Uint8Array }
+    | { kind: "missing" | "otherVolume" | "intoItself" | "unsupported" | "invalidName" | "noTrash" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Moves an item of an open Trash folder to an open directory only if its name is free there
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<
+    | { kind: "restored"; isRecordLeft: boolean }
+    | { kind: "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "noTrash" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** The record of an item of an open Trash folder (`@rouge-kit/fs`; absent from older modules). */
+  readTrashRecord?(trash: number, name: Uint8Array): Promise<
+    | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array }
+    | { kind: "missing" | "unreadable" | "invalidName" | "noTrash" }
+    | { kind: "failed"; errno: number }
+  >;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
    *  cannot be asked (macOS; absent from older modules). Set by the canvas only. */
   devAutocorrectStandIn?(on: boolean): void;

@@ -1,10 +1,11 @@
 # @rouge-kit/fs
 
-What Node's own calls cannot do safely with a person's files. Four today: renaming an item without
+What Node's own calls cannot do safely with a person's files. Five today: renaming an item without
 ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), moving one to
-another folder in the same way, opening an item only if it is a regular file, and knowing later
-whether an item is still the same one. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own permissions; there is no
-service behind it.
+another folder in the same way, moving one to the Trash and back, opening an item only if it is a
+regular file, and knowing later whether an item is still the same one. Everything else an app does
+with files is `node:fs`. It runs in the app, with the app's own permissions; there is no service
+behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
 
@@ -102,6 +103,73 @@ Only `moved` changed anything:
 - `intoItself`, `missing` and `unsupported` are told apart by a look at the folders after the system
   refused. If they change in that moment, the reason can be the wrong one; nothing was moved.
 - The same folder given twice is a rename, and answers as one.
+
+## The Trash: `moveToTrash`, `putBack`, `readTrashRecord`
+
+An item goes to the Trash with a record of where it was, and comes back only if its place is free.
+Nothing is ever replaced on either way.
+
+```ts
+const trashed = await moveToTrash({ directory, name: "Map.jpg" }, trash, { path: "Trips/Map.jpg", deletedAt: new Date() });
+if (trashed.kind === "trashed") {
+  const record = await readTrashRecord(trash, trashed.name);
+  const item = record.kind === "read" ? record.item : undefined;
+  const back = await putBack(trash, trashed.name, { directory, name: "Map.jpg" }, { item });
+}
+```
+
+- **`trash`** is the open Trash folder of the volume the item is on. The app opens it; the system
+  makes it. An app in a sandbox does not see it
+  ([D516](../../../decisions/D516-private-home-trash.md)).
+- **One item a call**, each with its own answer. An app lists the Trash itself, from the folder
+  `files`, and reads a record when it needs one.
+- They do not block: they run on Node's thread pool.
+
+**`moveToTrash(from, trash, { path, deletedAt })`** gives `trashed` with `name`, the item's exact name
+in the Trash. A second `Map.jpg` is `Map 2.jpg` there, and a very long name is shortened; the record
+has the real one. `path` is the item's place from the top of the volume, which only the app knows.
+
+**`putBack(trash, name, to, { item })`** gives `restored`. After any other answer the item and its
+record are still in the Trash.
+
+- `isRecordLeft` says that the record could not be removed. The item is back, so do not try again.
+- Give `item` from the record whenever it is there: a name in the Trash can be used again by another
+  item, and the answer is then `otherItem`. Without `item`, whatever has the name is moved.
+
+**`readTrashRecord(trash, name)`** gives `read`, with:
+
+| | |
+| --- | --- |
+| `path` | Where the item was, as bytes; absolute if it begins with `/`. |
+| `deletedAt` | `YYYY-MM-DDThh:mm:ss`, in the person's time. |
+| `parent` | The identity of the folder it was in, to compare with the folder of that path today ([`identifyEntries`](#identifyentriesdirectory-names)). |
+| `item` | The item's own. |
+
+- **Each can be `undefined`.** Another program's record has no identities, nor has one from a volume
+  that gives none, and a `path` or a date that cannot be meant is left out. Ask the person where the
+  item should go.
+- If `parent` is not the folder that has the path today, that is another folder: ask too.
+
+The other answers:
+
+| `kind` | From | |
+| --- | --- | --- |
+| `missing` | all | No such item; for a record, the item has none. |
+| `exists` | `putBack` | The destination has an item of that name. |
+| `otherItem` | `putBack` | The Trash's item of that name is not `item`, or nothing proves that it is. |
+| `unreadable` | `readTrashRecord` | What has the record's name is not a record. |
+| `noTrash` | all | The folder has no `files` and `info` that are the person's own, on its volume and not links. |
+| `otherVolume`, `intoItself`, `unsupported` | both moves | As for `moveWithoutReplacing`. An item on another volume is not copied. |
+| `invalidName`, `failed` | all | As for the rename. A full disk is `ENOSPC`: the item stays. |
+
+- **The record is written first**, to the disk, and then the item is moved. If the computer stops in
+  between, a record without an item is left, never an item without a record.
+- The layout is the freedesktop Trash specification's, so other programs read these records and these
+  calls read theirs. The identities are two lines of our own, `X-Rouge-Parent` and `X-Rouge-Item`,
+  which the specification has other programs skip.
+- `item` is compared just before the move, in another call of the system's. A program that changes the
+  Trash in that moment can defeat it. The move still replaces nothing.
+- Not here: listing, deleting for good and emptying the Trash.
 
 ## `openRegularFile(directory, name)`
 
@@ -247,6 +315,9 @@ The operations are in `kit_core::fs`, with the same results:
 - `rename_without_replacing` (`crates/core/src/fs.rs`): `Result<(), RenameError>`.
 - `move_without_replacing` (`crates/core/src/fs/moving.rs`): `Result<(), MoveError>`.
 - `open_regular_file` (`crates/core/src/fs/open.rs`): `Result<File, OpenError>`.
+- `move_to_trash`, `put_back` and `read_trash_record` (`crates/core/src/fs/trash.rs`):
+  `Result<OsString, TrashError>`, `Result<bool, TrashError>` (true if the record is left) and
+  `Result<TrashRecord, RecordError>`.
 - `identify_entries` (`crates/core/src/fs/identity.rs`): `Identities`, the directory's
   `Result<Identity, IdentityError>` and one for each name.
 
