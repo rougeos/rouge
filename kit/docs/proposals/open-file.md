@@ -147,6 +147,24 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
 - An app started by its `Exec` line goes on after the caller ends.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).
 
+**Run on Linux** (the build machine, arm64, 2026-12-23): the reader's tests and the package's 12, with
+real programs and a real session bus, all pass. A program started for a file had its two outputs closed
+at first, because Node marks its own so; its first files would have received what it printed. A test
+holds that now.
+
+**What reading costs**, all folders together, optimized build:
+
+| | Time | Held at most |
+| --- | --- | --- |
+| 500 ordinary entries | under 3 ms | 0.2 MB |
+| 8,192 entries, the most that are read | 24 ms | 3.6 MB |
+| files up to the bound on all bytes | 72 ms | 2.1 MB |
+| the worst single file at its bound (512 KB) | 4 ms | 12 MB |
+
+**Not run yet:** a real user manager, since the build machine's container has none, so an app's own scope
+was tried only in part (a held process, on the image, by the OS coordinator); a real Flatpak; Files' own
+unit as the caller.
+
 ## What the reader decides beyond the specification
 
 - An entry with no place for a file in its `Exec` line, or one that needs a terminal, is not offered:
