@@ -219,7 +219,8 @@ and name, and does not look under its root. A caller named `xdg-dbus-proxy` is r
 Flatpak's scope is.
 
 - It is decided once, from our own `/proc/self/uid_map` (our user alone, mapped to itself), not from the
-  refused read. Every other program keeps the look.
+  refused read. Every other program keeps the look. Read on the image by the base system: `1000 1000 1`.
+- Never inside a Flatpak's sandbox, which has the same map: our own root is asked too.
 - **A sandboxed app without a scope of its own is still refused.** Flatpak starts one so when it cannot
   reach the service manager (`os/docs/service.md`). The app reaches the bus through the proxy, whose
   name it cannot change. The image will also refuse such a start (answer 2).
@@ -227,7 +228,8 @@ Flatpak's scope is.
   can start any program outside its sandbox (spec 03).
 
 **It can land first and alone.** It touches `flatpak_info_of` and one fact read at the start, shares
-nothing with the rest, and lets T657 give the image's apps a private `/tmp`. It changes how a caller is
+nothing with the rest, and lets the image turn `PrivateTmp` on. T657 does not wait for it: it gives each
+app a temporary folder of its own by `TMPDIR`. It changes how a caller is
 judged, so both outside readers read it.
 
 ## Checks
