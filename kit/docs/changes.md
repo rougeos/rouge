@@ -36,9 +36,10 @@ Each entry says what changed, and one of:
   - Tab and the arrow keys bring the control they reach into view.
   - A dialog that fits is drawn as before.
 
-- **Note. A Checkbox's long label wraps** (T870), as a radio's does, in place of ending in “…”. The box
-  stays on the first line and every line can be pressed. A label that fits is drawn as before.
-  - A row of a fixed height around a checkbox does not grow with it: give it `min-h-*` if its label can
+- **Note. A Checkbox's and a Switch's long label wraps** (T870), as a radio's does, in place of ending
+  in “…”. The box, or the switch, stays on the first line and every line can be pressed. A label that
+  fits is drawn as before.
+  - A row of a fixed height around one does not grow with it: give it `min-h-*` if its label can
     be long, in another language too.
 
 - **Note. The compositor draws the wallpaper itself, a gradient** (T810;

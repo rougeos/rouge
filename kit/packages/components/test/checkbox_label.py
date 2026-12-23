@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """A checkbox's label that is too long for its row (T870), in test/app/checkboxLabel.tsx: it wraps, so
-that what a person agrees to is never cut. The radio's rows, which did already, are held to the same.
+that what a person agrees to is never cut. A switch's and a radio's rows are held to the same.
 
 - `.one-line.*`: a one-line label keeps its size's height, and the box is centred in it.
 - `.sized-to-content`: a short label in a row as wide as its content stays on one line, at each size.
 - `.wraps.*`: a long one's row is taller by whole lines of its size, stays within its column, and has
   the whole label as its name; the box is where a one-line row has it.
 - `.no-ink-outside`: also with a word longer than the line, nothing is drawn right of the column.
-- `.last-line-pressed`: a click on the label's last line turns the box on; Space turns it off.
+- `.last-line-pressed.*`: a click on the label's last line turns the box, or the switch, over; Space
+  turns it back.
 
 Linux, in the headless session: python3 checkbox_label.py. Exit status: the number of failures."""
 import os, sys
@@ -38,7 +39,7 @@ def row(t, id, mark="box"):
 
 
 def main():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "checkboxLabel.mjs"), size="1300x620")
+    a = App(bundle=os.path.join(HERE, "app", "dist", "checkboxLabel.mjs"), size="1900x800")
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -47,15 +48,17 @@ def main():
         t = a.tree()
         for size, (height, _) in SIZES.items():
             _, _, h, middle = row(t, f"one-{size}")
-            check(f"checkbox-label.one-line.{size}", near(h, height) and near(middle, height / 2), {"height": h, "box_middle": middle, "want": [height, height / 2]})
-        heights = {f"{size}-{i}": round(find(t, f"hug-{size}-{i}")["bounds"][3], 2) for size in SIZES for i in range(10)}
+            _, _, h2, middle2 = row(t, f"switch-one-{size}", "track")
+            check(f"checkbox-label.one-line.{size}", near(h, height) and near(middle, height / 2) and near(h2, height) and near(middle2, height / 2),
+                  {"height": [h, h2], "mark_middle": [middle, middle2], "want": [height, height / 2]})
+        heights = {f"{size}-{i}": round(find(t, f"hug-{size}-{i}")["bounds"][3], 2) for size in SIZES for i in range(15)}
         tall = {k: v for k, v in heights.items() if not near(v, SIZES[k.split("-")[0]][0])}
         check("checkbox-label.sized-to-content", not tall, {"rows": len(heights), "taller": tall})
 
         column = find(t, "column")["bounds"]
         right = column[0] + column[2]
         long = [("agree", "large", "box"), ("english-large", "large", "box"), ("word", "large", "box"),
-                ("radio-long", "large", "circle"), ("radio-word", "large", "circle")]
+                ("switch", "large", "track"), ("switch-word", "large", "track"), ("radio-long", "large", "circle"), ("radio-word", "large", "circle")]
         for id, size, mark in long:
             height, line = SIZES[size]
             n, b, h, middle = row(t, id, mark)
@@ -71,19 +74,21 @@ def main():
         gap = im.crop([int(v * scale) for v in (right + 2, column[1], right + 28, column[1] + column[3])])
         check("checkbox-label.no-ink-outside", len(set(gap.getdata())) == 1, {"colors": len(set(gap.getdata()))})
 
-        b, o = find(t, "agree")["bounds"], window_rect(a.p.pid)
-        states = lambda: find(a.tree(), "agree").get("states") or []
-        was = states()
-        pointer("move", int(o["x"] + b[0] + 60), int(o["y"] + b[1] + b[3] - 10))
-        pointer("click")
-        wait_for(lambda: "checked" in states())
-        clicked = states()
-        key("Tab", "shift+Tab")
-        at = focused(a)
-        key("space")
-        wait_for(lambda: "checked" not in states())
-        check("checkbox-label.last-line-pressed", "checked" not in was and "checked" in clicked and at == ["agree"] and "checked" not in states(),
-              {"before": was, "clicked": clicked, "focused": at, "space": states()})
+        o = window_rect(a.p.pid)
+        for id in ("agree", "switch"):
+            b = find(t, id)["bounds"]
+            on = lambda: "checked" in (find(a.tree(), id).get("states") or [])
+            was = on()
+            pointer("move", int(o["x"] + b[0] + 60), int(o["y"] + b[1] + b[3] - 10))
+            pointer("click")
+            wait_for(lambda: on() != was)
+            clicked = on()
+            key("Tab", "shift+Tab")
+            at = focused(a)
+            key("space")
+            wait_for(lambda: on() == was)
+            check(f"checkbox-label.last-line-pressed.{id}", clicked != was and at == [id] and on() == was,
+                  {"before": was, "clicked": clicked, "focused": at, "space": on()})
     finally:
         a.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
