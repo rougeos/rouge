@@ -150,6 +150,10 @@ Each entry says what changed, and one of:
     `appsForFiles` gives the apps that every file of a selection has, for the Open With menu.
   - At most 256 files a call and 16 programs started by it; past either, `refused` with `tooMany`.
   - An app's `onLaunch` can now be given up to 256 paths in one open, where 64 was the most.
+- **New. A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
+  `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
+  bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
+  is written differently from a window. A screen reader does not read such a menu yet.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
