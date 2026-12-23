@@ -56,7 +56,8 @@ const CHUNK: usize = 1 << 20;
 /// compresses, a quarter 10% (T847).
 const LARGEST_STEP: u64 = 16 * CHUNK as u64;
 
-/// How long the disk should have to write for one step. Two are on their way at a time.
+/// How long the disk should have to write for one step. Two are on their way at a time: on disks of 5 and
+/// 20 MB a second the count stood still for 0.4 s at most, and with the largest step for up to 5 (T914).
 const STEP_TIME: Duration = Duration::from_millis(200);
 
 /// The size of the next step, from what the disk wrote, and how long it took: in the last step, and in
