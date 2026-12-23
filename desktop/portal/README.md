@@ -1,6 +1,6 @@
 # The desktop's portal backend
 
-`rouge-portal` is the one session service behind the portals that show or hold something of the desktop's (T340). An app, sandboxed or not, asks the portal's front end (`xdg-desktop-portal`, in the image); the front end asks this program. Today it implements one interface, the settings portal. The file chooser, notifications and the app chooser come later, as modules of the same program.
+`rouge-portal` is the one session service behind the portals that show or hold something of the desktop's (T340). An app, sandboxed or not, asks the portal's front end (`xdg-desktop-portal`, in the image); the front end asks this program. Today it implements one interface, the settings portal. The file chooser, notifications and the app chooser come later, as modules of the same program. The file chooser is designed in [docs/file-dialogs.md](docs/file-dialogs.md) (T935); nothing of it is built.
 
 It is a Cargo workspace of its own, a member of neither `kit/`'s nor the compositor's.
 
