@@ -358,7 +358,7 @@ pub fn close_with(user: &str, held: Option<MutexGuard<'_, ()>>, deadline: Instan
     };
     while crate::space::strays(user) > 0 {
         if Instant::now() >= deadline {
-            return Err(format!("{OWN_STEP} (a btrfs program of the service, told to end and not ended)"));
+            return Err(format!("{OWN_STEP} (a btrfs program of the service, killed and not ended)"));
         }
         std::thread::sleep(Duration::from_millis(50));
     }
