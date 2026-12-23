@@ -1,4 +1,4 @@
-// T644's chooser, drawn again to stand beside the list (compare): radio buttons, the default named in
+// Files' first drawing of the chooser (T644), again to stand beside the list (compare): radio buttons, the default named in
 // its label, and a button that says what it will do. It goes when the owner has chosen.
 import { useState, type FC } from "react";
 import { Checkbox, Column, Dialog, RadioGroup, Row } from "@rouge-kit/components";

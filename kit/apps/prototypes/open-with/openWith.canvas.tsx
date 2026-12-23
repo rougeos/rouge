@@ -1,7 +1,7 @@
 // The chooser's design round (T625, in T644's thread): the window that asks which app opens a file. It
 // starts from what T644 has drawn for Files (its words, its rules, its six examples) and adds the apps'
 // icons, long lists, the other apps after the suggested ones, no app at all, and what is said when the
-// file opened and the choice was not saved. Everything is made up: nothing is opened, saved or installed.
+// app was sent the file and the choice was not saved. Everything is made up: nothing is opened, saved or installed.
 import type { FC, ReactNode } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { Column, Preview, Row } from "@rouge-kit/components";
@@ -48,7 +48,6 @@ interface AnswersCaseProps {
   readonly caption: string;
   readonly answers: Answers;
   readonly isOnce?: boolean;
-  readonly hadDefault?: boolean;
   readonly testID: string;
 }
 
@@ -127,7 +126,7 @@ const ChooserCase: FC<ChooserCaseProps> = props => {
 };
 
 const AnswersCase: FC<AnswersCaseProps> = props => {
-  const { caption, answers, isOnce, hadDefault = false, testID } = props;
+  const { caption, answers, isOnce, testID } = props;
   return (
     <Case caption={caption} height="answers">
       <OpenWithAnswers
@@ -136,7 +135,6 @@ const AnswersCase: FC<AnswersCaseProps> = props => {
         fileType="PDF document"
         appName="Preview"
         isOnce={isOnce}
-        hadDefault={hadDefault}
         testID={testID}
         onRepair={nothing}
         onClose={nothing}
@@ -153,8 +151,8 @@ export const InFiles = entry("Open With: to try", () => <OpenWithPlay />, { grou
 
 export const Forms = entry("Open With: a list or radio buttons (compare)", () => (
   <Cases>
-    <ChooserCase caption="A, my pick: a list with the apps’ icons, the suggested ones first." asked={NO_DEFAULT} initialChoice="preview" testID="form-list" />
-    <Case caption="B: radio buttons, only the apps that say they open the file (T644’s drawing)." height="chooser">
+    <ChooserCase caption="A: a list with the apps’ icons, the suggested ones first." asked={NO_DEFAULT} initialChoice="preview" testID="form-list" />
+    <Case caption="B: radio buttons, only the apps that say they open the file." height="chooser">
       <OpenWithRadios asked={NO_DEFAULT} initialChoice="preview" testID="form-radio" onDone={nothing} />
     </Case>
   </Cases>
@@ -204,13 +202,13 @@ export const NoApp = entry("Open With: no app opens it", () => (
 export const AnswersApart = entry("Open With: the file and the choice each have an answer", () => (
   <Page>
     <Cases>
-      <AnswersCase caption="It opened; the choice was not saved." answers="notSaved" testID="not-saved" />
-      <AnswersCase caption="It opened; no answer about the choice." answers="notKnown" testID="not-known" />
-      <AnswersCase caption="Both went well, but another program changed other choices meanwhile." answers="othersChanged" hadDefault testID="others-changed" />
+      <AnswersCase caption="The app was sent the file; the choice was not saved." answers="notSaved" testID="not-saved" />
+      <AnswersCase caption="The app was sent the file; no answer about the choice." answers="notKnown" testID="not-known" />
+      <AnswersCase caption="Both went well, but another program changed other choices meanwhile." answers="othersChanged" testID="others-changed" />
     </Cases>
     <Cases>
       <AnswersCase caption="The choice was saved; the app did not start." answers="notOpened" testID="not-opened" />
-      <AnswersCase caption="Opened once: the app did not start." answers="notOpened" isOnce testID="not-opened-once" />
+      <AnswersCase caption="Once only: the app did not start." answers="notOpened" isOnce testID="not-opened-once" />
     </Cases>
   </Page>
 ), { group: GROUP, size: [1392, 690], padding: 24, background: "sunken" });

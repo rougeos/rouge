@@ -106,7 +106,7 @@ export const OpenWithPlay: FC = () => {
     if (outcome === "notOpened" || (isAlways && outcome !== "both")) {
       setShown("answers");
     } else {
-      close(isAlways ? `Opened in ${appName}, now the default` : `Opened once in ${appName}`);
+      close(isAlways ? `Sent to ${appName}, now the default` : `Sent to ${appName}, this once`);
     }
   };
 
@@ -139,9 +139,8 @@ export const OpenWithPlay: FC = () => {
                 fileType={asked.fileType}
                 appName={sent.appName}
                 isOnce={sent.isOnce}
-                hadDefault={!!asked.defaultId}
                 testID="play-answers"
-                onRepair={() => (outcome === "notOpened" ? setShown("chooser") : close(outcome === "notSaved" ? "Sent once more to be saved" : "Settings would open"))}
+                onRepair={() => (outcome === "notOpened" ? setShown("chooser") : close("Settings would open"))}
                 onClose={() => close("Closed")}
               />
             ) : (
