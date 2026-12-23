@@ -1,11 +1,11 @@
 ---
 id: T601
 title: Rouge-native keyboard backlight and ambient-light auto-brightness service (inspired by kbd-light)
-status: queued
+status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T05:44Z
+updated: 2026-12-23T06:42Z
 ---
 
 ## Goal
@@ -30,3 +30,8 @@ Drives keyboard backlight and optional display auto-brightness from the ambient 
   - /sys/class/leds/kbd_backlight (max_brightness=255) and /sys/class/backlight/apple-panel-bl (max_brightness=420) are present and writable by root; iio-sensor-proxy is already active in the base image (HasAmbientLight=true).
   - /sys/bus/iio/devices/iio:device0 (aop-sensors-als) currently returns ENODATA on all channels because apple/aop-als-cal.bin is not yet extracted by fwextract (driver retries cleanly on first read once staged).
   - Adding apple/aop-als-cal.bin to fwextract's allowlist (with os-coordinator review) will be part of T601 alongside the hardware-agnostic keyboard backlight & auto-brightness service design.
+- 2026-12-23T06:40Z started
+- 2026-12-23T06:42Z Aligned Settings/product shape with apps-coordinator (#3898):
+  - Per-user preferences (auto controls, keyboard idle timeout, manual level/offset) separated from machine-specific calibration/profiles.
+  - Expose availability and automatic-mode capability separately for keyboard and display, plus effective level separate from manual level/offset.
+  - Manual override vs lasting auto-curve bias stays an open product choice. Prototype in progress in build/worktrees/auto-brightness-t601.
