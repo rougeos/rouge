@@ -145,16 +145,15 @@ pub enum Key {
     /// An app its sandbox gave an id: the sandbox's name and the id. Two
     /// instances of it, or one it started through its sandbox, are one.
     App(Option<String>, String),
-    /// An app with no id: its context's address, which is no other's for as
-    /// long as someone counted under it is here.
-    Context(usize),
+    /// An app with no id: its context's number.
+    Context(u64),
 }
 
 impl Key {
-    pub fn of_app(app: &Arc<App>) -> Self {
+    pub fn of_app(app: &App) -> Self {
         match &app.id {
             Some(id) => Key::App(app.engine.clone(), id.clone()),
-            None => Key::Context(Arc::as_ptr(app) as usize),
+            None => Key::Context(app.context),
         }
     }
 }
@@ -175,11 +174,12 @@ impl Who {
     }
 }
 
-impl std::fmt::Display for Who {
+impl std::fmt::Display for Key {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Who::Process(pid) => write!(f, "process {pid}"),
-            Who::App(app) => write!(f, "app {:?}", app.id.as_deref().unwrap_or_default()),
+            Key::Process(pid) => write!(f, "process {pid}"),
+            Key::App(_, id) => write!(f, "app {id:?}"),
+            Key::Context(n) => write!(f, "an app with no id, of sandbox {n},"),
         }
     }
 }
@@ -191,6 +191,15 @@ pub struct Peer {
     who: Who,
     /// One of its connections was refused, and the log says so.
     told: AtomicBool,
+}
+
+/// What a client is counted as, for a share of anything: its process, or
+/// its app with all its processes and sandboxes. A key may be kept after its
+/// client has gone: an app's is never another's, a process number may be used
+/// again. None for one of the shell's pieces: they have no share. (Of a
+/// `Client`: `client.get_data::<ClientState>().and_then(key_of)`.)
+pub fn key_of(client: &ClientState) -> Option<Key> {
+    Some(client.peer.as_ref()?.who.key())
 }
 
 /// The app a client is, if it came through a sandbox's socket (sandbox.rs).
@@ -226,7 +235,7 @@ impl Peers {
             return Some(peer);
         }
         if !peer.told.swap(true, Ordering::Relaxed) {
-            tracing::warn!("{who} has {share} connections: no more are taken from it");
+            tracing::warn!("{key} has {share} connections: no more are taken from it");
         }
         None
     }
@@ -336,10 +345,10 @@ fn relieve(state: &mut Comp) -> bool {
     let handle = state.dh.backend_handle();
     let mut ids = Vec::new();
     handle.with_all_clients(|id| ids.push(id));
-    let mut held: HashMap<_, (usize, Vec<ObjectId>, Who)> = HashMap::new();
+    let mut held: HashMap<Key, (usize, Vec<ObjectId>)> = HashMap::new();
     for id in ids {
         let Ok(data) = handle.get_client_data(id.clone()) else { continue };
-        let Some(who) = data.downcast_ref::<ClientState>().and_then(|d| d.peer.as_ref()).map(|p| p.who.clone()) else { continue };
+        let Some(key) = data.downcast_ref::<ClientState>().and_then(key_of) else { continue };
         let (mut n, mut buffers, mut display) = (0, Vec::new(), None);
         let _ = handle.with_all_objects_for(id, |o| match o.interface().name {
             "wl_display" => display = Some(o),
@@ -355,15 +364,15 @@ fn relieve(state: &mut Comp) -> bool {
         // object is still there or not: one at the most.
         let planes = |o| WlBuffer::from_id(&state.dh, o).ok().and_then(|b| get_dmabuf(&b).ok().map(|d| d.num_planes()));
         n += buffers.into_iter().map(|o| planes(o).unwrap_or(1)).sum::<usize>();
-        let of = held.entry(who.key()).or_insert_with(|| (0, Vec::new(), who));
+        let of = held.entry(key).or_default();
         of.0 += n;
         of.1.extend(display);
     }
-    let Some((n, displays, who)) = held.into_values().max_by_key(|(n, ..)| *n) else { return false };
+    let Some((key, (n, displays))) = held.into_iter().max_by_key(|(_, (n, _))| *n) else { return false };
     if n < A_LOT.max(state.peers.ceiling as usize / 16) {
         return false;
     }
-    tracing::warn!("{who}: its buffers hold up to {n} descriptors, with {} in use in all: disconnected", state.peers.ceiling);
+    tracing::warn!("{key}: its buffers hold up to {n} descriptors, with {} in use in all: disconnected", state.peers.ceiling);
     let why = CString::new(format!("its buffers hold up to {n} descriptors")).unwrap_or_default();
     for display in displays {
         handle.post_error(display, NO_MEMORY, why.clone());
@@ -443,8 +452,10 @@ mod tests {
 
     #[test]
     fn an_apps_share_is_the_apps_and_not_its_contexts() {
-        let app = |engine: &str, id: Option<&str>| {
-            Who::App(Arc::new(App { engine: Some(engine.into()), id: id.map(str::to_string), instance: None }))
+        let mut context = 0;
+        let mut app = |engine: &str, id: Option<&str>| {
+            context += 1;
+            Who::App(Arc::new(App { engine: Some(engine.into()), id: id.map(str::to_string), instance: None, context }))
         };
         let mut peers = Peers::new(1024);
         // Two contexts of one app, turn about: its share is one.

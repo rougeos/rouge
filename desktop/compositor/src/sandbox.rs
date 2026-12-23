@@ -57,17 +57,21 @@ pub struct App {
     pub engine: Option<String>,
     pub id: Option<String>,
     pub instance: Option<String>,
+    /// Its context's number, never given again.
+    pub context: u64,
 }
 
 /// The global, and how many contexts are listened to for each app.
 pub struct Contexts {
     listening: HashMap<Key, usize>,
+    /// The last one's number.
+    last: u64,
 }
 
 impl Contexts {
     pub fn new(dh: &DisplayHandle) -> Self {
         dh.create_global::<Comp, WpSecurityContextManagerV1, _>(1, ManagerGlobal);
-        Contexts { listening: HashMap::new() }
+        Contexts { listening: HashMap::new(), last: 0 }
     }
 
     fn may_add(&self, app: &Key) -> bool {
@@ -154,13 +158,14 @@ impl App {
     /// As it is kept: what is no name or id is dropped.
     fn checked(self) -> Self {
         let id = |s: Option<String>| s.filter(|s| !s.is_empty() && s.len() <= MAX_ID && !s.chars().any(char::is_control));
-        App { engine: id(self.engine), id: id(self.id), instance: id(self.instance) }
+        App { engine: id(self.engine), id: id(self.id), instance: id(self.instance), ..self }
     }
 }
 
 impl Comp {
     fn listen_for(&mut self, draft: Draft) {
-        let app = Arc::new(draft.said.checked());
+        self.contexts.last += 1;
+        let app = Arc::new(App { context: self.contexts.last, ..draft.said.checked() });
         let key = Key::of_app(&app);
         if !self.contexts.may_add(&key) {
             tracing::warn!("not listened to for {app:?}: it has {MAX_PER_APP} sandboxes, or there are {MAX_CONTEXTS} in all");
