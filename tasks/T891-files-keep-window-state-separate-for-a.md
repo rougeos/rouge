@@ -5,8 +5,8 @@ status: in-progress
 owner: t891-files-app-data
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:18Z
-blocked: Awaiting matching x86_64 modules from Kit and T756 image provisioning. The first native arm64 development run passed. The installed and packaged applications remain unverified.
+updated: 2026-12-23T16:37Z
+blocked: Development runs passed on arm64 and x86_64. The image launcher needs T756 and the account trial needs packaging and installed checks. Keep the development fixture out of production.
 parent: T117
 ---
 
@@ -60,3 +60,7 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
   - The second launch kept the first window’s selection and sort in SQLite, added a fresh key in the same .Devel database and left both installed and trial files unchanged. The exercise took six seconds after 46 seconds of preparation.
   - After both checks the session cleanup script logged six permission denials while checking orphan processes. Reported to Kit. The hosted container was disposable.
 - 2026-12-23T16:18Z blocked: Awaiting matching x86_64 modules from Kit and T756 image provisioning. The first native arm64 development run passed. The installed and packaged applications remain unverified.
+- 2026-12-23T16:30Z blocked: The x86_64 development trial gh-51382017841 builds the missing native module and input tool from 22da54855. Check by 16:46 UTC. Installed and packaged starts still require T756.
+- 2026-12-23T16:37Z Verified hosted x86_64 gh-51382017841 at 22da54855. All 56 launch and window tests passed with no skips. Two actual development starts with a generated Home under headless Wayland reused the same private SQLite file. Both shutdowns succeeded. The installed and trial sentinels were intact.
+  - No matching binary was available. The native build took 316 seconds and the input tool another six. There were eight permission warnings from orphan checks during session cleanup, after both passes.
+- 2026-12-23T16:37Z blocked: Development runs passed on arm64 and x86_64. The image launcher needs T756 and the account trial needs packaging and installed checks. Keep the development fixture out of production.

@@ -5,8 +5,8 @@ status: in-progress
 owner: t885-store-access
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:01Z
-blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
+updated: 2026-12-23T16:30Z
+blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
 parent: T508
 ---
 
@@ -46,3 +46,4 @@ Make unavailable information clear. An app can have access from the system or th
   - One extra scratch check passed for a branch change at the same source and commit. Reload kept the selected source and current installation separate and rejected delayed replies. Call reload when the catalogue changes. Kit is taking both fixture lines. No change to the queued branch or its run.
 - 2026-12-23T16:01Z blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
 - 2026-12-23T16:01Z Read the two changed replies on 1fb2b3752. Installed uses stable and the listing offers beta. The prior arm64 run passed six cases without the newly required fields.
+- 2026-12-23T16:30Z blocked: Kit 51375569159 passed the Apps suites on arm64. A Quick Look failure in Kit prevented x86_64. Waiting for both targets in 51380399829 at 2b074cd70 with the T102 fix. Check by 17:28 UTC.
