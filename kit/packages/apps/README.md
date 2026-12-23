@@ -233,6 +233,9 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
   looked at: all are then `fileUnreadable`, `ETIMEDOUT`, after 10 seconds. The files before them still open.
 - **An app whose program is on a disk that does not answer** is listed all the same, and its files are
   `startFailed`. Whether it is there is not known, and another app is not used in its place unasked.
+- **One app has at most 64 entries and 1,024 kinds,** all its entries together; the person's own folder of apps, 512
+  entries. The rest is left out, the last by name first, and the log says so once. No real app comes near it, and
+  one that does takes no other app's place.
 - **An entry that would have a shell run the file's name is left out** (`sh -c %f`, `sh -c 'view '%f`): a
   name can hold a command. `sh -c 'view "$1"' sh %f` is taken.
 

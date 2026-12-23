@@ -31,7 +31,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use crate::entries::{self, Defaults, Entry, Folder, Locale};
+use crate::entries::{self, Defaults, Entry, Folder, Locale, Owner};
 use crate::launch::{self, Refusal};
 use crate::opens::{self, MimeDb, PathKind};
 use crate::stuck::{Late, MAX_STUCK, Stuck};
@@ -228,11 +228,12 @@ impl Places {
         #[cfg(feature = "test-hooks")]
         let has_manager = std::env::var_os("KIT_TEST_USER_MANAGER").map_or(has_manager, |v| v == "1");
         let image = share.join("applications");
-        let mut folders = vec![Folder { path: image.clone(), is_image: true }];
-        for share in [data].into_iter().chain(list("XDG_DATA_DIRS", "/usr/local/share:/usr/share")) {
+        let mut folders = vec![Folder { path: image.clone(), of: Owner::Image }];
+        let others = list("XDG_DATA_DIRS", "/usr/local/share:/usr/share").into_iter().map(|share| (share, Owner::Apps));
+        for (share, of) in [(data, Owner::Person)].into_iter().chain(others) {
             let path = share.join("applications");
             if folders.iter().all(|f| f.path != path) {
-                folders.push(Folder { path, is_image: false });
+                folders.push(Folder { path, of });
             }
         }
         Places {
@@ -1265,9 +1266,9 @@ mod tests {
         }
 
         pub fn places(&self) -> Places {
-            let folder = |f: &str, is_image| Folder { path: self.0.join(f).join("applications"), is_image };
+            let folder = |f: &str, of| Folder { path: self.0.join(f).join("applications"), of };
             Places {
-                folders: vec![folder("image", true), folder("home", false), folder("flatpak", false)],
+                folders: vec![folder("image", Owner::Image), folder("home", Owner::Person), folder("flatpak", Owner::Apps)],
                 saved: self.0.join("config/mimeapps.list"),
                 image: self.0.join("image/applications/mimeapps.list"),
                 mime: self.0.join("image/mime"),

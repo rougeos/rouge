@@ -10,24 +10,30 @@
 //! What bounds a reading, whatever the folders hold:
 //! - a file is a regular one of at most [`MAX_FILE_BYTES`], read to there and never further, and
 //!   left out when it is longer (cut short, it could say something else);
-//! - all folders together, at most [`MAX_FILES`] names are looked at and [`MAX_TOTAL_BYTES`] read,
-//!   what is then left out counted too, and the image's folder first, so that nothing in the
-//!   person's can keep an app of the image out;
+//! - of one app, at most [`AN_APP`] is kept: its first entries and kinds in the order of their files' names. The
+//!   rest is not read, so that an app that brings thousands takes no other's place. The person's own folder is one
+//!   such app, with [`THE_PERSON`]'s bounds; the image's folder has none;
+//! - all folders together, at most [`MAX_NAMES`] names are listed, [`MAX_FILES`] files looked at and
+//!   [`MAX_TOTAL_BYTES`] read, what is then left out counted too, and the image's folder first, so that
+//!   nothing in the person's can keep an app of the image out;
 //! - a folder reached by a link is not entered, nor one deeper than [`MAX_DEPTH`].
 //!
 //! What a disk that never answers costs is the caller's to bound (crate::stuck).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{File, Metadata};
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
-use crate::opens;
+use crate::{launch, opens};
 
 /// The most one file may hold. The longest entries, with a name in every language, are about a
 /// tenth of it.
 pub const MAX_FILE_BYTES: u64 = 512 * 1024;
-/// The most names looked at in all the folders of a reading, whatever they are.
+/// The most names listed in all the folders of a reading, whatever they are.
+pub const MAX_NAMES: usize = 65_536;
+/// The most files looked at in all the folders of a reading.
 pub const MAX_FILES: usize = 8192;
 /// The most read in all the files of a reading.
 pub const MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
@@ -35,6 +41,20 @@ pub const MAX_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_DEPTH: usize = 4;
 /// The most kinds kept of one entry, and apps of one line of a list.
 pub const MAX_KINDS: usize = 1024;
+/// What is kept of the entries that one app brings.
+#[derive(Clone, Copy, Debug)]
+pub struct Share {
+    pub entries: usize,
+    /// Of all its entries together, one that two of them declare counted twice.
+    pub kinds: usize,
+    pub bytes: u64,
+}
+
+/// Of an installed app. An office suite has about ten entries, and a few hundred kinds.
+pub const AN_APP: Share = Share { entries: 64, kinds: MAX_KINDS, bytes: 4 * 1024 * 1024 };
+/// Of the person's own folder: a program can put an entry there for each game or page.
+pub const THE_PERSON: Share = Share { entries: 512, kinds: MAX_KINDS, bytes: 8 * 1024 * 1024 };
+
 /// The most characters of an app's name.
 pub const MAX_NAME_CHARS: usize = 64;
 /// The most arguments a command line may make.
@@ -607,7 +627,37 @@ fn referenced(name: &str) -> Option<char> {
 #[derive(Clone, Debug)]
 pub struct Folder {
     pub path: PathBuf,
-    pub is_image: bool,
+    pub of: Owner,
+}
+
+/// Whose entries a folder has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Owner {
+    Image,
+    /// The person's own: any program of theirs can write there.
+    Person,
+    /// Those of the apps that are installed.
+    Apps,
+}
+
+/// The app that brings an entry of [`Owner::Apps`]. Flatpak makes each a link into the app's own folder,
+/// `../../../app/<id>/current/active/export/share/applications/<name>`, which says so before anything of the app's is
+/// read. None for any other file: no installed app can put one there, and it is not counted.
+fn app_of(file: &Path) -> Option<String> {
+    let target = std::fs::read_link(file).ok()?;
+    let mut names = target.iter().skip_while(|name| *name == "..");
+    let id = names.next().filter(|name| *name == "app").and(names.next())?;
+    names.next().filter(|name| *name == "current")?;
+    Some(id.to_str()?.to_string())
+}
+
+/// Says once in this process that not all entries of `app` are there.
+fn say_cut(app: &str) {
+    static SAID: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    if SAID.lock().unwrap_or_else(PoisonError::into_inner).insert(app.to_string()) {
+        let whose = if app.is_empty() { "the person's own folder of apps".to_string() } else { launch::printable(app) };
+        eprintln!("kit: {whose} has more entries, or kinds of file in them, than one app may: the rest is left out");
+    }
 }
 
 /// The installed apps, one for each id: the first folder that has an entry for an id decides for
@@ -616,21 +666,29 @@ pub struct Folder {
 pub fn read_installed(folders: &[Folder], locale: &Locale) -> Vec<Entry> {
     let mut known: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
+    let mut names_left = MAX_NAMES;
     let mut files_left = MAX_FILES;
     let mut bytes_left = MAX_TOTAL_BYTES;
-    let (image, others): (Vec<&Folder>, Vec<&Folder>) = folders.iter().partition(|f| f.is_image);
-    for folder in image.into_iter().chain(others) {
+    // What each app may still have, by the folder and its id: an app installed twice is two.
+    let mut shares: HashMap<(usize, String), Share> = HashMap::new();
+    let (image, others): (Vec<&Folder>, Vec<&Folder>) = folders.iter().partition(|f| f.of == Owner::Image);
+    for (n, folder) in image.into_iter().chain(others).enumerate() {
         // Folders still to be read: where, the id's part they give, how deep.
         let mut todo = vec![(folder.path.clone(), String::new(), 0)];
         while let Some((dir, prefix, depth)) = todo.pop() {
             let Ok(names) = std::fs::read_dir(&dir) else { continue };
-            for item in names {
+            let mut items = Vec::new();
+            for item in names.take(names_left) {
+                names_left -= 1;
+                let Ok(item) = item else { continue };
+                let Ok(name) = item.file_name().into_string() else { continue };
+                items.push((name, item));
+            }
+            items.sort_by(|(a, _), (b, _)| a.cmp(b));
+            for (name, item) in items {
                 if files_left == 0 || bytes_left == 0 {
                     return out;
                 }
-                files_left -= 1;
-                let Ok(item) = item else { continue };
-                let Ok(name) = item.file_name().into_string() else { continue };
                 let Ok(ty) = item.file_type() else { continue };
                 if ty.is_dir() {
                     if depth + 1 < MAX_DEPTH {
@@ -644,9 +702,40 @@ pub fn read_installed(folders: &[Folder], locale: &Locale) -> Vec<Entry> {
                     continue;
                 }
                 let file = item.path();
-                let Ok(bytes) = read_within(&file, MAX_FILE_BYTES, &mut bytes_left) else { continue };
-                match parse_entry(&id, &file, folder.is_image, &bytes, locale) {
-                    Parsed::App(entry) => {
+                let app = match folder.of {
+                    Owner::Image => None,
+                    Owner::Person => Some((String::new(), THE_PERSON)),
+                    Owner::Apps => app_of(&file).map(|app| (app, AN_APP)),
+                };
+                let mut share = app.map(|(app, whole)| (shares.entry((n, app.clone())).or_insert(whole), app));
+                let mut most = MAX_FILE_BYTES;
+                if let Some((share, app)) = &mut share {
+                    if share.entries == 0 {
+                        say_cut(app);
+                        continue;
+                    }
+                    share.entries -= 1;
+                    most = most.min(share.bytes);
+                }
+                files_left -= 1;
+                let before = bytes_left;
+                let read = read_within(&file, most, &mut bytes_left);
+                if let Some((share, app)) = &mut share {
+                    share.bytes = share.bytes.saturating_sub(before - bytes_left);
+                    if read.is_err() && most < MAX_FILE_BYTES {
+                        say_cut(app);
+                    }
+                }
+                let Ok(bytes) = read else { continue };
+                match parse_entry(&id, &file, folder.of == Owner::Image, &bytes, locale) {
+                    Parsed::App(mut entry) => {
+                        if let Some((share, app)) = share {
+                            if entry.kinds.len() > share.kinds {
+                                say_cut(&app);
+                                entry.kinds.truncate(share.kinds);
+                            }
+                            share.kinds -= entry.kinds.len();
+                        }
                         known.insert(id);
                         out.push(*entry);
                     }
