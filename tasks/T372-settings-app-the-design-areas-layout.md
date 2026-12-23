@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T12:09Z
+updated: 2026-12-23T12:37Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -146,3 +146,16 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - Search does not offer a row that is not shown.
   - Checked: type check clean; 26 entries rendered, 0 failed; the 19 of the owner's round are the same pictures, byte for byte, light and dark. The new ones are not in the task's preview.
   - Not in the design yet: what the last sleep used, from the owner's answer on T607.
+- 2026-12-23T12:20Z Storage by app, file and user (the owner's ask of 2026-12-23, T802 and T803) is in the map as asked for and not drawn here; so is what the last sleep used (T607).
+  - T802 draws the drill-down in its own worktree. The round's layout does not change.
+  - The parts and rules it can match were sent to the apps coordinator.
+- 2026-12-23T12:23Z The storage headline cannot stay as drawn ("212 GB free of 512 GB"): T803 measured that the disk's own free space is not usable, since it is handed to a signed-in person in advance.
+  - Lean: the headline says what this person can still use, and the disk's size apart from it. File history has no figure yet, so its part goes until it has one.
+  - Recorded in the map; the screen changes with T802's breakdown, after the owner has answered iteration 5.
+- 2026-12-23T12:29Z T802's first storage samples read against this design; ten remarks sent to its agent.
+  - Fits: the column, the groups, the rows, largest first.
+  - To correct: the partial state contradicts itself (64 GB with no owner in the bar, 56 GB given to apps below).
+  - To simplify: one look for a list on both pages, and an app's storage on the app's own page.
+  - No change on this branch.
+- 2026-12-23T12:37Z T802's storage pages reviewed again: they fit this design and are ready to show from this side. Advice: register them on T802, not here, and say there that the page around them still waits on iteration 5.
+  - They come into this screen after the owner has answered iteration 5.

@@ -40,6 +40,8 @@ export { CommandContextMenu, type CommandContextMenuProps } from "./commandConte
 export { CommandMenuBar, type CommandMenuBarProps } from "./commandMenuBar.tsx";
 export { Popover, type PopoverProps } from "./popover.tsx";
 export { Dialog, type DialogProps } from "./dialog.tsx";
+export { QuickLook, type QuickLookProps, type QuickLookItem } from "./quickLook.tsx";
+export { useQuickLookPicture, type PictureSize, type QuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 export { Slider, type SliderProps } from "./slider.tsx";
 export { AnimatedNumber, type AnimatedNumberProps } from "./animatedNumber.tsx";
 export { formatNumber, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";

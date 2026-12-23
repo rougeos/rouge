@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T12:16Z
+updated: 2026-12-23T12:52Z
 ---
 
 ## Goal
@@ -66,3 +66,9 @@ It is not fixed inside the blur's work: the corner pieces are drawn for the outp
   - Of the 17 other steps, nine checks failed on a busy machine: six bounds on frame time, and three without a clock (scale_ways on both painters, scale_follow on OpenGL ES). They are now run on the unchanged and the new build in turn, to know whether the change has a part in them.
 - 2026-12-23T12:15Z Waiting for a slot of the shared build lock since 12:10 UTC, for the last comparison of both builds. The coordinator has the state, the cost and the two older faults.
 - 2026-12-23T12:16Z The coordinator's rulings: the shadow's step and the library's texture mark are tasks of their own, not part of this one. The cost at the limit is accepted if the saving does not help. The three failures that are not times are to be explained on both builds before the head is sent.
+- 2026-12-23T12:52Z The three failures that were not times are explained, on both builds; none comes from this change.
+  - scale_ways: the check's client has 50 ms to hear the new scale; late, it answers and draws at the old one. It fails on the unchanged build too (all three rounds). The 34,229 pixels seen once are exactly what the new build shows when the client is made to draw at the old scale; the unchanged build shows 34,455 the same way.
+  - scale_follow: 'no content' also stands for 'no picture within 8 seconds'. Starved of processor time, both builds give the same words at the same place, and the right color a moment later.
+  - The six bounds on frame time: with the machine quiet, server_frames, shapes, stuck and desktop_corners pass on the new build (313 checks, 0 failed). Six windows on the cpu painter, 7,000 frames each: the usual frame 1.09 ms before and 1.15 after; the slow ones as many on both builds.
+  - The saving on pixels inside the curve is in (6fef0ad65). A whole frame at 2 then read 0.15 ms more where the window was square and 0.06 with a material, on a busier machine.
+  - main is merged into the branch (one conflict, in the check, where main had changed a comment); it is being built and checked before it is committed.

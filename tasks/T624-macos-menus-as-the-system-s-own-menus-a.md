@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:17Z
+updated: 2026-12-23T12:53Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page Mac menus: three ways
@@ -178,3 +178,4 @@ Lean: 1
 - 2026-12-23T12:17Z unblocked
 - 2026-12-23T12:17Z asked: You were right: the Mac's menus do have icons and red items. Our first trial had left them out, and what we told you was wrong. They work now, with our icons, red for Delete, and the width and gap of our own menus. Open Preview shows the new pictures. When our apps run on a Mac, whose menus should they use? The Mac's own are better in three things. Command-W works while a menu is open. A press on the desktop no longer moves your windows aside. Keys and typing are exactly the Mac's. What you give up is our look there: the rows, the text and the blue highlight are the Mac's. On our own desktop nothing changes: menus stay ours. (1: The Mac's own menus, on a Mac; 2: Ours, able to leave the window; 3: Ours, inside the window, as today)
 - 2026-12-23T12:17Z The coordinator looked at every picture, updated the page and asked the owner again: the Mac's own menus, ours able to leave the window, or ours inside it (#5585). Nothing more is done here until the answer. The patch goes into the renderer's pin only if the answer is the Mac's own.
+- 2026-12-23T12:53Z Hosted run 51327238859 (kit/t624-pinned, 19d9c9550) has ended and passed whole: every arm64 job, macOS, and every x86_64 job. So the branch with the patch pinned is green on both architectures. Only the note changed on the branch since (b67efb1de).
