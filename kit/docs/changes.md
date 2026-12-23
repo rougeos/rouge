@@ -77,6 +77,13 @@ Each entry says what changed, and one of:
 
 - **Note. The slider's knob and fill stay at the pointer while the app is busy** (T135). Nothing to
   change; its value, its keys and its look at rest are as they were.
+- **Note. The arrows go on from a selection the app sets** (T763). In a `List` or a `Table` given
+  `selected`, the first Down went to the first row and the first Up to the last, whichever row was
+  selected. They go to the row beside it now, at opening and after the app selects another.
+  - With several rows selected they go on from the one last clicked or moved to, else from the last
+    in `selected`. With none selected, Down goes to the first row, as before.
+  - Such a list focused from the keyboard shows the focus on the selected row, not a blue ring
+    around itself.
 
 - **Note. No blue ring around a menu or a web view after a key press** (T697). The renderer draws a
   ring of its own, blue and 3 points wide, around an element that takes the focus and says nothing
