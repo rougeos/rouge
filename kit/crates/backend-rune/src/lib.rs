@@ -385,6 +385,7 @@ fn run_loop(w: WindowSpec) {
     }
     busy::start_watchdog();
     closing::catch_signals();
+    launches::start_window(&app.handle());
     set_start(Start::Ready);
     // Does not return once the app has quit: the renderer ends the process itself (its fast exit),
     // after the app's last moment (closing.rs).
@@ -456,6 +457,8 @@ impl Backend for RuneBackend {
     }
 
     fn claim(&self, id: Option<&str>, start: kit_core::backend::Start, is_single: bool) -> kit_core::backend::Claim {
+        // Before the bus's first call, which may bring a newer one.
+        launches::keep_start_token();
         // A start by the bus has no launch of its own: its first call is (bus.rs, first_call).
         let (own, from_bus) = match start {
             kit_core::backend::Start::Own(own) => (own, None),

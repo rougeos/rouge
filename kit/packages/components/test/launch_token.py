@@ -12,8 +12,14 @@ launch to the running app and ends.
   for attention no more. ROUNDS times, the person clicking the other window between.
 - `launch-token.late`: with it, but the person clicks the other window while the start is on its
   way (held LATE_S): as `bare`.
+- `launch-token.held`: the press comes while an app started by itself has not rendered yet (held
+  HELD_MS), so its launch waits for the app's thread: once that connects, the compositor is handed
+  a good token for the app's window.
+- `launch-token.first`: the press starts an app that does not run: the compositor is handed a good
+  token for its first window, which has the keyboard.
 - `launch-token.start-only`: the token the app itself was started with is not in the environment
-  its code sees, so nothing it starts is handed one that is spent.
+  its code sees, so nothing it starts is handed one; in its own thread and on the interface thread
+  (KIT_THREAD=interface).
 - `launch-token.log`: the compositor's log and the apps' hold no line with a token in it (the
   variable's name, or the text a second start was given).
 
@@ -29,11 +35,11 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV  # noqa: E402
-from lifetime import BUNDLE, Early  # noqa: E402
+from lifetime import BUNDLE, Early, bus_owner, folder  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 
 SHELL = os.path.join(HERE, "app", "dist", "shell.mjs")
-APP = {"id": "com.rougeos.test.LaunchToken"}
+APP, HELD, FIRST, HERE_TOO = ({"id": f"com.rougeos.test.Launch{n}"} for n in ("Token", "Held", "First", "Interface"))
 NAME = "kit-launch-token"
 # The buttons' centres in the bar, 40 high: 80 wide, from 16 and from 112. Its colour.
 OPEN, BARE = (56, 20), (152, 20)
@@ -43,6 +49,8 @@ ROUNDS = 3
 LATE_S = 1.0
 # How long nothing must have moved after a launch has reached the app.
 STILL_S = 0.5
+# How long the held app's first render waits: past the press, its start and the bus's call.
+HELD_MS = 3000
 
 
 def main():
@@ -65,6 +73,7 @@ def main():
         f.write(f"""#!/bin/sh
 printf '%s\\n' "$XDG_ACTIVATION_TOKEN" >> {shlex.quote(given)}
 sleep "$(cat {shlex.quote(work)}/late 2>/dev/null || echo 0)"
+cd "$(cat {shlex.quote(work)}/where 2>/dev/null || pwd)" || exit 1
 exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)} --size 400x300
 """)
     os.chmod(script, 0o755)
@@ -76,7 +85,7 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         env.pop(k, None)
     log_path = os.path.join(rt, "compositor.log")
     ctl = os.path.join(rt, NAME + ".control")
-    app = other = None
+    app = other = held = here = first = None
     with open(log_path, "w") as log:
         comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", "1200x800", "--scale", "1", "--renderer", "pixman", "--socket", NAME,
                                  "--control", "--no-shell-folders", "--shell", f"{NODE} {CLI} start --bundle {SHELL}"],
@@ -131,7 +140,11 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
             return bool(arrived), state()
 
         rendered = app.events("render")
-        check("launch-token.start-only", [e.get("hasStartToken") for e in rendered] == [False], rendered)
+        here = Early(work, "here", HERE_TOO, {**ours, "LIFETIME_HOLD_MS": "0", "KIT_THREAD": "interface", "XDG_ACTIVATION_TOKEN": "of-the-first-start"}, by_bus=False)
+        wait_for(lambda: here.events("render"), 30)
+        rendered += here.events("render")
+        here.stop()
+        check("launch-token.start-only", [e.get("hasStartToken") for e in rendered] == [False, False], rendered)
 
         kept = {"keyboard": ["other"], "front": "other", "attention": True}
         came = {"keyboard": ["app"], "front": "app", "attention": False}
@@ -153,16 +166,52 @@ exec {shlex.quote(NODE)} {shlex.quote(CLI)} start --bundle {shlex.quote(BUNDLE)}
         arrived, s = launch(OPEN, person_in_other)
         check("launch-token.late", ready and arrived and s == kept, {"arrived": arrived, "state": s, "wanted": kept})
 
+        os.remove(os.path.join(work, "late"))
+
+        def named():
+            """How many times the compositor was handed a good token."""
+            return open(log_path, errors="replace").read().count("a good token for ")
+
+        def launch_in(directory):
+            with open(os.path.join(work, "where"), "w") as f:
+                f.write(directory)
+            click(*OPEN)
+
+        def window_of(app_id):
+            return next((w for w in windows() if w.get("app_id") == app_id), None)
+
+        person_in_other()
+        held = Early(work, "held", HELD, {**ours, "LIFETIME_HOLD_MS": str(HELD_MS)}, by_bus=False)
+        owns = wait_for(lambda: bus_owner(HELD["id"]), 10, 0.02)
+        before = named()
+        launch_in(held.dir)
+        arrived = wait_for(lambda: len(held.events("launch")) == 2, 15, 0.02)
+        came_with = wait_for(lambda: named() > before, 3, 0.02)
+        # The window's trace says that the second launch waited for the app's thread.
+        waited = open(held.err_path, errors="replace").read().count('"what":"held"')
+        s = window_of(HELD["id"])
+        check("launch-token.held", owns and arrived and waited == 2 and came_with and s and s["focused"],
+              {"owns": owns, "arrived": arrived, "good_tokens": [before, named()], "window": s, "held": waited})
+        held.stop()
+
+        person_in_other()
+        before = named()
+        launch_in(folder(work, "first", FIRST))
+        s = wait_for(lambda: window_of(FIRST["id"]), 30, 0.02)
+        first = bus_owner(FIRST["id"])
+        check("launch-token.first", s and s["focused"] and named() == before + 1, {"good_tokens": [before, named()], "window": s})
+
         tokens = [t for t in open(given).read().split("\n")[:-1]]
         logs = {"compositor": log_path, "app": app.err_path, "other": other.err_path}
         held = [n for n, p in logs.items() if any(t in open(p, errors="replace").read() for t in tokens + ["XDG_ACTIVATION_TOKEN="] if t)]
-        check("launch-token.log", [bool(t) for t in tokens] == [False] + [True] * (ROUNDS + 1) and len(set(tokens)) == len(tokens) and not held,
+        check("launch-token.log", [bool(t) for t in tokens] == [False] + [True] * (ROUNDS + 3) and len(set(tokens)) == len(tokens) and not held,
               {"given": [len(t) for t in tokens], "logs_with_one": held})
     finally:
-        if other:
-            other.stop()
-        if app:
-            app.stop()
+        if first:
+            os.kill(first, signal.SIGTERM)
+        for a in (here, held, other, app):
+            if a:
+                a.stop()
         comp.send_signal(signal.SIGTERM)
         try:
             comp.wait(10)

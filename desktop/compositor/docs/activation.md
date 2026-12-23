@@ -19,8 +19,10 @@ A press is a key or a mouse button going down. A touch counts the same way once 
 - A modifier alone is not a press. Neither is a movement, a scroll or a release.
 - A system key the compositor keeps (volume, brightness) is not one either, unless it gives the keyboard to
   another window.
-- A press on a window's frame or on the desktop is one. It goes to no client, so it gives no token and ends
-  those made before it.
+- A press on a window's frame or on the bare desktop is one. It goes to no client, so it gives no token and ends
+  those made before it. Where the shell has a background piece, the press on the desktop is that piece's: only the
+  shell can make one (layer-shell), and a desktop with icons will start apps with it.
+- A key the seat absorbs, because it is held already on another keyboard, is not one: no client is sent it.
 
 This one rule gives "recent", "used once" and "void after input elsewhere". The compositor numbers the
 presses and keeps the last one: its number, its client, its time, and whether it was used.
@@ -31,7 +33,8 @@ All of these are judged when the token is used:
 
 1. **The request named the press.** Its serial is one of a key or button event the compositor sent to that
    same client, from the last press on.
-   - The press's own release counts, because a button acts when it is let go.
+   - The press's own release counts, because a button acts when it is let go. So do the modifiers after it.
+     Sixteen serials are kept of a press: its own and its release's always, and the last fourteen of the others.
    - A release whose press is forgotten (the way out, Ctrl+Cmd) does not.
    - The serial of a focus event (`enter`) does not.
 2. **That press is still the last one.**
@@ -46,8 +49,9 @@ A client that does not answer (the stuck mark) gets no good token, as it gets no
 The same answer, a token of the same form, which opens nothing. The client is told nothing about it, and the
 protocol says so too **(R)**.
 
-Such a token is remembered for 60 s all the same. A window activated with it is marked as asking for
-attention, and nothing else happens.
+Such a token is remembered all the same, for 60 s and for as long as the client that asked is connected. A window
+activated with it is marked as asking for attention, and nothing else happens. One made for a press is remembered
+for its 60 s even when its client is gone: a launcher may have closed before what it started uses it.
 
 ### Secrecy
 
@@ -67,9 +71,10 @@ attention, and nothing else happens.
 - **While a menu or a move holds the input:** it waits for that to end, and is then judged again.
 - **While a layer surface holds the keyboard** (the launcher): the window is raised, and gets the keyboard
   when the layer lets it go, as today.
-- **While a button is held:** it waits for the release. A press on a window behind raises that window at the
-  release (D213), and the window it asked for then comes over it. So a link pressed in a window behind never ends
-  with the browser covered.
+- **When its window goes before that,** the consent goes too. Another window on the same surface does not get it.
+- **While a button is held:** it waits for the release, also when no menu or move has the pointer. A press on a
+  window behind raises that window at the release (D213), and the window it asked for then comes over it. So a
+  link pressed in a window behind never ends with the browser covered.
 
 ## What a window without one does
 
@@ -126,7 +131,8 @@ All three are to be tuned, and are in one place in the code.
 | --- | --- | --- |
 | How long a press counts | 10 s | See below |
 | Typing | 2 plain keys in 1 s | Agreed with T625 |
-| Tokens kept for each client | 16, the oldest dropped first | A client cannot fill the memory, or push out another's |
+| Tokens kept for each app | 16; those that open nothing are dropped first, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, as its share of connections is (`clients.rs`) |
+| Tokens kept in all | 1,024; past it, only one made for a press is still added | The same, for many processes at once |
 
 **10 s is more than the "few seconds" T511 asks for** (accepted by the kit coordinator). The next press ends
 a token anyway, so the age only matters for someone who waits and touches nothing. For them a slow start
@@ -156,7 +162,8 @@ Whoever got the press.
   one that activates a window with a token handed to it. At its first window it reads `XDG_ACTIVATION_TOKEN` and
   removes it from the environment, as the protocol asks, so that what it starts does not inherit it.
 - **The framework hands on the token a launch brings** (`show` in `launches.rs`), with the window it brings
-  forward or opens. A start's own token is kept out of the environment of what the app starts.
+  forward or opens within 10 s. The token of the start itself is one of these: it is taken out of the process's
+  environment before any of the app's code runs, so nothing the app starts is handed it.
 - **One call in the framework,** `launchEnvironment()`, gives the environment a started program needs for this,
   from a layer surface (the strip, the launcher). An app's author does not handle the token itself. An ordinary
   window that starts a program has no such call in the renderer yet: it is needed when one of our apps does.
@@ -291,7 +298,8 @@ clients and input through the control socket. Each is seen to fail first.
 **Limits and secrecy**
 
 25. The refused request's answer has the same form as the good one's.
-26. 1,000 tokens from one client: 16 are kept, and another client's token still works.
+26. 1,000 tokens from one client: 16 are kept, and another client's token still works. A client's good token
+    outlives seventeen that open nothing. Those of a client that is gone are forgotten.
 27. The log at its most detailed holds none of the tokens the check was given.
 
 **The whole way**

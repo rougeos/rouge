@@ -618,8 +618,9 @@ type Launch =
   systemd's 255 bytes: `kit-react` refuses a longer one when the app is built or started.
 - **The activation token** a launch carries says that the person asked for it (T511,
   `desktop/compositor/docs/activation.md`). The framework hands it to the compositor with the
-  window it brings forward or opens; the app never sees it. A launch without a good one does not
-  bring an open window forward: the window asks for attention instead.
+  window it brings forward or opens within ten seconds; the app never sees it, in its environment
+  either. A launch without a good one does not bring an open window forward: the window asks for
+  attention instead.
 - **A piece of the shell that starts a program** passes `await launchEnvironment()` on in the
   program's environment, asked first thing in the press's handler.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a

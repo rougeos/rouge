@@ -1070,8 +1070,8 @@ What a client can and cannot do today:
   that press is still the last one. A request that names no such press gets a token that looks the
   same and opens nothing; a window that uses one keeps its place and is marked as asking for
   attention (`attention` in the control socket's `windows`) until it has the keyboard. At most 16
-  tokens are kept for a client and 1,024 in all, a minute at most. No line of the log holds a
-  token.
+  tokens are kept for a process, whatever its connections, and 1,024 in all, a minute at most;
+  one that was made for no press goes with its client. No line of the log holds a token.
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
@@ -1822,7 +1822,8 @@ and the launcher's press brings an open window forward, waits for a menu's end, 
 to give the keyboard back and for a held button; each that must open nothing (no serial, a made-up
 one, another client's, an enter's, a second use, a later press or key anywhere, too old, from a
 client that is not answering) leaves the keyboard and the order as they were and marks the window;
-the mark's end; the limits; and a log at its most detailed that holds none of the tokens given.
+a token whose window goes, or is shown, before it is used; the mark's end; the limits, and what a
+client that goes leaves behind; and a log at its most detailed that holds none of the tokens given.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

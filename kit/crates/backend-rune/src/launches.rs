@@ -18,8 +18,9 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
-use kit_core::launch::Launch;
+use kit_core::launch::{Launch, WaitingToken};
 use kit_core::protocol::Event;
 
 use crate::host::Host;
@@ -28,7 +29,7 @@ use crate::host::Host;
 /// thread connected.
 static PENDING: Mutex<Vec<Event>> = Mutex::new(Vec::new());
 /// The latest launch's activation token, for the next window shown.
-static TOKEN: Mutex<Option<String>> = Mutex::new(None);
+static TOKEN: Mutex<Option<WaitingToken>> = Mutex::new(None);
 
 /// Whether the window open now has had its first content traced (`first_content`).
 static CONTENT_TRACED: AtomicBool = AtomicBool::new(false);
@@ -124,12 +125,42 @@ pub(crate) fn connected(connect: impl FnOnce()) {
     for event in pending.drain(..) {
         crate::emit(event);
     }
+    // What `deliver` does for a launch that is not held: a token that still waits came with one
+    // that was, and is for the window open now. (A held launch with none asks nothing here: the
+    // window it would bring forward is only now getting its first content.)
+    if TOKEN.lock().unwrap().is_some() {
+        bring_forward();
+    }
 }
 
 /// Keeps a launch's activation token for the next window shown; none keeps the earlier one.
 pub(crate) fn keep_token(token: Option<String>) {
     if let Some(t) = token {
-        *TOKEN.lock().unwrap() = Some(t);
+        *TOKEN.lock().unwrap() = Some(WaitingToken::new(t, Instant::now()));
+    }
+}
+
+/// The token this process was started with, kept as a launch's. The launcher takes it from the
+/// process's environment once this has read it (launch.mjs), so that no program the app starts,
+/// on whichever thread and before its first window or after, is handed it.
+pub(crate) fn keep_start_token() {
+    let token = std::env::var("XDG_ACTIVATION_TOKEN").ok();
+    keep_token(token.as_deref().and_then(kit_core::launch::token).map(str::to_string));
+}
+
+/// The token that waits for the next window shown, once, if it has not waited too long.
+fn take_token() -> Option<String> {
+    TOKEN.lock().unwrap().take()?.take(Instant::now())
+}
+
+/// The window open from the start is made with the token that waits (the start's own, or that of
+/// the call the bus started the app for): asked before the drawing loop runs, the renderer takes
+/// it as it makes the window.
+pub(crate) fn start_window(app: &rune::AppHandle<Host>) {
+    if crate::closing::WINDOW_OPEN.load(Ordering::Relaxed)
+        && let Some(t) = take_token()
+    {
+        app.activate(t);
     }
 }
 
@@ -137,9 +168,7 @@ pub(crate) fn keep_token(token: Option<String>) {
 /// (taken: it is good once). Without one the renderer asks the compositor for its own, which is
 /// good only if the person's last press was in this app.
 pub(crate) fn show(app: &rune::AppHandle<Host>) {
-    // Taken before the renderer is called, not held over it.
-    let token = TOKEN.lock().unwrap().take();
-    match token {
+    match take_token() {
         Some(t) => app.activate(t),
         None => app.open(),
     }

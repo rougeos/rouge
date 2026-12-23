@@ -10908,7 +10908,7 @@ def activation(renderer, target, work):
         # Limits: 16 a client; another's good token stays.
         click(on_b)
         n0 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
-        t = strip_token()
+        t, other = strip_token(), token(strip, "none")
         first, last = d("tokens 1000").split()[1:]
         given.extend((first, last))
         n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
@@ -10916,6 +10916,7 @@ def activation(renderer, target, work):
         click(on_b)
         refused("the first of those 1,000, forgotten", first, d, id_, mark=False)
         refused("the last of them", last, d, id_)
+        refused("another client's, from before them", other)
         check(n1 <= n0 + 17, f"{renderer}: 1,000 tokens of one client: {n0} remembered before, {n1} after (T511)")
         reset()
         t = strip_token()
