@@ -14,6 +14,13 @@ window, test/app/shell.tsx in the components' tests):
   on", then "Caps Lock off" in place; it goes 2 s after the last change, and the window shows there
   again (T555). On time, black within 1.5 s, is its own line, KNOWN on an empty shader cache
   until T577 lands;
+- the volume (T555, step 2), with the sound helper (kit/system) over its stand-in sound server
+  (kit/system/tests/standin, following every write): the first volume read shows nothing; the
+  volume keys on the feed step it by a sixteenth and the pill says the value read back ("Volume,
+  94%"), up at full writes nothing and keeps the pill; mute says "Volume, muted", and down while
+  muted unmutes; a held key (a press and its repeats) ends at its last step, the pill never going
+  back on its way; a change from elsewhere shows, and the pill goes after 1.5 s; with no sound
+  service a key shows nothing and writes nothing, and the service's return shows nothing;
 - it never takes the keyboard: with the window's field focused, keys typed go to the field, and
   still do after a press on the bar;
 - the focused app's name follows the compositor's feed (a socket pair handed as the compositor
@@ -29,14 +36,15 @@ window, test/app/shell.tsx in the components' tests):
 The words are read from the inspect interface's tree, which holds a shell surface's content
 (docs/backend.md, "The inspect interface").
 
-The bar's bundle is apps/shell-menubar/dist/app.mjs, or MENUBAR_BUNDLE (a build of the bar with
+The bar's bundle is apps/shell-menubar/dist/app.mjs, the sound helper kit/system's release build
+(`cargo build --release` there), and MENUBAR_BUNDLE (a build of the bar with
 another keyboard mode, to show that the keyboard's check fails when it should). Linux, in the
 headless session:
 
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import fcntl, json, os, shutil, socket, sys, tempfile, threading, time
+import errno, fcntl, json, os, shutil, socket, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -62,6 +70,11 @@ MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", 
 
 # The mark's place: after the band's 8 pt, the mark's box (8, 16, 8).
 MARK_END = 40
+
+# The sound helper and its stand-in tools (pw-dump, wpctl), over a state folder made for the run.
+SYSTEM = os.path.join(KIT, "system")
+HELPER = os.path.join(SYSTEM, "target", "release", "kit-system")
+STANDIN = os.path.join(SYSTEM, "tests", "standin")
 
 
 def ink(x0, x1, y=0):
@@ -89,10 +102,11 @@ def power_supply(root, supplies):
     return root
 
 
-def start_bar(feed, zone, n, power):
-    """The bar from its own folder, in `zone`, reading its battery from `power`, handed `feed` (one
-    end of a socket pair, or None) inheritable, as the compositor hands it."""
-    env = {"TZ": zone}
+def start_bar(feed, zone, n, power, sound):
+    """The bar from its own folder, in `zone`, reading its battery from `power` and its sound from
+    the stand-in server whose state is `sound`, handed `feed` (one end of a socket pair, or None)
+    inheritable, as the compositor hands it."""
+    env = {"TZ": zone, "KIT_SYSTEM_HELPER": HELPER, "KIT_SYSTEM_TOOLS": STANDIN, "FAKE_SOUND": sound}
     if feed is not None:
         fcntl.fcntl(feed, fcntl.F_SETFD, 0)
         env["ROUGE_SHELL_FEED"] = str(feed)
@@ -102,6 +116,47 @@ def start_bar(feed, zone, n, power):
 
 def send(ours, *messages):
     ours.sendall("".join(json.dumps(m) + "\n" for m in messages).encode())
+
+
+def sound_state():
+    """A state folder for the stand-in sound server, following every write."""
+    state = tempfile.mkdtemp(prefix="menubar-sound-")
+    os.mkfifo(os.path.join(state, "control"))
+    open(os.path.join(state, "follow"), "w").close()
+    return state
+
+
+def sound_control(state, line, timeout=5):
+    """Has the stand-in server write `line` (a recorded change, or `volume V`, `mute 0|1`: as
+    another app would set it), and waits until it has. False if no server read it."""
+    done = os.path.join(state, "done")
+    count = lambda: open(done).read().count("\n") if os.path.exists(done) else 0
+    before, end = count(), time.time() + timeout
+    while True:
+        try:
+            fd = os.open(os.path.join(state, "control"), os.O_WRONLY | os.O_NONBLOCK)
+            break
+        except OSError as e:
+            if e.errno != errno.ENXIO or time.time() > end:
+                return False
+            time.sleep(0.05)
+    with os.fdopen(fd, "w") as f:
+        f.write(line + "\n")
+    while time.time() < end:
+        if count() > before:
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def writes(state):
+    """The stand-in tool's calls so far (`set-volume 29 0.938`)."""
+    path = os.path.join(state, "wpctl.log")
+    return open(path).read().splitlines() if os.path.exists(path) else []
+
+
+def key(ours, name, repeat=False):
+    send(ours, {"key": name, "repeat": repeat})
 
 
 def label(app, id):
@@ -140,9 +195,10 @@ def main():
         "AC": {"type": "Mains", "online": "1"},
         "hid-mouse-battery": {"type": "Battery", "scope": "Device", "present": "1", "capacity": "30", "status": "Discharging"},
     })
+    sound, utc_sound = sound_state(), sound_state()
     ours, theirs = socket.socketpair()
     send(ours, {"feed": 1}, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
-    bar = start_bar(theirs.fileno(), ZONE, 11, on_battery)
+    bar = start_bar(theirs.fileno(), ZONE, 11, on_battery, sound)
     theirs.close()
     utc = None
     try:
@@ -262,10 +318,12 @@ def main():
             print(f"KNOWN menubar.caps-lock-pill.on-time: T577, black {black_at} s after the change, not within 1.5 s "
                   "(the driver compiles the blur's pipeline at its first use, with an empty shader cache)", flush=True)
 
+        volume_checks(bar, ours, sound)
+
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
         # how the tree gives the two spaces before the time is not what is checked.
-        utc = start_bar(None, "UTC", 12, no_battery)
+        utc = start_bar(None, "UTC", 12, no_battery, utc_sound)
         utc.wait_sockets(30)
         shown_surface(utc)
         time.sleep(1.0)
@@ -293,7 +351,95 @@ def main():
             log_tail(bar)
         w.stop()
         shutil.rmtree(power, ignore_errors=True)
+        shutil.rmtree(sound, ignore_errors=True)
+        shutil.rmtree(utc_sound, ignore_errors=True)
     return len(failures)
+
+
+def volume_checks(bar, ours, sound):
+    """The volume's overlay, after Caps Lock's has gone. The stand-in server starts at full, not
+    muted; the helper's tool is the stand-in wpctl, a Python start a write (some 30 to 60 ms, where
+    the real tool takes 4 to 6)."""
+    at_start = label(bar, "bar-overlay-change")
+    started = writes(sound)
+
+    # Down a step, up a step, up at full (no write, the pill kept).
+    key(ours, "volumeDown")
+    down = label_once(bar, "bar-overlay-change", "Volume, 94%")
+    key(ours, "volumeUp")
+    up = label_once(bar, "bar-overlay-change", "Volume, 100%")
+    before = len(writes(sound))
+    key(ours, "volumeUp")
+    time.sleep(0.6)
+    at_full = label(bar, "bar-overlay-change")
+    check("menubar.volume-keys",
+          at_start is None and started == [] and down == "Volume, 94%" and up == "Volume, 100%" and at_full == "Volume, 100%"
+          and len(writes(sound)) == before,
+          {"at_start": at_start, "writes_at_start": started, "down": down, "up": up, "up_at_full": at_full,
+           "writes": writes(sound)})
+
+    # Mute, then down while muted: unmuted, a step down.
+    key(ours, "mute")
+    muted = label_once(bar, "bar-overlay-change", "Volume, muted")
+    muted_write = writes(sound)[-1:]
+    key(ours, "volumeDown")
+    unmuted = label_once(bar, "bar-overlay-change", "Volume, 94%")
+    check("menubar.volume-mute",
+          muted == "Volume, muted" and muted_write == ["set-mute 29 1"] and unmuted == "Volume, 94%"
+          and "set-mute 29 0" in writes(sound)[-2:],
+          {"muted": muted, "muted_write": muted_write, "then_down": unmuted, "writes": writes(sound)[-3:]})
+
+    # A held key: a press and six repeats, 40 ms apart (a keyboard's 25 a second), from 94% (15
+    # steps): it ends at 8 steps, 50%. The words are read all along; they never go back up.
+    before = len(writes(sound))
+    seen = []
+    pressed = time.time()
+
+    def read_words():
+        while time.time() - pressed < 3:
+            got = label(bar, "bar-overlay-change")
+            if got and (not seen or seen[-1][1] != got):
+                seen.append((round(time.time() - pressed, 2), got))
+            time.sleep(0.02)
+    reader = threading.Thread(target=read_words, daemon=True)
+    reader.start()
+    for i in range(7):
+        key(ours, "volumeDown", repeat=i > 0)
+        time.sleep(0.04)
+    reader.join(4)
+    held = label_once(bar, "bar-overlay-change", "Volume, 50%", 2)
+    percents = [int(w.split()[-1].rstrip("%")) for _, w in seen if w.endswith("%")]
+    held_writes = writes(sound)[before:]
+    check("menubar.volume-held-key",
+          held == "Volume, 50%" and percents == sorted(percents, reverse=True) and held_writes[-1:] == ["set-volume 29 0.500"],
+          {"end": held, "words_seen_s": seen, "writes": held_writes})
+
+    # From elsewhere: another app sets a quarter; the pill says it, then goes 1.5 s after.
+    gone_before = label_once(bar, "bar-overlay-change", None, 5)
+    told = sound_control(sound, "volume 0.25")
+    changed = time.time()
+    elsewhere = label_once(bar, "bar-overlay-change", "Volume, 25%")
+    gone = label_once(bar, "bar-overlay-change", None, 5)
+    gone_after = round(time.time() - changed, 2)
+    check("menubar.volume-from-elsewhere",
+          gone_before is None and told and elsewhere == "Volume, 25%" and gone is None and 1.4 <= gone_after <= 4,
+          {"before": gone_before, "told": told, "shown": elsewhere, "then": gone, "gone_after_s": gone_after})
+
+    # No service (the session manager gone: no default output): a key shows and writes nothing;
+    # its return is where the bar starts again, and shows nothing.
+    before = len(writes(sound))
+    gone_told = sound_control(sound, "wireplumber-gone")
+    time.sleep(0.5)
+    key(ours, "volumeUp")
+    time.sleep(1.0)
+    without = label(bar, "bar-overlay-change")
+    back_told = sound_control(sound, "wireplumber-back")
+    time.sleep(1.0)
+    back = label(bar, "bar-overlay-change")
+    check("menubar.volume-no-service",
+          gone_told and back_told and without is None and back is None and len(writes(sound)) == before,
+          {"told": [gone_told, back_told], "key_without_service": without, "service_back": back,
+           "writes": writes(sound)[before:]})
 
 
 if __name__ == "__main__":

@@ -6,8 +6,12 @@ It writes the recorded output (sound-recording.json, beside this file's folder):
 `exit` ends it as the real monitor ends when the server goes (status 0). `garbage` writes an array
 with a malformed object, an oversized one and a good one. `flood` writes 400 clients of 100 KB
 each and 300 more output nodes (`flood-N`), as any local program could make a server hold;
-`default-flood` makes the default one of the last of those. With $FAKE_SOUND/no-server present it
-fails to connect as the real one does (status 255, nothing on its output)."""
+`default-flood` makes the default one of the last of those. `volume V` and `mute 0|1` (the menu
+bar's checks, and wpctl's with $FAKE_SOUND/follow) write the default output, node 29, as the
+recorded volume change does, with that volume (its channels the cube, as the server keeps them) or
+that mute, the other kept. With $FAKE_SOUND/no-server present it fails to connect as the real one
+does (status 255, nothing on its output)."""
+import copy
 import json, os, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +34,20 @@ def write(arrays):
 
 
 write(segments["start"])
+# The default output's volume and mute, as `start` has them, for `volume V` and `mute 0|1`.
+volume, mute = 1.0, False
+
+
+def node(volume, mute):
+    """The recorded volume change, with this volume and mute."""
+    arrays = copy.deepcopy(segments["volume-0.4"])
+    for o in (o for a in arrays for o in a if o.get("id") == 29):
+        props = o["info"]["params"]["Props"][0]
+        props["channelVolumes"] = [round(volume ** 3, 6)] * len(props["channelVolumes"])
+        props["mute"] = mute
+    return arrays
+
+
 while True:
     # A pipe: each writer's lines, then its end; it is opened again for the next writer.
     with open(os.path.join(state, "control")) as control:
@@ -54,6 +72,12 @@ while True:
             elif name == "default-flood":
                 write([[{"id": 38, "type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
                          "metadata": [{"subject": 0, "key": "default.audio.sink", "type": "Spa:String:JSON", "value": {"name": "flood-299"}}]}]])
+            elif name.startswith("volume "):
+                volume = float(name.split()[1])
+                write(node(volume, mute))
+            elif name.startswith("mute "):
+                mute = name.split()[1] == "1"
+                write(node(volume, mute))
             elif name in segments:
                 write(segments[name])
             with open(os.path.join(state, "done"), "a") as f:

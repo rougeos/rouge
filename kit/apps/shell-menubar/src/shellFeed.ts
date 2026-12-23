@@ -16,8 +16,8 @@
 //   state line also says `"capsLock"` (true while Caps Lock is on), and each system key pressed
 //   is a line of its own, `{"key":"volumeUp","repeat":false}`: an event, not a state, so every one
 //   comes, in order. A held level repeats (`"repeat":true`), from the compositor. This bar reads
-//   Caps Lock; it reads the keys once it can change the levels (T556, the proposal's step 2,
-//   kit/docs/proposals/bar-center-piece.md), and until then they change nothing.
+//   Caps Lock, and the volume's three keys (step 2); the other keys change nothing until their
+//   levels come (kit/docs/proposals/bar-center-piece.md).
 //
 // A field the bar does not know is ignored, never an error: later versions add to the lines.
 //
@@ -40,6 +40,9 @@ import { log, shellFeed } from "@rouge-kit/react";
 // Types.
 //
 
+/** A system key this bar acts on, by its name on the feed. */
+export type SystemKey = "volumeUp" | "volumeDown" | "mute";
+
 export interface FocusedApp {
   /** The window's app id, as its client set it (ours are reverse-DNS: `com.rougeos.Tasks`). */
   readonly appId: string;
@@ -54,6 +57,9 @@ export interface FocusedApp {
 /** The version of the feed this bar reads. */
 const FEED_VERSION = 1;
 
+/** The keys this bar acts on; a key line naming another is skipped. */
+const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute"]);
+
 /** More than this without a line end is not a line of the feed: it is dropped, and said once. */
 const MOST_PENDING = 64 * 1024;
 
@@ -64,6 +70,7 @@ const MOST_PENDING = 64 * 1024;
 
 const focusListeners = new Set<(app: FocusedApp | undefined) => void>();
 const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
+const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let isOpened = false;
@@ -141,6 +148,11 @@ function openFeed(): void {
     if (typeof message.capsLock === "boolean") {
       publishCapsLock(message.capsLock);
     }
+    if (typeof message.key === "string" && SYSTEM_KEYS.has(message.key)) {
+      const key = message.key as SystemKey;
+      const isRepeat = message.repeat === true;
+      keyListeners.forEach((listener) => listener(key, isRepeat));
+    }
   };
   socket.setEncoding("utf8");
   socket.on("data", (chunk: string) => {
@@ -178,3 +190,10 @@ export function watchCapsLock(listener: (isOn: boolean | undefined) => void): { 
   return { now: capsLock, stop: () => capsLockListeners.delete(listener) };
 }
 
+/** Each system key the bar acts on, as it is pressed or repeats (an event, not a state); returns
+ *  the way to stop. */
+export function watchSystemKeys(listener: (key: SystemKey, isRepeat: boolean) => void): () => void {
+  openFeed();
+  keyListeners.add(listener);
+  return () => keyListeners.delete(listener);
+}
